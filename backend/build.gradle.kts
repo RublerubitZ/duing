@@ -74,7 +74,7 @@ dependencies {
     // HTML sanitizer(공지 본문 서버측 XSS 정제) + 시설 목록 크롤러(SchoolFacilityClient 의 Jsoup.connect).
     // 1.23 의 HTTP 전송은 JDK HttpClient 다(1.18 은 HttpURLConnection) — 크롤이 깨지면 JVM 프로퍼티 -Djsoup.useHttpClient=false 로
     // 되돌린다(운영은 서버 .env 에 JAVA_TOOL_OPTIONS=-Djsoup.useHttpClient=false 를 넣고 백엔드만 재기동, 재빌드 불필요).
-    implementation("org.jsoup:jsoup:1.23.2")
+    implementation("org.jsoup:jsoup:1.24.1")
 
     // 파일 스토리지 — 동기 S3Client(기본 HTTP 클라이언트는 apache5-client)만 쓰므로 비동기 전용 netty-nio-client(netty 일체)를 뺀다.
     // S3AsyncClient 가 필요해지면 exclude 를 지우고 netty 버전을 관리할 것.
@@ -83,10 +83,10 @@ dependencies {
     }
 
     // API 문서 — 2.9.x 는 Boot 3.5 기준 빌드. 2.8+ 는 OpenAPI 3.1 로 낸다(운영 프로파일은 비활성).
-    implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:2.10.0")
+    implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:2.10.1")
 
     // Sentry — 에러 모니터링 (SENTRY_DSN 없으면 자동 비활성). logback ERROR 레벨을 이벤트로 전송.
-    implementation(platform("io.sentry:sentry-bom:8.61.1"))
+    implementation(platform("io.sentry:sentry-bom:8.65.1"))
     implementation("io.sentry:sentry-spring-boot-starter-jakarta")
     implementation("io.sentry:sentry-logback")
 
@@ -103,8 +103,8 @@ dependencies {
     testImplementation("org.testcontainers:postgresql")
     testImplementation("org.springframework.boot:spring-boot-testcontainers")
     testImplementation("io.rest-assured:rest-assured")
-    testImplementation("com.navercorp.fixturemonkey:fixture-monkey-starter:1.2.3")
-    testImplementation("com.navercorp.fixturemonkey:fixture-monkey-jakarta-validation:1.2.3")
+    testImplementation("com.navercorp.fixturemonkey:fixture-monkey-starter:1.2.4")
+    testImplementation("com.navercorp.fixturemonkey:fixture-monkey-jakarta-validation:1.2.4")
 
     // MinIO Testcontainer — 파일 스토리지 통합 테스트용
     testImplementation("org.testcontainers:minio")
@@ -115,7 +115,7 @@ dependencies {
 // AWS SDK BOM. Testcontainers 는 Boot 3.5.16 BOM 이 1.21.4 를 관리한다(1.21.4 미만은 Docker 29 에서 컨테이너 기동 실패).
 dependencyManagement {
     imports {
-        mavenBom("software.amazon.awssdk:bom:2.57.4")
+        mavenBom("software.amazon.awssdk:bom:2.59.8")
     }
 }
 
