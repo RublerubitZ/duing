@@ -347,6 +347,8 @@ describe('MyInquiriesPage — 이전 목록 유지·다시 시도·첫 페이지
     retryGate.open();
     await waitFor(() => expect(screen.queryByText(failureText)).not.toBeInTheDocument());
     expect(rowCount()).toBe(10);
+    // 요청 기록이 늦게 닿아도 놓치지 않게 응답을 받은 뒤 다시 센다.
+    expect(requestedLists).toHaveLength(1);
   });
 
   it('실패했던 쪽으로 다시 옮기면 다시 받는 중이 아니라 이전 쪽을 흐리게 남긴 채 받는다', async () => {
