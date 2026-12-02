@@ -18,6 +18,8 @@ const CONTENT_SECURITY_POLICY_REPORT_ONLY = [
   // 관찰 채널이 애드센스 위반으로 상시 오염되면 "실제 위반 출처 실측"이라는 존재 이유가 죽는다.
   // 게재가 시작된 뒤(2026-12) 운영 콘솔에서 실측한 후속 호스트를 더했다 — 동의 메시지(fundingchoicesmessages)·
   // 무효 트래픽 검사(adtrafficquality)·광고 프레임(doubleclick·www.google.com). 새 호스트도 관찰된 것만 추가한다(선제 나열 금지).
+  // 이 호스트 목록은 관찰 잡음을 줄이는 용도다 — 구글은 광고 코드의 도메인이 바뀐다며 nonce + 'strict-dynamic' 형태만
+  // 지원한다고 밝히므로(https://support.google.com/adsense/answer/16283098), enforce 로 올릴 때 이 목록을 그대로 쓰지 않는다.
   // connect-src 위반 대상은 아직 실측하지 못했다(콘솔이 <URL> 로 가림) — 확인되면 추가한다.
   "script-src 'self' 'unsafe-inline' https://pagead2.googlesyndication.com https://fundingchoicesmessages.google.com https://ep2.adtrafficquality.google",
   "style-src 'self' 'unsafe-inline'",

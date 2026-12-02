@@ -38,9 +38,26 @@ describe('next.config 보안 헤더', () => {
     expect(reportOnly).toContain('https://api.duings.com');
     expect(reportOnly).toContain('https://files.duings.com');
     // 애드센스 게재 뒤 실측한 출처 — 빠지면 관찰 채널이 광고 위반으로 다시 덮인다.
-    expect(reportOnly).toContain('https://fundingchoicesmessages.google.com');
-    expect(reportOnly).toContain("frame-src 'self' https://googleads.g.doubleclick.net");
-    expect(reportOnly).toContain('https://ep1.adtrafficquality.google');
+    const sourcesOf = (directiveName: string) =>
+      (reportOnly ?? '')
+        .split('; ')
+        .find((directive) => directive.startsWith(`${directiveName} `))
+        ?.split(' ');
+    expect(sourcesOf('script-src')).toEqual(
+      expect.arrayContaining([
+        'https://fundingchoicesmessages.google.com',
+        'https://ep2.adtrafficquality.google',
+      ]),
+    );
+    expect(sourcesOf('img-src')).toContain('https://ep1.adtrafficquality.google');
+    expect(sourcesOf('frame-src')).toEqual(
+      expect.arrayContaining([
+        "'self'",
+        'https://googleads.g.doubleclick.net',
+        'https://ep2.adtrafficquality.google',
+        'https://www.google.com',
+      ]),
+    );
   });
 
   it('개발 환경에서는 Report-Only 헤더를 내보내지 않아 관찰 신호를 깨끗하게 유지한다', async () => {
