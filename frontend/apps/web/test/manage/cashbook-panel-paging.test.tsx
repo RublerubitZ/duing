@@ -706,4 +706,35 @@ describe('금전출납부 패널 — 합계 카드(#1762)', () => {
     expect(screen.getAllByText('—')).toHaveLength(3);
     expect(screen.queryByText('0원')).not.toBeInTheDocument();
   });
+
+  it('목록과 합계가 함께 실패한 뒤 다시 시도하면 합계도 다시 받아 금액을 보인다', async () => {
+    seedEntries(3);
+    overrideList({ when: pageIs(0), fail: true });
+    server.use(http.get(`${CASHBOOK_URL}/summary`, () => failure()));
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    const user = renderPanel(queryClient);
+    const retryButton = await screen.findByRole('button', { name: '다시 시도' });
+    await waitFor(() => expect(queryClient.getQueryState(cashbookQueryKeys.summary(CLUB_ID, {}))?.status).toBe('error'));
+
+    server.resetHandlers();
+    await user.click(retryButton);
+
+    expect(await screen.findByText('총 3건')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getAllByText('0원')).toHaveLength(3));
+  });
+
+  it('합계만 받은 채 목록이 실패하면 다시 시도는 목록만 다시 부르고 합계는 다시 부르지 않는다', async () => {
+    seedEntries(3);
+    overrideList({ when: pageIs(0), fail: true });
+    const user = renderPanel();
+    const retryButton = await screen.findByRole('button', { name: '다시 시도' });
+    await waitFor(() => expect(screen.getAllByText('0원')).toHaveLength(3));
+    const summaryRequestCount = summaryRequests.length;
+
+    server.resetHandlers();
+    await user.click(retryButton);
+
+    expect(await screen.findByText('총 3건')).toBeInTheDocument();
+    expect(summaryRequests).toHaveLength(summaryRequestCount);
+  });
 });
