@@ -226,7 +226,7 @@ export function CashbookPanel({ clubId }: CashbookPanelProps) {
                 if (isRetrying) return;
                 void refetchEntries();
                 // 함께 실패한 합계도 다시 받는다 — 받은 합계는 그대로 둔다(쪽 이동처럼 다시 부르지 않는다).
-                if (isSummaryError) void refetchSummary();
+                if (isSummaryError) void refetchSummary({ cancelRefetch: false });
               }}
               className="rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:bg-graysoft"
             >
