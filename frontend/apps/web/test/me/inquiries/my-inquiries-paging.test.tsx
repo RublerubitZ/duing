@@ -327,6 +327,28 @@ describe('MyInquiriesPage — 이전 목록 유지·다시 시도·첫 페이지
     expect(screen.queryByText(failureText)).not.toBeInTheDocument();
   });
 
+  it('받은 목록을 다시 받다 실패한 뒤 다시 받는 동안 다시 시도를 거듭 눌러도 요청은 하나만 나간다', async () => {
+    serveInquiries();
+    const queryClient = renderPage();
+    await waitFor(() => expect(rowCount()).toBe(10));
+    failInquiries();
+    await act(() => queryClient.invalidateQueries({ queryKey: federationInquiryQueryKeys.all }));
+    const retryButton = await screen.findByRole('button', { name: '다시 시도' });
+    const retryGate = createGate();
+    serveInquiries({ status: null, page: 0, gate: retryGate, outcome: 'ok' });
+    requestedLists.length = 0;
+
+    await userEvent.click(retryButton);
+    await userEvent.click(retryButton);
+    await userEvent.click(retryButton);
+
+    // 버튼은 잠기지 않지만(받은 목록이 있어 status 가 error 로 남는다) 진행 중 요청을 취소하고 새로 보내지 않는다.
+    expect(requestedLists).toHaveLength(1);
+    retryGate.open();
+    await waitFor(() => expect(screen.queryByText(failureText)).not.toBeInTheDocument());
+    expect(rowCount()).toBe(10);
+  });
+
   it('실패했던 쪽으로 다시 옮기면 다시 받는 중이 아니라 이전 쪽을 흐리게 남긴 채 받는다', async () => {
     serveInquiries();
     renderPage();

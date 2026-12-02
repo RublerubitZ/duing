@@ -119,7 +119,8 @@ export function MyInquiriesPage() {
                 // 요청은 진행 중인 것으로 합쳐진다 — 그래서 이 분기는 테스트로 가를 수 없다.
                 aria-disabled={isRetrying || undefined}
                 onClick={() => {
-                  if (!isRetrying) void listQuery.refetch();
+                  // 받은 목록이 있으면 받는 중에도 잠기지 않는다 — 거듭 눌러도 진행 중 요청을 취소하고 새로 보내지 않고 합친다.
+                  if (!isRetrying) void listQuery.refetch({ cancelRefetch: false });
                 }}
                 className="btn btn-secondary btn-sm"
               >
