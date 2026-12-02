@@ -22,12 +22,11 @@ describe('AdSenseUnit — 수동 광고 단위', () => {
       clubDetail: '2222222222',
     });
 
-    const { container } = render(<AdSenseUnit placement="clubDetail" className="mt-10" />);
+    const { container } = render(<AdSenseUnit placement="clubDetail" />);
 
     const unit = container.querySelector('ins.adsbygoogle');
     expect(unit).toHaveAttribute('data-ad-client', 'ca-pub-3402309590379365');
     expect(unit).toHaveAttribute('data-ad-slot', '2222222222');
-    expect(container.firstElementChild).toHaveClass('mt-10');
     expect(window.adsbygoogle).toHaveLength(1);
   });
 

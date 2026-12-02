@@ -2,8 +2,6 @@
 
 import { useEffect, useRef } from 'react';
 
-import { cn } from '@/app/_lib/cn';
-
 import { ADSENSE_CLIENT_ID } from './AdSenseScript';
 
 // 광고 단위 ID(data-ad-slot)는 애드센스 콘솔에서 단위를 만들면 나오는 공개 값이다(시크릿 아님). 위치마다 단위를 따로 둬
@@ -25,19 +23,22 @@ export type AdPlacement = keyof typeof AD_SLOTS;
 
 type Props = {
   placement: AdPlacement;
-  className?: string;
 };
 
 /**
  * 수동 광고 단위(반응형 디스플레이) — 본문 아래 한 자리.
  *
- * <p>광고 로더(AdSenseScript)를 실은 문서에서만 쓴다: 상세 page.tsx 가 로더를 싣는 조건과 같은 조건으로 그린다. 로더 없는 문서
- * (인터셉트 모달 상세·동아리 공지 셸)에서 그리면 빈 자리만 남는다.
+ * <p>서버(page.tsx)가 광고 대상으로 판정해 로더(AdSenseScript)를 실은 문서에서만 쓴다. 인터셉트 모달 상세·동아리 공지 셸처럼
+ * 서버가 판정하지 않은 화면에는 그리지 않는다 — 앞선 화면의 로더가 문서에 남아 있어, 그리면 판정 없는 화면에 광고가 실제로 나간다.
  *
- * <p>자리 높이는 미리 잡지 않는다 — 반응형 단위는 높이가 폭·소재마다 다르고, 광고 차단·미게재면 빈 상자가 남는다. 본문 맨 아래라
- * 광고가 채워지며 밀리는 것은 그 뒤 여백뿐이다. 미게재(data-ad-status="unfilled")면 여백째 접는다.
+ * <p>자리 높이는 미리 잡지 않는다 — 반응형 단위는 높이가 폭·소재마다 다르고, 광고 차단·미게재면 빈 상자가 남는다. 대가로 광고가
+ * 채워질 때 그 아래(모바일 한 열에서는 옆 카드들)가 밀린다 — 본문이 짧아 첫 화면에 걸리면 CLS 로 잡힌다. 위 여백은 채워졌을 때만
+ * 주고(차단·로더 실패는 상태가 붙지 않는다), 미게재(data-ad-status="unfilled")면 접는다.
+ *
+ * <p>로더가 오기 전에 이 단위가 사라지면(시드 뒤 재요청 404, 로그아웃으로 다시 마운트) 쌓아 둔 요청이 짝 없는 채 남아 로더가
+ * 콘솔에 오류를 남길 수 있다 — 화면에는 영향이 없다.
  */
-export function AdSenseUnit({ placement, className }: Props) {
+export function AdSenseUnit({ placement }: Props) {
   const slot = AD_SLOTS[placement];
   // 같은 <ins> 에 push 를 두 번 하면 로더가 TagError 를 던진다 — StrictMode 의 effect 재실행을 막는다(ref 는 재실행에도 남는다).
   const requestedRef = useRef(false);
@@ -56,7 +57,7 @@ export function AdSenseUnit({ placement, className }: Props) {
   if (!slot) return null;
 
   return (
-    <div className={cn('has-[ins[data-ad-status=unfilled]]:hidden', className)}>
+    <div className="has-[ins[data-ad-status=filled]]:mt-10 has-[ins[data-ad-status=unfilled]]:hidden">
       <ins
         className="adsbygoogle block"
         data-ad-client={ADSENSE_CLIENT_ID}

@@ -7,6 +7,11 @@ vi.mock('../../app/notices/_components/NoticeContent', () => ({
   NoticeContent: ({ content }: { content: string }) => <div data-testid="notice-content">{content}</div>,
 }));
 
+// 광고 단위 탐침 — 실제 단위는 빌드 때 굳는 슬롯 환경변수가 있어야 그려진다(adsense-unit.test.tsx 가 본다).
+vi.mock('@/app/_components/AdSenseUnit', () => ({
+  AdSenseUnit: ({ placement }: { placement: string }) => <i data-testid="adsense-unit" data-placement={placement} />,
+}));
+
 const mockUseNoticeDetailQuery = vi.fn();
 const mockUseNoticeListQuery = vi.fn();
 
@@ -63,6 +68,46 @@ function detailSuccess(detail: NoticeDetail) {
 function listSuccess(content: unknown[] = []) {
   return { data: { content, totalPages: 1, totalElements: content.length }, isLoading: false, isSuccess: true, isError: false, error: null };
 }
+
+describe('NoticeDetailPage — 수동 광고 단위는 서버가 넘긴 showAd 와 본문 분기에서만', () => {
+  it('showAd 면 본문 아래에 소식 상세 단위를 그린다', () => {
+    mockUseNoticeDetailQuery.mockReturnValue(detailSuccess(makeDetail()));
+    mockUseNoticeListQuery.mockReturnValue(listSuccess());
+
+    render(<NoticeDetailPage showAd />);
+
+    expect(screen.getByTestId('adsense-unit')).toHaveAttribute('data-placement', 'noticeDetail');
+    expect(
+      screen.getByTestId('notice-content').compareDocumentPosition(screen.getByTestId('adsense-unit')) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it('showAd 가 없으면(동아리 공지 셸) 그리지 않는다', () => {
+    mockUseNoticeDetailQuery.mockReturnValue(detailSuccess(makeDetail()));
+    mockUseNoticeListQuery.mockReturnValue(listSuccess());
+
+    render(<NoticeDetailPage />);
+
+    expect(screen.queryByTestId('adsense-unit')).toBeNull();
+  });
+
+  it('showAd 여도 "볼 수 없음" 화면에는 그리지 않는다 — 시드 뒤 재요청이 404 로 바뀐 경우', () => {
+    mockUseNoticeListQuery.mockReturnValue(listSuccess());
+    mockUseNoticeDetailQuery.mockReturnValue({
+      data: makeDetail(),
+      isLoading: false,
+      isSuccess: false,
+      isError: true,
+      error: { status: 404 },
+    });
+
+    render(<NoticeDetailPage showAd />);
+
+    expect(screen.getByRole('heading', { level: 1, name: '이 소식은 지금 볼 수 없어요' })).toBeInTheDocument();
+    expect(screen.queryByTestId('adsense-unit')).toBeNull();
+  });
+});
 
 describe('NoticeDetailPage (재설계)', () => {
   it('제목과 리드(summary)가 렌더링된다', () => {

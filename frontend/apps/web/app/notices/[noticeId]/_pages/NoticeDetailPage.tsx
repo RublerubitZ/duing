@@ -126,7 +126,7 @@ export function NoticeDetailPage({ showAd = false }: { showAd?: boolean }) {
               )}
               <NoticeContent content={notice.content} format={notice.contentFormat} />
             </div>
-            {showAd && <AdSenseUnit placement="noticeDetail" className="mt-10" />}
+            {showAd && <AdSenseUnit placement="noticeDetail" />}
           </article>
 
           <aside className={cn('lg:sticky lg:top-24 flex flex-col gap-4 min-w-0', playsEntrance && 'enter-content')}>

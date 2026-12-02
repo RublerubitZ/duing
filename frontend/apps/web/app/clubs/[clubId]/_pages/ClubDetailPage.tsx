@@ -123,9 +123,12 @@ export function ClubDetailPage({ clubId, showAd = false }: { clubId: number; sho
             <div className="mb-4 md:hidden">
               <ClubRecruitmentSummary recruitment={club.activeRecruitment ?? undefined} />
             </div>
-            <ClubDetailTabs club={club} photos={photos.data ?? []} membership={membership.data ?? null} />
-            {/* 탭 밖에 둔다 — 탭 패널 안이면 탭을 오갈 때마다 다시 마운트돼 광고를 새로 요청한다. */}
-            {showAd && <AdSenseUnit placement="clubDetail" className="mt-10" />}
+            <ClubDetailTabs
+              club={club}
+              photos={photos.data ?? []}
+              membership={membership.data ?? null}
+              introFooter={showAd ? <AdSenseUnit placement="clubDetail" /> : undefined}
+            />
           </div>
 
           {/* lg:self-start 는 필수 — grid 기본 stretch 가 sticky 를 무력화한다(self-start 로 컬럼을 콘텐츠 높이로). */}
