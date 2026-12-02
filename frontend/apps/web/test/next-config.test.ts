@@ -50,6 +50,13 @@ describe('next.config 보안 헤더', () => {
       ]),
     );
     expect(sourcesOf('img-src')).toContain('https://ep1.adtrafficquality.google');
+    expect(sourcesOf('connect-src')).toEqual(
+      expect.arrayContaining([
+        'https://pagead2.googlesyndication.com',
+        'https://fundingchoicesmessages.google.com',
+        'https://ep1.adtrafficquality.google',
+      ]),
+    );
     expect(sourcesOf('frame-src')).toEqual(
       expect.arrayContaining([
         "'self'",
