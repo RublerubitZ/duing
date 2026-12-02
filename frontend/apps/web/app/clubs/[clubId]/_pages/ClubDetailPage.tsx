@@ -10,6 +10,7 @@ import {
   useClubMembershipQuery,
 } from '@duing/hooks';
 
+import { AdSenseUnit } from '@/app/_components/AdSenseUnit';
 import { ResourceNotFound } from '@/app/_components/ResourceNotFound';
 import { captureEvent } from '@/app/_lib/analytics';
 import { cn } from '@/app/_lib/cn';
@@ -32,7 +33,8 @@ import type { ClubDetailCheck } from '../_lib/useClubApply';
 const UNAVAILABLE_TITLE = '이 동아리는 지금 볼 수 없어요';
 const LOAD_FAILED_TITLE = '동아리 정보를 불러오지 못했습니다';
 
-export function ClubDetailPage({ clubId }: { clubId: number }) {
+/** showAd — 서버(page.tsx)가 광고 대상(isAdEligibleClub)으로 판정해 로더를 실은 문서에서만 true 다. 인터셉트 모달은 넘기지 않는다. */
+export function ClubDetailPage({ clubId, showAd = false }: { clubId: number; showAd?: boolean }) {
   const apiClient = useApiClient();
   const detail = useClubDetailQuery(clubId);
   const photos = useClubPhotosQuery(clubId);
@@ -122,6 +124,8 @@ export function ClubDetailPage({ clubId }: { clubId: number }) {
               <ClubRecruitmentSummary recruitment={club.activeRecruitment ?? undefined} />
             </div>
             <ClubDetailTabs club={club} photos={photos.data ?? []} membership={membership.data ?? null} />
+            {/* 탭 밖에 둔다 — 탭 패널 안이면 탭을 오갈 때마다 다시 마운트돼 광고를 새로 요청한다. */}
+            {showAd && <AdSenseUnit placement="clubDetail" className="mt-10" />}
           </div>
 
           {/* lg:self-start 는 필수 — grid 기본 stretch 가 sticky 를 무력화한다(self-start 로 컬럼을 콘텐츠 높이로). */}

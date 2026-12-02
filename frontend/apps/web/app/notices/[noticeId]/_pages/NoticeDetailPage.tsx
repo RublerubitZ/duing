@@ -1,6 +1,7 @@
 'use client';
 
 import { useParams } from 'next/navigation';
+import { AdSenseUnit } from '@/app/_components/AdSenseUnit';
 import { ResourceNotFound } from '@/app/_components/ResourceNotFound';
 import { cn } from '@/app/_lib/cn';
 import { useDocumentTitle } from '@/app/_lib/useDocumentTitle';
@@ -28,7 +29,8 @@ function getStatus(error: unknown): number | undefined {
   return undefined;
 }
 
-export function NoticeDetailPage() {
+/** showAd — 서버(page.tsx)가 공개 소식으로 확인해 광고 로더를 실은 문서에서만 true 다. */
+export function NoticeDetailPage({ showAd = false }: { showAd?: boolean }) {
   const params = useParams<{ noticeId: string }>();
   const noticeId = params.noticeId ? Number(params.noticeId) : null;
 
@@ -124,6 +126,7 @@ export function NoticeDetailPage() {
               )}
               <NoticeContent content={notice.content} format={notice.contentFormat} />
             </div>
+            {showAd && <AdSenseUnit placement="noticeDetail" className="mt-10" />}
           </article>
 
           <aside className={cn('lg:sticky lg:top-24 flex flex-col gap-4 min-w-0', playsEntrance && 'enter-content')}>
