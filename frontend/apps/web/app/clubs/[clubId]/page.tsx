@@ -71,8 +71,9 @@ export default async function Page({ params }: Props) {
     loadClub(rawClubId),
     parsedClubId === null ? Promise.resolve(null) : fetchPublicClubHeroActivities(parsedClubId),
   ]);
-  const page = <ClubDetailPage clubId={Number(rawClubId)} />;
-  if (content.status !== 'found' || clubId === null) return page;
+  if (content.status !== 'found' || clubId === null) return <ClubDetailPage clubId={Number(rawClubId)} />;
+  const adEligible = isAdEligibleClub(content.data);
+  const page = <ClubDetailPage clubId={Number(rawClubId)} showAd={adEligible} />;
   const seededPage =
     heroActivities === null ? (
       page
@@ -86,7 +87,7 @@ export default async function Page({ params }: Props) {
   // 광고 스크립트는 기본 탭 글이 충분한 공개 상세에만 싣는다 — 레이아웃 로더는 상세를 싣지 않는다(AdSenseLoader 주석).
   return (
     <>
-      {isAdEligibleClub(content.data) && <AdSenseScript />}
+      {adEligible && <AdSenseScript />}
       <SeededQuery queryKey={clubQueryKeys.detail(clubId)} data={{ ...content.data, contactPhone: null }}>
         {seededPage}
       </SeededQuery>

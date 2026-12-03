@@ -3,8 +3,11 @@ package com.duing.global.monitoring.traffic;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
+import com.duing.domain.adminconsole.service.AdminJobStatusQueryService;
+import com.duing.global.jobrun.repository.ScheduledJobRunRepository;
 import com.duing.global.monitoring.OpsSlackMessageFormatter;
 import com.duing.global.monitoring.SlackNotifier;
+import com.duing.global.ratelimit.ApiReadRateLimitFilter;
 import java.time.Clock;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -15,8 +18,11 @@ class TrafficSurgeBeanActivationTest {
 
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
             .withUserConfiguration(TrafficSurgeJobConfig.class, TrafficCountingFilter.class, TrafficSurgeMonitor.class)
+            .withBean(ApiReadRateLimitFilter.class, () -> mock(ApiReadRateLimitFilter.class))
             .withBean(OpsSlackMessageFormatter.class, () -> mock(OpsSlackMessageFormatter.class))
             .withBean(SlackNotifier.class, () -> mock(SlackNotifier.class))
+            .withBean(AdminJobStatusQueryService.class, () -> mock(AdminJobStatusQueryService.class))
+            .withBean(ScheduledJobRunRepository.class, () -> mock(ScheduledJobRunRepository.class))
             .withBean(Clock.class, Clock::systemUTC);
 
     @Test

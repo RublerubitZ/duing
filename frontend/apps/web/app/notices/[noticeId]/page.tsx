@@ -64,14 +64,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function Page({ params }: Props) {
   const { noticeId: rawNoticeId } = await params;
   const { noticeId, content } = await loadNotice(rawNoticeId);
-  const page = <NoticeDetailPage />;
-  if (content.status !== 'found' || noticeId === null) return page;
+  if (content.status !== 'found' || noticeId === null) return <NoticeDetailPage />;
   // 광고 스크립트는 공개 소식에만 — 레이아웃 로더는 상세를 싣지 않는다(AdSenseLoader 주석). 없거나 동아리 공지인 셸은 위에서 돌아갔다.
   return (
     <>
       <AdSenseScript />
       <SeededQuery queryKey={noticeQueryKeys.detail(noticeId)} data={content.data}>
-        {page}
+        <NoticeDetailPage showAd />
       </SeededQuery>
     </>
   );

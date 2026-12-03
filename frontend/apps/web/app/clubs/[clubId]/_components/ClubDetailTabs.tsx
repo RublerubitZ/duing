@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 
 import type { ClubDetail, ClubPhoto, MyClubMembership } from '@duing/types';
 
@@ -25,9 +25,11 @@ type Props = {
   photos: ClubPhoto[];
   /** 해당 동아리에 가입한 경우의 멤버십. 멤버에게만 소식 탭을 노출한다. */
   membership?: MyClubMembership | null;
+  /** 소개 탭 아래 자리(광고). 탭 패널 밖에 둬 탭을 오가도 다시 마운트되지 않고, 다른 탭에서는 숨긴다. */
+  introFooter?: ReactNode;
 };
 
-export function ClubDetailTabs({ club, photos, membership }: Props) {
+export function ClubDetailTabs({ club, photos, membership, introFooter }: Props) {
   const hasIntro = club.description !== null
     || club.highlights.length > 0
     || club.projects.length > 0;
@@ -122,6 +124,8 @@ export function ClubDetailTabs({ club, photos, membership }: Props) {
           <ClubDetailNews clubId={club.id} />
         </TabsContent>
       )}
+      {/* 광고 판정(isAdEligibleClub)은 소개 탭 글 기준이다 — 부원 전용 소식·글이 적은 탭 아래에는 보이지 않게 한다. */}
+      {introFooter && <div hidden={activeTab !== 'intro'}>{introFooter}</div>}
     </Tabs>
   );
 }

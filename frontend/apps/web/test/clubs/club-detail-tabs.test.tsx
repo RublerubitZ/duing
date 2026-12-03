@@ -296,4 +296,21 @@ describe('ClubDetailTabs', () => {
     expect(screen.queryByRole('tab', { name: '공지' })).toBeNull();
     expect(screen.queryByRole('tab', { name: '일정' })).toBeNull();
   });
+
+  it('introFooter 는 소개 탭에서만 보이고, 다른 탭으로 가도 다시 마운트되지 않는다(광고를 새로 요청하지 않게)', async () => {
+    render(
+      <ClubDetailTabs
+        club={{ ...baseClub, description: '본문', faqs: [{ question: '질문', answer: '답', order: 0 }] }}
+        photos={[]}
+        introFooter={<p data-testid="intro-footer">광고 자리</p>}
+      />,
+    );
+    const footer = screen.getByTestId('intro-footer');
+    expect(footer).toBeVisible();
+
+    await userEvent.click(screen.getByRole('tab', { name: 'Q&A' }));
+
+    expect(screen.getByTestId('intro-footer')).toBe(footer);
+    expect(footer).not.toBeVisible();
+  });
 });
