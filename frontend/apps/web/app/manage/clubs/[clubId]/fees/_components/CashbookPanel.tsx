@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 
 import {
   useCashbookEntriesQuery,
@@ -14,6 +14,7 @@ import { cn } from '@/app/_lib/cn';
 import { ConfirmDialog } from '@/app/_components/ConfirmDialog';
 import { useToast } from '@/app/_components/toast/ToastProvider';
 import { cashbookCategoryLabel, formatWon } from '@/app/_lib/feeLabels';
+import { scrollToPaginatedListStart } from '@/app/_lib/paginationScroll';
 
 import { CashbookEntryDialog } from './CashbookEntryDialog';
 import { LoadingGate } from '@/components/loading/LoadingGate';
@@ -40,12 +41,13 @@ export function CashbookPanel({ clubId }: CashbookPanelProps) {
   const [toDate, setToDate] = useState('');
   const [keyword, setKeyword] = useState('');
   const [hideExcluded, setHideExcluded] = useState(false);
+  const [page, setPage] = useState(0);
   const [registerType, setRegisterType] = useState<CashbookEntryType | null>(null);
   const [editTarget, setEditTarget] = useState<CashbookEntry | null>(null);
   // 삭제는 되돌릴 수 없다 — 확인받는 동안 대상 항목을 들고 있는다.
   const [deleteTarget, setDeleteTarget] = useState<CashbookEntry | null>(null);
 
-  const params = useMemo(
+  const filterParams = useMemo(
     () => ({
       ...(typeFilter !== 'ALL' ? { entryType: typeFilter } : {}),
       ...(categoryFilter !== 'ALL' ? { categoryCode: categoryFilter } : {}),
@@ -53,16 +55,47 @@ export function CashbookPanel({ clubId }: CashbookPanelProps) {
       ...(toDate ? { to: toDate } : {}),
       ...(keyword.trim() ? { keyword: keyword.trim() } : {}),
       ...(hideExcluded ? { hideExcluded: true } : {}),
-      page: 0,
-      size: PAGE_SIZE,
     }),
     [typeFilter, categoryFilter, fromDate, toDate, keyword, hideExcluded],
   );
 
-  const { data: page, isLoading } = useCashbookEntriesQuery(clubId, params);
-  const { data: summary } = useCashbookSummaryQuery(clubId, params);
+  // page 는 목록 요청에만 붙인다 — 합계는 조건 전체를 세므로 페이지를 넘겨도 다시 부르지 않는다.
+  const {
+    data: entryPage,
+    isLoading,
+    fetchStatus,
+    isFetchedAfterMount,
+    isPlaceholderData,
+    refetch: refetchEntries,
+  } = useCashbookEntriesQuery(clubId, { ...filterParams, page, size: PAGE_SIZE });
+  const { data: summary, isError: isSummaryError, refetch: refetchSummary } = useCashbookSummaryQuery(clubId, filterParams);
   const deleteEntry = useDeleteCashbookEntryMutation(clubId);
   const toggleExclusion = useToggleCashbookExclusionMutation(clubId);
+  const failureMessageId = useId();
+
+  // 지우기·제외·분류로 지금 페이지가 범위 밖이 되면 마지막 유효 페이지로 옮긴다(상태 보정 — useEffect 금지는 데이터 패칭 한정).
+  // 다시 받는 중(재시도 멈춤 포함)에는 판단하지 않는다 — 새 page 키는 받는 동안 이전 쪽 자리 채움을, 무효 표시된 옛 캐시는 지난 totalPages 를 들고 있다.
+  const loadedTotalPages = fetchStatus !== 'idle' ? undefined : entryPage?.totalPages;
+  useEffect(() => {
+    if (loadedTotalPages === undefined) return;
+    const lastPage = Math.max(0, loadedTotalPages - 1);
+    if (page > lastPage) setPage(lastPage);
+  }, [loadedTotalPages, page]);
+
+  // 이 키에서 실패를 본 뒤 다시 받는 중 — 실패 상자를 두고 버튼만 잠근다(다른 목록 화면과 같은 규칙).
+  // 2쪽 이후 실패 뒤에는 이전 쪽 자리 채움이 붙어도 다시 받는 중이다. 실패 캐시가 남은 쪽으로 다시 옮겨 온 직후는
+  // isFetchedAfterMount 가 거짓이라 들지 않는다 — 처음 가는 쪽처럼 이전 쪽을 흐리게 둔다.
+  // 받는 중 여부는 isFetching 이 아니라 fetchStatus 로 본다(보정 effect·빈 캐시 로딩도 같은 기준 — 첫 로딩 판정 isLoading 만
+  // 멈춤을 빼는 의도된 예외다). 재시도 대기 뒤 탭이 가려지면 TanStack 이 재시도를 멈춰(paused) isFetching 이 거짓이 되고,
+  // 그러면 잠긴 버튼이 '다시 시도'로 풀리거나 자리 채움 목록이 다시 그려진다.
+  const isRetrying = fetchStatus !== 'idle' && isFetchedAfterMount && (entryPage === undefined || isPlaceholderData);
+  // 받는 중인데 목록이 비면(무효 표시된 옛 빈 캐시 등) "없습니다"를 단정하지 않고 로딩으로 둔다.
+  const isListLoading = !isRetrying && (isLoading || (fetchStatus !== 'idle' && entryPage?.content.length === 0));
+  // 처음 가는 쪽·새 조건을 받는 동안 푸터는 이전 쪽 번호를 보인다 — 또 누르면 한 쪽을 건너뛰므로 잠근다(겉모습은 그대로).
+  const isFirstPage = entryPage?.page === 0;
+  const isLastPage = entryPage?.hasNext === false;
+  const isPreviousLocked = isFirstPage || isPlaceholderData;
+  const isNextLocked = isLastPage || isPlaceholderData;
 
   const onDelete = (entry: CashbookEntry) => {
     deleteEntry.mutate(entry.id, {
@@ -89,11 +122,11 @@ export function CashbookPanel({ clubId }: CashbookPanelProps) {
   };
 
   return (
-    <div className="space-y-4">
+    <div data-pagination-anchor="" className="space-y-4 scroll-mt-16 md:scroll-mt-6">
       <div className="grid grid-cols-3 gap-3">
-        <SummaryCard label="총수입" value={summary?.totalIncome ?? 0} tone="income" />
-        <SummaryCard label="총지출" value={summary?.totalExpense ?? 0} tone="expense" />
-        <SummaryCard label="장부 잔액" value={summary?.bookBalance ?? 0} tone="balance" />
+        <SummaryCard label="총수입" value={summary?.totalIncome} tone="income" />
+        <SummaryCard label="총지출" value={summary?.totalExpense} tone="expense" />
+        <SummaryCard label="장부 잔액" value={summary?.bookBalance} tone="balance" />
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -101,7 +134,10 @@ export function CashbookPanel({ clubId }: CashbookPanelProps) {
           <button
             key={value}
             type="button"
-            onClick={() => setTypeFilter(value)}
+            onClick={() => {
+              setTypeFilter(value);
+              setPage(0);
+            }}
             className={cn(
               'rounded-md border px-3 py-1.5 text-xs font-semibold transition-colors',
               typeFilter === value ? 'border-ink bg-ink text-paper' : 'border-line text-charcoal-2 hover:bg-graysoft',
@@ -112,7 +148,10 @@ export function CashbookPanel({ clubId }: CashbookPanelProps) {
         ))}
         <button
           type="button"
-          onClick={() => setHideExcluded((current) => !current)}
+          onClick={() => {
+            setHideExcluded((current) => !current);
+            setPage(0);
+          }}
           className={cn(
             'rounded-md border px-3 py-1.5 text-xs font-semibold transition-colors',
             hideExcluded ? 'border-ink bg-ink text-paper' : 'border-line text-charcoal-2 hover:bg-graysoft',
@@ -123,7 +162,10 @@ export function CashbookPanel({ clubId }: CashbookPanelProps) {
         <select
           aria-label="카테고리 필터"
           value={categoryFilter}
-          onChange={(event) => setCategoryFilter(isCashbookCategory(event.target.value) ? event.target.value : 'ALL')}
+          onChange={(event) => {
+            setCategoryFilter(isCashbookCategory(event.target.value) ? event.target.value : 'ALL');
+            setPage(0);
+          }}
           className="rounded-md border border-field px-3 py-1.5 text-sm outline-none focus-visible:border-ink focus-visible:ring-1 focus-visible:ring-ink"
         >
           <option value="ALL">전체 카테고리</option>
@@ -135,14 +177,20 @@ export function CashbookPanel({ clubId }: CashbookPanelProps) {
           type="date"
           aria-label="시작일"
           value={fromDate}
-          onChange={(event) => setFromDate(event.target.value)}
+          onChange={(event) => {
+            setFromDate(event.target.value);
+            setPage(0);
+          }}
           className="rounded-md border border-field px-3 py-1.5 text-sm outline-none focus-visible:border-ink focus-visible:ring-1 focus-visible:ring-ink"
         />
         <input
           type="date"
           aria-label="종료일"
           value={toDate}
-          onChange={(event) => setToDate(event.target.value)}
+          onChange={(event) => {
+            setToDate(event.target.value);
+            setPage(0);
+          }}
           className="rounded-md border border-field px-3 py-1.5 text-sm outline-none focus-visible:border-ink focus-visible:ring-1 focus-visible:ring-ink"
         />
         <input
@@ -150,7 +198,10 @@ export function CashbookPanel({ clubId }: CashbookPanelProps) {
           aria-label="장부 검색"
           placeholder="설명·메모·카테고리 검색"
           value={keyword}
-          onChange={(event) => setKeyword(event.target.value)}
+          onChange={(event) => {
+            setKeyword(event.target.value);
+            setPage(0);
+          }}
           className="ml-auto rounded-md border border-field px-3 py-1.5 text-sm outline-none focus-visible:border-ink focus-visible:ring-1 focus-visible:ring-ink"
         />
       </div>
@@ -160,65 +211,136 @@ export function CashbookPanel({ clubId }: CashbookPanelProps) {
         <button type="button" onClick={() => setRegisterType('EXPENSE')} className="rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:bg-graysoft">지출 등록</button>
       </div>
 
-      {isLoading ? (
+      {isListLoading ? (
         <LoadingGate label="장부 불러오는 중" className="min-h-0 py-8" />
-      ) : !page || page.content.length === 0 ? (
+      ) : isRetrying || !entryPage ? (
+        // 실패와 다시 받는 중을 한 분기로 그린다 — '다시 시도' 버튼이 같은 노드로 남아 포커스를 잃지 않는다.
+        <div className="rounded-xl border border-dashed border-line px-6 py-12 text-center">
+          <p id={failureMessageId} className="text-sm text-charcoal-2">장부를 불러오지 못했어요.</p>
+          <div className="mt-3 flex justify-center gap-2">
+            <button
+              type="button"
+              aria-disabled={isRetrying || undefined}
+              aria-describedby={failureMessageId}
+              onClick={() => {
+                if (isRetrying) return;
+                void refetchEntries();
+                // 함께 실패한 합계도 다시 받는다 — 받은 합계는 그대로 둔다(쪽 이동처럼 다시 부르지 않는다).
+                if (isSummaryError) void refetchSummary({ cancelRefetch: false });
+              }}
+              className="rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:bg-graysoft"
+            >
+              {isRetrying ? '다시 불러오는 중' : '다시 시도'}
+            </button>
+            {page > 0 && (
+              <button
+                type="button"
+                onClick={() => setPage(0)}
+                className="rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:bg-graysoft"
+              >
+                첫 페이지로
+              </button>
+            )}
+          </div>
+        </div>
+      ) : entryPage.content.length === 0 ? (
         <div className="rounded-xl border border-dashed border-line px-6 py-12 text-center">
           <p className="text-sm text-charcoal-2">장부 항목이 없습니다.</p>
           <p className="mt-1 text-xs text-charcoal-3">수입·지출을 등록하거나 BANK 거래를 동기화하면 표시됩니다.</p>
         </div>
       ) : (
-        <ul className="space-y-2">
-          {page.content.map((entry) => (
-            <li
-              key={entry.id}
-              className={cn(
-                // 모바일과 md(사이드바가 붙어 본문이 좁다)에서 한 줄이면 설명·분류가 잘린다 — lg 미만은 설명·분류 줄과 금액·버튼 줄로 나눈다(#1429).
-                'flex flex-col gap-2 rounded-xl border border-line px-4 py-3 lg:flex-row lg:items-center lg:justify-between lg:gap-4',
-                entry.excluded && 'opacity-60',
-              )}
-            >
-              <div className="min-w-0">
-                <p className="text-sm font-semibold text-ink max-lg:break-keep max-lg:break-words lg:truncate">
-                  {entry.description}
-                  <span className="ml-1.5 text-xs font-normal text-charcoal-3">
-                    {cashbookCategoryLabel(entry.categoryCode, entry.customCategory)}
-                  </span>
-                  {entry.source === 'BANK_API' && (
-                    <span className="ml-1.5 rounded bg-graysoft px-1.5 py-0.5 text-[10px] text-charcoal-3">자동</span>
-                  )}
-                  {entry.excluded && (
-                    <span className="ml-1.5 rounded bg-coral/10 px-1.5 py-0.5 text-[10px] text-coral-deep">제외됨</span>
-                  )}
-                </p>
-                <p className="mt-0.5 text-xs text-charcoal-3">{entry.transactionDate}{entry.memo ? ` · ${entry.memo}` : ''}</p>
-              </div>
-              <div className="flex shrink-0 items-center gap-3 max-lg:justify-end">
-                <span
-                  className={cn(
-                    'text-sm font-bold',
-                    entry.entryType === 'INCOME' ? 'text-sage-deep' : 'text-coral-deep',
-                    entry.excluded && 'line-through',
-                  )}
-                >
-                  {entry.entryType === 'INCOME' ? '+' : '−'}{formatWon(entry.amount)}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => onToggleExclusion(entry)}
-                  disabled={toggleExclusion.isPending}
-                  className="rounded-md border border-line px-2.5 py-1 text-xs font-semibold text-charcoal-2 transition-colors hover:bg-graysoft disabled:opacity-50"
-                >
-                  {entry.excluded ? '복원' : '제외'}
-                </button>
-                <button type="button" onClick={() => setEditTarget(entry)} className="rounded-md border border-line px-2.5 py-1 text-xs font-semibold text-charcoal-2 transition-colors hover:bg-graysoft">수정</button>
-                {entry.source === 'MANUAL' && (
-                  <button type="button" onClick={() => setDeleteTarget(entry)} disabled={deleteEntry.isPending} className="rounded-md border border-line px-2.5 py-1 text-xs font-semibold text-danger transition-colors hover:bg-danger/5 disabled:opacity-50">삭제</button>
+        // 처음 가는 쪽·새 조건을 받는 동안(자리 채움) 목록·푸터를 흐린다 — 이전 조건의 건수를 새 결과로 읽지 않게(#906).
+        // aria-busy 는 목록에만 — 쪽 표시 라이브 영역이 busy 영역 안에 들면 보조기기가 알림을 미룰 수 있다.
+        // 행 버튼은 잠그지 않는다 — 행 동작은 그 행 id 로만 가고, 삭제는 확인 창에 금액·설명을 보인다.
+        <div className={cn('space-y-4', isPlaceholderData && 'opacity-60 transition-opacity')}>
+          <ul aria-busy={isPlaceholderData || undefined} className="space-y-2">
+            {entryPage.content.map((entry) => (
+              <li
+                key={entry.id}
+                className={cn(
+                  // 모바일과 md(사이드바가 붙어 본문이 좁다)에서 한 줄이면 설명·분류가 잘린다 — lg 미만은 설명·분류 줄과 금액·버튼 줄로 나눈다(#1429).
+                  'flex flex-col gap-2 rounded-xl border border-line px-4 py-3 lg:flex-row lg:items-center lg:justify-between lg:gap-4',
+                  entry.excluded && 'opacity-60',
                 )}
-              </div>
-            </li>
-          ))}
-        </ul>
+              >
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-ink max-lg:break-keep max-lg:break-words lg:truncate">
+                    {entry.description}
+                    <span className="ml-1.5 text-xs font-normal text-charcoal-3">
+                      {cashbookCategoryLabel(entry.categoryCode, entry.customCategory)}
+                    </span>
+                    {entry.source === 'BANK_API' && (
+                      <span className="ml-1.5 rounded bg-graysoft px-1.5 py-0.5 text-[10px] text-charcoal-3">자동</span>
+                    )}
+                    {entry.excluded && (
+                      <span className="ml-1.5 rounded bg-coral/10 px-1.5 py-0.5 text-[10px] text-coral-deep">제외됨</span>
+                    )}
+                  </p>
+                  <p className="mt-0.5 text-xs text-charcoal-3">{entry.transactionDate}{entry.memo ? ` · ${entry.memo}` : ''}</p>
+                </div>
+                <div className="flex shrink-0 items-center gap-3 max-lg:justify-end">
+                  <span
+                    className={cn(
+                      'text-sm font-bold',
+                      entry.entryType === 'INCOME' ? 'text-sage-deep' : 'text-coral-deep',
+                      entry.excluded && 'line-through',
+                    )}
+                  >
+                    {entry.entryType === 'INCOME' ? '+' : '−'}{formatWon(entry.amount)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => onToggleExclusion(entry)}
+                    disabled={toggleExclusion.isPending}
+                    className="rounded-md border border-line px-2.5 py-1 text-xs font-semibold text-charcoal-2 transition-colors hover:bg-graysoft disabled:opacity-50"
+                  >
+                    {entry.excluded ? '복원' : '제외'}
+                  </button>
+                  <button type="button" onClick={() => setEditTarget(entry)} className="rounded-md border border-line px-2.5 py-1 text-xs font-semibold text-charcoal-2 transition-colors hover:bg-graysoft">수정</button>
+                  {entry.source === 'MANUAL' && (
+                    <button type="button" onClick={() => setDeleteTarget(entry)} disabled={deleteEntry.isPending} className="rounded-md border border-line px-2.5 py-1 text-xs font-semibold text-danger transition-colors hover:bg-danger/5 disabled:opacity-50">삭제</button>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+
+          {/* 같은 화면 청구 목록(BillList)과 같은 푸터 — 쪽 표시·버튼 상태는 받은 응답의 page·hasNext 를 따른다.
+              끝 쪽·받는 중에는 disabled 대신 aria-disabled — 누른 버튼이 꺼져 포커스가 문서 앞으로 빠지지 않게(WeekPicker 와 같은 이유).
+              끝 쪽만 조건부 클래스로 흐린다 — aria-disabled: 변형을 쓰면 받는 중 잠김까지 흐려져 깜빡인다(#1360). */}
+          <footer className="flex items-center justify-between text-xs text-charcoal-3">
+            <span>총 {entryPage.totalElements}건</span>
+            <nav aria-label="장부 페이지" className="flex items-center gap-2">
+              <button
+                type="button"
+                aria-disabled={isPreviousLocked || undefined}
+                onClick={(event) => {
+                  if (isPreviousLocked) return;
+                  setPage((current) => Math.max(0, current - 1));
+                  scrollToPaginatedListStart(event.currentTarget);
+                }}
+                className={cn('rounded-md border border-line px-2 py-1', isFirstPage && 'cursor-not-allowed opacity-40')}
+              >
+                이전
+              </button>
+              <span aria-live="polite" aria-atomic="true">
+                {entryPage.page + 1} / {Math.max(1, entryPage.totalPages)}
+              </span>
+              <button
+                type="button"
+                aria-disabled={isNextLocked || undefined}
+                onClick={(event) => {
+                  if (isNextLocked) return;
+                  setPage((current) => current + 1);
+                  scrollToPaginatedListStart(event.currentTarget);
+                }}
+                className={cn('rounded-md border border-line px-2 py-1', isLastPage && 'cursor-not-allowed opacity-40')}
+              >
+                다음
+              </button>
+            </nav>
+          </footer>
+        </div>
       )}
 
       {registerType && (
@@ -254,7 +376,8 @@ export function CashbookPanel({ clubId }: CashbookPanelProps) {
 
 type SummaryCardProps = {
   label: string;
-  value: number;
+  /** 못 받았으면(로딩·실패) undefined — 0원으로 단정하지 않고 '—' 를 보인다. */
+  value: number | undefined;
   tone: 'income' | 'expense' | 'balance';
 };
 
@@ -263,7 +386,7 @@ function SummaryCard({ label, value, tone }: SummaryCardProps) {
     <div className="rounded-xl border border-line px-4 py-3">
       <p className="text-xs text-charcoal-3">{label}</p>
       <p className={cn('mt-1 text-sm font-bold', tone === 'income' ? 'text-sage-deep' : tone === 'expense' ? 'text-coral-deep' : 'text-ink')}>
-        {formatWon(value)}
+        {value === undefined ? '—' : formatWon(value)}
       </p>
     </div>
   );

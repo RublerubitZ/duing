@@ -61,22 +61,68 @@ export function MyPage() {
   );
   const myClubs = myClubsQuery.data ?? [];
   const favorites = favoriteListQuery.data?.content ?? [];
+  // 찜 수는 받은 페이지 길이가 아니라 전체 수다 — 첫 페이지(20)만 받는다(#1580).
+  const favoritesTotalCount = favoriteListQuery.data?.totalElements ?? 0;
   const myInquiries = myInquiriesQuery.data?.content ?? [];
   const myInquiriesTotalCount = myInquiriesQuery.data?.totalElements ?? 0;
-  // 조회 중에는 "없음"이 아니라 "아직 모름"이다(#1500) — 정적 HTML·조회 전에 "…없어요"·0 을 그리지 않는다. 하이드레이션
-  // 프레임도 서버처럼 조회 중으로 둔다(캐시가 먼저 차 있어도 서버 HTML 의 스켈레톤과 어긋나지 않게).
-  const applicationsPending = !hydrated || applicationsQuery.isPending;
-  const myClubsPending = !hydrated || myClubsQuery.isPending;
-  const favoritesPending = !hydrated || favoriteListQuery.isPending;
-  const inquiriesPending = !hydrated || myInquiriesQuery.isPending;
+  // 실패 뒤 다시 받는 중 — TanStack 5 는 데이터 없이 다시 받으면 pending 으로 되돌리고 error·failureCount 도 비운다. 이 마운트에서
+  // 이미 결과(실패)를 받았는지(isFetchedAfterMount)로 처음 조회와 가른다 — 실패한 캐시를 든 채 다시 들어온 마운트 재조회는 처음
+  // 조회로 본다(#1756). 진행 여부는 isFetching 이 아니라 fetchStatus 로 본다 — 재시도 대기 뒤 탭이 가려져 있으면 요청이 멈춰
+  // ('paused') isFetching 이 내려가도 다시 받는 중이다.
+  // 찜·문의 훅은 이전 쪽 유지(placeholderData)를 쓰지만 이 화면은 쪽 키가 고정이라 자리표시가 붙지 않는다(clear() 뒤는 /me 가드가 화면을 내린다).
+  const applicationsRetrying =
+    applicationsQuery.fetchStatus !== 'idle' &&
+    applicationsQuery.isFetchedAfterMount &&
+    (applicationsQuery.data === undefined || applicationsQuery.isPlaceholderData);
+  const myClubsRetrying =
+    myClubsQuery.fetchStatus !== 'idle' &&
+    myClubsQuery.isFetchedAfterMount &&
+    (myClubsQuery.data === undefined || myClubsQuery.isPlaceholderData);
+  const favoritesRetrying =
+    favoriteListQuery.fetchStatus !== 'idle' &&
+    favoriteListQuery.isFetchedAfterMount &&
+    (favoriteListQuery.data === undefined || favoriteListQuery.isPlaceholderData);
+  const inquiriesRetrying =
+    myInquiriesQuery.fetchStatus !== 'idle' &&
+    myInquiriesQuery.isFetchedAfterMount &&
+    (myInquiriesQuery.data === undefined || myInquiriesQuery.isPlaceholderData);
+  // 조회 중에는 "없음"이 아니라 "아직 모름"이다(#1500) — 정적 HTML·조회 전에 "…없어요" 대신 스켈레톤을 그린다. 하이드레이션
+  // 프레임도 서버처럼 조회 중으로 둔다(캐시가 먼저 차 있어도 서버 HTML 의 스켈레톤과 어긋나지 않게). 실패 뒤 다시 받는 중은
+  // 스켈레톤 대신 실패 안내를 그대로 둔다 — 누른 버튼이 남아야 포커스가 빠지지 않는다(#1756).
+  const applicationsPending = !hydrated || (applicationsQuery.isPending && !applicationsRetrying);
+  const myClubsPending = !hydrated || (myClubsQuery.isPending && !myClubsRetrying);
+  const favoritesPending = !hydrated || (favoriteListQuery.isPending && !favoritesRetrying);
+  const inquiriesPending = !hydrated || (myInquiriesQuery.isPending && !inquiriesRetrying);
+  // 받은 목록이 없으면(조회 중 또는 첫 조회 실패) 셀 것이 없다 — 0 은 거짓이다(#1579). 옛 목록을 든 채 재조회가 실패하면 마지막 숫자를 둔다(#1549 와 같은 기준).
+  const applicationsUnknown = !hydrated || applicationsQuery.data === undefined;
+  const myClubsUnknown = !hydrated || myClubsQuery.data === undefined;
+  const favoritesUnknown = !hydrated || favoriteListQuery.data === undefined;
+  const inquiriesUnknown = !hydrated || myInquiriesQuery.data === undefined;
+  // 받은 목록 없이 실패한 섹션(실패 뒤 다시 받는 중 포함)에만 다시 시도를 넘긴다 — 다시 받는 동안 섹션은 버튼만 잠근다.
+  const retryApplications =
+    hydrated && applicationsQuery.data === undefined && (applicationsQuery.isError || applicationsRetrying)
+      ? () => void applicationsQuery.refetch()
+      : undefined;
+  const retryMyClubs =
+    hydrated && myClubsQuery.data === undefined && (myClubsQuery.isError || myClubsRetrying)
+      ? () => void myClubsQuery.refetch()
+      : undefined;
+  const retryFavorites =
+    hydrated && favoriteListQuery.data === undefined && (favoriteListQuery.isError || favoritesRetrying)
+      ? () => void favoriteListQuery.refetch()
+      : undefined;
+  const retryInquiries =
+    hydrated && myInquiriesQuery.data === undefined && (myInquiriesQuery.isError || inquiriesRetrying)
+      ? () => void myInquiriesQuery.refetch()
+      : undefined;
 
   /* ── 섹션 순서 — 진행 중 지원이 없으면 빈 "지원 현황" 대신 내 동아리를 먼저 보여준다 ── */
-  // 로딩 중에는 "0건" 이 아니라 "아직 모름" 이다 — 그대로 0 을 넘기면 pending 동안 joined-first 로 그렸다가
+  // 조회 중 또는 첫 조회 실패에는 "0건" 이 아니라 "아직 모름" 이다 — 그대로 0 을 넘기면 그동안 joined-first 로 그렸다가
   // 응답이 오는 순간 apply-first 로 뒤집혀 섹션이 통째로 점프한다. 미확정 구간은 1(=기본 apply-first)로 고정하고,
   // 0건이 확정된 뒤에만 재배치한다.
   const order = useMemo(
-    () => resolveSectionOrder(applicationsPending ? 1 : applications.length),
-    [applicationsPending, applications.length],
+    () => resolveSectionOrder(applicationsUnknown ? 1 : applications.length),
+    [applicationsUnknown, applications.length],
   );
   const sections = order.map((id) => ({
     id,
@@ -186,13 +232,13 @@ export function MyPage() {
   };
 
   /* ── Tabs with live count badges ── */
-  // 조회 중인 섹션은 숫자를 숨긴다(탭은 count 가 없으면 배지를 그리지 않는다).
+  // 숫자를 모르는 섹션(조회 중 또는 첫 조회 실패)은 숫자를 숨긴다(탭은 count 가 없으면 배지를 그리지 않는다).
   const sectionCount: Record<SectionId, number | undefined> = {
-    apply: applicationsPending ? undefined : applications.length,
-    joined: myClubsPending ? undefined : myClubs.length,
-    saved: favoritesPending ? undefined : favorites.length,
-    inquiries: inquiriesPending ? undefined : myInquiriesTotalCount,
-    archived: applicationsPending ? undefined : archivedApplications.length,
+    apply: applicationsUnknown ? undefined : applications.length,
+    joined: myClubsUnknown ? undefined : myClubs.length,
+    saved: favoritesUnknown ? undefined : favoritesTotalCount,
+    inquiries: inquiriesUnknown ? undefined : myInquiriesTotalCount,
+    archived: applicationsUnknown ? undefined : archivedApplications.length,
   };
   const sectionsWithCount = sections.map((section) => ({ ...section, count: sectionCount[section.id] }));
 
@@ -215,9 +261,9 @@ export function MyPage() {
         <MyPageHeader
           name={user?.name ?? '—'}
           studentId={user?.studentId ?? '—'}
-          applyCount={applicationsPending ? null : applications.length}
-          joinedCount={myClubsPending ? null : myClubs.length}
-          savedCount={favoritesPending ? null : favorites.length}
+          applyCount={applicationsUnknown ? null : applications.length}
+          joinedCount={myClubsUnknown ? null : myClubs.length}
+          savedCount={favoritesUnknown ? null : favoritesTotalCount}
         />
 
         <AcceptanceBanner myClubs={myClubsPending ? NO_CLUBS : myClubs} />
@@ -230,18 +276,47 @@ export function MyPage() {
 
         {order.map((id) => (
           <div key={id} ref={refFor(id)} data-section={id}>
-            {id === 'apply' && <SectionApply applications={applications} isPending={applicationsPending} />}
-            {id === 'joined' && <SectionMyClubs myClubs={myClubs} isPending={myClubsPending} />}
-            {id === 'saved' && <SectionSaved favorites={favorites} isPending={favoritesPending} />}
+            {id === 'apply' && (
+              <SectionApply
+                applications={applications}
+                isPending={applicationsPending}
+                onRetry={retryApplications}
+                isRetrying={applicationsRetrying}
+              />
+            )}
+            {id === 'joined' && (
+              <SectionMyClubs
+                myClubs={myClubs}
+                isPending={myClubsPending}
+                onRetry={retryMyClubs}
+                isRetrying={myClubsRetrying}
+              />
+            )}
+            {id === 'saved' && (
+              <SectionSaved
+                favorites={favorites}
+                totalCount={favoritesTotalCount}
+                isPending={favoritesPending}
+                onRetry={retryFavorites}
+                isRetrying={favoritesRetrying}
+              />
+            )}
             {id === 'inquiries' && (
               <SectionInquiries
                 inquiries={myInquiries}
                 totalCount={myInquiriesTotalCount}
                 isPending={inquiriesPending}
+                onRetry={retryInquiries}
+                isRetrying={inquiriesRetrying}
               />
             )}
             {id === 'archived' && (
-              <SectionArchived applications={archivedApplications} isPending={applicationsPending} />
+              <SectionArchived
+                applications={archivedApplications}
+                isPending={applicationsPending}
+                onRetry={retryApplications}
+                isRetrying={applicationsRetrying}
+              />
             )}
           </div>
         ))}

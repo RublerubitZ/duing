@@ -24,6 +24,11 @@
   IP 레이트리밋 버킷을 나눠 쓴다. 로그인 실패·휴대폰 인증 발송 등이 무더기로 막힌다(#1112 이전 상태).
   조회 요청 제한(한 IP 분당 GET·HEAD, 기본 1000)도 엣지 IP 단위로 세게 되어, 공격 트래픽이 섞이면 조회 전체가 429 가 될 수 있다 —
   이미 그렇게 됐으면 서버 `.env` 에 `DUING_RATE_LIMIT_API_READ_PER_MINUTE=0` 을 넣고 `docker compose up -d` 로 먼저 끈다.
+  꺼졌는지는 `docker compose ps backend` 의 healthy 와 함께 `docker compose logs backend | grep '조회 요청 제한'` 의 시작 줄이
+  `[조회 요청 제한] 비활성 — …` 인지로 본다. 값을 비우거나 오타를 내면 이미지에 따라 다르다 — 2026-11-18 릴리스(main `ef4b79296`)
+  이미지까지는 기동이 실패하고 재시작을 되풀이한다(이 이미지에는 시작 줄이 없어 healthy 가 곧 값을 정수로 읽었다는 뜻이다).
+  그 뒤 릴리스부터는 꺼지지 않고 기본값 1000 으로 켜진 채 healthy 가 되니 시작 줄로 확인한다.
+  시작 줄은 준비 완료 뒤에 찍혀 healthy 직후에는 아직 없을 수 있으니 잠시 뒤 다시 보고, 이미지가 무엇인지는 줄 유무가 아니라 `.env` 의 `BACKEND_IMAGE` 태그로 확인한다.
 - **SSL/TLS 모드가 유연(Flexible)인 채로 프록시를 켜면**: Cloudflare 가 원본에 HTTP 로 붙고 Caddy 가 HTTPS 로 되돌려 보내
   리다이렉트가 끝없이 돈다(api 전체 장애).
 - **DNS 가 다 바뀌기 전에 방화벽을 잠그면**: 아직 직결로 들어오는 사용자가 막힌다(장애).
@@ -63,38 +68,56 @@
 ```bash
 cd /home/ubuntu/duing
 docker compose ps caddy    # caddy 가 Up 인지 먼저 본다
+docker compose exec -T caddy caddy version                # 떠 있는 caddy 버전
+grep -E '^ *image: caddy' docker-compose.yml              # 디스크의 caddy 태그
 docker compose exec -T caddy curl -s localhost:2019/config/apps/http/servers | grep -o '"client_ip_headers":\[[^]]*\]' || echo "신뢰 블록 없음(또는 조회 실패)"
 ```
 
-`"client_ip_headers":["Cf-Connecting-Ip"]` 가 나오면 이미 있다. 1-2 로 넘어간다. 없으면 아래를 그대로 실행한다.
+떠 있는 버전(`caddy version` 의 `v2.11.x`)과 디스크의 태그(`caddy:2.11.x-alpine`)가 **다르면** 디스크와 떠 있는 caddy 가 다른 벌이다(배포가 끝나지 않았다) — **reload 하지 않는다**(아래 둘째 블록의 reload 는 떠 있는 버전에 디스크의 Caddyfile 을 올린다 — 2.11.8 미만에 새 형태 Caddyfile 이면 :443 HTTP/2 가 켜진다). [`UPTIME.md`](./UPTIME.md#caddy-롤백-증상별) 의 '상태를 모를 때' 를 먼저 처리하고 이 블록부터 다시 본다. caddy 가 Up 이 아니면 버전을 읽지 못한다 — 그때는 [`UPTIME.md`](./UPTIME.md#caddy-롤백-증상별) 의 'caddy 가 뜨지 않는다' 가 먼저다.
+
+`"client_ip_headers":["Cf-Connecting-Ip"]` 가 나오면 이미 있다. 1-2 로 넘어간다. 없으면 아래 두 블록을 차례로 실행한다.
 
 ```bash
 cd /home/ubuntu/duing
 cp Caddyfile Caddyfile.before-emergency
 CF_RANGES="$( { curl -fsS https://www.cloudflare.com/ips-v4; echo; curl -fsS https://www.cloudflare.com/ips-v6; } | tr -s '[:space:]' ' ' | sed 's/^ //;s/ $//')"
 echo "$CF_RANGES" | wc -w    # 20 이상이어야 한다(2026-10 기준 22)
-awk -v ranges="$CF_RANGES" '{ print } $0 == "\tservers {" && !done { print "\t\ttrusted_proxies static " ranges; print "\t\tclient_ip_headers Cf-Connecting-Ip"; done = 1 }' Caddyfile > /tmp/Caddyfile.emergency
+awk -v ranges="$CF_RANGES" '{ print } ($0 == "\tservers {" || $0 == "\tservers :443 {") && !done { print "\t\ttrusted_proxies static " ranges; print "\t\tclient_ip_headers Cf-Connecting-Ip"; done = 1 }' Caddyfile > /tmp/Caddyfile.emergency
 grep -cE '^[[:space:]]+client_ip_headers Cf-Connecting-Ip$' /tmp/Caddyfile.emergency    # 1 이어야 한다
 docker compose exec -T caddy caddy validate --config - --adapter caddyfile < /tmp/Caddyfile.emergency
-cp /tmp/Caddyfile.emergency Caddyfile
-docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile
-docker compose exec -T caddy curl -s localhost:2019/config/apps/http/servers | grep -o '"client_ip_headers":\[[^]]*\]'
+docker compose exec -T caddy caddy adapt --config - --adapter caddyfile < /tmp/Caddyfile.emergency | grep -o '"protocols":\[[^]]*\]' | wc -l    # 2 이어야 한다(서버마다 하나 — 옛 형태·새 형태 모두)
+docker compose exec -T caddy caddy adapt --config - --adapter caddyfile < /tmp/Caddyfile.emergency | grep -o '"protocols":\[[^]]*\]' | grep -c '"h2"'    # 떠 있는 caddy 가 2.11.8 미만이면 0 이어야 한다
 ```
 
-- 마지막 줄에 `"client_ip_headers":["Cf-Connecting-Ip"]` 가 나와야 반영된 것이다. reload 성공 메시지만으로는 반영의 증거가 아니다.
-  - 안 나오면 컨테이너가 옛 파일(inode)을 보고 있는 것이다(2026-08-30 사례). `docker compose up -d --force-recreate caddy` 뒤 다시 되읽는다.
+`wc -w` 가 20 이상, `grep -c` 가 1, validate 가 통과하고, 어댑트 두 줄이 `2` 와 (떠 있는 caddy 가 2.11.8 미만이면) `0` 일 때만 아래를 실행한다.
+
+- 어댑트 줄 수가 1 이면 손으로 고친 블록이 :443 의 `protocols`·시간 상한을 지운 것이다(그대로 reload 하면 2.11.4 기본값 h1 h2 h3 로 뜬다) — 아래 '`grep -c` 가 1 이 아니면' 의 자리 규칙대로 `/tmp/Caddyfile.emergency` 를 고치고 validate 줄부터 다시 돌린다.
+- 어댑트 줄 수가 0 이면 파일에 `protocols` 가 하나도 없다(전역 `servers` 블록이 없던 파일 — 아래 '전역 블록 자체가 없으면' 으로 블록을 새로 만든 경우도 그렇다). 그대로 reload 하면 두 서버가 기본값 h1 h2 h3 로 뜬다. reload 하지 않는다 — 서버의 Caddyfile 이 저장소의 어느 형태와도 다르니 1-5 저장소 핫픽스로 간다.
+- 떠 있는 caddy 가 2.11.8 미만인데 `h2` 줄이 0 이 아니면 디스크의 Caddyfile 이 그 버전에 :443 HTTP/2 를 켠다(첫 상태 확인의 버전과 태그가 같아도 Caddyfile 만 새 형태로 남을 수 있다). reload 하지 않는다. 먼저 [`UPTIME.md`](./UPTIME.md#caddy-롤백-증상별) 의 '상태를 모를 때' 를 처리하고, 그 뒤에도 이 줄이 0 이 아니면 같은 절의 '손으로 내릴 때' 로 디스크를 :443 `protocols h1` 에 맞춘 뒤 이 절을 처음부터 다시 한다.
+
+```bash
+cd /home/ubuntu/duing
+cp /tmp/Caddyfile.emergency Caddyfile
+docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile
+docker compose exec -T caddy curl -s localhost:2019/config/apps/http/servers | grep -oE '"(client_ip_headers|protocols)":\[[^]]*\]'    # 옛 형태: client_ip_headers 두 줄 + "protocols":["h1"] 두 줄 · 새 형태: client_ip_headers 한 줄 + ["h1","h2"] 한 줄 + ["h1"] 한 줄
+```
+
+- awk 는 전역 블록의 `servers :443 {` 줄(Caddy 2.11.9 전환 뒤 형태)이나 `servers {` 줄(그 전 형태) 가운데 먼저 나오는 줄 바로 아래에 두 줄을 넣는다. 이 문서는 develop 기준이라 서버 파일이 다음 릴리스 배포 전까지 옛 형태일 수 있어 둘 다 받는다. `servers :80 {` 블록에는 넣지 않는다 — :80 은 리다이렉트만 한다.
+- 마지막 명령의 출력에 `"client_ip_headers":["Cf-Connecting-Ip"]` 가 나와야 반영된 것이다. reload 성공 메시지만으로는 반영의 증거가 아니다. `"protocols"` 줄도 두 줄(서버마다 하나)이어야 한다 — 한 줄뿐이면 손으로 만든 블록이 :443 의 `protocols`·시간 상한을 지운 것이다(2.11.4 기본값 h1 h2 h3 로 뜬다). 아래 '`grep -c` 가 1 이 아니면' 의 자리 규칙대로 고쳐 다시 reload 한다.
+  - 안 나오면 컨테이너가 옛 파일(inode)을 보고 있거나(2026-08-30 사례), 손으로 넣었다면 두 줄이 잘못된 자리(새로 만든 `servers` 블록 등 — 아래 '`grep -c` 가 1 이 아니면' 의 자리 규칙)에 있는 것이다. 자리가 맞으면 `docker compose up -d --no-deps --force-recreate caddy` 뒤 다시 되읽는다.
     인증서는 `caddy_data` 볼륨에 있어 재발급되지 않고, 끊김은 수 초다.
 - **`cp` 로 덮어쓴다.** Caddyfile 은 단일 파일 bind mount 라 inode 가 바뀌면 컨테이너가 옛 파일을 계속 본다. `mv` 나 편집기로 직접 저장하지 않는다.
-- 검증은 **지금 돌고 있는 Caddy** 로 한다. 따로 받아 둔 이미지는 운영과 버전이 다를 수 있다(2026-10 기준 운영 2.11.4 — 버전마다 받는 옵션이 다르다).
-  caddy 컨테이너가 죽어 있으면 `docker run --rm -i <docker-compose.yml 의 caddy 이미지> caddy validate --config - --adapter caddyfile < …` 로 대신한다.
+- 검증은 **지금 돌고 있는 Caddy** 로 한다. 따로 받아 둔 이미지는 운영과 버전이 다를 수 있다(운영 버전은 서버 docker-compose.yml 의 caddy 서비스 이미지 태그다 — 버전마다 받는 옵션이 다르다).
+  caddy 컨테이너가 죽어 있으면 `docker run --rm -i <docker-compose.yml 의 caddy 이미지> caddy validate --config - --adapter caddyfile < …` 로 대신한다(어댑트 줄도 같은 이미지의 `caddy adapt` 로).
 - `wc -w` 가 20 미만이면(Cloudflare 목록을 못 받음) [부록 A](#부록-a-cloudflare-대역-2026-10-07) 의 IPv4·IPv6 22개를 공백으로 이어 `CF_RANGES` 에 직접 넣는다.
-- `grep -c` 가 1 이 아니면 자동 삽입이 안 된 것이다. `cp Caddyfile /tmp/Caddyfile.emergency` 로 사본을 다시 만들어 편집기로 고친 뒤, 위 명령의 `docker run … validate` 줄부터 이어서 실행한다.
-  - 전역 블록의 `servers {` 바로 아래에 두 줄을 넣는다.
+- `grep -c` 가 1 이 아니면 자동 삽입이 안 된 것이다. `cp Caddyfile /tmp/Caddyfile.emergency` 로 사본을 다시 만들어 편집기로 고친 뒤, 첫 블록의 `caddy validate` 줄부터 이어서 실행한다(어댑트 두 줄이 위 조건을 맞출 때만 둘째 블록).
+  - 전역 블록에 `servers` 블록이 이미 있으면 새로 만들지 않는다 — 있는 블록 안에 두 줄만 넣는다. 새 형태에 주소 없는 `servers {` 를 더하면 validate 는 통과하는데 어느 서버에도 붙지 않고, 옛 형태에 `servers :443 {` 블록을 따로 더하면 :443 에서 `protocols h1`·시간 상한이 빠진다(2026-11-19 어댑트로 확인).
+  - 전역 블록의 `servers :443 {` 줄 바로 아래에 두 줄을 넣는다. 서버 파일이 아직 옛 형태라 전역 블록에 `servers {` 한 줄만 있으면 그 아래에 넣는다. `servers :80 {` 블록에는 넣지 않는다.
   - 전역 블록 자체가 없으면 머리 주석 다음, `api.duings.com {` 앞에 아래 블록을 새로 만든다.
 
     ```
     {
-    	servers {
+    	servers :443 {
     		trusted_proxies static <부록 A 의 22개 대역을 공백으로 이어서>
     		client_ip_headers Cf-Connecting-Ip
     	}
@@ -178,9 +201,10 @@ docker compose exec -T caddy curl -s localhost:2019/config/apps/http/servers | g
 
 1-1 은 서버 파일만 바꿨다. Deploy Backend 가 한 번이라도 돌면 저장소 파일로 덮어써 신뢰 블록이 사라지고 #1112 회귀가 난다. 저장소에도 같은 상태를 넣는다.
 
-- 저장소에 넣을 것은 두 가지다. ① `deploy/Caddyfile` 전역 `servers {` 블록에 1-1 과 같은 두 줄(최신 Cloudflare 대역)
+- 저장소에 넣을 것은 두 가지다. ① `deploy/Caddyfile` 의 `servers :443 {` 블록(main 이 아직 옛 형태면 `servers {` 블록)에 1-1 과 같은 두 줄(최신 Cloudflare 대역 — :80 블록에는 넣지 않는다)
   ② `.github/workflows/deploy-config-ci.yml` 첫 단언을 #1112(`1d960e0d4`)의 존재 단언으로 되돌리기. 이 두 파일만 바꾼다 — 신뢰 블록을 지운
   #1395 의 squash 커밋을 통째로 `git revert` 하지 않는다(그 커밋에는 이 런북의 1-5·2-6 안내도 들어 있어, 되돌리면 이 절차 안내까지 함께 되돌아간다).
+  - #1112 의 존재 단언은 어댑트 결과의 `srv0` 을 본다. servers 를 주소별로 나눈 뒤에도 `srv0` 은 :443 서버라(2026-11-19 확인) 단언을 그대로 되살리면 된다.
 - **develop 에 아직 릴리스하지 않은 변경이 없으면**: 위 두 변경을 develop PR 로 머지한 뒤 main 으로 승격한다.
 - **미릴리스 변경이 있으면**: 공격 중에 그것까지 내보내지 않도록, main 에서 분기한 핫픽스 PR(→ main)로 위 두 변경만 올린다. 같은 변경을 develop 에도 PR 로 반영한다.
 - 핫픽스 배포(Deploy Backend)는 백엔드 컨테이너도 다시 만들어 수십 초 끊긴다. 공격이 잦아든 틈에 한다.
@@ -240,7 +264,7 @@ docker compose exec -T caddy curl -s localhost:2019/config/apps/http/servers | g
    echo "$servers_json" | grep -c '"client_ip_headers"'    # 0 이어야 한다
    ```
 
-   - `0` 이 아니면 아직 반영되지 않은 것이다. 1-1 처럼 `docker compose up -d --force-recreate caddy` 뒤 다시 되읽는다.
+   - `0` 이 아니면 아직 반영되지 않은 것이다. 1-1 처럼 `docker compose up -d --no-deps --force-recreate caddy` 뒤 다시 되읽는다.
    - "조회 실패" 가 찍히면 관리 API 를 못 읽은 것이다(`0` 이 함께 나와도 믿지 않는다). `docker compose ps caddy` 부터 본다.
 6. **저장소**
    - 1-5 핫픽스를 했다면 그 PR 을 되돌리는 PR(`git revert` — 두 파일만 바뀐다: 신뢰 블록 제거 + 부재 단언)을 머지하고 main 으로 승격한다.
