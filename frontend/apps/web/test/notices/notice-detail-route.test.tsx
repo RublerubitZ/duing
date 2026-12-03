@@ -19,11 +19,11 @@ vi.mock('@/app/notices/[noticeId]/_pages/NoticeDetailPage', async () => {
   const { createElement } = await import('react');
   const { useQueryClient } = await import('@tanstack/react-query');
   return {
-    NoticeDetailPage: function NoticeDetailPageProbe() {
+    NoticeDetailPage: function NoticeDetailPageProbe({ showAd }: { showAd?: boolean }) {
       const state = useQueryClient().getQueryState<{ title: string }>(['notices', 'detail', 42]);
       return createElement(
         'p',
-        { 'data-testid': 'probe' },
+        { 'data-testid': 'probe', 'data-show-ad': String(showAd === true) },
         state?.data ? `${state.data.title}|${state.dataUpdatedAt}` : 'no-seed',
       );
     },
@@ -155,6 +155,8 @@ describe('소식 상세 라우트 — 광고 스크립트는 공개 소식에만
     await renderRoute('42');
 
     expect(screen.getAllByTestId('adsense-script')).toHaveLength(1);
+    // 수동 광고 단위는 로더를 실은 문서에서만 — 같은 판정을 화면에 넘긴다.
+    expect(screen.getByTestId('probe')).toHaveAttribute('data-show-ad', 'true');
   });
 
   it.each(['notFound', 'unavailable'] as const)('%s 셸에는 싣지 않는다', async (status) => {
@@ -163,11 +165,13 @@ describe('소식 상세 라우트 — 광고 스크립트는 공개 소식에만
     await renderRoute('42');
 
     expect(screen.queryAllByTestId('adsense-script')).toHaveLength(0);
+    expect(screen.getByTestId('probe')).toHaveAttribute('data-show-ad', 'false');
   });
 
   it('형식이 틀린 id 셸에는 싣지 않는다', async () => {
     await renderRoute('042');
 
     expect(screen.queryAllByTestId('adsense-script')).toHaveLength(0);
+    expect(screen.getByTestId('probe')).toHaveAttribute('data-show-ad', 'false');
   });
 });

@@ -9,6 +9,11 @@ import { ApiClientProvider, clubQueryKeys } from '@duing/hooks';
 
 import { ToastProvider } from '@/app/_components/toast/ToastProvider';
 
+// 광고 단위 탐침 — 화면이 어느 자리의 단위를 어느 분기에 그리는지만 본다(단위 자체는 adsense-unit.test.tsx).
+vi.mock('@/app/_components/AdSenseUnit', () => ({
+  AdSenseUnit: ({ placement }: { placement: string }) => <i data-testid="adsense-unit" data-placement={placement} />,
+}));
+
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn(), refresh: vi.fn() }),
   usePathname: () => '/clubs/1',
@@ -129,12 +134,12 @@ function createQueryClient() {
 }
 
 // rerender 도 같은 트리를 넘겨야 상세가 다시 마운트되지 않고 다시 그려진다.
-function pageTree(queryClient: QueryClient) {
+function pageTree(queryClient: QueryClient, showAd?: boolean) {
   return (
     <ApiClientProvider client={apiClient}>
       <QueryClientProvider client={queryClient}>
         <ToastProvider>
-          <ClubDetailPage clubId={CLUB_ID} />
+          <ClubDetailPage clubId={CLUB_ID} showAd={showAd} />
         </ToastProvider>
       </QueryClientProvider>
     </ApiClientProvider>
@@ -209,6 +214,31 @@ describe('동아리 상세 page 랜딩 조립', () => {
         screen.queryByRole('status', { name: '대표 활동 불러오는 중' }),
       ).not.toBeInTheDocument(),
     );
+  });
+});
+
+describe('동아리 상세 — 수동 광고 단위는 서버가 넘긴 showAd 와 본문 분기에서만', () => {
+  it('showAd 면 본문에 동아리 상세 단위를 그린다', async () => {
+    seed();
+    render(pageTree(createQueryClient(), true));
+
+    expect(await screen.findByTestId('adsense-unit')).toHaveAttribute('data-placement', 'clubDetail');
+  });
+
+  it('showAd 가 없으면(인터셉트 모달·광고 대상 아님) 그리지 않는다', async () => {
+    seed();
+    renderPage();
+
+    await screen.findByRole('tablist');
+    expect(screen.queryByTestId('adsense-unit')).toBeNull();
+  });
+
+  it('showAd 여도 "볼 수 없음" 화면에는 그리지 않는다 — 시드 뒤 재요청이 404 로 바뀐 경우', async () => {
+    seedDetailStatus(404);
+    render(pageTree(createQueryClient(), true));
+
+    await screen.findByRole('heading', { name: '이 동아리는 지금 볼 수 없어요' });
+    expect(screen.queryByTestId('adsense-unit')).toBeNull();
   });
 });
 

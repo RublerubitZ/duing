@@ -16,13 +16,19 @@ const CONTENT_SECURITY_POLICY_REPORT_ONLY = [
   "form-action 'self'",
   // AdSense 로더(layout.tsx head + 콘텐츠가 있는 상세 page.tsx 가 head 로 호이스팅). 이 정책은 Report-Only 라 빼도 광고는 동작하지만,
   // 관찰 채널이 애드센스 위반으로 상시 오염되면 "실제 위반 출처 실측"이라는 존재 이유가 죽는다.
-  // 광고가 실제 게재되기 시작하면 후속 리소스 호스트(adtrafficquality 등)가 위반으로 찍힐 것 —
-  // 그때 관찰된 실측 호스트만 추가한다(선제 나열 금지).
-  "script-src 'self' 'unsafe-inline' https://pagead2.googlesyndication.com",
+  // 게재가 시작된 뒤(2026-12) 운영 콘솔에서 실측한 후속 호스트를 더했다 — 동의 메시지(fundingchoicesmessages)·
+  // 무효 트래픽 검사(adtrafficquality)·광고 프레임(doubleclick·www.google.com). 새 호스트도 관찰된 것만 추가한다(선제 나열 금지).
+  // 이 호스트 목록은 관찰 잡음을 줄이는 용도다 — 구글은 광고 코드의 도메인이 바뀐다며 nonce + 'strict-dynamic' 형태만
+  // 지원한다고 밝히므로(https://support.google.com/adsense/answer/16283098), enforce 로 올릴 때 이 목록을 그대로 쓰지 않는다.
+  "script-src 'self' 'unsafe-inline' https://pagead2.googlesyndication.com https://fundingchoicesmessages.google.com https://ep2.adtrafficquality.google",
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: https://files.duings.com",
+  "img-src 'self' data: blob: https://files.duings.com https://ep1.adtrafficquality.google",
+  // frame-src 를 따로 두지 않으면 default-src 'self' 로 떨어져 광고 프레임이 전부 위반으로 찍힌다.
+  "frame-src 'self' https://googleads.g.doubleclick.net https://ep2.adtrafficquality.google https://www.google.com",
   "font-src 'self' data:",
-  "connect-src 'self' https://api.duings.com https://*.sentry.io https://*.ingest.sentry.io",
+  // 뒤 세 출처는 애드센스 실측분(로더 ping·동의 메시지 기록·무효 트래픽 검사 설정). PostHog 툴바가 자기 계측을 보내는
+  // internal-cf.posthog.com 은 툴바를 켠 운영자 브라우저에서만 찍히므로 넣지 않는다(방문자 수집은 /ingest 프록시 = 'self').
+  "connect-src 'self' https://api.duings.com https://*.sentry.io https://*.ingest.sentry.io https://pagead2.googlesyndication.com https://fundingchoicesmessages.google.com https://ep1.adtrafficquality.google",
   "worker-src 'self' blob:",
 ].join('; ');
 
