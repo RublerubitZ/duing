@@ -1,6 +1,6 @@
 // client ID 는 공개 식별자다(시크릿 아님).
-const ADSENSE_LOADER_SRC =
-  'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-3402309590379365';
+export const ADSENSE_CLIENT_ID = 'ca-pub-3402309590379365';
+const ADSENSE_LOADER_SRC = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${ADSENSE_CLIENT_ID}`;
 
 /**
  * Google AdSense 로더 스크립트 — 레이아웃(AdSenseLoader)과 콘텐츠 상세 page.tsx 가 함께 쓴다.
