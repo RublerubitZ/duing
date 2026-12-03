@@ -7,7 +7,7 @@ vi.mock('../../app/notices/_components/NoticeContent', () => ({
   NoticeContent: ({ content }: { content: string }) => <div data-testid="notice-content">{content}</div>,
 }));
 
-// 광고 단위 탐침 — 실제 단위는 빌드 때 굳는 슬롯 환경변수가 있어야 그려진다(adsense-unit.test.tsx 가 본다).
+// 광고 단위 탐침 — 화면이 어느 자리의 단위를 어느 분기에 그리는지만 본다(단위 자체는 adsense-unit.test.tsx).
 vi.mock('@/app/_components/AdSenseUnit', () => ({
   AdSenseUnit: ({ placement }: { placement: string }) => <i data-testid="adsense-unit" data-placement={placement} />,
 }));
