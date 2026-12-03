@@ -9,8 +9,9 @@ const BELOW_CONTENT_FRAME =
   'has-[ins[data-ad-status=filled]]:mt-10 has-[ins[data-ad-status=unfilled]]:hidden';
 // 목록 사이 단위의 겉 상자 — 채워지면 목록 행(ClubListItem)과 같은 둥근 테두리 상자가 된다. 채워지기 전에는 높이 0 이라 보이지 않는다.
 // display:none 으로 숨기지 않는다 — 폭 0 인 자리에 요청하면 로더가 오류를 내고 광고를 싣지 못한다.
+// 테두리는 border 가 아니라 ring(그림자)이다 — 로더는 요청 때의 폭으로 소재를 잡으므로, 채워진 뒤 안쪽 폭이 줄면 소재가 잘린다.
 const LIST_ROW_FRAME =
-  'overflow-hidden has-[ins[data-ad-status=filled]]:rounded-2xl has-[ins[data-ad-status=filled]]:border has-[ins[data-ad-status=filled]]:border-line has-[ins[data-ad-status=filled]]:bg-paper has-[ins[data-ad-status=unfilled]]:hidden';
+  'overflow-hidden has-[ins[data-ad-status=filled]]:rounded-2xl has-[ins[data-ad-status=filled]]:ring-1 has-[ins[data-ad-status=filled]]:ring-inset has-[ins[data-ad-status=filled]]:ring-line has-[ins[data-ad-status=filled]]:bg-paper has-[ins[data-ad-status=unfilled]]:hidden';
 
 // 광고 단위 — 애드센스 콘솔에서 위치마다 따로 만든 단위다(실적을 위치별로 가른다). ID·레이아웃 키는 공개 값이다(시크릿 아님).
 // attributes 는 콘솔이 준 코드의 속성 그대로다: 디스플레이(반응형)와 인피드(fluid + 레이아웃 키)는 형식이 다르다.

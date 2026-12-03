@@ -843,11 +843,14 @@ export function ClubExplorePage() {
                     clubListQuery.isPlaceholderData && 'opacity-60',
                   )}
                 >
-                  {/* 다섯째 행까지 · 인피드 광고 · 나머지 행 — 세 자리로 나눠 그려 광고가 문서 순서로도 다섯째 행 뒤에 온다. */}
+                  {/* 다섯째 행까지 · 인피드 광고 · 나머지 행 — 세 자리로 나눠 그려 광고가 문서 순서로도 다섯째 행 뒤에 온다.
+                      대가: 다섯째·여섯째 경계를 넘는 행(찜 해제로 한 칸 당겨지는 행 등)은 이동이 아니라 다시 마운트된다. 한 배열로
+                      합치면 반대로 행 재정렬 때 광고 노드가 옮겨져 소재가 다시 로드될 수 있어 이쪽을 골랐다. */}
                   {visibleClubs.slice(0, FEED_AD_AFTER_ROWS).map((club, index) => renderMobileRow(club, index))}
                   {/* 인피드 광고 — 행이 다섯 개 넘게 있는 쪽에서만(광고가 목록 끝이나 빈 목록에 놓이지 않게), 모바일 목록이 실제로
-                      보일 때만 마운트한다. 행 배열 밖의 고정 자리라 쪽·필터·정렬이 바뀌어도 다시 마운트되지 않는다(광고를 새로
-                      요청하지 않는다). 채워지기 전에는 높이 0 — 음수 여백이 빈 자리의 gap 한 칸을 지운다. */}
+                      보일 때만 마운트한다. 행 배열 밖의 고정 자리라 쪽 넘김·정렬과 결과가 계속 여섯 개 이상인 필터 변경에는 다시
+                      마운트되지 않는다(광고를 새로 요청하지 않는다). 결과가 다섯 개 이하·0건을 거치거나 폭이 md 경계를 넘으면 새로
+                      요청한다. 채워지기 전에는 높이 0 — 음수 여백이 빈 자리의 gap 한 칸을 지운다. */}
                   {isMobileExplore && visibleClubs.length > FEED_AD_AFTER_ROWS && (
                     <div className="-mt-3 has-[ins[data-ad-status=filled]]:mt-0">
                       <AdSenseUnit placement="clubListFeed" />
