@@ -107,34 +107,56 @@ describe('TermsPage 처리 위탁·국외 이전·분석 쿠키 고지', () => {
     render(<TermsPage />);
     const transfer = within(articleOf('6. 개인정보의 국외 이전'));
 
-    expect(transfer.getByText(/^Vercel Inc\.\(미국\) \/ 이전 항목:/)).toBeInTheDocument();
+    expect(transfer.getByText(/^Vercel Inc\.\(미국\) \/ 연락처: [^ ]+ \/ 이전 항목:/)).toBeInTheDocument();
     expect(
       transfer.getByText(
-        /^Functional Software, Inc\.\(Sentry, 미국\) \/ 이전 항목: .*접속 IP 대역 일부.*보유·이용기간: 수집 후 30일이 지나면 삭제됩니다$/,
+        /^Functional Software, Inc\.\(Sentry, 미국\) \/ 연락처: [^ ]+ \/ 이전 항목: .*접속 IP 대역 일부.*보유·이용기간: 수집 후 30일이 지나면 삭제됩니다$/,
       ),
     ).toBeInTheDocument();
     expect(
       transfer.getByText(
-        /^PostHog, Inc\.\(미국\) \/ 이전 항목: .*역할·학년·단과대학.*IP 주소, IP 주소로 추정한 위치 \/ 이전 목적:.*보유·이용기간: 이용 기록\(이벤트\)은 수집 후 1년이 지나면 삭제되며, 회원 식별번호에 연결된 사용자 정보\(역할·학년·단과대학, 브라우저·기기 정보, 최초 방문 주소 등\)는 위탁계약 종료 시까지 보관됩니다$/,
+        /^PostHog, Inc\.\(미국\) \/ 연락처: [^ ]+ \/ 이전 항목: .*역할·학년·단과대학.*IP 주소, IP 주소로 추정한 위치 \/ 이전 목적:.*보유·이용기간: 이용 기록\(이벤트\)은 수집 후 1년이 지나면 삭제되며, 회원 식별번호에 연결된 사용자 정보\(역할·학년·단과대학, 브라우저·기기 정보, 최초 방문 주소 등\)는 위탁계약 종료 시까지 보관됩니다$/,
       ),
     ).toBeInTheDocument();
     expect(
       transfer.getByText(
-        /^Slack Technologies, LLC\(미국\) \/ 이전 항목: 회원가입 알림의 이름·학번.*보유·이용기간: 운영팀이 따로 삭제하지 않으며, 무료 워크스페이스 정책에 따라 1년이 지난 메시지는 Slack이 순차 삭제합니다$/,
+        /^Slack Technologies, LLC\(미국\) \/ 연락처: [^ ]+ \/ 이전 항목: 회원가입 알림의 이름·학번.*보유·이용기간: 운영팀이 따로 삭제하지 않으며, 무료 워크스페이스 정책에 따라 1년이 지난 메시지는 Slack이 순차 삭제합니다$/,
       ),
     ).toBeInTheDocument();
     expect(transfer.getAllByText(/^Cloudflare, Inc\./)).toHaveLength(1);
     expect(
       transfer.getByText(
-        /^Cloudflare, Inc\.\(미국\) \/ 이전 항목: 업로드 파일·데이터베이스 백업에 포함된 개인정보, 파일 요청 시 IP 주소·브라우저 정보.* \/ 이전 목적: 파일 저장·전송\(CDN\)·보안 \/ 보유·이용기간: 업로드 파일은 위탁계약 종료 시까지 보관되고, 데이터베이스 백업은 생성 후 30일이 지나면 삭제되며/,
+        /^Cloudflare, Inc\.\(미국\) \/ 연락처: [^ ]+ \/ 이전 항목: 업로드 파일·데이터베이스 백업에 포함된 개인정보, 파일 요청 시 IP 주소·브라우저 정보.* \/ 이전 목적: 파일 저장·전송\(CDN\)·보안 \/ 보유·이용기간: 업로드 파일은 위탁계약 종료 시까지 보관되고, 데이터베이스 백업은 생성 후 30일이 지나면 삭제되며/,
       ),
     ).toBeInTheDocument();
     expect(transfer.queryByText(/구체적인 기간은 .*의 정책에 따릅니다/)).not.toBeInTheDocument();
     expect(
       transfer.getByText(
-        /^GitHub, Inc\.\(미국\) \/ 이전 항목: .* \/ 이전 일시: 매일 04시 15분 이후 하루 한 번 실행되는 정기 백업/,
+        /^GitHub, Inc\.\(미국\) \/ 연락처: [^ ]+ \/ 이전 항목: .* \/ 이전 일시: 매일 04시 15분 이후 하루 한 번 실행되는 정기 백업/,
       ),
     ).toBeInTheDocument();
+  });
+
+  it('6조가 이전받는 자마다 각 사 처리방침의 개인정보 문의 연락처를 적는다', () => {
+    render(<TermsPage />);
+    const transfer = within(articleOf('6. 개인정보의 국외 이전'));
+    const contactByRecipient = [
+      ['Cloudflare, Inc.(미국)', 'privacyquestions@cloudflare.com'],
+      ['Vercel Inc.(미국)', 'privacy@vercel.com'],
+      ['Functional Software, Inc.(Sentry, 미국)', 'compliance@sentry.io'],
+      ['PostHog, Inc.(미국)', 'privacy@posthog.com'],
+      ['Slack Technologies, LLC(미국)', 'privacy@slack.com'],
+      ['GitHub, Inc.(미국)', 'privacy@github.com'],
+    ];
+
+    for (const [recipient, contactEmail] of contactByRecipient) {
+      expect(
+        transfer.getByText((text) => text.startsWith(`${recipient} / 연락처: ${contactEmail} / 이전 항목:`)),
+      ).toBeInTheDocument();
+    }
+    for (const transferItem of transfer.getAllByRole('listitem')) {
+      expect(transferItem.textContent).toMatch(/ \/ 연락처: \S+@\S+ \/ 이전 항목:/);
+    }
   });
 
   it('6조 도입부가 R2 백업의 국외 저장·Bank API 의 국외 경유·이전 일시 예외를, 끝 문단이 거부 방법을 말한다', () => {
