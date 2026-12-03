@@ -25,11 +25,11 @@ vi.mock('@/app/clubs/[clubId]/_pages/ClubDetailPage', async () => {
   const { createElement } = await import('react');
   const { useQueryClient } = await import('@tanstack/react-query');
   return {
-    ClubDetailPage: function ClubDetailPageProbe({ clubId }: { clubId: number }) {
+    ClubDetailPage: function ClubDetailPageProbe({ clubId, showAd }: { clubId: number; showAd?: boolean }) {
       const state = useQueryClient().getQueryState<{ name: string }>(['clubs', clubId]);
       return createElement(
         'p',
-        { 'data-testid': 'probe' },
+        { 'data-testid': 'probe', 'data-show-ad': String(showAd === true) },
         state?.data ? `${state.data.name}|${state.dataUpdatedAt}` : 'no-seed',
       );
     },
@@ -266,6 +266,8 @@ describe('동아리 상세 라우트 — 광고 스크립트는 기본 탭 글�
     await renderRoute('4');
 
     expect(screen.getAllByTestId('adsense-script')).toHaveLength(1);
+    // 수동 광고 단위는 로더를 실은 문서에서만 — 같은 판정을 화면에 넘긴다.
+    expect(screen.getByTestId('probe')).toHaveAttribute('data-show-ad', 'true');
   });
 
   it('소개가 짧은 공개 동아리는 Q&A·사진이 많아도 싣지 않는다 — 둘 다 서버 HTML 에 없다', async () => {
@@ -281,6 +283,7 @@ describe('동아리 상세 라우트 — 광고 스크립트는 기본 탭 글�
     await renderRoute('4');
 
     expect(screen.queryAllByTestId('adsense-script')).toHaveLength(0);
+    expect(screen.getByTestId('probe')).toHaveAttribute('data-show-ad', 'false');
   });
 
   it.each(['notFound', 'unavailable'] as const)('%s 셸에는 싣지 않는다', async (status) => {
@@ -289,11 +292,13 @@ describe('동아리 상세 라우트 — 광고 스크립트는 기본 탭 글�
     await renderRoute('4');
 
     expect(screen.queryAllByTestId('adsense-script')).toHaveLength(0);
+    expect(screen.getByTestId('probe')).toHaveAttribute('data-show-ad', 'false');
   });
 
   it('형식이 틀린 id 셸에는 싣지 않는다', async () => {
     await renderRoute('042');
 
     expect(screen.queryAllByTestId('adsense-script')).toHaveLength(0);
+    expect(screen.getByTestId('probe')).toHaveAttribute('data-show-ad', 'false');
   });
 });
