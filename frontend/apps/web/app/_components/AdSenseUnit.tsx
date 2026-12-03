@@ -4,12 +4,10 @@ import { useEffect, useRef } from 'react';
 
 import { ADSENSE_CLIENT_ID } from './AdSenseScript';
 
-// 광고 단위 ID(data-ad-slot)는 애드센스 콘솔에서 단위를 만들면 나오는 공개 값이다(시크릿 아님). 위치마다 단위를 따로 둬
-// 실적을 가른다. 값이 없으면 그 자리는 그리지 않는다 — 프리뷰·로컬처럼 변수를 넣지 않은 빌드에는 수동 광고가 없다.
-// NEXT_PUBLIC_* 는 빌드 때 글자 그대로 치환되므로 process.env[name] 같은 동적 접근으로 바꾸지 않는다.
+// 광고 단위 ID(data-ad-slot) — 애드센스 콘솔에서 위치마다 따로 만든 단위다(실적을 위치별로 가른다). 공개 값이다(시크릿 아님).
 const AD_SLOTS = {
-  noticeDetail: process.env.NEXT_PUBLIC_ADSENSE_SLOT_NOTICE_DETAIL,
-  clubDetail: process.env.NEXT_PUBLIC_ADSENSE_SLOT_CLUB_DETAIL,
+  noticeDetail: '9333444310',
+  clubDetail: '3125013209',
 } as const;
 
 declare global {
@@ -44,7 +42,7 @@ export function AdSenseUnit({ placement }: Props) {
   const requestedRef = useRef(false);
 
   useEffect(() => {
-    if (!slot || requestedRef.current) return;
+    if (requestedRef.current) return;
     requestedRef.current = true;
     // 로더가 아직 안 왔으면 배열에 쌓였다가 로더가 도착해 처리한다. 차단기가 바꿔 놓은 객체가 던져도 화면은 그대로 둔다.
     try {
@@ -52,9 +50,7 @@ export function AdSenseUnit({ placement }: Props) {
     } catch {
       // 광고는 부가 요소다 — 실패해도 본문에 영향을 주지 않는다.
     }
-  }, [slot]);
-
-  if (!slot) return null;
+  }, []);
 
   return (
     <div className="has-[ins[data-ad-status=filled]]:mt-10 has-[ins[data-ad-status=unfilled]]:hidden">
