@@ -142,7 +142,7 @@ Deploy Backend 는 헬스 게이트와 `caddy reload` 를 통과한 뒤 아래�
 - `(바깥) — https://api.duings.com/actuator/health 가 '2 200'(HTTP 버전·상태)가 아닙니다: …` — `1.1 200` 이면 바깥에서 HTTP/2 가 안 된다. 서버 안 확인은 디스크와 메모리가 같다고 했으니 서버 디스크의 Caddyfile 이 저장소와 다르다 — 'Deploy over SSH' 로그에 `caddy reload 실패 — 직전 Caddyfile(.bak)로 복원 후 재적용` 경고가 있으면 새 Caddyfile 이 reload 되지 못하고 `.bak` 으로 돌아간 것이다(`docker compose logs --tail 100 caddy` 로 이유를 보고 저장소를 고친다). `0 000`·5xx 면 바깥에서 닿지 않는다 — 아래 바깥 명령으로 다시 보고, 그래도 같으면 위 장애 대응 런북 2번(1·2번 동시 다운).
 - `(바깥) — http://api.duings.com/actuator/health 가 308 이 아닙니다: …` — `000` 이면 80 이 막혔다(Lightsail 방화벽 — 비상 모드를 되돌릴 때 80 을 다시 열지 않은 경우 등). 그 밖이면 아래 서버 안 명령의 protocols 되읽기와 `docker compose logs --tail 100 caddy` 를 본다.
 
-손으로 다시 볼 명령 — 서버에서(읽기만 한다). caddy 2.11.9 이미지에는 `curl` 이 없다(2.11.4 에는 있었다) — admin API 되읽기는 `wget` 과 `127.0.0.1` 로 한다.
+손으로 다시 볼 명령 — 서버에서(읽기만 한다). admin API 되읽기는 배포 뒤 확인과 같은 `wget` 으로 적었다 — `wget` 은 `localhost` 대신 `127.0.0.1` 이어야 한다(위 절들의 `curl -s localhost:2019…` 도 그대로 된다).
 
 ```bash
 cd /home/ubuntu/duing

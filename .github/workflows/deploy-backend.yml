@@ -315,7 +315,7 @@ jobs:
               live_protocols="$(docker compose exec -T caddy wget -qO- http://127.0.0.1:2019/config/apps/http/servers 2>/dev/null | grep -o '"protocols":\[[^]]*\]' | paste -sd ' ' - || true)"
               disk_protocols="$(docker compose exec -T caddy caddy adapt --config /etc/caddy/Caddyfile --adapter caddyfile 2>/dev/null | grep -o '"protocols":\[[^]]*\]' | paste -sd ' ' - || true)"
               # grep -c 는 입력을 끝까지 읽는다 — grep -q 는 먼저 끝나 pipefail 아래에서 docker 쪽 SIGPIPE 로 판정이 뒤집힐 수 있다.
-              caddy_panic_lines="$(docker compose logs --no-color --since "$deploy_started_at" caddy 2>&1 | grep -cE 'panic|"level":"fatal"' || true)"
+              caddy_panic_lines="$(docker compose logs --no-color --since "$deploy_started_at" caddy 2>&1 | grep -cE '"level":"(panic|fatal)"|\| (panic|fatal error): ' || true)"
               [ "$caddy_status" = "running" ] || post_check_fail "caddy 가 running 이 아닙니다: ${caddy_status}"
               [ "$backend_state" = "running healthy" ] || post_check_fail "backend 가 running·healthy 가 아닙니다: ${backend_state}"
               [ "$running_caddy_version" = "$compose_caddy_version" ] || post_check_fail "caddy 버전이 docker-compose.yml 과 다릅니다: 떠 있는 ${running_caddy_version:-읽지 못함} · compose ${CADDY_IMAGE}"
