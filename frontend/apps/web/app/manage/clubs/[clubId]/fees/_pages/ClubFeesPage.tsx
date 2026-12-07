@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 
 import { useClubBankMatchingStatusQuery, useClubFeeAccountQuery } from '@duing/hooks';
 import type { FeeStatus } from '@duing/types';
@@ -32,11 +32,15 @@ export function ClubFeesPage({ clubId, initialTab = 'policy', initialBillStatus 
   const [activeTab, setActiveTab] = useState<FeeTab>(initialTab);
   const [isCreateOpen, setCreateOpen] = useState(false);
   const [isGenerateOpen, setGenerateOpen] = useState(false);
+  // 청구·장부 탭 안에는 제목이 없다 — 목록 다시 시도가 성공해 누른 버튼이 사라지면 가장 가까운 제목인 화면 제목으로 포커스를 옮긴다(#1776).
+  const headingRef = useRef<HTMLHeadingElement>(null);
 
   return (
     <div className="mx-auto max-w-3xl space-y-6 px-6 py-10">
       <header>
-        <h1 className="text-xl font-bold">회비 관리</h1>
+        <h1 ref={headingRef} tabIndex={-1} className="text-xl font-bold outline-none">
+          회비 관리
+        </h1>
         <p className="mt-1 text-sm text-charcoal-2">
           회비 정책을 만들고, 부원에게 청구서를 발행해요.
         </p>
@@ -108,7 +112,7 @@ export function ClubFeesPage({ clubId, initialTab = 'policy', initialBillStatus 
             </button>
           </div>
 
-          <BillList clubId={clubId} initialStatusFilter={initialBillStatus} />
+          <BillList clubId={clubId} initialStatusFilter={initialBillStatus} headingRef={headingRef} />
 
           {isGenerateOpen && (
             <GenerateBillsDialog clubId={clubId} onClose={() => setGenerateOpen(false)} />
@@ -145,7 +149,7 @@ export function ClubFeesPage({ clubId, initialTab = 'policy', initialBillStatus 
           aria-labelledby="fee-tab-cashbook"
           className="space-y-4"
         >
-          <CashbookPanel clubId={clubId} />
+          <CashbookPanel clubId={clubId} headingRef={headingRef} />
         </section>
       )}
     </div>

@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import Link from 'next/link';
 
 import { formatDateTimeKst, kstDateTimeFormatter, parseKstInstant } from '@duing/hooks/datetime';
@@ -7,6 +8,7 @@ import { APPLICATION_STATUS_APPLICANT_LABEL } from '@/app/_constants/application
 import { cn } from '@/app/_lib/cn';
 import { ArrowRight } from '@/components/duing/Icon';
 import { ListRowsSkeleton } from '@/components/loading/Skeleton';
+import { useRetrySuccessFocus } from '@/app/_lib/useRetrySuccessFocus';
 
 import { ListLoadError } from './ListLoadError';
 import { SectionHeader } from './SectionHeader';
@@ -58,6 +60,10 @@ type Props = {
 };
 
 export function SectionApply({ applications, isPending = false, onRetry, isRetrying = false }: Props) {
+  // 다시 시도가 성공하면 누른 버튼이 실패 안내와 함께 사라진다 — 포커스를 이 섹션 제목으로 옮긴다(#1776).
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const markRetry = useRetrySuccessFocus(headingRef, !isPending && onRetry !== undefined, isRetrying);
+
   if (isPending || onRetry || applications.length === 0) {
     return (
       <section
@@ -67,6 +73,7 @@ export function SectionApply({ applications, isPending = false, onRetry, isRetry
       >
         <div className="max-w-layout mx-auto px-4 sm:px-6 md:px-10">
           <SectionHeader
+            headingRef={headingRef}
             title={isPending || onRetry ? '진행 중인 지원' : '진행 중인 지원 · 0'}
             hint="아직 결과를 기다리고 있는 지원 내역입니다."
           />
@@ -75,7 +82,10 @@ export function SectionApply({ applications, isPending = false, onRetry, isRetry
           ) : onRetry ? (
             <ListLoadError
               message="진행 중인 지원을 불러오지 못했어요."
-              onRetry={onRetry}
+              onRetry={() => {
+                markRetry();
+                onRetry();
+              }}
               isRetrying={isRetrying}
             />
           ) : (
@@ -99,6 +109,7 @@ export function SectionApply({ applications, isPending = false, onRetry, isRetry
     >
       <div className="max-w-layout mx-auto px-4 sm:px-6 md:px-10">
         <SectionHeader
+          headingRef={headingRef}
           title={`진행 중인 지원 · ${applications.length}`}
           hint="아직 결과를 기다리고 있는 지원 내역입니다."
         />

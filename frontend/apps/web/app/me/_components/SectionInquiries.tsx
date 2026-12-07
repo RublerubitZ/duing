@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import Link from 'next/link';
 
 import { formatDateKst } from '@duing/hooks/datetime';
@@ -11,6 +12,7 @@ import {
   INQUIRY_STATUS_LABEL,
 } from '@/app/_lib/federationInquiryLabels';
 import { ListRowsSkeleton } from '@/components/loading/Skeleton';
+import { useRetrySuccessFocus } from '@/app/_lib/useRetrySuccessFocus';
 
 import { ListLoadError } from './ListLoadError';
 import { SectionHeader } from './SectionHeader';
@@ -27,6 +29,10 @@ type Props = {
 };
 
 export function SectionInquiries({ inquiries, totalCount, isPending = false, onRetry, isRetrying = false }: Props) {
+  // 다시 시도가 성공하면 누른 버튼이 실패 안내와 함께 사라진다 — 포커스를 이 섹션 제목으로 옮긴다(#1776).
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const markRetry = useRetrySuccessFocus(headingRef, !isPending && onRetry !== undefined, isRetrying);
+
   return (
     <section
       data-section="inquiries"
@@ -35,6 +41,7 @@ export function SectionInquiries({ inquiries, totalCount, isPending = false, onR
     >
       <div className="max-w-layout mx-auto px-4 sm:px-6 md:px-10">
         <SectionHeader
+          headingRef={headingRef}
           title={isPending || onRetry ? '내 문의' : `내 문의 · ${totalCount}`}
           hint="총동아리연합회에 남긴 1:1 문의 내역입니다."
           extra={
@@ -52,7 +59,14 @@ export function SectionInquiries({ inquiries, totalCount, isPending = false, onR
         {isPending ? (
           <ListRowsSkeleton rows={2} rowClassName="h-[88px] rounded-lg" label="내 문의 불러오는 중" />
         ) : onRetry ? (
-          <ListLoadError message="내 문의를 불러오지 못했어요." onRetry={onRetry} isRetrying={isRetrying} />
+          <ListLoadError
+            message="내 문의를 불러오지 못했어요."
+            onRetry={() => {
+              markRetry();
+              onRetry();
+            }}
+            isRetrying={isRetrying}
+          />
         ) : totalCount === 0 ? (
           <div className="bg-paper border border-line rounded-lg px-8 py-12 text-center text-charcoal-3 text-sm">
             아직 문의 내역이 없어요.{' '}

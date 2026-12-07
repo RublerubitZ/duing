@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import Link from 'next/link';
 
 import type { FavoriteClub } from '@duing/types';
@@ -7,6 +8,7 @@ import { toRoute } from '@/app/_lib/route';
 import { ClubLogo } from '@/app/_components/ClubLogo';
 import { clubCategoryLabel } from '@/app/clubs/[clubId]/_lib/clubCategoryLabel';
 import { ListRowsSkeleton } from '@/components/loading/Skeleton';
+import { useRetrySuccessFocus } from '@/app/_lib/useRetrySuccessFocus';
 
 import { ListLoadError } from './ListLoadError';
 import { SectionHeader } from './SectionHeader';
@@ -25,6 +27,9 @@ type Props = {
 };
 
 export function SectionSaved({ favorites, totalCount, isPending = false, onRetry, isRetrying = false }: Props) {
+  // 다시 시도가 성공하면 누른 버튼이 실패 안내와 함께 사라진다 — 포커스를 이 섹션 제목으로 옮긴다(#1776).
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const markRetry = useRetrySuccessFocus(headingRef, !isPending && onRetry !== undefined, isRetrying);
   // 첫 페이지만 그린다 — 전체가 더 많을 때만 나머지를 볼 /me/favorites 로 잇는다(받은 것이 전부면 같은 목록이라 링크가 필요 없다).
   const hasMoreFavorites = !isPending && !onRetry && totalCount > favorites.length;
 
@@ -36,6 +41,7 @@ export function SectionSaved({ favorites, totalCount, isPending = false, onRetry
     >
       <div className="max-w-layout mx-auto px-4 sm:px-6 md:px-10">
         <SectionHeader
+          headingRef={headingRef}
           title={isPending || onRetry ? '찜한 동아리' : `찜한 동아리 · ${totalCount}`}
           hint="관심 표시한 동아리예요. 모집 마감이 임박하면 알려드려요."
           extra={
@@ -55,7 +61,14 @@ export function SectionSaved({ favorites, totalCount, isPending = false, onRetry
         {isPending ? (
           <ListRowsSkeleton rows={2} rowClassName="h-[88px] rounded-lg" label="찜한 동아리 불러오는 중" />
         ) : onRetry ? (
-          <ListLoadError message="찜한 동아리를 불러오지 못했어요." onRetry={onRetry} isRetrying={isRetrying} />
+          <ListLoadError
+            message="찜한 동아리를 불러오지 못했어요."
+            onRetry={() => {
+              markRetry();
+              onRetry();
+            }}
+            isRetrying={isRetrying}
+          />
         ) : totalCount === 0 ? (
           <div className="bg-paper border border-line rounded-lg px-8 py-12 text-center text-charcoal-3 text-sm">
             아직 찜한 동아리가 없어요.{' '}
