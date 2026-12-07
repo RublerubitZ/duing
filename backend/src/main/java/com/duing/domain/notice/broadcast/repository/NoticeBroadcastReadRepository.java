@@ -13,6 +13,19 @@ public interface NoticeBroadcastReadRepository
     boolean existsByIdBroadcastIdAndIdUserId(Long broadcastId, Long userId);
 
     /**
+     * 전체 알림 한 건 읽음(#1772) — 확인 뒤 저장 대신 한 문장이라, '모두 읽음'이 같은 행을 넣고 커밋하기 전이어도 기본 키 충돌 없이
+     * 기다렸다가 건너뛴다. read_at 은 '모두 읽음'과 같이 DB 기본값(NOW())을 쓴다. 반환 = 실제 INSERT 된 행 수(이미 읽었으면 0).
+     * 대상 전체 알림이 있는지는 부르는 쪽이 먼저 본다.
+     */
+    @Modifying(flushAutomatically = true)
+    @Query(value = """
+            INSERT INTO notice_broadcast_read (broadcast_id, user_id)
+            VALUES (:broadcastId, :userId)
+            ON CONFLICT (broadcast_id, user_id) DO NOTHING
+            """, nativeQuery = true)
+    int insertIfAbsent(@Param("broadcastId") Long broadcastId, @Param("userId") Long userId);
+
+    /**
      * '모두 읽음'(#1765) — 그 사용자에게 지금 보이는 전체 알림의 읽음 행을 한 문장으로 만든다. 반환 = 실제 INSERT 된 행 수.
      *
      * <p>'보이는' 조건은 {@code NoticeBroadcastRepositoryImpl#broadcastableNotice()} + NoticeBroadcast 의 @SQLRestriction
