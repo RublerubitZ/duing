@@ -26,7 +26,9 @@ export function useRetrySuccessFocus(
     isAwaitingRetryRef.current = false;
     if (isRetryShown) return;
     const focusedElement = document.activeElement;
-    if (focusedElement === null || focusedElement === document.body) headingRef?.current?.focus();
+    // 화면은 움직이지 않는다 — 받는 사이 휠로 다른 곳을 보고 있었거나(휠은 포커스를 바꾸지 않는다) 제목이 화면 위쪽 멀리 있으면(회비 화면) 끌려 올라간다.
+    // 키보드는 다음 Tab 에서 제목 자리부터 이어진다(오버레이 포커스 복귀 선례와 같다).
+    if (focusedElement === null || focusedElement === document.body) headingRef?.current?.focus({ preventScroll: true });
   }, [isRetryShown, isRetrying, headingRef]);
 
   return useCallback(() => {
