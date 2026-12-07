@@ -120,6 +120,47 @@
 4. **DB 의심 시**: Supabase 대시보드 → Database health. 복구 불가 수준이면 [`DB-RESTORE.md`](./DB-RESTORE.md) 백업/복원 런북(R2 일일 백업, 04:15 KST) 절차로 이관.
 5. **사후**: Sentry 이슈 링크와 함께 타임라인 기록(감지→분류→복구), 원인이 배포였다면 해당 커밋 명시.
 
+## 배포 직후 확인
+
+Deploy Backend 는 헬스 게이트와 `caddy reload` 를 통과한 뒤 아래를 자동으로 본다(2026-12-03 Caddy 2.11.9 전환 릴리스에서 손으로 본 목록과 같다). 그 전에는 헬스 게이트 뒤에 caddy 가 죽거나 HTTP/2 가 꺼져도 잡이 녹색으로 끝났다.
+
+- 서버 안('Deploy over SSH' 단계 끝): caddy 가 running 인지, backend 가 running·healthy 인지, 떠 있는 caddy 의 `caddy version` 이 서버 `docker-compose.yml` 의 caddy 태그와 같은지, 배포 중에 caddy 가 다시 시작되지 않았는지(재시작 횟수가 배포 전과 같은지 — 컨테이너가 다시 만들어졌으면 0), 떠 있는 caddy 의 protocols(admin API 되읽기)가 디스크 Caddyfile 을 어댑트한 결과와 같은지(지금 저장소는 :443 `["h1","h2"]`·:80 `["h1"]`), 배포 시작 뒤 caddy 로그에 로그 수준 `panic`·`fatal` 줄이나 Go 런타임의 `panic: …`·`fatal error: …` 줄이 없는지(요청 주소·헤더에 든 낱말은 세지 않는다).
+- 바깥('Post-deploy check from outside' 단계, GitHub 러너에서 30초까지 다시 본다): `https://api.duings.com/actuator/health` 가 HTTP/2 로 200(`2 200` — 저장소 Caddyfile 의 :443 에 `h2` 가 없으면 `1.1 200`), `http://api.duings.com/actuator/health` 가 `308`.
+
+어긋나면 **되돌리지 않는다** — 배포는 끝났고, 무엇을 되돌릴지는 아래에서 가른다. 어긋난 항목마다 `::error::` 한 줄을 찍고 `이미지 배포는 성공, 배포 뒤 확인 실패 — 되돌리지 않음·수동 확인 필요: …` 로 잡을 실패로 끝낸다(Slack `FAILURE`). 서버 안 확인이 실패하면 바깥 확인 단계는 돌지 않는다. 이 실행은 re-run 하지 않는다 — 새 파일이 서버에 남은 채 끝났으므로 re-run 하면 `.bak`(배포 전 파일)이 지금 파일로 덮인다(아래 [Caddy 롤백 (증상별)](#caddy-롤백-증상별) 의 re-run 주의와 같다).
+
+**비상 모드(Cloudflare 프록시 ON, [`EDGE-EMERGENCY.md`](./EDGE-EMERGENCY.md))** 에서는 러너가 Cloudflare 엣지에 붙어 HTTP 버전은 엣지가 정하고, :80 은 엣지 설정에 따라 301 일 수 있고, 엣지 WAF 가 러너(해외 IP)를 막을 수도 있다. 그래서 응답에 `cf-ray` 헤더가 있으면 바깥 확인을 판정하지 않고 `배포 뒤 확인(바깥) 건너뜀 — Cloudflare 프록시 경유(비상 모드)라 엣지 응답입니다: …` 경고만 남긴다 — 그때는 아래 바깥 명령을 한국 회선에서 손으로 돌려 200 만 본다. 비상 모드가 아닌데 이 경고가 나오면 `api` 레코드의 프록시가 켜져 있는 것이다 — Cloudflare DNS 를 확인한다. 서버 안 확인은 비상 모드에서도 그대로 판정한다(신뢰 블록은 protocols 를 바꾸지 않는다).
+
+실패 문구별(앞의 `배포 뒤 확인 실패 — ` 다음 부분). 서버 안 문구가 여럿이면 위에서부터 처음 맞는 하나부터 푼다.
+
+- `caddy 가 running 이 아닙니다: …` — caddy 가 죽었거나 재시작을 되풀이한다(`restarting`). [Caddy 롤백 (증상별)](#caddy-롤백-증상별) 의 'caddy 가 뜨지 않는다'.
+- `backend 가 running·healthy 가 아닙니다: …` — 헬스 게이트 직후 backend 가 내려갔다. 위 장애 대응 런북 3번.
+- `caddy 버전이 docker-compose.yml 과 다릅니다: …` — 디스크의 compose 와 떠 있는 caddy 가 다른 벌이다(배포가 caddy 를 다시 만들지 못했다). reload 하지 않는다. [Caddy 롤백 (증상별)](#caddy-롤백-증상별) '상태를 모를 때' 의 되돌리기 3단계 블록(짝 확인)이 `금지 짝 아님` 이면 `docker compose up -d --no-deps caddy` 로 caddy 를 디스크에 맞추고 아래 서버 안 명령을 다시 본다. 뜨지 않으면 'caddy 가 뜨지 않는다'.
+- `caddy 가 배포 중에 다시 시작됐습니다: …` — 지금은 떠 있지만 배포 중에 한 번 이상 죽었다. 아래 로그 명령으로 원인을 본다(`docker inspect -f '{{.State.OOMKilled}}' "$(docker compose ps -a -q caddy)"` 가 `true` 면 메모리 상한). HTTP/2 경로의 panic 이면 'HTTP/2 만 문제다', 설정·버전 탓인 기동 오류면 'caddy 가 뜨지 않는다'.
+- `caddy 메모리의 protocols 가 디스크 Caddyfile 과 다릅니다: …` — reload 가 성공했다고 했는데 떠 있는 설정이 디스크와 다르다(컨테이너가 옛 inode 를 보는 경우 등). 버전 문구가 함께 있으면 그쪽을 먼저 푼다. 아니면 'HTTP/2 만 문제다' 의 되읽기처럼 `docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile` 뒤 다시 보고, 그래도 다르면 `docker compose up -d --no-deps --force-recreate caddy`(수 초 끊김) 뒤 다시 본다.
+- `caddy 로그에 panic·fatal 이 있습니다: …` — 그 줄을 본다. HTTP/2 경로면 'HTTP/2 만 문제다', 그 밖이면 저장소에 이슈를 연다(caddy 가 떠 있고 다른 항목이 통과했으면 급하지 않다).
+- `(바깥) — https://api.duings.com/actuator/health 가 '2 200'(HTTP 버전·상태)가 아닙니다: …` — `1.1 200` 이면 바깥에서 HTTP/2 가 안 된다. 서버 안 확인은 디스크와 메모리가 같다고 했으니 서버 디스크의 Caddyfile 이 저장소와 다르다 — 'Deploy over SSH' 로그에 `caddy reload 실패 — 직전 Caddyfile(.bak)로 복원 후 재적용` 경고가 있으면 새 Caddyfile 이 reload 되지 못하고 `.bak` 으로 돌아간 것이다(`docker compose logs --tail 100 caddy` 로 이유를 보고 저장소를 고친다). `0 000`·5xx 면 바깥에서 닿지 않는다 — 아래 바깥 명령으로 다시 보고, 그래도 같으면 위 장애 대응 런북 2번(1·2번 동시 다운).
+- `(바깥) — http://api.duings.com/actuator/health 가 308 이 아닙니다: …` — `000` 이면 80 이 막혔다(Lightsail 방화벽 — 비상 모드를 되돌릴 때 80 을 다시 열지 않은 경우 등). 그 밖이면 아래 서버 안 명령의 protocols 되읽기와 `docker compose logs --tail 100 caddy` 를 본다.
+
+손으로 다시 볼 명령 — 서버에서(읽기만 한다). admin API 되읽기는 배포 뒤 확인과 같은 `wget` 으로 적었다 — `wget` 은 `localhost` 대신 `127.0.0.1` 이어야 한다(위 절들의 `curl -s localhost:2019…` 도 그대로 된다).
+
+```bash
+cd /home/ubuntu/duing
+docker compose ps caddy backend                                  # 둘 다 Up, backend 는 (healthy)
+docker compose exec -T caddy caddy version; grep -E '^ *image: caddy' docker-compose.yml    # 같은 버전
+docker inspect -f '{{.RestartCount}}' "$(docker compose ps -a -q caddy)"                 # 배포 전과 같다(다시 만들어졌으면 0)
+docker compose exec -T caddy wget -qO- http://127.0.0.1:2019/config/apps/http/servers | grep -o '"protocols":\[[^]]*\]'    # 메모리 — :443 ["h1","h2"]·:80 ["h1"]
+docker compose exec -T caddy caddy adapt --config /etc/caddy/Caddyfile --adapter caddyfile 2>/dev/null | grep -o '"protocols":\[[^]]*\]'    # 디스크 — 바로 위와 같다
+docker compose logs --no-color --since 30m caddy | grep -E '"level":"(panic|fatal)"|^[^|]*\| (panic|fatal error): '   # 아무것도 안 나와야 한다(배포 뒤 확인과 같은 식)
+```
+
+바깥에서(로컬 PC):
+
+```bash
+curl -sS -o /dev/null -w '%{http_version} %{http_code}\n' --http2 https://api.duings.com/actuator/health    # 2 200
+curl -sS -o /dev/null -w '%{http_code}\n' http://api.duings.com/actuator/health                            # 308
+```
+
 ## Caddy 롤백 (증상별)
 
 배포 워크플로는 새 백엔드 이미지를 설정 파일 교체 전에 받는다(`docker pull` 이 실패하면 교체 전에 멈춘다). 설정 파일을 교체한 뒤 헬스 게이트를 통과하기 전에 끝나면 종료 트랩이 두 설정 파일(Caddyfile 먼저)과 `.env` 의 `BACKEND_IMAGE` 를 배포 전 값으로 되돌리고, 확인한 뒤 `docker compose up -d` 를 다시 한다. 명령이 실패했을 때도, 출력이 끊겼을 때도(SSH 끊김·명령 제한 시간·잡 취소) 그렇다 — 출력이 끊기면 되돌린 기록(`배포가 끝나지 않았습니다 — …` 이후 줄)은 로그에 남지 않는다. 같은 커밋 re-run 이어도 파일은 되돌린다. 전환 배포에서 되돌렸으면 caddy 도 2.11.4 + 옛 Caddyfile 로 돌아가 있다. 되돌리지 않는 것은 헬스 게이트를 통과한 뒤의 실패·끊김(아래 `caddy reload` 실패 등 — 배포는 끝났다)과 최초 배포(`.bak` 이 없다)다. 되돌리지 못하는 것은 강제 종료(`kill -9`·서버 중단)와 되돌리기 자체의 실패(`되돌리기 실패 — …`·`되돌린 설정으로 컨테이너를 다시 띄우지 못했습니다 — …`)다.
@@ -136,17 +177,19 @@ Caddy 이미지 태그가 바뀐 배포에서 새 caddy 가 시작된 뒤 죽으
 2. **스크립트가 아래 오류 줄 하나를 끝 줄로 찍고 스스로 끝났고, `배포 설정 검증 통과 — compose·Caddyfile 반영 완료` 가 없다** — 설정 파일을 교체하기 전에 멈췄다. 서버는 그대로이고 re-run 해도 된다(같은 검증이 또 실패하면 저장소를 고친다).
    - `incoming/ 에 docker-compose.yml·Caddyfile 이 없습니다 — 스테이징 실패`
    - `새 docker-compose.yml 검증 실패 — 기존 설정 유지·배포 중단`
+   - `새 docker-compose.yml 에서 caddy 이미지를 읽지 못했습니다 — 기존 설정 유지·배포 중단`
    - `새 Caddyfile 검증 실패(검증 이미지 pull 실패일 수도 있음) — 기존 설정 유지·배포 중단`
    - `새 백엔드 이미지를 받지 못했습니다 — 기존 설정 유지·배포 중단: …`
 3. **`되돌리기 확인 — docker-compose.yml·Caddyfile·BACKEND_IMAGE 는 배포 전 상태입니다` 가 있고 `되돌린 설정으로 컨테이너를 다시 띄우지 못했습니다 — …` 가 없다** — 스크립트가 배포 전 상태로 되돌리고 다시 띄웠다. 원인은 `배포가 끝나지 않았습니다 — …` 바로 앞의 오류 줄이다(`설정 파일 교체 실패 — 배포 중단`·`.env 의 BACKEND_IMAGE 반영 실패 — 배포 중단`·`docker compose up 실패 — 직전 이미지로 롤백: …`·`backend 가 healthy 에 도달하지 못했습니다 — 직전 이미지로 롤백: …`, 그 밖이면 그 앞에서 실패한 명령의 출력). 원인을 본 뒤 re-run 해도 된다. caddy 가 Up 이 아니면 아래 'caddy 가 뜨지 않는다', backend 가 내려가 있으면 위 장애 대응 런북 3번으로 간다.
 4. **`이미지 배포는 성공, Caddy 설정 반영 실패` 로 끝났다** — 위 문단의 상태다. re-run 하지 않고 아래 '배포 잡이 `Caddy 설정 반영 실패` 로 끝났다' 를 따른다.
-5. **그 밖 전부**(`되돌리기 실패 — …`·`되돌린 설정으로 컨테이너를 다시 띄우지 못했습니다 — …` 가 있다, 판단이 서지 않는다) — re-run 하지 않고 아래 '상태를 모를 때' 로 간다.
+5. **`이미지 배포는 성공, 배포 뒤 확인 실패 — 되돌리지 않음·수동 확인 필요: …` 로 끝났다**('Deploy over SSH' 의 끝 줄이거나, 그 단계는 `배포 완료: …` 로 끝나고 다음 'Post-deploy check from outside' 단계의 끝 줄이다) — 배포는 끝났고 스크립트는 되돌리지 않았다. re-run 하지 않고 위 [배포 직후 확인](#배포-직후-확인) 의 실패 문구별 할 일을 따른다.
+6. **그 밖 전부**(`되돌리기 실패 — …`·`되돌린 설정으로 컨테이너를 다시 띄우지 못했습니다 — …` 가 있다, 판단이 서지 않는다) — re-run 하지 않고 아래 '상태를 모를 때' 로 간다.
 
 **새 파일이 서버에 남은 채 끝난 배포 잡을 re-run 하지 않는다.** re-run 은 지금 파일을 먼저 `.bak` 으로 복사하므로 되돌릴 사본(배포 전 파일)이 사라진다 — `Caddy 설정 반영 실패` 뒤라면 `docker-compose.yml.bak` 이 2.11.9 로 덮인다.
 
 아래는 모두 서버 배포 디렉터리(`/home/ubuntu/duing`)에서 하고, 파일은 `cp` 로 덮는다(Caddyfile 은 단일 파일 bind mount — `mv`·편집기 저장 금지). caddy 만 다시 띄울 때는 `docker compose up -d --no-deps caddy` 로 한다 — compose 에서 caddy 는 backend 에 `depends_on` 이 걸려 있어 `--no-deps` 가 없으면 backend 까지 함께 올리고, `.env` 의 `BACKEND_IMAGE` 가 바뀐 상태면 backend 가 헬스 게이트 없이 새 이미지로 다시 만들어질 수 있다. backend 도 내려가 있으면 위 장애 대응 런북 3번으로 따로 띄운다.
 
-- **상태를 모를 때 — 디스크를 한 벌로 맞추고, 컨테이너를 디스크에 맞춘다** — 위 끝 줄 가르기의 첫 항목(취소·SSH 오류·제한 시간)이나 5번에서 온다. 두 설정 파일·`.env`·컨테이너가 배포 전 것인지, 새 것인지, 그 중간인지 로그로는 모른다. 위험한 것은 caddy 가 2.11.4 로 떠 있으면서 :443 HTTP/2 를 켜는 상태다. 디스크의 Caddyfile 이 새 형태면 caddy 가 한 번 다시 시작되거나(메모리 초과·재부팅) reload 될 때 그렇게 뜬다. 서버가 다시 켜질 때 옛 caddy 가 새 Caddyfile 을 이미 읽었으면 지금 그렇게 떠 있다.
+- **상태를 모를 때 — 디스크를 한 벌로 맞추고, 컨테이너를 디스크에 맞춘다** — 위 끝 줄 가르기의 첫 항목(취소·SSH 오류·제한 시간)이나 6번에서 온다. 두 설정 파일·`.env`·컨테이너가 배포 전 것인지, 새 것인지, 그 중간인지 로그로는 모른다. 위험한 것은 caddy 가 2.11.4 로 떠 있으면서 :443 HTTP/2 를 켜는 상태다. 디스크의 Caddyfile 이 새 형태면 caddy 가 한 번 다시 시작되거나(메모리 초과·재부팅) reload 될 때 그렇게 뜬다. 서버가 다시 켜질 때 옛 caddy 가 새 Caddyfile 을 이미 읽었으면 지금 그렇게 떠 있다.
 
   원칙:
 

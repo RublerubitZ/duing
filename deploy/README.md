@@ -114,6 +114,22 @@ DB 마이그레이션(Flyway)은 백엔드 부팅 시 자동 적용된다. 롤�
 되돌린 뒤 `docker compose up -d` 한다. #1347 이전 이미지로 되돌릴 때는 먼저 `.env` 에 `JWT_EXPIRY_MS` 줄이
 없는지, #1350 이전 이미지로 되돌릴 때는 `AUTH_HINT_COOKIE_DOMAIN=.duings.com` 줄이 그대로 있는지 확인한다
 (위 `.env` 핵심값 참고).
+V140(#1737, `bank_matching_setting.last_synced_at`) 이전 이미지로 되돌렸다가 다시 올릴 때 — 이전 이미지는 이 칸을 모르므로 롤백 동안
+운영진이 은행 자동매칭을 끄거나 계좌를 바꿔도(계좌를 바꾸려면 먼저 끈다) 칸을 비우지 않는다. 그대로 다시 올리면 옛 계좌의 기억이 새 계좌의
+'확인하지 못한 기간' 안내를 한 번 막을 수 있다. 다시 올리기 **전에** 롤백 이미지 컨테이너의 로그에서 끈 동아리를 떠 둔다(다시 올리면 컨테이너가
+다시 만들어져 로그가 사라진다). 다시 올린 뒤 그 동아리마다 아래 SQL 을 운영 DB 에서 실행한다 — 운영 쓰기이니 club_id 를 확인한 뒤 실행한다.
+로그를 못 떴으면 `WHERE` 를 `last_synced_at IS NOT NULL` 로 바꿔 전부 비워도 된다(빈 값은 #1737 이전 동작 — 이미 알린 기간 안내가 한 번 더 나올 뿐이다).
+
+```bash
+docker compose logs backend | grep 'bankAccountAudit event=BANK_ACCOUNT_UNREGISTERED'   # 롤백 동안 끈 동아리의 clubId
+```
+
+```sql
+UPDATE bank_matching_setting SET last_synced_at = NULL WHERE club_id = <club_id>;
+```
+
+배포 워크플로가 헬스 게이트를 통과한 뒤 자동으로 보는 배포 직후 확인(caddy 상태·버전·재시작·protocols, 바깥 응답)과, 그것이 실패했을 때
+할 일·손으로 다시 볼 명령은 [`UPTIME.md`](./UPTIME.md#배포-직후-확인) 의 '배포 직후 확인' 에 있다. 실패해도 워크플로는 되돌리지 않는다.
 
 main push·`BACKEND_IMAGE` 롤백·배포 재실행은 매일 잡 시각을 피한다 — 23:55\~00:03(00:01 `AdminPendingSnapshotJob`, 놓친 날은 처리 대기
 추이에 '기록 없음'), 00:35\~00:45(00:40 `RecruitmentAutoCloseJob`), 04:35\~04:45(04:40 `FederationInquiryPurgeJob`), 09:25\~09:35(09:30
