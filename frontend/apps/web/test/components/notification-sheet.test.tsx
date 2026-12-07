@@ -105,6 +105,23 @@ describe('NotificationSheet — 데스크탑 우측 알림 패널', () => {
     expect(mockReadAllMutate).toHaveBeenCalledTimes(1);
   });
 
+  // 개인 알림과 전체 알림은 id 를 따로 매기므로 같은 id 가 한 목록에 함께 올 수 있다(#1767).
+  it('같은 id 의 개인·전체 알림이 함께 와도 key 가 겹치지 않고 둘 다 보인다', () => {
+    setList([
+      makeNotification({ source: 'PERSONAL', id: 7, title: '개인 알림' }),
+      makeNotification({ source: 'BROADCAST', id: 7, title: '전체 공지 알림' }),
+    ]);
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    render(<NotificationSheet open onOpenChange={vi.fn()} unreadCount={2} />);
+
+    const errorText = consoleError.mock.calls.flat().map(String).join('\n');
+    consoleError.mockRestore();
+    expect(errorText).not.toContain('same key');
+    expect(screen.getByRole('button', { name: /개인 알림/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /전체 공지 알림/ })).toBeInTheDocument();
+  });
+
   it('알림이 없으면 빈 상태 문구를 보여준다', () => {
     setList([]);
     render(<NotificationSheet open onOpenChange={vi.fn()} unreadCount={0} />);
