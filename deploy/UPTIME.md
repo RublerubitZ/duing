@@ -124,7 +124,7 @@
 
 Deploy Backend 는 헬스 게이트와 `caddy reload` 를 통과한 뒤 아래를 자동으로 본다(2026-12-03 Caddy 2.11.9 전환 릴리스에서 손으로 본 목록과 같다). 그 전에는 헬스 게이트 뒤에 caddy 가 죽거나 HTTP/2 가 꺼져도 잡이 녹색으로 끝났다.
 
-- 서버 안('Deploy over SSH' 단계 끝): caddy 가 running 인지, backend 가 running·healthy 인지, 떠 있는 caddy 의 `caddy version` 이 서버 `docker-compose.yml` 의 caddy 태그와 같은지, 배포 중에 caddy 가 다시 시작되지 않았는지(재시작 횟수가 배포 전과 같은지 — 컨테이너가 다시 만들어졌으면 0), 떠 있는 caddy 의 protocols(admin API 되읽기)가 디스크 Caddyfile 을 어댑트한 결과와 같은지(지금 저장소는 :443 `["h1","h2"]`·:80 `["h1"]`), 배포 시작 뒤 caddy 로그에 `panic`·`"level":"fatal"` 이 없는지.
+- 서버 안('Deploy over SSH' 단계 끝): caddy 가 running 인지, backend 가 running·healthy 인지, 떠 있는 caddy 의 `caddy version` 이 서버 `docker-compose.yml` 의 caddy 태그와 같은지, 배포 중에 caddy 가 다시 시작되지 않았는지(재시작 횟수가 배포 전과 같은지 — 컨테이너가 다시 만들어졌으면 0), 떠 있는 caddy 의 protocols(admin API 되읽기)가 디스크 Caddyfile 을 어댑트한 결과와 같은지(지금 저장소는 :443 `["h1","h2"]`·:80 `["h1"]`), 배포 시작 뒤 caddy 로그에 로그 수준 `panic`·`fatal` 줄이나 Go 런타임의 `panic: …`·`fatal error: …` 줄이 없는지(요청 주소·헤더에 든 낱말은 세지 않는다).
 - 바깥('Post-deploy check from outside' 단계, GitHub 러너에서 30초까지 다시 본다): `https://api.duings.com/actuator/health` 가 HTTP/2 로 200(`2 200` — 저장소 Caddyfile 의 :443 에 `h2` 가 없으면 `1.1 200`), `http://api.duings.com/actuator/health` 가 `308`.
 
 어긋나면 **되돌리지 않는다** — 배포는 끝났고, 무엇을 되돌릴지는 아래에서 가른다. 어긋난 항목마다 `::error::` 한 줄을 찍고 `이미지 배포는 성공, 배포 뒤 확인 실패 — 되돌리지 않음·수동 확인 필요: …` 로 잡을 실패로 끝낸다(Slack `FAILURE`). 서버 안 확인이 실패하면 바깥 확인 단계는 돌지 않는다. 이 실행은 re-run 하지 않는다 — 새 파일이 서버에 남은 채 끝났으므로 re-run 하면 `.bak`(배포 전 파일)이 지금 파일로 덮인다(아래 [Caddy 롤백 (증상별)](#caddy-롤백-증상별) 의 re-run 주의와 같다).
@@ -151,7 +151,7 @@ docker compose exec -T caddy caddy version; grep -E '^ *image: caddy' docker-com
 docker inspect -f '{{.RestartCount}}' "$(docker compose ps -a -q caddy)"                 # 배포 전과 같다(다시 만들어졌으면 0)
 docker compose exec -T caddy wget -qO- http://127.0.0.1:2019/config/apps/http/servers | grep -o '"protocols":\[[^]]*\]'    # 메모리 — :443 ["h1","h2"]·:80 ["h1"]
 docker compose exec -T caddy caddy adapt --config /etc/caddy/Caddyfile --adapter caddyfile 2>/dev/null | grep -o '"protocols":\[[^]]*\]'    # 디스크 — 바로 위와 같다
-docker compose logs --since 30m caddy | grep -E 'panic|"level":"fatal"'                    # 아무것도 안 나와야 한다
+docker compose logs --no-color --since 30m caddy | grep -E '"level":"(panic|fatal)"|^[^|]*\| (panic|fatal error): '   # 아무것도 안 나와야 한다(배포 뒤 확인과 같은 식)
 ```
 
 바깥에서(로컬 PC):
