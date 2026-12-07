@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 
 import type { FederationInquiryStatus } from '@duing/types';
@@ -11,6 +11,7 @@ import { Pagination } from '@/components/Pagination';
 import { ListRowsSkeleton } from '@/components/loading/Skeleton';
 import { cn } from '@/app/_lib/cn';
 import { toRoute } from '@/app/_lib/route';
+import { useRetrySuccessFocus } from '@/app/_lib/useRetrySuccessFocus';
 import {
   INQUIRY_STATUS_BADGE_CLASS,
   INQUIRY_STATUS_LABEL,
@@ -53,6 +54,9 @@ export function MyInquiriesPage() {
   // 받는 중(멈춤 포함)에는 판단하지 않는다 — 그동안 data 는 이전 탭·쪽의 자리표시이거나, 같은 키의 옛 캐시를 다시 받는 중이라
   // 옛 쪽 수로 튕기지 않게 한다(찜 목록과 같은 이유).
   const loadedTotalPages = listQuery.fetchStatus !== 'idle' ? undefined : listQuery.data?.totalPages;
+  // 다시 시도가 성공하면 누른 버튼이 실패 안내와 함께 사라진다 — 포커스를 화면 제목으로 옮긴다(#1776).
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const markRetry = useRetrySuccessFocus(headingRef, listQuery.isError || isRetrying, isRetrying);
 
   // 상태 탭을 바꾸는 동안 이전 탭 자리표시의 페이지 버튼으로 새 탭에 없는 쪽에 갈 수 있다 — 그대로 두면 빈 쪽에 갇히므로
   // 남은 마지막 쪽으로 옮긴다. 총 0쪽(0건)이면 옮기지 않는다 — 그 쪽에 머물러도 빈 안내가 맞다(찜 목록 보정과 같은 규칙).
@@ -75,7 +79,9 @@ export function MyInquiriesPage() {
       <main className="mx-auto max-w-3xl px-6 py-10">
         <header className="mb-6 flex items-start justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-bold text-ink">내 문의</h1>
+            <h1 ref={headingRef} tabIndex={-1} className="text-2xl font-bold text-ink outline-none">
+              내 문의
+            </h1>
             <p className="mt-1 text-sm text-charcoal-3">
               총동아리연합회에 궁금한 점을 1:1로 문의할 수 있습니다.
             </p>
@@ -120,7 +126,9 @@ export function MyInquiriesPage() {
                 aria-disabled={isRetrying || undefined}
                 onClick={() => {
                   // 받은 목록이 있으면 받는 중에도 잠기지 않는다 — 거듭 눌러도 진행 중 요청을 취소하고 새로 보내지 않고 합친다.
-                  if (!isRetrying) void listQuery.refetch({ cancelRefetch: false });
+                  if (isRetrying) return;
+                  markRetry();
+                  void listQuery.refetch({ cancelRefetch: false });
                 }}
                 className="btn btn-secondary btn-sm"
               >

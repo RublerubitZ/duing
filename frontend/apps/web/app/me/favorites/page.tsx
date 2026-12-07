@@ -1,11 +1,12 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useFavoriteListQuery } from '@duing/hooks';
 import { HomeNav } from '@/app/_components/HomeNav';
 import { cn } from '@/app/_lib/cn';
 import { useHydrated } from '@/app/_lib/useHydrated';
+import { useRetrySuccessFocus } from '@/app/_lib/useRetrySuccessFocus';
 import { ListLoadError } from '@/app/me/_components/ListLoadError';
 import { Pagination } from '@/components/Pagination';
 import { ListRowsSkeleton } from '@/components/loading/Skeleton';
@@ -33,6 +34,9 @@ export default function MyFavoritesPage() {
     (favoriteList === undefined || favoriteListQuery.isPlaceholderData);
   // 이전 쪽 자리표시가 빈 쪽이면(보정으로 옮긴 쪽의 캐시가 이미 지워졌다) 빈 격자 대신 로딩으로 둔다.
   const isEmptyPlaceholder = favoriteListQuery.isPlaceholderData && favoriteList?.content.length === 0;
+  // 다시 시도가 성공하면 누른 버튼이 실패 안내와 함께 사라진다 — 포커스를 화면 제목(목록·빈 안내)으로 옮긴다(#1776).
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const markRetry = useRetrySuccessFocus(headingRef, isRetrying || favoriteList === undefined, isRetrying);
 
   // 이 화면의 하트로 마지막 페이지의 마지막 찜을 풀면 지금 페이지가 사라진다 — 페이지 버튼은 총 1쪽이면 그려지지 않아 빈 쪽에
   // 갇히므로 마지막 유효 페이지로 옮긴다(FaqSearchMissPanel 전례). 판단할 값이 없는 동안(데이터 없음·다시 받는 중 = 0)은 건드리지 않는다.
@@ -65,7 +69,10 @@ export default function MyFavoritesPage() {
           <h1 className="mb-4 text-2xl font-bold">찜한 동아리</h1>
           <ListLoadError
             message="찜한 동아리를 불러오지 못했어요."
-            onRetry={() => void favoriteListQuery.refetch()}
+            onRetry={() => {
+              markRetry();
+              void favoriteListQuery.refetch();
+            }}
             isRetrying={isRetrying}
           />
           {/* 쪽을 옮긴 직후의 실패엔 페이지 버튼이 없다 — 돌아갈 길을 둔다. 다시 받는 중에도 누를 수 있다. */}
@@ -87,7 +94,9 @@ export default function MyFavoritesPage() {
       <div className="duing min-h-dvh bg-cream">
         <HomeNav slimOnMobile />
         <main className="mx-auto max-w-3xl px-6 py-16 text-center">
-          <h1 className="mb-2 text-xl font-semibold">아직 찜한 동아리가 없어요</h1>
+          <h1 ref={headingRef} tabIndex={-1} className="mb-2 text-xl font-semibold outline-none">
+            아직 찜한 동아리가 없어요
+          </h1>
           <p className="mb-6 text-sm text-charcoal-3">
             관심 가는 동아리를 찜해두면 모집 시작·마감 임박을 알려드려요.
           </p>
@@ -106,7 +115,9 @@ export default function MyFavoritesPage() {
     <div className="duing min-h-dvh bg-cream">
       <HomeNav slimOnMobile />
       <main className="mx-auto max-w-4xl px-6 py-10">
-        <h1 className="mb-4 text-2xl font-bold">찜한 동아리</h1>
+        <h1 ref={headingRef} tabIndex={-1} className="mb-4 text-2xl font-bold outline-none">
+          찜한 동아리
+        </h1>
         <ul
           // 쪽을 옮기는 동안은 이전 쪽이 남는다 — 흐림으로 갱신 중임을 알린다. 각 카드는 자기 clubId 로 동작해 잠그지 않는다(ClubExplorePage 전례).
           aria-busy={favoriteListQuery.isPlaceholderData}

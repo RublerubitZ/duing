@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState, type RefObject } from 'react';
 import Link from 'next/link';
 
 import {
@@ -17,6 +17,7 @@ import { useToast } from '@/app/_components/toast/ToastProvider';
 import { feeStatusChip, feeStatusLabel, formatWon } from '@/app/_lib/feeLabels';
 import { scrollToPaginatedListStart } from '@/app/_lib/paginationScroll';
 import { toRoute } from '@/app/_lib/route';
+import { useRetrySuccessFocus } from '@/app/_lib/useRetrySuccessFocus';
 
 import { FEE_STATUSES } from '../_lib/feeTabs';
 import { RecordPaymentDialog } from './RecordPaymentDialog';
@@ -28,6 +29,8 @@ type BillListProps = {
   clubId: number;
   /** 처음 상태 필터 — 운영진 홈 회비 연체 행은 OVERDUE 로 연다. 없으면 전체. */
   initialStatusFilter?: FeeStatus | '';
+  /** 다시 시도가 성공해 누른 버튼이 사라지면 포커스를 받을 화면 제목(#1776). */
+  headingRef?: RefObject<HTMLHeadingElement | null>;
 };
 
 const PAGE_SIZE = 20;
@@ -38,7 +41,7 @@ const inputCls =
 // 부원 검색 드롭다운에 한 번에 보여줄 최대 결과 수.
 const MEMBER_SEARCH_LIMIT = 8;
 
-export function BillList({ clubId, initialStatusFilter = '' }: BillListProps) {
+export function BillList({ clubId, initialStatusFilter = '', headingRef }: BillListProps) {
   const [page, setPage] = useState(0);
   const [statusFilter, setStatusFilter] = useState<FeeStatus | ''>(initialStatusFilter);
   const [periodFilter, setPeriodFilter] = useState('');
@@ -136,6 +139,7 @@ export function BillList({ clubId, initialStatusFilter = '' }: BillListProps) {
   // 처음 가는 쪽·새 조건을 받는 동안 푸터는 이전 쪽 번호를 보인다 — 또 누르면 한 쪽을 건너뛰므로 잠근다(겉모습은 그대로).
   const isPreviousLocked = page0Based === 0 || isPlaceholderData;
   const isNextLocked = !hasNext || isPlaceholderData;
+  const markRetry = useRetrySuccessFocus(headingRef, !isListLoading && (isRetrying || !bills), isRetrying);
 
   return (
     <div data-pagination-anchor="" className="space-y-4 scroll-mt-16 md:scroll-mt-6">
@@ -239,7 +243,9 @@ export function BillList({ clubId, initialStatusFilter = '' }: BillListProps) {
               aria-disabled={isRetrying || undefined}
               aria-describedby={failureMessageId}
               onClick={() => {
-                if (!isRetrying) void refetchBills();
+                if (isRetrying) return;
+                markRetry();
+                void refetchBills();
               }}
               className="rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:bg-graysoft"
             >

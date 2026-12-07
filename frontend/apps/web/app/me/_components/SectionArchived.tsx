@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import Link from 'next/link';
 
 import { formatDateKst } from '@duing/hooks/datetime';
@@ -15,6 +16,7 @@ import type { TerminalApplicationStatus } from '@/app/_constants/application-sta
 import { ArrowRight } from '@/components/duing/Icon';
 import { ClubLogo } from '@/app/_components/ClubLogo';
 import { ListRowsSkeleton } from '@/components/loading/Skeleton';
+import { useRetrySuccessFocus } from '@/app/_lib/useRetrySuccessFocus';
 
 import { ListLoadError } from './ListLoadError';
 import { SectionHeader } from './SectionHeader';
@@ -63,6 +65,10 @@ type Props = {
 };
 
 export function SectionArchived({ applications, isPending = false, onRetry, isRetrying = false }: Props) {
+  // 다시 시도가 성공하면 누른 버튼이 실패 안내와 함께 사라진다 — 포커스를 이 섹션 제목으로 옮긴다(#1776).
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const markRetry = useRetrySuccessFocus(headingRef, !isPending && onRetry !== undefined, isRetrying);
+
   return (
     <section
       data-section="archived"
@@ -71,6 +77,7 @@ export function SectionArchived({ applications, isPending = false, onRetry, isRe
     >
       <div className="max-w-layout mx-auto px-4 sm:px-6 md:px-10">
         <SectionHeader
+          headingRef={headingRef}
           title={isPending || onRetry ? '지난 지원' : `지난 지원 · ${applications.length}`}
           hint="결과가 나왔거나 모집이 종료된 지원 내역입니다."
         />
@@ -78,7 +85,14 @@ export function SectionArchived({ applications, isPending = false, onRetry, isRe
         {isPending ? (
           <ListRowsSkeleton rows={2} rowClassName="h-[88px] rounded-lg" label="지난 지원 불러오는 중" />
         ) : onRetry ? (
-          <ListLoadError message="지난 지원을 불러오지 못했어요." onRetry={onRetry} isRetrying={isRetrying} />
+          <ListLoadError
+            message="지난 지원을 불러오지 못했어요."
+            onRetry={() => {
+              markRetry();
+              onRetry();
+            }}
+            isRetrying={isRetrying}
+          />
         ) : applications.length === 0 ? (
           <div className="bg-paper border border-line rounded-lg px-8 py-12 text-center text-charcoal-3 text-sm">
             지난 지원 내역이 없어요.{' '}
