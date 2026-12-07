@@ -43,8 +43,9 @@ jobs:
           docker compose -f deploy/docker-compose.yml config --quiet
 
       - name: Assert Caddy image tag is pinned and consistent
-        # Caddy 는 버전마다 시간 상한 동작이 달라(docker-compose.yml 주석) 운영 이미지를 X.Y.Z 태그로 고정하고, 이 워크플로와
-        # deploy-backend.yml 의 검증 이미지도 같은 태그를 쓴다. 어긋나면 CI 와 서버가 서로 다른 버전으로 검증한다.
+        # Caddy 는 버전마다 시간 상한 동작이 달라(docker-compose.yml 주석) 운영 이미지를 X.Y.Z 태그로 고정하고, 이 워크플로의
+        # 검증 이미지도 같은 태그를 쓴다. 어긋나면 CI 와 서버가 서로 다른 버전으로 검증한다. deploy-backend.yml 은 태그를 적지 않고
+        # 서버로 올라간 docker-compose.yml 에서 읽는다 — 거기에 태그를 다시 적으면 아래 검사가 같은 태그인지 본다.
         # deploy-backend.yml 만 바꾼 PR 은 게이트의 deploy 영역 밖이라 이 단계가 돌지 않는다 — 다음 deploy/** 변경 때 잡힌다.
         run: |
           compose_image=$(grep -oE 'image: caddy:[^[:space:]]+' deploy/docker-compose.yml | cut -d' ' -f2)

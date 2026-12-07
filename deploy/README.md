@@ -115,6 +115,9 @@ DB 마이그레이션(Flyway)은 백엔드 부팅 시 자동 적용된다. 롤�
 없는지, #1350 이전 이미지로 되돌릴 때는 `AUTH_HINT_COOKIE_DOMAIN=.duings.com` 줄이 그대로 있는지 확인한다
 (위 `.env` 핵심값 참고).
 
+배포 워크플로가 헬스 게이트를 통과한 뒤 자동으로 보는 배포 직후 확인(caddy 상태·버전·재시작·protocols, 바깥 응답)과, 그것이 실패했을 때
+할 일·손으로 다시 볼 명령은 [`UPTIME.md`](./UPTIME.md#배포-직후-확인) 의 '배포 직후 확인' 에 있다. 실패해도 워크플로는 되돌리지 않는다.
+
 main push·`BACKEND_IMAGE` 롤백·배포 재실행은 매일 잡 시각을 피한다 — 23:55\~00:03(00:01 `AdminPendingSnapshotJob`, 놓친 날은 처리 대기
 추이에 '기록 없음'), 00:35\~00:45(00:40 `RecruitmentAutoCloseJob`), 04:35\~04:45(04:40 `FederationInquiryPurgeJob`), 09:25\~09:35(09:30
 `ApplicationPendingReminderJob`). 매일 잡 시각에 컨테이너가 내려가 있으면 그날 실행은 건너뛴다(기동할 때 따라잡지 않는다). 건너뛴 날은 예정 시각 2시간 뒤부터 다음
