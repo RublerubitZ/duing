@@ -1,7 +1,7 @@
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useRef } from 'react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { useRetrySuccessFocus } from '@/app/_lib/useRetrySuccessFocus';
 
@@ -43,6 +43,28 @@ describe('useRetrySuccessFocus — 누른 다시 시도가 성공해 버튼이 �
     rerender(<Harness listState="loaded" />);
 
     expect(heading()).toHaveFocus();
+  });
+
+  it('제목으로 옮길 때 화면은 움직이지 않는다(preventScroll)', async () => {
+    const { rerender } = render(<Harness listState="failed" />);
+    const focusSpy = vi.spyOn(heading(), 'focus');
+
+    await userEvent.click(retryButton());
+    rerender(<Harness listState="retrying" />);
+    rerender(<Harness listState="loaded" />);
+
+    expect(focusSpy).toHaveBeenCalledWith({ preventScroll: true });
+  });
+
+  it('누른 다시 시도가 실패하면 포커스가 body 여도 제목으로 옮기지 않는다(클릭이 포커스를 주지 않는 브라우저)', async () => {
+    const { rerender } = render(<Harness listState="failed" />);
+
+    await userEvent.click(retryButton());
+    act(() => retryButton().blur());
+    rerender(<Harness listState="retrying" />);
+    rerender(<Harness listState="failed" />);
+
+    expect(document.body).toHaveFocus();
   });
 
   it('처음 조회가 성공해 목록이 그려지면 포커스를 건드리지 않는다', () => {
