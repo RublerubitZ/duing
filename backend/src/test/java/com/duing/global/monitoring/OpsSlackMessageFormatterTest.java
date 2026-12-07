@@ -345,17 +345,17 @@ class OpsSlackMessageFormatterTest {
     }
 
     @Test
-    @DisplayName("마지막 백업 성공이 요약 시각보다 정확히 26시간 전이면 정상, 1분이라도 넘거나 기록이 없으면 경고다 — 기준은 기간 끝이 아니라 요약을 만드는 순간이다")
-    void backupLineWarnsOnlyPastTwentySixHoursOrWithoutRecord() {
-        Instant exactlyTwentySixHoursAgo = kst(2026, 8, 21, 21, 41);
+    @DisplayName("마지막 백업 성공이 요약 시각보다 정확히 30시간 전이면 정상, 1분이라도 넘거나 기록이 없으면 경고다 — 기준은 기간 끝이 아니라 요약을 만드는 순간이다")
+    void backupLineWarnsOnlyPastThirtyHoursOrWithoutRecord() {
+        Instant exactlyThirtyHoursAgo = kst(2026, 8, 21, 17, 41);
 
-        assertThat(formatter.trafficDailySummary(dailySummary(ALL_OK, exactlyTwentySixHoursAgo)))
+        assertThat(formatter.trafficDailySummary(dailySummary(ALL_OK, exactlyThirtyHoursAgo)))
                 .startsWith("📊 api 트래픽 일간 요약\n")
-                .contains("\n마지막 백업 성공: 2026-08-21 21:41 KST\n");
+                .contains("\n마지막 백업 성공: 2026-08-21 17:41 KST\n");
         assertThat(formatter.trafficDailySummary(
-                dailySummary(ALL_OK, exactlyTwentySixHoursAgo.minus(Duration.ofMinutes(1)))))
+                dailySummary(ALL_OK, exactlyThirtyHoursAgo.minus(Duration.ofMinutes(1)))))
                 .startsWith(WARNING_HEADER + "\n")
-                .contains("\n⚠️ 마지막 백업 성공: 2026-08-21 21:40 KST (26시간 넘음)\n")
+                .contains("\n⚠️ 마지막 백업 성공: 2026-08-21 17:40 KST (30시간 넘음)\n")
                 .endsWith("\n" + RUNBOOK_LINE);
         assertThat(formatter.trafficDailySummary(dailySummary(ALL_OK, null)))
                 .startsWith(WARNING_HEADER + "\n")
