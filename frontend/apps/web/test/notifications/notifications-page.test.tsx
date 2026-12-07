@@ -84,6 +84,46 @@ describe('NotificationsPage — 렌더는 status, 이동은 확정 신호', () =
     expect(mockListQuery).toHaveBeenCalledWith(false, true);
   });
 
+  // 개인 알림과 전체 알림은 id 를 따로 매기므로 같은 id 가 한 그룹에 함께 올 수 있다(#1767).
+  it('같은 id 의 개인·전체 알림이 함께 와도 key 가 겹치지 않고 둘 다 보인다', () => {
+    useAuthStore.getState().seedSession('authenticated');
+    const createdAt = new Date().toISOString();
+    const base = {
+      id: 7,
+      type: 'RECRUITMENT_OPENED',
+      body: '본문',
+      linkUrl: null,
+      isRead: false,
+      readAt: null,
+      createdAt,
+    } as const;
+    mockListQuery.mockReturnValue({
+      data: {
+        pages: [
+          {
+            content: [
+              { ...base, source: 'PERSONAL', title: '개인 알림' },
+              { ...base, source: 'BROADCAST', title: '전체 공지 알림' },
+            ],
+          },
+        ],
+      },
+      isLoading: false,
+      hasNextPage: false,
+      isFetchingNextPage: false,
+      fetchNextPage: vi.fn(),
+    });
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    render(<NotificationsPage />);
+
+    const errorText = consoleError.mock.calls.flat().map(String).join('\n');
+    consoleError.mockRestore();
+    expect(errorText).not.toContain('same key');
+    expect(screen.getByRole('button', { name: /개인 알림/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /전체 공지 알림/ })).toBeInTheDocument();
+  });
+
   it('로그인 여부와 무관하게 공통 상단바를 렌더한다', () => {
     const { unmount } = render(<NotificationsPage />);
     expect(screen.getByTestId('home-nav')).toBeInTheDocument();
