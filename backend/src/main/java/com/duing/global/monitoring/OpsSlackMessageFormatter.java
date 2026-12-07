@@ -49,12 +49,14 @@ public class OpsSlackMessageFormatter {
     private static final DateTimeFormatter KST_MINUTE = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
     private static final String WARNING_MARK = "⚠️ ";
     /**
-     * 마지막 백업 성공 뒤 이만큼 넘게 지나면 경고 — 매일 잡의 maxGap 과 같다. 09:00 요약에서 26시간을 넘는다는 것은 마지막 성공이
-     * 전날 07:00 전이라는 뜻이다. 이 값을 늘려도 이틀 이상 이어지는 공백은 그대로 잡고, 달라지는 것은 '전날 실행이 07:00 전에 끝났고
-     * 그날 09:00 까지 새 성공이 없을 때 당일 09:00 에 바로 경고하느냐'뿐이다. 그날 실행이 빠진 것인지 늦을 뿐인지는 구별하지 못한다
-     * (2026-07~11 실측에서 늦을 뿐이던 날의 경고 1번).
+     * 마지막 백업 성공 뒤 이만큼 넘게 지나면 경고 — 백엔드 매일 잡의 maxGap(26시간)보다 길다. 백업은 GitHub 예약 실행(04:15)이라
+     * 실제로는 3~9시간, 드물게 13~20시간 늦게 돈다(2026-10-28~12-07 예약 실행 40건 실측: 대부분 07:30~11:30 시작, 이상치 00:36·
+     * 05:10·17:57). 이 실측으로 09:00 요약 시점의 경과를 재면 최댓값이 27.8시간(전날 05:10 실행 + 그날 10:47 실행)이라 26시간은
+     * 늦을 뿐인 날에 거짓 경고를 내고, 30시간이면 0번이다. 하루를 통째로 건너뛰면 다음 날 09:00 경과가 33시간을 넘어 그대로 잡는다.
+     * 잃는 것은 '전날 실행이 03:00~07:00 에 끝났고 그날 실행이 빠진' 드문 날을 당일이 아니라 다음 날 09:00 에 잡는다는 것이다
+     * (다음 날 실행마저 09:00 전에 끝나면 공백이 덮여 놓친다).
      */
-    static final Duration BACKUP_MAX_GAP = Duration.ofHours(26);
+    static final Duration BACKUP_MAX_GAP = Duration.ofHours(30);
     /** 개수 줄의 칸 순서 — 정상은 0 이어도 적고, 나머지는 있을 때만 적는다. */
     private static final List<String> JOB_COUNT_ORDER = List.of("정상", "첫 실행 전", "꺼짐", "경고");
 
