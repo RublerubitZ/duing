@@ -207,14 +207,15 @@ export function AdminFacilityBookingsPage() {
                 {tab === 'review' && conflictAttentionCount > 0 && (
                   <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full bg-coral" />
                 )}
-                {/* 압축 레일 건수(장식) — 접근성 이름은 sr-only 묶음이 읽는다. 0건은 할 일이 없어 그리지 않는다. */}
+                {/* 압축 레일 건수(장식) — 접근성 이름은 sr-only 묶음이 읽는다. 0건은 할 일이 없어 그리지 않는다.
+                    '건'을 붙여 번호 원 숫자와 이어 읽히지 않게 한다. */}
                 {!isActive && tabCount !== undefined && tabCount > 0 && (
                   <span
                     aria-hidden
-                    title={`${TAB_LABELS[tab]} ${tabCount}건`}
+                    title={`${TAB_LABELS[tab]} ${tabCount}건${tab === 'prepare' ? ' (오늘~다음 달 말일 기준)' : ''}`}
                     className="hidden tabular-nums text-[11px] font-bold text-charcoal-2 lg:inline xl:hidden"
                   >
-                    {tabCount}
+                    {tabCount}건
                   </span>
                 )}
                 {/* xl 미만은 활성 단계명만 노출 — 비활성 탭은 이름 칸째로 sr-only 라 빈 칸이 간격을 차지하지 않고, 접근성 이름은 유지된다. */}
