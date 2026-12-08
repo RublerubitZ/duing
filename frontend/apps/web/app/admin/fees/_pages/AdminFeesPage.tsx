@@ -138,44 +138,48 @@ export function AdminFeesPage() {
         />
       </div>
 
-      {clubsQuery.isLoading && (
-        <ListRowsSkeleton rows={5} rowClassName="h-12 rounded-md" label="동아리 회비 조회 중" />
-      )}
+      {/* 페이지 이동 표지는 로딩·실패·결과를 감싼 이 div 에 단다 — 새 쪽 조회가 실패해 결과 카드가 사라져도
+          초점을 받은 표지가 남는다(#1581, AdminUsersPage 와 같다). */}
+      <div data-pagination-anchor="" className="scroll-mt-16 md:scroll-mt-6">
+        {clubsQuery.isLoading && (
+          <ListRowsSkeleton rows={5} rowClassName="h-12 rounded-md" label="동아리 회비 조회 중" />
+        )}
 
-      {clubsQuery.isError && (
-        <ConsoleCard>
-          <ErrorState
-            message="동아리 회비 현황을 불러오지 못했어요."
-            onRetry={() => void clubsQuery.refetch()}
-          />
-        </ConsoleCard>
-      )}
+        {clubsQuery.isError && (
+          <ConsoleCard>
+            <ErrorState
+              message="동아리 회비 현황을 불러오지 못했어요."
+              onRetry={() => void clubsQuery.refetch()}
+            />
+          </ConsoleCard>
+        )}
 
-      {clubsQuery.isSuccess && (
-        <ConsoleCard data-pagination-anchor="" className="scroll-mt-16 md:scroll-mt-6">
-          {/* keepPreviousData 전환 중(정렬·필터·기간 변경)에는 이전 목록이 그대로 남는다 —
-              딤으로 "지금 보이는 게 갱신 전 데이터"라는 신호를 준다. 감사 콘솔이라 이전 조건의
-              미수금·수납액을 새 조건의 결과로 읽으면 안 된다(#906). 툴바는 딤 밖이다. */}
-          <div
-            aria-busy={clubsQuery.isPlaceholderData}
-            className={clubsQuery.isPlaceholderData ? 'opacity-60 transition-opacity' : undefined}
-          >
-            <FeeClubsTable
-              items={clubs}
-              onOpenDetail={(club) => router.push(toRoute(`/admin/fees/${club.clubId}`))}
-            />
-            <Pagination
-              page={query.page}
-              totalPages={totalPages}
-              onChange={(page) => syncQuery({ page })}
-              ariaLabel="동아리 회비 목록 페이지"
-              totalElements={clubsQuery.data?.totalElements}
-              pageSize={PAGE_SIZE}
-              className="py-3"
-            />
-          </div>
-        </ConsoleCard>
-      )}
+        {clubsQuery.isSuccess && (
+          <ConsoleCard>
+            {/* keepPreviousData 전환 중(정렬·필터·기간 변경)에는 이전 목록이 그대로 남는다 —
+                딤으로 "지금 보이는 게 갱신 전 데이터"라는 신호를 준다. 감사 콘솔이라 이전 조건의
+                미수금·수납액을 새 조건의 결과로 읽으면 안 된다(#906). 툴바는 딤 밖이다. */}
+            <div
+              aria-busy={clubsQuery.isPlaceholderData}
+              className={clubsQuery.isPlaceholderData ? 'opacity-60 transition-opacity' : undefined}
+            >
+              <FeeClubsTable
+                items={clubs}
+                onOpenDetail={(club) => router.push(toRoute(`/admin/fees/${club.clubId}`))}
+              />
+              <Pagination
+                page={query.page}
+                totalPages={totalPages}
+                onChange={(page) => syncQuery({ page })}
+                ariaLabel="동아리 회비 목록 페이지"
+                totalElements={clubsQuery.data?.totalElements}
+                pageSize={PAGE_SIZE}
+                className="py-3"
+              />
+            </div>
+          </ConsoleCard>
+        )}
+      </div>
     </main>
   );
 }

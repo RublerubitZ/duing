@@ -148,7 +148,7 @@ function recordRenderedText() {
 }
 
 describe('MyInquiriesPage — 이전 목록 유지·다시 시도·첫 페이지로(#1756)', () => {
-  it('처음 가는 쪽으로 옮기는 동안 이전 쪽과 페이지 버튼을 남기고, 누른 번호에 포커스가 남는다', async () => {
+  it('처음 가는 쪽으로 옮기는 동안 이전 쪽과 페이지 버튼을 남기고, 초점은 화면 제목으로 간다(#1581)', async () => {
     const secondPageGate = createGate();
     serveInquiries({ status: null, page: 1, gate: secondPageGate, outcome: 'ok' });
     renderPage();
@@ -157,7 +157,9 @@ describe('MyInquiriesPage — 이전 목록 유지·다시 시도·첫 페이지
     await goToPage('2');
 
     const pageNav = screen.getByRole('navigation', { name: '문의 페이지' });
-    expect(within(pageNav).getByRole('button', { name: '2' })).toHaveFocus();
+    expect(within(pageNav).getByRole('button', { name: '2' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: '내 문의' })).toHaveFocus();
+    expect(document.activeElement).not.toBe(document.body);
     expect(rowCount()).toBe(10);
     expect(screen.getByRole('list')).toHaveAttribute('aria-busy', 'true');
     expect(screen.queryByRole('status', { name: '문의 목록 불러오는 중' })).not.toBeInTheDocument();
