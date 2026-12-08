@@ -210,6 +210,10 @@ body {
     outline: 2px solid var(--ink, #1f4a36);
     outline-offset: 2px;
   }
+  /* 페이지를 바꾸면 목록 첫머리(표지·화면 제목)로 옮기는 초점은 위치만 옮기는 것이라 테두리를 그리지 않는다(paginationScroll). */
+  [data-pagination-focus]:focus {
+    outline: none;
+  }
   .btn-primary {
     @apply bg-ink text-paper hover:bg-ink-deep;
   }

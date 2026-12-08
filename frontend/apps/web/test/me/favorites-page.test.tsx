@@ -399,9 +399,7 @@ describe('MyFavoritesPage — 페이지 이동', () => {
 });
 
 describe('MyFavoritesPage — 이전 쪽 유지·첫 페이지로·다시 받는 동안 잠금(#1756)', () => {
-  const pageNav = () => screen.getByRole('navigation', { name: '찜한 동아리 페이지' });
-
-  it('처음 가는 쪽으로 옮기는 동안 이전 쪽과 페이지 버튼을 남기고, 누른 번호에 포커스가 남는다', async () => {
+  it('처음 가는 쪽으로 옮기는 동안 이전 쪽과 페이지 버튼을 남기고, 초점은 화면 제목으로 간다(#1581)', async () => {
     serveFavorites(25);
     renderPage();
     await waitFor(() => expect(cardCount()).toBe(20));
@@ -410,7 +408,8 @@ describe('MyFavoritesPage — 이전 쪽 유지·첫 페이지로·다시 받는
 
     await goToPage('2');
 
-    expect(within(pageNav()).getByRole('button', { name: '2' })).toHaveFocus();
+    expect(screen.getByRole('heading', { level: 1, name: '찜한 동아리' })).toHaveFocus();
+    expect(document.activeElement).not.toBe(document.body);
     expect(cardCount()).toBe(20);
     expect(screen.getByRole('list')).toHaveAttribute('aria-busy', 'true');
     expect(screen.queryByRole('status', { name: '찜한 동아리 불러오는 중' })).not.toBeInTheDocument();
@@ -564,7 +563,8 @@ describe('MyFavoritesPage — 이전 쪽 유지·첫 페이지로·다시 받는
     await goToPage('2');
     await goToPage('3');
 
-    expect(within(pageNav()).getByRole('button', { name: '3' })).toHaveFocus();
+    expect(screen.getByRole('heading', { level: 1, name: '찜한 동아리' })).toHaveFocus();
+    expect(document.activeElement).not.toBe(document.body);
     expect(await screen.findByText('찜동아리41')).toBeInTheDocument();
 
     secondPageGate.open();

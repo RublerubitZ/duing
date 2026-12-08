@@ -615,7 +615,7 @@ describe('금전출납부 패널 — 조회 실패(#1762)', () => {
 });
 
 describe('금전출납부 패널 — 쪽 이동 중 상태(#1762)', () => {
-  it('처음 가는 쪽을 받는 동안 이전 쪽을 흐리게 두고, 누른 다음 버튼에 포커스를 남긴 채 이전·다음을 잠근다', async () => {
+  it('처음 가는 쪽을 받는 동안 이전 쪽을 흐리게 두고, 초점을 목록 첫머리(표지)로 옮긴 채 이전·다음을 잠근다(#1581)', async () => {
     seedEntries(41);
     const gate = createGate();
     overrideList({ when: pageIs(1), gate: gate.opened });
@@ -627,7 +627,8 @@ describe('금전출납부 패널 — 쪽 이동 중 상태(#1762)', () => {
     expect(screen.getByText('항목 41')).toBeInTheDocument();
     expect(screen.getByRole('list')).toHaveAttribute('aria-busy', 'true');
     expect(screen.getByRole('button', { name: '다음' })).toBe(nextButton);
-    expect(nextButton).toHaveFocus();
+    expect(screen.getByRole('list').closest('[data-pagination-anchor]')).toHaveFocus();
+    expect(document.activeElement).not.toBe(document.body);
     expect(nextButton).toHaveAttribute('aria-disabled', 'true');
     // 받는 중 잠김은 겉모습을 바꾸지 않는다 — 끝 쪽 흐림(opacity-40)은 조건부 클래스로만 건다.
     expect(nextButton).not.toHaveClass('opacity-40');
@@ -659,7 +660,7 @@ describe('금전출납부 패널 — 쪽 이동 중 상태(#1762)', () => {
     expect(await screen.findByText('3 / 3')).toBeInTheDocument();
   });
 
-  it('마지막 쪽에 닿으면 다음은 disabled 가 아니라 aria-disabled 로 포커스를 남기고, 눌러도 옮기지 않는다', async () => {
+  it('마지막 쪽에 닿으면 다음은 disabled 가 아니라 aria-disabled 이고 눌러도 옮기지 않는다 — 닿을 때 초점은 목록 첫머리(표지)로 간다(#1581)', async () => {
     seedEntries(25);
     const user = renderPanel();
     await goToSecondPage(user);
@@ -667,19 +668,21 @@ describe('금전출납부 패널 — 쪽 이동 중 상태(#1762)', () => {
 
     expect(nextButton).toHaveAttribute('aria-disabled', 'true');
     expect(nextButton).not.toBeDisabled();
-    expect(nextButton).toHaveFocus();
+    expect(screen.getByRole('list').closest('[data-pagination-anchor]')).toHaveFocus();
+    expect(document.activeElement).not.toBe(document.body);
     await user.click(nextButton);
     // 눌린 것으로 처리되면 같은 렌더에서 새 page 키의 자리 채움이 걸려 목록이 aria-busy 가 된다.
     expect(screen.getByRole('list')).not.toHaveAttribute('aria-busy');
     expect(screen.getByText('2 / 2')).toBeInTheDocument();
 
-    // 첫 쪽의 '이전'도 끝 쪽이라 disabled 가 아니라 aria-disabled — 눌러 1쪽에 닿아도 포커스가 남는다.
+    // 첫 쪽의 '이전'도 끝 쪽이라 disabled 가 아니라 aria-disabled — 눌러 1쪽에 닿으면 초점은 목록 첫머리로 가고 body 로 빠지지 않는다.
     const previousButton = screen.getByRole('button', { name: '이전' });
     await user.click(previousButton);
     expect(await screen.findByText('1 / 2')).toBeInTheDocument();
     expect(previousButton).toHaveAttribute('aria-disabled', 'true');
     expect(previousButton).not.toBeDisabled();
-    expect(previousButton).toHaveFocus();
+    expect(screen.getByRole('list').closest('[data-pagination-anchor]')).toHaveFocus();
+    expect(document.activeElement).not.toBe(document.body);
   });
 
   it('이전·다음은 장부 페이지 내비게이션 안에 있고, 쪽 표시는 바뀔 때 읽히는 알림 영역이다', async () => {
