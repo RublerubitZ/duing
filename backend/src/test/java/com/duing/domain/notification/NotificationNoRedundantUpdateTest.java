@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.duing.common.IntegrationTestBase;
 import com.duing.common.TestcontainersConfiguration;
+import com.duing.common.fixture.UserFixture;
 import com.duing.domain.club.entity.Club;
 import com.duing.domain.club.entity.ClubCategory;
 import com.duing.domain.club.entity.ClubStatus;
@@ -22,14 +23,9 @@ import com.duing.domain.notification.entity.NotificationType;
 import com.duing.domain.notification.repository.NotificationRepository;
 import com.duing.domain.notification.service.NotificationService;
 import com.duing.domain.notification.service.dto.command.CreateNotificationCommand;
-import com.duing.domain.user.entity.College;
-import com.duing.domain.user.entity.Grade;
-import com.duing.domain.user.entity.User;
-import com.duing.domain.user.entity.UserRole;
 import com.duing.domain.user.repository.UserRepository;
 import jakarta.persistence.EntityManagerFactory;
 import java.lang.reflect.Field;
-import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
@@ -83,12 +79,12 @@ class NotificationNoRedundantUpdateTest extends IntegrationTestBase {
     @Test
     @DisplayName("임원 전체 공지 팬아웃은 수신자마다 INSERT 만 하고 같은 행 UPDATE 는 내지 않는다")
     void officersAllFanOutDoesNotUpdateInsertedNotifications() {
-        Long authorId = saveUser(UserRole.ADMIN).getId();
+        Long authorId = userRepository.save(UserFixture.admin()).getId();
         Club club = saveActiveClub();
-        clubMemberRepository.save(ClubMember.of(club, saveUser(UserRole.STUDENT), ClubMemberRole.LEADER));
-        clubMemberRepository.save(ClubMember.of(club, saveUser(UserRole.STUDENT), ClubMemberRole.OFFICER));
-        clubMemberRepository.save(ClubMember.of(club, saveUser(UserRole.STUDENT), ClubMemberRole.OFFICER));
-        Notice notice = persistNotice(authorId, NoticeVisibility.OFFICERS_ALL);
+        clubMemberRepository.save(ClubMember.of(club, userRepository.save(UserFixture.unique()), ClubMemberRole.LEADER));
+        clubMemberRepository.save(ClubMember.of(club, userRepository.save(UserFixture.unique()), ClubMemberRole.OFFICER));
+        clubMemberRepository.save(ClubMember.of(club, userRepository.save(UserFixture.unique()), ClubMemberRole.OFFICER));
+        Notice notice = persistNotice(authorId);
         statistics.clear();
 
         broadcaster.publish(notice, List.of());
@@ -101,7 +97,7 @@ class NotificationNoRedundantUpdateTest extends IntegrationTestBase {
     @Test
     @DisplayName("개별 알림 생성은 payload 에 Long 값이 있어도 저장 뒤 같은 행 UPDATE 를 내지 않는다")
     void createIfAbsentWithLongPayloadDoesNotUpdateInsertedNotification() {
-        Long userId = saveUser(UserRole.STUDENT).getId();
+        Long userId = userRepository.save(UserFixture.unique()).getId();
         statistics.clear();
 
         boolean created = notificationService.createIfAbsent(commandWithLongPayload(userId));
@@ -115,7 +111,7 @@ class NotificationNoRedundantUpdateTest extends IntegrationTestBase {
     @Test
     @DisplayName("읽음 처리는 여전히 UPDATE 한 건으로 read_at 을 저장하고, payload 는 저장한 값 그대로다")
     void markReadStillUpdatesReadAt() {
-        Long userId = saveUser(UserRole.STUDENT).getId();
+        Long userId = userRepository.save(UserFixture.unique()).getId();
         notificationService.createIfAbsent(commandWithLongPayload(userId));
         Notification saved = notificationRepository.findAll().get(0);
         statistics.clear();
@@ -141,14 +137,6 @@ class NotificationNoRedundantUpdateTest extends IntegrationTestBase {
                 Map.of("applicationId", 42L), "application-received:" + sequence.incrementAndGet());
     }
 
-    private User saveUser(UserRole role) {
-        long seq = sequence.incrementAndGet();
-        return userRepository.save(User.create(
-                "20" + seq, "테스터" + seq,
-                "hashed", role, Grade.FRESHMAN, College.IT_ENGINEERING,
-                "미설정", "010-0000-0000", LocalDateTime.now()));
-    }
-
     private Club saveActiveClub() {
         long seq = sequence.incrementAndGet();
         Club club = Club.create("동아리" + seq, ClubCategory.ACADEMIC, "분과", "설명", null);
@@ -162,11 +150,11 @@ class NotificationNoRedundantUpdateTest extends IntegrationTestBase {
         return clubRepository.save(club);
     }
 
-    private Notice persistNotice(Long authorId, NoticeVisibility visibility) {
+    private Notice persistNotice(Long authorId) {
         return noticeRepository.save(Notice.create(
                 "공지", "요약", "본문", "https://example.com/cover.png", null,
                 NoticeCategory.GENERAL, List.of(),
-                visibility, null, false, null, true,
+                NoticeVisibility.OFFICERS_ALL, null, false, null, true,
                 null, null, null, null, null, NoticeContentFormat.MARKDOWN, authorId));
     }
 }
