@@ -22,8 +22,8 @@ function latestRequest(overrides: Partial<LatestPromotionRequest>): LatestPromot
 
 describe('promotionRequestBadgeText — 처리 결과 배지는 처리 후 14일 미만일 때만', () => {
   it.each([
-    ['ACCEPTED', '수락됨'],
-    ['REJECTED', '거절됨'],
+    ['ACCEPTED', '홍보 요청 수락됨'],
+    ['REJECTED', '홍보 요청 거절됨'],
   ] as const)('%s 는 14일 되기 1ms 전까지 "%s" 를 돌려준다', (status, label) => {
     expect(promotionRequestBadgeText(latestRequest({ status, handledAt: HANDLED_AT }), ONE_MS_BEFORE_FOURTEEN_DAYS)).toBe(
       label,
@@ -34,9 +34,9 @@ describe('promotionRequestBadgeText — 처리 결과 배지는 처리 후 14일
     expect(promotionRequestBadgeText(latestRequest({ status, handledAt: HANDLED_AT }), FOURTEEN_DAYS_LATER)).toBeNull();
   });
 
-  it('검토 대기 중은 기간과 무관하게 KST 제출일을 붙인다', () => {
+  it('검토 대기 중은 기간과 무관하게 KST 제출일을 붙인다(배지만 봐도 홍보 요청 상태임을 알게 대상을 앞에 붙인다)', () => {
     expect(promotionRequestBadgeText(latestRequest({ status: 'PENDING' }), FOURTEEN_DAYS_LATER)).toBe(
-      '검토 대기 중 · 2026.10.21 제출',
+      '홍보 요청 검토 대기 중 · 2026.10.21 제출',
     );
   });
 });
