@@ -294,7 +294,7 @@ export default function TermsPage() {
                 rel="noopener noreferrer"
                 className="underline underline-offset-2 hover:text-ink"
               >
-                Google 인증 제3자 광고 업체 목록
+                Google 인증 외부 광고 업체 안내
                 <span aria-hidden="true"> ↗</span>
               </a>
               에서 확인할 수 있습니다.

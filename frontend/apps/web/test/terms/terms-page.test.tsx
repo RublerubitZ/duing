@@ -64,7 +64,7 @@ describe('TermsPage 광고 쿠키·행태정보 고지', () => {
     expect(adsSettingsLink).toHaveAttribute('rel', 'noopener noreferrer');
 
     const certifiedVendorsLink = screen.getByRole('link', {
-      name: 'Google 인증 제3자 광고 업체 목록',
+      name: 'Google 인증 외부 광고 업체 안내',
     });
     expect(certifiedVendorsLink).toHaveAttribute(
       'href',
