@@ -152,7 +152,8 @@ export function AdminFacilityBookingsPage() {
           시각은 스테퍼지만 동작은 자유 이동 탭이다(운영 루프는 순환).
           xl(1280) 미만은 활성 단계만 이름을 보이는 압축 레일이다(#1504) — md 부터 사이드바가 붙어 본문이 좁아, 6단계 이름·화살표를
           다 넣으면 640~768 은 레일이 본문 밖으로 화면을 밀고 1024 는 이름이 한 글자씩 세로로 꺾였다. 390 은 버튼 밖에 떠 있던
-          sr-only 이름 상자(→ 버튼 relative)와 빈 이름 칸의 간격(→ 이름 칸째 sr-only)이 넘쳤다. 그래도 넘치면 레일 안에서만 스크롤. */}
+          sr-only 이름 상자(→ 버튼 relative)와 빈 이름 칸의 간격(→ 이름 칸째 sr-only)이 넘쳤다. 그래도 넘치면 레일 안에서만 스크롤.
+          lg~xl(1024~1279, PC 폭)만 비활성 단계 번호 원 옆에 건수 숫자를 둔다(#1577) — 390·768 압축은 그대로. */}
       <div
         className="flex items-stretch gap-1 overflow-x-auto rounded-2xl border border-line bg-paper p-2"
         role="tablist"
@@ -205,6 +206,16 @@ export function AdminFacilityBookingsPage() {
                 {/* 충돌·의심 잔건 경고 점(장식) — sr-only 라벨 밖에 두어 모바일에서도 보인다. */}
                 {tab === 'review' && conflictAttentionCount > 0 && (
                   <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full bg-coral" />
+                )}
+                {/* 압축 레일 건수(장식) — 접근성 이름은 sr-only 묶음이 읽는다. 0건은 할 일이 없어 그리지 않는다. */}
+                {!isActive && tabCount !== undefined && tabCount > 0 && (
+                  <span
+                    aria-hidden
+                    title={`${TAB_LABELS[tab]} ${tabCount}건`}
+                    className="hidden tabular-nums text-[11px] font-bold text-charcoal-2 lg:inline xl:hidden"
+                  >
+                    {tabCount}
+                  </span>
                 )}
                 {/* xl 미만은 활성 단계명만 노출 — 비활성 탭은 이름 칸째로 sr-only 라 빈 칸이 간격을 차지하지 않고, 접근성 이름은 유지된다. */}
                 <span className={`min-w-0 ${isActive ? '' : 'sr-only xl:not-sr-only'}`}>

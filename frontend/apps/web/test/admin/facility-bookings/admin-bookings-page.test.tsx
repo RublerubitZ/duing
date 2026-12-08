@@ -17,6 +17,7 @@ let mockTabParam: string | null = null;
 
 const mockBatchesListQuery = vi.fn();
 const mockCandidatesQuery = vi.fn();
+let mockBatchesTotal = 0;
 
 // 큐 테이블이 쓰는 formatDateTimeKst 등 순수 유틸은 실제 구현을 유지한다(batches-tab 테스트 동일 패턴).
 vi.mock('@duing/hooks', async (importOriginal) => ({
@@ -33,7 +34,7 @@ vi.mock('@duing/hooks', async (importOriginal) => ({
   useSubmissionBatchesQuery: (...args: unknown[]) => {
     mockBatchesListQuery(...args);
     return {
-      data: { content: [], page: 0, size: 10, totalElements: 0, totalPages: 0, hasNext: false },
+      data: { content: [], page: 0, size: 10, totalElements: mockBatchesTotal, totalPages: 0, hasNext: false },
       isLoading: false,
       isSuccess: true,
       isError: false,
@@ -156,6 +157,7 @@ const queueError = {
 describe('AdminFacilityBookingsPage', () => {
   beforeEach(() => {
     mockTabParam = null;
+    mockBatchesTotal = 0;
     mockReplace.mockReset();
     mockRefetch.mockReset();
     mockSummaryRefetch.mockReset();
@@ -198,6 +200,29 @@ describe('AdminFacilityBookingsPage', () => {
     expect(within(activeTab).getByText('예약 검토').parentElement).not.toHaveClass('sr-only');
     // 단계 사이 화살표 5개는 xl 부터
     expect(stepper.querySelectorAll(':scope > span.xl\\:flex')).toHaveLength(5);
+  });
+
+  it('압축 레일(lg~xl)의 비활성 단계는 번호 원 옆에 건수를 보이고, 0건·활성 단계에는 그리지 않는다 (#1577)', () => {
+    mockBatchesTotal = 1;
+    const { unmount } = render(<AdminFacilityBookingsPage />);
+
+    // 번호 원도 숫자라 getByText 는 모호 — title 로 찾는다. jsdom 은 미디어 쿼리를 모르므로 폭 구간은 클래스로 못박는다
+    const readyTab = screen.getByRole('tab', { name: '제출 대기 1건' });
+    const compactCount = within(readyTab).getByTitle('제출 대기 1건');
+    expect(compactCount).toHaveTextContent(/^1$/);
+    expect(compactCount).toHaveAttribute('aria-hidden');
+    expect(compactCount).toHaveClass('hidden', 'lg:inline', 'xl:hidden');
+    // 버튼에는 title 을 달지 않는다 — 접근성 이름과 겹쳐 두 번 읽히지 않게
+    expect(readyTab).not.toHaveAttribute('title');
+    // 활성 단계(예약 검토 7건)는 이름·건수가 이미 보여 압축 숫자가 없다
+    expect(screen.queryByTitle('예약 검토 7건')).not.toBeInTheDocument();
+    unmount();
+
+    // 0건이면 그리지 않는다
+    mockBatchesTotal = 0;
+    render(<AdminFacilityBookingsPage />);
+    expect(screen.getByRole('tab', { name: '제출 대기 0건' })).toBeInTheDocument();
+    expect(screen.queryByTitle('제출 대기 0건')).not.toBeInTheDocument();
   });
 
   it('스테퍼 "제출 준비" 건수는 준비 탭 기본 기간(오늘~다음 달 말일)으로 조회한다', () => {
