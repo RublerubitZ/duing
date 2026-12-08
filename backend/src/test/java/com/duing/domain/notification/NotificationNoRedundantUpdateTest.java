@@ -4,10 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.duing.common.IntegrationTestBase;
 import com.duing.common.TestcontainersConfiguration;
+import com.duing.common.fixture.ClubStaffFixture;
 import com.duing.common.fixture.UserFixture;
 import com.duing.domain.club.entity.Club;
-import com.duing.domain.club.entity.ClubCategory;
-import com.duing.domain.club.entity.ClubStatus;
 import com.duing.domain.club.repository.ClubRepository;
 import com.duing.domain.clubmember.entity.ClubMember;
 import com.duing.domain.clubmember.entity.ClubMemberRole;
@@ -25,7 +24,6 @@ import com.duing.domain.notification.service.NotificationService;
 import com.duing.domain.notification.service.dto.command.CreateNotificationCommand;
 import com.duing.domain.user.repository.UserRepository;
 import jakarta.persistence.EntityManagerFactory;
-import java.lang.reflect.Field;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
@@ -80,7 +78,7 @@ class NotificationNoRedundantUpdateTest extends IntegrationTestBase {
     @DisplayName("임원 전체 공지 팬아웃은 수신자마다 INSERT 만 하고 같은 행 UPDATE 는 내지 않는다")
     void officersAllFanOutDoesNotUpdateInsertedNotifications() {
         Long authorId = userRepository.save(UserFixture.admin()).getId();
-        Club club = saveActiveClub();
+        Club club = clubRepository.save(ClubStaffFixture.activeClub());
         clubMemberRepository.save(ClubMember.of(club, userRepository.save(UserFixture.unique()), ClubMemberRole.LEADER));
         clubMemberRepository.save(ClubMember.of(club, userRepository.save(UserFixture.unique()), ClubMemberRole.OFFICER));
         clubMemberRepository.save(ClubMember.of(club, userRepository.save(UserFixture.unique()), ClubMemberRole.OFFICER));
@@ -135,19 +133,6 @@ class NotificationNoRedundantUpdateTest extends IntegrationTestBase {
         return new CreateNotificationCommand(
                 userId, NotificationType.APPLICATION_RECEIVED, "새 지원서", "지원서가 도착했어요", "/manage/applications",
                 Map.of("applicationId", 42L), "application-received:" + sequence.incrementAndGet());
-    }
-
-    private Club saveActiveClub() {
-        long seq = sequence.incrementAndGet();
-        Club club = Club.create("동아리" + seq, ClubCategory.ACADEMIC, "분과", "설명", null);
-        try {
-            Field statusField = Club.class.getDeclaredField("status");
-            statusField.setAccessible(true);
-            statusField.set(club, ClubStatus.ACTIVE);
-        } catch (ReflectiveOperationException reflectionFailure) {
-            throw new IllegalStateException(reflectionFailure);
-        }
-        return clubRepository.save(club);
     }
 
     private Notice persistNotice(Long authorId) {
