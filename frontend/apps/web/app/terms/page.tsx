@@ -287,12 +287,22 @@ export default function TermsPage() {
               서비스의 공개 화면에는 Google 애드센스 광고가 게재될 수 있습니다. Google과 Google이 인증한 제3자 광고
               네트워크는 쿠키를 사용해 이용자가 이 사이트나 다른 사이트를 방문한 기록을 바탕으로 광고를 게재합니다. 이
               과정에서 제3자가 이용자 브라우저에 쿠키를 저장하거나 읽고, 웹 비콘이나 IP 주소를 이용해 정보를 수집할 수
-              있습니다.
+              있습니다. Google이 인증한 제3자 광고 네트워크는{' '}
+              <a
+                href="https://support.google.com/adsense/answer/94149?hl=ko"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline underline-offset-2 hover:text-ink"
+              >
+                Google 인증 제3자 광고 업체 목록
+                <span aria-hidden="true"> ↗</span>
+              </a>
+              에서 확인할 수 있습니다.
             </p>
             <div className="mt-2">
               <List
                 items={[
-                  '행태정보를 수집·이용하는 사업자: Google 및 Google이 인증한 제3자 광고 네트워크',
+                  '행태정보를 수집·이용하는 사업자: Google LLC(미국) 및 Google이 인증한 제3자 광고 네트워크',
                   '수집 방법: 광고 코드가 실린 공개 화면을 열 때 쿠키, 웹 비콘, IP 주소를 통해 자동으로 수집',
                   '수집 항목: 웹사이트 방문 기록, 광고 노출·클릭 기록, 쿠키 식별자, IP 주소, 브라우저·기기 정보',
                   '수집 목적: 광고 게재, 이용자의 관심사에 맞춘 광고 제공, 광고 성과 측정 및 부정 클릭 방지',
