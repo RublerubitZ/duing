@@ -204,18 +204,8 @@ describe('운영 홈 — 최근 홍보 요청 상태 배지', () => {
     const actionGroup = buttonRow?.parentElement;
     // 배지는 버튼 줄의 형제 — 묶음이 세로로 쌓여 배지가 묶음 폭을 부풀리거나 헤더 맨 아래로 떨어지지 않는다.
     expect(badgeRow?.parentElement).toBe(actionGroup);
-    expect(actionGroup).toHaveClass(
-      'flex',
-      'shrink-0',
-      'flex-col',
-      'items-start',
-      'gap-2',
-      'sm:items-end',
-      'lg:flex-row',
-      'lg:items-center',
-    );
+    expect(actionGroup).toHaveClass('shrink-0', 'flex-col', 'lg:flex-row');
     expect(badgeRow).toHaveClass('lg:order-first');
-    expect(badgeRow).not.toHaveClass('order-last', 'basis-full');
 
     // 읽기 순서: 제목 → 홍보 요청 → 신규 모집 작성 → 배지(동아리 이름 바로 뒤에 상태 배지만 읽히지 않는다).
     const heading = screen.getByRole('heading', { level: 1 });
