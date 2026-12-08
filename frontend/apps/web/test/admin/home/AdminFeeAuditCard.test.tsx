@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AdminFeeDashboard } from '@duing/types';
@@ -15,6 +15,7 @@ vi.mock('@duing/hooks', () => ({
 }) satisfies Partial<Record<keyof typeof import('@duing/hooks'), unknown>>);
 
 import { AdminFeeAuditCard } from '@/app/admin/_components/home/AdminFeeAuditCard';
+import { renderWithQueryClient } from '../../shared/renderWithQueryClient';
 
 const FEE_DASHBOARD: AdminFeeDashboard = {
   clubCount: 62,
@@ -34,7 +35,7 @@ beforeEach(() => {
 
 describe('AdminFeeAuditCard', () => {
   it('회비 감사 화면 기본(전체 기간) 키로 할 일 신호와 현황을 보인다', () => {
-    render(<AdminFeeAuditCard />);
+    renderWithQueryClient(<AdminFeeAuditCard />);
     expect(mockFeeDashboard).toHaveBeenCalledWith({});
     expect(screen.getByText('진행중 의견').nextElementSibling).toHaveTextContent('4건');
     expect(screen.getByText('오늘 회비 활동').nextElementSibling).toHaveTextContent('12건');
@@ -45,7 +46,7 @@ describe('AdminFeeAuditCard', () => {
   });
 
   it('진행중 의견은 1건 이상일 때만 경고색이다', () => {
-    const { rerender } = render(<AdminFeeAuditCard />);
+    const { rerender } = renderWithQueryClient(<AdminFeeAuditCard />);
     expect(screen.getByText('진행중 의견').nextElementSibling).toHaveClass('text-coral-deep');
 
     mockFeeDashboard.mockReturnValue({ data: { ...FEE_DASHBOARD, openOpinionCount: 0 }, isLoading: false, isError: false });
@@ -55,7 +56,7 @@ describe('AdminFeeAuditCard', () => {
 
   it('받지 못하면 빈 값 대신 오류 안내를 띄우고 회비 감사 링크는 남긴다', () => {
     mockFeeDashboard.mockReturnValue({ data: undefined, isLoading: false, isError: true });
-    render(<AdminFeeAuditCard />);
+    renderWithQueryClient(<AdminFeeAuditCard />);
     expect(screen.getByText('불러오지 못했어요. 잠시 후 다시 시도해 주세요.')).toBeInTheDocument();
     expect(screen.queryByText('일부 정보를 불러오지 못했어요.')).toBeNull();
     expect(screen.getByRole('link', { name: '회비 감사' })).toBeInTheDocument();
@@ -67,7 +68,7 @@ describe('AdminFeeAuditCard', () => {
     ['멈춘 조회', { data: undefined, isLoading: false, isError: false }],
   ])('%s면 로딩이다', (_label, state) => {
     mockFeeDashboard.mockReturnValue(state);
-    render(<AdminFeeAuditCard />);
+    renderWithQueryClient(<AdminFeeAuditCard />);
     expect(screen.getByRole('status', { name: '불러오는 중' })).toBeInTheDocument();
   });
 
@@ -86,7 +87,7 @@ describe('AdminFeeAuditCard', () => {
       isLoading: false,
       isError: false,
     });
-    render(<AdminFeeAuditCard />);
+    renderWithQueryClient(<AdminFeeAuditCard />);
     expect(screen.getByText('진행중 의견').nextElementSibling).toHaveTextContent('0건');
     expect(screen.getByText('오늘 회비 활동').nextElementSibling).toHaveTextContent('0건');
     expect(screen.getByText('미수금').nextElementSibling).toHaveTextContent('0원');

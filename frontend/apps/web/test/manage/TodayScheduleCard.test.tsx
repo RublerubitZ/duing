@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { screen } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 import type { TodayScheduleItem } from '@duing/types';
 
@@ -12,11 +12,12 @@ vi.mock('@duing/hooks', async (importOriginal) => {
 });
 
 import { TodayScheduleCard } from '@/app/manage/_components/dashboard/TodayScheduleCard';
+import { renderWithQueryClient } from '../shared/renderWithQueryClient';
 
 describe('TodayScheduleCard', () => {
   it('일정이 없으면 빈 상태를 표시한다', () => {
     mockUseTodaySchedule.mockReturnValue({ items: [], isLoading: false, isError: false });
-    render(<TodayScheduleCard clubId={1} />);
+    renderWithQueryClient(<TodayScheduleCard clubId={1} />);
     expect(screen.getByText('오늘 일정이 없어요')).toBeInTheDocument();
   });
 
@@ -32,7 +33,7 @@ describe('TodayScheduleCard', () => {
       slotId: 1,
     };
     mockUseTodaySchedule.mockReturnValue({ items: [item], isLoading: false, isError: false });
-    render(<TodayScheduleCard clubId={1} />);
+    renderWithQueryClient(<TodayScheduleCard clubId={1} />);
     expect(screen.getByText('1차 면접')).toBeInTheDocument();
     const link = screen.getByRole('link');
     expect(link).toHaveAttribute('href', '/manage/clubs/1/recruitments/5/interview/rounds/7');
@@ -48,7 +49,7 @@ describe('TodayScheduleCard', () => {
       eventId: 50,
     };
     mockUseTodaySchedule.mockReturnValue({ items: [item], isLoading: false, isError: false });
-    render(<TodayScheduleCard clubId={1} />);
+    renderWithQueryClient(<TodayScheduleCard clubId={1} />);
     expect(screen.getByText('정기모임')).toBeInTheDocument();
     expect(screen.queryByRole('link')).not.toBeInTheDocument();
   });

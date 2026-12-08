@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AdminJobStatus, AdminJobStatuses } from '@duing/types';
 
@@ -9,6 +9,7 @@ vi.mock('@duing/hooks', async (importOriginal) => ({
 }));
 
 import { AdminJobStatusCard } from '@/app/admin/_components/home/AdminJobStatusCard';
+import { renderWithQueryClient } from '../../shared/renderWithQueryClient';
 
 const JOB_KEYS = [
   'RECRUITMENT_AUTO_CLOSE',
@@ -38,7 +39,7 @@ beforeEach(() => {
 
 describe('AdminJobStatusCard', () => {
   it('모두 정상이면 정상 문장과 작업 다섯 줄을 보이고, 배지·연락 경로는 숨긴다', () => {
-    render(<AdminJobStatusCard />);
+    renderWithQueryClient(<AdminJobStatusCard />);
     expect(screen.getByRole('heading', { name: '자동 작업' })).toBeInTheDocument();
     expect(screen.getByText('모두 제때 돌고 있어요')).toBeInTheDocument();
     expect(within(screen.getByRole('list')).getAllByRole('listitem')).toHaveLength(5);
@@ -55,7 +56,7 @@ describe('AdminJobStatusCard', () => {
     mockJobStatuses.mockReturnValue(
       loaded(statusesWith({ FACILITY_BOOKING_MATCHING: { health: 'OVERDUE' } })),
     );
-    render(<AdminJobStatusCard />);
+    renderWithQueryClient(<AdminJobStatusCard />);
     expect(screen.getByText('확인이 필요한 자동 작업이 1개 있어요')).toBeInTheDocument();
     expect(screen.getByText('확인 필요 1')).toBeInTheDocument();
     expect(screen.getByText('두잉 담당자에게 알려 주세요')).toBeInTheDocument();
@@ -80,7 +81,7 @@ describe('AdminJobStatusCard', () => {
     mockJobStatuses.mockReturnValue(
       loaded(statusesWith({ FEDERATION_INQUIRY_PURGE: { health: 'DISABLED' } })),
     );
-    render(<AdminJobStatusCard />);
+    renderWithQueryClient(<AdminJobStatusCard />);
     expect(screen.getByText('모두 제때 돌고 있어요 · 꺼 둔 작업 1개')).toBeInTheDocument();
     expect(screen.getByText('꺼짐')).toBeInTheDocument();
     expect(screen.getByText('두잉 담당자가 꺼 두었어요')).toBeInTheDocument();
@@ -98,7 +99,7 @@ describe('AdminJobStatusCard', () => {
         finishedAtMillis + 8 * 60 * 1000,
       ),
     );
-    render(<AdminJobStatusCard />);
+    renderWithQueryClient(<AdminJobStatusCard />);
     expect(screen.getByText('8분 전 수집 성공')).toBeInTheDocument();
   });
 
@@ -107,25 +108,25 @@ describe('AdminJobStatusCard', () => {
     mockJobStatuses.mockReturnValue(
       loaded({ jobs: [...statuses.jobs, { ...healthyStatus('RETIRED_JOB'), health: 'FAILED' }] }),
     );
-    render(<AdminJobStatusCard />);
+    renderWithQueryClient(<AdminJobStatusCard />);
     expect(within(screen.getByRole('list')).getAllByRole('listitem')).toHaveLength(5);
     expect(screen.getByText('모두 제때 돌고 있어요')).toBeInTheDocument();
   });
 
   it('받는 중이면 공용 로딩, 실패면 공용 실패 문구다', () => {
     mockJobStatuses.mockReturnValue(loading());
-    const { unmount } = render(<AdminJobStatusCard />);
+    const { unmount } = renderWithQueryClient(<AdminJobStatusCard />);
     expect(screen.getByRole('status', { name: '불러오는 중' })).toBeInTheDocument();
     unmount();
 
     mockJobStatuses.mockReturnValue(failed());
-    render(<AdminJobStatusCard />);
+    renderWithQueryClient(<AdminJobStatusCard />);
     expect(screen.getByText('불러오지 못했어요. 잠시 후 다시 시도해 주세요.')).toBeInTheDocument();
   });
 
   it('연락 링크는 터치 높이 44px(min-h-11)이고 키보드 포커스 링(ring-ink)이 있다', () => {
     mockJobStatuses.mockReturnValue(loaded(statusesWith({ RECRUITMENT_AUTO_CLOSE: { health: 'FAILED', lastOutcome: 'FAILED' } })));
-    render(<AdminJobStatusCard />);
+    renderWithQueryClient(<AdminJobStatusCard />);
     for (const name of ['두잉팀 카카오 문의 (새 창)', 'duing.official@gmail.com', '1:1 문의']) {
       expect(screen.getByRole('link', { name })).toHaveClass('min-h-11', 'focus-visible:ring-2', 'focus-visible:ring-ink');
     }
