@@ -234,6 +234,8 @@ describe('AdminFacilityBookingsPage', () => {
 
     const readyTab = screen.getByRole('tab', { name: '제출 대기 0건' });
     expect(readyTab.querySelector('.lg\\:inline.xl\\:hidden')).toBeNull();
+    // 건수가 없는 단계(제출 준비 미조회·이력·크롤·오픈일)와 활성 단계에도 없다
+    expect(screen.getByRole('tablist', { name: '시설 예약 업무 단계' }).querySelectorAll('.lg\\:inline.xl\\:hidden')).toHaveLength(0);
   });
 
   it('스테퍼 "제출 준비" 건수는 준비 탭 기본 기간(오늘~다음 달 말일)으로 조회한다', () => {

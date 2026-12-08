@@ -213,7 +213,7 @@ export function AdminFacilityBookingsPage() {
                   <span
                     aria-hidden
                     title={`${TAB_LABELS[tab]} ${tabCount}건${tab === 'prepare' ? ' (오늘~다음 달 말일 기준)' : ''}`}
-                    className="hidden tabular-nums text-[11px] font-bold text-charcoal-2 lg:inline xl:hidden"
+                    className="hidden whitespace-nowrap tabular-nums text-[11px] font-bold text-charcoal-2 lg:inline xl:hidden"
                   >
                     {tabCount}건
                   </span>
