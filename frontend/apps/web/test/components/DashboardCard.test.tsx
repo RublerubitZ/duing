@@ -1,6 +1,6 @@
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useQuery } from '@tanstack/react-query';
+import { QueryClient, useQuery } from '@tanstack/react-query';
 import { describe, expect, it, vi } from 'vitest';
 import { DashboardCard } from '@/components/dashboard/DashboardCard';
 import { renderWithQueryClient } from '../shared/renderWithQueryClient';
@@ -133,7 +133,7 @@ describe('DashboardCard 다시 시도', () => {
   it.each([
     { branch: '전부 실패', notices: [], notice: '불러오지 못했어요. 잠시 후 다시 시도해 주세요.' },
     { branch: '일부 실패', notices: ['정기 공지'], notice: '일부 정보를 불러오지 못했어요.' },
-  ])('$branch: 다시 받는 동안 로딩으로 바꾸지 않고 잠긴 버튼을 그대로 두며 누름은 무시한다', async ({ notices, notice }) => {
+  ])('$branch: 다시 받는 동안 로딩으로 바꾸지 않고 잠긴 버튼을 그대로 둔다', async ({ notices, notice }) => {
     const retryResponse = deferred<string[]>();
     const fetchSchedule = vi.fn<() => Promise<string[]>>().mockRejectedValueOnce(new Error('일정 조회 실패')).mockReturnValueOnce(retryResponse.promise);
     const fetchNotices = vi.fn<() => Promise<string[]>>().mockResolvedValue(notices);
@@ -147,11 +147,32 @@ describe('DashboardCard 다시 시도', () => {
     expect(screen.queryByRole('status', { name: '불러오는 중' })).not.toBeInTheDocument();
     expect(screen.getByText(notice)).toBeInTheDocument();
     expect(retryButton).toBeInTheDocument();
-    expect(retryButton).toHaveTextContent('다시 시도하는 중…');
+    expect(retryButton).toHaveTextContent('다시 불러오는 중');
     expect(retryButton).toHaveAttribute('aria-disabled', 'true');
+
+    retryResponse.resolve(['동아리 회의']);
+    expect(await screen.findByText('동아리 회의')).toBeInTheDocument();
+  });
+
+  it('다시 받는 동안 누름은 무시한다 — 받은 내용이 있어 재조회 중에도 실패 상태로 남는 쿼리도 다시 보내지 않는다', async () => {
+    const retryResponse = deferred<string[]>();
+    const fetchSchedule = vi.fn<() => Promise<string[]>>().mockRejectedValueOnce(new Error('일정 재조회 실패')).mockReturnValueOnce(retryResponse.promise);
+    const fetchNotices = vi.fn<() => Promise<string[]>>().mockResolvedValue([]);
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    // 전에 받은 일정이 있고 재조회만 실패했다 — 다시 받는 동안에도 status 가 error 로 남아 실패 쿼리 조건에 다시 걸린다
+    queryClient.setQueryData(['test', 'schedule'], ['지난 일정']);
+    renderWithQueryClient(<ScheduleCard fetchSchedule={fetchSchedule} fetchNotices={fetchNotices} />, queryClient);
+
+    const retryButton = await screen.findByRole('button', { name: '오늘 일정 다시 시도' });
+    expect(screen.getByText('지난 일정')).toBeInTheDocument();
+    await userEvent.click(retryButton);
+    await waitFor(() => expect(queryClient.getQueryState(['test', 'schedule'])?.fetchStatus).toBe('fetching'));
+    expect(queryClient.getQueryState(['test', 'schedule'])?.status).toBe('error');
 
     await userEvent.click(retryButton);
     expect(fetchSchedule).toHaveBeenCalledTimes(2);
+    expect(retryButton).toBeInTheDocument();
+    expect(retryButton).toHaveAttribute('aria-disabled', 'true');
 
     retryResponse.resolve(['동아리 회의']);
     expect(await screen.findByText('동아리 회의')).toBeInTheDocument();
@@ -179,7 +200,7 @@ describe('DashboardCard 다시 시도', () => {
 
     const retryButton = await screen.findByRole('button', { name: '오늘 일정 다시 시도' });
     await userEvent.click(retryButton);
-    await screen.findByText('다시 시도하는 중…');
+    await screen.findByText('다시 불러오는 중');
     retryResponse.reject(new Error('일정 조회 다시 실패'));
 
     await waitFor(() => expect(retryButton).toHaveTextContent(/^다시 시도$/));
@@ -187,5 +208,18 @@ describe('DashboardCard 다시 시도', () => {
     expect(retryButton).toBeInTheDocument();
     expect(document.activeElement).toBe(retryButton);
     expect(screen.getByText('불러오지 못했어요. 잠시 후 다시 시도해 주세요.')).toBeInTheDocument();
+  });
+
+  it('다시 받은 뒤 전부 실패가 일부 실패로 바뀌면 버튼이 새 자리에 그려지므로 포커스를 카드 제목으로 옮긴다', async () => {
+    const fetchSchedule = vi.fn<() => Promise<string[]>>().mockRejectedValueOnce(new Error('일정 조회 실패')).mockResolvedValue(['동아리 회의']);
+    const fetchNotices = vi.fn<() => Promise<string[]>>().mockRejectedValue(new Error('공지 조회 실패'));
+    renderWithQueryClient(<ScheduleCard fetchSchedule={fetchSchedule} fetchNotices={fetchNotices} />);
+
+    await userEvent.click(await screen.findByRole('button', { name: '오늘 일정 다시 시도' }));
+
+    expect(await screen.findByText('일부 정보를 불러오지 못했어요.')).toBeInTheDocument();
+    expect(screen.getByText('동아리 회의')).toBeInTheDocument();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { name: '오늘 일정' })));
+    expect(screen.getByRole('button', { name: '오늘 일정 다시 시도' })).not.toHaveAttribute('aria-disabled');
   });
 });
