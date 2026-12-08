@@ -44,8 +44,10 @@ public class Notification {
     @Column(name = "link_url", length = 300)
     private String linkUrl;
 
+    // 생성 뒤 바뀌지 않는 열 — 변경 감지가 JSON 왕복의 Long→Integer 를 바뀜으로 보아 INSERT 마다 UPDATE 가 나가던 것을 막는다(#1768).
+    // payload 를 바꾸는 코드를 넣으면 저장되지 않는다.
     @JdbcTypeCode(SqlTypes.JSON)
-    @Column(columnDefinition = "jsonb", nullable = false)
+    @Column(columnDefinition = "jsonb", nullable = false, updatable = false)
     private Map<String, Object> payload;
 
     @Column(name = "dedup_key", nullable = false, length = 160)
