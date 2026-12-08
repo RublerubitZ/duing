@@ -152,36 +152,40 @@ export function AdminUsersPage() {
         <AdminUserStatusFilter value={statusFilter} onChange={(next) => syncQuery(next, 0)} />
       </div>
 
-      {searchQuery.isLoading && (
-        <ListRowsSkeleton rows={5} rowClassName="h-12 rounded-md" label="회원 조회 중" />
-      )}
+      {/* 페이지 이동 표지는 로딩·실패·결과를 감싼 이 div 에 단다 — 처음 가는 쪽을 받는 동안 카드가 로딩으로 바뀌어도
+          초점을 받은 표지가 사라지지 않는다(#1581, AdminGlobalEventsListPage 전례). */}
+      <div data-pagination-anchor="" className="scroll-mt-16 md:scroll-mt-6">
+        {searchQuery.isLoading && (
+          <ListRowsSkeleton rows={5} rowClassName="h-12 rounded-md" label="회원 조회 중" />
+        )}
 
-      {searchQuery.isError && (
-        <ConsoleCard>
-          <ErrorState
-            message="회원을 불러오지 못했어요."
-            onRetry={() => void searchQuery.refetch()}
-          />
-        </ConsoleCard>
-      )}
+        {searchQuery.isError && (
+          <ConsoleCard>
+            <ErrorState
+              message="회원을 불러오지 못했어요."
+              onRetry={() => void searchQuery.refetch()}
+            />
+          </ConsoleCard>
+        )}
 
-      {searchQuery.isSuccess && (
-        // 목업처럼 표와 페이지 이동을 한 카드가 감싼다 — 페이지 이동은 이 목록에 딸린 것이지
-        // 화면 전체에 딸린 것이 아니다.
-        <ConsoleCard data-pagination-anchor="" className="scroll-mt-16 md:scroll-mt-6">
-          <AdminUsersTable items={items} onOpenDetail={(user) => setDetailUserId(user.id)} />
-          <Pagination
-            page={page}
-            totalPages={totalPages}
-            onChange={(nextPage) => syncQuery(statusFilter, nextPage)}
-            ariaLabel="회원 목록 페이지"
-            // "1–20 / 42건" 범위 표기 — 목업의 페이지 표시와 같은 정보다.
-            totalElements={searchQuery.data?.totalElements}
-            pageSize={PAGE_SIZE}
-            className="py-3"
-          />
-        </ConsoleCard>
-      )}
+        {searchQuery.isSuccess && (
+          // 목업처럼 표와 페이지 이동을 한 카드가 감싼다 — 페이지 이동은 이 목록에 딸린 것이지
+          // 화면 전체에 딸린 것이 아니다.
+          <ConsoleCard>
+            <AdminUsersTable items={items} onOpenDetail={(user) => setDetailUserId(user.id)} />
+            <Pagination
+              page={page}
+              totalPages={totalPages}
+              onChange={(nextPage) => syncQuery(statusFilter, nextPage)}
+              ariaLabel="회원 목록 페이지"
+              // "1–20 / 42건" 범위 표기 — 목업의 페이지 표시와 같은 정보다.
+              totalElements={searchQuery.data?.totalElements}
+              pageSize={PAGE_SIZE}
+              className="py-3"
+            />
+          </ConsoleCard>
+        )}
+      </div>
 
       {detailUserId !== null && (
         <AdminUserDetailSheet

@@ -275,23 +275,42 @@ describe('AdminUsersPage', () => {
     });
   });
 
-  it('페이지를 넘기면 표 카드의 위로 간다 — 카드가 페이지네이션 표지를 DOM 에 넘긴다', async () => {
+  it('페이지를 넘기면 목록 영역의 위로 간다 — 표 카드를 감싼 영역이 페이지네이션 표지를 DOM 에 넘긴다', async () => {
     mockSearch.mockReturnValue(searchSuccess([makeUser()], 3));
     const scrollTo = vi.spyOn(window, 'scrollTo');
     onTestFinished(() => scrollTo.mockRestore());
     render(<AdminUsersPage />);
     const listPager = screen.getByRole('navigation', { name: '회원 목록 페이지' });
-    const listCard = listPager.closest<HTMLElement>('[data-pagination-anchor]');
-    expect(listCard).not.toBeNull();
-    if (listCard === null) return;
-    listCard.getBoundingClientRect = () => new DOMRect(0, -420, 900, 1100);
+    const listRegion = listPager.closest<HTMLElement>('[data-pagination-anchor]');
+    expect(listRegion).not.toBeNull();
+    if (listRegion === null) return;
+    listRegion.getBoundingClientRect = () => new DOMRect(0, -420, 900, 1100);
     const scrollIntoView = vi.fn();
-    listCard.scrollIntoView = scrollIntoView;
+    listRegion.scrollIntoView = scrollIntoView;
 
     await userEvent.setup().click(within(listPager).getByRole('button', { name: '다음' }));
 
     expect(scrollIntoView).toHaveBeenCalledWith({ block: 'start' });
     expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  it('처음 가는 쪽을 받는 동안 결과 카드가 로딩으로 바뀌어도 초점은 목록 영역(표지)에 남는다(#1581)', async () => {
+    mockSearch.mockReturnValue(searchSuccess([makeUser()], 3));
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    onTestFinished(() => scrollTo.mockRestore());
+    const { rerender } = render(<AdminUsersPage />);
+    const listPager = screen.getByRole('navigation', { name: '회원 목록 페이지' });
+    const listRegion = listPager.closest('[data-pagination-anchor]');
+
+    await userEvent.setup().click(within(listPager).getByRole('button', { name: '다음' }));
+    // 검색 훅은 이전 쪽을 두지 않는다 — 주소가 바뀌면 새 쪽을 받는 동안 결과 카드 대신 로딩을 그린다.
+    mockQueryString = 'page=2';
+    mockSearch.mockReturnValue({ data: undefined, isLoading: true, isSuccess: false, isError: false });
+    rerender(<AdminUsersPage />);
+
+    expect(screen.queryByRole('navigation', { name: '회원 목록 페이지' })).not.toBeInTheDocument();
+    expect(listRegion).toHaveFocus();
+    expect(document.activeElement).not.toBe(document.body);
   });
 
   it('주소에 실린 상태·페이지를 그대로 읽어 조회한다 — 새로고침·뒤로가기로 되돌아온다', () => {

@@ -66,7 +66,9 @@ export default function MyFavoritesPage() {
       <div className="duing min-h-dvh bg-cream">
         <HomeNav slimOnMobile />
         <main className="mx-auto max-w-4xl px-6 py-10">
-          <h1 className="mb-4 text-2xl font-bold">찜한 동아리</h1>
+          {/* 목록 분기 제목과 같이 초점을 받을 수 있게 둔다 — 쪽을 옮긴 직후 실패하면 React 가 목록 분기 제목 노드를 그대로 써,
+              tabindex 가 빠지면 초점이 받을 수 없는 제목에 남는다(#1581). */}
+          <h1 tabIndex={-1} className="mb-4 text-2xl font-bold outline-none">찜한 동아리</h1>
           <ListLoadError
             message="찜한 동아리를 불러오지 못했어요."
             onRetry={() => {

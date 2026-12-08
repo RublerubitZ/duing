@@ -156,6 +156,8 @@ describe('MyInquiriesPage — 이전 목록 유지·다시 시도·첫 페이지
 
     await goToPage('2');
 
+    const pageNav = screen.getByRole('navigation', { name: '문의 페이지' });
+    expect(within(pageNav).getByRole('button', { name: '2' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1, name: '내 문의' })).toHaveFocus();
     expect(document.activeElement).not.toBe(document.body);
     expect(rowCount()).toBe(10);
