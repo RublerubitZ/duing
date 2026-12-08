@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AdminFacilityBookingCounts } from '@duing/types';
@@ -15,6 +15,7 @@ vi.mock('@duing/hooks', () => ({
 }) satisfies Partial<Record<keyof typeof import('@duing/hooks'), unknown>>);
 
 import { AdminSchoolSyncCard } from '@/app/admin/_components/home/AdminSchoolSyncCard';
+import { renderWithQueryClient } from '../../shared/renderWithQueryClient';
 
 const COUNTS: AdminFacilityBookingCounts = {
   pendingCount: 11,
@@ -39,7 +40,7 @@ beforeEach(() => {
 
 describe('AdminSchoolSyncCard', () => {
   it('승인했지만 학교 일정에 안 보이는 예약 건수와 가장 오래 기다린 기간을 보인다', () => {
-    render(<AdminSchoolSyncCard />);
+    renderWithQueryClient(<AdminSchoolSyncCard />);
     expect(screen.getByText('승인했지만 학교 일정에 아직 안 보이는 예약')).toBeInTheDocument();
     expect(screen.getByText('4건')).toBeInTheDocument();
     expect(screen.getByText('가장 오래 기다림 D+4')).toHaveClass('bg-graysoft', 'text-charcoal-2');
@@ -51,13 +52,13 @@ describe('AdminSchoolSyncCard', () => {
     [7, 'bg-coral/10'],
   ])('D+%i 이면 %s 톤', (days, toneClass) => {
     mockSummary.mockReturnValue(summaryOf({ oldestApprovedWaitingDays: days }));
-    render(<AdminSchoolSyncCard />);
+    renderWithQueryClient(<AdminSchoolSyncCard />);
     expect(screen.getByText(`가장 오래 기다림 D+${days}`)).toHaveClass(toneClass);
   });
 
   it('0건이면 "반영 대기 없음"을 본문으로 그리고 링크는 남긴다', () => {
     mockSummary.mockReturnValue(summaryOf({ approvedWaitingCount: 0, oldestApprovedWaitingDays: 0 }));
-    render(<AdminSchoolSyncCard />);
+    renderWithQueryClient(<AdminSchoolSyncCard />);
     expect(screen.getByText('반영 대기 없음')).toBeInTheDocument();
     expect(screen.queryByText(/가장 오래 기다림/)).toBeNull();
     expect(screen.getByRole('link', { name: '시설 예약 관리' })).toBeInTheDocument();
@@ -65,14 +66,14 @@ describe('AdminSchoolSyncCard', () => {
 
   it('받지 못하면 오류 안내를 띄우고 링크는 남긴다', () => {
     mockSummary.mockReturnValue({ data: undefined, isLoading: false, isError: true });
-    render(<AdminSchoolSyncCard />);
+    renderWithQueryClient(<AdminSchoolSyncCard />);
     expect(screen.getByText('불러오지 못했어요. 잠시 후 다시 시도해 주세요.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '시설 예약 관리' })).toBeInTheDocument();
   });
 
   it('아직 받지 못했으면(멈춘 조회 포함) 로딩이다', () => {
     mockSummary.mockReturnValue({ data: undefined, isLoading: false, isError: false });
-    render(<AdminSchoolSyncCard />);
+    renderWithQueryClient(<AdminSchoolSyncCard />);
     expect(screen.getByRole('status', { name: '불러오는 중' })).toBeInTheDocument();
   });
 });
