@@ -178,6 +178,32 @@ describe('DashboardCard 다시 시도', () => {
     expect(await screen.findByText('동아리 회의')).toBeInTheDocument();
   });
 
+  it('다른 카드의 버튼을 눌러도 이미 받는 중인 재조회를 취소하고 다시 보내지 않는다', async () => {
+    const retryResponse = deferred<string[]>();
+    const fetchSchedule = vi.fn<() => Promise<string[]>>().mockRejectedValueOnce(new Error('일정 재조회 실패')).mockReturnValueOnce(retryResponse.promise);
+    const fetchNotices = vi.fn<() => Promise<string[]>>().mockResolvedValue([]);
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    // 받은 내용이 있어 재조회 중에도 error 로 남는다 — 두 번째 카드의 버튼은 잠기지 않아 같은 쿼리를 다시 부른다
+    queryClient.setQueryData(['test', 'schedule'], ['지난 일정']);
+    renderWithQueryClient(
+      <>
+        <ScheduleCard fetchSchedule={fetchSchedule} fetchNotices={fetchNotices} />
+        <ScheduleCard fetchSchedule={fetchSchedule} fetchNotices={fetchNotices} />
+      </>,
+      queryClient,
+    );
+
+    await waitFor(() => expect(screen.getAllByRole('button', { name: '오늘 일정 다시 시도' })).toHaveLength(2));
+    const retryButtons = screen.getAllByRole('button', { name: '오늘 일정 다시 시도' });
+    await userEvent.click(retryButtons[0]!);
+    await waitFor(() => expect(queryClient.getQueryState(['test', 'schedule'])?.fetchStatus).toBe('fetching'));
+    await userEvent.click(retryButtons[1]!);
+    expect(fetchSchedule).toHaveBeenCalledTimes(2);
+
+    retryResponse.resolve(['동아리 회의']);
+    expect(await screen.findAllByText('동아리 회의')).toHaveLength(2);
+  });
+
   it('다시 시도가 성공하면 버튼이 사라지고 포커스가 카드 제목으로 간다', async () => {
     const retryResponse = deferred<string[]>();
     const fetchSchedule = vi.fn<() => Promise<string[]>>().mockRejectedValueOnce(new Error('일정 조회 실패')).mockReturnValueOnce(retryResponse.promise);
