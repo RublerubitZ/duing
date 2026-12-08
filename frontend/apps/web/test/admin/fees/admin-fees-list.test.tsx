@@ -235,6 +235,22 @@ describe('관리자 회비 감사 목록', () => {
     expect(refetch).toHaveBeenCalled();
   });
 
+  it('쪽을 옮긴 뒤 새 쪽 조회가 실패해도 초점은 목록 영역(표지)에 남는다 — 결과 카드와 함께 사라지지 않는다(#1581)', async () => {
+    const firstPage = listSuccess([makeClub()]);
+    mockClubsQuery.mockReturnValue({ ...firstPage, data: { ...firstPage.data, totalPages: 3 } });
+    const { rerender } = render(<AdminFeesPage />);
+    const listPager = screen.getByRole('navigation', { name: '동아리 회비 목록 페이지' });
+    const listRegion = listPager.closest('[data-pagination-anchor]');
+
+    await userEvent.setup().click(within(listPager).getByRole('button', { name: '다음' }));
+    mockClubsQuery.mockReturnValue({ data: undefined, isLoading: false, isSuccess: false, isError: true, refetch: vi.fn() });
+    rerender(<AdminFeesPage />);
+
+    expect(screen.getByRole('alert')).toHaveTextContent('동아리 회비 현황을 불러오지 못했어요.');
+    expect(listRegion).toHaveFocus();
+    expect(document.activeElement).not.toBe(document.body);
+  });
+
   it('조건 변경으로 이전 목록을 유지 중이면 표를 딤 처리하고 aria-busy 로 알린다', () => {
     mockClubsQuery.mockReturnValue(listPlaceholder([makeClub()]));
 
