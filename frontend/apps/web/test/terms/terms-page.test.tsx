@@ -50,6 +50,9 @@ describe('TermsPage 광고 쿠키·행태정보 고지', () => {
       screen.getByText(/웹 비콘이나 IP 주소를 이용해 정보를 수집할 수 있습니다/),
     ).toBeInTheDocument();
     expect(screen.getByText(/개인정보를 광고 사업자에게 제공하지 않습니다/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/행태정보를 수집·이용하는 사업자: Google LLC\(미국\)/),
+    ).toBeInTheDocument();
   });
 
   it('Google·제3자 맞춤 광고 해제와 Google 의 데이터 사용 방식 안내를 새 탭 링크로 연다', () => {
@@ -59,6 +62,16 @@ describe('TermsPage 광고 쿠키·행태정보 고지', () => {
     expect(adsSettingsLink).toHaveAttribute('href', 'https://www.google.com/settings/ads');
     expect(adsSettingsLink).toHaveAttribute('target', '_blank');
     expect(adsSettingsLink).toHaveAttribute('rel', 'noopener noreferrer');
+
+    const certifiedVendorsLink = screen.getByRole('link', {
+      name: 'Google 인증 외부 광고 업체 안내',
+    });
+    expect(certifiedVendorsLink).toHaveAttribute(
+      'href',
+      'https://support.google.com/adsense/answer/94149?hl=ko',
+    );
+    expect(certifiedVendorsLink).toHaveAttribute('target', '_blank');
+    expect(certifiedVendorsLink).toHaveAttribute('rel', 'noopener noreferrer');
 
     const thirdPartyOptOutLink = screen.getByRole('link', { name: 'aboutads.info' });
     expect(thirdPartyOptOutLink).toHaveAttribute('href', 'https://www.aboutads.info/choices/');
