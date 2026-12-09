@@ -72,4 +72,30 @@ describe('useDocumentTitle', () => {
     expect(document.title).toBe('마이페이지 | 두잉');
     expect(document.getElementsByTagName('title')).toHaveLength(1);
   });
+  it('기다리다 다음 화면 <title> 에 먼저 써도, 정리가 그 요소의 원래 글자로 되돌린다 — 관찰 콜백이 정리보다 먼저 도는 순서', async () => {
+    for (const element of [...document.getElementsByTagName('title')]) element.remove();
+    const { unmount } = render(<Probe title="다섯손가락" />);
+
+    const nextRouteTitle = document.createElement('title');
+    nextRouteTitle.textContent = '마이페이지 | 두잉';
+    document.head.append(nextRouteTitle);
+    await waitFor(() => expect(document.title).toBe('다섯손가락 | 두잉'));
+
+    unmount();
+    expect(document.title).toBe('마이페이지 | 두잉');
+    expect(document.getElementsByTagName('title')).toHaveLength(1);
+  });
+
+  it('SVG 안의 <title> 만 있으면 탭 제목 요소가 없는 것으로 보고 기다린다', () => {
+    for (const element of [...document.getElementsByTagName('title')]) element.remove();
+    const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    icon.append(document.createElementNS('http://www.w3.org/2000/svg', 'title'));
+    document.body.append(icon);
+
+    const { unmount } = render(<Probe title="다섯손가락" />);
+    expect([...document.getElementsByTagName('title')].filter((element) => element instanceof HTMLTitleElement)).toHaveLength(0);
+
+    unmount();
+    icon.remove();
+  });
 });
