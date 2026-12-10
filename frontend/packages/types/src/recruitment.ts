@@ -40,6 +40,21 @@ export type RecruitmentAutoCloseOutlook = {
   inProgressRoundCount: number;
 };
 
+/**
+ * 모집 마감 경로(#1583) — 서버 RecruitmentClosedVia 와 같은 값. 경로가 기록되기 전(V141 이전) 마감은 값이 없다.
+ * 화면은 모르는 값이 와도 지어내지 않고 표기를 생략한다.
+ */
+export type RecruitmentClosedVia =
+  | 'MANAGER'
+  | 'ADMIN_FORCE'
+  | 'AUTO'
+  | 'NEW_RECRUITMENT'
+  | 'CLUB_DEACTIVATION'
+  | 'CLUB_CLOSURE';
+
+/** GET /leader/clubs/{clubId}/recruitments/closed-via 의 항목 — 경로가 기록된 모집만 온다. 마감한 사람은 없다. */
+export type RecruitmentClosedViaItem = { recruitmentId: number; closedVia: RecruitmentClosedVia };
+
 export type QuestionType = 'TEXT' | 'SINGLE_CHOICE' | 'MULTIPLE_CHOICE';
 
 export type RecruitmentQuestionChoice = {
@@ -186,6 +201,10 @@ export type AdminRecruitmentDetail = AdminRecruitmentSummary & {
   externalFormUrl: string | null;
   /** 외부 폼 모집이라도 활성 코드가 없으면 null — 화면은 "코드 없음"으로 읽는다. */
   joinLink: AdminJoinLinkStatus | null;
+  /** 마감 경로(#1583). 마감 전·V141 이전 마감은 null, 옛 서버는 undefined — 둘 다 '마감 경로' 줄을 띄우지 않는다. */
+  closedVia?: RecruitmentClosedVia | null;
+  /** 마감한 사람 이름. 사람이 없거나(자동 마감) 탈퇴했으면 null — 사람이 있는 경로면 '탈퇴한 회원'으로 읽는다. */
+  closedByName?: string | null;
 };
 
 export type ForceCloseRecruitmentPayload = { reason?: string };

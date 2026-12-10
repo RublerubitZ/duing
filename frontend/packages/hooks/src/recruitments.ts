@@ -1,5 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { CreateRecruitmentPayload, UpdateRecruitmentPayload } from '@duing/types';
+import type {
+  CreateRecruitmentPayload,
+  RecruitmentClosedVia,
+  RecruitmentClosedViaItem,
+  UpdateRecruitmentPayload,
+} from '@duing/types';
 import { useApiClient } from './api-context';
 import { clubQueryKeys } from './clubQueryKeys';
 import { CALENDAR_STALE_TIME_MS } from './freshness';
@@ -44,6 +49,34 @@ export function useRecruitmentDetailQuery(recruitmentId: number | undefined) {
     enabled: recruitmentId !== undefined,
     // 모집 축 계층(freshness.ts) — 마감·수정은 detail 무효화가 즉시 반영, 지원은 eligibility 가 최종 게이트.
     staleTime: CALENDAR_STALE_TIME_MS,
+  });
+}
+
+function toClosedViaByRecruitmentId(
+  closedViaItems: RecruitmentClosedViaItem[],
+): ReadonlyMap<number, RecruitmentClosedVia> {
+  return new Map(closedViaItems.map((closedViaItem) => [closedViaItem.recruitmentId, closedViaItem.closedVia]));
+}
+
+/**
+ * 운영진 전용 마감 경로(#1583) — 운영진 모집 상세와 지난 모집 표가 같은 쿼리를 쓴다. 모집 id → 경로 Map.
+ * clubId 가 undefined 면 묻지 않는다(진행 중 모집 상세·지난 모집이 없는 표). 실패(운영 중단 403 등)는 화면이 표기만 생략한다.
+ */
+export function useClubRecruitmentClosedViaQuery(clubId: number | undefined) {
+  const client = useApiClient();
+  return useQuery({
+    queryKey:
+      clubId !== undefined
+        ? clubQueryKeys.recruitmentClosedVia(clubId)
+        : ['clubs', undefined, 'recruitments', 'closed-via'],
+    queryFn: () => {
+      if (clubId === undefined) {
+        throw new Error('clubId is required');
+      }
+      return client.recruitments.closedViaByClub(clubId);
+    },
+    enabled: clubId !== undefined,
+    select: toClosedViaByRecruitmentId,
   });
 }
 
