@@ -551,7 +551,7 @@ export function FacilityBookingPage() {
                     canPrev={calendarView === 'month' ? yearMonth !== prevMonth : canPrevWeek}
                     canNext={calendarView === 'month' ? yearMonth !== nextMonth : canNextWeek}
                   />
-                  {availabilityQuery.isLoading && <CalendarGridSkeleton />}
+                  {availabilityQuery.isLoading && <CalendarGridSkeleton onPaper />}
                   {availabilityQuery.isError && (
                     <div role="alert" className="rounded-lg border border-line bg-paper p-6 text-center text-sm text-charcoal-2">
                       <p>가용성 정보를 불러오지 못했어요. 잠시 후 다시 시도해주세요.</p>
