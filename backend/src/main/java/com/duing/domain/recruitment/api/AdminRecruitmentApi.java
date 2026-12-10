@@ -60,6 +60,8 @@ public interface AdminRecruitmentApi {
                     + "가입 링크 현황은 외부 폼 모집에 활성 코드가 있을 때만 실리며, "
                     + "6자리 코드 값은 담지 않는다. 링크 상태는 ACTIVE·EXPIRED·EXHAUSTED 세 가지이고, "
                     + "폐기된 코드는 활성 조회에서 빠지므로 현황 자체가 비어 있는 것이 곧 코드 없음이다. "
+                    + "closedVia 는 마감 경로(MANAGER·ADMIN_FORCE·AUTO·NEW_RECRUITMENT·CLUB_DEACTIVATION·CLUB_CLOSURE, "
+                    + "V141 이전 마감은 null), closedByName 은 마감한 사람이 없거나 탈퇴했으면 비어 나온다. "
                     + "미존재·삭제 모집은 404.")
     @GetMapping("/admin/recruitments/{recruitmentId}")
     ResponseEntity<ApiResponse<AdminRecruitmentDetailResponse>> getRecruitmentDetail(
