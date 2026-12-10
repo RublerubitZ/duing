@@ -158,6 +158,7 @@ export {
   useAdminUserSearchQuery,
   useAdminUserDetailQuery,
   useAdminUserStatusMutation,
+  useAdminUserRoleMutation,
   useAdminUserNoteMutation,
   useAdminUserPhoneMutation,
   useAdminForceLogoutMutation,

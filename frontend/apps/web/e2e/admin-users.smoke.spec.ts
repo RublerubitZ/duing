@@ -214,6 +214,24 @@ test.describe('주소 동기화', () => {
     await expect(page).not.toHaveURL(/status=SUSPENDED/);
   });
 
+  test("'관리자만' 칩은 주소에 role=ADMIN 을 싣고 관리자 행만 남긴다", async ({ page }) => {
+    await gotoUserList(page);
+
+    const adminOnlyChip = page.getByRole('button', { name: '관리자만', exact: true });
+    await adminOnlyChip.click();
+    await expect(page).toHaveURL(/role=ADMIN/);
+    await expect(adminOnlyChip).toHaveAttribute('aria-pressed', 'true');
+
+    // 로그인한 계정이 관리자라 적어도 한 행은 있다 — 표가 그려진 뒤에 센다(count() 는 재시도하지 않는다).
+    await expect(page.getByRole('row').nth(1)).toBeVisible();
+    const bodyRows = page.getByRole('row').filter({ has: page.getByRole('button', { name: / 상세$/ }) });
+    const bodyRowCount = await bodyRows.count();
+    for (let index = 0; index < bodyRowCount; index += 1) {
+      // 역할 칸(네 번째)만 본다 — 행 전체 텍스트는 이름·학과 같은 자유 입력까지 섞인다.
+      await expect(bodyRows.nth(index).getByRole('cell').nth(3)).toHaveText('관리자');
+    }
+  });
+
   test('주소의 잘못된 상태값은 전체 목록으로 떨어진다', async ({ page }) => {
     await gotoUserList(page, '?status=DELETED');
 

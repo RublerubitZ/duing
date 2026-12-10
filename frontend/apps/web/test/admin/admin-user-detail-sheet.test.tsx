@@ -65,6 +65,7 @@ const detail: AdminUserDetail = {
   recentActions: [
     { action: 'ACCOUNT_SUSPENDED', actorName: '김운영', reason: '신고 3건', at: '2026-07-25T05:00:00Z' },
   ],
+  roleChangeAllowed: false,
 };
 
 const noop = vi.fn();
@@ -76,6 +77,7 @@ const props = {
   onSuspend: noop,
   onUnsuspend: noop,
   onForceLogout: noop,
+  onChangeRole: noop,
   onSaveNote: noop,
   onRevealPhone: noop,
   revealedPhone: null,
@@ -301,6 +303,72 @@ describe('회원 상세 Sheet', () => {
 
     expect(screen.getByRole('button', { name: '로그아웃' })).toBeEnabled();
   });
+
+  it('관리자 권한 줄은 서버가 역할 변경을 허락한 경우에만 보인다', () => {
+    render(<AdminUserDetailSheetContent {...props} detail={{ ...detail, status: 'ACTIVE' }} />);
+
+    expect(screen.queryByText('관리자 권한')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '관리자로 지정' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '관리자 해제' })).not.toBeInTheDocument();
+  });
+
+  it('일반 회원에게는 관리자로 지정 버튼을 두고 누르면 콜백을 부른다', async () => {
+    const onChangeRole = vi.fn();
+    render(
+      <AdminUserDetailSheetContent
+        {...props}
+        detail={{ ...detail, status: 'ACTIVE', roleChangeAllowed: true }}
+        onChangeRole={onChangeRole}
+      />,
+    );
+
+    expect(screen.queryByRole('button', { name: '관리자 해제' })).not.toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole('button', { name: '관리자로 지정' }));
+    expect(onChangeRole).toHaveBeenCalled();
+  });
+
+  it('관리자에게는 관리자 해제 버튼을 둔다', async () => {
+    const onChangeRole = vi.fn();
+    render(
+      <AdminUserDetailSheetContent
+        {...props}
+        detail={{ ...detail, status: 'ACTIVE', role: 'ADMIN', roleChangeAllowed: true }}
+        onChangeRole={onChangeRole}
+      />,
+    );
+
+    expect(screen.queryByRole('button', { name: '관리자로 지정' })).not.toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole('button', { name: '관리자 해제' }));
+    expect(onChangeRole).toHaveBeenCalled();
+  });
+
+  // 서버도 400 으로 막는다 — 다이얼로그까지 갔다가 거절당하는 헛수고를 화면에서 먼저 없앤다.
+  it('정지된 회원은 관리자로 지정할 수 없게 잠그고 사유를 보여준다', () => {
+    render(
+      <AdminUserDetailSheetContent {...props} detail={{ ...detail, roleChangeAllowed: true }} />,
+    );
+
+    expect(screen.getByRole('button', { name: '관리자로 지정' })).toBeDisabled();
+    expect(screen.getByText('이용 정지된 계정은 관리자로 지정할 수 없습니다.')).toBeInTheDocument();
+  });
+
+  it('역할 변경 조치 이력은 한글 라벨로 보여준다', () => {
+    render(
+      <AdminUserDetailSheetContent
+        {...props}
+        detail={{
+          ...detail,
+          recentActions: [
+            { action: 'ADMIN_ROLE_GRANTED', actorName: '김운영', reason: null, at: '2026-07-25T05:00:00Z' },
+            { action: 'ADMIN_ROLE_REVOKED', actorName: '김운영', reason: null, at: '2026-07-26T05:00:00Z' },
+          ],
+        }}
+      />,
+    );
+
+    expect(screen.getByText('관리자 지정')).toBeInTheDocument();
+    expect(screen.getByText('관리자 해제')).toBeInTheDocument();
+  });
 });
 
 describe('회원 상세 Sheet 컨테이너', () => {
@@ -309,6 +377,7 @@ describe('회원 상세 Sheet 컨테이너', () => {
     onSuspend: vi.fn(),
     onUnsuspend: vi.fn(),
     onForceLogout: vi.fn(),
+    onChangeRole: vi.fn(),
   };
 
   beforeEach(() => {

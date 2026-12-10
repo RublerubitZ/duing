@@ -26,6 +26,7 @@ import type {
   AdminUserDetail,
   AdminUserPhone,
   ChangeUserStatusPayload,
+  ChangeUserRolePayload,
   UpdateAdminNotePayload,
   AdminReportSearchParams,
   AdminReportSummary,
@@ -156,6 +157,8 @@ export type AdminApi = {
     search(params: AdminUserSearchParams): Promise<PageResponse<AdminUserSearchResult>>;
     detail(userId: number): Promise<AdminUserDetail>;
     changeStatus(userId: number, payload: ChangeUserStatusPayload): Promise<void>;
+    /** 성공하면 서버가 대상의 모든 세션을 끊는다. 역할 관리자 한 명만 호출할 수 있다(그 외 403). */
+    changeRole(userId: number, payload: ChangeUserRolePayload): Promise<void>;
     updateNote(userId: number, payload: UpdateAdminNotePayload): Promise<void>;
     /** 원본 휴대폰 번호. 서버가 no-store 를 보내며 열람 사실이 감사 로그에 남는다. */
     phone(userId: number): Promise<AdminUserPhone>;
@@ -422,6 +425,8 @@ export function createAdminApi(deps: {
       detail: (userId) => jsonOk<AdminUserDetail>(http.get(`admin/users/${userId}`)),
       changeStatus: (userId, payload) =>
         jsonVoid(http.patch(`admin/users/${userId}/status`, { json: payload })),
+      changeRole: (userId, payload) =>
+        jsonVoid(http.patch(`admin/users/${userId}/role`, { json: payload })),
       updateNote: (userId, payload) =>
         jsonVoid(http.put(`admin/users/${userId}/admin-note`, { json: payload })),
       phone: (userId) => jsonOk<AdminUserPhone>(http.get(`admin/users/${userId}/phone`)),
