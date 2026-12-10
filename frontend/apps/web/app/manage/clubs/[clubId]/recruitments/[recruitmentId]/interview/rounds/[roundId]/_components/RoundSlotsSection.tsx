@@ -83,7 +83,7 @@ export function RoundSlotsSection({ detail, onSlotsCreated }: RoundSlotsSectionP
   return (
     <div
       id={ROUND_SLOTS_SECTION_ID}
-      className="rounded-xl border border-line bg-white px-5 py-4"
+      className="rounded-xl bg-white px-5 py-4 forced-colors:border"
     >
       <h2 className="mb-3 text-sm font-semibold text-charcoal">면접 슬롯</h2>
 

@@ -44,7 +44,7 @@ export function ClubProfilePreview({ preview }: { preview: ClubPreviewData }) {
       <div className="mb-2.5 flex items-center gap-2 text-xs font-bold text-charcoal-3">
         <span className="h-[7px] w-[7px] rounded-full bg-ink" />학생에게 보이는 프로필
       </div>
-      <div className="overflow-hidden rounded-[22px] border border-line bg-white shadow-md">
+      <div className="overflow-hidden rounded-[22px] bg-white shadow-md forced-colors:border">
         <div className="relative h-24 bg-gradient-to-br from-ink to-ink-soft">
           {preview.coverUrl !== '' && (
             // eslint-disable-next-line @next/next/no-img-element

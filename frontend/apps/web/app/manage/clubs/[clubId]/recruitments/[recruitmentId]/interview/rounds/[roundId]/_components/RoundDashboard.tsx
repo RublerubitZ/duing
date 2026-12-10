@@ -459,7 +459,7 @@ export function RoundDashboard({ clubId, recruitmentId, roundId }: Props) {
 
         {/* 액션 바 — 비터미널 상태 */}
         {isNonTerminal && (
-          <div className="flex flex-wrap gap-2 rounded-xl border border-line bg-white px-5 py-4">
+          <div className="flex flex-wrap gap-2 rounded-xl bg-white px-5 py-4 forced-colors:border">
             {/* 재알림 — COLLECTING */}
             {status === 'COLLECTING' && (
               <button

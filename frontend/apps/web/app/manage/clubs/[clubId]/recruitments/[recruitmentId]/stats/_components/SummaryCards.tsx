@@ -31,7 +31,7 @@ export function SummaryCards({ statsSummary }: SummaryCardsProps) {
       {cards.map((card) => (
         <div
           key={card.label}
-          className="rounded-xl border border-line bg-white p-4"
+          className="rounded-xl bg-white p-4 forced-colors:border"
         >
           <p className="text-xs font-medium text-charcoal-3">{card.label}</p>
           <p className="mt-1 text-3xl font-bold text-ink-deep">{card.value}</p>

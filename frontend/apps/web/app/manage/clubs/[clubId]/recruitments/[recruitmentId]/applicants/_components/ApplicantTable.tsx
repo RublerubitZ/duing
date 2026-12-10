@@ -57,7 +57,7 @@ export function ApplicantTable({
      * 붙지 않는다. 밖으로 빼면 창 스크롤 기준 sticky 가 되어, 긴 목록에서 아래쪽 행을 고른 뒤에도
      * 액션이 화면에 남는다(80명 목록에서 3,400px 를 되올라가야 하던 문제).
      */
-    <div className="mt-4 hidden rounded-lg border border-line bg-paper lg:block">
+    <div className="mt-4 hidden rounded-lg bg-paper forced-colors:border lg:block">
       {toolbar}
       <div className="overflow-x-auto rounded-b-lg">
       <table className="w-full min-w-[640px] text-sm">
