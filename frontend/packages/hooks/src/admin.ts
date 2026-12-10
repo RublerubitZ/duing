@@ -220,7 +220,8 @@ export function useAdminUserRoleMutation() {
   return useMutation({
     mutationFn: ({ userId, ...payload }: { userId: number } & ChangeUserRolePayload) =>
       client.admin.users.changeRole(userId, payload),
-    onSuccess: () => {
+    // 실패해도 다시 받는다 — 403·정지 회원 400 은 상세의 권한 플래그·상태가 낡았다는 뜻이라 같은 실패를 되풀이하지 않게 한다.
+    onSettled: () => {
       queryClient.invalidateQueries({ queryKey: adminQueryKeys.usersAll });
     },
   });

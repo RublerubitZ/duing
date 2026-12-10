@@ -224,11 +224,11 @@ test.describe('주소 동기화', () => {
 
     // 로그인한 계정이 관리자라 적어도 한 행은 있다 — 표가 그려진 뒤에 센다(count() 는 재시도하지 않는다).
     await expect(page.getByRole('row').nth(1)).toBeVisible();
-    await expect(page.getByRole('row').filter({ hasText: '학생' })).toHaveCount(0);
     const bodyRows = page.getByRole('row').filter({ has: page.getByRole('button', { name: / 상세$/ }) });
     const bodyRowCount = await bodyRows.count();
     for (let index = 0; index < bodyRowCount; index += 1) {
-      await expect(bodyRows.nth(index)).toContainText('관리자');
+      // 역할 칸(네 번째)만 본다 — 행 전체 텍스트는 이름·학과 같은 자유 입력까지 섞인다.
+      await expect(bodyRows.nth(index).getByRole('cell').nth(3)).toHaveText('관리자');
     }
   });
 
