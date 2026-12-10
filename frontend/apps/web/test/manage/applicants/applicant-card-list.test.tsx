@@ -151,6 +151,17 @@ describe('모바일 지원자 카드 리스트', () => {
     expect(card?.className).toContain('bg-sage-tint');
     expect(card?.className).toContain('border-l-sky');
     expect(card?.className).not.toContain('border-sage');
+    // 세이지 면은 크림과 대비가 작아 선택됐을 때만 외곽선을 둔다.
+    expect(card?.className).toContain('border-line');
+    expect(card?.className).not.toContain('border-transparent');
+  });
+
+  it('선택되지 않은 카드는 외곽선이 투명하고 상태 띠 색은 남는다', () => {
+    renderList([baseApplicant]);
+    const card = screen.getByText('컴퓨터공학과').closest('[data-applicant-card]');
+    expect(card?.className).toContain('border-transparent');
+    expect(card?.className).toContain('border-l-sky');
+    expect(card?.className).not.toContain('border-line');
   });
 
   it('최종 상태 카드는 체크박스가 비활성이고 히트 영역이 탭을 삼키지 않는다', () => {
