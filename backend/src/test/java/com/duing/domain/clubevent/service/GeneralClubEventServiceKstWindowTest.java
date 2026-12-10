@@ -29,6 +29,7 @@ class GeneralClubEventServiceKstWindowTest {
     private static final int DEFAULT_PAST_DAYS = 30;
     private static final int DEFAULT_FUTURE_DAYS = 180;
     private static final Long CLUB_ID = 1L;
+    private static final Long USER_ID = 2L;
 
     private final ClubEventRepository eventRepository = mock(ClubEventRepository.class);
     private final UserRepository userRepository = mock(UserRepository.class);
@@ -48,6 +49,24 @@ class GeneralClubEventServiceKstWindowTest {
         ArgumentCaptor<LocalDateTime> fromCaptor = ArgumentCaptor.forClass(LocalDateTime.class);
         ArgumentCaptor<LocalDateTime> toCaptor = ArgumentCaptor.forClass(LocalDateTime.class);
         verify(eventRepository).findWindow(eq(CLUB_ID), fromCaptor.capture(), toCaptor.capture());
+        assertThat(fromCaptor.getValue().toLocalDate()).isEqualTo(kstToday.minusDays(DEFAULT_PAST_DAYS));
+        assertThat(toCaptor.getValue().toLocalDate()).isEqualTo(kstToday.plusDays(DEFAULT_FUTURE_DAYS));
+    }
+
+    @Test
+    @DisplayName("내 동아리 묶음 조회도 from·to 미지정 시 기본 윈도우가 KST 오늘 기준으로 계산된다")
+    void myClubsDefaultWindowIsAnchoredToKstToday() {
+        LocalDate kstToday = LocalDate.now(SEOUL).plusYears(1);
+        Clock fixedClock = Clock.fixed(kstToday.atStartOfDay(SEOUL).toInstant(), SEOUL);
+        GeneralClubEventService service =
+                new GeneralClubEventService(eventRepository, userRepository, fixedClock);
+        when(eventRepository.findWindowMyClubs(eq(USER_ID), any(), any())).thenReturn(List.of());
+
+        service.listWindowForMyClubs(USER_ID, null, null);
+
+        ArgumentCaptor<LocalDateTime> fromCaptor = ArgumentCaptor.forClass(LocalDateTime.class);
+        ArgumentCaptor<LocalDateTime> toCaptor = ArgumentCaptor.forClass(LocalDateTime.class);
+        verify(eventRepository).findWindowMyClubs(eq(USER_ID), fromCaptor.capture(), toCaptor.capture());
         assertThat(fromCaptor.getValue().toLocalDate()).isEqualTo(kstToday.minusDays(DEFAULT_PAST_DAYS));
         assertThat(toCaptor.getValue().toLocalDate()).isEqualTo(kstToday.plusDays(DEFAULT_FUTURE_DAYS));
     }

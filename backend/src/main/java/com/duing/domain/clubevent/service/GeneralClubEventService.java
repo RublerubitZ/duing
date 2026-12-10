@@ -69,36 +69,24 @@ public class GeneralClubEventService implements ClubEventService {
 
     @Override
     public List<ClubEventCardResponse> listWindow(Long clubId, LocalDate from, LocalDate to) {
-        LocalDate today = LocalDate.now(clock);
-        LocalDate fromDate = from != null ? from : today.minusDays(DEFAULT_PAST_DAYS);
-        LocalDate toDate   = to   != null ? to   : today.plusDays(DEFAULT_FUTURE_DAYS);
-        if (toDate.isBefore(fromDate)) {
-            throw new ClubEventException.InvalidWindowException();
-        }
-        if (ChronoUnit.DAYS.between(fromDate, toDate) > MAX_WINDOW_DAYS) {
-            throw new ClubEventException.InvalidWindowException();
-        }
-        LocalDateTime fromTs = fromDate.atStartOfDay();
-        LocalDateTime toTs   = toDate.atTime(LocalTime.MAX);
-        return eventRepository.findWindow(clubId, fromTs, toTs).stream()
+        Window window = resolveWindow(from, to);
+        return eventRepository.findWindow(clubId, window.from(), window.to()).stream()
                 .map(ClubEventCardResponse::from)
                 .toList();
     }
 
     @Override
     public List<AdminClubEventCardResponse> listWindowForAdmin(LocalDate from, LocalDate to) {
-        LocalDate today = LocalDate.now(clock);
-        LocalDate fromDate = from != null ? from : today.minusDays(DEFAULT_PAST_DAYS);
-        LocalDate toDate   = to   != null ? to   : today.plusDays(DEFAULT_FUTURE_DAYS);
-        if (toDate.isBefore(fromDate)) {
-            throw new ClubEventException.InvalidWindowException();
-        }
-        if (ChronoUnit.DAYS.between(fromDate, toDate) > MAX_WINDOW_DAYS) {
-            throw new ClubEventException.InvalidWindowException();
-        }
-        LocalDateTime fromTs = fromDate.atStartOfDay();
-        LocalDateTime toTs   = toDate.atTime(LocalTime.MAX);
-        return eventRepository.findWindowAllClubs(fromTs, toTs).stream()
+        Window window = resolveWindow(from, to);
+        return eventRepository.findWindowAllClubs(window.from(), window.to()).stream()
+                .map(AdminClubEventCardResponse::from)
+                .toList();
+    }
+
+    @Override
+    public List<AdminClubEventCardResponse> listWindowForMyClubs(Long userId, LocalDate from, LocalDate to) {
+        Window window = resolveWindow(from, to);
+        return eventRepository.findWindowMyClubs(userId, window.from(), window.to()).stream()
                 .map(AdminClubEventCardResponse::from)
                 .toList();
     }
@@ -120,4 +108,19 @@ public class GeneralClubEventService implements ClubEventService {
         User creator = userRepository.findById(event.getCreatedBy()).orElse(null);
         return ClubEventDetailResponse.from(event, creator);
     }
+
+    private Window resolveWindow(LocalDate from, LocalDate to) {
+        LocalDate today = LocalDate.now(clock);
+        LocalDate fromDate = from != null ? from : today.minusDays(DEFAULT_PAST_DAYS);
+        LocalDate toDate   = to   != null ? to   : today.plusDays(DEFAULT_FUTURE_DAYS);
+        if (toDate.isBefore(fromDate)) {
+            throw new ClubEventException.InvalidWindowException();
+        }
+        if (ChronoUnit.DAYS.between(fromDate, toDate) > MAX_WINDOW_DAYS) {
+            throw new ClubEventException.InvalidWindowException();
+        }
+        return new Window(fromDate.atStartOfDay(), toDate.atTime(LocalTime.MAX));
+    }
+
+    private record Window(LocalDateTime from, LocalDateTime to) {}
 }
