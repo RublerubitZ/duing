@@ -5,6 +5,7 @@ import type {
   ForceRevokeJoinCodePayload,
   AdminUserSearchParams,
   ChangeUserStatusPayload,
+  ChangeUserRolePayload,
   CloseClubPayload,
   CreateClubPayload,
   UpdateAdminNotePayload,
@@ -207,6 +208,19 @@ export function useAdminUserStatusMutation() {
     onSuccess: () => {
       // usersAll(['admin','users'])은 usersDetail(['admin','users','detail',id])의 접두사라 상세까지 함께 덮는다.
       // 둘을 나란히 호출하면 cancelRefetch 기본값 때문에 상세의 첫 재조회가 취소되고 다시 나가 요청이 두 번이 된다.
+      queryClient.invalidateQueries({ queryKey: adminQueryKeys.usersAll });
+    },
+  });
+}
+
+/** 역할 변경도 목록(역할 열·관리자만 필터)과 상세를 함께 바꾸므로 상태 변경과 같은 범위를 무효화한다. */
+export function useAdminUserRoleMutation() {
+  const client = useApiClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ userId, ...payload }: { userId: number } & ChangeUserRolePayload) =>
+      client.admin.users.changeRole(userId, payload),
+    onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: adminQueryKeys.usersAll });
     },
   });

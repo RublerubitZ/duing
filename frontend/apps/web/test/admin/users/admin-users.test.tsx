@@ -39,11 +39,13 @@ vi.mock('next/navigation', () => ({
 const mockForceLogout = vi.fn();
 const mockUserDetail = vi.fn();
 const mockChangeStatus = vi.fn();
+const mockChangeRole = vi.fn();
 
 vi.mock('@duing/hooks', () => ({
   useAdminUserSearchQuery: (...args: unknown[]) => mockSearch(...args),
   useAdminForceLogoutMutation: () => ({ mutate: mockForceLogout, isPending: false }),
   useAdminUserStatusMutation: () => ({ mutate: mockChangeStatus, isPending: false }),
+  useAdminUserRoleMutation: () => ({ mutate: mockChangeRole, isPending: false }),
   // 상세 패널이 쓰는 훅들 — 이 화면 테스트는 패널이 "열렸는지"까지만 본다(본문은 상세 시트 테스트).
   useAdminUserDetailQuery: (userId: number | undefined) => mockUserDetail(userId),
   useAdminUserPhoneMutation: () => ({ mutate: vi.fn(), reset: vi.fn(), isPending: false }),
@@ -126,6 +128,7 @@ function makeDetail(overrides: Partial<AdminUserDetail> = {}): AdminUserDetail {
     adminNoteUpdatedBy: null,
     clubs: [],
     recentActions: [],
+    roleChangeAllowed: false,
     ...overrides,
   };
 }
@@ -414,6 +417,107 @@ describe('AdminUsersPage', () => {
     ]);
     // 페이지 되돌리기는 주소로 나간다 — page 가 빠진 주소가 곧 첫 페이지다.
     expect(mockReplace).toHaveBeenLastCalledWith('/admin/users', { scroll: false });
+  });
+
+  it("'관리자만' 칩을 누르면 role=ADMIN 으로 주소를 바꾸고 첫 페이지로 돌아간다", async () => {
+    mockQueryString = 'status=ACTIVE&page=2';
+    mockSearch.mockReturnValue(searchSuccess([makeUser()], 3));
+    render(<AdminUsersPage />);
+    const user = userEvent.setup();
+
+    const adminOnlyChip = screen.getByRole('button', { name: '관리자만' });
+    expect(adminOnlyChip).toHaveAttribute('aria-pressed', 'false');
+    await user.click(adminOnlyChip);
+
+    // 상태 필터는 그대로 두고 역할만 더한다.
+    expect(mockReplace).toHaveBeenLastCalledWith('/admin/users?status=ACTIVE&role=ADMIN', {
+      scroll: false,
+    });
+  });
+
+  it('주소의 role=ADMIN 을 읽어 관리자만 조회하고, 상태를 바꿔도 역할 필터를 유지한다', async () => {
+    mockQueryString = 'role=ADMIN';
+    mockSearch.mockReturnValue(searchSuccess([makeUser({ role: 'ADMIN' })]));
+    render(<AdminUsersPage />);
+    const user = userEvent.setup();
+
+    expect(lastListCallArgs()).toEqual([
+      { q: '', role: 'ADMIN', page: 0, size: 20 },
+      { allowEmptyQuery: true },
+    ]);
+    expect(screen.getByRole('button', { name: '관리자만' })).toHaveAttribute('aria-pressed', 'true');
+
+    await user.click(screen.getByRole('button', { name: '정상' }));
+    expect(mockReplace).toHaveBeenLastCalledWith('/admin/users?status=ACTIVE&role=ADMIN', {
+      scroll: false,
+    });
+
+    // 다시 누르면 토글이 풀린다.
+    await user.click(screen.getByRole('button', { name: '관리자만' }));
+    expect(mockReplace).toHaveBeenLastCalledWith('/admin/users', { scroll: false });
+  });
+
+  it('상세에서 관리자로 지정을 확정하면 ADMIN 으로 바꾸고 지정 토스트를 띄운다', async () => {
+    mockChangeRole.mockImplementation(
+      (_variables: unknown, options?: { onSuccess?: () => void }) => options?.onSuccess?.(),
+    );
+    const user = await openDetailSheet(makeDetail({ roleChangeAllowed: true }));
+
+    await user.click(screen.getByRole('button', { name: '관리자로 지정' }));
+
+    const dialog = screen.getByRole('dialog', { name: '관리자로 지정' });
+    expect(dialog).toHaveTextContent('2023118902');
+    await user.click(within(dialog).getByRole('button', { name: '관리자로 지정' }));
+
+    expect(mockChangeRole.mock.calls[0]?.[0]).toEqual({ userId: 42, role: 'ADMIN' });
+    expect(mockAddToast).toHaveBeenCalledWith(
+      '관리자로 지정했어요. 대상자는 다시 로그인해야 합니다.',
+    );
+    expect(screen.queryByRole('dialog', { name: '관리자로 지정' })).not.toBeInTheDocument();
+  });
+
+  it('상세에서 관리자 해제를 확정하면 STUDENT 로 바꾸고 해제 토스트를 띄운다', async () => {
+    mockChangeRole.mockImplementation(
+      (_variables: unknown, options?: { onSuccess?: () => void }) => options?.onSuccess?.(),
+    );
+    const user = await openDetailSheet(
+      makeDetail({ id: 64, name: '이관리', role: 'ADMIN', roleChangeAllowed: true }),
+    );
+
+    await user.click(screen.getByRole('button', { name: '관리자 해제' }));
+
+    const dialog = screen.getByRole('dialog', { name: '관리자 해제' });
+    await user.click(within(dialog).getByRole('button', { name: '관리자 해제' }));
+
+    expect(mockChangeRole.mock.calls[0]?.[0]).toEqual({ userId: 64, role: 'STUDENT' });
+    expect(mockAddToast).toHaveBeenCalledWith(
+      '관리자 권한을 해제했어요. 대상자는 모든 기기에서 로그아웃됐습니다.',
+    );
+  });
+
+  it('역할 변경이 403 이면 권한 없음 문구를, 그 밖의 실패는 서버 문구를 보여주고 다이얼로그를 닫지 않는다', async () => {
+    mockChangeRole.mockImplementationOnce(
+      (_variables: unknown, options?: { onError?: (error: unknown) => void }) =>
+        options?.onError?.(new MockApiError(403, 'Forbidden')),
+    );
+    mockChangeRole.mockImplementationOnce(
+      (_variables: unknown, options?: { onError?: (error: unknown) => void }) =>
+        options?.onError?.(new MockApiError(400, '자기 자신의 역할은 바꿀 수 없습니다.')),
+    );
+    const user = await openDetailSheet(makeDetail({ roleChangeAllowed: true }));
+
+    await user.click(screen.getByRole('button', { name: '관리자로 지정' }));
+    const dialog = screen.getByRole('dialog', { name: '관리자로 지정' });
+    await user.click(within(dialog).getByRole('button', { name: '관리자로 지정' }));
+    expect(mockAddToast).toHaveBeenLastCalledWith('관리자 권한을 바꿀 수 있는 계정이 아닙니다.', {
+      variant: 'error',
+    });
+
+    await user.click(within(dialog).getByRole('button', { name: '관리자로 지정' }));
+    expect(mockAddToast).toHaveBeenLastCalledWith('자기 자신의 역할은 바꿀 수 없습니다.', {
+      variant: 'error',
+    });
+    expect(screen.getByRole('dialog', { name: '관리자로 지정' })).toBeInTheDocument();
   });
 
   // 검색어가 주소에 실리면 방문 기록·referrer·페이지뷰 이벤트로 이름·학번이 새어나간다.

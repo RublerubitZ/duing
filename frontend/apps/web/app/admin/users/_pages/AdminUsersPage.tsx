@@ -5,10 +5,11 @@ import { useEffect, useState } from 'react';
 import { ApiError } from '@duing/api';
 import {
   useAdminForceLogoutMutation,
+  useAdminUserRoleMutation,
   useAdminUserSearchQuery,
   useAdminUserStatusMutation,
 } from '@duing/hooks';
-import type { AdminUserDetail, AdminUserSearchResult, UserStatus } from '@duing/types';
+import type { AdminUserDetail, AdminUserSearchResult, UserRole, UserStatus } from '@duing/types';
 
 import { useSearchParams } from 'next/navigation';
 
@@ -21,12 +22,18 @@ import { ConsoleCard } from '../../_components/ConsoleCard';
 import { ErrorState } from '../../_components/ErrorState';
 import { useDebouncedValue } from '../../_hooks/useDebouncedValue';
 import { AdminUserKpis } from '../_components/AdminUserKpis';
-import { buildUsersQuery, parsePageParam, parseStatusParam } from '../_lib/usersQuerySync';
+import {
+  buildUsersQuery,
+  parsePageParam,
+  parseRoleParam,
+  parseStatusParam,
+} from '../_lib/usersQuerySync';
 import { AdminUsersTable } from '../_components/AdminUsersTable';
-import { AdminUserStatusFilter } from '../_components/AdminUserStatusFilter';
+import { AdminUserStatusFilter, filterChipClass } from '../_components/AdminUserStatusFilter';
 import { AdminForceLogoutDialog } from '../_components/AdminForceLogoutDialog';
 import { AdminUserDetailSheet } from '../_components/AdminUserDetailSheet';
 import { AdminUserStatusDialog } from '../_components/AdminUserStatusDialog';
+import { AdminUserRoleDialog } from '../_components/AdminUserRoleDialog';
 
 const PAGE_SIZE = 20;
 
@@ -47,6 +54,15 @@ function statusErrorMessage(error: unknown): string {
   return '계정 상태 변경에 실패했어요. 잠시 후 다시 시도해주세요.';
 }
 
+// 역할 관리자가 아니면 서버가 403 을 낸다 — 서버 문구 대신 이 화면의 말로 바꿔 보여준다.
+function roleErrorMessage(error: unknown): string {
+  if (error instanceof ApiError && error.status === 403) {
+    return '관리자 권한을 바꿀 수 있는 계정이 아닙니다.';
+  }
+  if (error instanceof ApiError || error instanceof Error) return error.message;
+  return '관리자 권한 변경에 실패했어요. 잠시 후 다시 시도해주세요.';
+}
+
 const inputCls =
   'w-full rounded-md border border-field bg-paper px-3 py-2 text-sm text-charcoal transition-colors placeholder:text-charcoal-3 focus-visible:border-ink focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring';
 
@@ -56,10 +72,12 @@ export function AdminUsersPage() {
   const router = useGuardedRouter();
   const searchParams = useSearchParams();
   const statusFilter = parseStatusParam(searchParams.get('status'));
+  const roleFilter = parseRoleParam(searchParams.get('role'));
   const page = parsePageParam(searchParams.get('page'));
   const [target, setTarget] = useState<AdminUserSearchResult | null>(null);
   const [detailUserId, setDetailUserId] = useState<number | null>(null);
   const [statusTarget, setStatusTarget] = useState<StatusTarget | null>(null);
+  const [roleTarget, setRoleTarget] = useState<AdminUserDetail | null>(null);
   const { addToast } = useToast();
 
   const debouncedQuery = useDebouncedValue(input.trim(), 300);
@@ -67,18 +85,23 @@ export function AdminUsersPage() {
   // 검색어 없이도 최근 가입순 목록을 보여준다. 이 게이트는 이 화면에서만 연다 —
   // 같은 훅을 쓰는 동아리장 검색 콤보박스가 열리자마자 전체 회원을 쏟아내면 안 된다.
   const searchQuery = useAdminUserSearchQuery(
-    { q: debouncedQuery, status: statusFilter, page, size: PAGE_SIZE },
+    { q: debouncedQuery, status: statusFilter, role: roleFilter, page, size: PAGE_SIZE },
     { allowEmptyQuery: true },
   );
   const forceLogout = useAdminForceLogoutMutation();
   const changeStatus = useAdminUserStatusMutation();
+  const changeRole = useAdminUserRoleMutation();
 
   const items = searchQuery.data?.content ?? [];
   const totalPages = searchQuery.data?.totalPages ?? 0;
 
   /** 필터·페이지만 주소에 반영한다. replace 라 필터를 바꿀 때마다 뒤로가기 기록이 쌓이지 않는다. */
-  const syncQuery = (nextStatus: UserStatus | undefined, nextPage: number) => {
-    router.replace(toRoute(`/admin/users${buildUsersQuery(nextStatus, nextPage)}`), {
+  const syncQuery = (
+    nextStatus: UserStatus | undefined,
+    nextPage: number,
+    nextRole: UserRole | undefined,
+  ) => {
+    router.replace(toRoute(`/admin/users${buildUsersQuery(nextStatus, nextPage, nextRole)}`), {
       scroll: false,
     });
   };
@@ -86,7 +109,7 @@ export function AdminUsersPage() {
   const handleInputChange = (value: string) => {
     setInput(value);
     // 검색어를 바꾸면 첫 페이지로 돌아간다 — 3페이지를 물고 가면 대개 빈 목록이 나온다.
-    if (page !== 0) syncQuery(statusFilter, 0);
+    if (page !== 0) syncQuery(statusFilter, 0, roleFilter);
   };
 
   // 목록이 줄어 지금 페이지가 사라지면 첫 페이지로 되돌린다. 페이지가 컴포넌트 상태일 때는 새로고침이
@@ -94,10 +117,10 @@ export function AdminUsersPage() {
   // 통째로 사라지면 빈 화면에 갇힌다(페이지 이동 버튼은 총 페이지가 1이면 렌더되지 않는다).
   useEffect(() => {
     if (!searchQuery.isSuccess) return;
-    if (totalPages > 0 && page > totalPages - 1) syncQuery(statusFilter, 0);
+    if (totalPages > 0 && page > totalPages - 1) syncQuery(statusFilter, 0, roleFilter);
     // syncQuery 는 매 렌더 새 함수라 의존성에 넣으면 매 렌더 실행된다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchQuery.isSuccess, totalPages, page, statusFilter]);
+  }, [searchQuery.isSuccess, totalPages, page, statusFilter, roleFilter]);
 
   const handleConfirm = () => {
     if (!target) return;
@@ -129,6 +152,26 @@ export function AdminUsersPage() {
     );
   };
 
+  const roleTargetIsAdmin = roleTarget?.role === 'ADMIN';
+
+  const handleRoleConfirm = () => {
+    if (!roleTarget) return;
+    changeRole.mutate(
+      { userId: roleTarget.id, role: roleTargetIsAdmin ? 'STUDENT' : 'ADMIN' },
+      {
+        onSuccess: () => {
+          addToast(
+            roleTargetIsAdmin
+              ? '관리자 권한을 해제했어요. 대상자는 모든 기기에서 로그아웃됐습니다.'
+              : '관리자로 지정했어요. 대상자는 다시 로그인해야 합니다.',
+          );
+          setRoleTarget(null);
+        },
+        onError: (error) => addToast(roleErrorMessage(error), { variant: 'error' }),
+      },
+    );
+  };
+
   return (
     <main className="max-w-layout mx-auto px-4 sm:px-6 md:px-10 py-10">
       <header className="mb-6">
@@ -149,7 +192,20 @@ export function AdminUsersPage() {
           placeholder="학번 또는 이름으로 검색"
           className={inputCls}
         />
-        <AdminUserStatusFilter value={statusFilter} onChange={(next) => syncQuery(next, 0)} />
+        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+          <AdminUserStatusFilter
+            value={statusFilter}
+            onChange={(next) => syncQuery(next, 0, roleFilter)}
+          />
+          <button
+            type="button"
+            aria-pressed={roleFilter === 'ADMIN'}
+            onClick={() => syncQuery(statusFilter, 0, roleFilter === 'ADMIN' ? undefined : 'ADMIN')}
+            className={filterChipClass(roleFilter === 'ADMIN')}
+          >
+            관리자만
+          </button>
+        </div>
       </div>
 
       {/* 페이지 이동 표지는 로딩·실패·결과를 감싼 이 div 에 단다 — 처음 가는 쪽을 받는 동안 카드가 로딩으로 바뀌어도
@@ -176,7 +232,7 @@ export function AdminUsersPage() {
             <Pagination
               page={page}
               totalPages={totalPages}
-              onChange={(nextPage) => syncQuery(statusFilter, nextPage)}
+              onChange={(nextPage) => syncQuery(statusFilter, nextPage, roleFilter)}
               ariaLabel="회원 목록 페이지"
               // "1–20 / 42건" 범위 표기 — 목업의 페이지 표시와 같은 정보다.
               totalElements={searchQuery.data?.totalElements}
@@ -195,6 +251,7 @@ export function AdminUsersPage() {
           onUnsuspend={(user) => setStatusTarget({ detail: user, nextStatus: 'ACTIVE' })}
           // 상세의 강제 로그아웃은 목록 행과 같은 다이얼로그로 보낸다 — 확인 절차가 두 벌일 이유가 없다.
           onForceLogout={(user) => setTarget(user)}
+          onChangeRole={(user) => setRoleTarget(user)}
         />
       )}
 
@@ -214,6 +271,15 @@ export function AdminUsersPage() {
           isPending={changeStatus.isPending}
           onConfirm={handleStatusConfirm}
           onCancel={() => setStatusTarget(null)}
+        />
+      )}
+
+      {roleTarget && (
+        <AdminUserRoleDialog
+          detail={roleTarget}
+          isPending={changeRole.isPending}
+          onConfirm={handleRoleConfirm}
+          onCancel={() => setRoleTarget(null)}
         />
       )}
     </main>

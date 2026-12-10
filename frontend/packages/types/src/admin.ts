@@ -160,7 +160,9 @@ export type AdminUserActionType =
   | 'ACCOUNT_UNSUSPENDED'
   | 'FORCE_LOGOUT'
   | 'ADMIN_NOTE_UPDATED'
-  | 'PHONE_VIEW';
+  | 'PHONE_VIEW'
+  | 'ADMIN_ROLE_GRANTED'
+  | 'ADMIN_ROLE_REVOKED';
 
 /**
  * GET /admin/users 응답 행. 비밀번호 해시·전화번호 등 민감 필드는 의도적으로 빠져있다.
@@ -184,6 +186,7 @@ export type AdminUserSearchParams = {
   /** 선택 — 생략하면 전체를 대상으로 한다(정지 회원만 훑는 경로). */
   q?: string;
   status?: UserStatus;
+  role?: UserRole;
   page?: number;
   size?: number;
   sort?: string;
@@ -225,11 +228,15 @@ export type AdminUserDetail = {
   clubs: AdminUserClub[];
   /** 개인정보 열람(PHONE_VIEW)은 서버가 제외하고 내려준다. */
   recentActions: AdminUserActionLogEntry[];
+  /** 요청자가 설정된 단 한 명의 역할 관리자이고 대상이 본인이 아닐 때만 true. */
+  roleChangeAllowed: boolean;
 };
 
 export type AdminUserPhone = { phone: string };
 
 export type ChangeUserStatusPayload = { status: UserStatus; reason: string };
+
+export type ChangeUserRolePayload = { role: UserRole };
 
 /** 비우려면 빈 문자열을 보낸다 — 백엔드가 null 을 거부한다. */
 export type UpdateAdminNotePayload = { note: string };

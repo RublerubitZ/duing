@@ -25,6 +25,7 @@ const detail: AdminUserDetail = {
   adminNoteUpdatedBy: null,
   clubs: [{ clubId: 3, clubName: '두잉코드', role: 'LEADER', joinedAt: '2023-03-02T01:00:00Z' }],
   recentActions: [],
+  roleChangeAllowed: false,
 };
 
 const props = {
