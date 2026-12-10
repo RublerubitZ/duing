@@ -19,6 +19,7 @@ import com.duing.domain.joincode.entity.ClubJoinCode;
 import com.duing.domain.joincode.repository.ClubJoinCodeRepository;
 import com.duing.domain.recruitment.entity.ApplicationMode;
 import com.duing.domain.recruitment.entity.Recruitment;
+import com.duing.domain.recruitment.entity.RecruitmentClosedVia;
 import com.duing.domain.recruitment.entity.TargetRole;
 import com.duing.domain.recruitment.repository.RecruitmentRepository;
 import com.duing.domain.user.entity.College;
@@ -314,6 +315,11 @@ class AdminClubClosureControllerTest extends IntegrationTestBase {
         LocalDateTime recruitmentDeletedAt = jdbcTemplate.queryForObject(
                 "SELECT deleted_at FROM recruitment WHERE id = ?", LocalDateTime.class, recruitmentId);
         Assertions.assertNotNull(recruitmentDeletedAt);
+        // 폐쇄 모집은 soft-delete 라 엔티티로는 안 보인다 — 행을 직접 읽는다(#1583).
+        Map<String, Object> closedRow = jdbcTemplate.queryForMap(
+                "SELECT closed_via, closed_by FROM recruitment WHERE id = ?", recruitmentId);
+        Assertions.assertEquals("CLUB_CLOSURE", closedRow.get("closed_via"));
+        Assertions.assertEquals(adminUser.getId(), ((Number) closedRow.get("closed_by")).longValue());
 
         Application rejectedApplication = applicationRepository.findById(applicationId).orElseThrow();
         Assertions.assertEquals(ApplicationStatus.REJECTED, rejectedApplication.getStatus());
@@ -326,6 +332,31 @@ class AdminClubClosureControllerTest extends IntegrationTestBase {
         Assertions.assertEquals("SUBMITTED", historyRow.get("previous_status"));
         Assertions.assertEquals("REJECTED", historyRow.get("new_status"));
         Assertions.assertEquals(adminUser.getId(), ((Number) historyRow.get("changed_by")).longValue());
+    }
+
+    @Test
+    @DisplayName("동아리 폐쇄는 이미 마감된 모집의 마감 경로·마감한 사람을 덮지 않는다")
+    void closureKeepsRouteOfAlreadyClosedRecruitment() throws Exception {
+        Club club = saveClubWithLeader("경로보존클럽", ClubStatus.ACTIVE);
+        Recruitment recruitment = recruitmentRepository.save(Recruitment.create(club, "지난모집", "내용",
+                LocalDate.now().minusDays(30), LocalDate.now().minusDays(10), 5));
+        recruitment.close(LocalDateTime.now(), RecruitmentClosedVia.MANAGER, leaderUser.getId());
+        recruitmentRepository.save(recruitment);
+        jdbcTemplate.update("UPDATE club SET status = 'INACTIVE' WHERE id = ?", club.getId());
+
+        RestAssured
+                .given()
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                    .contentType(ContentType.JSON)
+                .when()
+                    .post("/api/v1/admin/clubs/{clubId}/close", club.getId())
+                .then()
+                    .statusCode(HttpStatus.NO_CONTENT.value());
+
+        Map<String, Object> closedRow = jdbcTemplate.queryForMap(
+                "SELECT closed_via, closed_by FROM recruitment WHERE id = ?", recruitment.getId());
+        Assertions.assertEquals("MANAGER", closedRow.get("closed_via"));
+        Assertions.assertEquals(leaderUser.getId(), ((Number) closedRow.get("closed_by")).longValue());
     }
 
     @Test

@@ -28,6 +28,7 @@ import com.duing.domain.notification.entity.Notification;
 import com.duing.domain.notification.entity.NotificationType;
 import com.duing.domain.notification.repository.NotificationRepository;
 import com.duing.domain.recruitment.entity.Recruitment;
+import com.duing.domain.recruitment.entity.RecruitmentClosedVia;
 import com.duing.domain.recruitment.repository.RecruitmentRepository;
 import com.duing.domain.user.entity.College;
 import com.duing.domain.user.entity.Grade;
@@ -186,7 +187,7 @@ class InterviewReminderJobTest extends IntegrationTestBase {
         Long recruitmentId = interviewRoundRepository.findById(schedule.getRoundId())
                 .orElseThrow().getRecruitmentId();
         Recruitment recruitment = recruitmentRepository.findById(recruitmentId).orElseThrow();
-        recruitment.close(LocalDateTime.now(clock));
+        recruitment.close(LocalDateTime.now(clock), RecruitmentClosedVia.AUTO, null);
         recruitmentRepository.saveAndFlush(recruitment);
     }
 

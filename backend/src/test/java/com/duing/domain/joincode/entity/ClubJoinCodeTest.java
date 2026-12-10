@@ -6,6 +6,7 @@ import com.duing.domain.club.entity.Club;
 import com.duing.domain.club.entity.ClubCategory;
 import com.duing.domain.recruitment.entity.ApplicationMode;
 import com.duing.domain.recruitment.entity.Recruitment;
+import com.duing.domain.recruitment.entity.RecruitmentClosedVia;
 import com.duing.domain.recruitment.entity.RecruitmentStatus;
 import com.duing.domain.recruitment.entity.TargetRole;
 import java.lang.reflect.Field;
@@ -48,7 +49,7 @@ class ClubJoinCodeTest {
         assertThat(joinCode.isClubInvite()).as("모집에 귀속된 링크는 부원 초대 링크가 아니다").isFalse();
         assertThat(joinCode.getRecruitmentIdOrNull())
                 .as("모집 링크는 귀속 모집 id 를 그대로 돌려준다").isEqualTo(42L);
-        recruitment.close(NOW);
+        recruitment.close(NOW, RecruitmentClosedVia.AUTO, null);
 
         assertThat(joinCode.isUsable(NOW.plusDays(7)))
                 .as("종료 후 7일째 정각까지는 유효 — 경계는 포함").isTrue();
@@ -66,7 +67,7 @@ class ClubJoinCodeTest {
 
         assertThat(joinCode.isUsable(NOW)).as("종료 전에는 사용 가능").isTrue();
 
-        recruitment.close(NOW);
+        recruitment.close(NOW, RecruitmentClosedVia.AUTO, null);
         assertThat(joinCode.isUsable(NOW.plusSeconds(1))).as("종료 직후부터 사용 불가").isFalse();
     }
 
@@ -125,7 +126,7 @@ class ClubJoinCodeTest {
         LocalDate endDate = NOW.toLocalDate().minusDays(2);   // 픽스처 시작일(8/1)보다 앞설 수 없다
         Recruitment recruitment = recruitment(endDate);
         ClubJoinCode joinCode = issue(recruitment, 5, DEFAULT_WINDOW_DAYS);
-        recruitment.close(NOW);
+        recruitment.close(NOW, RecruitmentClosedVia.AUTO, null);
 
         assertThat(joinCode.getJoinExpiresAt(NOW))
                 .as("closedAt(=NOW) 보다 이른 마감일 다음날 00:00 이 실제 종료 시각이다")

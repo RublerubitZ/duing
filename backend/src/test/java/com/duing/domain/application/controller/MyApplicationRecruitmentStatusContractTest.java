@@ -11,6 +11,7 @@ import com.duing.domain.club.entity.ClubCategory;
 import com.duing.domain.club.entity.ClubStatus;
 import com.duing.domain.club.repository.ClubRepository;
 import com.duing.domain.recruitment.entity.Recruitment;
+import com.duing.domain.recruitment.entity.RecruitmentClosedVia;
 import com.duing.domain.recruitment.repository.RecruitmentRepository;
 import com.duing.domain.user.entity.College;
 import com.duing.domain.user.entity.Grade;
@@ -115,7 +116,7 @@ class MyApplicationRecruitmentStatusContractTest extends IntegrationTestBase {
     }
 
     private void closeRecruitment(Recruitment recruitment) {
-        recruitment.close(LocalDateTime.now());
+        recruitment.close(LocalDateTime.now(), RecruitmentClosedVia.AUTO, null);
         recruitmentRepository.saveAndFlush(recruitment);
     }
 

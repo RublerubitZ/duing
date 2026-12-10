@@ -2,6 +2,7 @@ package com.duing.domain.recruitment.service;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -20,6 +21,7 @@ import com.duing.domain.joincode.repository.ClubJoinRequestRepository;
 import com.duing.domain.joincode.service.JoinCodeService;
 import com.duing.domain.recruitment.entity.ApplicationMode;
 import com.duing.domain.recruitment.entity.Recruitment;
+import com.duing.domain.recruitment.entity.RecruitmentClosedVia;
 import com.duing.domain.recruitment.entity.TargetRole;
 import com.duing.domain.recruitment.exception.RecruitmentException;
 import com.duing.domain.recruitment.repository.RecruitmentRepository;
@@ -98,7 +100,7 @@ class RecruitmentCreateGuardsTest {
 
         recruitmentService.create(buildCommand());
 
-        verify(expiredOpen).close(any(LocalDateTime.class));
+        verify(expiredOpen).close(any(LocalDateTime.class), eq(RecruitmentClosedVia.NEW_RECRUITMENT), eq(LEADER_ID));
         verify(recruitmentRepository, atLeastOnce()).flush();
     }
 
@@ -177,7 +179,7 @@ class RecruitmentCreateGuardsTest {
                 buildCommand(kstToday().minusDays(3), kstToday().minusDays(1))))
                 .isInstanceOf(RecruitmentException.PastEndDateException.class);
 
-        verify(expiredOpen, never()).close(any(LocalDateTime.class));
+        verify(expiredOpen, never()).close(any(LocalDateTime.class), any(RecruitmentClosedVia.class), any());
     }
 
     @Test

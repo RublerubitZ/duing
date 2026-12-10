@@ -28,6 +28,7 @@ import com.duing.domain.promotion.entity.PromotionRequest;
 import com.duing.domain.promotion.repository.PromotionRequestRepository;
 import com.duing.domain.recruitment.entity.ApplicationMode;
 import com.duing.domain.recruitment.entity.Recruitment;
+import com.duing.domain.recruitment.entity.RecruitmentClosedVia;
 import com.duing.domain.recruitment.entity.TargetRole;
 import com.duing.domain.recruitment.repository.RecruitmentRepository;
 import com.duing.domain.report.entity.Report;
@@ -251,7 +252,7 @@ class AdminPendingCountsControllerTest extends IntegrationTestBase {
         LocalDate today = LocalDate.now(clock);
         Recruitment closedRecruitment = Recruitment.create(saveActiveClub(), "마감모집", null,
                 today.minusDays(30), today.plusDays(7), 10);
-        closedRecruitment.close(LocalDateTime.now(clock));
+        closedRecruitment.close(LocalDateTime.now(clock), RecruitmentClosedVia.AUTO, null);
         recruitmentRepository.save(closedRecruitment);
         submittedAgo(saveApplication(closedRecruitment, ApplicationStatus.SUBMITTED), Duration.ofDays(10));
         // 제외: 운영 중단(비 ACTIVE) 동아리의 모집 — 벌크 마감을 우회해 동아리 상태만 바꾼다.

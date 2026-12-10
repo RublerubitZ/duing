@@ -2,16 +2,23 @@ package com.duing.domain.recruitment.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.hasKey;
+import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
 
 import com.duing.common.IntegrationTestBase;
 import com.duing.common.TestcontainersConfiguration;
+import com.duing.common.fixture.UserFixture;
 import com.duing.domain.club.entity.Club;
 import com.duing.domain.club.entity.ClubCategory;
 import com.duing.domain.club.entity.ClubStatus;
 import com.duing.domain.club.repository.ClubRepository;
 import com.duing.domain.recruitment.entity.Recruitment;
+import com.duing.domain.recruitment.entity.RecruitmentClosedVia;
 import com.duing.domain.recruitment.repository.RecruitmentRepository;
+import com.duing.domain.user.entity.User;
+import com.duing.domain.user.repository.UserRepository;
 import io.restassured.RestAssured;
 import java.lang.reflect.Field;
 import java.time.Clock;
@@ -46,6 +53,7 @@ class ClubRecruitmentClosedAtResponseTest extends IntegrationTestBase {
     @Autowired ClubRepository clubRepository;
     @Autowired RecruitmentRepository recruitmentRepository;
     @Autowired JdbcTemplate jdbcTemplate;
+    @Autowired UserRepository userRepository;
     /** 마감 시각은 프로덕션과 같은 seoulClock 으로 찍는다 — 시스템 존(UTC CI)으로 찍으면 KST 로 해석돼 −9h 가 된다. */
     @Autowired Clock clock;
 
@@ -63,7 +71,7 @@ class ClubRecruitmentClosedAtResponseTest extends IntegrationTestBase {
         Recruitment recruitment = saveRecruitment(club, "마감된모집");
 
         Instant beforeClose = Instant.now();
-        recruitment.close(LocalDateTime.now(clock));
+        recruitment.close(LocalDateTime.now(clock), RecruitmentClosedVia.AUTO, null);
         recruitmentRepository.save(recruitment);
 
         String closedAt = RestAssured
@@ -100,6 +108,44 @@ class ClubRecruitmentClosedAtResponseTest extends IntegrationTestBase {
                     .body("data.size()", equalTo(1))
                     .body("data[0].status", equalTo("CLOSED"))
                     .body("data[0].closedAt", nullValue());
+    }
+
+    @Test
+    @DisplayName("공개 목록·상세·달력 응답에는 마감 경로도 마감한 사람도 실리지 않는다(#1583) — 운영 중단 뒤 재활성화돼도 새로 드러나지 않게")
+    void publicResponsesCarryNoCloseRecord() throws Exception {
+        Club club = saveActiveClub("경로비공개동아리");
+        Recruitment recruitment = saveRecruitment(club, "강제마감모집");
+        User admin = userRepository.save(UserFixture.admin());
+        recruitment.close(LocalDateTime.now(clock), RecruitmentClosedVia.ADMIN_FORCE, admin.getId());
+        recruitmentRepository.save(recruitment);
+        int recruitmentId = recruitment.getId().intValue();
+
+        RestAssured.given()
+                .when().get("/api/v1/clubs/{clubId}/recruitments", club.getId())
+                .then().statusCode(HttpStatus.OK.value())
+                .body("data.id", hasItem(recruitmentId))
+                .body("data[0]", not(hasKey("closedVia")))
+                .body("data[0]", not(hasKey("closedById")))
+                .body("data[0]", not(hasKey("closedByName")));
+
+        RestAssured.given()
+                .when().get("/api/v1/recruitments/{recruitmentId}", recruitmentId)
+                .then().statusCode(HttpStatus.OK.value())
+                .body("data.id", equalTo(recruitmentId))
+                .body("data", not(hasKey("closedVia")))
+                .body("data", not(hasKey("closedById")))
+                .body("data", not(hasKey("closedByName")));
+
+        String calendarItem = "data.find { it.id == %d }".formatted(recruitmentId);
+        RestAssured.given()
+                .queryParam("from", LocalDate.now().minusDays(30).toString())
+                .queryParam("to", LocalDate.now().toString())
+                .when().get("/api/v1/recruitments")
+                .then().statusCode(HttpStatus.OK.value())
+                .body("data.id", hasItem(recruitmentId))
+                .body(calendarItem, not(hasKey("closedVia")))
+                .body(calendarItem, not(hasKey("closedById")))
+                .body(calendarItem, not(hasKey("closedByName")));
     }
 
     private Recruitment saveRecruitment(Club club, String title) {

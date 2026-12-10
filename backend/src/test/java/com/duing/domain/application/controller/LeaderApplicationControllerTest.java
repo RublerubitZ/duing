@@ -23,6 +23,7 @@ import com.duing.domain.clubaudit.repository.ClubAuditEventRepository;
 import com.duing.domain.clubmember.entity.ClubMember;
 import com.duing.domain.clubmember.repository.ClubMemberRepository;
 import com.duing.domain.recruitment.entity.Recruitment;
+import com.duing.domain.recruitment.entity.RecruitmentClosedVia;
 import com.duing.domain.recruitment.entity.RecruitmentForm;
 import com.duing.domain.recruitment.entity.RecruitmentQuestion;
 import com.duing.domain.recruitment.repository.RecruitmentRepository;
@@ -487,7 +488,7 @@ class LeaderApplicationControllerTest extends IntegrationTestBase {
         Long applicationId = saveApplicationWithStatus(recruitment,
                 saveUser("마감확정지원자", UserRole.STUDENT, College.EDUCATION, "교육학"),
                 ApplicationStatus.SUBMITTED).getId();
-        recruitment.close(LocalDateTime.now());
+        recruitment.close(LocalDateTime.now(), RecruitmentClosedVia.AUTO, null);
         recruitmentRepository.save(recruitment);
 
         RestAssured.given()
@@ -507,7 +508,7 @@ class LeaderApplicationControllerTest extends IntegrationTestBase {
         Long applicationId = saveApplicationWithStatus(recruitment,
                 saveUser("마감지원자", UserRole.STUDENT, College.EDUCATION, "교육학"),
                 ApplicationStatus.SUBMITTED).getId();
-        recruitment.close(LocalDateTime.now());
+        recruitment.close(LocalDateTime.now(), RecruitmentClosedVia.AUTO, null);
         recruitmentRepository.save(recruitment);
 
         RestAssured.given()
@@ -576,7 +577,7 @@ class LeaderApplicationControllerTest extends IntegrationTestBase {
         Recruitment recruitment = saveOpenRecruitment(club, "탈퇴마감모집");
         User applicant = saveUser("탈퇴마감지원자", UserRole.STUDENT, College.EDUCATION, "교육학");
         Long applicationId = saveApplicationWithStatus(recruitment, applicant, ApplicationStatus.SUBMITTED).getId();
-        recruitment.close(LocalDateTime.now());
+        recruitment.close(LocalDateTime.now(), RecruitmentClosedVia.AUTO, null);
         recruitmentRepository.save(recruitment);
         userService.withdraw(applicant.getId());
 

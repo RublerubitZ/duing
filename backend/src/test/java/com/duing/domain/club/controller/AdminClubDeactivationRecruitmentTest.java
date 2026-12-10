@@ -14,6 +14,7 @@ import com.duing.domain.club.repository.ClubRepository;
 import com.duing.domain.clubmember.entity.ClubMember;
 import com.duing.domain.clubmember.repository.ClubMemberRepository;
 import com.duing.domain.recruitment.entity.Recruitment;
+import com.duing.domain.recruitment.entity.RecruitmentClosedVia;
 import com.duing.domain.recruitment.entity.RecruitmentStatus;
 import com.duing.domain.recruitment.repository.RecruitmentRepository;
 import com.duing.domain.user.entity.College;
@@ -62,13 +63,14 @@ class AdminClubDeactivationRecruitmentTest extends IntegrationTestBase {
 
     private final AtomicLong sequence = new AtomicLong(System.nanoTime());
 
+    private User adminUser;
     private User leaderUser;
     private String adminToken;
 
     @BeforeEach
     void setUp() {
         RestAssured.port = port;
-        User adminUser = saveUser("총동연관리자", UserRole.ADMIN);
+        adminUser = saveUser("총동연관리자", UserRole.ADMIN);
         leaderUser = saveUser("동아리장", UserRole.STUDENT);
         adminToken = jwtTokenProvider.createToken(adminUser.getId(), adminUser.getRole().name());
     }
@@ -95,6 +97,14 @@ class AdminClubDeactivationRecruitmentTest extends IntegrationTestBase {
         Assertions.assertNotNull(
                 recruitmentRepository.findById(openRecruitment.getId()).orElseThrow().getClosedAt(),
                 "벌크 마감도 실제 종료 시각을 남긴다 — 가입 링크 기간 판정의 기준점");
+        Recruitment bulkClosed = recruitmentRepository.findById(openRecruitment.getId()).orElseThrow();
+        Assertions.assertEquals(RecruitmentClosedVia.CLUB_DEACTIVATION, bulkClosed.getClosedVia());
+        Assertions.assertEquals(adminUser.getId(), bulkClosed.getClosedById(),
+                "운영 중단 일괄 마감의 처리자는 상태를 바꾼 총동연이다");
+        Recruitment earlierClosed = recruitmentRepository.findById(closedRecruitment.getId()).orElseThrow();
+        Assertions.assertEquals(RecruitmentClosedVia.MANAGER, earlierClosed.getClosedVia(),
+                "이미 닫힌 모집의 경로는 일괄 마감이 덮지 않는다");
+        Assertions.assertEquals(leaderUser.getId(), earlierClosed.getClosedById());
     }
 
     @Test
@@ -278,7 +288,7 @@ class AdminClubDeactivationRecruitmentTest extends IntegrationTestBase {
     private Recruitment saveClosedRecruitment(Club club, String title) {
         Recruitment created = Recruitment.create(club, title, "내용",
                 LocalDate.now().minusDays(30), LocalDate.now().minusDays(10), 5);
-        created.close(LocalDateTime.now());
+        created.close(LocalDateTime.now(), RecruitmentClosedVia.MANAGER, leaderUser.getId());
         return recruitmentRepository.save(created);
     }
 }

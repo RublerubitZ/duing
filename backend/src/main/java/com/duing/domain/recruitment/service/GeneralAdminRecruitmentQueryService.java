@@ -19,6 +19,8 @@ import com.duing.domain.recruitment.service.dto.query.AdminRecruitmentRow;
 import com.duing.domain.recruitment.service.dto.query.AdminRecruitmentSearchCondition;
 import com.duing.domain.recruitment.service.dto.query.AdminRecruitmentSort;
 import com.duing.domain.recruitment.service.dto.query.AutoCloseOutlookQuery;
+import com.duing.domain.user.entity.User;
+import com.duing.domain.user.repository.UserRepository;
 import com.duing.global.time.TimeMapper;
 import java.time.Clock;
 import java.time.Instant;
@@ -62,6 +64,8 @@ public class GeneralAdminRecruitmentQueryService implements AdminRecruitmentQuer
     private final ClubJoinCodeRepository clubJoinCodeRepository;
     private final ClubJoinRequestRepository clubJoinRequestRepository;
     private final RecruitmentAutoCloseService recruitmentAutoCloseService;
+    // 총동연 상세의 마감한 사람 이름(#1583) — 전례 GeneralAdminClubJoinCodeService.userNamesOf.
+    private final UserRepository userRepository;
     private final Clock clock;
 
     /**
@@ -149,7 +153,16 @@ public class GeneralAdminRecruitmentQueryService implements AdminRecruitmentQuer
 
         JoinCodeQuery activeJoinCode = findActiveJoinCode(recruitment);
         return new AdminRecruitmentDetailQuery(recruitmentRow, activeJoinCode,
-                activeJoinCode == null ? null : resolveLinkStatus(recruitment, activeJoinCode));
+                activeJoinCode == null ? null : resolveLinkStatus(recruitment, activeJoinCode),
+                findCloserName(recruitment.getClosedById()));
+    }
+
+    /** 마감한 사람 이름(#1583) — 없거나(자동 마감·V141 이전) 탈퇴했으면(@SQLRestriction 으로 조회되지 않는다) null. */
+    private String findCloserName(Long closedById) {
+        if (closedById == null) {
+            return null;
+        }
+        return userRepository.findById(closedById).map(User::getName).orElse(null);
     }
 
     /**

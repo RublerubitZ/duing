@@ -22,6 +22,7 @@ import com.duing.domain.clubmember.entity.ClubMember;
 import com.duing.domain.clubmember.entity.ClubMemberRole;
 import com.duing.domain.clubmember.repository.ClubMemberRepository;
 import com.duing.domain.recruitment.entity.Recruitment;
+import com.duing.domain.recruitment.entity.RecruitmentClosedVia;
 import com.duing.domain.recruitment.repository.RecruitmentRepository;
 import com.duing.domain.user.entity.College;
 import com.duing.domain.user.entity.Grade;
@@ -485,7 +486,7 @@ class LeaderApplicationEvaluationControllerTest extends IntegrationTestBase {
         Recruitment recruitment = recruitmentRepository.findAll().stream()
                 .filter(each -> each.getClub().getId().equals(club.getId()))
                 .findFirst().orElseThrow();
-        recruitment.close(LocalDateTime.now());
+        recruitment.close(LocalDateTime.now(), RecruitmentClosedVia.AUTO, null);
         recruitmentRepository.save(recruitment);
     }
 

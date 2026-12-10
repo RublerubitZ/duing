@@ -18,6 +18,7 @@ import com.duing.domain.interview.entity.RoundStatus;
 import com.duing.domain.interview.repository.InterviewAvailabilityRepository;
 import com.duing.domain.interview.repository.InterviewSlotRepository;
 import com.duing.domain.recruitment.entity.Recruitment;
+import com.duing.domain.recruitment.entity.RecruitmentClosedVia;
 import com.duing.domain.user.entity.User;
 import com.duing.global.constant.ErrorCodes;
 import io.restassured.RestAssured;
@@ -178,7 +179,7 @@ class ApplicantInterviewRespondControllerTest extends InterviewControllerTestSup
         saveMember(round, application, RoundMemberStatus.INVITED, null);
         InterviewSlot slot = saveSlot(round, "2026-06-20T14:00:00");
         // 라운드는 여전히 COLLECTING 이고 마감 시각도 미래다 — 거부 사유가 모집 마감뿐임을 고정한다.
-        recruitment.close(LocalDateTime.now());
+        recruitment.close(LocalDateTime.now(), RecruitmentClosedVia.AUTO, null);
         recruitmentRepository.saveAndFlush(recruitment);
 
         givenApplicant(application)

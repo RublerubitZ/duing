@@ -19,6 +19,7 @@ import com.duing.domain.recruitment.entity.QuestionChoice;
 import com.duing.domain.recruitment.entity.QuestionType;
 import com.duing.domain.recruitment.entity.RecruitmentStatus;
 import com.duing.domain.recruitment.entity.Recruitment;
+import com.duing.domain.recruitment.entity.RecruitmentClosedVia;
 import com.duing.domain.recruitment.entity.RecruitmentForm;
 import com.duing.domain.recruitment.entity.RecruitmentQuestion;
 import com.duing.domain.recruitment.entity.TargetRole;
@@ -27,6 +28,7 @@ import com.duing.domain.recruitment.repository.RecruitmentRepository;
 import com.duing.domain.recruitment.service.dto.command.CreateRecruitmentCommand;
 import com.duing.domain.recruitment.service.dto.command.QuestionItemCommand;
 import com.duing.domain.recruitment.service.dto.command.UpdateRecruitmentCommand;
+import com.duing.domain.recruitment.service.dto.query.RecruitmentClosedViaQuery;
 import com.duing.domain.recruitment.service.dto.query.RecruitmentDetailQuery;
 import com.duing.domain.recruitment.service.dto.query.RecruitmentSummaryQuery;
 import com.duing.global.config.PublicApiCacheConfig;
@@ -105,7 +107,8 @@ public class GeneralRecruitmentService implements RecruitmentService {
             }
             // 만료된 OPEN — close UPDATE 가 새 INSERT 보다 먼저 DB 에 가도록 명시적 flush.
             // Hibernate 기본 액션 순서 INSERT→UPDATE 에서 자기 자신과 unique 충돌 차단.
-            existingOpen.close(LocalDateTime.now(clock));
+            existingOpen.close(LocalDateTime.now(clock), RecruitmentClosedVia.NEW_RECRUITMENT,
+                    createRecruitmentCommand.currentUserId());
             recruitmentRepository.flush();
         });
 
@@ -172,6 +175,13 @@ public class GeneralRecruitmentService implements RecruitmentService {
                 .stream()
                 .map(summaryRow -> RecruitmentSummaryQuery.from(summaryRow, today))
                 .toList();
+    }
+
+    @Override
+    public List<RecruitmentClosedViaQuery> getClosedViaByClubId(Long clubId, Long currentUserId) {
+        // clubId 를 직접 받는 경로라 은닉(requireManagerOrHidden) 대신 requireManager — 비 ACTIVE 동아리도 여기서 403.
+        clubAuthService.requireManager(currentUserId, clubId);
+        return recruitmentRepository.findClosedViaByClubId(clubId);
     }
 
     @Override
@@ -357,7 +367,7 @@ public class GeneralRecruitmentService implements RecruitmentService {
         Long clubId = recruitment.getClub().getId();
         clubAuthService.requireManagerOrHidden(currentUserId, clubId, RecruitmentException.RecruitmentNotFoundException::new);
 
-        recruitment.close(LocalDateTime.now(clock));
+        recruitment.close(LocalDateTime.now(clock), RecruitmentClosedVia.MANAGER, currentUserId);
         eventPublisher.publishEvent(new ClubPublicPageChangedEvent(clubId));
     }
 
@@ -425,7 +435,7 @@ public class GeneralRecruitmentService implements RecruitmentService {
 
     @Override
     @Transactional
-    public List<Long> closeAllOnClubClosure(Long clubId) {
+    public List<Long> closeAllOnClubClosure(Long clubId, Long actorUserId) {
         // 일부러 잠그지 않고 읽는다 — 같은 트랜잭션에서 이 모집들을 soft-delete 하므로 덮어쓴 옛 값이 남지 않는다.
         List<Recruitment> recruitments =
                 recruitmentRepository.findByClubIdOrderByStatusOpenFirstAndStartDateDesc(clubId);
@@ -434,7 +444,7 @@ public class GeneralRecruitmentService implements RecruitmentService {
         LocalDateTime closedAt = LocalDateTime.now(clock);
         for (Recruitment recruitment : recruitments) {
             if (recruitment.getStatus() == RecruitmentStatus.OPEN) {
-                recruitment.close(closedAt);
+                recruitment.close(closedAt, RecruitmentClosedVia.CLUB_CLOSURE, actorUserId);
             }
         }
         return recruitments.stream().map(Recruitment::getId).toList();
@@ -442,8 +452,8 @@ public class GeneralRecruitmentService implements RecruitmentService {
 
     @Override
     @Transactional
-    public int closeAllOnClubDeactivation(Long clubId) {
-        return recruitmentRepository.closeAllOpenByClubId(clubId, LocalDateTime.now(clock));
+    public int closeAllOnClubDeactivation(Long clubId, Long actorUserId) {
+        return recruitmentRepository.closeAllOpenByClubId(clubId, LocalDateTime.now(clock), actorUserId);
     }
 
     // 모집의 soft-delete 는 지원/면접 cascade(반환된 id 사용) 가 끝난 뒤 호출해야 한다. 모집을 먼저

@@ -12,6 +12,7 @@ import com.duing.domain.club.entity.ClubCategory;
 import com.duing.domain.club.entity.ClubStatus;
 import com.duing.domain.club.repository.ClubRepository;
 import com.duing.domain.recruitment.entity.Recruitment;
+import com.duing.domain.recruitment.entity.RecruitmentClosedVia;
 import com.duing.domain.recruitment.repository.RecruitmentRepository;
 import com.duing.domain.user.entity.College;
 import com.duing.domain.user.entity.Grade;
@@ -67,7 +68,7 @@ class MyApplicationWithdrawControllerTest extends IntegrationTestBase {
         User applicant = saveUser("마감철회지원자");
         Application application = applicationRepository.save(
                 Application.submit(recruitment, applicant, List.of()));
-        recruitment.close(LocalDateTime.now());
+        recruitment.close(LocalDateTime.now(), RecruitmentClosedVia.AUTO, null);
         recruitmentRepository.save(recruitment);
 
         RestAssured.given()

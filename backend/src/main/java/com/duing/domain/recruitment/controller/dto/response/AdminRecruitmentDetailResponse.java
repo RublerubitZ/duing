@@ -2,6 +2,7 @@ package com.duing.domain.recruitment.controller.dto.response;
 
 import com.duing.domain.recruitment.entity.ApplicationMode;
 import com.duing.domain.recruitment.entity.Recruitment;
+import com.duing.domain.recruitment.entity.RecruitmentClosedVia;
 import com.duing.domain.recruitment.entity.RecruitmentDisplayStatus;
 import com.duing.domain.recruitment.entity.RecruitmentStatus;
 import com.duing.domain.recruitment.service.dto.query.AdminRecruitmentDetailQuery;
@@ -28,6 +29,8 @@ public record AdminRecruitmentDetailResponse(
         LocalDate startDate,
         LocalDate endDate,
         Instant closedAt,
+        RecruitmentClosedVia closedVia,
+        String closedByName,
         Instant updatedAt,
         String externalFormUrl,
         AdminJoinLinkStatusResponse joinLink
@@ -48,6 +51,9 @@ public record AdminRecruitmentDetailResponse(
                 recruitment.getEndDate(),
                 // closedAt 은 도메인이 seoulClock 으로 찍은 벽시계다(TIMEZONE.md — seoul regime).
                 TimeMapper.seoulWallClockToInstant(recruitment.getClosedAt()),
+                // 마감 경로·마감한 사람 이름(#1583). 둘 다 없으면 화면은 '마감 경로' 줄을 띄우지 않는다.
+                recruitment.getClosedVia(),
+                detailQuery.closedByName(),
                 // updatedAt 은 JPA 감사 필드라 JVM 존 벽시계다(TIMEZONE.md — system regime).
                 TimeMapper.systemWallClockToInstant(recruitment.getUpdatedAt()),
                 recruitment.getExternalFormUrl(),

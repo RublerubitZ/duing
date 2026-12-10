@@ -16,6 +16,7 @@ import com.duing.domain.notification.repository.NotificationRepository;
 import com.duing.domain.notification.service.NotificationService;
 import com.duing.domain.recruitment.entity.ApplicationMode;
 import com.duing.domain.recruitment.entity.Recruitment;
+import com.duing.domain.recruitment.entity.RecruitmentClosedVia;
 import com.duing.domain.recruitment.entity.TargetRole;
 import com.duing.domain.recruitment.repository.RecruitmentRepository;
 import com.duing.domain.user.entity.User;
@@ -164,7 +165,7 @@ class ExternalRecruitmentCheckJobTest extends IntegrationTestBase {
         recruitmentRepository.save(stoppedIntake);
         // 수동 마감(CLOSED)된 외부 폼 상시모집.
         Recruitment closed = externalRecruitment(saveClubWithStaff().club(), today.minusDays(40), null);
-        closed.close(LocalDateTime.now(clock));
+        closed.close(LocalDateTime.now(clock), RecruitmentClosedVia.AUTO, null);
         recruitmentRepository.save(closed);
         // 시작 전(내일 시작) 외부 폼 상시모집.
         recruitmentRepository.save(externalRecruitment(saveClubWithStaff().club(), today.plusDays(1), null));
