@@ -110,17 +110,20 @@ class LeaderRecruitmentClosedViaControllerTest extends IntegrationTestBase {
     }
 
     @Test
-    @DisplayName("임원도 받을 수 있고, 같은 동아리 일반 회원·다른 사람은 403, 비로그인은 401 이다")
+    @DisplayName("임원도 받을 수 있고, 같은 동아리 일반 회원·다른 사람·다른 동아리 회장은 403, 비로그인은 401 이다")
     void onlyManagersCanRead() {
         User officer = userRepository.save(UserFixture.unique());
         clubMemberRepository.save(ClubMember.of(club, officer, ClubMemberRole.OFFICER));
         User plainMember = userRepository.save(UserFixture.unique());
         clubMemberRepository.save(ClubMember.of(club, plainMember, ClubMemberRole.MEMBER));
         User outsider = userRepository.save(UserFixture.unique());
+        User otherClubLeader = userRepository.save(UserFixture.unique());
+        clubMemberRepository.save(ClubMember.of(saveActiveClub("다른동아리"), otherClubLeader, ClubMemberRole.LEADER));
 
         getClosedVia(tokenOf(officer), club.getId()).then().statusCode(HttpStatus.OK.value());
         getClosedVia(tokenOf(plainMember), club.getId()).then().statusCode(HttpStatus.FORBIDDEN.value());
         getClosedVia(tokenOf(outsider), club.getId()).then().statusCode(HttpStatus.FORBIDDEN.value());
+        getClosedVia(tokenOf(otherClubLeader), club.getId()).then().statusCode(HttpStatus.FORBIDDEN.value());
         RestAssured.given()
                 .when().get(CLOSED_VIA_PATH, club.getId())
                 .then().statusCode(HttpStatus.UNAUTHORIZED.value());
