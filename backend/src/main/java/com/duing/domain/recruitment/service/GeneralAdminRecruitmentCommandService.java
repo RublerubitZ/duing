@@ -3,6 +3,7 @@ package com.duing.domain.recruitment.service;
 import com.duing.domain.clubaudit.entity.ClubAuditEvent;
 import com.duing.domain.clubaudit.repository.ClubAuditEventRepository;
 import com.duing.domain.recruitment.entity.Recruitment;
+import com.duing.domain.recruitment.entity.RecruitmentClosedVia;
 import com.duing.domain.recruitment.exception.RecruitmentException;
 import com.duing.domain.recruitment.repository.RecruitmentRepository;
 import com.duing.global.frontend.event.ClubPublicPageChangedEvent;
@@ -38,7 +39,7 @@ public class GeneralAdminRecruitmentCommandService implements AdminRecruitmentCo
         // 행 잠금 — 운영진 수정·마감과 직렬화한다. 잠그지 않으면 옛 값을 읽은 전 컬럼 UPDATE 가 그 사이 커밋된 변경을 되돌린다.
         Recruitment recruitment = recruitmentRepository.findByIdForUpdate(recruitmentId)
                 .orElseThrow(RecruitmentException.RecruitmentNotFoundException::new);
-        recruitment.close(LocalDateTime.now(clock));
+        recruitment.close(LocalDateTime.now(clock), RecruitmentClosedVia.ADMIN_FORCE, adminUserId);
         clubAuditEventRepository.save(ClubAuditEvent.adminForceClose(
                 recruitment.getClub().getId(), recruitmentId, adminUserId, normalizeReason(reason)));
         // 운영진 마감과 같은 상세 변화 — 커밋 뒤 그 동아리 상세 재생성을 요청한다(#1356 리스너).

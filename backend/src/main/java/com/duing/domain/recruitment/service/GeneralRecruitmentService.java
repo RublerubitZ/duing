@@ -19,6 +19,7 @@ import com.duing.domain.recruitment.entity.QuestionChoice;
 import com.duing.domain.recruitment.entity.QuestionType;
 import com.duing.domain.recruitment.entity.RecruitmentStatus;
 import com.duing.domain.recruitment.entity.Recruitment;
+import com.duing.domain.recruitment.entity.RecruitmentClosedVia;
 import com.duing.domain.recruitment.entity.RecruitmentForm;
 import com.duing.domain.recruitment.entity.RecruitmentQuestion;
 import com.duing.domain.recruitment.entity.TargetRole;
@@ -105,7 +106,8 @@ public class GeneralRecruitmentService implements RecruitmentService {
             }
             // 만료된 OPEN — close UPDATE 가 새 INSERT 보다 먼저 DB 에 가도록 명시적 flush.
             // Hibernate 기본 액션 순서 INSERT→UPDATE 에서 자기 자신과 unique 충돌 차단.
-            existingOpen.close(LocalDateTime.now(clock));
+            existingOpen.close(LocalDateTime.now(clock), RecruitmentClosedVia.NEW_RECRUITMENT,
+                    createRecruitmentCommand.currentUserId());
             recruitmentRepository.flush();
         });
 
@@ -357,7 +359,7 @@ public class GeneralRecruitmentService implements RecruitmentService {
         Long clubId = recruitment.getClub().getId();
         clubAuthService.requireManagerOrHidden(currentUserId, clubId, RecruitmentException.RecruitmentNotFoundException::new);
 
-        recruitment.close(LocalDateTime.now(clock));
+        recruitment.close(LocalDateTime.now(clock), RecruitmentClosedVia.MANAGER, currentUserId);
         eventPublisher.publishEvent(new ClubPublicPageChangedEvent(clubId));
     }
 
