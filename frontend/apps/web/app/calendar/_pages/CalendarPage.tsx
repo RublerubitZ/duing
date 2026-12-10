@@ -200,8 +200,9 @@ export function CalendarPage({ renderedTodayIso }: Props) {
 
   // 권한 판정('내 일정 추가' 노출 조건·비로그인 managed 조회 skip)의 정의는 useOperatorAccess —
   // 디스패처도 같은 훅을 본다. isAdmin 은 캘린더 조회 경로도 가른다: 총동연은 어느 동아리의
-  // 멤버도 아니라 동아리별 조회로는 아무것도 못 봐서 전 동아리 집계 1건으로 대체한다. role 확정
-  // 전에는 false 라 학생 경로로 시작하지만, 그동안 myClubs 가 비어 per-club 요청은 나가지 않는다.
+  // 멤버도 아니라 내 동아리 묶음 조회로는 아무것도 못 봐서 전 동아리 집계 1건으로 대체한다.
+  // isAuthenticated·isAdmin 은 같은 me 에서 함께 확정되므로, 총동연이 학생 경로의 묶음 조회를
+  // 먼저 보내는 순간은 없다.
   const { isAuthenticated, isAdmin, isMeLoading, canOperate } = useOperatorAccess();
 
   // mapper 안정화 — 모듈 스코프 함수이므로 deps 비어있어도 stable.
