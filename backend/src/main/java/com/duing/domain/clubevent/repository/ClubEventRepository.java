@@ -53,7 +53,7 @@ public interface ClubEventRepository extends JpaRepository<ClubEvent, Long> {
           AND c.deletedAt IS NULL
           AND e.clubId IN (SELECT cm.club.id FROM ClubMember cm
                            WHERE cm.user.id = :userId AND cm.deletedAt IS NULL)
-        ORDER BY e.startAt ASC
+        ORDER BY e.startAt ASC, e.id ASC
     """)
     List<AdminClubEventRow> findWindowMyClubs(@Param("userId") Long userId,
                                               @Param("from") LocalDateTime from,
