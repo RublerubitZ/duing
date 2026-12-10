@@ -7,6 +7,8 @@ export const clubQueryKeys = {
   photos: (clubId: number) => [...clubQueryKeys.all, clubId, 'photos'] as const,
   heroActivities: (clubId: number) => [...clubQueryKeys.all, clubId, 'hero-activities'] as const,
   recruitments: (clubId: number) => [...clubQueryKeys.all, clubId, 'recruitments'] as const,
+  // 운영진 전용 마감 경로(#1583) — recruitments(clubId) 아래라 모집 목록 무효화(마감·생성·접수 중단·삭제)에 함께 걸린다.
+  recruitmentClosedVia: (clubId: number) => [...clubQueryKeys.recruitments(clubId), 'closed-via'] as const,
   members: (clubId: number) => [...clubQueryKeys.all, clubId, 'members'] as const,
   // 요청자 본인 기준이라 사용자마다 다르다 — 로그아웃 때 쿼리 캐시 전체가 비워져 다른 계정에 남지 않는다.
   myLatestLeaderSuccessionRequest: (clubId: number) =>

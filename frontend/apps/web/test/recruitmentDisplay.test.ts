@@ -1,12 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import type { RecruitmentAutoCloseOutlook, RecruitmentDisplayStatus, RecruitmentSummary } from '@duing/types';
+import type {
+  RecruitmentAutoCloseOutlook,
+  RecruitmentClosedVia,
+  RecruitmentDisplayStatus,
+  RecruitmentSummary,
+} from '@duing/types';
 import {
+  AUTO_CLOSE_GRACE_DAYS,
   RECRUITMENT_DISPLAY_STATUS_LABEL,
   adminAutoCloseBadge,
   displayStatusLabel,
   formatAutoCloseDate,
   isRecruitmentExpiredOpen,
   recruitmentPeriodLabel,
+  recruitmentClosedViaLabel,
   recruitmentDaysLeft,
   recruitmentExpiredOpenNotice,
   recruitmentStatusChip,
@@ -261,4 +268,28 @@ describe('모르는 표시 상태 — 라벨·색만 모집마감으로 읽는�
       expect(statusChip).toEqual(closedChip);
     },
   );
+});
+
+describe('recruitmentClosedViaLabel — 운영진 화면의 마감 경로(#1583, 사람 이름 없음)', () => {
+  it.each<[RecruitmentClosedVia, string]>([
+    ['MANAGER', '운영진이 마감'],
+    ['ADMIN_FORCE', '총동연이 마감'],
+    ['AUTO', '자동 마감(종료 7일 경과)'],
+    ['NEW_RECRUITMENT', '새 모집 등록으로 마감'],
+    ['CLUB_DEACTIVATION', '동아리 운영 중단으로 마감'],
+    ['CLUB_CLOSURE', '동아리 폐쇄로 마감'],
+  ])('%s → %s', (closedVia, expected) => {
+    expect(recruitmentClosedViaLabel(closedVia)).toBe(expected);
+  });
+
+  it('자동 마감 일수는 유예 상수에서 온다', () => {
+    expect(recruitmentClosedViaLabel('AUTO')).toContain(`${AUTO_CLOSE_GRACE_DAYS}일`);
+  });
+
+  it('경로가 없거나 모르는 값이면 표기하지 않는다 — 프로토타입 이름에도 속지 않는다', () => {
+    expect(recruitmentClosedViaLabel(null)).toBeNull();
+    expect(recruitmentClosedViaLabel(undefined)).toBeNull();
+    expect(recruitmentClosedViaLabel('SOMETHING_NEW' as unknown as RecruitmentClosedVia)).toBeNull();
+    expect(recruitmentClosedViaLabel('constructor' as unknown as RecruitmentClosedVia)).toBeNull();
+  });
 });

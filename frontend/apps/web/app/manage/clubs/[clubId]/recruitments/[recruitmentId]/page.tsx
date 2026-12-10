@@ -4,6 +4,7 @@ import { use, useState } from 'react';
 import Link from 'next/link';
 import {
   useRecruitmentDetailQuery,
+  useClubRecruitmentClosedViaQuery,
   useCloseRecruitmentMutation,
   useDeleteRecruitmentMutation,
   useRecruitmentStatsSummaryQuery,
@@ -16,6 +17,7 @@ import {
   displayStatusLabel,
   EXPIRED_OPEN_LEAD,
   isRecruitmentExpiredOpen,
+  recruitmentClosedViaLabel,
   recruitmentPeriodLabel,
   recruitmentStatusChip,
   RECRUITMENT_EXPIRED_OPEN_LABEL,
@@ -53,6 +55,10 @@ export default function RecruitmentDetailPage({
   const { data: recruitment, isLoading } = useRecruitmentDetailQuery(
     isNaN(recruitmentId) ? undefined : recruitmentId,
   );
+  // 마감 경로(#1583)는 운영진 전용 목록에서 찾는다 — 마감된 모집일 때만 묻는다. 실패(운영 중단 403 등)면 문구만 뺀다.
+  const closedViaQuery = useClubRecruitmentClosedViaQuery(
+    recruitment?.status === 'CLOSED' && !isNaN(clubId) ? clubId : undefined,
+  );
   const closeRecruitment = useCloseRecruitmentMutation(recruitmentId, clubId);
   const stopIntake = useStopRecruitmentIntakeMutation(recruitmentId, clubId);
   const deleteRecruitment = useDeleteRecruitmentMutation(clubId, recruitmentId);
@@ -68,6 +74,7 @@ export default function RecruitmentDetailPage({
   // 액션 게이트(수정·마감·삭제)는 raw status 기준이다 — 마감일이 지났어도 수동 마감 전이면 백엔드는
   // 모집을 OPEN(심사 진행 중)으로 다루므로, 여기서 displayStatus 로 막으면 운영진이 마감할 방법이 사라진다.
   const isClosed = recruitment.status === 'CLOSED';
+  const closedViaLabel = recruitmentClosedViaLabel(closedViaQuery.data?.get(recruitment.id));
   // 마감일만 지난 구간 — '마감'이라 안내하면 거짓이므로 별도 문구·칩으로 분리한다.
   const isExpiredOpen = isRecruitmentExpiredOpen(recruitment);
   // 접수 마감(신규 지원만 차단·심사 계속)은 상시모집 전용 — 시작일 다음 날(KST)부터 활성화된다.
@@ -142,7 +149,7 @@ export default function RecruitmentDetailPage({
       {/* 상태 배너 — 실제 마감과 '마감일만 경과'를 구분해 안내한다 */}
       {isClosed && (
         <div className="mb-6 rounded-md bg-graysoft px-4 py-3 text-sm text-charcoal-2">
-          이미 마감된 모집입니다.
+          {closedViaLabel === null ? '이미 마감된 모집입니다.' : `이미 마감된 모집입니다 · ${closedViaLabel}`}
         </div>
       )}
       {/* 데이터 로드 후 나타나는 행동 요청이라 라이브 리전으로 알린다 */}

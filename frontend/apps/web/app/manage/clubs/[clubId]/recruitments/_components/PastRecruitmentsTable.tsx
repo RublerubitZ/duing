@@ -3,10 +3,10 @@
 import Link from 'next/link';
 import { useQueries } from '@tanstack/react-query';
 import type { RecruitmentSummary, StatsSummary } from '@duing/types';
-import { countUndecided, statsQueryKeys, useApiClient } from '@duing/hooks';
+import { countUndecided, statsQueryKeys, useApiClient, useClubRecruitmentClosedViaQuery } from '@duing/hooks';
 import { APPLICATION_UNDECIDED_LABEL } from '@/app/_constants/application-status';
 import { toRoute } from '@/app/_lib/route';
-import { recruitmentPeriodLabel, recruitmentStatusChip } from '@/app/_lib/recruitmentDisplay';
+import { recruitmentClosedViaLabel, recruitmentPeriodLabel, recruitmentStatusChip } from '@/app/_lib/recruitmentDisplay';
 import { recruitmentFlowLabel } from '@/app/manage/clubs/[clubId]/recruitments/_lib/recruitmentFlowLabel';
 import {
   recruitmentClosedLabel,
@@ -21,6 +21,10 @@ type Props = {
 export function PastRecruitmentsTable({ clubId, recruitments: unsortedRecruitments }: Props) {
   const client = useApiClient();
   const recruitments = sortPastRecruitments(unsortedRecruitments);
+  // 마감 경로(#1583) — 운영진 상세와 같은 쿼리. 지난 모집이 없으면 묻지 않는다. 실패면 경로 문구만 빠진다.
+  const closedViaById = useClubRecruitmentClosedViaQuery(
+    unsortedRecruitments.length === 0 ? undefined : clubId,
+  ).data;
   // 행별 지원/합격 집계 — 단일 소비처라 라우트 로컬 fan-out(대시보드 useApplicantSummary와 동일 패턴,
   // statsQueryKeys.summary 공유로 대시보드·상세·통계와 캐시 일치). 지난 모집은 클럽당 연 1~2건 수준.
   // 외부 폼은 지원 데이터가 없어 자체 폼 행만 조회한다 — combine 도 같은 배열로 인덱싱해야 수치가 제 행에 붙는다.
@@ -61,6 +65,10 @@ export function PastRecruitmentsTable({ clubId, recruitments: unsortedRecruitmen
     return summary ? countUndecided(summary) : 0;
   }
 
+  function closedViaLabelOf(recruitmentId: number): string | null {
+    return recruitmentClosedViaLabel(closedViaById?.get(recruitmentId));
+  }
+
   return (
     <div className="card overflow-hidden">
       {/* 데스크탑: 표 */}
@@ -96,6 +104,9 @@ export function PastRecruitmentsTable({ clubId, recruitments: unsortedRecruitmen
                     {recruitmentPeriodLabel(recruitment.startDate, recruitment.endDate)}
                     {recruitmentClosedLabel(recruitment) !== null && (
                       <div className="mt-0.5 text-charcoal-3">{recruitmentClosedLabel(recruitment)}</div>
+                    )}
+                    {closedViaLabelOf(recruitment.id) !== null && (
+                      <div className="mt-0.5 text-charcoal-3">{closedViaLabelOf(recruitment.id)}</div>
                     )}
                   </td>
                   <td className="px-4 py-3 tabular-nums text-charcoal">
@@ -165,9 +176,17 @@ export function PastRecruitmentsTable({ clubId, recruitments: unsortedRecruitmen
                   {statusChip.label}
                 </span>
               </div>
-              <div className="mt-1 text-xs text-charcoal-3">
+              <div className="mt-1 break-keep text-xs text-charcoal-3">
                 {recruitmentPeriodLabel(recruitment.startDate, recruitment.endDate)}
-                {recruitmentClosedLabel(recruitment) !== null && ` · ${recruitmentClosedLabel(recruitment)}`} · 전형{' '}
+                {recruitmentClosedLabel(recruitment) !== null && ` · ${recruitmentClosedLabel(recruitment)}`}
+                {/* 줄바꿈은 가운뎃점 앞 공백에서만 — 경로 문구가 쪼개지거나 가운뎃점만 줄 끝에 남지 않게 한다. */}
+                {closedViaLabelOf(recruitment.id) !== null && (
+                  <>
+                    {' '}
+                    <span className="whitespace-nowrap">· {closedViaLabelOf(recruitment.id)}</span>
+                  </>
+                )}{' '}
+                · 전형{' '}
                 {recruitmentFlowLabel(recruitment.useInterview)}
               </div>
               <div className="mt-1 tabular-nums text-sm text-charcoal">

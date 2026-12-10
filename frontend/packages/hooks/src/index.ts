@@ -48,6 +48,7 @@ export {
   useCloseRecruitmentMutation,
   useStopRecruitmentIntakeMutation,
   useDeleteRecruitmentMutation,
+  useClubRecruitmentClosedViaQuery,
 } from './recruitments';
 export {
   useSubmitApplicationMutation,
