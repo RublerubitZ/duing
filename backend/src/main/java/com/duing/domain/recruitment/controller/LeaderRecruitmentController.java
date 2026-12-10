@@ -3,10 +3,12 @@ package com.duing.domain.recruitment.controller;
 import com.duing.domain.recruitment.api.LeaderRecruitmentApi;
 import com.duing.domain.recruitment.controller.dto.request.CreateRecruitmentRequest;
 import com.duing.domain.recruitment.controller.dto.request.UpdateRecruitmentRequest;
+import com.duing.domain.recruitment.controller.dto.response.RecruitmentClosedViaResponse;
 import com.duing.domain.recruitment.service.RecruitmentService;
 import com.duing.global.auth.UserPrincipal;
 import com.duing.global.response.ApiResponse;
 import jakarta.validation.Valid;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -34,6 +36,18 @@ public class LeaderRecruitmentController implements LeaderRecruitmentApi {
         Long recruitmentId = recruitmentService.create(
                 createRecruitmentRequest.toCommand(clubId, currentUser.id()));
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(recruitmentId));
+    }
+
+    @Override
+    public ResponseEntity<ApiResponse<List<RecruitmentClosedViaResponse>>> getRecruitmentClosedVia(
+            @PathVariable Long clubId,
+            @AuthenticationPrincipal UserPrincipal currentUser
+    ) {
+        List<RecruitmentClosedViaResponse> closedViaResponses = recruitmentService
+                .getClosedViaByClubId(clubId, currentUser.id()).stream()
+                .map(RecruitmentClosedViaResponse::from)
+                .toList();
+        return ResponseEntity.ok(ApiResponse.success(closedViaResponses));
     }
 
     @Override

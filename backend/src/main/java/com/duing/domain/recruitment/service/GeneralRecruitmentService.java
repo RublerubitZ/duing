@@ -28,6 +28,7 @@ import com.duing.domain.recruitment.repository.RecruitmentRepository;
 import com.duing.domain.recruitment.service.dto.command.CreateRecruitmentCommand;
 import com.duing.domain.recruitment.service.dto.command.QuestionItemCommand;
 import com.duing.domain.recruitment.service.dto.command.UpdateRecruitmentCommand;
+import com.duing.domain.recruitment.service.dto.query.RecruitmentClosedViaQuery;
 import com.duing.domain.recruitment.service.dto.query.RecruitmentDetailQuery;
 import com.duing.domain.recruitment.service.dto.query.RecruitmentSummaryQuery;
 import com.duing.global.config.PublicApiCacheConfig;
@@ -174,6 +175,13 @@ public class GeneralRecruitmentService implements RecruitmentService {
                 .stream()
                 .map(summaryRow -> RecruitmentSummaryQuery.from(summaryRow, today))
                 .toList();
+    }
+
+    @Override
+    public List<RecruitmentClosedViaQuery> getClosedViaByClubId(Long clubId, Long currentUserId) {
+        // clubId 를 직접 받는 경로라 은닉(requireManagerOrHidden) 대신 requireManager — 비 ACTIVE 동아리도 여기서 403.
+        clubAuthService.requireManager(currentUserId, clubId);
+        return recruitmentRepository.findClosedViaByClubId(clubId);
     }
 
     @Override

@@ -1,6 +1,7 @@
 package com.duing.domain.recruitment.repository;
 
 import com.duing.domain.recruitment.entity.Recruitment;
+import com.duing.domain.recruitment.service.dto.query.RecruitmentClosedViaQuery;
 import jakarta.persistence.LockModeType;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -167,6 +168,19 @@ public interface RecruitmentRepository extends JpaRepository<Recruitment, Long>,
             """)
     int closeAllOpenByClubId(@Param("clubId") Long clubId, @Param("closedAt") LocalDateTime closedAt,
                              @Param("closedById") Long closedById);
+
+    /**
+     * 운영진 전용 마감 경로 목록(#1583) — 경로가 기록된 모집만, id 오름차순. 엔티티를 읽지 않고 두 칸만 뽑는다.
+     * JPQL 이라 @SQLRestriction(deleted_at IS NULL)이 붙어 삭제 모집은 빠진다.
+     */
+    @Query("""
+            SELECT new com.duing.domain.recruitment.service.dto.query.RecruitmentClosedViaQuery(r.id, r.closedVia)
+              FROM Recruitment r
+             WHERE r.club.id = :clubId
+               AND r.closedVia IS NOT NULL
+             ORDER BY r.id
+            """)
+    List<RecruitmentClosedViaQuery> findClosedViaByClubId(@Param("clubId") Long clubId);
 
     /** 주간 브리핑 — 기간에 등록한 모집(감사 created_at, system regime). 시작 전 모집도 든다. from 포함·to 미만. */
     long countByCreatedAtGreaterThanEqualAndCreatedAtLessThan(LocalDateTime from, LocalDateTime to);

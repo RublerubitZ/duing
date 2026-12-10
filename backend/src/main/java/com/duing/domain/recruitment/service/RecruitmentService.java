@@ -2,6 +2,7 @@ package com.duing.domain.recruitment.service;
 
 import com.duing.domain.recruitment.service.dto.command.CreateRecruitmentCommand;
 import com.duing.domain.recruitment.service.dto.command.UpdateRecruitmentCommand;
+import com.duing.domain.recruitment.service.dto.query.RecruitmentClosedViaQuery;
 import com.duing.domain.recruitment.service.dto.query.RecruitmentDetailQuery;
 import com.duing.domain.recruitment.service.dto.query.RecruitmentSummaryQuery;
 import java.time.LocalDate;
@@ -20,6 +21,12 @@ public interface RecruitmentService {
     RecruitmentDetailQuery getById(Long recruitmentId);
 
     List<RecruitmentSummaryQuery> getByClubId(Long clubId);
+
+    /**
+     * 운영진 전용 — 그 동아리에서 마감 경로가 기록된 모집의 경로(#1583). 마감한 사람은 싣지 않는다.
+     * 운영진(LEADER/OFFICER)·ACTIVE 동아리만 — 아니면 requireManager 가 403 으로 막는다.
+     */
+    List<RecruitmentClosedViaQuery> getClosedViaByClubId(Long clubId, Long currentUserId);
 
     void update(UpdateRecruitmentCommand updateRecruitmentCommand);
 
