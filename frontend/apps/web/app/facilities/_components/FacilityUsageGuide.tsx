@@ -25,7 +25,7 @@ export function FacilityUsageGuide() {
         시설물 이용 전 아래 이용 수칙과 신청 규정을 확인하세요.
       </p>
 
-      <details className="group rounded-[18px] border border-line bg-paper">
+      <details className="group rounded-[18px] forced-colors:border bg-paper">
         {/* summary 콘텐츠 모델(heading 1개) 준수 — 화살표 svg 는 h2 안에 둔다. */}
         <summary className="cursor-pointer list-none rounded-[18px] px-4 py-4 sm:px-5 [&::-webkit-details-marker]:hidden">
           <h2 className="flex items-center justify-between gap-3 text-[15px] font-bold text-ink">

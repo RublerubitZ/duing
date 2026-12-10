@@ -12,9 +12,8 @@ type Props = {
 
 export function StageFilterCard({ checked, onToggle, counts }: Props) {
   return (
-    <div style={{
+    <div className="forced-colors:border" style={{
       background: 'var(--paper)',
-      border: '1px solid var(--gray-line)',
       borderRadius: 14,
       padding: '14px 16px',
     }}>

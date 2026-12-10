@@ -99,7 +99,7 @@ export function MemberTable({
           min-w 는 상세 패널이 열려 표 컬럼이 좁아졌을 때의 최후 방어선(그 아래로는 카드가 가로 스크롤). */}
       <div className="card hidden overflow-x-auto lg:block">
         <table className="w-full min-w-[520px] text-sm">
-          <thead className="bg-cream text-left">
+          <thead className="border-b border-line text-left">
             <tr>
               {selectable && (
                 <th className="w-10 px-4 py-3">
@@ -191,7 +191,7 @@ export function MemberTable({
               key={member.memberId}
               onClick={() => onOpenDetail(member)}
               className={cn(
-                'card cursor-pointer p-3.5',
+                'card cursor-pointer border border-transparent p-3.5',
                 isSelected && 'border-sage bg-cream/60',
               )}
             >

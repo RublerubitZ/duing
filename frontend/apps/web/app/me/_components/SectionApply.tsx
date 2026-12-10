@@ -89,7 +89,7 @@ export function SectionApply({ applications, isPending = false, onRetry, isRetry
               isRetrying={isRetrying}
             />
           ) : (
-            <div className="bg-paper border border-line rounded-lg px-8 py-12 text-center text-charcoal-3 text-sm">
+            <div className="bg-paper forced-colors:border rounded-lg px-8 py-12 text-center text-charcoal-3 text-sm">
               진행 중인 지원이 없어요.{' '}
               <Link href="/clubs" className="text-ink font-semibold hover:underline">
                 동아리 탐색하러 가기
@@ -139,7 +139,8 @@ export function SectionApply({ applications, isPending = false, onRetry, isRetry
                   'grid-cols-[auto_1fr] lg:grid-cols-[auto_1fr_360px_auto]',
                   'transition-[transform,box-shadow,border-color] duration-150',
                   'hover:-translate-y-0.5 hover:shadow-2',
-                  showsInterview ? 'border border-ink' : 'border border-line',
+                  // 평소엔 투명 테두리 — 크림 위 흰 면으로 구분하고, 고대비 모드에서는 시스템 색으로 그려진다. 면접 단계만 잉크 테두리로 강조.
+                  showsInterview ? 'border border-ink' : 'border border-transparent',
                 )}
               >
                 {showsInterview && (

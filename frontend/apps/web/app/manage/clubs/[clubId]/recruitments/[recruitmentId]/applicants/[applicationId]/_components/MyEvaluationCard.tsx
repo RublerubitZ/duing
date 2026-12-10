@@ -60,7 +60,7 @@ export function MyEvaluationCard({ applicationId, myEvaluation, readOnly = false
 
   if (!isEditing && myEvaluation) {
     return (
-      <section className="card bg-sage-tint p-4">
+      <section className="card border border-line bg-sage-tint p-4">
         <div className="flex items-center gap-2">
           <h3 className="text-sm font-semibold text-ink">내 평가</h3>
           {/* 점수 배지는 다른 운영진 평가 목록과 같은 모양이어야 같은 값으로 읽힌다. */}
@@ -113,7 +113,7 @@ export function MyEvaluationCard({ applicationId, myEvaluation, readOnly = false
   }
 
   return (
-    <section className="card bg-sage-tint p-4">
+    <section className="card border border-line bg-sage-tint p-4">
       <h3 className="mb-3 text-sm font-semibold text-ink">내 평가</h3>
       {readOnly && <p className="mb-3 text-sm text-charcoal-3">{CLOSED_EVALUATION_NOTICE}</p>}
       <fieldset className="border-0 p-0">

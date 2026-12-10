@@ -1,6 +1,6 @@
 // 탐색(/clubs) 로딩 스켈레톤 — Suspense fallback(초기 HTML, 프리렌더 직후)과
 // ClubExplorePage 의 React Query 로딩 상태 양쪽에서 쓴다. 서버 렌더 가능한 순수 마크업이라
-// 'use client' 가 필요 없다. 색은 기존 토큰(bg-paper·border-line·bg-graysoft)만 사용한다.
+// 'use client' 가 필요 없다. 색은 기존 토큰(bg-paper·bg-graysoft)만 사용한다.
 
 import { CARD_GRID_CLASS } from '../_lib/exploreUi';
 
@@ -30,7 +30,7 @@ export function ClubListSkeletonItems({ variant }: ClubListSkeletonItemsProps) {
           <div
             key={index}
             data-testid="club-explore-skeleton-desktop-card"
-            className="flex flex-col gap-3.5 rounded-[18px] border border-line bg-paper p-[18px]"
+            className="flex flex-col gap-3.5 rounded-[18px] forced-colors:border bg-paper p-[18px]"
           >
             <div className="h-16 w-16 rounded-[16px] bg-graysoft" />
             <SkeletonBar className="h-4 w-3/4" />
@@ -47,7 +47,7 @@ export function ClubListSkeletonItems({ variant }: ClubListSkeletonItemsProps) {
         <div
           key={index}
           data-testid="club-explore-skeleton-mobile-row"
-          className="flex items-center gap-3 rounded-2xl border border-line bg-paper p-3.5"
+          className="flex items-center gap-3 rounded-2xl forced-colors:border bg-paper p-3.5"
         >
           <div className="h-14 w-14 shrink-0 rounded-2xl bg-graysoft" />
           <div className="flex-1 space-y-2">
@@ -78,7 +78,7 @@ export function ClubExploreSkeleton() {
         </section>
         <section className="pt-6 pb-20">
           <div className="max-w-layout mx-auto grid grid-cols-[256px_1fr] gap-8 px-4 sm:px-6 md:px-10">
-            <div className="h-[420px] rounded-[18px] border border-line bg-paper" />
+            <div className="h-[420px] rounded-[18px] forced-colors:border bg-paper" />
             <ClubListSkeletonItems variant="grid" />
           </div>
         </section>

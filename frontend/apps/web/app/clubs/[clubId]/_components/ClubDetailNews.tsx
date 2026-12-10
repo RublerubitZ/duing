@@ -40,7 +40,7 @@ const EMPTY_STATE_CLASS =
   'rounded-[14px] border border-dashed border-line py-8 text-center text-sm text-charcoal-3';
 
 const CARD_CLASS =
-  'block rounded-[14px] border border-line bg-white p-4 shadow-1 transition hover:border-ink';
+  'block rounded-[14px] bg-white p-4 shadow-1 transition hover:shadow-2 forced-colors:border';
 
 function SectionHeader({ title, moreHref }: { title: string; moreHref: `/${string}` }) {
   return (

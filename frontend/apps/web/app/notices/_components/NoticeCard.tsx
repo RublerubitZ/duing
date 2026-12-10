@@ -14,7 +14,7 @@ export function NoticeCard({ notice }: Props) {
   return (
     <Link
       href={`/notices/${notice.id}`}
-      className="group block rounded-2xl overflow-hidden bg-paper border border-line hover:border-ink transition-colors"
+      className="group block rounded-2xl overflow-hidden bg-paper forced-colors:border hover:shadow-2 transition-shadow"
     >
       <div className="relative">
         <ImageWithFallback

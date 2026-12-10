@@ -18,8 +18,8 @@ export function UpcomingCards({ events, todayIso }: Props) {
       {events.map((event) => {
         const view = toUpcomingView(event, todayIso);
         return (
-          <article key={event.id} style={{
-            background: 'var(--paper)', border: '1px solid var(--gray-line)',
+          <article key={event.id} className="forced-colors:border" style={{
+            background: 'var(--paper)',
             borderRadius: 20, padding: '20px 22px',
             position: 'relative', overflow: 'hidden',
             display: 'flex', flexDirection: 'column', gap: 14,

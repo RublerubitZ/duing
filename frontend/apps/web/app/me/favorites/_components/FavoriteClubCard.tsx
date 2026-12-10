@@ -13,7 +13,7 @@ export function FavoriteClubCard({ favorite }: Props) {
     <li className="relative">
       <Link
         href={`/clubs/${favorite.clubId}`}
-        className="flex items-center gap-3 rounded-lg border border-line bg-paper p-4 transition-shadow hover:shadow-2"
+        className="flex items-center gap-3 rounded-lg forced-colors:border bg-paper p-4 transition-shadow hover:shadow-2"
       >
         <div className="relative h-12 w-12 flex-shrink-0 overflow-hidden rounded-full bg-sage-mist">
           <ClubLogo logoUrl={favorite.logoUrl}>

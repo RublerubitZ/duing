@@ -21,7 +21,7 @@ export function ApplyRow({ app, onOpen, isActive }: Props) {
       className="apply-row"
       style={{
         background: 'var(--paper)',
-        border: `1px solid ${isActive ? 'var(--ink)' : 'var(--gray-line)'}`,
+        border: `1px solid ${isActive ? 'var(--ink)' : 'transparent'}`,
         borderRadius: 14,
         padding: '16px 18px',
         cursor: 'pointer',
@@ -35,7 +35,7 @@ export function ApplyRow({ app, onOpen, isActive }: Props) {
       onMouseLeave={(e: React.MouseEvent<HTMLDivElement>) => {
         e.currentTarget.style.transform = 'none';
         e.currentTarget.style.boxShadow = 'none';
-        if (!isActive) e.currentTarget.style.borderColor = 'var(--gray-line)';
+        if (!isActive) e.currentTarget.style.borderColor = 'transparent';
       }}
     >
       {/* 1. 로고 */}

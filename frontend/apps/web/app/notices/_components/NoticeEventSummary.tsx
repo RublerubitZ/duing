@@ -15,7 +15,7 @@ export function NoticeEventSummary({ eventInfo, className }: Props) {
   const rows = buildEventRows(eventInfo);
 
   return (
-    <section className={cn('rounded-2xl border border-line bg-paper p-5', className)} aria-label="한눈에 보기">
+    <section className={cn('rounded-2xl forced-colors:border bg-paper p-5', className)} aria-label="한눈에 보기">
       <div className="mb-2.5 text-[12px] font-bold text-ink">한눈에 보기</div>
       <dl>
         {rows.map((row) => (

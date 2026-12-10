@@ -155,7 +155,7 @@ export function MobileDaySheet({
               <PanelStepIndicator step={step} />
             </div>
             {isGuest && (
-              <div className="mb-3 space-y-3 rounded-lg border border-line bg-paper px-4 py-3 text-sm text-charcoal-2">
+              <div className="mb-3 space-y-3 rounded-lg forced-colors:border bg-paper px-4 py-3 text-sm text-charcoal-2">
                 <p>예약 신청은 동아리 운영진 로그인 후 이용할 수 있어요.</p>
                 <Link href={toRoute(loginReturnHref())} className="btn btn-primary inline-flex">로그인하기</Link>
               </div>

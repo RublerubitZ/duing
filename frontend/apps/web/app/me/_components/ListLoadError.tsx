@@ -21,7 +21,7 @@ export function ListLoadError({ message, onRetry, isRetrying = false }: Props) {
   const messageId = useId();
 
   return (
-    <div className="bg-paper border border-line rounded-lg px-8 py-12 text-center text-charcoal-3 text-sm">
+    <div className="bg-paper forced-colors:border rounded-lg px-8 py-12 text-center text-charcoal-3 text-sm">
       <p id={messageId}>{message}</p>
       {/* 실패한 목록이 여럿이면 '다시 시도'도 여럿이다 — 버튼만 훑어도 어느 목록 것인지 들리게 문구를 설명으로 잇는다. */}
       {/* 다시 받는 동안에도 같은 버튼 노드를 둔다 — disabled 는 포커스를 떨어뜨리므로 aria-disabled 로 잠근다. 누름을 무시하는 건

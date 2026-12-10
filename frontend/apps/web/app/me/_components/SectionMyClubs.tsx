@@ -93,7 +93,7 @@ export function SectionMyClubs({ myClubs, isPending = false, onRetry, isRetrying
             isRetrying={isRetrying}
           />
         ) : myClubs.length === 0 ? (
-          <div className="bg-paper border border-line rounded-lg px-8 py-12 text-center text-charcoal-3 text-sm">
+          <div className="bg-paper forced-colors:border rounded-lg px-8 py-12 text-center text-charcoal-3 text-sm">
             아직 가입한 동아리가 없어요.{' '}
             <Link href="/clubs" className="text-ink font-semibold hover:underline">
               동아리 탐색하러 가기
@@ -116,7 +116,7 @@ export function SectionMyClubs({ myClubs, isPending = false, onRetry, isRetrying
                     'bg-paper rounded-[18px] px-5 py-5 flex flex-wrap xl:flex-nowrap items-center gap-x-4 gap-y-3',
                     'transition-[transform,box-shadow] duration-150',
                     'hover:-translate-y-0.5 hover:shadow-2',
-                    isManager ? 'border-[1.5px] border-ink' : 'border border-line',
+                    isManager ? 'border-[1.5px] border-ink' : 'border border-transparent',
                   )}
                 >
                   <div

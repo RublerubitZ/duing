@@ -253,8 +253,10 @@ body {
     @apply px-3.5 py-2 text-[13px] rounded-sm;
   }
 
+  /* 크림 위 흰 카드는 테두리 없이 흰 면으로만 가른다 — 고대비(forced-colors)에서만 테두리를 그린다.
+     흰 면 위에 또 놓이는 자리는 사용처에서 border border-line 을 명시한다. */
   .card {
-    @apply bg-paper rounded-lg border border-line;
+    @apply bg-paper rounded-lg forced-colors:border;
   }
 
   /* 프레스 피드백(모바일 탭 대상 전용) — 전이 정의를 이 클래스 한 곳에 모은다.

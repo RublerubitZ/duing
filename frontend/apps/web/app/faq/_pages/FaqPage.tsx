@@ -150,7 +150,7 @@ export function FaqPage() {
         {listQuery.isError && listQuery.data && (
           <div
             role="alert"
-            className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-paper px-4 py-3 text-[13px] text-charcoal-2"
+            className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl forced-colors:border bg-paper px-4 py-3 text-[13px] text-charcoal-2"
           >
             <span>최신 질문을 불러오지 못했습니다. 지금 보이는 목록은 이전 내용일 수 있습니다.</span>
             {/* 연타가 진행 중 요청을 취소·재시작하지 않게 막는다(refetch 의 cancelRefetch 기본값이 true). */}
@@ -198,7 +198,7 @@ export function FaqPage() {
         )}
 
         {/* 상시 CTA — FAQ 컨텍스트 전체에서 항상 노출. FaqPageFallback 과 손으로 맞춘 짝 */}
-        <div className="mt-10 flex flex-col items-center gap-3 rounded-[18px] border border-line bg-paper px-6 py-8 text-center">
+        <div className="mt-10 flex flex-col items-center gap-3 rounded-[18px] forced-colors:border bg-paper px-6 py-8 text-center">
           <p className="text-[14px] font-semibold text-ink-deep">원하는 답을 못 찾으셨나요?</p>
           <Link
             href={toRoute('/me/inquiries/new')}

@@ -115,7 +115,7 @@ export function ClubCard({
     <Link
       href={toRoute(`/clubs/${club.id}`)}
       onPointerDown={onPointerDown}
-      className="relative flex flex-col gap-3.5 overflow-hidden bg-paper border border-line rounded-[18px] p-[18px] cursor-pointer transition hover:shadow-2"
+      className="relative flex flex-col gap-3.5 overflow-hidden bg-paper forced-colors:border rounded-[18px] p-[18px] cursor-pointer transition hover:shadow-2"
     >
       <div className="flex items-start justify-between gap-2">
         <div
