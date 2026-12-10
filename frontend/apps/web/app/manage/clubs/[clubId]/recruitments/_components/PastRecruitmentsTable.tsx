@@ -176,10 +176,17 @@ export function PastRecruitmentsTable({ clubId, recruitments: unsortedRecruitmen
                   {statusChip.label}
                 </span>
               </div>
-              <div className="mt-1 text-xs text-charcoal-3">
+              <div className="mt-1 break-keep text-xs text-charcoal-3">
                 {recruitmentPeriodLabel(recruitment.startDate, recruitment.endDate)}
                 {recruitmentClosedLabel(recruitment) !== null && ` · ${recruitmentClosedLabel(recruitment)}`}
-                {closedViaLabelOf(recruitment.id) !== null && ` · ${closedViaLabelOf(recruitment.id)}`} · 전형{' '}
+                {/* 줄바꿈은 가운뎃점 앞 공백에서만 — 경로 문구가 쪼개지거나 가운뎃점만 줄 끝에 남지 않게 한다. */}
+                {closedViaLabelOf(recruitment.id) !== null && (
+                  <>
+                    {' '}
+                    <span className="whitespace-nowrap">· {closedViaLabelOf(recruitment.id)}</span>
+                  </>
+                )}{' '}
+                · 전형{' '}
                 {recruitmentFlowLabel(recruitment.useInterview)}
               </div>
               <div className="mt-1 tabular-nums text-sm text-charcoal">
