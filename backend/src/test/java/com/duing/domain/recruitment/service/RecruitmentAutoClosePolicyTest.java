@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.duing.common.fixture.ClubFixture;
 import com.duing.domain.recruitment.entity.Recruitment;
+import com.duing.domain.recruitment.entity.RecruitmentClosedVia;
 import com.duing.domain.recruitment.service.dto.query.AutoCloseOutlookQuery;
 import java.time.LocalDate;
 import org.junit.jupiter.api.DisplayName;
@@ -35,7 +36,7 @@ class RecruitmentAutoClosePolicyTest {
     @DisplayName("기간이 끝난 OPEN 모집이 아니면 전망은 없다 — 마감된 모집·상시모집·오늘 끝나는 모집·기간 중 모집")
     void noOutlookUnlessExpiredOpen() {
         Recruitment closed = recruitmentEndingOn(END_DATE);
-        closed.close(CLOSES_ON.atStartOfDay());
+        closed.close(CLOSES_ON.atStartOfDay(), RecruitmentClosedVia.AUTO, null);
 
         assertThat(RecruitmentAutoClosePolicy.outlook(closed, CLOSES_ON, 0, 0)).isNull();
         assertThat(RecruitmentAutoClosePolicy.outlook(recruitmentEndingOn(null), CLOSES_ON, 0, 0)).isNull();

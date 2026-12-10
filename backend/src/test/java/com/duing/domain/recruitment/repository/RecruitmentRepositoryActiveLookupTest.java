@@ -9,6 +9,7 @@ import com.duing.domain.club.entity.ClubCategory;
 import com.duing.domain.club.entity.ClubStatus;
 import com.duing.domain.club.repository.ClubRepository;
 import com.duing.domain.recruitment.entity.Recruitment;
+import com.duing.domain.recruitment.entity.RecruitmentClosedVia;
 import com.duing.domain.recruitment.service.dto.query.RepresentativeRecruitmentRow;
 import java.lang.reflect.Field;
 import java.time.LocalDate;
@@ -36,7 +37,7 @@ class RecruitmentRepositoryActiveLookupTest extends IntegrationTestBase {
     void activeRecruitmentTakesPrecedenceOverClosedHistory() throws Exception {
         Club clubA = saveActiveClub("lookupA");
         Recruitment closed = saveRecruitment(clubA, LocalDate.now().minusDays(30), LocalDate.now().minusDays(10));
-        closed.close(LocalDateTime.now());
+        closed.close(LocalDateTime.now(), RecruitmentClosedVia.AUTO, null);
         recruitmentRepository.save(closed);
         Recruitment active = saveRecruitment(clubA, LocalDate.now().minusDays(1), LocalDate.now().plusDays(7));
 
@@ -51,10 +52,10 @@ class RecruitmentRepositoryActiveLookupTest extends IntegrationTestBase {
     void mostRecentlyClosedRecruitmentReturnedWhenNoActive() throws Exception {
         Club clubB = saveActiveClub("lookupB");
         Recruitment older = saveRecruitment(clubB, LocalDate.now().minusDays(60), LocalDate.now().minusDays(40));
-        older.close(LocalDateTime.now());
+        older.close(LocalDateTime.now(), RecruitmentClosedVia.AUTO, null);
         recruitmentRepository.save(older);
         Recruitment newer = saveRecruitment(clubB, LocalDate.now().minusDays(30), LocalDate.now().minusDays(5));
-        newer.close(LocalDateTime.now());
+        newer.close(LocalDateTime.now(), RecruitmentClosedVia.AUTO, null);
         recruitmentRepository.save(newer);
 
         Map<Long, ClubActiveRecruitmentRow> result = recruitmentRepository.findRepresentativeByClubIds(
@@ -129,7 +130,7 @@ class RecruitmentRepositoryActiveLookupTest extends IntegrationTestBase {
     /** 마감 UPDATE 를 먼저 내보내야 다음 INSERT 가 uk_recruitment_club_active 에 걸리지 않는다. */
     private Recruitment saveClosedRecruitment(Club club, LocalDate startDate, LocalDate endDate) {
         Recruitment created = saveRecruitment(club, startDate, endDate);
-        created.close(LocalDateTime.now());
+        created.close(LocalDateTime.now(), RecruitmentClosedVia.AUTO, null);
         recruitmentRepository.saveAndFlush(created);
         return created;
     }

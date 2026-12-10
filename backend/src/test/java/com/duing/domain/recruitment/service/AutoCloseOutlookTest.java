@@ -24,6 +24,7 @@ import com.duing.domain.interview.repository.InterviewRoundMemberRepository;
 import com.duing.domain.interview.repository.InterviewRoundRepository;
 import com.duing.domain.recruitment.entity.ApplicationMode;
 import com.duing.domain.recruitment.entity.Recruitment;
+import com.duing.domain.recruitment.entity.RecruitmentClosedVia;
 import com.duing.domain.recruitment.entity.RecruitmentStatus;
 import com.duing.domain.recruitment.entity.TargetRole;
 import com.duing.domain.recruitment.repository.RecruitmentRepository;
@@ -219,7 +220,7 @@ class AutoCloseOutlookTest extends IntegrationTestBase {
         Recruitment alwaysOpen = saveSelfRecruitment(TODAY.minusDays(60), null);
         Recruitment inPeriod = saveSelfRecruitment(TODAY.minusDays(3), TODAY.plusDays(3));
         Recruitment closed = saveSelfRecruitmentEndedDaysAgo(10);
-        closed.close(TODAY.minusDays(1).atStartOfDay());
+        closed.close(TODAY.minusDays(1).atStartOfDay(), RecruitmentClosedVia.AUTO, null);
         recruitmentRepository.save(closed);
 
         for (Recruitment recruitment : List.of(alwaysOpen, inPeriod, closed)) {

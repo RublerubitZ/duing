@@ -276,16 +276,6 @@ public class Recruitment extends BaseEntity {
         this.closedById = closedById;
     }
 
-    /** @deprecated #1583 — 경로 없이 닫는 옛 길. 호출부를 모두 옮긴 뒤 같은 PR 안에서 지운다. */
-    @Deprecated(forRemoval = true)
-    public void close(LocalDateTime closedAt) {
-        if (this.status == RecruitmentStatus.CLOSED) {
-            throw new RecruitmentException.RecruitmentAlreadyClosedException();
-        }
-        this.status = RecruitmentStatus.CLOSED;
-        this.closedAt = closedAt;
-    }
-
     /**
      * 상시모집의 신규 접수만 마감한다 — 종료일을 어제로 확정해 만료-OPEN(심사 기간)으로 전환한다 (#888).
      *

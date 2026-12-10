@@ -23,6 +23,7 @@ import com.duing.domain.joincode.repository.ClubJoinCodeRepository;
 import com.duing.domain.joincode.repository.ClubJoinRequestRepository;
 import com.duing.domain.recruitment.entity.ApplicationMode;
 import com.duing.domain.recruitment.entity.Recruitment;
+import com.duing.domain.recruitment.entity.RecruitmentClosedVia;
 import com.duing.domain.recruitment.entity.TargetRole;
 import com.duing.domain.recruitment.exception.RecruitmentException;
 import com.duing.domain.recruitment.repository.RecruitmentRepository;
@@ -159,7 +160,7 @@ class RecruitmentDeleteJoinCodePolicyTest extends IntegrationTestBase {
                 LocalDate.now().minusDays(14), LocalDate.now().minusDays(1), 10,
                 ApplicationMode.EXTERNAL, "https://forms.example.com/duing", false,
                 TargetRole.MEMBER, null, null, false);
-        created.close(LocalDateTime.now());
+        created.close(LocalDateTime.now(), RecruitmentClosedVia.AUTO, null);
         return recruitmentRepository.save(created);
     }
 }

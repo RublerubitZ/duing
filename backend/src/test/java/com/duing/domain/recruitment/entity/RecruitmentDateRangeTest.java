@@ -117,7 +117,7 @@ class RecruitmentDateRangeTest {
     @DisplayName("마감된 모집에 범위 밖 날짜를 보내면 이미 마감됐다는 예외가 먼저 난다")
     void closedRecruitmentReportsClosedBeforeRange() {
         Recruitment recruitment = periodRecruitment();
-        recruitment.close(LocalDateTime.of(2026, 10, 15, 12, 0));
+        recruitment.close(LocalDateTime.of(2026, 10, 15, 12, 0), RecruitmentClosedVia.AUTO, null);
 
         assertThatThrownBy(() -> recruitment.update(updateCommand(null, LocalDate.of(1999, 12, 31), null), null))
                 .isInstanceOf(RecruitmentException.RecruitmentAlreadyClosedException.class);

@@ -8,6 +8,7 @@ import com.duing.common.fixture.ClubFixture;
 import com.duing.domain.club.entity.Club;
 import com.duing.domain.club.repository.ClubRepository;
 import com.duing.domain.recruitment.entity.Recruitment;
+import com.duing.domain.recruitment.entity.RecruitmentClosedVia;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -65,7 +66,7 @@ class RecruitmentDailyDetailRefreshLookupTest extends IntegrationTestBase {
         saveRecruitment(startsTomorrowClub, today.plusDays(1), today.plusDays(8));
         Club manuallyClosedClub = clubRepository.save(ClubFixture.academic("수동마감동아리"));
         Recruitment manuallyClosed = saveRecruitment(manuallyClosedClub, today.minusDays(3), today.plusDays(3));
-        manuallyClosed.close(LocalDateTime.now(clock));
+        manuallyClosed.close(LocalDateTime.now(clock), RecruitmentClosedVia.AUTO, null);
         recruitmentRepository.save(manuallyClosed);
         Club deletedRecruitmentClub = clubRepository.save(ClubFixture.academic("삭제모집동아리"));
         Recruitment deletedRecruitment = saveRecruitment(deletedRecruitmentClub, today.minusDays(3), today.plusDays(3));

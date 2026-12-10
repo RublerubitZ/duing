@@ -11,6 +11,7 @@ import com.duing.domain.club.entity.ClubCategory;
 import com.duing.domain.club.entity.ClubStatus;
 import com.duing.domain.club.repository.ClubRepository;
 import com.duing.domain.recruitment.entity.Recruitment;
+import com.duing.domain.recruitment.entity.RecruitmentClosedVia;
 import com.duing.domain.recruitment.repository.RecruitmentRepository;
 import io.restassured.RestAssured;
 import java.lang.reflect.Field;
@@ -63,7 +64,7 @@ class ClubRecruitmentClosedAtResponseTest extends IntegrationTestBase {
         Recruitment recruitment = saveRecruitment(club, "마감된모집");
 
         Instant beforeClose = Instant.now();
-        recruitment.close(LocalDateTime.now(clock));
+        recruitment.close(LocalDateTime.now(clock), RecruitmentClosedVia.AUTO, null);
         recruitmentRepository.save(recruitment);
 
         String closedAt = RestAssured

@@ -16,6 +16,7 @@ import com.duing.domain.clubmember.entity.ClubMember;
 import com.duing.domain.clubmember.repository.ClubMemberRepository;
 import com.duing.domain.recruitment.entity.ApplicationMode;
 import com.duing.domain.recruitment.entity.Recruitment;
+import com.duing.domain.recruitment.entity.RecruitmentClosedVia;
 import com.duing.domain.recruitment.entity.RecruitmentDisplayStatus;
 import com.duing.domain.recruitment.entity.RecruitmentQuestion;
 import com.duing.domain.recruitment.entity.TargetRole;
@@ -180,7 +181,7 @@ class ClubDetailActiveRecruitmentTest {
                                               LocalDate startDate, LocalDate endDate) {
         Recruitment created = recruitmentRepository.save(Recruitment.create(
                 club, title + "-" + sequence.getAndIncrement(), null, startDate, endDate, 10));
-        created.close(LocalDateTime.now(clock));
+        created.close(LocalDateTime.now(clock), RecruitmentClosedVia.AUTO, null);
         // 마감 UPDATE 를 먼저 내보내야 다음 INSERT 가 uk_recruitment_club_active(동아리당 OPEN 1건)에
         // 걸리지 않는다 — Hibernate 기본 액션 순서가 INSERT 를 UPDATE 앞에 두기 때문이다.
         recruitmentRepository.saveAndFlush(created);
