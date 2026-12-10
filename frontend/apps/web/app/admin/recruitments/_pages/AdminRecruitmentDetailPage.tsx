@@ -18,7 +18,7 @@ import { ErrorState } from '../../_components/ErrorState';
 import { AdminExternalRecruitmentPanel } from '../_components/AdminExternalRecruitmentPanel';
 import { AdminForceCloseDialog } from '../_components/AdminForceCloseDialog';
 import { AdminSelfRecruitmentPanel } from '../_components/AdminSelfRecruitmentPanel';
-import { applicationModeLabel } from '../_lib/recruitmentLabels';
+import { adminRecruitmentClosedViaLabel, applicationModeLabel } from '../_lib/recruitmentLabels';
 import { ArrowLeft } from '@/components/duing/Icon';
 
 type Props = {
@@ -111,6 +111,7 @@ export function AdminRecruitmentDetailPage({ recruitmentId }: Props) {
               {recruitment.closedAt && (
                 <MetaRow label="마감 시각">{formatDateTimeKst(recruitment.closedAt)}</MetaRow>
               )}
+              <ClosedViaRow recruitment={recruitment} />
               <MetaRow label="마지막 수정">{formatDateTimeKst(recruitment.updatedAt)}</MetaRow>
             </dl>
 
@@ -165,6 +166,13 @@ function StatusChip({ recruitment }: { recruitment: AdminRecruitmentDetail }) {
       {label}
     </span>
   );
+}
+
+/** 마감 경로(#1583) — 경로가 없으면(레거시·옛 서버·모르는 값) 줄 자체를 띄우지 않는다('마감 시각' 줄과 같은 규칙). */
+function ClosedViaRow({ recruitment }: { recruitment: AdminRecruitmentDetail }) {
+  const closedViaLabel = adminRecruitmentClosedViaLabel(recruitment.closedVia, recruitment.closedByName);
+  if (closedViaLabel === null) return null;
+  return <MetaRow label="마감 경로">{closedViaLabel}</MetaRow>;
 }
 
 function MetaRow({ label, children }: { label: string; children: React.ReactNode }) {
