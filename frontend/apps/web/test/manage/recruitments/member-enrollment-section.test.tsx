@@ -135,7 +135,11 @@ const pendingRequestsHandler = (count: number) =>
 
 const writeText = vi.fn(() => Promise.resolve());
 
-const server = setupServer(statsHandler);
+// 마감된 모집 상세는 마감 경로(#1583)를 묻는다 — 기본은 기록 없음.
+const server = setupServer(
+  statsHandler,
+  http.get(`*/leader/clubs/${CLUB_ID}/recruitments/closed-via`, () => json([])),
+);
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 beforeEach(() => {
   Object.defineProperty(navigator, 'clipboard', {

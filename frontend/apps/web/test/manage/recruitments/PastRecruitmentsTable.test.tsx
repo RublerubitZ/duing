@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import { describe, it, expect, beforeAll, afterEach, afterAll, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { setupServer } from 'msw/node';
@@ -35,7 +35,13 @@ function summaryResponse(overrides: Partial<StatsSummary> = {}) {
   };
 }
 
-const server = setupServer();
+function closedViaHandler(closedViaItems: { recruitmentId: number; closedVia: string }[]) {
+  return http.get('*/leader/clubs/1/recruitments/closed-via', () =>
+    HttpResponse.json({ ok: true, message: null, data: closedViaItems }),
+  );
+}
+// 지난 모집 표는 마감 경로(#1583)를 묻는다 — 기본은 기록 없음.
+const server = setupServer(closedViaHandler([]));
 /**
  * 이 스위트에서 나간 요청 경로 — 외부 폼 행의 통계 조회 여부를 본다.
  * 미처리 요청 오류도 같은 "—" 를 그리므로 화면만으론 조회하지 않았음을 가릴 수 없다.
@@ -311,5 +317,51 @@ describe('PastRecruitmentsTable', () => {
       expect(within(desktopRow('8기 외부 폼 모집')).getByText('—')).toBeInTheDocument();
       expect(screen.queryByText('0 / 0')).toBeNull();
     });
+  });
+
+  it('마감 경로가 기록된 행은 표·카드 둘 다에 경로 문구를 보여 주고 사람 이름은 없다(#1583)', async () => {
+    server.use(
+      ...statsHandlers(9),
+      closedViaHandler([
+        { recruitmentId: 9, closedVia: 'AUTO' },
+        { recruitmentId: 108, closedVia: 'ADMIN_FORCE' },
+      ]),
+    );
+    renderTable([closedRecruitment(), externalRecruitment()]);
+
+    expect(await within(desktopRow('9기 신입 모집')).findByText('자동 마감(종료 7일 경과)')).toBeInTheDocument();
+    // 외부 폼 행은 통계를 묻지 않지만 경로는 같은 목록에서 찾는다.
+    expect(within(desktopRow('8기 외부 폼 모집')).getByText('총동연이 마감')).toBeInTheDocument();
+    // 모바일 카드는 기간 줄에 이어 쓴다 — jsdom 은 CSS 토글을 몰라 표와 카드가 둘 다 렌더된다.
+    expect(screen.getAllByText(/자동 마감\(종료 7일 경과\)/)).toHaveLength(2);
+  });
+
+  it('마감 경로 조회가 실패해도 표는 그대로 그리고 경로 문구만 뺀다', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    server.use(
+      ...statsHandlers(9),
+      http.get('*/leader/clubs/1/recruitments/closed-via', () =>
+        HttpResponse.json({ ok: false, message: '운영 중단된 동아리입니다.', data: null }, { status: 403 }),
+      ),
+    );
+    renderTable([closedRecruitment()], queryClient);
+
+    await waitFor(() =>
+      expect(queryClient.getQueryState(['clubs', 1, 'recruitments', 'closed-via'])?.status).toBe('error'),
+    );
+    expect(within(desktopRow('9기 신입 모집')).getByRole('link', { name: '9기 신입 모집' })).toBeInTheDocument();
+    expect(screen.queryByText(/운영진이 마감|총동연이 마감|자동 마감|운영 중단/)).toBeNull();
+  });
+
+  it('서버가 모르는 경로 값을 보내면 그 행의 경로 문구만 생략한다', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    server.use(...statsHandlers(9), closedViaHandler([{ recruitmentId: 9, closedVia: 'SOMETHING_NEW' }]));
+    renderTable([closedRecruitment()], queryClient);
+
+    await waitFor(() =>
+      expect(queryClient.getQueryState(['clubs', 1, 'recruitments', 'closed-via'])?.status).toBe('success'),
+    );
+    expect(screen.queryByText(/SOMETHING_NEW/)).toBeNull();
+    expect(within(desktopRow('9기 신입 모집')).getByRole('link', { name: '9기 신입 모집' })).toBeInTheDocument();
   });
 });

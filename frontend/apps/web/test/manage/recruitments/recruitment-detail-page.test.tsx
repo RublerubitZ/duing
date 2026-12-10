@@ -61,7 +61,18 @@ function submittedApplicantsHandler(applicants: unknown[] = []) {
   );
 }
 
-const server = setupServer(statsSummaryHandler(), emptyCandidatesHandler, submittedApplicantsHandler());
+function closedViaHandler(closedViaItems: { recruitmentId: number; closedVia: string }[]) {
+  return http.get(`*/leader/clubs/${CLUB_ID}/recruitments/closed-via`, () =>
+    HttpResponse.json({ ok: true, data: closedViaItems, message: null }),
+  );
+}
+// 마감된 모집 상세는 마감 경로(#1583)를 묻는다 — 기본은 기록 없음.
+const server = setupServer(
+  statsSummaryHandler(),
+  emptyCandidatesHandler,
+  submittedApplicantsHandler(),
+  closedViaHandler([]),
+);
 const apiClient = createApiClient({ baseUrl: 'http://localhost:8080/api/v1' });
 
 type RecruitmentDetailMockOpts = {
@@ -124,14 +135,14 @@ beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
 
-function renderPage() {
-  const queryClient = new QueryClient({
+function renderPage(
+  queryClient = new QueryClient({
     defaultOptions: {
       queries: { retry: false, refetchOnWindowFocus: false },
       mutations: { retry: false },
     },
-  });
-
+  }),
+) {
   function Wrapper({ children }: { children: ReactNode }) {
     return (
       <ApiClientProvider client={apiClient}>
@@ -517,6 +528,63 @@ describe('RecruitmentDetailPage — 마감일 경과·수동 마감 전(만료-O
     expect(screen.queryByRole('button', { name: '모집 마감' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: '수정' })).not.toBeInTheDocument();
     expect(screen.queryByText(/모집 기간이 끝났지만 아직 마감 전이에요/)).not.toBeInTheDocument();
+  });
+
+  it('마감 경로가 기록돼 있으면 마감 배너에 경로를 붙인다 — 사람 이름은 없다(#1583)', async () => {
+    server.use(
+      mockRecruitmentDetail(false, { status: 'CLOSED', displayStatus: 'CLOSED' }),
+      EMPTY_ROUNDS_HANDLER,
+      closedViaHandler([{ recruitmentId: RECRUITMENT_ID, closedVia: 'AUTO' }]),
+    );
+
+    renderPage();
+
+    expect(await screen.findByText('이미 마감된 모집입니다 · 자동 마감(종료 7일 경과)')).toBeInTheDocument();
+  });
+
+  it('마감 경로 조회가 막히면(운영 중단 403 등) 배너 문장만 그대로 두고 오류를 띄우지 않는다', async () => {
+    server.use(
+      mockRecruitmentDetail(false, { status: 'CLOSED', displayStatus: 'CLOSED' }),
+      EMPTY_ROUNDS_HANDLER,
+      http.get(`*/leader/clubs/${CLUB_ID}/recruitments/closed-via`, () =>
+        HttpResponse.json({ ok: false, data: null, message: '운영 중단된 동아리입니다.' }, { status: 403 }),
+      ),
+    );
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false }, mutations: { retry: false } },
+    });
+    renderPage(queryClient);
+
+    // 403 이 실제로 도착해 쿼리가 error 로 끝난 뒤에 단정한다 — 응답 전에 보면 거짓 통과한다.
+    await waitFor(() =>
+      expect(queryClient.getQueryState(['clubs', CLUB_ID, 'recruitments', 'closed-via'])?.status).toBe('error'),
+    );
+    expect(screen.getByText('이미 마감된 모집입니다.')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByText('운영 중단된 동아리입니다.')).toBeNull();
+  });
+
+  it('진행 중 모집 상세는 마감 경로를 묻지 않는다', async () => {
+    let closedViaRequested = false;
+    server.use(
+      mockRecruitmentDetail(false),
+      EMPTY_ROUNDS_HANDLER,
+      http.get(`*/leader/clubs/${CLUB_ID}/recruitments/closed-via`, () => {
+        closedViaRequested = true;
+        return HttpResponse.json({ ok: true, data: [], message: null });
+      }),
+    );
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false }, mutations: { retry: false } },
+    });
+    renderPage(queryClient);
+
+    expect(await screen.findByRole('heading', { name: '테스트 모집' })).toBeInTheDocument();
+    // 진행 중이면 훅에 clubId 대신 undefined 를 넘긴다 — 동아리 키로는 쿼리가 아예 없거나, 있어도 쉬고 있어야 한다.
+    const closedViaState = queryClient.getQueryState(['clubs', CLUB_ID, 'recruitments', 'closed-via']);
+    expect(closedViaState === undefined || closedViaState.fetchStatus === 'idle').toBe(true);
+    expect(closedViaRequested).toBe(false);
   });
 });
 

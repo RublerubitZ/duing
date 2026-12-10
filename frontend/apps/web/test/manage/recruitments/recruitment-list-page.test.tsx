@@ -43,7 +43,12 @@ function recruitmentListHandler(recruitmentRows: unknown[]) {
   );
 }
 
-const server = setupServer();
+// 지난 모집 표가 마감 경로(#1583)를 묻는다 — 기본은 기록 없음.
+const server = setupServer(
+  http.get(`*/leader/clubs/${CLUB_ID}/recruitments/closed-via`, () =>
+    HttpResponse.json({ ok: true, message: null, data: [] }),
+  ),
+);
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
