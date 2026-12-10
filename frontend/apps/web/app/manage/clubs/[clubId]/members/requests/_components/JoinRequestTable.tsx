@@ -52,7 +52,7 @@ export function JoinRequestTable({
   return (
     <div className="card overflow-x-auto">
       <table className="w-full text-sm">
-        <thead className="bg-cream text-left">
+        <thead className="bg-graysoft text-left">
           <tr>
             {selectable && (
               <th className="w-10 px-4 py-3">
