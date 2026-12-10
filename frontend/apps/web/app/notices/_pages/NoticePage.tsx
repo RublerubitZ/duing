@@ -522,11 +522,10 @@ export function NoticePage() {
                         <Link
                           key={n.id}
                           href={toRoute(`/notices/${n.id}`)}
-                          className="tap-card"
+                          className="tap-card forced-colors:border"
                           style={{
                             background: isDark ? 'var(--ink)' : 'var(--paper)',
                             color: isDark ? 'var(--paper)' : 'var(--charcoal)',
-                            border: isDark ? 'none' : '1px solid var(--gray-line)',
                             borderRadius: 16, padding: '20px 22px',
                             position: 'relative', overflow: 'hidden',
                             cursor: 'pointer', minHeight: 188,
