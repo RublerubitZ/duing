@@ -21,6 +21,8 @@ public record AdminUserDetailResponse(
         College college,
         String major,
         UserRole role,
+        @Schema(description = "요청자가 이 회원의 역할을 지정·해제할 수 있는지. 역할 관리자가 남을 볼 때만 true")
+        boolean roleChangeAllowed,
         @Schema(description = "마스킹된 휴대폰. 원본은 /admin/users/{userId}/phone 으로 별도 조회한다.",
                 example = "010-****-9983")
         String maskedPhone,
@@ -66,6 +68,7 @@ public record AdminUserDetailResponse(
                 detail.college(),
                 detail.major(),
                 detail.role(),
+                detail.roleChangeAllowed(),
                 detail.maskedPhone(),
                 detail.phoneVerified(),
                 TimeMapper.seoulWallClockToInstant(detail.phoneVerifiedAt()),

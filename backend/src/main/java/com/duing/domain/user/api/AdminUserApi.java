@@ -1,10 +1,12 @@
 package com.duing.domain.user.api;
 
+import com.duing.domain.user.controller.dto.request.ChangeUserRoleRequest;
 import com.duing.domain.user.controller.dto.request.ChangeUserStatusRequest;
 import com.duing.domain.user.controller.dto.request.UpdateAdminNoteRequest;
 import com.duing.domain.user.controller.dto.response.AdminUserDetailResponse;
 import com.duing.domain.user.controller.dto.response.AdminUserPhoneResponse;
 import com.duing.domain.user.controller.dto.response.AdminUserSearchResponse;
+import com.duing.domain.user.entity.UserRole;
 import com.duing.domain.user.entity.UserStatus;
 import com.duing.global.auth.UserPrincipal;
 import com.duing.global.response.ApiResponse;
@@ -26,31 +28,35 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 
 @Tag(name = "사용자(총동연)",
-        description = "총동연 전용 회원 관리 API — 검색·상세 조회·강제 로그아웃·계정 상태 변경·관리자 메모 저장")
+        description = "총동연 전용 회원 관리 API — 검색·상세 조회·강제 로그아웃·계정 상태 변경·역할 변경·관리자 메모 저장")
 @SecurityRequirement(name = "BearerAuth")
 public interface AdminUserApi {
 
     @Operation(summary = "사용자 검색 (ADMIN)",
             description = "회원 관리 목록과 동아리장 후보 검색이 함께 쓴다. q 는 선택 — 생략하면 전체를 대상으로 하고, "
                     + "studentId 는 prefix 일치, name 은 contains(case-insensitive) 일치. "
-                    + "status 를 생략하면 상태를 가리지 않는다(= 전체). 기본 정렬은 최근 가입순.")
+                    + "status·role 을 생략하면 각각 가리지 않는다(= 전체). 기본 정렬은 최근 가입순.")
     @GetMapping("/admin/users")
     ResponseEntity<ApiResponse<PageResponse<AdminUserSearchResponse>>> searchUsers(
             @Parameter(description = "검색어 (학번 prefix 또는 이름 부분 일치). 생략 가능")
             @RequestParam(required = false) String q,
             @Parameter(description = "계정 상태 필터. 생략하면 전체", example = "SUSPENDED")
             @RequestParam(required = false) UserStatus status,
+            @Parameter(description = "역할 필터(ADMIN 이면 관리자만). 생략하면 전체", example = "ADMIN")
+            @RequestParam(required = false) UserRole role,
             @Parameter(hidden = true) Pageable pageable
     );
 
     @Operation(summary = "회원 상세 조회 (ADMIN)",
             description = "기본 정보·가입 정보·휴대폰 인증 여부·가입 동아리·관리자 메모·최근 조치 이력을 한 번에 반환한다. "
                     + "휴대폰은 마스킹된 값만 담기며 원본은 별도 엔드포인트에서 감사 로그와 함께 조회한다. "
+                    + "roleChangeAllowed 는 요청자가 역할 관리자이고 대상이 자기 자신이 아닐 때만 true 다. "
                     + "탈퇴한 회원은 404.")
     @GetMapping("/admin/users/{userId}")
     ResponseEntity<ApiResponse<AdminUserDetailResponse>> getUserDetail(
             @Parameter(description = "조회 대상 사용자 ID", required = true)
-            @PathVariable Long userId
+            @PathVariable Long userId,
+            @Parameter(hidden = true) @AuthenticationPrincipal UserPrincipal currentUser
     );
 
     @Operation(summary = "사용자 강제 로그아웃 (ADMIN)",
@@ -74,6 +80,20 @@ public interface AdminUserApi {
     ResponseEntity<ApiResponse<Void>> changeUserStatus(
             @Parameter(description = "대상 사용자 ID", required = true) @PathVariable Long userId,
             @RequestBody @Valid ChangeUserStatusRequest changeUserStatusRequest,
+            @Parameter(hidden = true) @AuthenticationPrincipal UserPrincipal currentUser
+    );
+
+    @Operation(summary = "회원 역할 변경 (ADMIN)",
+            description = "관리자로 지정(ADMIN)하거나 해제(STUDENT)한다. 설정(duing.admin.role-manager-user-id)으로 "
+                    + "지정된 역할 관리자 한 사람만 호출할 수 있고, 그 외 ADMIN 은 403 이다. "
+                    + "자기 자신의 역할은 바꿀 수 없고(400 SELF_ROLE_CHANGE_NOT_ALLOWED), "
+                    + "이용 정지된 계정은 관리자로 지정할 수 없다(400 SUSPENDED_ADMIN_GRANT_NOT_ALLOWED). "
+                    + "역할이 바뀌면 대상의 token_version 을 올리고 모든 세션을 폐기해 재로그인시키며, 감사 로그를 남긴다. "
+                    + "현재 역할과 같으면 아무 동작도 하지 않고 204 를 반환한다(감사 로그도 남기지 않는다).")
+    @PatchMapping("/admin/users/{userId}/role")
+    ResponseEntity<ApiResponse<Void>> changeUserRole(
+            @Parameter(description = "대상 사용자 ID", required = true) @PathVariable Long userId,
+            @RequestBody @Valid ChangeUserRoleRequest changeUserRoleRequest,
             @Parameter(hidden = true) @AuthenticationPrincipal UserPrincipal currentUser
     );
 

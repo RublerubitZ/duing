@@ -234,6 +234,49 @@ class AdminUsersSearchControllerTest extends IntegrationTestBase {
     }
 
     @Test
+    @DisplayName("role=ADMIN 으로 조회하면 관리자만 반환된다")
+    void searchFiltersByAdminRole() {
+        User otherAdmin = saveUser("2024090001", "다른관리자", UserRole.ADMIN);
+        saveUser("2024090002", "역할필터학생", UserRole.STUDENT);
+
+        RestAssured
+                .given()
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                    .queryParam("role", "ADMIN")
+                .when()
+                    .get("/api/v1/admin/users")
+                .then()
+                    .statusCode(HttpStatus.OK.value())
+                    .body("data.content.size()", equalTo(2))
+                    .body("data.content.studentId", hasItem(otherAdmin.getStudentId()))
+                    .body("data.content.studentId", hasItem("2026010001"));
+    }
+
+    @Test
+    @DisplayName("역할과 상태를 함께 주면 두 조건을 모두 만족하는 회원만 반환된다")
+    void searchAppliesRoleAndStatusTogether() {
+        // 정지된 학생 — 상태는 맞지만 역할이 달라 빠져야 한다.
+        User suspendedStudent = saveUser("2024090010", "정지학생", UserRole.STUDENT);
+        suspendedStudent.suspend();
+        userRepository.saveAndFlush(suspendedStudent);
+        User suspendedAdmin = saveUser("2024090011", "정지관리자", UserRole.ADMIN);
+        suspendedAdmin.suspend();
+        userRepository.saveAndFlush(suspendedAdmin);
+
+        RestAssured
+                .given()
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                    .queryParam("role", "ADMIN")
+                    .queryParam("status", "SUSPENDED")
+                .when()
+                    .get("/api/v1/admin/users")
+                .then()
+                    .statusCode(HttpStatus.OK.value())
+                    .body("data.content.size()", equalTo(1))
+                    .body("data.content[0].studentId", equalTo(suspendedAdmin.getStudentId()));
+    }
+
+    @Test
     @DisplayName("검색 결과 행에 계정 상태가 포함된다")
     void searchResultIncludesStatus() {
         User target = saveUser("2024030070", "상태확인", UserRole.STUDENT);

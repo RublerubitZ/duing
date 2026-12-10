@@ -230,6 +230,8 @@ duing:
       # claim(PURGING) 뒤 실삭제까지 유예(#1258) — 그 사이 참조가 생기면 다음 실행이 ACTIVE 로 되돌린다.
       grace: ${DUING_UPLOAD_PURGE_GRACE:PT24H}
   admin:
+    # 관리자 역할을 지정·해제할 수 있는 단 한 사람의 users.id — 공개 저장소라 학번·이름 대신 id 로 둔다.
+    role-manager-user-id: ${DUING_ADMIN_ROLE_MANAGER_USER_ID:1}
     pending-snapshot:
       # 총동연 홈 처리 대기 추이 일별 기록 잡(매일 00:01 Asia/Seoul) — KST 어제 하루 끝 남은 대기 건수를 admin_pending_snapshot 에
       # 한 줄 남긴다. 기본 비활성 — 운영에서 DUING_ADMIN_PENDING_SNAPSHOT_ENABLED=true(application-prod.yml)로 활성화한다.

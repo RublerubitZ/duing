@@ -21,6 +21,7 @@ public record AdminUserDetailQuery(
         College college,
         String major,
         UserRole role,
+        boolean roleChangeAllowed,
         String maskedPhone,
         boolean phoneVerified,
         LocalDateTime phoneVerifiedAt,
