@@ -1,6 +1,6 @@
 export function CalendarGridSkeleton() {
   return (
-    <div role="status" aria-busy="true" aria-label="캘린더 불러오는 중" className="animate-pulse motion-reduce:animate-none rounded-lg forced-colors:border bg-paper p-5">
+    <div role="status" aria-busy="true" aria-label="캘린더 불러오는 중" className="animate-pulse motion-reduce:animate-none rounded-lg border border-line bg-paper p-5">
       <div className="mx-auto mb-4 h-6 w-32 rounded-full bg-graysoft" />
       <div className="grid grid-cols-7 gap-1">
         {/* 모바일 셀 높이만 BookingCalendar 와 맞춘다(어긋나면 로딩→본문 교체에서 세로 점프).

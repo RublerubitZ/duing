@@ -290,9 +290,8 @@ export function NoticePage() {
         style={{ maxWidth: 1280 }}
       >
         {/* ===== Left sidebar (데스크탑 전용 — 모바일은 태그 칩이 카테고리 필터 제공) ===== */}
-        <aside className="hidden md:block" style={{
+        <aside className="hidden md:block forced-colors:border" style={{
           background: 'var(--paper)',
-          border: '1px solid var(--gray-line)',
           borderRadius: 18,
           padding: '20px 14px',
           position: 'sticky', top: 24,

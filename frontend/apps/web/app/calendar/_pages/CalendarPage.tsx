@@ -361,8 +361,8 @@ export function CalendarPage({ renderedTodayIso }: Props) {
               // 총동연은 전 동아리 일정을 보므로 '내' 가 붙으면 거짓이 된다.
               { label: isAdmin ? '동아리 일정' : '내 동아리 일정', num: stats.event, color: 'var(--ink-deep)', dot: 'var(--sage)' },
             ].map((card) => (
-              <div key={card.label} style={{
-                background: 'var(--paper)', border: '1px solid var(--gray-line)',
+              <div key={card.label} className="forced-colors:border" style={{
+                background: 'var(--paper)',
                 borderRadius: 16, padding: '18px 20px',
                 display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between',
               }}>
@@ -480,8 +480,8 @@ export function CalendarPage({ renderedTodayIso }: Props) {
               transition: 'transform .42s cubic-bezier(.22,.61,.36,1)',
             }}>
             {/* —— Month grid —— */}
-            <div ref={calendarCardRef} style={{
-              background: 'var(--paper)', border: '1px solid var(--gray-line)',
+            <div ref={calendarCardRef} className="forced-colors:border" style={{
+              background: 'var(--paper)',
               borderRadius: 24, overflow: 'hidden',
             }}>
               {/* Day-of-week header */}
@@ -699,8 +699,8 @@ export function CalendarPage({ renderedTodayIso }: Props) {
               </div>
 
               {/* Day events list */}
-              <div style={{
-                background: 'var(--paper)', border: '1px solid var(--gray-line)',
+              <div className="forced-colors:border" style={{
+                background: 'var(--paper)',
                 borderRadius: 24, padding: '8px 0', flex: 1,
                 overflowY: 'auto', minHeight: 0,
               }}>
