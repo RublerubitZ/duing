@@ -155,7 +155,7 @@ export function AdminFacilityBookingsPage() {
           sr-only 이름 상자(→ 버튼 relative)와 빈 이름 칸의 간격(→ 이름 칸째 sr-only)이 넘쳤다. 그래도 넘치면 레일 안에서만 스크롤.
           lg~xl(1024~1279, PC 폭)만 비활성 단계 번호 원 옆에 건수 숫자를 둔다(#1577) — 390·768 압축은 그대로. */}
       <div
-        className="flex items-stretch gap-1 overflow-x-auto rounded-2xl border border-line bg-paper p-2"
+        className="flex items-stretch gap-1 overflow-x-auto rounded-2xl bg-paper p-2 forced-colors:border"
         role="tablist"
         aria-label="시설 예약 업무 단계"
       >

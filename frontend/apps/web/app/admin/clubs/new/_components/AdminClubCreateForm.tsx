@@ -103,7 +103,7 @@ export function AdminClubCreateForm() {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-5 rounded-lg border border-line bg-white p-6">
+    <form onSubmit={handleSubmit} className="space-y-5 rounded-lg bg-white p-6 forced-colors:border">
       <Field label="동아리 이름" required>
         <input
           type="text"

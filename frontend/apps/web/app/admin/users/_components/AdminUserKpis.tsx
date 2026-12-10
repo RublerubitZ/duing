@@ -60,7 +60,7 @@ function KpiCard({
   failed?: boolean;
 }) {
   return (
-    <li className="rounded-[14px] border border-line bg-paper px-4 py-3.5">
+    <li className="rounded-[14px] bg-paper px-4 py-3.5 forced-colors:border">
       <p className="text-xs font-semibold text-charcoal-3">{label}</p>
       {failed ? (
         // 못 가져온 것과 0 은 다르다 — 0 으로 적으면 "정지 회원이 없다"는 거짓을 말하게 된다.

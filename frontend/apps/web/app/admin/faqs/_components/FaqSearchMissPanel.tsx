@@ -35,7 +35,7 @@ export function FaqSearchMissPanel() {
   }, [totalPages, page]);
 
   return (
-    <div data-pagination-anchor="" className="rounded-xl border border-line bg-paper scroll-mt-16 md:scroll-mt-6">
+    <div data-pagination-anchor="" className="rounded-xl bg-paper scroll-mt-16 md:scroll-mt-6 forced-colors:border">
       <button
         type="button"
         onClick={() => setExpanded((prev) => !prev)}

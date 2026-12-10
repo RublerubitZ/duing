@@ -131,7 +131,7 @@ export function AdminFeeClubDetailPage({ clubId }: { clubId: number }) {
       <div
         role="tablist"
         aria-label="회비 감사 상세 탭"
-        className="mb-5 flex flex-wrap gap-1 rounded-2xl border border-line bg-paper p-1.5"
+        className="mb-5 flex flex-wrap gap-1 rounded-2xl bg-paper p-1.5 forced-colors:border"
       >
         {TABS.map((tab) => {
           const isActive = tab.key === activeTab;

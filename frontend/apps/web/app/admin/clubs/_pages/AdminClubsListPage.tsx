@@ -493,7 +493,7 @@ function SignalScopeLine({
 }) {
   const signalName = SIGNAL_LABEL[signal];
   return (
-    <div className="border-line bg-paper mb-4 rounded-md border px-4 text-sm text-charcoal-2">
+    <div className="bg-paper mb-4 rounded-md px-4 text-sm text-charcoal-2 forced-colors:border">
       <p className="break-keep">
         {isUnsupported ? (
           `'${signalName}' 조건은 지금 볼 수 없어요`
@@ -529,7 +529,7 @@ function SignalScopeLine({
 /** 신호 화면의 빈 목록 — 홈 숫자와 받은 시각이 달라 어긋날 수 있음을 알린다. 같은 화면의 기존 합니다체 문구는 그대로 둔다. */
 function SignalEmptyState({ keyword, onKeywordReset }: { keyword: string; onKeywordReset: () => void }) {
   return (
-    <p className="border-line text-charcoal-3 break-words break-keep rounded-md border bg-white py-10 text-center text-sm">
+    <p className="text-charcoal-3 break-words break-keep rounded-md bg-white py-10 text-center text-sm forced-colors:border">
       {keyword ? (
         <>
           {`'${keyword}' 검색 결과 중 해당하는 곳이 없어요`}

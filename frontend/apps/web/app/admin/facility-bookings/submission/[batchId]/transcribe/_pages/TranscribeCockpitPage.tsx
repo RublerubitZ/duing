@@ -137,7 +137,7 @@ export function TranscribeCockpitPage({ batchId }: { batchId: number }) {
       {detailQuery.isLoading && <LoadingGate label="제출 목록 불러오는 중" />}
 
       {detailQuery.isError && (
-        <div role="alert" className="rounded-md border border-line bg-paper px-4 py-8 text-sm text-charcoal-2">
+        <div role="alert" className="rounded-md bg-paper px-4 py-8 text-sm text-charcoal-2 forced-colors:border">
           <p>제출 목록을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.</p>
           <button type="button" className="btn btn-ghost mt-2" onClick={() => void detailQuery.refetch()}>
             다시 시도
@@ -146,7 +146,7 @@ export function TranscribeCockpitPage({ batchId }: { batchId: number }) {
       )}
 
       {detailQuery.isSuccess && bookings.length === 0 && (
-        <div className="rounded-md border border-line bg-paper px-4 py-8 text-center text-sm text-charcoal-3">
+        <div className="rounded-md bg-paper px-4 py-8 text-center text-sm text-charcoal-3 forced-colors:border">
           이 제출 목록에는 옮겨 쓸 예약이 없어요.
         </div>
       )}

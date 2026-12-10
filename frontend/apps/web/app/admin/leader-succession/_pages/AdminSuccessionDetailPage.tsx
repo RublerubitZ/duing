@@ -69,7 +69,7 @@ export function AdminSuccessionDetailPage({ requestId }: Props) {
         <h1 className="text-[22px] font-bold text-ink">승계 요청 상세</h1>
       </header>
 
-      <div className="rounded-xl border border-line bg-paper p-6 space-y-5">
+      <div className="rounded-xl bg-paper p-6 space-y-5 forced-colors:border">
         <div className="flex items-center justify-between">
           <span className="text-[13px] text-charcoal-2">요청 #{succession.id}</span>
           <span
