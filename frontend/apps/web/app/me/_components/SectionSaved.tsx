@@ -70,7 +70,7 @@ export function SectionSaved({ favorites, totalCount, isPending = false, onRetry
             isRetrying={isRetrying}
           />
         ) : totalCount === 0 ? (
-          <div className="bg-paper border border-line rounded-lg px-8 py-12 text-center text-charcoal-3 text-sm">
+          <div className="bg-paper forced-colors:border rounded-lg px-8 py-12 text-center text-charcoal-3 text-sm">
             아직 찜한 동아리가 없어요.{' '}
             <Link href="/clubs" className="text-ink font-semibold hover:underline">
               동아리 탐색하러 가기
@@ -86,10 +86,10 @@ export function SectionSaved({ favorites, totalCount, isPending = false, onRetry
                   key={club.clubId}
                   href={`/clubs/${club.clubId}`}
                   className={cn(
-                    'block bg-paper border border-line rounded-[16px] px-4 py-4',
+                    'block bg-paper forced-colors:border rounded-[16px] px-4 py-4',
                     'flex flex-col gap-3',
-                    'transition-[transform,box-shadow,border-color] duration-150',
-                    'hover:-translate-y-0.5 hover:shadow-2 hover:border-ink',
+                    'transition-[transform,box-shadow] duration-150',
+                    'hover:-translate-y-0.5 hover:shadow-2',
                   )}
                 >
                   {/* Header row */}

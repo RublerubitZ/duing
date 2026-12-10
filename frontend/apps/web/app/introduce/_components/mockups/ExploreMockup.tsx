@@ -8,7 +8,7 @@ export function ExploreMockup() {
   const clubs = promoClubs.slice(0, 4);
 
   return (
-    <div className="rounded-lg border border-line bg-paper p-4 shadow-2">
+    <div className="rounded-lg forced-colors:border bg-paper p-4 shadow-2">
       <div className="mb-4 flex flex-wrap gap-2">
         {FILTER_CHIPS.map((chip, idx) => (
           <span key={chip} className={idx === 0 ? 'pill pill-solid' : 'pill pill-outline'}>

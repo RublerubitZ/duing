@@ -17,7 +17,7 @@ function statusClass(status: MyApplication['status']): string {
 /** 내 지원 현황 — 지원한 동아리 상태와 알림을 한곳에서 보는 학생 관점 미리보기. */
 export function MyStatusMockup() {
   return (
-    <div className="rounded-lg border border-line bg-paper p-4 shadow-2">
+    <div className="rounded-lg forced-colors:border bg-paper p-4 shadow-2">
       <div className="mb-3 flex items-center justify-between">
         <span className="text-[14px] font-bold text-ink-deep">내 지원 현황</span>
         <span className="flex items-center gap-1.5 tabular-nums text-[11px] text-ink">

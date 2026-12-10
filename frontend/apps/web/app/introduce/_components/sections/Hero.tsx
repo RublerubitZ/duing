@@ -10,7 +10,7 @@ import { HeroParallax } from '../motion/HeroParallax';
 /** 모집 공고 미니 카드 — 학생이 탐색에서 마주하는 모습. */
 function RecruitCard() {
   return (
-    <div className="rounded-lg border border-line bg-paper p-4 shadow-3">
+    <div className="rounded-lg forced-colors:border bg-paper p-4 shadow-3">
       <div className="mb-3 flex items-center justify-between">
         <span className="text-[11px] font-semibold text-charcoal-3">
           모집 공고
@@ -38,7 +38,7 @@ function RecruitCard() {
 /** 내 지원 현황 미니 카드 — 학생의 지원 여정. */
 function StatusCard() {
   return (
-    <div className="rounded-lg border border-line bg-paper p-3.5 shadow-3">
+    <div className="rounded-lg forced-colors:border bg-paper p-3.5 shadow-3">
       <div className="mb-3 flex items-center justify-between">
         <span className="text-[11px] font-semibold text-charcoal-3">
           내 지원

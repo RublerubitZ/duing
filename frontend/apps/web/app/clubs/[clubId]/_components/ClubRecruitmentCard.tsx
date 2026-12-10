@@ -70,7 +70,7 @@ export function ClubRecruitmentCard({ recruitment, clubId, membership, detailChe
     <aside className="relative">
       {/* 찜 버튼은 전 모집 상태 공통으로 카드 우상단에 플로팅한다(aside 가 positioning context). */}
       <FavoriteToggleButton clubId={clubId} size="md" className="absolute right-5 top-5" />
-      <div className="rounded-[24px] border border-line bg-paper p-7 shadow-2">
+      <div className="rounded-[24px] forced-colors:border bg-paper p-7 shadow-2">
         <div className="mb-3 text-xs font-bold text-ink">
           {header}
         </div>

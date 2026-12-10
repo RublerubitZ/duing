@@ -68,7 +68,7 @@ export function SectionInquiries({ inquiries, totalCount, isPending = false, onR
             isRetrying={isRetrying}
           />
         ) : totalCount === 0 ? (
-          <div className="bg-paper border border-line rounded-lg px-8 py-12 text-center text-charcoal-3 text-sm">
+          <div className="bg-paper forced-colors:border rounded-lg px-8 py-12 text-center text-charcoal-3 text-sm">
             아직 문의 내역이 없어요.{' '}
             <Link
               href={toRoute('/me/inquiries/new')}
@@ -85,7 +85,7 @@ export function SectionInquiries({ inquiries, totalCount, isPending = false, onR
                 href={toRoute(`/me/inquiries/${inquiry.id}`)}
                 aria-label={`${inquiry.title} 문의 상세`}
                 className={cn(
-                  'bg-paper border border-line rounded-[18px] px-5 py-4',
+                  'bg-paper forced-colors:border rounded-[18px] px-5 py-4',
                   'flex items-center gap-4',
                   'transition-[transform,box-shadow] duration-150',
                   'hover:-translate-y-0.5 hover:shadow-2',

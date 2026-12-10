@@ -81,12 +81,13 @@ function ThisWeekContent({ latestWeek, currentMonday, todayIso }: { latestWeek: 
             <Skeleton className="h-40 w-full" />
           </div>
         )}
+        {/* 흰 구역(.card) 안의 대시보드 카드라 테두리를 명시한다 — 흰 면 위 흰 카드는 면만으로 경계가 서지 않는다. */}
         <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
           {/* 둘째 쪽 끝의 작은 카드라 인쇄에서 쪽 경계에 잘리지 않게 한다 — 학교 반영 대기 카드는 홈과 공용이라 감싸는 쪽에 단다. */}
-          <div role="region" aria-label="다가오는 행사" className="print:break-inside-avoid [&>*]:h-full">
+          <div role="region" aria-label="다가오는 행사" className="print:break-inside-avoid [&>*]:h-full [&>*]:border [&>*]:border-line">
             <UpcomingEventsCard currentMonday={currentMonday} todayIso={todayIso} />
           </div>
-          <div className="print:break-inside-avoid [&>*]:h-full">
+          <div className="print:break-inside-avoid [&>*]:h-full [&>*]:border [&>*]:border-line">
             <AdminSchoolSyncCard />
           </div>
         </div>

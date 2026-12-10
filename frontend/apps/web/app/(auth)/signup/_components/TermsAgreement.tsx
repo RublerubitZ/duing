@@ -23,7 +23,7 @@ export function TermsAgreement({
   }
 
   return (
-    <div className="rounded-md border border-line bg-paper">
+    <div className="rounded-md forced-colors:border bg-paper">
       {/* 모두 동의 (개별 동의를 한 번에 토글하는 편의 체크박스) */}
       <label className="flex cursor-pointer items-center gap-2.5 border-b border-line px-4 py-3">
         <input

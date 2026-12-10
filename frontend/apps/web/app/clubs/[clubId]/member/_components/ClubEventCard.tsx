@@ -17,7 +17,7 @@ type Props = {
 
 export function ClubEventCard({ clubId, event, canEdit, canDelete, onEdit, onDelete }: Props) {
   return (
-    <li className="rounded-xl border border-line bg-white p-4">
+    <li className="rounded-xl forced-colors:border bg-white p-4">
       <div className="flex items-start justify-between gap-2">
         <Link
           href={toRoute(`/clubs/${clubId}/member/events/${event.id}`)}

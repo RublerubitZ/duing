@@ -21,7 +21,7 @@ export function FacilityHomeCard({ facility, onSelect }: Props) {
     <button
       type="button"
       onClick={() => onSelect(facility.id)}
-      className="flex w-full flex-col overflow-hidden rounded-xl border border-line bg-paper text-left motion-safe:transition-shadow hover:shadow-md"
+      className="flex w-full flex-col overflow-hidden rounded-xl forced-colors:border bg-paper text-left motion-safe:transition-shadow hover:shadow-md"
     >
       <div className="relative grid h-24 place-items-center bg-gradient-to-br from-sage-soft to-sage-mist">
         <span aria-hidden className="text-4xl">{facilityIcon(facility.roomName)}</span>

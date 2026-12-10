@@ -467,7 +467,7 @@ export function ClubExplorePage() {
       <section className="pt-6 pb-20">
         <div className="max-w-layout mx-auto grid grid-cols-[256px_1fr] gap-8 px-4 sm:px-6 md:px-10">
           <aside>
-            <div className="sticky top-6 bg-paper rounded-[18px] border border-line px-[22px] py-5">
+            <div className="sticky top-6 bg-paper rounded-[18px] forced-colors:border px-[22px] py-5">
               <div className="flex items-center justify-between mb-1">
                 <h3 className="text-base font-body text-ink-deep">필터</h3>
                 <button

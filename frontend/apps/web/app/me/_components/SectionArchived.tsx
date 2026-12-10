@@ -94,7 +94,7 @@ export function SectionArchived({ applications, isPending = false, onRetry, isRe
             isRetrying={isRetrying}
           />
         ) : applications.length === 0 ? (
-          <div className="bg-paper border border-line rounded-lg px-8 py-12 text-center text-charcoal-3 text-sm">
+          <div className="bg-paper forced-colors:border rounded-lg px-8 py-12 text-center text-charcoal-3 text-sm">
             지난 지원 내역이 없어요.{' '}
             <Link href="/clubs" className="text-ink font-semibold hover:underline">
               동아리 탐색하러 가기
@@ -111,7 +111,7 @@ export function SectionArchived({ applications, isPending = false, onRetry, isRe
                   href={`/me/applications/${app.id}`}
                   aria-label={`${app.clubName} 지원 상세`}
                   className={cn(
-                    'bg-paper border border-line rounded-[18px] px-5 py-5',
+                    'bg-paper forced-colors:border rounded-[18px] px-5 py-5',
                     'flex items-center gap-4',
                     'transition-[transform,box-shadow] duration-150',
                     'hover:-translate-y-0.5 hover:shadow-2',

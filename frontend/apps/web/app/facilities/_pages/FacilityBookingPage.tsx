@@ -461,7 +461,7 @@ export function FacilityBookingPage() {
     <main className="mx-auto max-w-layout px-4 pb-16 pt-page-top sm:px-6 md:px-10">
       {usageQuery.isLoading && <BookingHomeSkeleton />}
       {usageQuery.isError && !usageQuery.data && (
-        <div role="alert" className="rounded-lg border border-line bg-paper p-6 text-center text-sm text-charcoal-2">
+        <div role="alert" className="rounded-lg forced-colors:border bg-paper p-6 text-center text-sm text-charcoal-2">
           <p>시설 정보를 불러오지 못했어요. 잠시 후 다시 시도해주세요.</p>
           <div className="mt-3 flex justify-center">
             <button type="button" className="btn btn-primary" onClick={() => void usageQuery.refetch()}>
@@ -475,7 +475,7 @@ export function FacilityBookingPage() {
       {usageQuery.isError && usageQuery.data && (
         <div
           role="alert"
-          className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-paper px-4 py-3 text-sm text-charcoal-2"
+          className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg forced-colors:border bg-paper px-4 py-3 text-sm text-charcoal-2"
         >
           <span>최신 시설 정보를 불러오지 못했어요. 지금 보이는 현황은 이전 내용일 수 있어요.</span>
           {/* 데이터가 있는 재요청은 진행 중에도 status 가 error 로 남아 화면이 그대로다 — 버튼으로 진행 중임을 알리고,
@@ -541,7 +541,7 @@ export function FacilityBookingPage() {
 
               <div className={showSidebar ? 'md:grid md:grid-cols-[minmax(0,1fr)_380px] md:gap-5' : undefined}>
                 {/* 공용 캘린더 카드 — 상단 헤더(월↔주 토글·기간·화살표·범례) + 월간/주간 본문(§2·§3·§4). */}
-                <section className="rounded-lg border border-line bg-paper p-4 sm:p-5" aria-label="예약 캘린더">
+                <section className="rounded-lg forced-colors:border bg-paper p-4 sm:p-5" aria-label="예약 캘린더">
                   <BookingViewHeader
                     view={calendarView}
                     onChangeView={changeCalendarView}
@@ -624,7 +624,7 @@ export function FacilityBookingPage() {
                 {showSidebar && (
                   <aside
                     ref={weekPanelRef}
-                    className="mt-4 rounded-lg border border-line bg-paper p-4 md:mt-0 md:sticky md:top-4 md:self-start"
+                    className="mt-4 rounded-lg forced-colors:border bg-paper p-4 md:mt-0 md:sticky md:top-4 md:self-start"
                   >
                     {panel}
                   </aside>

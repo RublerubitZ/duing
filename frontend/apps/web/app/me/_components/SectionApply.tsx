@@ -89,7 +89,7 @@ export function SectionApply({ applications, isPending = false, onRetry, isRetry
               isRetrying={isRetrying}
             />
           ) : (
-            <div className="bg-paper border border-line rounded-lg px-8 py-12 text-center text-charcoal-3 text-sm">
+            <div className="bg-paper forced-colors:border rounded-lg px-8 py-12 text-center text-charcoal-3 text-sm">
               진행 중인 지원이 없어요.{' '}
               <Link href="/clubs" className="text-ink font-semibold hover:underline">
                 동아리 탐색하러 가기
