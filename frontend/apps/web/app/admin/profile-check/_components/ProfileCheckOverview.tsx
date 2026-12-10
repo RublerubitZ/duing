@@ -58,7 +58,7 @@ export function ProfileCheckOverview({ profileCheck }: { profileCheck: AdminProf
 
 function KpiTile({ label, value, sub }: { label: string; value: number; sub?: string }) {
   return (
-    <li className="rounded-[14px] border border-line bg-paper px-3 py-3">
+    <li className="rounded-[14px] bg-paper px-3 py-3 forced-colors:border">
       <p className="text-xs font-semibold text-charcoal-3">{label}</p>
       <p className="mt-1 text-lg font-bold tabular-nums text-ink sm:text-[22px]">
         {value.toLocaleString('ko-KR')}

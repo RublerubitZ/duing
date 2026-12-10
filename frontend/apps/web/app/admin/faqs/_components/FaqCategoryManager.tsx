@@ -109,7 +109,7 @@ export function FaqCategoryManager() {
   };
 
   return (
-    <div className="rounded-xl border border-line bg-paper">
+    <div className="rounded-xl bg-paper forced-colors:border">
       <button
         type="button"
         onClick={() => setExpanded((prev) => !prev)}

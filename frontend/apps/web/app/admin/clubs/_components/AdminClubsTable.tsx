@@ -39,7 +39,7 @@ export function AdminClubsTable({
 }: Props) {
   if (clubs.length === 0) {
     return (
-      <p className="border-line text-charcoal-3 rounded-md border bg-white py-10 text-center text-sm">
+      <p className="text-charcoal-3 rounded-md bg-white py-10 text-center text-sm forced-colors:border">
         조건에 맞는 동아리가 없습니다.
       </p>
     );
@@ -51,7 +51,7 @@ export function AdminClubsTable({
   const now = new Date();
 
   return (
-    <div className="border-line overflow-x-auto rounded-md border bg-white">
+    <div className="overflow-x-auto rounded-md bg-white forced-colors:border">
       <table className="w-full text-sm">
         <thead className="border-line bg-graysoft border-b text-[12px] text-charcoal-3">
           <tr>

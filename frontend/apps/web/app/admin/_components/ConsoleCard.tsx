@@ -8,7 +8,7 @@ type Props = { children: ReactNode; className?: string } & Omit<ComponentPropsWi
  */
 export function ConsoleCard({ children, className = '', ...divProps }: Props) {
   return (
-    <div {...divProps} className={`overflow-hidden rounded-2xl border border-line bg-paper ${className}`}>
+    <div {...divProps} className={`overflow-hidden rounded-2xl bg-paper forced-colors:border ${className}`}>
       {children}
     </div>
   );

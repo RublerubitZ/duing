@@ -171,7 +171,7 @@ export function AdminClubDetailPage({ clubId }: Props) {
         ) : (
           <div className="space-y-8">
             {/* 기본 정보 */}
-            <section className="rounded-lg border border-line bg-white p-5 space-y-3">
+            <section className="rounded-lg bg-white p-5 space-y-3 forced-colors:border">
               <div className="flex items-center justify-between">
                 <h2 className="text-[15px] font-semibold text-ink">기본 정보</h2>
                 <button

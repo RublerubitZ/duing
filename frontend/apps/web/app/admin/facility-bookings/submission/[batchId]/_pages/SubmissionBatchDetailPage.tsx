@@ -222,7 +222,7 @@ export function SubmissionBatchDetailPage({ batchId }: Props) {
                       key={group.clubId}
                       role="group"
                       aria-label={clubLabel}
-                      className="rounded-xl border border-line bg-paper"
+                      className="rounded-xl bg-paper forced-colors:border"
                     >
                       <div className="flex items-center gap-2 px-3 py-2">
                         <span className="font-medium text-ink-deep">{clubLabel}</span>
