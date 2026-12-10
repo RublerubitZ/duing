@@ -83,14 +83,14 @@ public class GeneralAdminUserCommandService implements AdminUserCommandService {
         if (!adminRoleManagerPolicy.isRoleManager(changeRoleCommand.actorUserId())) {
             throw new AccessDeniedException("관리자 역할은 지정된 역할 관리자만 바꿀 수 있습니다.");
         }
+        if (changeRoleCommand.targetUserId().equals(changeRoleCommand.actorUserId())) {
+            throw new UserException.SelfRoleChangeNotAllowedException();
+        }
 
         // changeStatus 와 같은 이유로 행을 잠근다 — token_version lost update 방지.
         User target = userRepository.findByIdForUpdate(changeRoleCommand.targetUserId())
                 .orElseThrow(UserException.UserNotFoundException::new);
 
-        if (target.getId().equals(changeRoleCommand.actorUserId())) {
-            throw new UserException.SelfRoleChangeNotAllowedException();
-        }
         if (target.getRole() == changeRoleCommand.role()) {
             return;
         }
