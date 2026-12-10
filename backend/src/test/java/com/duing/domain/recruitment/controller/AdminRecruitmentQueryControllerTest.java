@@ -200,6 +200,7 @@ class AdminRecruitmentQueryControllerTest extends IntegrationTestBase {
                 LocalDate.now().minusDays(40), LocalDate.now().minusDays(30));
         closeRecruitment(autoClosed, LocalDateTime.now(clock), RecruitmentClosedVia.AUTO, null);
         Response autoDetail = getDetail(adminToken, autoClosed.getId());
+        autoDetail.then().statusCode(HttpStatus.OK.value());
         assertThat(autoDetail.jsonPath().getString("data.closedVia")).isEqualTo("AUTO");
         assertThat(autoDetail.jsonPath().getString("data.closedByName")).isNull();
 
@@ -207,6 +208,7 @@ class AdminRecruitmentQueryControllerTest extends IntegrationTestBase {
         jdbcTemplate.update("UPDATE recruitment SET closed_via = NULL, closed_by = NULL WHERE id = ?",
                 autoClosed.getId());
         Response legacyDetail = getDetail(adminToken, autoClosed.getId());
+        legacyDetail.then().statusCode(HttpStatus.OK.value());
         assertThat(legacyDetail.jsonPath().getString("data.closedVia")).isNull();
         assertThat(legacyDetail.jsonPath().getString("data.closedByName")).isNull();
     }
