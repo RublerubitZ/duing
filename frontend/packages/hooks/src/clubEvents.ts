@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import type {
   ClubEventListParams,
   CreateClubEventPayload,
@@ -31,17 +31,20 @@ export function useClubEventDetailQuery(clubId: number, eventId: number | null) 
   });
 }
 
+// 일정 쓰기 뒤 공통 무효화 — 캘린더의 내 동아리 묶음 조회는 동아리 축(byClub) 밖이라 따로 무효화한다.
+// promise 를 돌려줘 mutateAsync 가 다시 불러오기를 기다리게 한다.
+const invalidateClubEventLists = (queryClient: QueryClient, clubId: number) =>
+  Promise.all([
+    queryClient.invalidateQueries({ queryKey: clubEventKeys.byClub(clubId) }),
+    queryClient.invalidateQueries({ queryKey: clubEventKeys.mineAll() }),
+  ]);
+
 export function useCreateClubEventMutation(clubId: number) {
   const client = useApiClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (payload: CreateClubEventPayload) => client.clubEvents.create(clubId, payload),
-    onSuccess: () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: clubEventKeys.byClub(clubId) }),
-        // 캘린더의 내 동아리 묶음 조회는 동아리 축 밖이라 따로 무효화한다.
-        queryClient.invalidateQueries({ queryKey: clubEventKeys.mineAll() }),
-      ]),
+    onSuccess: () => invalidateClubEventLists(queryClient, clubId),
   });
 }
 
@@ -51,12 +54,7 @@ export function useUpdateClubEventMutation(clubId: number) {
   return useMutation({
     mutationFn: ({ eventId, payload }: { eventId: number; payload: UpdateClubEventPayload }) =>
       client.clubEvents.update(clubId, eventId, payload),
-    onSuccess: () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: clubEventKeys.byClub(clubId) }),
-        // 캘린더의 내 동아리 묶음 조회는 동아리 축 밖이라 따로 무효화한다.
-        queryClient.invalidateQueries({ queryKey: clubEventKeys.mineAll() }),
-      ]),
+    onSuccess: () => invalidateClubEventLists(queryClient, clubId),
   });
 }
 
@@ -65,11 +63,6 @@ export function useRemoveClubEventMutation(clubId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (eventId: number) => client.clubEvents.remove(clubId, eventId),
-    onSuccess: () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: clubEventKeys.byClub(clubId) }),
-        // 캘린더의 내 동아리 묶음 조회는 동아리 축 밖이라 따로 무효화한다.
-        queryClient.invalidateQueries({ queryKey: clubEventKeys.mineAll() }),
-      ]),
+    onSuccess: () => invalidateClubEventLists(queryClient, clubId),
   });
 }

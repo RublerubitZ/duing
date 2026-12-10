@@ -87,7 +87,7 @@ function seedNonClubDomains(client: QueryClient) {
  * 달마다 다른 일정이 오게 한다(같은 id 는 병합 단계에서 접혀 개수 검증이 무의미해진다).
  * 내 동아리 묶음 응답은 서버처럼 회원인 동아리마다 일정 1건을 담는다.
  */
-function makeCallCountingClient(myClubs: MyClubSummary[], adminListFails = false) {
+function makeCallCountingClient(myClubs: MyClubSummary[], adminListFails = false, mineListFails = false) {
   const callCounts = { adminClubEvents: 0, clubEvents: 0, mineClubEvents: 0, myClubs: 0 };
   const monthNumber = (params: { from?: string }): number => Number(params.from?.slice(5, 7) ?? 0);
   const apiClient = asApiClient({
@@ -114,6 +114,7 @@ function makeCallCountingClient(myClubs: MyClubSummary[], adminListFails = false
       },
       listMine: async (params: { from?: string }): Promise<AdminClubEventCard[]> => {
         callCounts.mineClubEvents += 1;
+        if (mineListFails) throw new Error('내 동아리 일정 조회 실패');
         return myClubs.map((club) => ({
           id: club.clubId * 100 + monthNumber(params),
           clubId: club.clubId,
@@ -360,5 +361,24 @@ describe('useCalendarMonthsQuery', () => {
 
     await waitFor(() => expect(result.current.isError).toBe(true));
     expect(result.current.perDomain.clubEventsError).toBe(true);
+  });
+
+  it('학생 묶음 조회가 실패하면 동아리 일정 오류로 집계된다', async () => {
+    // 묶음 조회를 오류 판정에서 빼면 "일부 일정을 불러오지 못했습니다" 배너가 뜨지 않는다.
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    seedNonClubDomains(client);
+    const { apiClient } = makeCallCountingClient([myClub], false, true);
+
+    const { result } = renderHook(
+      () => useCalendarMonthsQuery(TWO_MONTHS, { isAuthenticated: true, isAdmin: false, mappers }),
+      { wrapper: makeWrapper(client, apiClient) },
+    );
+
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(result.current.perDomain.clubEventsError).toBe(true);
+    // 글로벌·모집은 캐시가 채워져 있어 실패 원인이 동아리 일정 하나로 좁혀져야 한다.
+    expect(result.current.perDomain.globalEventsError).toBe(false);
+    expect(result.current.perDomain.recruitmentsError).toBe(false);
+    expect(result.current.isLoading).toBe(false);
   });
 });
