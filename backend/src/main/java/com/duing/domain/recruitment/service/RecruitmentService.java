@@ -29,14 +29,16 @@ public interface RecruitmentService {
 
     void delete(Long recruitmentId, Long currentUserId);
 
-    List<Long> closeAllOnClubClosure(Long clubId);
+    /** 동아리 폐쇄 시 OPEN 모집을 마감한다. actorUserId = 폐쇄한 총동연(마감 기록 CLUB_CLOSURE, #1583). */
+    List<Long> closeAllOnClubClosure(Long clubId, Long actorUserId);
 
     /**
      * 동아리 운영 중단(INACTIVE) 전환 시 OPEN 모집을 일괄 마감한다.
      * 폐쇄(closeAllOnClubClosure)와 달리 soft delete 는 하지 않는다 — 되돌릴 수 있는 상태이므로 기록 보존.
+     * actorUserId = 상태를 바꾼 총동연(마감 기록 CLUB_DEACTIVATION, #1583).
      * @return 마감된 모집 수
      */
-    int closeAllOnClubDeactivation(Long clubId);
+    int closeAllOnClubDeactivation(Long clubId, Long actorUserId);
 
     void softDeleteAllOnClubClosure(List<Long> recruitmentIds);
 }

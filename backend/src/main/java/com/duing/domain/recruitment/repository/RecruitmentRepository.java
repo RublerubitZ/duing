@@ -152,17 +152,21 @@ public interface RecruitmentRepository extends JpaRepository<Recruitment, Long>,
      * 동아리 운영 중단(INACTIVE) 전환 시 OPEN 모집을 일괄 마감한다 (스펙 Part A · D1).
      * 벌크 UPDATE 에는 @SQLRestriction 이 적용되지 않으므로 deletedAt IS NULL 을 명시한다.
      * 행 잠금 하 updateStatus 트랜잭션의 1차 캐시와 어긋나지 않도록 flush/clear 를 자동 수행한다.
+     * 엔티티 close 와 같은 값(closedAt·closedVia·closedById)을 남긴다(#1583) — 경로는 이 쿼리의 유일한 용도라 상수다.
      */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
             UPDATE Recruitment r
                SET r.status = com.duing.domain.recruitment.entity.RecruitmentStatus.CLOSED,
-                   r.closedAt = :closedAt
+                   r.closedAt = :closedAt,
+                   r.closedVia = com.duing.domain.recruitment.entity.RecruitmentClosedVia.CLUB_DEACTIVATION,
+                   r.closedById = :closedById
              WHERE r.club.id = :clubId
                AND r.status = com.duing.domain.recruitment.entity.RecruitmentStatus.OPEN
                AND r.deletedAt IS NULL
             """)
-    int closeAllOpenByClubId(@Param("clubId") Long clubId, @Param("closedAt") LocalDateTime closedAt);
+    int closeAllOpenByClubId(@Param("clubId") Long clubId, @Param("closedAt") LocalDateTime closedAt,
+                             @Param("closedById") Long closedById);
 
     /** 주간 브리핑 — 기간에 등록한 모집(감사 created_at, system regime). 시작 전 모집도 든다. from 포함·to 미만. */
     long countByCreatedAtGreaterThanEqualAndCreatedAtLessThan(LocalDateTime from, LocalDateTime to);

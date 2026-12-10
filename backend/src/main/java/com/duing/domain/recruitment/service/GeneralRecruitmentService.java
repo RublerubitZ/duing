@@ -427,7 +427,7 @@ public class GeneralRecruitmentService implements RecruitmentService {
 
     @Override
     @Transactional
-    public List<Long> closeAllOnClubClosure(Long clubId) {
+    public List<Long> closeAllOnClubClosure(Long clubId, Long actorUserId) {
         // 일부러 잠그지 않고 읽는다 — 같은 트랜잭션에서 이 모집들을 soft-delete 하므로 덮어쓴 옛 값이 남지 않는다.
         List<Recruitment> recruitments =
                 recruitmentRepository.findByClubIdOrderByStatusOpenFirstAndStartDateDesc(clubId);
@@ -436,7 +436,7 @@ public class GeneralRecruitmentService implements RecruitmentService {
         LocalDateTime closedAt = LocalDateTime.now(clock);
         for (Recruitment recruitment : recruitments) {
             if (recruitment.getStatus() == RecruitmentStatus.OPEN) {
-                recruitment.close(closedAt);
+                recruitment.close(closedAt, RecruitmentClosedVia.CLUB_CLOSURE, actorUserId);
             }
         }
         return recruitments.stream().map(Recruitment::getId).toList();
@@ -444,8 +444,8 @@ public class GeneralRecruitmentService implements RecruitmentService {
 
     @Override
     @Transactional
-    public int closeAllOnClubDeactivation(Long clubId) {
-        return recruitmentRepository.closeAllOpenByClubId(clubId, LocalDateTime.now(clock));
+    public int closeAllOnClubDeactivation(Long clubId, Long actorUserId) {
+        return recruitmentRepository.closeAllOpenByClubId(clubId, LocalDateTime.now(clock), actorUserId);
     }
 
     // 모집의 soft-delete 는 지원/면접 cascade(반환된 id 사용) 가 끝난 뒤 호출해야 한다. 모집을 먼저

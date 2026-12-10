@@ -348,7 +348,7 @@ public class GeneralClubService implements ClubService {
                 updateClubStatusCommand.actorUserId()));
         if (nextStatus == ClubStatus.INACTIVE) {
             // 운영 중단 = 신규 모집 활동 정지. OPEN 모집을 일괄 마감해 공개 표면·알림에 남지 않게 한다 (스펙 Part A).
-            recruitmentService.closeAllOnClubDeactivation(club.getId());
+            recruitmentService.closeAllOnClubDeactivation(club.getId(), updateClubStatusCommand.actorUserId());
         }
     }
 
