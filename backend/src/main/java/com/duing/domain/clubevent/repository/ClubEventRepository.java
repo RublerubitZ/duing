@@ -39,4 +39,21 @@ public interface ClubEventRepository extends JpaRepository<ClubEvent, Long> {
     """)
     List<AdminClubEventRow> findWindowAllClubs(@Param("from") LocalDateTime from,
                                                @Param("to") LocalDateTime to);
+
+    // 학생 캘린더 묶음 조회 — requireActiveMember 와 같은 기준이고, 조건은 findWindowAllClubs 처럼 모두 명시하며, 재가입 이력에 행이 겹치지 않게 멤버십은 IN 으로 거른다.
+    @Query("""
+        SELECT new com.duing.domain.clubevent.repository.AdminClubEventRow(
+                   e.id, c.id, c.name, e.title, e.startAt, e.endAt, e.location)
+        FROM ClubEvent e JOIN Club c ON c.id = e.clubId
+        WHERE e.startAt >= :from
+          AND e.startAt <= :to
+          AND c.status = com.duing.domain.club.entity.ClubStatus.ACTIVE
+          AND c.deletedAt IS NULL
+          AND e.clubId IN (SELECT cm.club.id FROM ClubMember cm
+                           WHERE cm.user.id = :userId AND cm.deletedAt IS NULL)
+        ORDER BY e.startAt ASC
+    """)
+    List<AdminClubEventRow> findWindowMyClubs(@Param("userId") Long userId,
+                                              @Param("from") LocalDateTime from,
+                                              @Param("to") LocalDateTime to);
 }

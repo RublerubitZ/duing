@@ -14,6 +14,7 @@ public interface ClubEventService {
     void delete(Long clubId, Long eventId);
     List<ClubEventCardResponse> listWindow(Long clubId, LocalDate from, LocalDate to);
     List<AdminClubEventCardResponse> listWindowForAdmin(LocalDate from, LocalDate to);
+    List<AdminClubEventCardResponse> listWindowForMyClubs(Long userId, LocalDate from, LocalDate to);
     ClubEventDetailResponse getDetail(Long clubId, Long eventId);
 
     void removeAllOnClubClosure(Long clubId);
