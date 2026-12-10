@@ -193,7 +193,7 @@ Secondary: `bg-paper text-ink border border-line hover:border-sage` — 보더�
 ### Default Card (`.card` 확장형)
 **Role:** 동아리·콘텐츠 카드의 표준형.
 
-`group relative flex flex-col gap-3 overflow-hidden rounded-lg bg-paper p-4 transition hover:shadow-2 forced-colors:border` — 크림 위 흰 카드는 테두리 없이 흰 면으로만 가르고, 고대비(forced-colors)에서만 테두리를 그린다. 흰 면(카드·모달·시트) 위에 또 놓이는 상자는 면이 같아 `border border-line` 을 둔다. 입력칸(`border-field`)·테두리형 버튼·상태 테두리(`border-coral/50` 등, 선택·활성 `border-ink`)·점선 상자는 바탕과 무관하게 테두리를 유지한다. hover 는 섀도만, transform 없음. 썸네일은 `grid h-[156px] place-items-center rounded-md` + 카테고리색 틴트 그라디언트. 카드 푸터는 구분선 없이 `pt-3` 여백으로만 띄운다. 로고 없으면 카테고리색 이니셜 글자(`text-[44px] font-bold`)로 대체.
+`group relative flex flex-col gap-3 overflow-hidden rounded-lg bg-paper p-4 transition hover:shadow-2 forced-colors:border` — 크림 위 흰 카드는 테두리 없이 흰 면으로만 가르고, 고대비(forced-colors)에서만 테두리를 그린다. 흰 면(카드·모달·시트) 위에 또 놓이는 상자는 면이 같아 `border border-line` 을 둔다. 입력칸(`border-field`)·테두리형 버튼·상태 테두리(`border-coral/50` 등, 선택·활성 `border-ink`)·점선 상자는 바탕과 무관하게 테두리를 유지한다. 상태가 있을 때만 테두리로 강조하는 카드는 평소 `border border-transparent`(두께는 그대로, 고대비에서는 시스템 색으로 그려진다)로 두고 상태일 때 색만 바꾼다. 세이지 틴트처럼 크림과 대비가 작은 색 면 카드는 `border-line` 을 유지한다. hover 는 섀도만, transform 없음. 썸네일은 `grid h-[156px] place-items-center rounded-md` + 카테고리색 틴트 그라디언트. 카드 푸터는 구분선 없이 `pt-3` 여백으로만 띄운다. 로고 없으면 카테고리색 이니셜 글자(`text-[44px] font-bold`)로 대체.
 
 ### Lift Card (카테고리 타일)
 **Role:** 더 적극적인 인터랙션이 필요한 탐색 타일 — 페이지당 한 종류만.

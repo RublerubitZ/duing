@@ -175,7 +175,7 @@ describe('SectionApply — 면접을 끈 모집에 남은 면접 대상은 면�
     expect(card.textContent).not.toMatch(/면접:/);
     expect(card.textContent).not.toContain('학생회관 302호');
     expect(within(card).getByText('동아리에서 심사 중입니다')).toBeInTheDocument();
-    expect(card).toHaveClass('border-line');
+    expect(card).toHaveClass('border-transparent');
     expect(card).not.toHaveClass('border-ink');
     const link = within(card).getByRole('link');
     expect(link).toHaveTextContent('지원서 보기');
@@ -243,7 +243,7 @@ describe('SectionApply — 확정 면접이 끝나면 다음 일정으로 안내
     expect(card.textContent).not.toMatch(/면접:/);
     expect(card.textContent).not.toContain('학생회관 302호');
     expect(within(card).getByText('동아리에서 심사 중입니다')).toBeInTheDocument();
-    expect(card).toHaveClass('border-line');
+    expect(card).toHaveClass('border-transparent');
     expect(card).not.toHaveClass('border-ink');
     const link = within(card).getByRole('link');
     expect(link).toHaveTextContent('지원서 보기');

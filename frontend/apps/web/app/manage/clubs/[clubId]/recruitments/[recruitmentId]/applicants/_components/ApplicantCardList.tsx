@@ -54,10 +54,10 @@ export function ApplicantCardList({
             data-applicant-card
             onClick={() => onOpenDetail(applicant.applicationId)}
             className={cn(
-              'card cursor-pointer border border-line border-l-4 p-3 transition',
+              'card cursor-pointer border border-l-4 p-3 transition',
+              // 세이지 면은 크림과 대비가 작아 선택됐을 때만 외곽선을 둔다. 왼쪽 상태 띠 색은 아래 border-l-* 가 덮는다.
+              isSelected ? 'border-line bg-sage-tint' : 'border-transparent',
               STATUS_STRIPE_CLASS[applicant.status],
-              // 선택 표시는 배경만 바꾼다 — border-sage 를 주면 왼쪽 상태 띠 색을 덮어쓴다.
-              isSelected && 'bg-sage-tint',
             )}
           >
             <div className="flex items-start gap-0.5">

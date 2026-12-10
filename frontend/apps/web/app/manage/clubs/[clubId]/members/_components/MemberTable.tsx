@@ -191,7 +191,7 @@ export function MemberTable({
               key={member.memberId}
               onClick={() => onOpenDetail(member)}
               className={cn(
-                'card cursor-pointer border border-line p-3.5',
+                'card cursor-pointer border border-transparent p-3.5',
                 isSelected && 'border-sage bg-cream/60',
               )}
             >

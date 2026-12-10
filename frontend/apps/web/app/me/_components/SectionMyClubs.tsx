@@ -116,7 +116,7 @@ export function SectionMyClubs({ myClubs, isPending = false, onRetry, isRetrying
                     'bg-paper rounded-[18px] px-5 py-5 flex flex-wrap xl:flex-nowrap items-center gap-x-4 gap-y-3',
                     'transition-[transform,box-shadow] duration-150',
                     'hover:-translate-y-0.5 hover:shadow-2',
-                    isManager ? 'border-[1.5px] border-ink' : 'border border-line',
+                    isManager ? 'border-[1.5px] border-ink' : 'border border-transparent',
                   )}
                 >
                   <div
