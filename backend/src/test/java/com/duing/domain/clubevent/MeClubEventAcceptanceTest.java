@@ -2,7 +2,9 @@ package com.duing.domain.clubevent;
 
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.notNullValue;
 
 import com.duing.common.IntegrationTestBase;
@@ -79,6 +81,9 @@ class MeClubEventAcceptanceTest extends IntegrationTestBase {
         join(memberClub, ClubMemberRole.MEMBER);
         join(officerClub, ClubMemberRole.OFFICER);
         join(leaderClub, ClubMemberRole.LEADER);
+        // 남의 동아리에도 회원이 있어야 서브쿼리의 사용자 조건이 빠졌을 때 이 테스트가 깨진다.
+        User otherUser = userRepository.save(UserFixture.unique());
+        clubMemberRepository.save(ClubMember.of(otherClub, otherUser, ClubMemberRole.MEMBER));
 
         Long thirdEventId = saveEvent(memberClub.getId(), "정기 공연", baseStartAt.plusDays(2));
         Long firstEventId = saveEvent(officerClub.getId(), "출사", baseStartAt);
@@ -90,6 +95,7 @@ class MeClubEventAcceptanceTest extends IntegrationTestBase {
                 .when().get("/api/v1/me/club-events" + windowQuery)
                 .then().statusCode(HttpStatus.OK.value())
                 .body("data.id", contains(firstEventId.intValue(), secondEventId.intValue(), thirdEventId.intValue()))
+                .body("data.clubId", not(hasItem(otherClub.getId().intValue())))
                 .body("data[0].clubId", equalTo(officerClub.getId().intValue()))
                 .body("data[0].clubName", equalTo("사진부"))
                 .body("data[0].title", equalTo("출사"))
@@ -99,16 +105,18 @@ class MeClubEventAcceptanceTest extends IntegrationTestBase {
     }
 
     @Test
-    @DisplayName("비 ACTIVE·삭제된 동아리, 삭제된 일정, 탈퇴한 멤버십의 일정은 제외된다")
+    @DisplayName("비 ACTIVE(운영 중단·승인 대기·반려)·삭제된 동아리, 삭제된 일정, 탈퇴한 멤버십의 일정은 제외된다")
     void listExcludesHiddenClubsEventsAndLeftMemberships() {
         Club activeClub = saveClub("활성 동아리", ClubStatus.ACTIVE);
         Club inactiveClub = saveClub("운영 중단 동아리", ClubStatus.INACTIVE);
         Club pendingClub = saveClub("승인 대기 동아리", ClubStatus.PENDING_APPROVAL);
+        Club rejectedClub = saveClub("반려된 동아리", ClubStatus.REJECTED);
         Club deletedClub = saveClub("삭제된 동아리", ClubStatus.ACTIVE);
         Club leftClub = saveClub("탈퇴한 동아리", ClubStatus.ACTIVE);
         join(activeClub, ClubMemberRole.MEMBER);
         join(inactiveClub, ClubMemberRole.MEMBER);
         join(pendingClub, ClubMemberRole.MEMBER);
+        join(rejectedClub, ClubMemberRole.MEMBER);
         join(deletedClub, ClubMemberRole.MEMBER);
         ClubMember leftMembership = join(leftClub, ClubMemberRole.MEMBER);
 
@@ -116,6 +124,7 @@ class MeClubEventAcceptanceTest extends IntegrationTestBase {
         Long deletedEventId = saveEvent(activeClub.getId(), "취소된 공연", baseStartAt);
         saveEvent(inactiveClub.getId(), "운영 중단 동아리의 일정", baseStartAt);
         saveEvent(pendingClub.getId(), "승인 대기 동아리의 일정", baseStartAt);
+        saveEvent(rejectedClub.getId(), "반려된 동아리의 일정", baseStartAt);
         saveEvent(deletedClub.getId(), "삭제된 동아리의 일정", baseStartAt);
         saveEvent(leftClub.getId(), "탈퇴한 동아리의 일정", baseStartAt);
 
