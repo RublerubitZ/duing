@@ -121,6 +121,15 @@ class AdminUserRoleControllerTest extends IntegrationTestBase {
     }
 
     @Test
+    @DisplayName("역할 관리자가 아닌 관리자는 없는 회원을 대상으로 해도 404 가 아닌 403 을 받는다 — 대상 존재 여부를 알 수 없다")
+    void otherAdminForbiddenBeforeTargetLookup() {
+        User otherAdmin = saveUser("다른관리자", UserRole.ADMIN);
+
+        changeRole(tokenFor(otherAdmin), 999_999L, "ADMIN")
+                .then().statusCode(HttpStatus.FORBIDDEN.value());
+    }
+
+    @Test
     @DisplayName("학생이 역할을 바꾸려 하면 403 을 반환한다")
     void studentForbidden() {
         User student = saveUser("일반학생", UserRole.STUDENT);

@@ -368,6 +368,7 @@ DUING_CLUB_DETAIL_DAILY_REVALIDATE_ENABLED=  # 동아리 상세 매일 재생성
 DUING_CLUB_LOGO_THUMBNAIL_BACKFILL_ENABLED=  # 동아리 로고 썸네일 백필(기동 뒤 백그라운드 1회, 썸네일 없는 로고). 운영 기본 활성(application-prod.yml), 끄려면 false
 DUING_RECRUITMENT_AUTO_CLOSE_ENABLED=  # 기간 종료 모집 자동 마감(00:40 KST, 종료 7일 경과·결과 없는 지원·결과를 기다리는 면접 대상이 남은 진행 중 면접 라운드 0인 OPEN 모집). 운영 기본 활성(application-prod.yml), 끄려면 false — 끄면 화면의 자동 마감 전망도 숨긴다
 DUING_ADMIN_PENDING_SNAPSHOT_ENABLED=  # 총동연 홈 처리 대기 추이 일별 기록(00:01 KST, KST 어제 하루 끝 남은 대기 건수). 운영 기본 활성(application-prod.yml), 끄려면 false
+DUING_ADMIN_ROLE_MANAGER_USER_ID=  # 총동연 회원 관리에서 관리자 지정·해제를 할 수 있는 단 한 사람의 users.id. 미설정=1, 빈 값·숫자 아님=기동 실패. 그 계정이 정지·탈퇴되면 이 값을 바꿔야 복구된다
 
 # 로컬 전용
 FILE_UPLOAD_DIR=/tmp/duing/uploads    # 로컬 파일 저장 경로
