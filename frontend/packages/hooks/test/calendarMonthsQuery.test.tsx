@@ -68,7 +68,7 @@ function asApiClient(stub: object): ApiClient {
 const apiClientStub = asApiClient({
   globalEvents: { list: async () => [] },
   recruitments: { calendar: async () => [] },
-  clubEvents: { list: async () => [] },
+  clubEvents: { list: async () => [], listMine: async () => [] },
 });
 
 const TWO_MONTHS = ['2026-08', '2026-09'];
@@ -85,9 +85,10 @@ function seedNonClubDomains(client: QueryClient) {
 /**
  * 도메인별 호출 횟수를 세는 스텁. 동아리 일정 응답은 조회 창의 월로 id 를 만들어
  * 달마다 다른 일정이 오게 한다(같은 id 는 병합 단계에서 접혀 개수 검증이 무의미해진다).
+ * 내 동아리 묶음 응답은 서버처럼 회원인 동아리마다 일정 1건을 담는다.
  */
 function makeCallCountingClient(myClubs: MyClubSummary[], adminListFails = false) {
-  const callCounts = { adminClubEvents: 0, clubEvents: 0, myClubs: 0 };
+  const callCounts = { adminClubEvents: 0, clubEvents: 0, mineClubEvents: 0, myClubs: 0 };
   const monthNumber = (params: { from?: string }): number => Number(params.from?.slice(5, 7) ?? 0);
   const apiClient = asApiClient({
     globalEvents: { list: async () => [] },
@@ -110,6 +111,18 @@ function makeCallCountingClient(myClubs: MyClubSummary[], adminListFails = false
             location: '동방',
           },
         ];
+      },
+      listMine: async (params: { from?: string }): Promise<AdminClubEventCard[]> => {
+        callCounts.mineClubEvents += 1;
+        return myClubs.map((club) => ({
+          id: club.clubId * 100 + monthNumber(params),
+          clubId: club.clubId,
+          clubName: club.clubName,
+          title: '동아리 정기모임',
+          startAt: '2026-08-10T10:00:00',
+          endAt: '2026-08-10T12:00:00',
+          location: '동방',
+        }));
       },
     },
     admin: {
@@ -144,6 +157,14 @@ const myClub: MyClubSummary = {
   activeRecruitmentCount: 0,
   joinedAt: '2026-03-01T00:00:00',
 };
+
+function makeMyClubs(count: number): MyClubSummary[] {
+  return Array.from({ length: count }, (_, index) => ({
+    ...myClub,
+    clubId: myClub.clubId + index,
+    clubName: `내 동아리 ${index + 1}`,
+  }));
+}
 
 function makeWrapper(client: QueryClient, apiClient: ApiClient = apiClientStub) {
   return function Wrapper({ children }: { children: ReactNode }) {
@@ -199,7 +220,7 @@ describe('useCalendarMonthsQuery', () => {
 
     expect(result.current.events).toEqual([]);
     expect(result.current.isLoading).toBe(false);
-    // 캐시에 달력 조회가 하나도 안 만들어져야 한다(비활성 myClubs 엔트리는 무관하므로 제외).
+    // 캐시에 달력 조회가 하나도 안 만들어져야 한다.
     const calendarHashes = client
       .getQueryCache()
       .getAll()
@@ -249,7 +270,7 @@ describe('useCalendarMonthsQuery', () => {
     expect(new Set(dates).size).toBe(dates.length);
   });
 
-  it('ADMIN 세션은 전 동아리 집계를 월당 1회만 부르고 동아리별 조회는 하지 않는다', async () => {
+  it('ADMIN 세션은 전 동아리 집계를 월당 1회만 부르고 동아리 일정 조회는 하지 않는다', async () => {
     // 총동연 분기를 "전 동아리 루프" 로 되돌리는 변경을 막는 잠금이다 —
     // 동아리 수만큼 요청이 나가면 이 카운트가 즉시 깨진다.
     const adminQueryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -268,33 +289,62 @@ describe('useCalendarMonthsQuery', () => {
     await waitFor(() => expect(adminRender.result.current.isLoading).toBe(false));
 
     expect(adminSession.callCounts.adminClubEvents).toBe(TWO_MONTHS.length);
+    expect(adminSession.callCounts.mineClubEvents).toBe(0);
     expect(adminSession.callCounts.clubEvents).toBe(0);
     expect(adminSession.callCounts.myClubs).toBe(0);
     expect(adminRender.result.current.events.map((event) => event.club)).toEqual([
       '다른 동아리',
       '다른 동아리',
     ]);
+  });
 
-    // ── 일반 학생은 기존 경로 그대로 (요청 수까지 회귀 잠금) ──
-    const studentQueryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    seedNonClubDomains(studentQueryClient);
-    const studentSession = makeCallCountingClient([myClub]);
+  it.each([0, 1, 5])(
+    '학생 세션은 동아리 %i개여도 달마다 묶음 조회 1건만 보낸다',
+    async (clubCount) => {
+      // 동아리 × 달 만큼 요청하던 경로로 되돌리는 변경을 막는 잠금이다 — 내 동아리 목록도 조회하지 않는다.
+      const studentQueryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      seedNonClubDomains(studentQueryClient);
+      const studentClubs = makeMyClubs(clubCount);
+      const studentSession = makeCallCountingClient(studentClubs);
 
-    const studentRender = renderHook(
+      const studentRender = renderHook(
+        () =>
+          useCalendarMonthsQuery(TWO_MONTHS, { isAuthenticated: true, isAdmin: false, mappers }),
+        { wrapper: makeWrapper(studentQueryClient, studentSession.apiClient) },
+      );
+
+      await waitFor(() => expect(studentRender.result.current.isLoading).toBe(false));
+
+      expect(studentSession.callCounts.mineClubEvents).toBe(TWO_MONTHS.length);
+      expect(studentSession.callCounts.clubEvents).toBe(0);
+      expect(studentSession.callCounts.myClubs).toBe(0);
+      expect(studentSession.callCounts.adminClubEvents).toBe(0);
+      // 출처 동아리는 응답의 clubName 으로 채워진다(달마다 동아리 수만큼).
+      expect(studentRender.result.current.events.map((event) => event.club).sort()).toEqual(
+        studentClubs.flatMap((club) => [club.clubName, club.clubName]).sort(),
+      );
+    },
+  );
+
+  it('비로그인 세션은 동아리 일정을 조회하지 않는다', async () => {
+    const guestQueryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    seedNonClubDomains(guestQueryClient);
+    const guestSession = makeCallCountingClient([myClub]);
+
+    const guestRender = renderHook(
       () =>
-        useCalendarMonthsQuery(TWO_MONTHS, { isAuthenticated: true, isAdmin: false, mappers }),
-      { wrapper: makeWrapper(studentQueryClient, studentSession.apiClient) },
+        useCalendarMonthsQuery(TWO_MONTHS, { isAuthenticated: false, isAdmin: false, mappers }),
+      { wrapper: makeWrapper(guestQueryClient, guestSession.apiClient) },
     );
 
-    await waitFor(() => expect(studentRender.result.current.isLoading).toBe(false));
+    await waitFor(() => expect(guestRender.result.current.isLoading).toBe(false));
 
-    expect(studentSession.callCounts.adminClubEvents).toBe(0);
-    expect(studentSession.callCounts.myClubs).toBe(1);
-    expect(studentSession.callCounts.clubEvents).toBe(TWO_MONTHS.length);
-    expect(studentRender.result.current.events.map((event) => event.club)).toEqual([
-      '내 동아리',
-      '내 동아리',
-    ]);
+    expect(guestSession.callCounts).toEqual({
+      adminClubEvents: 0,
+      clubEvents: 0,
+      mineClubEvents: 0,
+      myClubs: 0,
+    });
   });
 
   it('ADMIN 집계 조회가 실패하면 오류로 집계된다', async () => {

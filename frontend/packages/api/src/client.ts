@@ -116,6 +116,7 @@ import type {
   CreateClubNoticePayload,
   UpdateClubNoticePayload,
   ClubNoticeDetail,
+  AdminClubEventCard,
   ClubEventCard,
   ClubEventDetail,
   ClubEventListParams,
@@ -490,6 +491,8 @@ export type DuingApiClient = {
   };
   clubEvents: {
     list(clubId: number, params?: ClubEventListParams): Promise<ClubEventCard[]>;
+    // GET /me/club-events — 회원인 ACTIVE 동아리 일정 묶음(출처 동아리 포함, 관리자 집계와 같은 모양)
+    listMine(params: ClubEventListParams): Promise<AdminClubEventCard[]>;
     get(clubId: number, eventId: number): Promise<ClubEventDetail>;
     create(clubId: number, payload: CreateClubEventPayload): Promise<number>;
     update(clubId: number, eventId: number, payload: UpdateClubEventPayload): Promise<void>;
@@ -1296,6 +1299,10 @@ export function createApiClient(options: CreateApiClientOptions): DuingApiClient
       list: (clubId, params) =>
         jsonOk<ClubEventCard[]>(
           http.get(`clubs/${clubId}/events`, { searchParams: cleanParams(params ?? {}) }),
+        ),
+      listMine: (params) =>
+        jsonOk<AdminClubEventCard[]>(
+          http.get('me/club-events', { searchParams: cleanParams(params) }),
         ),
       get: (clubId, eventId) =>
         jsonOk<ClubEventDetail>(http.get(`clubs/${clubId}/events/${eventId}`)),

@@ -36,7 +36,12 @@ export function useCreateClubEventMutation(clubId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (payload: CreateClubEventPayload) => client.clubEvents.create(clubId, payload),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: clubEventKeys.byClub(clubId) }),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: clubEventKeys.byClub(clubId) }),
+        // 캘린더의 내 동아리 묶음 조회는 동아리 축 밖이라 따로 무효화한다.
+        queryClient.invalidateQueries({ queryKey: clubEventKeys.mineAll() }),
+      ]),
   });
 }
 
@@ -46,7 +51,12 @@ export function useUpdateClubEventMutation(clubId: number) {
   return useMutation({
     mutationFn: ({ eventId, payload }: { eventId: number; payload: UpdateClubEventPayload }) =>
       client.clubEvents.update(clubId, eventId, payload),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: clubEventKeys.byClub(clubId) }),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: clubEventKeys.byClub(clubId) }),
+        // 캘린더의 내 동아리 묶음 조회는 동아리 축 밖이라 따로 무효화한다.
+        queryClient.invalidateQueries({ queryKey: clubEventKeys.mineAll() }),
+      ]),
   });
 }
 
@@ -55,6 +65,11 @@ export function useRemoveClubEventMutation(clubId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (eventId: number) => client.clubEvents.remove(clubId, eventId),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: clubEventKeys.byClub(clubId) }),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: clubEventKeys.byClub(clubId) }),
+        // 캘린더의 내 동아리 묶음 조회는 동아리 축 밖이라 따로 무효화한다.
+        queryClient.invalidateQueries({ queryKey: clubEventKeys.mineAll() }),
+      ]),
   });
 }
