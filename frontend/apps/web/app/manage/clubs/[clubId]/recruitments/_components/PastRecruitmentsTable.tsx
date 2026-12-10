@@ -67,7 +67,7 @@ export function PastRecruitmentsTable({ clubId, recruitments: unsortedRecruitmen
       {/* 표는 lg 부터 — md(768~1023)는 사이드바가 붙어 본문이 415px 쯤이라 열이 눌려 글자가 세로로 쌓였다. 그 구간은 카드 목록을 쓴다. */}
       <div className="hidden overflow-x-auto lg:block">
         <table className="w-full text-sm">
-          <thead className="bg-graysoft text-left">
+          <thead className="border-b border-line text-left">
             <tr>
               <th className="px-4 py-3 font-medium text-charcoal-2">모집</th>
               <th className="px-4 py-3 font-medium text-charcoal-2">기간</th>
