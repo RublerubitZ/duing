@@ -83,10 +83,13 @@ psql 출력은 ERROR 줄만 값 마스킹해 내보내고 서버 로그의 ERROR
 
 - `Select snapshot`·`Download snapshot` — R2 자격·주소와 그날 백업 실행(`gh run list --workflow backup.yml --limit 3`)을 확인한다.
   세 파일 중 하나가 없거나 `gzip -t` 가 실패하면 그날 업로드가 불완전한 것이니 백업을 다시 돌린다.
-- `Apply schema (tolerant)` — 로그의 '허용 목록 밖 오류'가 바닐라 PG 에 없는 Supabase 전용 객체 때문인지 본다. 그렇다면 워크플로의
-  허용 패턴에 넣고, 아니면 덤프 문제로 다룬다.
-- `Apply data`·`Verify` — `-f snapshot=<전날 폴더>` 로 다시 돌려 그날 덤프만 깨졌는지 가른다. 그날만 실패하면 백업을 다시 돌리고,
-  전날도 실패하면 덤프 형식이나 스키마가 바뀐 것이라 아래 §4 함정과 함께 로컬에서 재현한다(공개 로그에는 값이 가려져 있다).
+- `Apply schema (tolerant)` — 로그의 '허용 목록 밖 오류'가 바닐라 PG 에 없는 Supabase 전용 객체 때문인지 본다. 로그에는 객체 이름이
+  가려져 있으니 스냅샷을 내려받아 아래 §4 대로 로컬에서 확인한다. 그렇다면 워크플로의 허용 패턴에 넣고, 아니면 덤프 문제로 다룬다.
+- 그 밖의 스텝(`Prepare vanilla Postgres`·`Apply roles`·`Filter data to public schema`·`Apply data`·`Verify`) —
+  `-f snapshot=<전날 폴더>` 로 다시 돌려 그날 덤프만 깨졌는지 가른다. 그날만 실패하면 백업을 다시 돌리고, 전날도 실패하면 덤프
+  형식이나 스키마가 바뀐 것이라 아래 §4 함정과 함께 로컬에서 재현한다(공개 로그에는 값이 가려져 있다).
+
+백업을 다시 돌렸거나 워크플로를 고쳤으면 리허설도 다시 돌려 success 인지 확인한다.
 
 **이 리허설이 답하지 않는 것**: Supabase → Supabase 복원의 Pooler 경유 적재 가능 여부, 그리고 §3 원형처럼 3파일을 한
 트랜잭션에 넣는 조합(리허설은 schema 단계를 오류 허용으로 따로 돌린다). 스크래치 Supabase 프로젝트가 생기면 같은
