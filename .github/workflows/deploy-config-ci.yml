@@ -1,7 +1,7 @@
 # 배포 설정 사전 검증 — deploy/ 의 docker-compose.yml·Caddyfile 이 바뀔 때, 서버로 반영되기 전에
 # CI 에서 문법을 검증한다. deploy-backend.yml 이 이 파일들을 main 푸시 시 서버로 복사하므로,
 # 오설정이 서버까지 도달하지 못하도록 여기서 먼저 막는다(서버측 2차 검증은 deploy-backend.yml 에도 있음).
-# deploy-backend.yml 자체가 바뀔 때는 그 안의 스크립트를 린트한다(실행하지는 않는다).
+# deploy-backend.yml·backup.yml·restore-rehearsal.yml 이 바뀔 때는 그 안의 스크립트를 린트한다(실행하지는 않는다).
 
 name: Deploy Config CI
 
@@ -13,7 +13,7 @@ on:
       - '.github/workflows/deploy-config-ci.yml'
       # 클라이언트 IP 복원 단언이 이 파일의 forward-headers-strategy 를 검사한다(ci-gate.yml 의 판정과 한 쌍).
       - 'backend/src/main/resources/application-prod.yml'
-      # 권한·해시 단언이 이 두 파일을 검사한다(ci-gate.yml 의 판정과 한 쌍).
+      # 권한·해시 단언과 스크립트 린트가 이 두 파일을 검사한다(ci-gate.yml 의 판정과 한 쌍).
       - '.github/workflows/backup.yml'
       - '.github/workflows/restore-rehearsal.yml'
       # 스크립트 린트와 Caddy 태그 단언이 이 파일을 검사한다(ci-gate.yml 의 판정과 한 쌍).
@@ -220,18 +220,22 @@ jobs:
       - name: Lint backup.yml·restore-rehearsal.yml scripts
         # 백업·복원 리허설 워크플로의 run 스크립트도 문법과 shellcheck(warning 이상)로 본다 — 실패·취소 때만 도는 스텝(Slack 알림)은
         # 실제 장애가 나야 처음 실행된다. 읽기만 하고 실행하지 않는다. 미정의 변수는 소문자만 본다(위 스텝의 run 블록과 같다).
-        # run 안에 직접 쓴 GitHub 표현식은 러너가 실행 전에 값으로 바꾸므로, 자리를 채우는 낱말로 바꿔 본다(backup.yml 의 R2 업로드).
+        # run 안에 직접 쓴 GitHub 표현식은 러너가 실행 전에 값으로 바꾸므로, 자리를 채우는 변수 참조로 바꿔 본다(backup.yml 의
+        # R2 업로드) — 낱말로 바꾸면 표현식을 쓴 비교문이 '상수 비교'로 걸린다. run 스크립트는 bash 로만 본다.
         run: |
           set -euo pipefail
           for workflow in .github/workflows/backup.yml .github/workflows/restore-rehearsal.yml; do
-            # 스텝 수를 정수 하나로 읽지 못하면 bash 가 아래 반복을 통째로 건너뛰고도 0 으로 끝난다 — 먼저 단언한다.
+            # 스텝 수를 정수 하나로 읽지 못하면 아래 반복이 돌지 않은 채 0 으로 끝날 수 있다 — 먼저 단언한다.
             step_count=$(yq '[.jobs[].steps[] | select(.run)] | length' "$workflow")
             [ "$step_count" -ge 1 ] 2> /dev/null \
               || { echo "::error::${workflow} 의 run 스크립트를 읽지 못했습니다"; exit 1; }
-            for step_index in $(seq 0 $((step_count - 1))); do
+            # 다른 셸을 지정한 스텝은 bash 로 보면 틀리게 통과할 수 있다 — shell 지정이 생기면 막는다.
+            ! grep -qE '^[[:space:]]+shell:' "$workflow" \
+              || { echo "::error::${workflow} 에 shell 지정이 있습니다 — 이 단계는 run 스크립트를 bash 로만 봅니다(셸을 바꾸려면 이 단계도 함께 고칩니다)"; exit 1; }
+            for ((step_index = 0; step_index < step_count; step_index++)); do
               step_name=$(yq -r "[.jobs[].steps[] | select(.run)][$step_index].name" "$workflow")
               yq -r "[.jobs[].steps[] | select(.run)][$step_index].run" "$workflow" \
-                | sed -E 's/\$\{\{([^}]|\}[^}])*\}\}/GITHUB_EXPRESSION/g' > /tmp/workflow-step.sh
+                | sed -E 's/\$\{\{([^}]|\}[^}])*\}\}/${GITHUB_EXPRESSION}/g' > /tmp/workflow-step.sh
               bash -n /tmp/workflow-step.sh \
                 || { echo "::error::${workflow} '${step_name}' 스크립트에 문법 오류가 있습니다(줄 번호는 스크립트 첫 줄이 1)"; exit 1; }
               shellcheck --shell=bash --severity=warning /tmp/workflow-step.sh \
