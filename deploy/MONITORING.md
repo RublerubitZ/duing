@@ -106,10 +106,10 @@ EOF
 ## 런북 — Slack 알림이 안 올 때
 
 1. 서비스 영향은 없다(격리 설계). 급하지 않다.
-2. Sentry 에 `Slack 운영 알림 전송 실패 — reason=HTTP_4xx/5xx/…` 이슈가 있으면: 4xx(특히 404/410) = webhook 폐기됨 → 재발급 후 `.env` 교체·재기동(`docker compose up -d` — `restart` 는 `.env` 를 다시 읽지 않는다). GitHub Secrets 의 값은 되읽어 대조할 수 없으니 같은 새 webhook 으로 함께 바꾸고 4번 끝의 방법으로 확인한다. 5xx/타임아웃 = Slack 측 장애, 자연 복구.
+2. Sentry 에 `Slack 운영 알림 전송 실패 — reason=HTTP_4xx/5xx/…` 이슈가 있으면: 4xx(특히 404/410) = webhook 폐기됨 → 재발급 후 `.env` 교체·재기동(`docker compose up -d` — `restart` 는 `.env` 를 다시 읽지 않는다. 컨테이너를 다시 만들어 1~2분 끊기고 배포의 헬스 게이트·자동 롤백을 거치지 않으니 한가한 시간에 하고, 끝나면 `docker compose ps` 로 healthy 를, 시작 로그에서 `[Slack 운영 알림] 활성` 을 확인한다). GitHub Secrets 의 값은 되읽어 대조할 수 없으니 같은 새 webhook 으로 함께 바꾸고 4번 끝의 방법으로 확인한다. 5xx/타임아웃 = Slack 측 장애, 자연 복구.
 3. 이슈가 없고 조용하면: 컨테이너 시작 로그에 `[Slack 운영 알림] 비활성` WARN 이 있는지(= 서버 `.env` 의 `SLACK_WEBHOOK_URL` 미설정) 확인.
 4. 배포 결과·백업 실패·복원 리허설 실패 알림(GitHub Actions 가 보내는 것)이 안 오면: 그 실행 로그의 `Notify Slack` 스텝을 본다. `전송 완료(HTTP 2xx)` 면 Slack 이 받은 것이다. `전송 실패` 경고는 괄호 안 응답 코드로 가른다 — 4xx(특히 404/410) = GitHub Secrets 의 `SLACK_WEBHOOK_URL` 이 폐기됐거나 채널이 지워진 것 → 재발급 후 Secrets 교체(서버 `.env` 도 같은 새 웹훅으로 함께 교체·재기동 — 2번), 5xx·000(응답 없음 — 연결 불가·시간 초과) = Slack 쪽 장애나 일시적인 연결 문제 → 다음 실행에서도 이어지는지 본다. 이어지거나 3xx 면 Secrets 의 값이 웹훅 주소 그대로인지(끝 공백·개행·잘림 — 끝 공백·개행은 000 으로 찍힌다) 확인하고 다시 넣는다. `미설정` 이면 Secrets 에 값이 없다.
-   - Secrets 를 바꾸거나 다시 넣은 뒤에는 바로 확인한다 — 백업·복원 리허설 알림은 잡이 실패하거나 취소돼야만 돌아, 그냥 두면 잘못 넣은 값이 다음 장애 때에야 드러난다. 먼저 채널에 검증용 실패 알림이 한 건 간다고 알려 두고, `gh workflow run restore-rehearsal.yml -f snapshot=1999/01/01`(없는 스냅샷이라 내려받기 단계에서 실패하고 DB 는 건드리지 않는다)을 돌린다. `gh run list --workflow restore-rehearsal.yml --limit 1` 로 실행 ID 를 보고 `gh run view <ID> --log | grep '전송'` 에서 `전송 완료(HTTP 200)` 을, 채널에서 복원 리허설 실패 알림을 확인한다.
+   - Secrets 를 바꾸거나 다시 넣은 뒤에는 바로 확인한다 — 백업·복원 리허설 알림은 잡이 실패하거나 취소돼야만 돌아, 그냥 두면 잘못 넣은 값이 다음 장애 때에야 드러난다. 먼저 채널에 검증용 실패 알림이 한 건 간다고 알려 두고, `gh workflow run restore-rehearsal.yml -f snapshot=1999/01/01`(없는 스냅샷이라 내려받기 단계에서 실패하고 DB 는 건드리지 않는다)을 돌린다. `gh run list --workflow restore-rehearsal.yml --limit 1` 로 실행 ID 를 보고, 실행이 끝난 뒤(보통 1분 안 — `gh run watch <ID>` 로 기다릴 수 있다) `gh run view <ID> --log | grep -E '전송 (완료|실패)\(HTTP [0-9]'` 에 `전송 완료(HTTP 200)` 한 줄이 나오는지, 채널에 복원 리허설 실패 알림이 왔는지 확인한다. 그냥 `grep '전송'` 은 로그에 함께 찍히는 스크립트 본문(완료·실패 문구가 둘 다 있다)까지 잡는다. 한 줄도 없으면 `미설정` 이다. 이 실행은 develop 머리 커밋에 실패한 체크로 남는다 — 필수 체크가 아니라 머지를 막지 않는다.
 
 ## 런북 — 프론트 재생성 트리거 연속 실패
 
