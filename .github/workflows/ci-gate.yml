@@ -12,7 +12,9 @@ name: CI Gate
 #
 # 가짜 초록 방지: 아래 gate 잡은 "변경이 있었는데 성공이 아닌" 경우와 "변경이 없었는데 skipped 가
 # 아닌" 경우를 모두 실패로 처리한다. 판정 근거(changes)와 실행 결과(needs.*.result)가 같은 런 안에
-# 있으므로, 검사가 돌지 않았는데 통과하는 경로가 구조적으로 존재하지 않는다.
+# 있으므로, 영역으로 판정된 변경이 검사 없이 통과하는 경로가 구조적으로 존재하지 않는다. 어느 영역에도 들지 않는
+# 파일(새 워크플로·dependabot.yml 등)만 바꾼 PR 은 돌릴 검사가 없어 그대로 통과한다 — 그런 파일에 검사를 붙이면
+# 아래 Classify 에도 영역을 더한다.
 
 on:
   pull_request:
@@ -56,7 +58,8 @@ jobs:
           deploy=false
 
           # 게이트 자신이 바뀌면 판정 로직 자체가 검증 대상이라 전 영역을 모두 돌린다(누락 방지).
-          if grep -qE '^\.github/workflows/ci-gate\.yml$' changed.txt; then
+          # 변경 경로가 3000건 이상이어도 전 영역을 돌린다 — PR 파일 목록 API 는 3000개에서 잘려, 그 뒤 파일의 영역을 알 수 없다.
+          if grep -qE '^\.github/workflows/ci-gate\.yml$' changed.txt || [ "$(wc -l < changed.txt)" -ge 3000 ]; then
             backend=true
             frontend=true
             deploy=true
