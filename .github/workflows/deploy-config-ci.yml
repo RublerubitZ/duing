@@ -176,6 +176,19 @@ jobs:
           { yq -e '[.jobs[].steps[] | select(.with.script)] | length >= 1' "$workflow" \
               && yq -e '[.jobs[].steps[] | select((.uses // "") | test("^appleboy/ssh-action@")) | select(.with.script == null)] | length == 0' "$workflow"; } > /dev/null \
             || { echo "::error::deploy-backend.yml 의 서버 스크립트(with.script)를 읽지 못했습니다 — 스크립트를 옮겼다면 이 단계가 읽는 자리도 함께 고칩니다"; exit 1; }
+          # with.envs 의 이름은 러너 환경에 있어야 서버로 넘어간다 — 그 스텝·그 스텝의 잡·워크플로 env 의 키이거나 GitHub 이 넣는
+          # 변수(GITHUB_*·RUNNER_*, 기본으로는 없는 GITHUB_TOKEN 제외)여야 한다. env 키 오타·삭제는 아래 미정의 검사를 통과한다
+          # (envs 의 이름을 정의된 것으로 알려 준다). ssh-action 은 이름을 대문자로 바꿔 찾으므로 대문자로 맞춰 본다.
+          # 앞 스텝이 GITHUB_ENV 로 만든 이름과 러너에 원래 있는 다른 변수(HOME 등)는 보지 못한다 — 스텝 env 에 다시 적어 넘긴다.
+          missing_envs=$(yq -r '
+            explode(.) | . as $root | [ $root.jobs[] | . as $job | ($job.steps // [])[] | select(.with.script) | . as $step
+              | (((.with.envs // "") | split(",") | map(trim | upcase)
+                  | map(select(. != "" and (. == "GITHUB_TOKEN" or (test("^(GITHUB|RUNNER)_") | not)))))
+                 - (($step.env // {} | keys) + ($job.env // {} | keys) + ($root.env // {} | keys)))
+              | select(length > 0) | ($step.name // "(이름 없음)") + ": " + join(" ") ] | join(", ")' "$workflow") \
+            || { echo "::error::deploy-backend.yml 의 env·with.envs 를 읽지 못했습니다 — env 는 키와 값을 적은 맵이어야 대조할 수 있습니다"; exit 1; }
+          [ -z "$missing_envs" ] \
+            || { echo "::error::deploy-backend.yml 의 with.envs 에 있지만 env 에 없는 이름 — ${missing_envs} (스텝 env 에 키를 적거나 envs 에서 뺍니다)"; exit 1; }
           step_count=$(yq '[.jobs[].steps[]] | length' "$workflow")
           linted_count=0
           for step_index in $(seq 0 $((step_count - 1))); do
@@ -192,15 +205,6 @@ jobs:
             if yq -e "[.jobs[].steps[]][$step_index].with.script" "$workflow" > /dev/null 2>&1; then
               yq -r "[.jobs[].steps[]][$step_index].with.envs // \"\"" "$workflow" | tr ', \t' '\n' | sed -n 's/^..*$/: "${&:=}"/p' >> /tmp/deploy-step.sh
               uppercase_check="--enable=check-unassigned-uppercase"
-              # with.envs 의 이름은 러너 환경에 있어야 서버로 넘어간다 — 스텝·잡·워크플로 env 의 키이거나 GitHub 이 넣는 변수
-              # (GITHUB_*·RUNNER_*)여야 한다. env 키 오타·삭제는 위 검사를 통과한다(envs 의 이름을 정의된 것으로 알려 줬다).
-              missing_envs=$(step_index="$step_index" yq -r '
-                . as $root | [$root.jobs[].steps[]][env(step_index)]
-                | ((.with.envs // "") | split(",") | map(trim) | map(select(. != "" and (test("^(GITHUB|RUNNER)_") | not))))
-                  - ((.env // {} | keys) + ($root.env // {} | keys) + [$root.jobs[].env // {} | keys | .[]])
-                | join(" ")' "$workflow")
-              [ -z "$missing_envs" ] \
-                || { echo "::error::deploy-backend.yml '${step_name}' 의 with.envs 에 있지만 env 에 없는 이름: ${missing_envs}"; exit 1; }
             fi
             shellcheck --shell=bash --severity=warning --exclude=SC2155 $uppercase_check /tmp/deploy-step.sh \
               || { echo "::error::deploy-backend.yml '${step_name}' 스크립트가 shellcheck(warning 이상)에 걸렸습니다(줄 번호는 스크립트 첫 줄이 1)"; exit 1; }
