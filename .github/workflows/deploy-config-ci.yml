@@ -229,8 +229,8 @@ jobs:
             step_count=$(yq '[.jobs[].steps[] | select(.run)] | length' "$workflow")
             [ "$step_count" -ge 1 ] 2> /dev/null \
               || { echo "::error::${workflow} 의 run 스크립트를 읽지 못했습니다"; exit 1; }
-            # 다른 셸을 지정한 스텝은 bash 로 보면 틀리게 통과할 수 있다 — shell 지정이 생기면 막는다.
-            ! grep -qE '^[[:space:]]+shell:' "$workflow" \
+            # 다른 셸을 지정한 스텝은 bash 로 보면 틀리게 통과할 수 있다 — shell 키가 어디에든 생기면 막는다(적는 꼴과 무관하게 YAML 로 본다).
+            yq -e '[.. | select(tag == "!!map") | select(has("shell"))] | length == 0' "$workflow" > /dev/null 2>&1 \
               || { echo "::error::${workflow} 에 shell 지정이 있습니다 — 이 단계는 run 스크립트를 bash 로만 봅니다(셸을 바꾸려면 이 단계도 함께 고칩니다)"; exit 1; }
             for ((step_index = 0; step_index < step_count; step_index++)); do
               step_name=$(yq -r "[.jobs[].steps[] | select(.run)][$step_index].name" "$workflow")
