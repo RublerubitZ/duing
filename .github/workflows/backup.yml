@@ -137,7 +137,7 @@ jobs:
           # 5xx 는 Slack 쪽 장애, 000 은 응답을 못 받은 것(연결 불가·시간 초과)이다(deploy/MONITORING.md 의 런북).
           HTTP_CODE="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 -X POST -H 'Content-Type: application/json' \
             --data "$PAYLOAD" "$SLACK_WEBHOOK_URL" 2>/dev/null)"
-          case "$HTTP_CODE" in
+          case "$HTTP_COD" in
             2??) echo "Slack 백업 실패 알림 전송 완료(HTTP ${HTTP_CODE})" ;;
             *)   echo "::warning::Slack 백업 실패 알림 전송 실패(HTTP ${HTTP_CODE:-000}, 잡 결과와 무관)" ;;
           esac
