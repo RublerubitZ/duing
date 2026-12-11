@@ -166,8 +166,6 @@ jobs:
         # 읽기만 하고 실행하지 않으므로 되돌리기 논리와 바뀐 액션 버전은 여전히 첫 main 배포에서 본다(루트 CLAUDE.md 의 Dependabot 절).
         # yq·shellcheck 는 러너 이미지에 들어 있는 것을 쓴다. run 블록은 모두 bash 로 본다 — 스크립트 안에 GitHub 표현식을
         # 직접 쓰거나 다른 shell 을 쓰면 여기서 걸린다(값은 env 로 넘긴다).
-        # SC2155(선언과 대입을 한 줄에)는 뺀다 — 지금 스크립트의 export DOCKER_CONFIG="$(mktemp -d)" 한 줄이 걸리는데, 그 파일은
-        # 주석만 고쳐도 다음 릴리스에서 백엔드가 다시 뜬다(트리거 paths 에 자기 자신이 있다). 그 줄을 고치는 PR 에서 이 제외도 지운다.
         run: |
           set -euo pipefail
           workflow=.github/workflows/deploy-backend.yml
@@ -207,7 +205,7 @@ jobs:
               yq -r "[.jobs[].steps[]][$step_index].with.envs // \"\"" "$workflow" | tr ', \t' '\n' | tr '[:lower:]' '[:upper:]' | sed -n 's/^..*$/: "${&:=}"/p' >> /tmp/deploy-step.sh
               uppercase_check="--enable=check-unassigned-uppercase"
             fi
-            shellcheck --shell=bash --severity=warning --exclude=SC2155 $uppercase_check /tmp/deploy-step.sh \
+            shellcheck --shell=bash --severity=warning $uppercase_check /tmp/deploy-step.sh \
               || { echo "::error::deploy-backend.yml '${step_name}' 스크립트가 shellcheck(warning 이상)에 걸렸습니다(줄 번호는 스크립트 첫 줄이 1)"; exit 1; }
             echo "린트 통과: ${step_name}"
             linted_count=$((linted_count + 1))

@@ -120,7 +120,8 @@ jobs:
             # 임시 DOCKER_CONFIG 로 격리 로그인 — 서버에 상주하는 수동 pull 용 PAT 로그인
             # (~/.docker/config.json)을 덮어쓰지 않는다. GITHUB_TOKEN 은 잡 종료 시 만료되므로
             # 운영자 PAT 와 분리해 둬야 배포 후에도 수동 docker pull 이 깨지지 않는다.
-            export DOCKER_CONFIG="$(mktemp -d)"
+            DOCKER_CONFIG="$(mktemp -d)"
+            export DOCKER_CONFIG
             # 종료 트랩 — 설정 교체를 시작했고(swapped) 헬스 게이트를 통과하지 못했으면(settled 아님) 어떻게 끝나든(exit·set -e·출력 끊김)
             # 두 설정 파일과 .env 의 BACKEND_IMAGE 를 배포 전 값으로 되돌리고 확인한 뒤 다시 띄운다. 끝에 DOCKER_CONFIG 를 지우고
             # 원래 종료 코드로 끝난다. 강제 종료(kill -9·서버 중단)는 보장하지 않는다(deploy/UPTIME.md 의 Caddy 롤백 (증상별)).
@@ -406,7 +407,6 @@ jobs:
             "시간: $(TZ=Asia/Seoul date '+%Y-%m-%d %H:%M') KST" \
             "실행: ${RUN_URL}")"
           PAYLOAD="$(jq -cn --arg text "$TEXT" '{text: $text}')"
-          # URL 은 시크릿 — 실패 시에도 에러 본문을 출력하지 않는다.
           # 응답 코드 세 자리만 남긴다(주소·본문 없음). 2xx 만 전송 완료로 본다 — 4xx 는 웹훅이 거절한 것(주소 폐기·채널 삭제),
           # 5xx 는 Slack 쪽 장애, 000 은 응답을 못 받은 것(연결 불가·시간 초과)이다(deploy/MONITORING.md 의 런북).
           HTTP_CODE="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 -X POST -H 'Content-Type: application/json' \
