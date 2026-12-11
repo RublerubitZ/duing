@@ -218,11 +218,12 @@ jobs:
             fi
             # -z·-n 으로 한 번이라도 검사한 변수는 shellcheck 가 다른 줄의 참조까지 보지 않는다 — 알림 스텝이 SLACK_WEBHOOK_URL 을
             # 그렇게 검사해, env 키를 지우거나 틀려도 통과하고 실행하면 '미설정' 으로 조용히 끝난다. 검사문을 -e 로 바꾼 사본으로
-            # 미정의 참조만 한 번 더 본다(줄 번호는 그대로다). [ "$X" ]·[[ -v X ]]·${X:-…}·${X:+…} 로 다룬 변수는 여전히 보지 않는다.
+            # 미정의 참조만 한 번 더 본다(줄 번호는 그대로다). [ "$X" ]·[[ -v X ]]·${X:-…}·${X:+…} 로 다룬 변수는 여전히 보지 않고,
+            # 괄호로 묶은 검사와 여러 줄 [[ 의 줄 맨 앞 검사도 바꾸지 못해 보지 않는다.
             sed -E 's/((\[\[?|&&|\|\||!|test)[[:space:]]+)-[nz]([[:space:]])/\1-e\3/g' /tmp/deploy-step.sh > /tmp/deploy-step-tested.sh
             { shellcheck --shell=bash --severity=warning --enable=check-unassigned-uppercase /tmp/deploy-step.sh \
                 && shellcheck --shell=bash --include=SC2154 --enable=check-unassigned-uppercase /tmp/deploy-step-tested.sh; } \
-              || { echo "::error::deploy-backend.yml '${step_name}' 스크립트가 shellcheck(warning 이상)에 걸렸습니다(줄 번호는 스크립트 첫 줄이 1. SC2154 는 정의를 찾지 못한 변수 — 오타가 아니면 run 블록은 스텝 env 에 적고, 러너·서버에 원래 있는 변수는 \${X:-} 로 씁니다)"; exit 1; }
+              || { echo "::error::deploy-backend.yml '${step_name}' 스크립트가 shellcheck(warning 이상)에 걸렸습니다(줄 번호는 스크립트 첫 줄이 1, -tested.sh 출력에는 -z·-n 이 -e 로 보입니다. SC2154 는 정의를 찾지 못한 변수 — 오타가 아니면 run 블록은 스텝 env 에, 서버 스크립트가 넘겨받을 값은 with.envs 와 스텝 env 에 적고, 러너·서버에 원래 있는 변수는 \${X:-} 로 씁니다)"; exit 1; }
             echo "린트 통과: ${step_name}"
             linted_count=$((linted_count + 1))
           done
@@ -263,7 +264,7 @@ jobs:
               sed -E 's/((\[\[?|&&|\|\||!|test)[[:space:]]+)-[nz]([[:space:]])/\1-e\3/g' /tmp/workflow-step.sh > /tmp/workflow-step-tested.sh
               { shellcheck --shell=bash --severity=warning --enable=check-unassigned-uppercase /tmp/workflow-step.sh \
                   && shellcheck --shell=bash --include=SC2154 --enable=check-unassigned-uppercase /tmp/workflow-step-tested.sh; } \
-                || { echo "::error::${workflow} '${step_name}' 스크립트가 shellcheck(warning 이상)에 걸렸습니다(줄 번호는 스크립트 첫 줄이 1. SC2154 는 정의를 찾지 못한 변수 — 오타가 아니면 그 이름을 스텝 env 에 적고, 러너에 원래 있는 변수는 \${X:-} 로 씁니다)"; exit 1; }
+                || { echo "::error::${workflow} '${step_name}' 스크립트가 shellcheck(warning 이상)에 걸렸습니다(줄 번호는 스크립트 첫 줄이 1, -tested.sh 출력에는 -z·-n 이 -e 로 보입니다. SC2154 는 정의를 찾지 못한 변수 — 오타가 아니면 그 이름을 스텝 env 에 적고, 러너에 원래 있는 변수는 \${X:-} 로 씁니다)"; exit 1; }
               echo "린트 통과: ${workflow##*/} — ${step_name}"
             done
           done
