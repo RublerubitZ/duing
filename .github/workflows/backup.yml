@@ -113,12 +113,11 @@ jobs:
       - name: Notify Slack (backup failure)
         if: failure() || cancelled()
         env:
-          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
           JOB_STATUS: ${{ job.status }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set +e
-          if [ -z "$SLACK_WEBHOOK_URL" ]; then
+          if [[ (-z "$SLACK_WEBHOOK_URL") ]]; then
             echo "SLACK_WEBHOOK_URL 미설정 — 백업 실패 알림 생략"
             exit 0
           fi
