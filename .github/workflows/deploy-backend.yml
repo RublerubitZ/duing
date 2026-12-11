@@ -193,7 +193,6 @@ jobs:
             if [ ! -f incoming/docker-compose.yml ] || [ ! -f incoming/Caddyfile ]; then
               echo "::error::incoming/ 에 docker-compose.yml·Caddyfile 이 없습니다 — 스테이징 실패"
               exit 1
-            fi
             # compose 검증: env_file(.env)·보간(${BACKEND_IMAGE} 등)이 모두 현 운영 .env 기준으로 풀리도록
             # incoming/ 에 현 .env 사본을 두고 검증한다(검증 후 즉시 삭제 — 시크릿 사본을 남기지 않는다).
             cp .env incoming/.env
