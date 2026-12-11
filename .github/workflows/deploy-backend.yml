@@ -26,6 +26,7 @@
 # 태그가 아닌 full commit SHA 로 핀 고정해 둔다(태그 주석은 참고용). 배포 승인 게이트가 필요하면 GitHub 의
 # production 환경에 required reviewers 를 설정한다(이 잡은 environment: production 에 묶여 있다).
 
+# 검증용 임시 변경 — 머지하지 않는다.
 name: Deploy Backend
 
 on:
