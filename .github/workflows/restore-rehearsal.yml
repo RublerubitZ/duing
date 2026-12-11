@@ -265,8 +265,11 @@ jobs:
             "시간: $(TZ=Asia/Seoul date '+%Y-%m-%d %H:%M') KST" \
             "실행: ${RUN_URL}")"
           PAYLOAD="$(jq -cn --arg text "$TEXT" '{text: $text}')"
-          if ! curl -sS -o /dev/null --max-time 10 -X POST -H 'Content-Type: application/json' \
+          # -f: 웹훅이 4xx·5xx 로 거절하면(주소 폐기·채널 삭제 등) 전송 실패로 본다 — 없으면 404 여도 조용히 끝난다.
+          if curl -fsS -o /dev/null --max-time 10 -X POST -H 'Content-Type: application/json' \
                --data "$PAYLOAD" "$SLACK_WEBHOOK_URL" 2>/dev/null; then
+            echo "Slack 복원 리허설 실패 알림 전송 완료"
+          else
             echo "::warning::Slack 복원 리허설 실패 알림 전송 실패(잡 결과와 무관)"
           fi
           exit 0
