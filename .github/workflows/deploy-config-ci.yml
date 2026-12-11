@@ -185,10 +185,12 @@ jobs:
             bash -n /tmp/deploy-step.sh \
               || { echo "::error::deploy-backend.yml '${step_name}' 스크립트에 문법 오류가 있습니다(줄 번호는 스크립트 첫 줄이 1)"; exit 1; }
             # 서버 스크립트는 대문자 변수의 미정의 참조(오타·envs 누락)도 본다 — with.envs 로 넘겨받는 이름을 대입으로 알려 준다
-            # (끝에 붙이므로 줄 번호는 그대로다).
+            # (끝에 붙이므로 줄 번호는 그대로다). [ -n "$X" ]·[ -z "$X" ] 로 검사한 변수와 ${X:-…} 참조는 shellcheck 가 보지 않는다.
+            # 서버에 원래 있거나 source 로 생기는 변수가 걸리면 ${X:-} 로 쓰거나 그 줄 위에 # shellcheck disable=SC2154 를 둔다
+            # (with.envs 에 넣어 피하지 않는다).
             uppercase_check=""
             if yq -e "[.jobs[].steps[]][$step_index].with.script" "$workflow" > /dev/null 2>&1; then
-              yq -r "[.jobs[].steps[]][$step_index].with.envs // \"\"" "$workflow" | tr ', ' '\n\n' | sed -n 's/^..*$/: "${&:=}"/p' >> /tmp/deploy-step.sh
+              yq -r "[.jobs[].steps[]][$step_index].with.envs // \"\"" "$workflow" | tr ', \t' '\n' | sed -n 's/^..*$/: "${&:=}"/p' >> /tmp/deploy-step.sh
               uppercase_check="--enable=check-unassigned-uppercase"
             fi
             shellcheck --shell=bash --severity=warning --exclude=SC2155 $uppercase_check /tmp/deploy-step.sh \
