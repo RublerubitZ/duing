@@ -156,7 +156,7 @@ jobs:
                   if [ -n "$PREV_IMAGE" ] && ! grep -qxF "BACKEND_IMAGE=${PREV_IMAGE}" .env; then restored=false; fi
                   if [ "$restored" = "true" ]; then
                     echo "되돌리기 확인 — docker-compose.yml·Caddyfile·BACKEND_IMAGE 는 배포 전 상태입니다" || exec >/dev/null 2>&1
-                    # 받을 파일을 만들지 못하면(DOCKER_CONFIG 가 비었을 때 등) 출력을 버리고 그대로 돌린다.
+                    # 받을 파일을 만들지 못하면(임시 폴더가 지워졌거나 디스크가 가득 찼을 때 등) 출력을 버리고 그대로 돌린다.
                     if [ -n "$DOCKER_CONFIG" ] && : 2>/dev/null > "$DOCKER_CONFIG/rollback-docker.log"; then docker_log="$DOCKER_CONFIG/rollback-docker.log"; fi
                     if [ "$PREV_IMAGE" != "$DEPLOY_IMAGE" ]; then docker compose pull backend >> "$docker_log" 2>&1 || true; fi
                     docker compose up -d >> "$docker_log" 2>&1
