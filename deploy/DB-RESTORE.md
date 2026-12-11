@@ -56,8 +56,8 @@ gh run watch                          # 성공 확인 후 릴리스 진행
 "백업이 있다" 와 "백업이 복원된다" 는 다른 문장이다. `.github/workflows/restore-rehearsal.yml` 은 R2 의 스냅샷을
 잡 안의 **바닐라 `postgres:17` 컨테이너**에 실제로 되먹여 아래를 판정한다. 매월 1일 12:30 KST(cron `30 3 1 * *` UTC) 예약으로
 가장 최근 스냅샷에 자동 실행되고(GitHub 지연으로 실제 시작은 몇 시간에서 하루 가까이 늦을 수 있다), 아래 명령으로 직접 돌릴
-수도 있다. 외부 DB 는 건드리지
-않는다(SUPABASE_DB_URL 미사용, R2 시크릿 4종은 백업과 같은 키 — 쓰기 권한 포함. 읽기 전용 토큰 분리는 운영자 작업으로 남음).
+수도 있다. 외부 DB 는 건드리지 않는다(SUPABASE_DB_URL 미사용, R2 시크릿 4종은 백업과 같은 키 — 쓰기 권한 포함. 읽기 전용
+토큰 분리는 운영자 작업으로 남음).
 
 ```bash
 gh workflow run restore-rehearsal.yml                          # 가장 최근 스냅샷
@@ -78,6 +78,15 @@ psql 출력은 ERROR 줄만 값 마스킹해 내보내고 서버 로그의 ERROR
 실패하거나 취소되면 Slack 으로 통지된다(`Notify Slack (rehearsal failure)` 스텝 — 백업 실패 알림과 같은 채널). 예약 실행이
 시작조차 못 한 달(계정 잠금·예약 누락·워크플로 비활성)은 이 알림도 돌지 않는다 — 3일이 지나면
 `gh run list --workflow restore-rehearsal.yml --limit 3` 으로 그달 실행이 success 인지 본다.
+
+실패 알림을 받으면 실행 로그에서 실패한 스텝부터 본다.
+
+- `Select snapshot`·`Download snapshot` — R2 자격·주소와 그날 백업 실행(`gh run list --workflow backup.yml --limit 3`)을 확인한다.
+  세 파일 중 하나가 없거나 `gzip -t` 가 실패하면 그날 업로드가 불완전한 것이니 백업을 다시 돌린다.
+- `Apply schema (tolerant)` — 로그의 '허용 목록 밖 오류'가 바닐라 PG 에 없는 Supabase 전용 객체 때문인지 본다. 그렇다면 워크플로의
+  허용 패턴에 넣고, 아니면 덤프 문제로 다룬다.
+- `Apply data`·`Verify` — `-f snapshot=<전날 폴더>` 로 다시 돌려 그날 덤프만 깨졌는지 가른다. 그날만 실패하면 백업을 다시 돌리고,
+  전날도 실패하면 덤프 형식이나 스키마가 바뀐 것이라 아래 §4 함정과 함께 로컬에서 재현한다(공개 로그에는 값이 가려져 있다).
 
 **이 리허설이 답하지 않는 것**: Supabase → Supabase 복원의 Pooler 경유 적재 가능 여부, 그리고 §3 원형처럼 3파일을 한
 트랜잭션에 넣는 조합(리허설은 schema 단계를 오류 허용으로 따로 돌린다). 스크래치 Supabase 프로젝트가 생기면 같은
