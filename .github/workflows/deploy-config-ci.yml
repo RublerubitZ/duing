@@ -204,7 +204,8 @@ jobs:
             # 서버 스크립트는 with.envs 로 넘겨받는 이름(서버로는 대문자 이름으로 넘어가므로 대문자로 바꿔), run 블록은 env(스텝·잡·워크플로)의
             # 키와 스크립트에 나온 GITHUB_*·RUNNER_* 이름이다(접두어만 보므로 그 접두어의 오타는 통과한다. 기본으로는 없는 GITHUB_TOKEN 은
             # env 에 적어야 한다). 러너·서버에 원래 있거나 source 로 생기는 변수가 걸리면 ${X:-} 로 쓰거나 그 줄 위에
-            # # shellcheck disable=SC2154 를 둔다(with.envs 에 넣어 피하지 않는다). run 블록에서 앞 스텝이 GITHUB_ENV 로 만든 이름은
+            # # shellcheck disable=SC2154 를 둔다(with.envs 에 넣어 피하지 않는다. 스크립트 첫 명령 위에 두면 스크립트 전체에 적용되니
+            # 그때는 ${X:-} 로 쓴다). run 블록에서 앞 스텝이 GITHUB_ENV 로 만든 이름은
             # 스텝 env 에 env 컨텍스트로 다시 적는다.
             if yq -e "[.jobs[].steps[]][$step_index].with.script" "$workflow" > /dev/null 2>&1; then
               yq -r "[.jobs[].steps[]][$step_index].with.envs // \"\"" "$workflow" | tr ', \t' '\n' | tr '[:lower:]' '[:upper:]' | sed -n 's/^..*$/: "${&:=}"/p' >> /tmp/deploy-step.sh
