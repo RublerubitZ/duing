@@ -108,6 +108,7 @@ EOF
 1. 서비스 영향은 없다(격리 설계). 급하지 않다.
 2. Sentry 에 `Slack 운영 알림 전송 실패 — reason=HTTP_4xx/5xx/…` 이슈가 있으면: 4xx(특히 404/410) = webhook 폐기됨 → 재발급 후 `.env` 교체·재기동. 5xx/타임아웃 = Slack 측 장애, 자연 복구.
 3. 이슈가 없고 조용하면: 컨테이너 시작 로그에 `[Slack 운영 알림] 비활성` WARN 이 있는지(= 서버 `.env` 의 `SLACK_WEBHOOK_URL` 미설정) 확인.
+4. 배포 결과·백업 실패·복원 리허설 실패 알림(GitHub Actions 가 보내는 것)이 안 오면: 그 실행 로그의 `Notify Slack` 스텝을 본다. `전송 완료` 가 있으면 Slack 이 받은 것이고, `전송 실패` 경고면 GitHub Secrets 의 `SLACK_WEBHOOK_URL` 이 거절당했거나(폐기·채널 삭제) 닿지 않은 것이다 → 재발급 후 Secrets 교체. `미설정` 이면 Secrets 에 값이 없다.
 
 ## 런북 — 프론트 재생성 트리거 연속 실패
 
