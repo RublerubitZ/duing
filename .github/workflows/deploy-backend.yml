@@ -380,6 +380,7 @@ jobs:
       # 서드파티 액션 없이 curl+jq 만 쓴다 — SSH 키를 다루는 잡이라 공급망 표면을 늘리지 않는다.
       # 알림 실패는 배포 결과를 바꾸지 않는다(항상 exit 0). 채널·형식은 deploy/MONITORING.md.
       - name: Notify Slack (deploy result)
+        shell: bash
         if: always()
         env:
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
