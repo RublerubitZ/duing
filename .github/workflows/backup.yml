@@ -140,5 +140,4 @@ jobs:
           case "$HTTP_CODE" in
             2??) echo "Slack 백업 실패 알림 전송 완료(HTTP ${HTTP_CODE})" ;;
             *)   echo "::warning::Slack 백업 실패 알림 전송 실패(HTTP ${HTTP_CODE:-000}, 잡 결과와 무관)" ;;
-          esac
           exit 0
