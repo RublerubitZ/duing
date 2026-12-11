@@ -203,20 +203,26 @@ jobs:
             # 대문자 변수의 미정의 참조(오타·env 누락)도 본다 — 정의된 이름을 대입으로 알려 준다(끝에 붙이므로 줄 번호는 그대로다).
             # 서버 스크립트는 with.envs 로 넘겨받는 이름(서버로는 대문자 이름으로 넘어가므로 대문자로 바꿔), run 블록은 env(스텝·잡·워크플로)의
             # 키와 스크립트에 나온 GITHUB_*·RUNNER_* 이름이다(접두어만 보므로 그 접두어의 오타는 통과한다. 기본으로는 없는 GITHUB_TOKEN 은
-            # env 에 적어야 한다). [ -n "$X" ]·[ -z "$X" ] 로 검사한 변수와 ${X:-…} 참조는 shellcheck 가 보지 않는다.
-            # 서버에 원래 있거나 source 로 생기는 변수가 걸리면 ${X:-} 로 쓰거나 그 줄 위에 # shellcheck disable=SC2154 를 둔다
-            # (with.envs 에 넣어 피하지 않는다). run 블록에서 앞 스텝이 GITHUB_ENV 로 만든 이름은 스텝 env 에 env 컨텍스트로 다시 적는다.
+            # env 에 적어야 한다). 러너·서버에 원래 있거나 source 로 생기는 변수가 걸리면 ${X:-} 로 쓰거나 그 줄 위에
+            # # shellcheck disable=SC2154 를 둔다(with.envs 에 넣어 피하지 않는다). run 블록에서 앞 스텝이 GITHUB_ENV 로 만든 이름은
+            # 스텝 env 에 env 컨텍스트로 다시 적는다.
             if yq -e "[.jobs[].steps[]][$step_index].with.script" "$workflow" > /dev/null 2>&1; then
               yq -r "[.jobs[].steps[]][$step_index].with.envs // \"\"" "$workflow" | tr ', \t' '\n' | tr '[:lower:]' '[:upper:]' | sed -n 's/^..*$/: "${&:=}"/p' >> /tmp/deploy-step.sh
             else
               env_names=$(STEP_INDEX="$step_index" yq -r 'explode(.) | . as $root | [ $root.jobs[] | . as $job | ($job.steps // [])[]
                 | ((.env // {} | keys) + ($job.env // {} | keys) + ($root.env // {} | keys)) ][env(STEP_INDEX)] | .[]' "$workflow") \
                 || { echo "::error::deploy-backend.yml 의 env 를 읽지 못했습니다 — 워크플로·잡·스텝의 env 는 키와 값을 적은 맵이어야 합니다"; exit 1; }
-              runner_names=$(grep -owE '(GITHUB|RUNNER)_[A-Z0-9_]+' /tmp/deploy-step.sh | sort -u | grep -vx 'GITHUB_TOKEN' || true)
+              # 낱말 경계는 바이트로 본다 — UTF-8 로캘에서는 한글도 낱말 글자라 "$GITHUB_SHA값" 의 이름을 뽑지 못한다.
+              runner_names=$(LC_ALL=C grep -owE '(GITHUB|RUNNER)_[A-Z0-9_]+' /tmp/deploy-step.sh | sort -u | grep -vx 'GITHUB_TOKEN' || true)
               printf '%s\n' "$env_names" "$runner_names" | sed -n 's/^..*$/: "${&:=}"/p' >> /tmp/deploy-step.sh
             fi
-            shellcheck --shell=bash --severity=warning --enable=check-unassigned-uppercase /tmp/deploy-step.sh \
-              || { echo "::error::deploy-backend.yml '${step_name}' 스크립트가 shellcheck(warning 이상)에 걸렸습니다(줄 번호는 스크립트 첫 줄이 1. SC2154 는 정의를 찾지 못한 변수 — run 블록이면 그 이름을 스텝 env 에 적습니다)"; exit 1; }
+            # -z·-n 으로 한 번이라도 검사한 변수는 shellcheck 가 다른 줄의 참조까지 보지 않는다 — 알림 스텝이 SLACK_WEBHOOK_URL 을
+            # 그렇게 검사해, env 키를 지우거나 틀려도 통과하고 실행하면 '미설정' 으로 조용히 끝난다. 검사문을 -e 로 바꾼 사본으로
+            # 미정의 참조만 한 번 더 본다(줄 번호는 그대로다). [ "$X" ]·[[ -v X ]]·${X:-…}·${X:+…} 로 다룬 변수는 여전히 보지 않는다.
+            sed -E 's/((\[\[?|&&|\|\||!|test)[[:space:]]+)-[nz]([[:space:]])/\1-e\3/g' /tmp/deploy-step.sh > /tmp/deploy-step-tested.sh
+            { shellcheck --shell=bash --severity=warning --enable=check-unassigned-uppercase /tmp/deploy-step.sh \
+                && shellcheck --shell=bash --include=SC2154 --enable=check-unassigned-uppercase /tmp/deploy-step-tested.sh; } \
+              || { echo "::error::deploy-backend.yml '${step_name}' 스크립트가 shellcheck(warning 이상)에 걸렸습니다(줄 번호는 스크립트 첫 줄이 1. SC2154 는 정의를 찾지 못한 변수 — 오타가 아니면 run 블록은 스텝 env 에 적고, 러너·서버에 원래 있는 변수는 \${X:-} 로 씁니다)"; exit 1; }
             echo "린트 통과: ${step_name}"
             linted_count=$((linted_count + 1))
           done
@@ -251,10 +257,13 @@ jobs:
               env_names=$(STEP_INDEX="$step_index" yq -r 'explode(.) | . as $root | [ $root.jobs[] | . as $job | ($job.steps // [])[] | select(.run)
                 | ((.env // {} | keys) + ($job.env // {} | keys) + ($root.env // {} | keys)) ][env(STEP_INDEX)] | .[]' "$workflow") \
                 || { echo "::error::${workflow} 의 env 를 읽지 못했습니다 — 워크플로·잡·스텝의 env 는 키와 값을 적은 맵이어야 합니다"; exit 1; }
-              runner_names=$(grep -owE '(GITHUB|RUNNER)_[A-Z0-9_]+' /tmp/workflow-step.sh | sort -u | grep -vx 'GITHUB_TOKEN' || true)
+              runner_names=$(LC_ALL=C grep -owE '(GITHUB|RUNNER)_[A-Z0-9_]+' /tmp/workflow-step.sh | sort -u | grep -vx 'GITHUB_TOKEN' || true)
               printf '%s\n' "$env_names" "$runner_names" | sed -n 's/^..*$/: "${&:=}"/p' >> /tmp/workflow-step.sh
-              shellcheck --shell=bash --severity=warning --enable=check-unassigned-uppercase /tmp/workflow-step.sh \
-                || { echo "::error::${workflow} '${step_name}' 스크립트가 shellcheck(warning 이상)에 걸렸습니다(줄 번호는 스크립트 첫 줄이 1. SC2154 는 정의를 찾지 못한 변수 — 그 이름을 스텝 env 에 적습니다)"; exit 1; }
+              # -z·-n 으로 검사한 변수의 다른 줄 참조도 본다(위 스텝과 같다 — 알림 스텝의 SLACK_WEBHOOK_URL).
+              sed -E 's/((\[\[?|&&|\|\||!|test)[[:space:]]+)-[nz]([[:space:]])/\1-e\3/g' /tmp/workflow-step.sh > /tmp/workflow-step-tested.sh
+              { shellcheck --shell=bash --severity=warning --enable=check-unassigned-uppercase /tmp/workflow-step.sh \
+                  && shellcheck --shell=bash --include=SC2154 --enable=check-unassigned-uppercase /tmp/workflow-step-tested.sh; } \
+                || { echo "::error::${workflow} '${step_name}' 스크립트가 shellcheck(warning 이상)에 걸렸습니다(줄 번호는 스크립트 첫 줄이 1. SC2154 는 정의를 찾지 못한 변수 — 오타가 아니면 그 이름을 스텝 env 에 적고, 러너에 원래 있는 변수는 \${X:-} 로 씁니다)"; exit 1; }
               echo "린트 통과: ${workflow##*/} — ${step_name}"
             done
           done
