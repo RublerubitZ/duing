@@ -147,7 +147,7 @@ jobs:
                     if [ -f "$file.bak" ] && ! cmp -s "$file.bak" "$file"; then cp "$file.bak" "$file"; fi
                   done
                   if [ -n "$PREV_IMAGE" ] && ! grep -qxF "BACKEND_IMAGE=${PREV_IMAGE}" .env; then
-                    sed -i "s|^BACKEND_IMAGE=.*|BACKEND_IMAGE=${PREV_IMAGE}|" .env
+                    sed -i "s|^BACKEND_IMAGE=.*|BACKEND_IMAGE=${PREV_IMAGEE}|" .env
                   fi
                   for file in Caddyfile docker-compose.yml; do
                     if [ -f "$file.bak" ] && ! cmp -s "$file.bak" "$file"; then restored=false; fi
