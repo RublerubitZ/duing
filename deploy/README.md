@@ -154,7 +154,7 @@ push 한다 — `gh run list --workflow backup.yml --event schedule --limit 1 --
 둘 다 push 뒤 2\~4분에 떴고, 프론트가 먼저 뜬 틈은 길어야 2분쯤이었다. 백엔드 배포가 실패하면 대개 이전 백엔드가 그대로라(교체 전에 멈추거나
 헬스 게이트에서 자동 롤백된다) 증상이 이어지니 Deploy Backend 실행의 성공을 바로 확인한다. 실패했으면 잡 로그의 끝 줄로 서버 상태와 re-run 해도 되는지를
 가른다([UPTIME.md](./UPTIME.md#caddy-롤백-증상별)) — `이미지 배포는 성공, …` 으로 끝났으면 새 백엔드가 올라간 것이라 프론트를 되돌릴 일이 아니다.
-이전 백엔드로 남았고 금방 다시 올릴 수 없으면 Vercel 프론트를 릴리스 전 배포로 되돌린다(Instant Rollback). 되돌린 뒤에는 main push 가 운영 도메인에
+이전 백엔드로 남았고 금방 다시 올릴 수 없으면 Vercel 프론트를 릴리스 전 배포로 되돌린다(Instant Rollback — 릴리스 프론트가 운영에 붙은 뒤에 누르고, 대상이 릴리스 직전 배포인지 대화 상자에서 확인한다). 되돌린 뒤에는 main push 가 운영 도메인에
 자동으로 붙지 않으니, 백엔드를 다시 올린 다음 Vercel 에서 릴리스 배포를 직접 Promote 한다.
 
 V141(`recruitment.closed_via`·`closed_by`, #1812)은 비워 둘 수 있는 두 칸만 더한다. 이전 이미지는 두 칸을 모르는 채 그대로 부팅하고
