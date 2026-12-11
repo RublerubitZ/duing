@@ -79,8 +79,8 @@ psql 출력은 ERROR 줄만 값 마스킹해 내보내고 서버 로그의 ERROR
 시작조차 못 한 달(계정 잠금·예약 누락·워크플로 비활성)은 이 알림도 돌지 않는다 — 3일이 지나면
 `gh run list --workflow restore-rehearsal.yml --limit 3` 으로 그달 실행이 success 인지 본다.
 
-실패 알림을 받으면 실행 로그에서 실패한 스텝부터 본다. 수동 실행이고 스냅샷이 `1999/01/01` 인 실패는 Slack 웹훅 확인용이라
-장애가 아니다([MONITORING.md](./MONITORING.md) 의 'Slack 알림이 안 올 때' 4번).
+실패 알림을 받으면 실행 로그에서 실패한 스텝부터 본다. 수동 실행이고 스냅샷(`Select snapshot` 스텝 로그의 `스냅샷:` 줄)이
+`1999/01/01` 인 실패는 Slack 웹훅 확인용이라 장애가 아니다([MONITORING.md](./MONITORING.md) 의 'Slack 알림이 안 올 때' 4번).
 
 - `Select snapshot`·`Download snapshot` — R2 자격·주소와 그날 백업 실행(`gh run list --workflow backup.yml --limit 3`)을 확인한다.
   세 파일 중 하나가 없거나 `gzip -t` 가 실패하면 그날 업로드가 불완전한 것이니 백업을 다시 돌린다.
