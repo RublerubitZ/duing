@@ -407,11 +407,12 @@ jobs:
             "실행: ${RUN_URL}")"
           PAYLOAD="$(jq -cn --arg text "$TEXT" '{text: $text}')"
           # URL 은 시크릿 — 실패 시에도 에러 본문을 출력하지 않는다.
-          # -f: 웹훅이 4xx·5xx 로 거절하면(주소 폐기·채널 삭제 등) 전송 실패로 본다 — 없으면 404 여도 조용히 끝난다.
-          if curl -fsS -o /dev/null --max-time 10 -X POST -H 'Content-Type: application/json' \
-               --data "$PAYLOAD" "$SLACK_WEBHOOK_URL" 2>/dev/null; then
-            echo "Slack 배포 알림 전송 완료"
-          else
-            echo "::warning::Slack 배포 알림 전송 실패(배포 결과와 무관)"
-          fi
+          # 응답 코드 세 자리만 남긴다(주소·본문 없음). 2xx 만 전송 완료로 본다 — 4xx 는 웹훅이 거절한 것(주소 폐기·채널 삭제),
+          # 5xx 는 Slack 쪽 장애, 000 은 응답을 못 받은 것(연결 불가·시간 초과)이다(deploy/MONITORING.md 의 런북).
+          HTTP_CODE="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 -X POST -H 'Content-Type: application/json' \
+            --data "$PAYLOAD" "$SLACK_WEBHOOK_URL" 2>/dev/null)"
+          case "$HTTP_CODE" in
+            2??) echo "Slack 배포 알림 전송 완료(HTTP ${HTTP_CODE})" ;;
+            *)   echo "::warning::Slack 배포 알림 전송 실패(HTTP ${HTTP_CODE:-000}, 배포 결과와 무관)" ;;
+          esac
           exit 0
