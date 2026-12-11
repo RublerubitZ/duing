@@ -161,8 +161,9 @@ jobs:
 
       - name: Lint deploy-backend.yml scripts
         # deploy-backend.yml 은 main 에 올라가야 처음 실행된다 — 서버에서 도는 스크립트(with.script)와 run 블록의 문법 오류,
-        # 소문자 변수의 미정의 참조(대문자는 shellcheck 가 환경 변수로 보아 잡지 않는다)를 PR 에서 먼저 잡는다. 읽기만 하고
-        # 실행하지 않으므로 되돌리기 논리와 바뀐 액션 버전은 여전히 첫 main 배포에서 본다(루트 CLAUDE.md 의 Dependabot 절).
+        # 미정의 변수 참조를 PR 에서 먼저 잡는다. 소문자 변수는 모든 스크립트에서, 대문자 변수는 서버 스크립트에서만 본다 —
+        # 서버 스크립트는 넘겨받는 변수가 with.envs 로 정해져 있지만, run 블록은 GitHub 이 넣는 변수(GITHUB_* 등)가 많아 켜지 않는다.
+        # 읽기만 하고 실행하지 않으므로 되돌리기 논리와 바뀐 액션 버전은 여전히 첫 main 배포에서 본다(루트 CLAUDE.md 의 Dependabot 절).
         # yq·shellcheck 는 러너 이미지에 들어 있는 것을 쓴다. run 블록은 모두 bash 로 본다 — 스크립트 안에 GitHub 표현식을
         # 직접 쓰거나 다른 shell 을 쓰면 여기서 걸린다(값은 env 로 넘긴다).
         # SC2155(선언과 대입을 한 줄에)는 뺀다 — 지금 스크립트의 export DOCKER_CONFIG="$(mktemp -d)" 한 줄이 걸리는데, 그 파일은
@@ -176,13 +177,26 @@ jobs:
               && yq -e '[.jobs[].steps[] | select((.uses // "") | test("^appleboy/ssh-action@")) | select(.with.script == null)] | length == 0' "$workflow"; } > /dev/null \
             || { echo "::error::deploy-backend.yml 의 서버 스크립트(with.script)를 읽지 못했습니다 — 스크립트를 옮겼다면 이 단계가 읽는 자리도 함께 고칩니다"; exit 1; }
           step_count=$(yq '[.jobs[].steps[]] | length' "$workflow")
+          linted_count=0
           for step_index in $(seq 0 $((step_count - 1))); do
             step_name=$(yq -r "[.jobs[].steps[]][$step_index].name" "$workflow")
             yq -r "[.jobs[].steps[]][$step_index] | (.run // .with.script) | select(. != null)" "$workflow" > /tmp/deploy-step.sh
             [ -s /tmp/deploy-step.sh ] || continue
             bash -n /tmp/deploy-step.sh \
               || { echo "::error::deploy-backend.yml '${step_name}' 스크립트에 문법 오류가 있습니다(줄 번호는 스크립트 첫 줄이 1)"; exit 1; }
-            shellcheck --shell=bash --severity=warning --exclude=SC2155 /tmp/deploy-step.sh \
+            # 서버 스크립트는 대문자 변수의 미정의 참조(오타·envs 누락)도 본다 — with.envs 로 넘겨받는 이름을 대입으로 알려 준다
+            # (끝에 붙이므로 줄 번호는 그대로다).
+            uppercase_check=""
+            if yq -e "[.jobs[].steps[]][$step_index].with.script" "$workflow" > /dev/null 2>&1; then
+              yq -r "[.jobs[].steps[]][$step_index].with.envs // \"\"" "$workflow" | tr ', ' '\n\n' | sed -n 's/^..*$/: "${&:=}"/p' >> /tmp/deploy-step.sh
+              uppercase_check="--enable=check-unassigned-uppercase"
+            fi
+            shellcheck --shell=bash --severity=warning --exclude=SC2155 $uppercase_check /tmp/deploy-step.sh \
               || { echo "::error::deploy-backend.yml '${step_name}' 스크립트가 shellcheck(warning 이상)에 걸렸습니다(줄 번호는 스크립트 첫 줄이 1)"; exit 1; }
             echo "린트 통과: ${step_name}"
+            linted_count=$((linted_count + 1))
           done
+          # 스텝 수를 정수 하나로 읽지 못하면 bash 가 반복을 통째로 건너뛰고도 0 으로 끝난다 — 검사한 수를 스크립트를 가진 스텝 수와 맞춘다.
+          script_step_count=$(yq '[.jobs[].steps[] | select(.run or .with.script)] | length' "$workflow")
+          [ "$linted_count" = "$script_step_count" ] \
+            || { echo "::error::deploy-backend.yml 의 스크립트 스텝 ${script_step_count}개 중 ${linted_count}개만 검사했습니다"; exit 1; }
