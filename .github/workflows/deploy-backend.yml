@@ -117,6 +117,7 @@ jobs:
             # 앞쪽(설정 교체·.env 반영)을 실행한 뒤에야 걸린다. 묶으면 문법 오류가 어디에 있든 아무 명령도 실행하지 않고 끝난다.
             {
             cd "$DEPLOY_DIR"
+            export EXTRA_DIR="$(mktemp -d)"
             # 임시 DOCKER_CONFIG 로 격리 로그인 — 서버에 상주하는 수동 pull 용 PAT 로그인
             # (~/.docker/config.json)을 덮어쓰지 않는다. GITHUB_TOKEN 은 잡 종료 시 만료되므로
             # 운영자 PAT 와 분리해 둬야 배포 후에도 수동 docker pull 이 깨지지 않는다.
