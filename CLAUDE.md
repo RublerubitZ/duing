@@ -51,7 +51,7 @@ duing/
 - `.github/workflows/ci-gate.yml` — **모든 PR 에서 실행**. 변경 영역을 판정해 아래 세 워크플로를 필요한 만큼만 호출하고, 그 결과를 모아 `Gate` 체크 하나로 낸다.
 - `.github/workflows/backend-ci.yml` — `backend/**` 변경 시 (PR 은 게이트가 호출, develop·main push 는 직접 실행)
 - `.github/workflows/frontend-ci.yml` — `frontend/**` 변경 시 (동일)
-- `.github/workflows/deploy-config-ci.yml` — `deploy/**`·`backend/src/main/resources/application-prod.yml`·백업 워크플로(`backup.yml`·`restore-rehearsal.yml`) 변경 시 (동일)
+- `.github/workflows/deploy-config-ci.yml` — `deploy/**`·`backend/src/main/resources/application-prod.yml`·백업 워크플로(`backup.yml`·`restore-rehearsal.yml`)·배포 워크플로(`deploy-backend.yml`) 변경 시 (동일)
 - PR 템플릿: [`.github/PULL_REQUEST_TEMPLATE.md`](./.github/PULL_REQUEST_TEMPLATE.md)
 
 `develop` 브랜치 보호의 필수 체크는 **`Gate` 하나뿐**이다. 개별 CI 를 직접 필수로 지정하면, 해당 경로를
@@ -94,7 +94,7 @@ duing/
 - **squash 머지 때 제목을 한국어 Conventional Commits 로 고친다** — 예: `chore(backend): 의존성 월간 업데이트 — jsoup 1.23.3 외 2건 (#N)`. 봇 PR 본문은 그대로 둔다
 - **Dependabot PR 은 90일 안에 머지하거나 닫는다** — 무반응이 90일을 넘으면 Dependabot 이 버전·보안 업데이트를 모두 멈춘다
   - 닫은 PR 의 버전은 다시 오지 않는다. 그 뒤 새 버전이 나오면 다음 묶음에 실린다
-- Dependabot PR 이 `deploy-backend.yml` 을 바꾸면(`actions-deploy` 묶음, 또는 `actions/checkout` 갱신) 그 워크플로는 게이트 영역 밖이라 PR 에서 검증되지 않는다
+- Dependabot PR 이 `deploy-backend.yml` 을 바꾸면(`actions-deploy` 묶음, 또는 `actions/checkout` 갱신) PR 에서는 스크립트 린트와 Caddy 태그 일치만 본다(`deploy-config-ci.yml`) — 바뀐 액션은 main 배포 전까지 실행되지 않는다
   - 머지 뒤 첫 main 배포에서 `deploy-backend` 실행을 지켜보고, 실패하면 해당 액션을 되돌리는 PR 을 낸다(운영은 기존 이미지로 남는다)
 - PR 에서 도는 워크플로(`ci-gate` 와 그 호출 대상)의 `permissions` 는 read 로 유지한다 — Dependabot PR 도 워크플로에 적힌 권한을 그대로 받는다
 - Dependabot 브랜치(`dependabot/**`)는 Vercel 프리뷰를 만들지 않는다(`frontend/apps/web/vercel.json`)
