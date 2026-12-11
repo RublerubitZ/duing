@@ -51,6 +51,9 @@ gh workflow run backup.yml            # Actions → Database Backup → Run work
 gh run watch                          # 성공 확인 후 릴리스 진행
 ```
 
+스냅샷은 KST 날짜 폴더에 같은 파일 이름으로 올라간다 — 그날 예약 실행이 아직 돌지 않았으면 나중에 돌면서 수동 백업을 덮어쓴다.
+마이그레이션 전 스냅샷을 남겨야 하면(되돌릴 수 없는 마이그레이션) 릴리스 전에 내려받아 둔다(아래 '표준 복원 절차'의 2번).
+
 ## 복원 리허설 (`restore-rehearsal.yml`)
 
 "백업이 있다" 와 "백업이 복원된다" 는 다른 문장이다. `.github/workflows/restore-rehearsal.yml` 은 R2 의 스냅샷을
