@@ -337,7 +337,7 @@ jobs:
             }
         env:
           DEPLOY_IMAGE: ${{ env.IMAGE }}:${{ github.sha }}
-          GHCR_USER: ${{ github.repository_owner }}
+          GHCR_USR: ${{ github.repository_owner }}
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           DEPLOY_DIR: ${{ secrets.DEPLOY_DIR || '/home/ubuntu/duing' }}
 
