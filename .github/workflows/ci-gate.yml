@@ -41,8 +41,10 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          gh api "repos/$REPO/pulls/$PR_NUMBER/files" --paginate --jq '.[].filename' > changed.txt
-          echo "변경 파일 $(wc -l < changed.txt) 건"
+          # 이름을 바꾼 파일은 옛 경로(previous_filename)도 넣는다 — 새 경로만 보면 영역 밖으로 옮기거나 이름을 바꾸며 고친 변경이
+          # 그 영역 검사 없이 통과한다(예: deploy-backend.yml 을 다른 이름으로 바꾸며 스크립트 수정).
+          gh api "repos/$REPO/pulls/$PR_NUMBER/files" --paginate --jq '.[] | .filename, (.previous_filename // empty)' > changed.txt
+          echo "변경 경로 $(wc -l < changed.txt) 건(이름을 바꾼 파일은 옛 경로 포함)"
           cat changed.txt
 
       - name: Classify
