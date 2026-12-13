@@ -258,7 +258,7 @@ docker compose logs backend | grep 'closed ids'   # RecruitmentAutoCloseJob clos
 2) 플래그 끄기 — 잡 자체가 잘못 닫았을 때. `deploy/.env` 에 `DUING_RECRUITMENT_AUTO_CLOSE_ENABLED=false` 를 넣고
 `docker compose up -d` 로 반영한다(컨테이너를 다시 만들어 수십 초 동안 API 가 끊긴다). 원인을 고친 이미지를 배포한 뒤 줄을 지워
 다시 켠다. 되돌린 모집이 여전히 조건을 만족하면 다시 켠 다음 00:40 에 또 닫히므로, 다시 켜기 전에 운영진이 종료일을 연장하게 한다.
-플래그를 오래 끄거나 백엔드만 롤백하면 운영진 화면의 기간 종료 안내(자동 마감 문장)가 사실과 달라진다. 그때는 프론트 안내 문구(`recruitmentExpiredOpenNotice` 의 고정 문장)도 PR 로 되돌린다 — 운영 반영에는 develop→main 릴리스가 필요하다(위 '운영 중단 동아리 미결 정리' 절). Vercel Instant Rollback 은 쓰지 않는다(그 사이에 들어간 다른 변경까지 함께 빠진다).
+플래그를 오래 끄거나 백엔드만 롤백하면 운영진 화면의 기간 종료 안내(자동 마감 문장)가 사실과 달라진다. 그때는 프론트 안내 문구(`recruitmentExpiredOpenNotice` 의 고정 문장, 접수 마감 확인창 `StopIntakeConfirmDescription` 의 자동 마감 문장)도 PR 로 되돌린다 — 운영 반영에는 develop→main 릴리스가 필요하다(위 '운영 중단 동아리 미결 정리' 절). Vercel Instant Rollback 은 쓰지 않는다(그 사이에 들어간 다른 변경까지 함께 빠진다).
 플래그를 끈 동안에는 서버가 자동 마감 전망을 내려 주지 않는다 — 총동연 모집 목록은 기간이 끝난 OPEN 모집 전부에 '운영 개입 필요'를
 다시 붙이고, 운영진 안내는 옛 고정 문장으로 돌아간다('자동 마감 예정'·날짜 안내가 거짓이 되지 않게, #1572·#1583).
 
