@@ -181,10 +181,13 @@ export const triageTileSubline = (
 export const clubApprovalFallbackShown = (clubApprovalCount: number, area: AdminTriageAreaState): boolean =>
   clubApprovalCount > 0 && area.rowCount === 0;
 
-/** 대기열 요약 줄 — 시각 있는 표시 행 수와 서버 전체 건수. 둘 다 없으면 null. */
-export const triageQueueSummary = (shownCount: number, totalPendingCount: number | undefined): string | null => {
+/**
+ * 대기열 요약 줄 — 시각 있는 행이 있으면 정렬 기준, 서버 전체 건수. 둘 다 없으면 null.
+ * 행 수는 쓰지 않는다 — 페이지로 나눠 보여 주므로 대개 전체 건수와 같은 수를 두 번 말하게 되고, 목록이 잘린 영역에서는 어긋난다.
+ */
+export const triageQueueSummary = (timedRowCount: number, totalPendingCount: number | undefined): string | null => {
   const parts = [
-    shownCount > 0 ? `오래 기다린 ${shownCount}건` : null,
+    timedRowCount > 0 ? '오래 기다린 순' : null,
     totalPendingCount !== undefined ? `전체 ${totalPendingCount}건` : null,
   ].filter((part) => part !== null);
   return parts.length > 0 ? parts.join(' · ') : null;

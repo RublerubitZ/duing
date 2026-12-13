@@ -43,16 +43,16 @@ export function AdminTriageQueueCard() {
   const isLastPage = currentPage >= totalPages - 1;
 
   return (
-    <DashboardCard
-      title="처리 대기열"
-      // 목록이 먼저 0행으로 끝나도 건수(동아리 승인 줄)가 정해지기 전에는 "없어요"를 띄우지 않는다.
-      isLoading={queue.isLoading || (countsLoading && queue.items.length === 0)}
-      isError={queue.isError || countsFailed}
-      isEmpty={queue.items.length === 0 && !showClubApprovalFallback && !showInactiveClubFallback}
-      emptyText="처리할 대기 건이 없어요"
-    >
-      {/* 페이지를 넘기면 이 첫머리로 스크롤·초점이 온다(Pagination). 상단 고정 바만큼 비킨다. */}
-      <div data-pagination-anchor="" className="scroll-mt-16 md:scroll-mt-6">
+    // 페이지를 넘기면 카드 첫머리(제목)로 스크롤·초점이 온다(Pagination). 상단 고정 바만큼 비킨다.
+    <div data-pagination-anchor="" className="scroll-mt-16 md:scroll-mt-6">
+      <DashboardCard
+        title="처리 대기열"
+        // 목록이 먼저 0행으로 끝나도 건수(동아리 승인 줄)가 정해지기 전에는 "없어요"를 띄우지 않는다.
+        isLoading={queue.isLoading || (countsLoading && queue.items.length === 0)}
+        isError={queue.isError || countsFailed}
+        isEmpty={queue.items.length === 0 && !showClubApprovalFallback && !showInactiveClubFallback}
+        emptyText="처리할 대기 건이 없어요"
+      >
         {/* 요약은 카드 머리(줄바꿈 없는 justify-between) 대신 본문 첫 줄 — 좁은 폭·큰 글씨에서 넘치지 않게. */}
         {summary ? <p className="mb-2 px-2 text-xs text-charcoal-3">{summary}</p> : null}
         <ul className="flex flex-col gap-1">
@@ -126,7 +126,7 @@ export function AdminTriageQueueCard() {
           ) : null}
         </ul>
         <Pagination page={currentPage} totalPages={totalPages} onChange={setPage} ariaLabel="처리 대기열 페이지" className="mt-3" />
-      </div>
-    </DashboardCard>
+      </DashboardCard>
+    </div>
   );
 }

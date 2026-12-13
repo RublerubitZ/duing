@@ -175,9 +175,9 @@ describe('clubApprovalFallbackShown — 건수만 아는 동아리 승인 줄', 
 
 describe('triageQueueSummary', () => {
   it.each<[number, number | undefined, string | null]>([
-    [10, 28, '오래 기다린 10건 · 전체 28건'],
+    [10, 28, '오래 기다린 순 · 전체 28건'],
     [0, 3, '전체 3건'],
-    [4, undefined, '오래 기다린 4건'],
+    [4, undefined, '오래 기다린 순'],
     [0, undefined, null],
   ])('표시 %i건·전체 %s → %s', (shownCount, total, expected) => {
     expect(triageQueueSummary(shownCount, total)).toBe(expected);
