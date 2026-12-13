@@ -293,7 +293,7 @@ export function ApplyForm({ recruitment, recruitmentId, questionItems, initialAn
             questions={questionItems}
             answers={answers}
             fieldErrorCount={Object.keys(fieldErrors).length}
-            isClosed={isClosed}
+            closedLabel={isClosed ? (isNotStarted ? '모집 시작 전' : '모집 마감') : null}
             formId={formId}
             submitDisabled={submitDisabled}
             isSubmitting={submit.isPending}
