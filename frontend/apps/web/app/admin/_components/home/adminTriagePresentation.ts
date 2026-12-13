@@ -176,7 +176,7 @@ export const triageTileSubline = (
 
 /**
  * 동아리 승인을 대기열 행으로 못 넣었을 때(시각 모름·목록 실패·한 페이지 초과·두 요청 사이 어긋남 — 모두 영역 행 0)
- * 건수만 아는 맨 아래 줄을 둔다. 카드의 줄과 빈 상태 판정이 이 함수 하나를 쓴다.
+ * 건수만 아는 맨 아래 줄을 둔다(페이지로 나뉘면 마지막 페이지의 맨 아래). 카드의 줄과 빈 상태 판정이 이 함수 하나를 쓴다.
  */
 export const clubApprovalFallbackShown = (clubApprovalCount: number, area: AdminTriageAreaState): boolean =>
   clubApprovalCount > 0 && area.rowCount === 0;

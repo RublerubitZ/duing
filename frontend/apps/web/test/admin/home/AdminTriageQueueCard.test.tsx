@@ -18,7 +18,17 @@ vi.mock('@duing/hooks', () => ({
 
 import { AdminTriageQueueCard } from '@/app/admin/_components/home/AdminTriageQueueCard';
 import { renderWithQueryClient } from '../../shared/renderWithQueryClient';
-import { CLUB_ITEM, INACTIVE_CLUB_ITEM, NOW_ISO, PENDING_COUNTS, PROMOTION_ITEM, REPORT_ITEM, readyArea, triageQueue } from './adminHome.data';
+import {
+  CLUB_ITEM,
+  INACTIVE_CLUB_ITEM,
+  NOW_ISO,
+  PENDING_COUNTS,
+  PENDING_COUNTS_WITH_INACTIVE_CLUB,
+  PROMOTION_ITEM,
+  REPORT_ITEM,
+  readyArea,
+  triageQueue,
+} from './adminHome.data';
 
 const NO_CLUB_APPROVAL = { ...PENDING_COUNTS, clubApproval: 0 };
 // 오래된 순으로 이미 합쳐진 신고 행 n건 — 페이지 경계를 보는 데만 쓴다.
@@ -200,16 +210,19 @@ describe('AdminTriageQueueCard', () => {
       expect(screen.queryByRole('navigation', { name: '처리 대기열 페이지' })).toBeNull();
     });
 
-    it('10건을 넘으면 10건씩 나눠 보여 주고, 건수만 아는 줄은 마지막 페이지에만 둔다', () => {
+    it('10건을 넘으면 10건씩 나눠 보여 주고, 건수만 아는 줄(동아리 승인·운영 중단 미결)은 마지막 페이지에만 둔다', () => {
+      mockCounts.mockReturnValue({ data: PENDING_COUNTS_WITH_INACTIVE_CLUB, isError: false });
       mockQueue.mockReturnValue(triageQueue({ items: reportRows(12) }));
       renderWithQueryClient(<AdminTriageQueueCard />);
       expect(rowLinks()).toEqual(Array.from({ length: 10 }, (_, index) => `/admin/reports/${index + 1}`));
       expect(screen.queryByText('승인 대기 3건')).toBeNull();
+      expect(screen.queryByText('운영 중단 미결')).toBeNull();
 
       const pager = screen.getByRole('navigation', { name: '처리 대기열 페이지' });
       fireEvent.click(within(pager).getByRole('button', { name: '2' }));
-      expect(rowLinks()).toEqual(['/admin/reports/11', '/admin/reports/12', '/admin/clubs']);
+      expect(rowLinks()).toEqual(['/admin/reports/11', '/admin/reports/12', '/admin/clubs', '/admin/clubs?status=INACTIVE_PENDING']);
       expect(screen.getByText('승인 대기 3건')).toBeInTheDocument();
+      expect(screen.getByText('운영 중단 미결')).toBeInTheDocument();
       expect(within(pager).getByRole('button', { name: '2' })).toHaveAttribute('aria-current', 'page');
       // 페이지를 넘기면 카드 첫머리(제목)로 초점이 온다 — 아래 페이지 버튼에 남지 않고, 스크롤 뒤 제목이 가려지지 않게.
       expect(document.activeElement).toHaveAttribute('data-pagination-anchor');
@@ -241,6 +254,12 @@ describe('AdminTriageQueueCard', () => {
       mockQueue.mockReturnValue(triageQueue({ items: reportRows(15) }));
       rerender(<AdminTriageQueueCard />);
       expect(rowLinks()).toEqual(Array.from({ length: 5 }, (_, index) => `/admin/reports/${index + 11}`));
+      expect(screen.getByRole('button', { name: '2' })).toHaveAttribute('aria-current', 'page');
+
+      // 당긴 페이지는 확정된다 — 행이 다시 늘어도 누르지 않은 3페이지로 넘어가지 않는다.
+      mockQueue.mockReturnValue(triageQueue({ items: reportRows(25) }));
+      rerender(<AdminTriageQueueCard />);
+      expect(rowLinks()).toEqual(Array.from({ length: 10 }, (_, index) => `/admin/reports/${index + 11}`));
       expect(screen.getByRole('button', { name: '2' })).toHaveAttribute('aria-current', 'page');
     });
   });

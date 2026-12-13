@@ -36,8 +36,11 @@ export function AdminTriageQueueCard() {
   const now = new Date();
   const [page, setPage] = useState(0);
   const totalPages = Math.ceil(queue.items.length / ADMIN_TRIAGE_QUEUE_LIMIT);
-  // 처리해서 행이 줄면 마지막 페이지로 당긴다 — 상태는 그대로 두어 잠깐 로딩으로 비었다 돌아와도 보던 페이지로 온다.
+  // 처리해서 행이 줄면 마지막 페이지로 당긴다.
   const currentPage = Math.min(page, Math.max(totalPages - 1, 0));
+  // 다 받은 뒤에만 당긴 값을 상태로 확정한다 — 받는 중에 잠깐 비었다 돌아오면 보던 페이지로 오고, 확정한 뒤에는 행이 다시 늘어도
+  // 누르지 않은 페이지로 넘어가지 않는다. 렌더 중 갱신이라 React 가 effect 없이 곧바로 다시 그린다.
+  if (!queue.isLoading && page !== currentPage) setPage(currentPage);
   const pageItems = queue.items.slice(currentPage * ADMIN_TRIAGE_QUEUE_LIMIT, (currentPage + 1) * ADMIN_TRIAGE_QUEUE_LIMIT);
   // 건수만 아는 줄은 시각 순 행 뒤에 오므로 마지막 페이지에만 둔다.
   const isLastPage = currentPage >= totalPages - 1;
