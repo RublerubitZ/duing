@@ -473,7 +473,7 @@ describe('ApplyForm — 질문 유형별 렌더·검증·구조화 제출', () =
     expect(screen.getByRole('checkbox', { name: '프론트엔드' })).toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: '백엔드' })).toBeInTheDocument();
 
-    // 필수 여부는 aria-required(스크린리더) + (선택) 배지(시각)로 함께 전달한다.
+    // 필수 여부는 aria-required(스크린리더) + '선택' 표기(시각)로 함께 전달한다.
     expect(screen.getByRole('textbox', { name: /지원 동기/ })).toHaveAttribute(
       'aria-required',
       'true',
@@ -482,7 +482,10 @@ describe('ApplyForm — 질문 유형별 렌더·검증·구조화 제출', () =
       'aria-required',
       'true',
     );
-    expect(screen.getByText('(선택)')).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('group', { name: /관심 분야를 모두 고르세요/ })).getByText('선택'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('여러 개 고를 수 있어요.')).toBeInTheDocument();
   });
 
   it('필수 질문을 비우고 제출하면 질문별 안내가 뜨고 요청이 나가지 않는다', async () => {
@@ -2109,5 +2112,25 @@ describe('ApplyForm — 주관식 글자 수', () => {
 
     await user.type(textarea, '열정');
     expect(screen.getByText('2/2000')).toBeInTheDocument();
+  });
+
+  it('2000자에 닿으면 글자 수를 강조하고 더 들어가지 않는다고 알린다', async () => {
+    renderForm();
+    const textarea = screen.getByRole('textbox', { name: /지원 동기/ });
+    expect(screen.queryByText('2000자까지만 입력돼요.')).not.toBeInTheDocument();
+
+    fireEvent.change(textarea, { target: { value: 'a'.repeat(2000) } });
+
+    expect(screen.getByText('2000자까지만 입력돼요.')).toBeInTheDocument();
+    expect(screen.getByText('2000/2000')).toHaveClass('text-warm-deep');
+  });
+
+  it('필수 질문을 비우고 제출하면 그 질문 카드에 오류 테두리가 붙는다', async () => {
+    const user = userEvent.setup();
+    renderForm();
+    await user.click(screen.getByRole('button', { name: '지원서 제출하기' }));
+
+    const group = screen.getByRole('group', { name: /지원 동기/ });
+    expect(group.parentElement).toHaveClass('border-coral');
   });
 });
