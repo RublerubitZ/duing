@@ -1,7 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import type { FormEvent } from 'react';
+import Link from 'next/link';
+import { ChevronLeft } from 'lucide-react';
 import { useGuardedRouter } from '@/app/_lib/useGuardedRouter';
 import { ApiError } from '@duing/api';
 import type {
@@ -12,10 +14,13 @@ import type {
 } from '@duing/types';
 import { kstDateTimeFormatter, parseKstInstant, useSubmitApplicationMutation } from '@duing/hooks';
 import { ConfirmDialog } from '@/app/_components/ConfirmDialog';
-import { Spinner, ButtonSpinner } from '@/components/loading/Spinner';
-import { MarkdownProse } from '@/components/markdown/MarkdownProse';
+import { cn } from '@/app/_lib/cn';
+import { Spinner } from '@/components/loading/Spinner';
 import { useAutosaveDraft } from '../_hooks/useAutosaveDraft';
-import { ApplyAnswersStep } from './ApplyAnswersStep';
+import { ApplyAnswersStep, questionControlId } from './ApplyAnswersStep';
+import { ApplyClubCard } from './ApplyClubCard';
+import { ApplyGuideCard } from './ApplyGuideCard';
+import { ApplyProgressPanel } from './ApplyProgressPanel';
 import { toRoute } from '../../../_lib/route';
 import { captureEvent } from '../../../_lib/analytics';
 import { collectAnswerViolations } from '../_lib/applyAnswers';
@@ -49,6 +54,11 @@ const AUTOSAVE_TIME_FORMATTER = kstDateTimeFormatter({
   hourCycle: 'h23',
 });
 
+// 짧은 상태(마지막 저장·저장 중)는 줄지 않고 이름 오른쪽에 붙는다 — 줄어드는 쪽은 이름(말줄임)이다.
+const SAVE_STATUS_CLASS = 'inline-flex shrink-0 items-center gap-1.5 text-right text-[12.5px] tabular-nums';
+// 모바일에서 긴 상태를 상단 바 둘째 줄(가로 꽉 참·왼쪽 정렬)로 내린다.
+const SAVE_STATUS_OWN_LINE_CLASS = 'max-lg:min-w-0 max-lg:shrink max-lg:basis-full max-lg:pb-2 max-lg:text-left';
+
 function draftSavedAtLabelOf(updatedAt: string | null): string | null {
   if (updatedAt === null) return null;
   const parsed = parseKstInstant(updatedAt);
@@ -74,6 +84,7 @@ export function ApplyForm({ recruitment, recruitmentId, questionItems, initialAn
   const [draftSavedAtLabel] = useState(() => draftSavedAtLabelOf(draftUpdatedAt));
   // 제출 확인 — 제출 후 수정 API 가 없어 되돌릴 수 없는 행동이라 검증 통과 후 한 번 묻는다.
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const formId = useId();
 
   // 제출 중·제출 뒤(늦은 PUT 이 제출하며 지운 서버 저장본을 되살린다)와 제출로 지원 불가가 확정되면 끈다 — enabled 가 effect deps 라 보류 중인 타이머도 취소된다.
   const autosaveStatus = useAutosaveDraft(answers, {
@@ -121,12 +132,16 @@ export function ApplyForm({ recruitment, recruitmentId, questionItems, initialAn
       (question) => violations[question.id] !== undefined,
     );
     if (firstViolatedQuestion !== undefined) {
-      // 안내가 붙는 컨트롤(주관식 textarea / 선택형 그룹 컨테이너)로 바로 포커스를 옮긴다.
-      document.getElementById(`q-${firstViolatedQuestion.id}`)?.focus();
+      focusQuestion(firstViolatedQuestion.id);
       return;
     }
 
     setConfirmOpen(true);
+  }
+
+  // 안내가 붙는 컨트롤(주관식 textarea / 선택형 그룹 컨테이너)로 포커스를 옮긴다 — 첫 위반과 레일·시트 이동이 같은 길을 쓴다.
+  function focusQuestion(questionId: string) {
+    document.getElementById(questionControlId(questionId))?.focus();
   }
 
   async function submitApplication() {
@@ -165,129 +180,137 @@ export function ApplyForm({ recruitment, recruitmentId, questionItems, initialAn
     }
   }
 
-  return (
-    <div
-      className="apply-paper min-h-dvh"
+  // 긴 상태(자동저장 오류·마감)는 모바일 상단 바에서 이름 옆에 들어가지 않는다 — 문구는 테스트가 전문을 고정하므로 줄이지 않고 같은 요소를 둘째 줄로 내린다.
+  const saveStatus = isClosed ? (
+    <span className={cn(SAVE_STATUS_CLASS, 'text-coral-deep', SAVE_STATUS_OWN_LINE_CLASS)}>
+      {isNotStarted ? '모집 시작 전' : '모집 마감'} — 임시저장 및 제출 불가
+    </span>
+  ) : (
+    <span
+      className={cn(
+        SAVE_STATUS_CLASS,
+        'text-charcoal-3',
+        autosaveStatus.kind === 'error' && SAVE_STATUS_OWN_LINE_CLASS,
+      )}
     >
-      <main className="mx-auto max-w-[760px] px-8 pb-24 pt-16">
+      {autosaveStatus.kind === 'saved' && (
+        <>
+          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-ink-soft ring-[3px] ring-ink-soft/20" />
+          마지막 저장 {AUTOSAVE_TIME_FORMATTER.format(autosaveStatus.at)}
+        </>
+      )}
+      {autosaveStatus.kind === 'saving' && (
+        <span role="status" aria-label="저장 중" className="inline-flex items-center">
+          <Spinner size={12} />
+        </span>
+      )}
+      {autosaveStatus.kind === 'error' && <span className="text-coral-deep">{autosaveStatus.message}</span>}
+    </span>
+  );
 
-        {/* 헤더 */}
-        <header className="mb-9">
-          <p className="mb-1.5 text-[13.5px] font-medium tracking-body text-ink">
-            {recruitment.clubName}
-          </p>
-          <h1 className="mb-2.5 text-[28px] font-bold tracking-tightx text-charcoal">
-            {recruitment.title}
-          </h1>
-
-          {/* 자동저장 상태 */}
-          {isClosed ? (
-            <span className="tabular-nums text-[12.5px] text-coral-deep">
-              {isNotStarted ? '모집 시작 전' : '모집 마감'} — 임시저장 및 제출 불가
-            </span>
-          ) : (
-            <span className="inline-flex items-center gap-1.5 tabular-nums text-[12.5px] text-charcoal-3">
-              {autosaveStatus.kind === 'saved' && (
-                <>
-                  <span className="h-1.5 w-1.5 rounded-full bg-ink-soft ring-[3px] ring-ink-soft/20" />
-                  마지막 저장 {AUTOSAVE_TIME_FORMATTER.format(autosaveStatus.at)}
-                </>
-              )}
-              {autosaveStatus.kind === 'saving' && (
-                <span role="status" aria-label="저장 중" className="inline-flex items-center">
-                  <Spinner size={12} />
-                </span>
-              )}
-              {autosaveStatus.kind === 'error' && (
-                <span className="text-coral-deep">{autosaveStatus.message}</span>
-              )}
-            </span>
-          )}
-        </header>
-
-        {/* 마감 알림 */}
-        {isClosed && (
-          // 제출 실패로 동적 삽입되는 경로가 있어 role="alert" 로 스크린리더에 알린다.
-          <div role="alert" className="mb-6 rounded-[12px] border border-coral/20 bg-coral/5 px-4 py-3">
-            <p className="text-sm text-coral-deep">
-              {isNotStarted
-                ? '아직 모집이 시작되지 않았어요. 제출할 수 없습니다.'
-                : '모집이 마감되어 더 이상 임시저장되지 않습니다. 제출도 불가합니다.'}
-            </p>
-          </div>
-        )}
-
-        {/* 임시저장 복원 안내 — 답변이 미리 채워진 이유를 알린다. 닫기는 세션 내 useState. */}
-        {restoredNoticeVisible && (
-          <div
-            role="status"
-            className="mb-6 flex items-center justify-between gap-3 rounded-[12px] border border-sage/30 bg-sage-tint px-4 py-3"
+  return (
+    <div className="apply-paper min-h-dvh text-charcoal">
+      {/* 모바일은 스크롤해도 붙어 있는 반투명 상단 바(콘텐츠가 뒤로 지나가 헤어라인), 데스크톱은 정적 머리줄(선 없음). */}
+      <header className="sticky top-0 z-20 bg-cream/95 pt-[env(safe-area-inset-top)] max-lg:border-b max-lg:border-line lg:static lg:bg-transparent lg:pt-0">
+        <div className="mx-auto flex min-h-[52px] max-w-layout flex-wrap items-center justify-between gap-x-3 px-4 py-1 sm:px-6 md:px-10 lg:min-h-0 lg:flex-nowrap lg:py-4">
+          <Link
+            href={toRoute(`/clubs/${recruitment.clubId}`)}
+            aria-label={`${recruitment.clubName} 동아리 페이지로`}
+            className="-ml-2 inline-flex min-h-11 min-w-0 flex-1 items-center gap-1 rounded-md px-2 text-[15px] font-semibold text-ink-deep transition-colors hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-ink lg:ml-0 lg:flex-none lg:px-0 lg:text-sm lg:text-ink"
           >
-            <p className="text-sm text-ink">
-              임시저장한 답변을 불러왔어요
-              {draftSavedAtLabel && <span className="text-charcoal-3"> · {draftSavedAtLabel} 저장</span>}
-            </p>
-            <button
-              type="button"
-              onClick={() => setRestoredNoticeVisible(false)}
-              aria-label="임시저장 안내 닫기"
-              className="btn btn-ghost btn-sm -my-2 min-h-11 shrink-0"
+            <ChevronLeft aria-hidden="true" className="size-5 shrink-0" />
+            <span className="truncate">{recruitment.clubName}</span>
+          </Link>
+          {saveStatus}
+        </div>
+      </header>
+
+      {/* 모바일 하단 여백 = 고정 바 높이(약 4.5rem) + 여유 + 홈 표시줄 — 마지막 질문·제출 오류 알림이 바에 가리지 않게. */}
+      <div className="mx-auto grid max-w-layout grid-cols-1 gap-3 px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-3 sm:px-6 md:px-10 lg:grid-cols-[340px_minmax(0,1fr)] lg:grid-rows-[auto_1fr] lg:gap-x-8 lg:gap-y-4 lg:pb-24 lg:pt-1">
+        <div className="lg:col-start-1 lg:row-start-1">
+          <ApplyClubCard recruitment={recruitment} />
+        </div>
+
+        <main className="flex min-w-0 flex-col gap-3 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:gap-4">
+          {isClosed && (
+            // 제출 실패로 동적 삽입되는 경로가 있어 role="alert" 로 스크린리더에 알린다.
+            <div role="alert" className="rounded-md border border-coral/50 bg-coral/10 px-4 py-3">
+              <p className="text-sm text-coral-deep">
+                {isNotStarted
+                  ? '아직 모집이 시작되지 않았어요. 제출할 수 없습니다.'
+                  : '모집이 마감되어 더 이상 임시저장되지 않습니다. 제출도 불가합니다.'}
+              </p>
+            </div>
+          )}
+
+          {/* 임시저장 복원 안내 — 답변이 미리 채워진 이유를 알린다. 닫기는 세션 내 useState. */}
+          {restoredNoticeVisible && (
+            <div
+              role="status"
+              className="flex items-center justify-between gap-3 rounded-md border border-sage/40 bg-sage-tint py-1.5 pl-4 pr-1.5"
             >
-              닫기
-            </button>
-          </div>
-        )}
+              <p className="text-sm text-ink">
+                임시저장한 답변을 불러왔어요
+                {draftSavedAtLabel && <span className="text-charcoal-3"> · {draftSavedAtLabel} 저장</span>}
+              </p>
+              <button
+                type="button"
+                onClick={() => setRestoredNoticeVisible(false)}
+                aria-label="임시저장 안내 닫기"
+                className="btn btn-ghost btn-sm min-h-11 shrink-0"
+              >
+                닫기
+              </button>
+            </div>
+          )}
 
-        {/* 모집 안내문 — 모집 정보(헤더) → 안내문 → 지원서 질문 순서 정책. content 없으면 미표시 */}
-        {recruitment.content && (
-          <section aria-label="모집 안내" className="mb-9">
-            <h2 className="mb-3 text-[13px] font-bold text-ink">모집 안내</h2>
-            <MarkdownProse content={recruitment.content} className="text-[14.5px]" />
-          </section>
-        )}
+          {/* 모집 안내문 — 모집 정보(카드) → 안내문 → 지원서 질문 순서 정책. content 없으면 미표시 */}
+          {recruitment.content && <ApplyGuideCard content={recruitment.content} />}
 
-        <form onSubmit={handleSubmit} noValidate className="space-y-7">
-          <ApplyAnswersStep
+          <form id={formId} onSubmit={handleSubmit} noValidate className="flex flex-col gap-3 lg:gap-4">
+            <ApplyAnswersStep
+              questions={questionItems}
+              answers={answers}
+              errors={fieldErrors}
+              onChange={handleAnswersChange}
+              disabled={isClosed}
+            />
+
+            {error && !confirmOpen && (
+              <p role="alert" className="rounded-md bg-coral/10 px-4 py-3 text-sm text-coral-deep">
+                {error}
+              </p>
+            )}
+          </form>
+        </main>
+
+        {/* sticky 는 이 감싸개(그리드 항목, 2행 높이로 늘어남) 안의 패널에 준다 — 그리드 항목 자신을 sticky 로 두면 늘어나서 붙지 않는다. */}
+        <div className="lg:col-start-1 lg:row-start-2">
+          <ApplyProgressPanel
             questions={questionItems}
             answers={answers}
-            errors={fieldErrors}
-            onChange={handleAnswersChange}
-            disabled={isClosed}
+            fieldErrorCount={Object.keys(fieldErrors).length}
+            isClosed={isClosed}
+            formId={formId}
+            submitDisabled={submitDisabled}
+            isSubmitting={submit.isPending}
+            onJumpToQuestion={focusQuestion}
           />
+        </div>
+      </div>
 
-          {error && !confirmOpen && (
-            <p
-              role="alert"
-              className="rounded-[10px] bg-coral/5 px-4 py-3 text-sm text-coral-deep"
-            >
-              {error}
-            </p>
-          )}
-
-          <div className="flex items-center justify-end gap-3 pt-1">
-            <button
-              type="submit"
-              disabled={submitDisabled}
-              className="btn btn-primary px-7 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {submit.isPending && <ButtonSpinner />}지원서 제출하기
-            </button>
-          </div>
-        </form>
-
-        <ConfirmDialog
-          open={confirmOpen}
-          title="지원서를 제출할까요?"
-          description={`${recruitment.title} · 문항 ${questionItems.length}개 · 제출 후에는 수정할 수 없어요.`}
-          confirmLabel="제출"
-          confirmVariant="primary"
-          isPending={submit.isPending}
-          busyLabel="지원서 제출 중"
-          errorMessage={error}
-          onConfirm={submitApplication}
-          onCancel={() => setConfirmOpen(false)}
-        />
-      </main>
+      <ConfirmDialog
+        open={confirmOpen}
+        title="지원서를 제출할까요?"
+        description={`${recruitment.title} · 문항 ${questionItems.length}개 · 제출 후에는 수정할 수 없어요.`}
+        confirmLabel="제출"
+        confirmVariant="primary"
+        isPending={submit.isPending}
+        busyLabel="지원서 제출 중"
+        errorMessage={error}
+        onConfirm={submitApplication}
+        onCancel={() => setConfirmOpen(false)}
+      />
     </div>
   );
 }

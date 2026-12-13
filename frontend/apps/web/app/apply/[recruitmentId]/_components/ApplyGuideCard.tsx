@@ -1,0 +1,67 @@
+'use client';
+
+import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { ChevronDown } from 'lucide-react';
+
+import { cn } from '@/app/_lib/cn';
+import { MarkdownProse } from '@/components/markdown/MarkdownProse';
+
+type Props = {
+  content: string;
+};
+
+// 모바일에서만 본문을 약 3줄 높이로 접는다 — 긴 공고가 질문을 화면 밖으로 밀어내지 않게. 데스크톱은 항상 전부 보인다.
+const COLLAPSED_BODY_CLASS = 'max-lg:max-h-[5.25rem] max-lg:overflow-hidden';
+
+export function ApplyGuideCard({ content }: Props) {
+  const bodyId = useId();
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [overflowing, setOverflowing] = useState(false);
+
+  // 접힌 높이보다 내용이 큰지 재서 토글을 보인다. 펼친 동안은 재지 않는다(펼치면 넘침이 사라져 '접기'가 없어지므로).
+  // 폭이 바뀌면(브레이크포인트 통과 포함) ResizeObserver 로 다시 잰다.
+  // shortcut: ResizeObserver 가 없는 브라우저는 첫 측정만 한다 — 그런 브라우저가 지원 대상에 들면 resize 리스너로 바꾼다.
+  useLayoutEffect(() => {
+    const body = bodyRef.current;
+    if (body === null || expanded) return;
+    const measure = () => setOverflowing(body.scrollHeight > body.clientHeight + 1);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(body);
+    return () => observer.disconnect();
+  }, [expanded]);
+
+  return (
+    <section aria-label="모집 안내" className="rounded-lg bg-paper px-5 py-[18px] forced-colors:border lg:px-7 lg:py-6">
+      <h2 className="mb-2 text-[15px] font-semibold text-ink-deep lg:mb-3">모집 안내</h2>
+      {/* 접힌 본문 안 링크로 키보드 포커스가 들어오면 펼친다 — 잘린 곳에 포커스가 숨지 않게(React onFocus 는 버블링). */}
+      <div
+        ref={bodyRef}
+        id={bodyId}
+        onFocus={() => {
+          if (overflowing && !expanded) setExpanded(true);
+        }}
+        className={cn(!expanded && COLLAPSED_BODY_CLASS)}
+      >
+        <MarkdownProse content={content} className="text-[14.5px] lg:text-[15px]" />
+      </div>
+      {overflowing && (
+        <button
+          type="button"
+          aria-expanded={expanded}
+          aria-controls={bodyId}
+          onClick={() => setExpanded((previous) => !previous)}
+          className="-mb-2 mt-1 inline-flex min-h-11 items-center gap-1 rounded-md text-[13.5px] font-semibold text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-ink lg:hidden"
+        >
+          {expanded ? '접기' : '모두 보기'}
+          <ChevronDown
+            aria-hidden="true"
+            className={cn('size-4 transition-transform motion-reduce:transition-none', expanded && 'rotate-180')}
+          />
+        </button>
+      )}
+    </section>
+  );
+}

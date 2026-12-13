@@ -120,6 +120,9 @@ function pageHandlers() {
         message: null,
       }),
     ),
+    http.get(`${BASE}/clubs/${CLUB_ID}`, () =>
+      HttpResponse.json({ ok: false, data: null, message: '없음' }, { status: 404 }),
+    ),
   ];
 }
 
