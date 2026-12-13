@@ -211,8 +211,9 @@ describe('AdminTriageQueueCard', () => {
       expect(rowLinks()).toEqual(['/admin/reports/11', '/admin/reports/12', '/admin/clubs']);
       expect(screen.getByText('승인 대기 3건')).toBeInTheDocument();
       expect(within(pager).getByRole('button', { name: '2' })).toHaveAttribute('aria-current', 'page');
-      // 페이지를 넘기면 목록 첫머리(요약 줄)로 초점이 온다 — 아래 페이지 버튼에 남지 않게.
+      // 페이지를 넘기면 카드 첫머리(제목)로 초점이 온다 — 아래 페이지 버튼에 남지 않고, 스크롤 뒤 제목이 가려지지 않게.
       expect(document.activeElement).toHaveAttribute('data-pagination-anchor');
+      expect(document.activeElement).toContainElement(screen.getByRole('heading', { name: '처리 대기열' }));
     });
 
     it('다시 받는 동안 잠깐 로딩으로 바뀌어도 끝나면 보던 페이지로 돌아온다', () => {

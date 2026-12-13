@@ -28,7 +28,7 @@ export function AdminTriageQueueCard() {
   const countsLoading = pendingCounts === undefined && !pendingCountsQuery.isError;
   const countsFailed = pendingCounts === undefined && pendingCountsQuery.isError;
   const clubApprovalCount = pendingCounts?.clubApproval ?? 0;
-  const summary = triageQueueSummary(queue.items.length, pendingCounts?.totalPendingCount);
+  const summary = triageQueueSummary(queue.items.length > 0, pendingCounts?.totalPendingCount);
   const showClubApprovalFallback = clubApprovalFallbackShown(clubApprovalCount, queue.areas.CLUB_APPROVAL);
   // 운영 중단 미결도 같은 판정(건수 ≥1 인데 영역 행 0 — 100곳 초과·목록 실패·두 요청 사이 어긋남). 필드가 없으면(옛 백엔드) 0 이라 줄이 없다.
   const inactiveClubCount = pendingCounts?.inactiveClubPending ?? 0;
