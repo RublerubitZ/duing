@@ -236,7 +236,7 @@ EOF
 3. 런이 success 인데 경고면 `Record backup success` 스텝의 `::warning::` 을 본다 — 백업은 R2 에 있고 기록만 실패한 것이다. 문구의
    psql 종료 코드가 2 면 연결 실패(풀러·비밀값), 3 이면 SQL 오류(권한·잠금·문장 상한)다. 덤프 롤을 분리했다면(#1323) 이 테이블 쓰기
    권한이 빠진 것이다.
-4. 원인을 치운 뒤 `gh workflow run backup.yml` 로 다시 뜬다(RPO 24시간 — [DB-RESTORE.md](./DB-RESTORE.md)).
+4. 원인을 치운 뒤 `gh workflow run backup.yml` 로 다시 뜬다(RPO 목표 24시간 — [DB-RESTORE.md](./DB-RESTORE.md)).
 
 감지 범위: 이틀 이상 이어지는 공백은 반드시 잡는다. 하루만 빠지면 다음 날 실행이 09:00 뒤에 끝나거나, 전날 실행이 03:00 전에 끝났을 때만 잡는다 — 그 밖에는 다음 날 실행이
 공백을 덮는다.
