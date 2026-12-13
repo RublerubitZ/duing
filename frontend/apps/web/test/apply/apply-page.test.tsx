@@ -9,7 +9,7 @@ import { delay, http, HttpResponse } from 'msw';
 import type { PathParams } from 'msw';
 import type { DraftAnswer, RecruitmentDetail, RecruitmentQuestionItem, UpsertDraftPayload } from '@duing/types';
 import { createApiClient } from '@duing/api';
-import { ApiClientProvider, applicationQueryKeys, draftQueryKeys, recruitmentQueryKeys } from '@duing/hooks';
+import { ApiClientProvider, applicationQueryKeys, clubQueryKeys, draftQueryKeys, recruitmentQueryKeys } from '@duing/hooks';
 
 import { applyClubDetail } from './apply-club.data';
 
@@ -216,7 +216,7 @@ function renderForm(opts: RecruitmentDetailMockOpts = {}) {
     values: [],
   }));
 
-  return render(
+  const rendered = render(
     <Wrapper>
       <ApplyForm
         recruitment={recruitment}
@@ -226,6 +226,7 @@ function renderForm(opts: RecruitmentDetailMockOpts = {}) {
       />
     </Wrapper>,
   );
+  return { ...rendered, queryClient };
 }
 /** 제출 버튼 → 확인 다이얼로그의 [제출] 까지 — 검증을 통과한 제출은 이제 확인을 거친다. */
 async function submitAndConfirm(user: ReturnType<typeof userEvent.setup>) {
@@ -2204,9 +2205,13 @@ describe('ApplyForm — 진행 레일 화면', () => {
     server.use(
       http.get('*/clubs/:clubId', () => HttpResponse.json({ ok: false, data: null, message: '오류' }, { status: 500 })),
     );
-    renderForm();
+    const { queryClient } = renderForm();
+    // 실패 응답이 실제로 도착한 뒤의 화면을 본다 — 받는 중 화면(이니셜·소속 없음)과 구별되지 않으므로.
+    await waitFor(() => expect(queryClient.getQueryState(clubQueryKeys.detail(1))?.status).toBe('error'));
+    const card = screen.getByRole('region', { name: '테스트 모집' });
     expect(screen.getByRole('textbox', { name: /지원 동기/ })).toBeEnabled();
-    expect(within(screen.getByRole('region', { name: '테스트 모집' })).getByText('테')).toBeInTheDocument();
+    expect(within(card).getByText('테')).toBeInTheDocument();
+    expect(within(card).queryByText('취미 · 중앙동아리')).not.toBeInTheDocument();
   });
 
   it('모바일에서 길게 넘치는 모집 안내는 접혀 있고 모두 보기로 펼친다', async () => {
@@ -2227,6 +2232,7 @@ describe('ApplyForm — 진행 레일 화면', () => {
 
   it('모집 안내가 넘치지 않으면 접기 토글이 없다', () => {
     renderForm({ content: '짧은 안내' });
+    expect(screen.getByRole('region', { name: '모집 안내' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '모두 보기' })).not.toBeInTheDocument();
   });
 });

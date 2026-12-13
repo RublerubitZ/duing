@@ -211,27 +211,30 @@ export function ApplyForm({ recruitment, recruitmentId, questionItems, initialAn
   return (
     <div className="apply-paper min-h-dvh text-charcoal">
       {/* 모바일은 스크롤해도 붙어 있는 반투명 상단 바(콘텐츠가 뒤로 지나가 헤어라인), 데스크톱은 정적 머리줄(선 없음). */}
-      <header className="sticky top-0 z-20 bg-cream/95 pt-[env(safe-area-inset-top)] max-lg:border-b max-lg:border-line lg:static lg:bg-transparent lg:pt-0">
+      <header className="sticky top-0 z-20 bg-cream/95 pt-[env(safe-area-inset-top)] backdrop-blur max-lg:border-b max-lg:border-line lg:static lg:bg-transparent lg:pt-0 lg:backdrop-blur-none">
         <div className="mx-auto flex min-h-[52px] max-w-layout flex-wrap items-center justify-between gap-x-3 px-4 py-1 sm:px-6 md:px-10 lg:min-h-0 lg:flex-nowrap lg:py-4">
-          <Link
-            href={toRoute(`/clubs/${recruitment.clubId}`)}
-            aria-label={`${recruitment.clubName} 동아리 페이지로`}
-            className="-ml-2 inline-flex min-h-11 min-w-0 flex-1 items-center gap-1 rounded-md px-2 text-[15px] font-semibold text-ink-deep transition-colors hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-ink lg:ml-0 lg:flex-none lg:px-0 lg:text-sm lg:text-ink"
-          >
-            <ChevronLeft aria-hidden="true" className="size-5 shrink-0" />
-            <span className="truncate">{recruitment.clubName}</span>
-          </Link>
+          {/* 남는 폭은 감싸개가 차지한다 — 링크(누르는 영역·포커스 외곽선)는 이름 길이만큼만. */}
+          <div className="flex min-w-0 flex-1 lg:flex-none">
+            <Link
+              href={toRoute(`/clubs/${recruitment.clubId}`)}
+              aria-label={`${recruitment.clubName} 동아리 페이지로`}
+              className="-ml-2 inline-flex min-h-11 max-w-full items-center gap-1 rounded-md px-2 text-[15px] font-semibold text-ink-deep transition-colors hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-ink lg:ml-0 lg:px-0 lg:text-sm lg:text-ink lg:hover:text-ink-deep"
+            >
+              <ChevronLeft aria-hidden="true" className="size-5 shrink-0" />
+              <span className="truncate">{recruitment.clubName}</span>
+            </Link>
+          </div>
           {saveStatus}
         </div>
       </header>
 
       {/* 모바일 하단 여백 = 고정 바 높이(약 4.5rem) + 여유 + 홈 표시줄 — 마지막 질문·제출 오류 알림이 바에 가리지 않게. */}
-      <div className="mx-auto grid max-w-layout grid-cols-1 gap-3 px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-3 sm:px-6 md:px-10 lg:grid-cols-[340px_minmax(0,1fr)] lg:grid-rows-[auto_1fr] lg:gap-x-8 lg:gap-y-4 lg:pb-24 lg:pt-1">
+      <main className="mx-auto grid max-w-layout grid-cols-1 gap-3 px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-3 sm:px-6 md:px-10 lg:grid-cols-[340px_minmax(0,1fr)] lg:grid-rows-[auto_1fr] lg:gap-x-8 lg:gap-y-4 lg:pb-24 lg:pt-1">
         <div className="lg:col-start-1 lg:row-start-1">
           <ApplyClubCard recruitment={recruitment} />
         </div>
 
-        <main className="flex min-w-0 flex-col gap-3 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:gap-4">
+        <div className="flex min-w-0 flex-col gap-3 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:gap-4">
           {isClosed && (
             // 제출 실패로 동적 삽입되는 경로가 있어 role="alert" 로 스크린리더에 알린다.
             <div role="alert" className="rounded-md border border-coral/50 bg-coral/10 px-4 py-3">
@@ -282,7 +285,7 @@ export function ApplyForm({ recruitment, recruitmentId, questionItems, initialAn
               </p>
             )}
           </form>
-        </main>
+        </div>
 
         {/* sticky 는 이 감싸개(그리드 항목, 2행 높이로 늘어남) 안의 패널에 준다 — 그리드 항목 자신을 sticky 로 두면 늘어나서 붙지 않는다. */}
         <div className="lg:col-start-1 lg:row-start-2">
@@ -297,7 +300,7 @@ export function ApplyForm({ recruitment, recruitmentId, questionItems, initialAn
             onJumpToQuestion={focusQuestion}
           />
         </div>
-      </div>
+      </main>
 
       <ConfirmDialog
         open={confirmOpen}

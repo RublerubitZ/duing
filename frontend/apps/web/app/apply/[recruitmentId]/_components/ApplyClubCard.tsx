@@ -20,7 +20,7 @@ const SCHEDULE_DATE_FORMATTER = kstDateTimeFormatter({ month: 'numeric', day: 'n
 
 const TERM_CLASS = 'text-xs text-charcoal-3 lg:text-[13.5px]';
 const DETAIL_CLASS =
-  'mt-0.5 flex flex-wrap items-center gap-1.5 text-sm font-semibold text-charcoal lg:mt-0 lg:text-[13.5px] lg:font-normal';
+  'mt-0.5 flex flex-wrap items-center gap-1.5 break-keep text-sm font-semibold text-charcoal lg:mt-0 lg:text-[13.5px] lg:font-normal';
 
 function scheduleDateLabel(isoDate: string, withWeekday: boolean): string | null {
   const parsed = parseKstInstant(isoDate);

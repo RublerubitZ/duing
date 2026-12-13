@@ -10,8 +10,10 @@ type Props = {
   content: string;
 };
 
-// 모바일에서만 본문을 약 3줄 높이로 접는다 — 긴 공고가 질문을 화면 밖으로 밀어내지 않게. 데스크톱은 항상 전부 보인다.
-const COLLAPSED_BODY_CLASS = 'max-lg:max-h-[5.25rem] max-lg:overflow-hidden';
+// 모바일에서만 본문을 약 3줄 높이(본문 줄 높이 14.5px×1.75 의 3배)로 접는다 — 긴 공고가 질문을 화면 밖으로 밀어내지 않게. 데스크톱은 항상 전부 보인다.
+const COLLAPSED_BODY_CLASS = 'max-lg:max-h-[4.75rem] max-lg:overflow-hidden';
+// 넘쳐서 잘릴 때만 아래를 흐리게 한다 — 줄 중간 잘림을 가리고, 짧은 공고의 마지막 줄은 흐리지 않는다(mask 는 레이아웃·측정과 무관).
+const COLLAPSED_FADE_CLASS = 'max-lg:[mask-image:linear-gradient(to_bottom,black_60%,transparent)]';
 
 export function ApplyGuideCard({ content }: Props) {
   const bodyId = useId();
@@ -43,9 +45,10 @@ export function ApplyGuideCard({ content }: Props) {
         onFocus={() => {
           if (overflowing && !expanded) setExpanded(true);
         }}
-        className={cn(!expanded && COLLAPSED_BODY_CLASS)}
+        className={cn(!expanded && COLLAPSED_BODY_CLASS, !expanded && overflowing && COLLAPSED_FADE_CLASS)}
       >
-        <MarkdownProse content={content} className="text-[14.5px] lg:text-[15px]" />
+        {/* 첫 블록(## 제목 등)의 위 여백을 없앤다 — 접힌 상자 안에서 여백이 줄을 잡아먹지 않게. */}
+        <MarkdownProse content={content} className="text-[14.5px] lg:text-[15px] [&>:first-child]:mt-0" />
       </div>
       {overflowing && (
         <button
