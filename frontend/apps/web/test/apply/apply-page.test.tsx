@@ -2251,8 +2251,10 @@ describe('ApplyForm — 진행 레일 화면', () => {
     const scrollHeight = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(124);
     try {
       renderForm({ content: '네 줄짜리 안내 문단' });
-      expect(screen.getByRole('region', { name: '모집 안내' })).toBeInTheDocument();
+      const guide = screen.getByRole('region', { name: '모집 안내' });
       expect(screen.queryByRole('button', { name: '모두 보기' })).not.toBeInTheDocument();
+      // 넘치지 않으면 접힘 클래스 자체가 없다 — 데스크톱 폭 판정에 기대지 않고 모바일에서도 펼친 채 그린다.
+      expect(within(guide).getByText('네 줄짜리 안내 문단').closest('div[id]')).not.toHaveClass('max-lg:overflow-hidden');
     } finally {
       scrollHeight.mockRestore();
     }
@@ -2262,7 +2264,9 @@ describe('ApplyForm — 진행 레일 화면', () => {
     const scrollHeight = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(125);
     try {
       renderForm({ content: '다섯 줄짜리 안내 문단' });
-      expect(await screen.findByRole('button', { name: '모두 보기' })).toHaveAttribute('aria-expanded', 'false');
+      const toggle = await screen.findByRole('button', { name: '모두 보기' });
+      expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      expect(document.getElementById(toggle.getAttribute('aria-controls') ?? '')).toHaveClass('max-lg:overflow-hidden');
     } finally {
       scrollHeight.mockRestore();
     }
@@ -2331,15 +2335,43 @@ describe('ApplyForm — 진행 레일 화면', () => {
 
   it('접힌 모집 안내 안 링크로 포커스가 들어오면 펼친다', async () => {
     const scrollHeight = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(400);
+    // jsdom 에는 scrollIntoView 가 없다 — 테스트 동안만 두고 원래대로 되돌린다.
+    const originalScrollIntoView = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollIntoView');
+    // 부른 순간 토글 상태를 남긴다 — 접힌 배치에서 부르면 펼치며 그 스크롤이 다시 풀린다.
+    const expandedAtScroll: Array<string | null> = [];
+    const scrollIntoView = vi.fn((_options?: boolean | ScrollIntoViewOptions) => {
+      expandedAtScroll.push(screen.getByRole('button', { name: /모두 보기|접기/ }).getAttribute('aria-expanded'));
+    });
+    HTMLElement.prototype.scrollIntoView = scrollIntoView;
     try {
       renderForm({ content: '[지원 안내 문서](https://example.com/guide)\n\n자세한 일정은 문서를 봐 주세요.' });
       expect(await screen.findByRole('button', { name: '모두 보기' })).toHaveAttribute('aria-expanded', 'false');
+      const link = screen.getByRole('link', { name: '지원 안내 문서' });
       act(() => {
-        screen.getByRole('link', { name: '지원 안내 문서' }).focus();
+        link.focus();
       });
       expect(screen.getByRole('button', { name: '접기' })).toHaveAttribute('aria-expanded', 'true');
+      expect(scrollIntoView).toHaveBeenCalledTimes(1);
+      expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
+      expect(scrollIntoView.mock.contexts[0]).toBe(link);
+      expect(expandedAtScroll).toEqual(['true']);
     } finally {
       scrollHeight.mockRestore();
+      if (originalScrollIntoView === undefined) Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
+      else Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', originalScrollIntoView);
     }
+  });
+
+  it('제출 확인 창의 설명은 띄어쓰기 없는 긴 제목도 끊어 줄바꿈한다', async () => {
+    const user = userEvent.setup();
+    renderForm();
+    await user.type(screen.getByRole('textbox', { name: /지원 동기/ }), '열정');
+    await user.click(screen.getByRole('button', { name: '지원서 제출하기' }));
+
+    const dialog = await screen.findByRole('dialog');
+    // break-words 는 격자 최소 폭을 줄이지 못해 긴 토큰이 '제출' 버튼을 화면 밖으로 민다 — anywhere 여야 한다.
+    expect(within(dialog).getByText('테스트 모집 · 문항 1개 · 제출 후에는 수정할 수 없어요.')).toHaveClass(
+      '[overflow-wrap:anywhere]',
+    );
   });
 });

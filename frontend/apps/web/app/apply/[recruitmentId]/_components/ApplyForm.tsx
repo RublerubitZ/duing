@@ -142,11 +142,9 @@ export function ApplyForm({ recruitment, recruitmentId, questionItems, initialAn
   // 안내가 붙는 컨트롤(주관식 textarea / 선택형 그룹 컨테이너)로 포커스를 옮긴다 — 첫 위반과 레일·시트 이동이 같은 길을 쓴다.
   function focusQuestion(questionId: string) {
     const control = document.getElementById(questionControlId(questionId));
-    control?.focus();
-    // 마감으로 비활성인 주관식은 포커스를 받지 않는다 — 문항 제목으로 보내 위치를 잃지 않게 한다(시트 경로는 body 로 빠진다).
-    if (control !== null && document.activeElement !== control) {
-      document.getElementById(questionLegendId(questionId))?.focus();
-    }
+    // 마감으로 비활성인 주관식은 포커스를 받지 않는다 — 문항 제목으로 보내 위치를 잃지 않게 한다(보내지 않으면 시트 경로는 포커스가 body 로 빠진다).
+    const target = control?.matches(':disabled') ? document.getElementById(questionLegendId(questionId)) : control;
+    target?.focus();
   }
 
   async function submitApplication() {
@@ -310,7 +308,12 @@ export function ApplyForm({ recruitment, recruitmentId, questionItems, initialAn
       <ConfirmDialog
         open={confirmOpen}
         title="지원서를 제출할까요?"
-        description={`${recruitment.title} · 문항 ${questionItems.length}개 · 제출 후에는 수정할 수 없어요.`}
+        description={
+          // 띄어쓰기 없는 긴 제목(URL 등)이 확인 창 격자를 넓혀 '제출' 버튼을 화면 밖으로 밀지 않게 — break-words 는 격자 최소 폭을 줄이지 못한다.
+          <span className="[overflow-wrap:anywhere]">
+            {`${recruitment.title} · 문항 ${questionItems.length}개 · 제출 후에는 수정할 수 없어요.`}
+          </span>
+        }
         confirmLabel="제출"
         confirmVariant="primary"
         isPending={submit.isPending}

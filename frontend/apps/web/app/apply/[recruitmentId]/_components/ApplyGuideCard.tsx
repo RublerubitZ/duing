@@ -1,6 +1,7 @@
 'use client';
 
 import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { ChevronDown } from 'lucide-react';
 
 import { cn } from '@/app/_lib/cn';
@@ -15,7 +16,7 @@ type Props = {
 const COLLAPSED_BODY_CLASS = 'max-lg:max-h-[76px] max-lg:overflow-hidden';
 // 잘릴 때 아래를 흐리게 한다 — 줄 중간 잘림을 가린다(mask 는 레이아웃·측정과 무관).
 const COLLAPSED_FADE_CLASS = 'max-lg:[mask-image:linear-gradient(to_bottom,black_60%,transparent)]';
-// 접힌 본문(76px) + 토글 줄(약 48px) — 내용이 이보다 작으면 접는 쪽이 자리를 더 쓰므로 접지 않는다(4줄 이하 공고).
+// 4줄(약 102px)과 5줄(약 127px) 사이 값 — 내용이 이 이하(4줄 이하 공고)면 접힌 본문(76px)+토글 줄이 펼친 높이와 비슷하거나 커서 접지 않는다.
 const COLLAPSE_THRESHOLD_PX = 124;
 
 export function ApplyGuideCard({ content }: Props) {
@@ -48,8 +49,12 @@ export function ApplyGuideCard({ content }: Props) {
       <div
         ref={bodyRef}
         id={bodyId}
-        onFocus={() => {
-          if (overflowing && !expanded) setExpanded(true);
+        onFocus={(event) => {
+          if (!overflowing || expanded) return;
+          // 브라우저는 접힌 상자 안을 스크롤해 링크를 보인 뒤 focus 를 알린다 — 펼치면 그 스크롤이 풀려 링크가 화면 밖으로 밀릴 수 있어, 펼친 배치에서 다시 보이게 한다.
+          const focusedElement = event.target;
+          flushSync(() => setExpanded(true));
+          focusedElement.scrollIntoView({ block: 'nearest' });
         }}
         className={cn(overflowing && !expanded && [COLLAPSED_BODY_CLASS, COLLAPSED_FADE_CLASS])}
       >

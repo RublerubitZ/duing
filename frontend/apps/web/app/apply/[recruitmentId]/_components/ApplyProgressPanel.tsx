@@ -150,7 +150,7 @@ export function ApplyProgressPanel({
   const [sheetOpen, setSheetOpen] = useState(false);
   // 시트에서 고른 문항 — 시트가 닫히며 포커스를 되돌리는 순간 이 문항으로 보낸다(열기 버튼으로의 복귀가 이동을 덮지 않게).
   const pendingJumpRef = useRef<PendingJump | null>(null);
-  // 대기 중인 이동이 건 popstate 리스너·폴백 타이머·프레임을 한 번에 걷는다 — 새 선택·이동 실행·언마운트 때 부른다.
+  // 대기 중인 이동이 건 popstate 리스너·폴백 타이머·프레임을 한 번에 걷는다 — 새 선택·닫힘 뒤 대기를 걸기 직전·언마운트 때 부르고, 이동이 실행되면 비운다.
   const cancelPendingWaitRef = useRef<() => void>(() => {});
   const progress = computeApplyProgress(questions, answers);
   const guidance = progressGuidance(progress, fieldErrorCount);
