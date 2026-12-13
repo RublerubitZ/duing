@@ -229,9 +229,12 @@ test.describe('총동연 홈', () => {
     const timedRows = queueItems.filter({ hasNotText: '신청 시각을 알 수 없어요' }).filter({ hasNotText: '동아리 목록에서 확인해 주세요' });
     const timedRowCount = await timedRows.count();
     const countOnlyLineCount = (await queueItems.count()) - timedRowCount;
-    expect(timedRowCount, '대기열 행 상한').toBeLessThanOrEqual(10);
+    // 카드는 10건씩 페이지로 나눈다 — 처음 보이는 건 첫 페이지다.
+    expect(timedRowCount, '대기열 한 페이지 행 상한').toBeLessThanOrEqual(10);
     if (timedRowCount > 0) {
-      await expect(queueCard.getByText(`오래 기다린 ${timedRowCount}건 · 전체 ${totalPending}건`, { exact: true })).toBeVisible();
+      await expect(queueCard.getByText(`오래 기다린 순 · 전체 ${totalPending}건`, { exact: true })).toBeVisible();
+      // 첫 페이지가 10건을 못 채우면 뒤 페이지가 없다 — 페이지 버튼은 11건 이상일 때만 뜬다.
+      if (timedRowCount < 10) await expect(queueCard.getByRole('navigation', { name: '처리 대기열 페이지' })).toHaveCount(0);
     } else if (countOnlyLineCount > 0) {
       await expect(queueCard.getByText(`전체 ${totalPending}건`, { exact: true })).toBeVisible();
     } else {
@@ -457,7 +460,7 @@ test.describe('총동연 홈', () => {
       await expect(tileLinks.nth(index).locator(':scope > span').nth(1)).toHaveText('');
     }
     // 요약 줄(triageQueueSummary 형식)만 본다 — 사람이 쓴 행 제목에도 "전체"가 들어갈 수 있다.
-    await expect(queueCard.getByText(/^(오래 기다린 \d+건 · )?전체 \d+건$/)).toHaveCount(0);
+    await expect(queueCard.getByText(/^(오래 기다린 순 · )?전체 \d+건$/)).toHaveCount(0);
     // 사이드바 배지도 같은 집계를 쓴다 — 실패하면 건수를 그리지 않는다.
     await expect(page.getByText(/건 처리 대기$/)).toHaveCount(0);
   });

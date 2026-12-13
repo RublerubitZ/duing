@@ -72,7 +72,7 @@ export type AdminTriageAreaState = {
 };
 
 export type AdminTriageQueue = {
-  /** 오래 기다린 순 상위 10건 */
+  /** 받은 행 전부, 오래 기다린 순 — 카드가 10건씩 나눠 보여 준다 */
   items: AdminTriageItem[];
   areas: Record<AdminTriageArea, AdminTriageAreaState>;
   /** 1:1 문의 칸 링크용 — 접수·답변중 목록의 전체 건수. 받기 전이면 undefined */

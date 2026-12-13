@@ -176,15 +176,18 @@ export const triageTileSubline = (
 
 /**
  * 동아리 승인을 대기열 행으로 못 넣었을 때(시각 모름·목록 실패·한 페이지 초과·두 요청 사이 어긋남 — 모두 영역 행 0)
- * 건수만 아는 맨 아래 줄을 둔다. 카드의 줄과 빈 상태 판정이 이 함수 하나를 쓴다.
+ * 건수만 아는 맨 아래 줄을 둔다(페이지로 나뉘면 마지막 페이지의 맨 아래). 카드의 줄과 빈 상태 판정이 이 함수 하나를 쓴다.
  */
 export const clubApprovalFallbackShown = (clubApprovalCount: number, area: AdminTriageAreaState): boolean =>
   clubApprovalCount > 0 && area.rowCount === 0;
 
-/** 대기열 요약 줄 — 시각 있는 표시 행 수와 서버 전체 건수. 둘 다 없으면 null. */
-export const triageQueueSummary = (shownCount: number, totalPendingCount: number | undefined): string | null => {
+/**
+ * 대기열 요약 줄 — 시각 있는 행이 있으면 정렬 기준, 서버 전체 건수. 둘 다 없으면 null.
+ * 행 수는 쓰지 않는다 — 페이지로 나눠 보여 주므로 대개 전체 건수와 같은 수를 두 번 말하게 되고, 목록이 잘린 영역에서는 어긋난다.
+ */
+export const triageQueueSummary = (hasTimedRows: boolean, totalPendingCount: number | undefined): string | null => {
   const parts = [
-    shownCount > 0 ? `오래 기다린 ${shownCount}건` : null,
+    hasTimedRows ? '오래 기다린 순' : null,
     totalPendingCount !== undefined ? `전체 ${totalPendingCount}건` : null,
   ].filter((part) => part !== null);
   return parts.length > 0 ? parts.join(' · ') : null;
