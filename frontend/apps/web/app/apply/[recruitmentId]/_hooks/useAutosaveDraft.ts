@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ApiError } from '@duing/api';
 import { useApplicationDraftMutation } from '@duing/hooks';
 import type { DraftAnswer } from '@duing/types';
-import { TEXT_ANSWER_MAX_LENGTH } from '../_components/ApplyAnswersStep';
+import { TEXT_ANSWER_MAX_LENGTH } from '../_lib/applyAnswers';
 
 export type AutosaveStatus =
   | { kind: 'idle' }

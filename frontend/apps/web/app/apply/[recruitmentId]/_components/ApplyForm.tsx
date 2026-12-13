@@ -17,7 +17,7 @@ import { ConfirmDialog } from '@/app/_components/ConfirmDialog';
 import { cn } from '@/app/_lib/cn';
 import { Spinner } from '@/components/loading/Spinner';
 import { useAutosaveDraft } from '../_hooks/useAutosaveDraft';
-import { ApplyAnswersStep, questionControlId } from './ApplyAnswersStep';
+import { ApplyAnswersStep, questionControlId, questionLegendId } from './ApplyAnswersStep';
 import { ApplyClubCard } from './ApplyClubCard';
 import { ApplyGuideCard } from './ApplyGuideCard';
 import { ApplyProgressPanel } from './ApplyProgressPanel';
@@ -141,7 +141,12 @@ export function ApplyForm({ recruitment, recruitmentId, questionItems, initialAn
 
   // 안내가 붙는 컨트롤(주관식 textarea / 선택형 그룹 컨테이너)로 포커스를 옮긴다 — 첫 위반과 레일·시트 이동이 같은 길을 쓴다.
   function focusQuestion(questionId: string) {
-    document.getElementById(questionControlId(questionId))?.focus();
+    const control = document.getElementById(questionControlId(questionId));
+    control?.focus();
+    // 마감으로 비활성인 주관식은 포커스를 받지 않는다 — 문항 제목으로 보내 위치를 잃지 않게 한다(시트 경로는 body 로 빠진다).
+    if (control !== null && document.activeElement !== control) {
+      document.getElementById(questionLegendId(questionId))?.focus();
+    }
   }
 
   async function submitApplication() {
@@ -260,7 +265,7 @@ export function ApplyForm({ recruitment, recruitmentId, questionItems, initialAn
                 type="button"
                 onClick={() => setRestoredNoticeVisible(false)}
                 aria-label="임시저장 안내 닫기"
-                className="btn btn-ghost btn-sm min-h-11 shrink-0"
+                className="btn btn-ghost btn-sm min-h-11 shrink-0 focus-visible:scroll-mb-28 focus-visible:scroll-mt-28"
               >
                 닫기
               </button>

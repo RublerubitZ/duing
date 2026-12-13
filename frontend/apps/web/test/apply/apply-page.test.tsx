@@ -235,6 +235,16 @@ async function submitAndConfirm(user: ReturnType<typeof userEvent.setup>) {
   await user.click(within(dialog).getByRole('button', { name: '제출' }));
 }
 
+/** 제출이 마감(409 RECRUITMENT_CLOSED)으로 실패하게 한다 — 자동저장 410 과 같은 마감 UI(isClosed)로 바뀐다. */
+function mockSubmitClosedHandler() {
+  return http.post('*/recruitments/:recruitmentId/applications', () =>
+    HttpResponse.json(
+      { ok: false, data: null, message: '마감된 모집 공고에는 지원할 수 없습니다.', code: 'RECRUITMENT_CLOSED' },
+      { status: 409 },
+    ),
+  );
+}
+
 describe('ApplyForm — 단일 스텝 지원', () => {
   it('useInterview=false 면 다음 버튼 없이 제출 버튼이 바로 노출된다', () => {
     renderForm({ useInterview: false });
@@ -2087,6 +2097,7 @@ describe('자동저장 — 보내는 때와 재전송', () => {
 
     const textarea = await screen.findByRole('textbox', { name: /지원 동기/ });
     expect(textarea).toHaveValue(overflowText);
+    expect(screen.getByText('2000자까지만 입력돼요.')).toBeInTheDocument();
     await user.click(screen.getByRole('radio', { name: '월요일' }));
     await new Promise((resolve) => setTimeout(resolve, 3000));
     expect(draftBodies).toHaveLength(0);
@@ -2144,11 +2155,16 @@ describe('ApplyForm — 주관식 글자 수', () => {
 });
 
 describe('ApplyForm — 진행 레일 화면', () => {
-  it('상단 바는 동아리 페이지로 돌아가는 링크와 저장 상태를 하나씩 둔다', () => {
+  it('상단 바는 동아리 페이지로 돌아가는 링크와 저장 상태를 하나씩 둔다', async () => {
+    const user = userEvent.setup();
     renderForm();
     expect(screen.getByRole('link', { name: '테스트 동아리 동아리 페이지로' })).toHaveAttribute('href', '/clubs/1');
     expect(screen.getAllByRole('button', { name: '지원서 제출하기' })).toHaveLength(1);
-  });
+
+    await user.type(screen.getByRole('textbox', { name: /지원 동기/ }), '열정');
+    expect(await screen.findByText(/^마지막 저장 /, {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(screen.getAllByText(/^마지막 저장 /)).toHaveLength(1);
+  }, 10_000);
 
   it('답을 채우면 진행 막대와 남은 필수 안내가 바뀐다', async () => {
     const user = userEvent.setup();
@@ -2256,5 +2272,39 @@ describe('ApplyForm — 진행 레일 화면', () => {
     renderForm({ content: '짧은 안내' });
     expect(screen.getByRole('region', { name: '모집 안내' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '모두 보기' })).not.toBeInTheDocument();
+  });
+
+  it('마감된 뒤 레일에서 주관식 문항을 누르면 비활성 입력칸 대신 그 문항 제목으로 포커스가 간다', async () => {
+    server.use(mockSubmitClosedHandler());
+    const user = userEvent.setup();
+    renderForm();
+    await user.type(screen.getByRole('textbox', { name: /지원 동기/ }), '열정');
+    await submitAndConfirm(user);
+    expect(await screen.findByRole('alert')).toHaveTextContent(CLOSED_BANNER_TEXT);
+    expect(screen.getByRole('textbox', { name: /지원 동기/ })).toBeDisabled();
+
+    await user.click(screen.getByRole('button', { name: /^지원 동기는\?, 답함/ }));
+    expect(document.getElementById(`q-${TEXT_QUESTION_ID}-legend`)).toHaveFocus();
+  });
+
+  it('마감된 뒤 시트에서 주관식 문항을 고르면 포커스가 body 로 빠지지 않고 그 문항 제목에 간다', async () => {
+    server.use(mockSubmitClosedHandler());
+    const user = userEvent.setup();
+    renderForm();
+    await user.type(screen.getByRole('textbox', { name: /지원 동기/ }), '열정');
+    await submitAndConfirm(user);
+    expect(await screen.findByRole('alert')).toHaveTextContent(CLOSED_BANNER_TEXT);
+
+    await user.click(screen.getByRole('button', { name: /작성 현황 보기/ }));
+    const sheet = await screen.findByRole('dialog', { name: '작성 현황' });
+    await user.click(within(sheet).getByRole('button', { name: /지원 동기는\?/ }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '작성 현황' })).not.toBeInTheDocument());
+    await waitFor(() => expect(document.getElementById(`q-${TEXT_QUESTION_ID}-legend`)).toHaveFocus());
+  });
+
+  it('작성 중에는 질문 제목이 탭 순서·클릭 포커스를 받지 않는다', () => {
+    renderForm();
+    expect(document.getElementById(`q-${TEXT_QUESTION_ID}-legend`)).not.toHaveAttribute('tabindex');
   });
 });
