@@ -6,7 +6,7 @@ import { setupServer } from 'msw/node';
 import { http, HttpResponse } from 'msw';
 
 import { createApiClient } from '@duing/api';
-import { ApiClientProvider } from '@duing/hooks';
+import { ApiClientProvider, clubQueryKeys } from '@duing/hooks';
 import type { RecruitmentDetail } from '@duing/types';
 
 import { ApplyClubCard } from '@/app/apply/[recruitmentId]/_components/ApplyClubCard';
@@ -57,7 +57,7 @@ function renderCard(recruitment: RecruitmentDetail) {
       </ApiClientProvider>
     );
   }
-  return render(<ApplyClubCard recruitment={recruitment} />, { wrapper: Wrapper });
+  return { ...render(<ApplyClubCard recruitment={recruitment} />, { wrapper: Wrapper }), queryClient };
 }
 
 function clubDetailHandler(status = 200) {
@@ -81,8 +81,10 @@ describe('ApplyClubCard', () => {
 
   it('동아리 상세가 실패해도 이름·이니셜·모집 정보는 그린다', async () => {
     server.use(clubDetailHandler(500));
-    renderCard(makeRecruitment());
+    const { queryClient } = renderCard(makeRecruitment());
 
+    // 받는 중 화면이 아니라 실패가 확정된 뒤의 화면을 본다(ky·RQ 재시도 0 이라 바로 끝난다).
+    await waitFor(() => expect(queryClient.getQueryState(clubQueryKeys.detail(1))?.status).toBe('error'));
     const card = screen.getByRole('region', { name: '테스트 모집' });
     expect(within(card).getByText('테스트 동아리')).toBeInTheDocument();
     expect(within(card).getByText('테')).toBeInTheDocument();
@@ -103,6 +105,8 @@ describe('ApplyClubCard', () => {
     );
 
     const card = screen.getByRole('region', { name: '테스트 모집' });
+    // 상세 요청이 끝날 때까지 기다려 테스트 뒤에 요청이 떠 있지 않게 한다.
+    expect(await within(card).findByText('취미 · 중앙동아리')).toBeInTheDocument();
     expect(within(card).getByText('12월 31일 (목)')).toBeInTheDocument();
     expect(await within(card).findByText(/^D-\d+$/)).toBeInTheDocument();
     expect(within(card).getByText('면접')).toBeInTheDocument();
