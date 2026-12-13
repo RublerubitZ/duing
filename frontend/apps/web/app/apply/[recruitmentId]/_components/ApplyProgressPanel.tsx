@@ -124,7 +124,10 @@ function QuestionNavList({ questions, progress, onSelect, className }: QuestionN
             >
               <StatusMark status={status} />
               <span className="min-w-0 flex-1 truncate">{question.text}</span>
-              <span className="sr-only">, {STATUS_LABEL[status]}</span>
+              <span className="sr-only">
+                , {STATUS_LABEL[status]}
+                {question.required ? '' : ', '}
+              </span>
               {!question.required && <span className="shrink-0 text-xs font-normal text-charcoal-3">선택</span>}
             </button>
           </li>
@@ -206,7 +209,12 @@ export function ApplyProgressPanel({
               <span className="sr-only">작성 현황 보기, </span>
               {progress.answeredCount} / {progress.totalCount} 답함
             </span>
-            {!isClosed && <span className={cn('truncate text-xs font-semibold', toneClass)}>{guidance.short}</span>}
+            {!isClosed && (
+              <span className={cn('truncate text-xs font-semibold', toneClass)}>
+                <span className="sr-only">, </span>
+                {guidance.short}
+              </span>
+            )}
           </span>
           <ChevronUp aria-hidden="true" className="size-[18px] shrink-0 text-charcoal-2" />
         </button>

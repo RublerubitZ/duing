@@ -34,7 +34,7 @@ const CHOICE_GROUP_CLASS =
 // 서버 UpsertDraftRequest·SubmitApplicationRequest 의 @Size(max = 2000) 과 같은 값 — 넘치면 제출은 문항 안내로 막고, 자동저장은 보내지 않고 화면에 안내한다.
 export const TEXT_ANSWER_MAX_LENGTH = 2000;
 
-// 붙여넣기는 브라우저가 maxlength 에서 조용히 자른다 — 닿은 순간을 글로 알린다(aria-live).
+// 붙여넣기는 브라우저가 maxlength 에서 조용히 자른다 — 닿으면(한도를 넘긴 옛 저장본 포함) 글로 알린다(aria-live).
 const TEXT_LIMIT_HINT = `${TEXT_ANSWER_MAX_LENGTH}자까지만 입력돼요.`;
 
 export function questionControlId(questionId: string): string {
@@ -115,9 +115,12 @@ export function ApplyAnswersStep({ questions, answers, errors, onChange, disable
           <div key={question.id} className={cn(QUESTION_CARD_CLASS, hasError && 'border-coral')}>
             <fieldset className="m-0 min-w-0 border-0 p-0">
               <legend id={legendId} className="mb-3 block w-full p-0">
-                <span className="flex items-baseline justify-between gap-3 text-[17px] font-semibold leading-[1.45] tracking-body text-ink-deep lg:text-lg">
+                <span className="flex items-baseline justify-between gap-3 text-[17px] font-semibold leading-[1.45] tracking-body text-ink-deep lg:text-[18px]">
                   <span>
-                    <span className="mr-2 tabular-nums text-ink-soft">{index + 1}</span>
+                    <span className="mr-2 tabular-nums text-ink-soft">
+                      {index + 1}
+                      <span className="sr-only">. </span>
+                    </span>
                     {question.text}
                   </span>
                   {question.required ? (
@@ -125,7 +128,9 @@ export function ApplyAnswersStep({ questions, answers, errors, onChange, disable
                       필수
                     </span>
                   ) : (
-                    <span className="shrink-0 text-[12.5px] font-normal text-charcoal-3">선택</span>
+                    <span className="shrink-0 text-[12.5px] font-normal text-charcoal-3">
+                      <span className="sr-only">, </span>선택
+                    </span>
                   )}
                 </span>
               </legend>
@@ -150,7 +155,7 @@ export function ApplyAnswersStep({ questions, answers, errors, onChange, disable
                   />
                   <div className="mt-2 flex items-start justify-between gap-3 text-xs">
                     <p aria-live="polite" className="text-warm-deep">
-                      {textLength === TEXT_ANSWER_MAX_LENGTH ? TEXT_LIMIT_HINT : ''}
+                      {textLength >= TEXT_ANSWER_MAX_LENGTH ? TEXT_LIMIT_HINT : ''}
                     </p>
                     <p className={cn('shrink-0 tabular-nums', counterToneClass(textLength))}>
                       {textLength}/{TEXT_ANSWER_MAX_LENGTH}

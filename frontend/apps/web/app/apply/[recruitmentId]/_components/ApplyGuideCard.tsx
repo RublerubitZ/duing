@@ -27,7 +27,8 @@ export function ApplyGuideCard({ content }: Props) {
   useLayoutEffect(() => {
     const body = bodyRef.current;
     if (body === null || expanded) return;
-    const measure = () => setOverflowing(body.scrollHeight > body.clientHeight + 1);
+    // 임계 14px: 마지막 블록 아래 여백(12px)은 넘지만 한 줄(약 25px)보다 작다 — 꼭 3줄인 공고를 넘침으로 재지 않게.
+    const measure = () => setOverflowing(body.scrollHeight > body.clientHeight + 14);
     measure();
     if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(measure);

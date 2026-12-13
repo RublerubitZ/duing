@@ -43,6 +43,11 @@ describe('ApplyProgressPanel', () => {
     expect(bar).toHaveAttribute('aria-valuemax', '3');
     expect(within(panel).getByText('필수 문항 1개가 남았어요')).toBeInTheDocument();
     expect(within(panel).getByText('필수 1개 남음')).toBeInTheDocument();
+    // 요약 버튼의 두 줄은 접근 이름에서 쉼표로 나뉜다 — '답함필수' 처럼 붙지 않게.
+    // 쉼표 뒤 공백은 선택: jsdom(dom-accessibility-api)은 요소 끝 공백을 잘라 낸다. 구분은 쉼표가 맡는다.
+    expect(within(panel).getByRole('button', { name: /작성 현황 보기/ })).toHaveAccessibleName(
+      /^작성 현황 보기, ?1 \/ 3 답함, ?필수 1개 남음$/,
+    );
   });
 
   it('문항 목록은 질문 전문과 상태를 담고, 다음에 쓸 문항을 표시한다', () => {
@@ -50,6 +55,9 @@ describe('ApplyProgressPanel', () => {
     expect(screen.getByRole('button', { name: /지원 동기는\?, 답함/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /주 활동 요일은\?, 다음에 쓸 문항/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /하고 싶은 말, 아직 안 씀/ })).toBeInTheDocument();
+    // 상태와 '선택' 표기는 접근 이름에서 쉼표로 나뉜다 — '아직 안 씀선택' 처럼 붙지 않게(쉼표 뒤 공백은 jsdom 이 잘라 낸다).
+    expect(screen.getByRole('button', { name: /하고 싶은 말/ })).toHaveAccessibleName(/^하고 싶은 말, 아직 안 씀, ?선택$/);
+    expect(screen.getByRole('button', { name: /지원 동기는\?/ })).toHaveAccessibleName('지원 동기는?, 답함');
   });
 
   it('필드 오류가 있으면 확인할 문항 수를 알린다', () => {

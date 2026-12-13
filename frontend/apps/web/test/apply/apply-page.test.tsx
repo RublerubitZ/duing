@@ -2230,6 +2230,28 @@ describe('ApplyForm — 진행 레일 화면', () => {
     }
   });
 
+  it('scrollHeight 가 clientHeight 보다 14px 이하로만 크면 토글이 없다', () => {
+    // 꼭 3줄인 공고: 접힌 높이 76px + 마지막 블록 아래 여백 12px — 숨은 글이 없으므로 넘침이 아니다.
+    const scrollHeight = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(88);
+    const clientHeight = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(76);
+    try {
+      renderForm({ content: '세 줄을 꼭 채우는 안내 문단' });
+      expect(screen.getByRole('region', { name: '모집 안내' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: '모두 보기' })).not.toBeInTheDocument();
+    } finally {
+      scrollHeight.mockRestore();
+      clientHeight.mockRestore();
+    }
+  });
+
+  it('질문 이름은 번호와 제목, 선택 표기를 나눠 읽는다', () => {
+    renderForm({ questionItems: MIXED_QUESTION_ITEMS });
+    // 구분은 마침표·쉼표가 맡는다 — 그 뒤 공백은 jsdom(dom-accessibility-api)이 요소 끝에서 잘라 내므로 선택으로 본다.
+    expect(screen.getByRole('textbox', { name: /지원 동기/ })).toHaveAccessibleName(/^1\. ?지원 동기는\?$/);
+    expect(screen.getByRole('radiogroup', { name: /주 활동 요일/ })).toHaveAccessibleName(/^2\. ?주 활동 요일은\?$/);
+    expect(screen.getByRole('group', { name: /관심 분야/ })).toHaveAccessibleName(/^3\. ?관심 분야를 모두 고르세요, ?선택$/);
+  });
+
   it('모집 안내가 넘치지 않으면 접기 토글이 없다', () => {
     renderForm({ content: '짧은 안내' });
     expect(screen.getByRole('region', { name: '모집 안내' })).toBeInTheDocument();
