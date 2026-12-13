@@ -18,6 +18,7 @@ import { useAutosaveDraft } from '../_hooks/useAutosaveDraft';
 import { ApplyAnswersStep } from './ApplyAnswersStep';
 import { toRoute } from '../../../_lib/route';
 import { captureEvent } from '../../../_lib/analytics';
+import { collectAnswerViolations } from '../_lib/applyAnswers';
 
 type Props = {
   recruitment: RecruitmentDetail;
@@ -29,9 +30,6 @@ type Props = {
   /** 임시저장 시각(오프셋 없는 KST 벽시계). 있으면 배너에 "· M월 D일 HH:mm 저장" 을 병기한다. 마운트 때만 읽는다. */
   draftUpdatedAt?: string | null;
 };
-
-const TEXT_REQUIRED_MESSAGE = '필수 질문입니다. 답변을 입력해주세요.';
-const CHOICE_REQUIRED_MESSAGE = '필수 질문입니다. 항목을 선택해주세요.';
 
 // 임시저장 시각 표시 "M월 D일 HH:mm" — 로케일 패턴 대신 formatToParts 로 조립한다(sv-SE 등 로케일 패턴 함정).
 // 인스턴스 생성 비용이 있어 모듈 레벨에 둔다.
@@ -59,27 +57,6 @@ function draftSavedAtLabelOf(updatedAt: string | null): string | null {
   const partValue = (partType: Intl.DateTimeFormatPartTypes): string =>
     formattedParts.find((part) => part.type === partType)?.value ?? '';
   return `${partValue('month')}월 ${partValue('day')}일 ${partValue('hour')}:${partValue('minute')}`;
-}
-
-/**
- * 필수 응답 검증 — 체크박스 그룹은 HTML `required` 로 표현할 수 없으므로
- * 주관식까지 포함해 JS 로 일원화한다(브라우저 기본 말풍선과 인라인 안내의 이중 노출 방지).
- */
-function collectRequiredViolations(
-  questionItems: RecruitmentQuestionItem[],
-  answers: DraftAnswer[],
-): Record<string, string> {
-  const violations: Record<string, string> = {};
-  questionItems.forEach((question) => {
-    if (!question.required) return;
-    const values = answers.find((answer) => answer.questionId === question.id)?.values ?? [];
-    if (question.type === 'TEXT') {
-      if ((values[0] ?? '').trim() === '') violations[question.id] = TEXT_REQUIRED_MESSAGE;
-      return;
-    }
-    if (values.length === 0) violations[question.id] = CHOICE_REQUIRED_MESSAGE;
-  });
-  return violations;
 }
 
 export function ApplyForm({ recruitment, recruitmentId, questionItems, initialAnswers, restoredDraft = false, draftUpdatedAt = null }: Props) {
@@ -138,7 +115,7 @@ export function ApplyForm({ recruitment, recruitmentId, questionItems, initialAn
     event.preventDefault();
     setError(null);
 
-    const violations = collectRequiredViolations(questionItems, answers);
+    const violations = collectAnswerViolations(questionItems, answers);
     setFieldErrors(violations);
     const firstViolatedQuestion = questionItems.find(
       (question) => violations[question.id] !== undefined,

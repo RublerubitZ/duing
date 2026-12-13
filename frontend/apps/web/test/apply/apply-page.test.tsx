@@ -694,6 +694,29 @@ describe('ApplyForm — 질문 유형별 렌더·검증·구조화 제출', () =
     },
     10000,
   );
+
+  it('2000자를 넘은 주관식은 제출 확인 없이 그 질문에 줄이라는 안내를 띄우고 요청을 보내지 않는다', async () => {
+    const user = userEvent.setup();
+    let submitCalls = 0;
+    server.use(
+      http.post(`*/recruitments/${RECRUITMENT_ID}/applications`, () => {
+        submitCalls += 1;
+        return HttpResponse.json({ ok: true, data: 1, message: null });
+      }),
+    );
+    renderForm();
+
+    const textarea = screen.getByRole('textbox', { name: /지원 동기/ });
+    // 브라우저 maxlength 는 사용자 입력만 막는다 — 불러온 옛 저장본처럼 코드가 넣은 값은 넘칠 수 있다.
+    fireEvent.change(textarea, { target: { value: 'a'.repeat(2001) } });
+    await user.click(screen.getByRole('button', { name: '지원서 제출하기' }));
+
+    expect(await screen.findByText('2000자를 넘었어요. 2000자 이내로 줄여 주세요.')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(textarea).toHaveAttribute('aria-invalid', 'true');
+    expect(textarea).toHaveFocus();
+    expect(submitCalls).toBe(0);
+  });
 });
 
 function makeQueryClient() {
