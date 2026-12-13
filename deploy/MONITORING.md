@@ -125,7 +125,7 @@ EOF
 | 마지막 사유 | 뜻 | 조치 |
 |---|---|---|
 | `HTTP_401` | 비밀값 짝 불일치 | 서버 `.env` `DUING_FRONTEND_REVALIDATE_SECRET` 과 Vercel `REVALIDATE_SECRET` 을 같은 값으로 맞춘다(한쪽만 바꾼 경우). 서버는 재기동, Vercel 은 재배포해야 반영된다 |
-| `HTTP_503` | Vercel `REVALIDATE_SECRET` 미설정·32바이트 미만 | Vercel 환경변수를 넣고 재배포. 사이트 전체가 503 이고 Better Stack 프론트 다운 알림이 함께 왔다면 프로젝트 일시정지(Hobby 사용량 초과)일 수 있다 — Vercel Usage 를 먼저 본다([UPTIME.md](./UPTIME.md) 장애 대응 런북의 '일시정지' 항목) |
+| `HTTP_503` | Vercel `REVALIDATE_SECRET` 미설정·32바이트 미만 | Vercel 환경변수를 넣고 재배포. 사이트 전체가 503 이고 Better Stack 프론트 다운 알림이 함께 왔다면 Vercel 일시정지(Hobby 사용량 초과)일 수 있다 — Vercel Usage 를 먼저 본다([UPTIME.md](./UPTIME.md) 장애 대응 런북의 '3번만 다운' 항목) |
 | `HTTP_403` | 방화벽 차단 | Vercel Firewall 사용자 규칙 `내부 재검증 — 백엔드 서버 외 차단 (#1364)` 의 IP 조건이 지금 서버 고정 IP 와 같은지 확인(고정 IP 를 바꿨다면 EDGE-EMERGENCY.md 1-6). 그 밖의 앞단 규칙이 백엔드 요청(UA `DuingBackend-Revalidator/1.0`)을 막는지도 본다 |
 | `HTTP_400` | 허용 목록 밖 경로 | 프론트 `app/api/internal/revalidate/route.ts` 의 허용 목록과 백엔드가 보낸 경로를 대조 |
 | `HTTP_3xx` | `DUING_FRONTEND_BASE_URL` 리다이렉트(apex↔www) | 서버 `.env` 를 리다이렉트 없는 최종 주소로 고치고 재기동 |
