@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -7,7 +7,7 @@ import { http, HttpResponse } from 'msw';
 
 import { createApiClient } from '@duing/api';
 import { ApiClientProvider, clubQueryKeys } from '@duing/hooks';
-import type { RecruitmentDetail } from '@duing/types';
+import type { ClubDetail, RecruitmentDetail } from '@duing/types';
 
 import { ApplyClubCard } from '@/app/apply/[recruitmentId]/_components/ApplyClubCard';
 import { applyClubDetail } from './apply-club.data';
@@ -16,7 +16,10 @@ const server = setupServer();
 const apiClient = createApiClient({ baseUrl: 'http://localhost:8080/api/v1' });
 
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
-afterEach(() => server.resetHandlers());
+afterEach(() => {
+  server.resetHandlers();
+  vi.useRealTimers();
+});
 afterAll(() => server.close());
 
 function makeRecruitment(overrides: Partial<RecruitmentDetail> = {}): RecruitmentDetail {
@@ -48,7 +51,7 @@ function makeRecruitment(overrides: Partial<RecruitmentDetail> = {}): Recruitmen
   };
 }
 
-function renderCard(recruitment: RecruitmentDetail) {
+function renderCard(recruitment: RecruitmentDetail, { isClosed = false }: { isClosed?: boolean } = {}) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   function Wrapper({ children }: { children: ReactNode }) {
     return (
@@ -57,13 +60,13 @@ function renderCard(recruitment: RecruitmentDetail) {
       </ApiClientProvider>
     );
   }
-  return { ...render(<ApplyClubCard recruitment={recruitment} />, { wrapper: Wrapper }), queryClient };
+  return { ...render(<ApplyClubCard recruitment={recruitment} isClosed={isClosed} />, { wrapper: Wrapper }), queryClient };
 }
 
-function clubDetailHandler(status = 200) {
+function clubDetailHandler(status = 200, club: ClubDetail = applyClubDetail) {
   return http.get('*/clubs/1', () =>
     status === 200
-      ? HttpResponse.json({ ok: true, data: applyClubDetail, message: null })
+      ? HttpResponse.json({ ok: true, data: club, message: null })
       : HttpResponse.json({ ok: false, data: null, message: '오류' }, { status }),
   );
 }
@@ -135,5 +138,52 @@ describe('ApplyClubCard', () => {
 
     await waitFor(() => expect(container.querySelector('img')).toHaveAttribute('src', logoUrl));
     expect(screen.queryByText('테')).not.toBeInTheDocument();
+  });
+
+  it('면접을 쓰지 않으면 면접 날짜가 있어도 면접 줄이 없다', async () => {
+    server.use(clubDetailHandler());
+    renderCard(makeRecruitment({ useInterview: false, interviewStartDate: '2099-12-20', interviewEndDate: '2099-12-21' }));
+
+    expect(await screen.findByText('취미 · 중앙동아리')).toBeInTheDocument();
+    expect(screen.queryByText('면접')).not.toBeInTheDocument();
+  });
+
+  it('중앙동아리가 아니면 소속 줄에 학과를 쓴다', async () => {
+    server.use(clubDetailHandler(200, { ...applyClubDetail, centralClub: false, department: '컴퓨터공학과' }));
+    renderCard(makeRecruitment());
+
+    expect(await screen.findByText('취미 · 컴퓨터공학과')).toBeInTheDocument();
+  });
+
+  it('마감일이 지났으면 날짜만 두고 D-day 알약을 숨긴다', async () => {
+    server.use(clubDetailHandler());
+    renderCard(makeRecruitment({ endDate: '2020-01-01' }));
+
+    const card = screen.getByRole('region', { name: '테스트 모집' });
+    expect(await within(card).findByText('취미 · 중앙동아리')).toBeInTheDocument();
+    expect(within(card).getByText('1월 1일 (수)')).toBeInTheDocument();
+    expect(within(card).queryByText(/^D[-+]/)).not.toBeInTheDocument();
+  });
+
+  it('마감 당일은 D-day 로 표기한다', async () => {
+    // Date 만 가짜로 — KST 정오(UTC 03:00)에 고정해 자정 경계를 피한다. MSW·React Query 타이머는 진짜로 둔다.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2099-06-15T03:00:00Z'));
+    server.use(clubDetailHandler());
+    renderCard(makeRecruitment({ endDate: '2099-06-15' }));
+
+    const card = screen.getByRole('region', { name: '테스트 모집' });
+    expect(await within(card).findByText('취미 · 중앙동아리')).toBeInTheDocument();
+    expect(within(card).getByText('D-day')).toBeInTheDocument();
+  });
+
+  it('작성 중 마감되면(isClosed) 마감일이 남아도 D-day 알약을 숨긴다', async () => {
+    server.use(clubDetailHandler());
+    renderCard(makeRecruitment({ endDate: '2099-12-31' }), { isClosed: true });
+
+    const card = screen.getByRole('region', { name: '테스트 모집' });
+    expect(await within(card).findByText('취미 · 중앙동아리')).toBeInTheDocument();
+    expect(within(card).getByText('12월 31일 (목)')).toBeInTheDocument();
+    expect(within(card).queryByText(/^D-/)).not.toBeInTheDocument();
   });
 });

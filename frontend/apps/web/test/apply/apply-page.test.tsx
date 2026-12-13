@@ -116,6 +116,7 @@ type RecruitmentDetailMockOpts = {
   questionItems?: RecruitmentQuestionItem[];
   interviewAvailabilityDeadline?: string | null;
   content?: string | null;
+  endDate?: string | null;
 };
 
 function makeRecruitment({
@@ -123,6 +124,7 @@ function makeRecruitment({
   questionItems = TEXT_ONLY_QUESTION_ITEMS,
   interviewAvailabilityDeadline = null,
   content = null,
+  endDate = null,
 }: RecruitmentDetailMockOpts = {}): RecruitmentDetail {
   return {
     id: RECRUITMENT_ID,
@@ -130,7 +132,7 @@ function makeRecruitment({
     clubName: '테스트 동아리',
     title: '테스트 모집',
     startDate: '2099-01-01',
-    endDate: null,
+    endDate,
     capacity: 10,
     status: 'OPEN',
     displayStatus: 'OPEN',
@@ -2233,7 +2235,6 @@ describe('ApplyForm — 진행 레일 화면', () => {
   it('모바일에서 길게 넘치는 모집 안내는 접혀 있고 모두 보기로 펼친다', async () => {
     const user = userEvent.setup();
     const scrollHeight = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(400);
-    const clientHeight = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(80);
     try {
       renderForm({ content: '## 환영합니다\n\n- OT 9/30\n- 회비 2만 원' });
       const toggle = await screen.findByRole('button', { name: '모두 보기' });
@@ -2242,21 +2243,28 @@ describe('ApplyForm — 진행 레일 화면', () => {
       expect(screen.getByRole('button', { name: '접기' })).toHaveAttribute('aria-expanded', 'true');
     } finally {
       scrollHeight.mockRestore();
-      clientHeight.mockRestore();
     }
   });
 
-  it('scrollHeight 가 clientHeight 보다 14px 이하로만 크면 토글이 없다', () => {
-    // 꼭 3줄인 공고: 접힌 높이 76px + 마지막 블록 아래 여백 12px — 숨은 글이 없으므로 넘침이 아니다.
-    const scrollHeight = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(88);
-    const clientHeight = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(76);
+  it('내용 높이가 접는 임계(접힌 76px + 토글 줄 48px = 124px) 이하면 접지 않는다', () => {
+    // 4줄 공고: 접으면 접힌 본문 + 토글 줄이 펼친 높이보다 커서 자리를 더 쓴다.
+    const scrollHeight = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(124);
     try {
-      renderForm({ content: '세 줄을 꼭 채우는 안내 문단' });
+      renderForm({ content: '네 줄짜리 안내 문단' });
       expect(screen.getByRole('region', { name: '모집 안내' })).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: '모두 보기' })).not.toBeInTheDocument();
     } finally {
       scrollHeight.mockRestore();
-      clientHeight.mockRestore();
+    }
+  });
+
+  it('내용 높이가 접는 임계를 넘으면 접기 토글이 생긴다', async () => {
+    const scrollHeight = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(125);
+    try {
+      renderForm({ content: '다섯 줄짜리 안내 문단' });
+      expect(await screen.findByRole('button', { name: '모두 보기' })).toHaveAttribute('aria-expanded', 'false');
+    } finally {
+      scrollHeight.mockRestore();
     }
   });
 
@@ -2306,5 +2314,32 @@ describe('ApplyForm — 진행 레일 화면', () => {
   it('작성 중에는 질문 제목이 탭 순서·클릭 포커스를 받지 않는다', () => {
     renderForm();
     expect(document.getElementById(`q-${TEXT_QUESTION_ID}-legend`)).not.toHaveAttribute('tabindex');
+  });
+
+  it('작성 중 마감으로 바뀌면 동아리 카드의 D-day 알약이 사라진다', async () => {
+    server.use(mockSubmitClosedHandler());
+    const user = userEvent.setup();
+    renderForm({ endDate: '2099-12-31' });
+    const card = screen.getByRole('region', { name: '테스트 모집' });
+    expect(await within(card).findByText(/^D-\d+$/)).toBeInTheDocument();
+
+    await user.type(screen.getByRole('textbox', { name: /지원 동기/ }), '열정');
+    await submitAndConfirm(user);
+    expect(await screen.findByRole('alert')).toHaveTextContent(CLOSED_BANNER_TEXT);
+    expect(within(card).queryByText(/^D-\d+$/)).not.toBeInTheDocument();
+  });
+
+  it('접힌 모집 안내 안 링크로 포커스가 들어오면 펼친다', async () => {
+    const scrollHeight = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(400);
+    try {
+      renderForm({ content: '[지원 안내 문서](https://example.com/guide)\n\n자세한 일정은 문서를 봐 주세요.' });
+      expect(await screen.findByRole('button', { name: '모두 보기' })).toHaveAttribute('aria-expanded', 'false');
+      act(() => {
+        screen.getByRole('link', { name: '지원 안내 문서' }).focus();
+      });
+      expect(screen.getByRole('button', { name: '접기' })).toHaveAttribute('aria-expanded', 'true');
+    } finally {
+      scrollHeight.mockRestore();
+    }
   });
 });

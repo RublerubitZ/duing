@@ -236,7 +236,7 @@ export function ApplyForm({ recruitment, recruitmentId, questionItems, initialAn
       {/* 모바일 하단 여백 = 고정 바 높이(약 4.5rem) + 여유 + 홈 표시줄 — 마지막 질문·제출 오류 알림이 바에 가리지 않게. */}
       <main className="mx-auto grid max-w-layout grid-cols-1 gap-3 px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-3 sm:px-6 md:px-10 lg:grid-cols-[340px_minmax(0,1fr)] lg:grid-rows-[auto_1fr] lg:gap-x-8 lg:gap-y-4 lg:pb-24 lg:pt-1">
         <div className="lg:col-start-1 lg:row-start-1">
-          <ApplyClubCard recruitment={recruitment} />
+          <ApplyClubCard recruitment={recruitment} isClosed={isClosed} />
         </div>
 
         <div className="flex min-w-0 flex-col gap-3 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:gap-4">
