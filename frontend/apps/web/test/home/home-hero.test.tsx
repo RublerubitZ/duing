@@ -88,7 +88,14 @@ describe('HomeHero (server component)', () => {
     render(<>{await HomeHero()}</>);
 
     expect(screen.queryByText(/이번 학기 모집중/)).not.toBeInTheDocument();
-    // 활동이 없으면 토스트 자리도 없다 — 가짜 활동("캠퍼스 동아리 · 방금 전")을 띄우지 않는다.
+  });
+
+  it('활동이 없으면 토스트 자리를 그리지 않는다 — 가짜 활동("캠퍼스 동아리 · 방금 전")을 띄우지 않는다', async () => {
+    mockFetchClubStats.mockResolvedValueOnce({ totalCount: 40, recruitingCount: 16 });
+    mockFetchPublicActivities.mockResolvedValueOnce([]);
+
+    render(<>{await HomeHero()}</>);
+
     expect(screen.queryByRole('group', { name: '최근 동아리 활동' })).not.toBeInTheDocument();
     expect(screen.queryByText('캠퍼스 동아리')).not.toBeInTheDocument();
   });
