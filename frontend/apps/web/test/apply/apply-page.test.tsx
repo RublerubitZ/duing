@@ -22,13 +22,17 @@ vi.mock('next/navigation', () => ({
   useParams: () => ({ recruitmentId: '42' }),
 }));
 
+import { hasPendingSelfTraversal } from '@/app/_lib/backDismiss';
 import { ApplyForm } from '@/app/apply/[recruitmentId]/_components/ApplyForm';
 import ApplyPage from '@/app/apply/[recruitmentId]/page';
 
 const RECRUITMENT_ID = 42;
 
 /** 마감 배너 문구 — 자동저장 410 과 제출 409(RECRUITMENT_CLOSED)가 같은 UI 로 수렴한다. */
-const CLOSED_BANNER_TEXT = '모집이 마감되어 더 이상 임시저장되지 않습니다. 제출도 불가합니다.';
+const CLOSED_BANNER_TEXT = '모집이 마감되어 임시저장과 제출을 할 수 없어요.';
+
+/** 자동저장 실패(400·404·500 등) 문구 — 상단 바와 자동저장 낭독 영역이 같은 글을 쓴다. */
+const AUTOSAVE_FAILED_TEXT = '임시저장에 실패했어요. 잠시 후 다시 시도해주세요.';
 
 // 질문 id 는 V78 이후 서버가 발급하는 UUID 다 — 배열 인덱스가 아니라는 점이 드러나도록 UUID 형태로 둔다.
 // (makeRecruitment 의 기본 인자로 쓰이므로 setupServer 호출보다 위에 있어야 TDZ 를 피한다.)
@@ -110,6 +114,15 @@ afterEach(() => {
   mockRouterReplace.mockReset();
 });
 afterAll(() => server.close());
+
+// jsdom 에는 scrollIntoView 가 없다 — 마감으로 닫힌 확인 창 뒤 배너를 다시 들이는 호출(회수 popstate·400ms 폴백 뒤)이
+// 테스트가 이어지는 동안 불려도 오류가 나지 않게 빈 함수로 둔다. 호출을 단언하는 테스트는 그 안에서 vi.fn 으로 바꿨다 되돌린다.
+beforeAll(() => {
+  HTMLElement.prototype.scrollIntoView = () => {};
+});
+afterAll(() => {
+  Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
+});
 
 type RecruitmentDetailMockOpts = {
   useInterview?: boolean;
@@ -195,7 +208,7 @@ function mockEligibilityHandler(status: number, message: string | null = null) {
   );
 }
 
-function renderForm(opts: RecruitmentDetailMockOpts = {}) {
+function renderForm(opts: RecruitmentDetailMockOpts = {}, { restoredDraft = false }: { restoredDraft?: boolean } = {}) {
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: { retry: false, refetchOnWindowFocus: false },
@@ -225,11 +238,22 @@ function renderForm(opts: RecruitmentDetailMockOpts = {}) {
         recruitmentId={RECRUITMENT_ID}
         questionItems={questionItems}
         initialAnswers={initialAnswers}
+        restoredDraft={restoredDraft}
       />
     </Wrapper>,
   );
   return { ...rendered, queryClient };
 }
+/** 문항 오류 문단(id `q-<문항>-error`) — 문항마다 alert 를 두지 않아(검증 요약은 낭독 영역이 알린다) id 로 화면 순서대로 찾는다. */
+function questionErrorMessages(): HTMLElement[] {
+  return Array.from(document.querySelectorAll<HTMLElement>('[id^="q-"][id$="-error"]'));
+}
+
+/** 자동저장 스피너 — 시각 전용이라(role·이름 없음) 회전 클래스로 찾는다. */
+function autosaveSpinnerIn(container: Element | null): Element | null {
+  return container?.querySelector('.animate-spin') ?? null;
+}
+
 /** 제출 버튼 → 확인 다이얼로그의 [제출] 까지 — 검증을 통과한 제출은 이제 확인을 거친다. */
 async function submitAndConfirm(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole('button', { name: '지원서 제출하기' }));
@@ -245,6 +269,19 @@ function mockSubmitClosedHandler() {
       { status: 409 },
     ),
   );
+}
+
+/** 자동저장이 마감(410)을 받게 하되 응답은 release() 까지 붙잡는다 — 입력과 다음 조작 사이가 디바운스(2초)를 넘어도 마감이 그 조작보다 먼저 오지 않는다. */
+function mockHeldDraftClosedHandler() {
+  let release: () => void = () => {};
+  const closedGate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const handler = http.put(`*/recruitments/${RECRUITMENT_ID}/draft`, async () => {
+    await closedGate;
+    return HttpResponse.json({ ok: false, data: null, message: '마감된 모집 공고입니다.' }, { status: 410 });
+  });
+  return { handler, release };
 }
 
 describe('ApplyForm — 단일 스텝 지원', () => {
@@ -322,6 +359,9 @@ describe('ApplyForm — 단일 스텝 지원', () => {
 
     // 자동저장 410 과 같은 마감 UI 로 전환된다 — 서버 메시지 대신 배너가 안내를 대체한다.
     expect(await screen.findByRole('alert')).toHaveTextContent(CLOSED_BANNER_TEXT);
+    // 상단 바는 짧은 표지, 레일·시트는 해요체 문장 — 마감 문구가 세 자리에서 같은 말을 한다.
+    expect(within(screen.getByRole('banner')).getByText('모집 마감 — 임시저장·제출 불가')).toBeInTheDocument();
+    expect(screen.getByText('모집 마감 — 임시저장과 제출을 할 수 없어요')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '지원서 제출하기' })).toBeDisabled();
     expect(mockRouterPush).not.toHaveBeenCalled();
   });
@@ -352,9 +392,10 @@ describe('ApplyForm — 단일 스텝 지원', () => {
     await submitAndConfirm(user);
 
     // 마감과 같은 지원 불가 UI 로 수렴하되 문구만 시작 전 안내로 바뀐다.
-    expect(await screen.findByRole('alert')).toHaveTextContent('아직 모집이 시작되지 않았어요. 제출할 수 없습니다.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('아직 모집이 시작되지 않아 임시저장과 제출을 할 수 없어요.');
     expect(screen.queryByText(CLOSED_BANNER_TEXT)).not.toBeInTheDocument();
-    expect(screen.getByText(/모집 시작 전 — 임시저장 및 제출 불가/)).toBeInTheDocument();
+    expect(screen.getByText('모집 시작 전 — 임시저장·제출 불가')).toBeInTheDocument();
+    expect(screen.getByText('모집 시작 전 — 임시저장과 제출을 할 수 없어요')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '지원서 제출하기' })).toBeDisabled();
     expect(mockRouterPush).not.toHaveBeenCalled();
     // 입력 직후 debounce 창 안에서 차단됐다 — 보류 중이던 자동저장 타이머(2초)도 취소돼 초안 PUT 이 나가지 않는다.
@@ -502,9 +543,13 @@ describe('ApplyForm — 질문 유형별 렌더·검증·구조화 제출', () =
       'aria-required',
       'true',
     );
-    expect(
-      within(screen.getByRole('group', { name: /관심 분야를 모두 고르세요/ })).getByText('선택'),
-    ).toBeInTheDocument();
+    // 문항 fieldset 과 그 안 선택 컨테이너(role=group, 같은 제목으로 이름)가 함께 걸린다 — '선택' 표기는 fieldset 의 legend 에 있다.
+    const multipleChoiceGroups = screen.getAllByRole('group', { name: /관심 분야를 모두 고르세요/ });
+    expect(multipleChoiceGroups).toHaveLength(2);
+    const [questionFieldset, choiceGroup] = multipleChoiceGroups as [HTMLElement, HTMLElement];
+    expect(questionFieldset.tagName).toBe('FIELDSET');
+    expect(choiceGroup).toHaveAttribute('id', `q-${MULTI_QUESTION_ID}`);
+    expect(within(questionFieldset).getByText('선택')).toBeInTheDocument();
     expect(screen.getByText('여러 개 고를 수 있어요.')).toBeInTheDocument();
   });
 
@@ -518,10 +563,10 @@ describe('ApplyForm — 질문 유형별 렌더·검증·구조화 제출', () =
     await user.click(screen.getByRole('button', { name: '지원서 제출하기' }));
 
     // 필수 주관식 + 필수 단일 선택 두 건. 복수 선택은 선택 질문이라 위반이 아니다.
-    const alerts = await screen.findAllByRole('alert');
-    expect(alerts).toHaveLength(2);
-    expect(alerts[0]).toHaveTextContent('필수 질문입니다. 답변을 입력해주세요.');
-    expect(alerts[1]).toHaveTextContent('필수 질문입니다. 항목을 선택해주세요.');
+    const errorMessages = questionErrorMessages();
+    expect(errorMessages).toHaveLength(2);
+    expect(errorMessages[0]).toHaveTextContent('필수 문항이에요. 답변을 입력해주세요.');
+    expect(errorMessages[1]).toHaveTextContent('필수 문항이에요. 항목을 선택해주세요.');
 
     expect(capturedBodies).toHaveLength(0);
     expect(mockRouterPush).not.toHaveBeenCalled();
@@ -549,9 +594,9 @@ describe('ApplyForm — 질문 유형별 렌더·검증·구조화 제출', () =
 
     await user.click(screen.getByRole('button', { name: '지원서 제출하기' }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      '필수 질문입니다. 항목을 선택해주세요.',
-    );
+    const errorMessages = questionErrorMessages();
+    expect(errorMessages).toHaveLength(1);
+    expect(errorMessages[0]).toHaveTextContent('필수 문항이에요. 항목을 선택해주세요.');
     expect(capturedBodies).toHaveLength(0);
     expect(screen.getByRole('checkbox', { name: '프론트엔드' })).toHaveAttribute(
       'aria-invalid',
@@ -583,9 +628,9 @@ describe('ApplyForm — 질문 유형별 렌더·검증·구조화 제출', () =
     await user.click(screen.getByRole('radio', { name: '월요일' }));
     await user.click(screen.getByRole('button', { name: '지원서 제출하기' }));
 
-    const alerts = await screen.findAllByRole('alert');
-    expect(alerts).toHaveLength(1);
-    expect(alerts[0]).toHaveTextContent('필수 질문입니다. 답변을 입력해주세요.');
+    const errorMessages = questionErrorMessages();
+    expect(errorMessages).toHaveLength(1);
+    expect(errorMessages[0]).toHaveTextContent('필수 문항이에요. 답변을 입력해주세요.');
     expect(capturedBodies).toHaveLength(0);
     expect(document.activeElement).toBe(screen.getByRole('textbox', { name: /지원 동기/ }));
   });
@@ -598,15 +643,15 @@ describe('ApplyForm — 질문 유형별 렌더·검증·구조화 제출', () =
     renderForm({ questionItems: MIXED_QUESTION_ITEMS });
 
     await user.click(screen.getByRole('button', { name: '지원서 제출하기' }));
-    expect(await screen.findAllByRole('alert')).toHaveLength(2);
+    expect(questionErrorMessages()).toHaveLength(2);
 
     // 주관식을 채우면 그 질문의 에러만 해제된다.
     await user.type(screen.getByRole('textbox', { name: /지원 동기/ }), '열정');
-    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(questionErrorMessages()).toHaveLength(1);
 
     await user.click(screen.getByRole('button', { name: '지원서 제출하기' }));
 
-    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(questionErrorMessages()).toHaveLength(1);
     expect(capturedBodies).toHaveLength(0);
     // 선택형 위반은 radiogroup 컨테이너(tabIndex=-1)로 포커스를 옮긴다.
     expect(document.activeElement).toBe(
@@ -734,7 +779,7 @@ describe('ApplyForm — 질문 유형별 렌더·검증·구조화 제출', () =
     fireEvent.change(textarea, { target: { value: 'a'.repeat(2001) } });
     await user.click(screen.getByRole('button', { name: '지원서 제출하기' }));
 
-    expect(await screen.findByText('2000자를 넘었어요. 2000자 이내로 줄여 주세요.')).toBeInTheDocument();
+    expect(await screen.findByText('2000자를 넘었어요. 2000자 이내로 줄여주세요.')).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(textarea).toHaveAttribute('aria-invalid', 'true');
     expect(textarea).toHaveFocus();
@@ -1883,8 +1928,6 @@ describe('ApplyPage — 화면을 떠날 때 자동저장', () => {
 });
 
 describe('자동저장 — 보내는 때와 재전송', () => {
-  const AUTOSAVE_FAILED_TEXT = '임시저장에 실패했어요. 잠시 후 다시 시도해주세요.';
-
   it('임시저장이 있는 지원서를 열기만 하면 PUT 을 보내지 않는다', async () => {
     let draftPutCount = 0;
     server.use(
@@ -1928,7 +1971,7 @@ describe('자동저장 — 보내는 때와 재전송', () => {
     const textarea = screen.getByRole('textbox', { name: /지원 동기/ });
 
     await user.type(textarea, '열정');
-    expect(await screen.findByText(AUTOSAVE_FAILED_TEXT, {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(await within(screen.getByRole('banner')).findByText(AUTOSAVE_FAILED_TEXT, {}, { timeout: 4000 })).toBeInTheDocument();
     expect(draftBodies).toHaveLength(1);
     // 수정 전에는 error 로 바뀔 때마다 2초 뒤 같은 body 를 또 보낸다.
     await new Promise((resolve) => setTimeout(resolve, 3000));
@@ -2009,20 +2052,30 @@ describe('자동저장 — 보내는 때와 재전송', () => {
     renderForm();
 
     await user.type(screen.getByRole('textbox', { name: /지원 동기/ }), '열정');
-    const errorStatus = (await screen.findByText(AUTOSAVE_FAILED_TEXT, {}, { timeout: 4000 })).parentElement;
+    const header = screen.getByRole('banner');
+    const errorStatus = (await within(header).findByText(AUTOSAVE_FAILED_TEXT, {}, { timeout: 4000 })).parentElement;
     expect(errorStatus).toHaveClass('max-lg:basis-full');
-    expect(screen.queryByRole('status', { name: '저장 중' })).not.toBeInTheDocument();
+    expect(autosaveSpinnerIn(header)).toBeNull();
+    // 한 번도 저장되기 전 실패에도 점·스피너 12px 자리를 둔다 — 저장 중에만 그리면 재시도마다 문구 폭이 바뀌어 좁은 화면 줄바꿈이 흔들린다.
+    const indicatorSlot = errorStatus?.firstElementChild;
+    expect(indicatorSlot).toHaveClass('w-3');
 
     await waitFor(() => expect(draftPutCount).toBe(2), { timeout: 4000 });
-    const spinner = await screen.findByRole('status', { name: '저장 중' });
-    expect(screen.getByText(AUTOSAVE_FAILED_TEXT).parentElement).toBe(errorStatus);
+    // 자리 안이 아니라 상단 바 전체에서 찾는다 — 자리 안에서 찾으면 아래 parentElement 단언이 늘 참이다.
+    const spinner = await waitFor(() => {
+      const spinning = autosaveSpinnerIn(header);
+      expect(spinning).not.toBeNull();
+      return spinning;
+    });
+    expect(within(header).getByText(AUTOSAVE_FAILED_TEXT).parentElement).toBe(errorStatus);
     expect(errorStatus).toHaveClass('max-lg:basis-full');
-    expect(errorStatus).toContainElement(spinner);
+    expect(errorStatus).toContainElement(spinner as HTMLElement);
+    expect(spinner?.parentElement).toBe(indicatorSlot);
 
     releaseRetry();
-    expect(await screen.findByText(/^마지막 저장 /, {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(await within(header).findByText(/^마지막 저장 /, {}, { timeout: 4000 })).toBeInTheDocument();
     expect(screen.queryByText(AUTOSAVE_FAILED_TEXT)).not.toBeInTheDocument();
-    expect(screen.queryByRole('status', { name: '저장 중' })).not.toBeInTheDocument();
+    expect(autosaveSpinnerIn(header)).toBeNull();
   }, 15_000);
 
   it('임시저장이 404 이면 같은 내용을 다시 보내지 않고, 답을 고치면 다시 보낸다', async () => {
@@ -2041,7 +2094,7 @@ describe('자동저장 — 보내는 때와 재전송', () => {
     const textarea = screen.getByRole('textbox', { name: /지원 동기/ });
 
     await user.type(textarea, '열정');
-    expect(await screen.findByText(AUTOSAVE_FAILED_TEXT, {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(await within(screen.getByRole('banner')).findByText(AUTOSAVE_FAILED_TEXT, {}, { timeout: 4000 })).toBeInTheDocument();
     expect(draftBodies).toHaveLength(1);
     await new Promise((resolve) => setTimeout(resolve, 3000));
     expect(draftBodies).toHaveLength(1);
@@ -2074,7 +2127,7 @@ describe('자동저장 — 보내는 때와 재전송', () => {
     ]);
   }, 15_000);
 
-  const OVERFLOW_TEXT = /^2000자를 넘은 답변이 있어 임시저장하지 않았어요/;
+  const OVERFLOW_TEXT = /^2000자를 넘은 답변이 있어 임시저장하지 않았어요\. 2000자 이내로 줄여주세요\.$/;
 
   // 한글 조합 중엔 textarea 값이 maxLength 를 잠깐 넘는다 — fireEvent.change 로 그 값을 흉내 낸다(user.type 은 maxLength 를 지킨다).
   it('주관식이 2000자를 넘으면 PUT 대신 안내를 띄우고, 2000자 이내로 돌아오면 다시 저장한다', async () => {
@@ -2097,7 +2150,8 @@ describe('자동저장 — 보내는 때와 재전송', () => {
     fireEvent.change(textarea, { target: { value: `${fullText}b` } });
     await new Promise((resolve) => setTimeout(resolve, 3000));
     expect(draftBodies).toHaveLength(1);
-    expect(await screen.findByText(OVERFLOW_TEXT, {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(await within(screen.getByRole('banner')).findByText(OVERFLOW_TEXT, {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(screen.getByTestId('apply-autosave-announcer')).toHaveTextContent(OVERFLOW_TEXT);
     expect(screen.getByText('2001/2000')).toBeInTheDocument();
 
     // 직전 저장값과 같은 2000자로 돌아와도 다시 저장해야 안내가 사라진다.
@@ -2106,6 +2160,7 @@ describe('자동저장 — 보내는 때와 재전송', () => {
     expect(draftBodies[1]).toEqual({ answers: [{ questionId: TEXT_QUESTION_ID, values: [fullText] }] });
     expect(await screen.findByText(/^마지막 저장 /, {}, { timeout: 4000 })).toBeInTheDocument();
     expect(screen.queryByText(OVERFLOW_TEXT)).not.toBeInTheDocument();
+    expect(screen.getByTestId('apply-autosave-announcer')).toBeEmptyDOMElement();
 
     const otherFullText = `${'a'.repeat(1999)}b`;
     fireEvent.change(textarea, { target: { value: otherFullText } });
@@ -2143,7 +2198,7 @@ describe('자동저장 — 보내는 때와 재전송', () => {
     await user.click(screen.getByRole('radio', { name: '월요일' }));
     await new Promise((resolve) => setTimeout(resolve, 3000));
     expect(draftBodies).toHaveLength(0);
-    expect(await screen.findByText(OVERFLOW_TEXT, {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(await within(screen.getByRole('banner')).findByText(OVERFLOW_TEXT, {}, { timeout: 4000 })).toBeInTheDocument();
     expect(screen.getByText('2300/2000')).toBeInTheDocument();
 
     const fullText = 'a'.repeat(2000);
@@ -2234,13 +2289,17 @@ describe('ApplyForm — 진행 레일 화면', () => {
 
     await user.type(textarea, '!');
     await waitFor(() => expect(draftPutCount).toBe(2), { timeout: 4000 });
-    const spinner = await screen.findByRole('status', { name: '저장 중' });
+    const spinner = await waitFor(() => {
+      const spinning = autosaveSpinnerIn(dotSlot);
+      expect(spinning).not.toBeNull();
+      return spinning;
+    });
     expect(screen.getByText(savedText)).toBe(savedStatus);
-    expect(spinner.parentElement).toBe(dotSlot);
+    expect(spinner?.parentElement).toBe(dotSlot);
     expect(dotSlot).toHaveClass('w-3');
 
     releaseSecondSave();
-    await waitFor(() => expect(screen.queryByRole('status', { name: '저장 중' })).not.toBeInTheDocument(), {
+    await waitFor(() => expect(autosaveSpinnerIn(dotSlot)).toBeNull(), {
       timeout: 4000,
     });
     expect(screen.getByText(/^마지막 저장 /)).toBe(savedStatus);
@@ -2262,11 +2321,12 @@ describe('ApplyForm — 진행 레일 화면', () => {
   it('필수를 비우고 제출하면 확인할 문항 수를 알리고, 답을 고치면 그 수가 줄어든다', async () => {
     const user = userEvent.setup();
     renderForm({ questionItems: MIXED_QUESTION_ITEMS });
+    const panel = screen.getByRole('region', { name: '작성 현황' });
     await user.click(screen.getByRole('button', { name: '지원서 제출하기' }));
-    expect(screen.getByText('확인이 필요한 문항이 2개 있어요')).toBeInTheDocument();
+    expect(within(panel).getByText('확인이 필요한 문항이 2개 있어요')).toBeInTheDocument();
 
     await user.click(screen.getByRole('radio', { name: '월요일' }));
-    expect(screen.getByText('확인이 필요한 문항이 1개 있어요')).toBeInTheDocument();
+    expect(within(panel).getByText('확인이 필요한 문항이 1개 있어요')).toBeInTheDocument();
   });
 
   it('레일 문항을 누르면 그 질문의 컨트롤로 포커스가 간다', async () => {
@@ -2355,7 +2415,12 @@ describe('ApplyForm — 진행 레일 화면', () => {
     // 구분은 마침표·쉼표가 맡는다 — 그 뒤 공백은 jsdom(dom-accessibility-api)이 요소 끝에서 잘라 내므로 선택으로 본다.
     expect(screen.getByRole('textbox', { name: /지원 동기/ })).toHaveAccessibleName(/^1\. ?지원 동기는\?$/);
     expect(screen.getByRole('radiogroup', { name: /주 활동 요일/ })).toHaveAccessibleName(/^2\. ?주 활동 요일은\?$/);
-    expect(screen.getByRole('group', { name: /관심 분야/ })).toHaveAccessibleName(/^3\. ?관심 분야를 모두 고르세요, ?선택$/);
+    // 문항 fieldset 과 그 안 선택 컨테이너(role=group, aria-labelledby=제목) 둘 다 같은 이름이다.
+    const multipleChoiceGroups = screen.getAllByRole('group', { name: /관심 분야/ });
+    expect(multipleChoiceGroups).toHaveLength(2);
+    multipleChoiceGroups.forEach((group) =>
+      expect(group).toHaveAccessibleName(/^3\. ?관심 분야를 모두 고르세요, ?선택$/),
+    );
   });
 
   it('모집 안내가 넘치지 않으면 접기 토글이 없다', () => {
@@ -2451,5 +2516,693 @@ describe('ApplyForm — 진행 레일 화면', () => {
     expect(within(dialog).getByText('테스트 모집 · 문항 1개 · 제출 후에는 수정할 수 없어요.')).toHaveClass(
       '[overflow-wrap:anywhere]',
     );
+  });
+});
+
+describe('ApplyForm — 상태 표시·낭독', () => {
+  it('필수를 비우고 제출하면 레일의 그 문항이 확인 필요로 바뀌고, 답하면 원래 상태로 돌아온다', async () => {
+    const user = userEvent.setup();
+    renderForm({ questionItems: MIXED_QUESTION_ITEMS });
+    const panel = screen.getByRole('region', { name: '작성 현황' });
+    const railRow = (name: RegExp) => within(panel).getByRole('button', { name });
+
+    await user.click(screen.getByRole('button', { name: '지원서 제출하기' }));
+    expect(railRow(/^지원 동기는\?/)).toHaveAccessibleName('지원 동기는?, 확인 필요');
+    expect(railRow(/^주 활동 요일은\?/)).toHaveAccessibleName('주 활동 요일은?, 확인 필요');
+
+    await user.type(screen.getByRole('textbox', { name: /지원 동기/ }), '열정');
+    expect(railRow(/^지원 동기는\?/)).toHaveAccessibleName('지원 동기는?, 답함');
+    expect(railRow(/^주 활동 요일은\?/)).toHaveAccessibleName('주 활동 요일은?, 확인 필요');
+
+    await user.click(screen.getByRole('radio', { name: '월요일' }));
+    expect(railRow(/^주 활동 요일은\?/)).toHaveAccessibleName('주 활동 요일은?, 답함');
+    expect(railRow(/^관심 분야를 모두 고르세요/)).toHaveAccessibleName(/^관심 분야를 모두 고르세요, 다음에 쓸 문항, ?선택$/);
+  });
+
+  it('검증 실패 때 문항마다 alert 를 넣지 않고, 다중 선택 컨테이너는 문항 제목을 이름으로 하는 group 이다', async () => {
+    const user = userEvent.setup();
+    renderForm({ questionItems: REQUIRED_MULTI_QUESTION_ITEMS });
+    await user.click(screen.getByRole('button', { name: '지원서 제출하기' }));
+
+    const errorText = document.getElementById(`q-${MULTI_QUESTION_ID}-error`);
+    expect(errorText).not.toBeNull();
+    expect(errorText).not.toHaveAttribute('role');
+    expect(screen.queryAllByRole('alert')).toHaveLength(0);
+
+    // 첫 위반으로 포커스가 가는 컨테이너가 이름(문항 제목)과 설명(오류)을 함께 읽힌다.
+    const choiceGroup = document.getElementById(`q-${MULTI_QUESTION_ID}`);
+    expect(choiceGroup).toHaveFocus();
+    expect(choiceGroup).toHaveAttribute('role', 'group');
+    expect(choiceGroup).toHaveAttribute('aria-labelledby', `q-${MULTI_QUESTION_ID}-legend`);
+    expect(choiceGroup).toHaveAccessibleName(/관심 분야를 모두 고르세요/);
+    expect(choiceGroup).toHaveAttribute('aria-describedby', `q-${MULTI_QUESTION_ID}-error`);
+  });
+
+  it('검증 요약은 처음부터 있는 낭독 영역이 알리고, 같은 상태로 다시 제출해도 새 글로 다시 알리며, 통과하면 비운다', async () => {
+    const user = userEvent.setup();
+    renderForm({ questionItems: MIXED_QUESTION_ITEMS });
+    const announcer = screen.getByTestId('apply-validation-announcer');
+    expect(announcer).toHaveAttribute('aria-live', 'polite');
+    expect(announcer).toHaveClass('sr-only');
+    expect(announcer).toBeEmptyDOMElement();
+
+    await user.click(screen.getByRole('button', { name: '지원서 제출하기' }));
+    expect(announcer).toHaveTextContent(/^확인이 필요한 문항이 2개 있어요$/);
+    const firstMessage = announcer.firstElementChild;
+    expect(firstMessage).not.toBeNull();
+
+    // 글이 같아도 안쪽 노드를 새로 만들어야 낭독기가 다시 읽는다 — 영역 자체는 그대로다.
+    await user.click(screen.getByRole('button', { name: '지원서 제출하기' }));
+    expect(screen.getByTestId('apply-validation-announcer')).toBe(announcer);
+    expect(announcer.children).toHaveLength(1);
+    expect(announcer.firstElementChild).not.toBe(firstMessage);
+    expect(announcer).toHaveTextContent(/^확인이 필요한 문항이 2개 있어요$/);
+
+    await user.type(screen.getByRole('textbox', { name: /지원 동기/ }), '열정');
+    await user.click(screen.getByRole('radio', { name: '월요일' }));
+    await user.click(screen.getByRole('button', { name: '지원서 제출하기' }));
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    expect(announcer).toBeEmptyDOMElement();
+  });
+
+  it('검증에 걸린 문항을 모두 고치면 다시 제출하지 않아도 검증 요약을 비운다', async () => {
+    // 낭독 영역에 남은 글은 탐색 중 다시 읽힐 수 있다 — 고칠 것이 없는데 'N개 있어요' 가 남지 않게.
+    const user = userEvent.setup();
+    renderForm({ questionItems: MIXED_QUESTION_ITEMS });
+    const announcer = screen.getByTestId('apply-validation-announcer');
+    await user.click(screen.getByRole('button', { name: '지원서 제출하기' }));
+    expect(announcer).toHaveTextContent(/^확인이 필요한 문항이 2개 있어요$/);
+
+    await user.type(screen.getByRole('textbox', { name: /지원 동기/ }), '열정');
+    expect(announcer).not.toBeEmptyDOMElement();
+    await user.click(screen.getByRole('radio', { name: '월요일' }));
+    expect(announcer).toBeEmptyDOMElement();
+  });
+
+  it('자동저장 실패 문구만 처음부터 있는 낭독 영역에 두고, 다시 저장하는 동안 글을 바꾸지 않으며, 저장되면 비운다', async () => {
+    let draftPutCount = 0;
+    let releaseRetry: () => void = () => {};
+    const retryGate = new Promise<void>((resolve) => {
+      releaseRetry = resolve;
+    });
+    server.use(
+      http.put(`*/recruitments/${RECRUITMENT_ID}/draft`, async () => {
+        draftPutCount += 1;
+        if (draftPutCount === 1) {
+          return HttpResponse.json(
+            { ok: false, data: null, message: '일시적인 오류가 발생했습니다.' },
+            { status: 500 },
+          );
+        }
+        await retryGate;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderForm();
+    const announcer = screen.getByTestId('apply-autosave-announcer');
+    expect(announcer).toHaveAttribute('aria-live', 'polite');
+    expect(announcer).toHaveClass('sr-only');
+    expect(announcer).toBeEmptyDOMElement();
+
+    await user.type(screen.getByRole('textbox', { name: /지원 동기/ }), '열정');
+    await waitFor(() => expect(announcer).toHaveTextContent(AUTOSAVE_FAILED_TEXT), { timeout: 4000 });
+    const failedTextNode = announcer.firstChild;
+
+    // 재시도 저장 중 — 스피너는 시각 전용(상태 낭독 없음)이고, 낭독 영역의 글 노드는 그대로라 다시 읽히지 않는다.
+    await waitFor(() => expect(draftPutCount).toBe(2), { timeout: 4000 });
+    await waitFor(() => expect(autosaveSpinnerIn(screen.getByRole('banner'))).not.toBeNull());
+    expect(document.querySelector('[role="status"]')).toBeNull();
+    expect(screen.queryByLabelText('저장 중')).not.toBeInTheDocument();
+    expect(announcer.firstChild).toBe(failedTextNode);
+    expect(announcer).toHaveTextContent(AUTOSAVE_FAILED_TEXT);
+
+    releaseRetry();
+    expect(await within(screen.getByRole('banner')).findByText(/^마지막 저장 /, {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(announcer).toBeEmptyDOMElement();
+  }, 15_000);
+
+  it('자동저장이 마감(410)이면 자동저장 낭독 영역은 마감을 말하지 않는다 — 마감 배너(alert)가 알린다', async () => {
+    server.use(
+      http.put(`*/recruitments/${RECRUITMENT_ID}/draft`, () =>
+        HttpResponse.json({ ok: false, data: null, message: '마감된 모집 공고입니다.' }, { status: 410 }),
+      ),
+    );
+    const user = userEvent.setup();
+    renderForm();
+    await user.type(screen.getByRole('textbox', { name: /지원 동기/ }), '열정');
+
+    expect(await screen.findByRole('alert', {}, { timeout: 4000 })).toHaveTextContent(CLOSED_BANNER_TEXT);
+    expect(screen.getByTestId('apply-autosave-announcer')).toBeEmptyDOMElement();
+  }, 10_000);
+
+  it('자동저장 실패 문구가 남은 채 제출이 마감(409)으로 막히면 자동저장 낭독 영역을 비운다 — 마감 배너(alert)가 알린다', async () => {
+    // 제출로 막히면 자동저장이 꺼질 뿐 직전 상태(오류)는 그대로다 — 낭독 영역을 비우는 것은 마감 가드다.
+    server.use(
+      http.put(`*/recruitments/${RECRUITMENT_ID}/draft`, () =>
+        HttpResponse.json({ ok: false, data: null, message: '일시적인 오류가 발생했습니다.' }, { status: 500 }),
+      ),
+      mockSubmitClosedHandler(),
+    );
+    const user = userEvent.setup();
+    renderForm();
+    const announcer = screen.getByTestId('apply-autosave-announcer');
+    await user.type(screen.getByRole('textbox', { name: /지원 동기/ }), '열정');
+    await waitFor(() => expect(announcer).toHaveTextContent(AUTOSAVE_FAILED_TEXT), { timeout: 4000 });
+
+    await submitAndConfirm(user);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(CLOSED_BANNER_TEXT);
+    expect(announcer).toBeEmptyDOMElement();
+  }, 10_000);
+});
+
+// jsdom 은 미디어 조건·고대비를 그리지 않는다 — 클래스로 고정하고 실제 배치·색은 브라우저 QA 에서 본다.
+describe('ApplyForm — 문구·시각', () => {
+  // 1024 미만 그리고 높이 400 이하 — max-lg: 에 높이 조건을 겹친다(Tailwind 는 글자 그대로 쓴 클래스만 만든다).
+  const SHORT_SCREEN_STATIC = 'max-lg:[@media(max-height:400px)]:static';
+  const SHORT_SCREEN_NO_SCROLL_MARGIN = 'max-lg:[@media(max-height:400px)]:scroll-m-0';
+  // 키보드 포커스에만 건 여백은 같은 focus-visible 을 겹쳐야 0 이 우선순위에서 이긴다.
+  const SHORT_SCREEN_NO_FOCUS_SCROLL_MARGIN = 'max-lg:[@media(max-height:400px)]:focus-visible:scroll-m-0';
+
+  it('짧은 화면에서는 상단·하단 고정 바를 흐름에 두고, 바 몫 하단 여백과 포커스 대상의 scroll-margin 을 0 으로 한다', () => {
+    const scrollHeight = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(400);
+    try {
+      renderForm({ questionItems: MIXED_QUESTION_ITEMS, content: '[안내 링크](https://example.com)' }, { restoredDraft: true });
+
+      expect(screen.getByRole('banner')).toHaveClass('sticky', SHORT_SCREEN_STATIC);
+      expect(screen.getByRole('region', { name: '작성 현황' })).toHaveClass('fixed', SHORT_SCREEN_STATIC);
+      expect(screen.getByRole('main')).toHaveClass('pb-[calc(6.5rem+env(safe-area-inset-bottom))]', 'max-lg:[@media(max-height:400px)]:pb-0');
+
+      // 상시 여백(문항 칸·선택 그룹·제목·안내 h2)은 평소 값을 두고 짧은 화면에서만 0.
+      [
+        screen.getByRole('textbox', { name: /지원 동기/ }),
+        screen.getByRole('radiogroup', { name: /주 활동 요일/ }),
+        document.getElementById(`q-${MULTI_QUESTION_ID}`),
+        document.getElementById(`q-${TEXT_QUESTION_ID}-legend`),
+        screen.getByRole('heading', { level: 2, name: '모집 안내' }),
+      ].forEach((target) => expect(target).toHaveClass('scroll-mt-28', 'scroll-mb-28', SHORT_SCREEN_NO_SCROLL_MARGIN));
+
+      // 키보드 포커스 여백(선택 input·안내 토글·복원 안내 닫기)은 focus-visible 을 겹친 0.
+      [
+        ...screen.getAllByRole('radio'),
+        ...screen.getAllByRole('checkbox'),
+        screen.getByRole('button', { name: '모두 보기' }),
+        screen.getByRole('button', { name: '임시저장 안내 닫기' }),
+      ].forEach((target) =>
+        expect(target).toHaveClass('focus-visible:scroll-mt-28', 'focus-visible:scroll-mb-28', SHORT_SCREEN_NO_FOCUS_SCROLL_MARGIN),
+      );
+
+      // 안내 링크 여백은 마크다운 루트의 [&_a:focus-visible] 로 걸린다 — 0 도 같은 선택자를 겹친다.
+      const guideToggle = screen.getByRole('button', { name: '모두 보기' });
+      const guideBody = document.getElementById(guideToggle.getAttribute('aria-controls') ?? '');
+      expect(within(guideBody ?? document.body).getByRole('link', { name: '안내 링크' })).toBeInTheDocument();
+      expect(guideBody?.firstElementChild).toHaveClass(
+        '[&_a:focus-visible]:scroll-mt-28',
+        'max-lg:[@media(max-height:400px)]:[&_a:focus-visible]:scroll-m-0',
+      );
+    } finally {
+      scrollHeight.mockRestore();
+    }
+  });
+
+  it('마감 배너도 짧은 화면에서는 scroll-margin 을 0 으로 한다', async () => {
+    server.use(mockSubmitClosedHandler());
+    const user = userEvent.setup();
+    renderForm();
+    await user.type(screen.getByRole('textbox', { name: /지원 동기/ }), '열정');
+    await submitAndConfirm(user);
+
+    expect(await screen.findByRole('alert')).toHaveClass('scroll-mt-28', SHORT_SCREEN_NO_SCROLL_MARGIN);
+  });
+
+  it('마감 문장(배너·레일)은 어절 단위로 줄을 바꾼다 — 한 음절만 다음 줄로 넘어가지 않게', async () => {
+    server.use(mockSubmitClosedHandler());
+    const user = userEvent.setup();
+    renderForm();
+    await user.type(screen.getByRole('textbox', { name: /지원 동기/ }), '열정');
+    await submitAndConfirm(user);
+
+    expect(within(await screen.findByRole('alert')).getByText(CLOSED_BANNER_TEXT)).toHaveClass('break-keep');
+    expect(
+      within(screen.getByRole('region', { name: '작성 현황' })).getByText('모집 마감 — 임시저장과 제출을 할 수 없어요'),
+    ).toHaveClass('break-keep');
+  });
+
+  it('선택 input 은 기본 포커스 링을 끄고 타일 외곽선 한 겹만 남긴다', () => {
+    renderForm({ questionItems: MIXED_QUESTION_ITEMS });
+    // outline-none 은 '2px 투명 외곽선'이라 고대비에서 다시 보인다 — 외곽선 자체를 없앤다.
+    // 타일 외곽선은 :has() 로 그려진다 — 미지원 브라우저(Firefox 111~120)에서는 기본 링을 남겨 포커스가 보이게 한다.
+    [...screen.getAllByRole('radio'), ...screen.getAllByRole('checkbox')].forEach((input) => {
+      expect(input).toHaveClass('supports-[selector(:has(*))]:focus-visible:[outline:none]');
+      expect(input).not.toHaveClass('focus-visible:[outline:none]');
+      expect(input).not.toHaveClass('outline-none');
+      expect(input.closest('label')).toHaveClass('has-[:focus-visible]:outline');
+    });
+  });
+
+  it('고대비에서 오류 카드는 굵은 외곽선, 고른 타일은 Highlight 바탕으로 포커스 외곽선과 따로 구분된다', async () => {
+    const user = userEvent.setup();
+    renderForm({ questionItems: MIXED_QUESTION_ITEMS });
+    await user.click(screen.getByRole('radio', { name: '월요일' }));
+    await user.click(screen.getByRole('button', { name: '지원서 제출하기' }));
+
+    const errorCard = screen.getByRole('group', { name: /지원 동기/ }).parentElement;
+    expect(errorCard).toHaveClass('border-coral', 'forced-colors:outline', 'forced-colors:outline-2');
+    const answeredCard = screen.getByRole('radiogroup', { name: /주 활동 요일/ }).closest('fieldset')?.parentElement;
+    expect(answeredCard).not.toHaveClass('forced-colors:outline');
+
+    // 외곽선은 강제 색에서 글자색(HighlightText)을 따라가 바깥과 같아진다 — 고른 타일은 CanvasText 로 되돌려 고름·포커스가 함께 보이게.
+    expect(screen.getByRole('radio', { name: '월요일' }).closest('label')).toHaveClass(
+      'forced-colors:has-[:checked]:bg-[Highlight]',
+      'forced-colors:has-[:checked]:text-[HighlightText]',
+      'forced-colors:has-[:checked]:outline-[CanvasText]',
+    );
+    // 강제 색이 글자 뒤에 까는 Canvas 받침이 흰 글자를 가린다 — 고른 타일의 글자만 강제 색 조정을 뺀다(타일·input 은 그대로 받는다).
+    expect(screen.getByText('월요일')).toHaveClass('forced-colors:[label:has(:checked)>&]:[forced-color-adjust:none]');
+  });
+});
+
+describe('ApplyForm — 포커스·스크롤 후속', () => {
+  type MediaQueryStubOptions = { desktop: boolean };
+
+  /** jsdom 에는 matchMedia 가 없다 — 1024px 이상 여부만 정해 스텁한다. 걷기는 호출처가 Reflect.deleteProperty 로. */
+  function stubDesktopMediaQuery({ desktop }: MediaQueryStubOptions) {
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      writable: true,
+      value: (query: string) => ({
+        matches: query === '(min-width: 1024px)' && desktop,
+        media: query,
+        onchange: null,
+        addListener: () => undefined,
+        removeListener: () => undefined,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+        dispatchEvent: () => false,
+      }),
+    });
+  }
+
+  /** jsdom 에는 scrollIntoView 가 없다 — 테스트 동안만 두고 돌려받은 restore 로 원래대로 되돌린다. */
+  function stubScrollIntoView() {
+    const originalScrollIntoView = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollIntoView');
+    const scrollIntoView = vi.fn((_options?: boolean | ScrollIntoViewOptions) => {});
+    HTMLElement.prototype.scrollIntoView = scrollIntoView;
+    return {
+      scrollIntoView,
+      restore() {
+        if (originalScrollIntoView === undefined) Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
+        else Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', originalScrollIntoView);
+      },
+    };
+  }
+
+  type GuideLayout = { toggleTop: number; headerBottom: number };
+
+  /** 안내 토글·상단 바의 화면 위치를 정한다 — jsdom 은 배치를 계산하지 않아 모두 0 이다. */
+  function mockGuideLayout(layout: GuideLayout) {
+    return vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      if (this.hasAttribute('data-apply-sticky-header')) return new DOMRect(0, layout.headerBottom - 60, 390, 60);
+      if (this.matches('button[aria-controls]')) return new DOMRect(0, layout.toggleTop, 120, 44);
+      return new DOMRect(0, 0, 0, 0);
+    });
+  }
+
+  describe('긴 안내 접기', () => {
+    it.each([
+      ['화면 위로 사라지면', { toggleTop: -333, headerBottom: 60 }, -333 - 60 - 12],
+      ['상단 바에 반쯤 가리면', { toggleTop: 30, headerBottom: 60 }, 30 - 60 - 12],
+      // 짧은 화면에서 상단 바가 문서 흐름에 있어 화면 위로 지나가면 아래쪽이 0 이하다 — 화면 위 끝이 기준이다.
+      ['상단 바가 흐름에 있어 화면 위로 지나갔으면(아래쪽 ≤ 0) 화면 위 끝 기준으로', { toggleTop: -333, headerBottom: -500 }, -333 - 12],
+    ])('접은 뒤 토글이 %s 상단 바 아래 12px 자리로 스크롤한다', async (_caseName, layout, expectedScrollTop) => {
+      const user = userEvent.setup();
+      const scrollHeight = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(400);
+      const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+      const rect = mockGuideLayout(layout);
+      try {
+        renderForm({ content: '## 환영합니다\n\n- OT 9/30\n- 회비 2만 원' });
+        await user.click(await screen.findByRole('button', { name: '모두 보기' }));
+        await user.click(screen.getByRole('button', { name: '접기' }));
+
+        expect(screen.getByRole('button', { name: '모두 보기' })).toHaveAttribute('aria-expanded', 'false');
+        expect(scrollBy).toHaveBeenCalledTimes(1);
+        expect(scrollBy).toHaveBeenCalledWith({ top: expectedScrollTop });
+      } finally {
+        rect.mockRestore();
+        scrollHeight.mockRestore();
+        scrollBy.mockRestore();
+      }
+    });
+
+    it('접은 뒤 토글이 상단 바 아래 화면 안에 있으면 스크롤하지 않는다', async () => {
+      const user = userEvent.setup();
+      const scrollHeight = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(400);
+      const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+      const rect = mockGuideLayout({ toggleTop: 200, headerBottom: 60 });
+      try {
+        renderForm({ content: '## 환영합니다\n\n- OT 9/30\n- 회비 2만 원' });
+        await user.click(await screen.findByRole('button', { name: '모두 보기' }));
+        await user.click(screen.getByRole('button', { name: '접기' }));
+
+        expect(screen.getByRole('button', { name: '모두 보기' })).toBeInTheDocument();
+        expect(scrollBy).not.toHaveBeenCalled();
+      } finally {
+        rect.mockRestore();
+        scrollHeight.mockRestore();
+        scrollBy.mockRestore();
+      }
+    });
+
+    it('펼칠 때는 토글이 화면 위에 있어도 스크롤하지 않는다', async () => {
+      const user = userEvent.setup();
+      const scrollHeight = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(400);
+      const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+      const rect = mockGuideLayout({ toggleTop: -333, headerBottom: 60 });
+      try {
+        renderForm({ content: '## 환영합니다\n\n- OT 9/30\n- 회비 2만 원' });
+        await user.click(await screen.findByRole('button', { name: '모두 보기' }));
+
+        expect(screen.getByRole('button', { name: '접기' })).toBeInTheDocument();
+        expect(scrollBy).not.toHaveBeenCalled();
+      } finally {
+        rect.mockRestore();
+        scrollHeight.mockRestore();
+        scrollBy.mockRestore();
+      }
+    });
+  });
+
+  describe('주관식 칸 Tab 진입', () => {
+    /** 제출 버튼 앞 마지막 칸(주관식)으로 Shift+Tab — 열기 버튼(작성 현황 보기)에서 한 칸 뒤로 간다. */
+    async function shiftTabIntoTextarea(user: ReturnType<typeof userEvent.setup>) {
+      act(() => {
+        screen.getByRole('button', { name: /작성 현황 보기/ }).focus();
+      });
+      await user.tab({ shift: true });
+      const textarea = screen.getByRole('textbox', { name: /지원 동기/ });
+      expect(textarea).toHaveFocus();
+      return textarea;
+    }
+
+    it('1024px 미만에서 키보드로 들어오면 칸을 가장 가까운 자리로 들인다', async () => {
+      stubDesktopMediaQuery({ desktop: false });
+      const { scrollIntoView, restore } = stubScrollIntoView();
+      try {
+        const user = userEvent.setup();
+        renderForm();
+        const textarea = await shiftTabIntoTextarea(user);
+
+        expect(scrollIntoView).toHaveBeenCalledTimes(1);
+        expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
+        expect(scrollIntoView.mock.contexts[0]).toBe(textarea);
+      } finally {
+        restore();
+        Reflect.deleteProperty(window, 'matchMedia');
+      }
+    });
+
+    it('1024px 이상이면 키보드로 들어와도 스크롤하지 않는다', async () => {
+      stubDesktopMediaQuery({ desktop: true });
+      const { scrollIntoView, restore } = stubScrollIntoView();
+      try {
+        const user = userEvent.setup();
+        renderForm();
+        await shiftTabIntoTextarea(user);
+
+        expect(scrollIntoView).not.toHaveBeenCalled();
+      } finally {
+        restore();
+        Reflect.deleteProperty(window, 'matchMedia');
+      }
+    });
+
+    it('matchMedia 가 없으면 키보드로 들어와도 스크롤하지 않는다', async () => {
+      const { scrollIntoView, restore } = stubScrollIntoView();
+      try {
+        const user = userEvent.setup();
+        renderForm();
+        await shiftTabIntoTextarea(user);
+
+        expect(scrollIntoView).not.toHaveBeenCalled();
+      } finally {
+        restore();
+      }
+    });
+
+    it('1024px 미만이어도 눌러서(마우스·터치) 들어오면 스크롤하지 않는다', async () => {
+      stubDesktopMediaQuery({ desktop: false });
+      const { scrollIntoView, restore } = stubScrollIntoView();
+      try {
+        const user = userEvent.setup();
+        renderForm();
+        await user.click(screen.getByRole('textbox', { name: /지원 동기/ }));
+        await user.keyboard('열정');
+
+        expect(screen.getByRole('textbox', { name: /지원 동기/ })).toHaveFocus();
+        expect(scrollIntoView).not.toHaveBeenCalled();
+      } finally {
+        restore();
+        Reflect.deleteProperty(window, 'matchMedia');
+      }
+    });
+  });
+
+  describe('제출 확인 창이 닫힐 때 포커스', () => {
+    it('제출이 마감(409)으로 닫히면 비활성 제출 버튼 대신 마감 배너로 포커스가 간다', async () => {
+      server.use(mockSubmitClosedHandler());
+      const user = userEvent.setup();
+      renderForm();
+      await user.type(screen.getByRole('textbox', { name: /지원 동기/ }), '열정');
+      await submitAndConfirm(user);
+
+      const banner = await screen.findByRole('alert');
+      expect(screen.getByRole('button', { name: '지원서 제출하기' })).toBeDisabled();
+      await waitFor(() => expect(banner).toHaveFocus());
+      expect(banner).toHaveAttribute('tabindex', '-1');
+    });
+
+    it('창이 열린 동안 자동저장이 410 을 받으면 취소해도 마감 배너로 포커스가 간다', async () => {
+      const draftClosed = mockHeldDraftClosedHandler();
+      server.use(draftClosed.handler);
+      const user = userEvent.setup();
+      renderForm();
+      await user.type(screen.getByRole('textbox', { name: /지원 동기/ }), '열정');
+      await user.click(screen.getByRole('button', { name: '지원서 제출하기' }));
+      const dialog = await screen.findByRole('dialog');
+      draftClosed.release();
+
+      // 창이 열린 동안 배너는 창 바깥(aria-hidden) 이라 hidden 으로 찾는다.
+      const banner = await screen.findByRole('alert', { hidden: true }, { timeout: 4000 });
+      await user.click(within(dialog).getByRole('button', { name: '취소' }));
+
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      await waitFor(() => expect(banner).toHaveFocus());
+    }, 10_000);
+
+    it('마감이 아니면 취소했을 때 기존처럼 제출 버튼으로 돌아간다', async () => {
+      const user = userEvent.setup();
+      renderForm();
+      await user.type(screen.getByRole('textbox', { name: /지원 동기/ }), '열정');
+      const submitButton = screen.getByRole('button', { name: '지원서 제출하기' });
+      await user.click(submitButton);
+      const dialog = await screen.findByRole('dialog');
+      await user.click(within(dialog).getByRole('button', { name: '취소' }));
+
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      await waitFor(() => expect(submitButton).toHaveFocus());
+    });
+  });
+
+  describe('임시저장 복원 안내 닫기', () => {
+    it('모집 안내가 있으면 그 제목으로 포커스를 보내고, 임시 tabindex 는 포커스가 떠나면 걷는다', async () => {
+      const user = userEvent.setup();
+      renderForm({ content: '짧은 안내' }, { restoredDraft: true });
+      const guideHeading = screen.getByRole('heading', { level: 2, name: '모집 안내' });
+      expect(guideHeading).not.toHaveAttribute('tabindex');
+
+      await user.click(screen.getByRole('button', { name: '임시저장 안내 닫기' }));
+
+      expect(screen.queryByText('임시저장한 답변을 불러왔어요')).not.toBeInTheDocument();
+      expect(guideHeading).toHaveFocus();
+      expect(guideHeading).toHaveAttribute('tabindex', '-1');
+      act(() => {
+        guideHeading.blur();
+      });
+      expect(guideHeading).not.toHaveAttribute('tabindex');
+    });
+
+    it('모집 안내가 없으면 첫 문항 제목으로 포커스를 보내고, 임시 tabindex 는 포커스가 떠나면 걷는다', async () => {
+      const user = userEvent.setup();
+      renderForm({ questionItems: MIXED_QUESTION_ITEMS }, { restoredDraft: true });
+      const firstLegend = document.getElementById(`q-${TEXT_QUESTION_ID}-legend`);
+      expect(firstLegend).not.toHaveAttribute('tabindex');
+
+      await user.click(screen.getByRole('button', { name: '임시저장 안내 닫기' }));
+
+      expect(firstLegend).toHaveFocus();
+      expect(firstLegend).toHaveAttribute('tabindex', '-1');
+      act(() => {
+        firstLegend?.blur();
+      });
+      expect(firstLegend).not.toHaveAttribute('tabindex');
+    });
+
+    it('첫 문항 제목에 머무는 사이 마감되면 포커스가 떠나도 제목의 tabindex=-1 을 남긴다', async () => {
+      // 마감 뒤 문항 이동은 비활성 입력칸 대신 제목으로 포커스를 보낸다 — 그 -1 을 지우면 이동이 body 로 빠진다.
+      const draftClosed = mockHeldDraftClosedHandler();
+      server.use(draftClosed.handler);
+      const user = userEvent.setup();
+      renderForm({}, { restoredDraft: true });
+      await user.type(screen.getByRole('textbox', { name: /지원 동기/ }), '열정');
+      await user.click(screen.getByRole('button', { name: '임시저장 안내 닫기' }));
+      const firstLegend = document.getElementById(`q-${TEXT_QUESTION_ID}-legend`);
+      expect(firstLegend).toHaveFocus();
+      draftClosed.release();
+
+      await screen.findByRole('alert', {}, { timeout: 4000 });
+      expect(screen.getByRole('textbox', { name: /지원 동기/ })).toBeDisabled();
+      act(() => {
+        firstLegend?.blur();
+      });
+      expect(firstLegend).toHaveAttribute('tabindex', '-1');
+    }, 10_000);
+  });
+
+  // 확인 창 닫힘이 회수하는 history.back() 을 막고 popstate 를 테스트가 직접 보낸다. 막힌 회수가 backDismiss 모듈 상태를 남기므로 파일 맨 끝에 둔다.
+  describe('마감으로 닫힌 확인 창 뒤 배너 다시 들이기', () => {
+    /** 창이 열린 동안 자동저장 410 으로 마감시킨 뒤, 가짜 타이머로 바꿔 '취소'로 닫는다 — 닫힘 포커스(Radix setTimeout(0))까지 흘린다. */
+    async function closeConfirmAfterAutosaveClosed() {
+      const draftClosed = mockHeldDraftClosedHandler();
+      server.use(draftClosed.handler);
+      const user = userEvent.setup();
+      renderForm();
+      await user.type(screen.getByRole('textbox', { name: /지원 동기/ }), '열정');
+      await user.click(screen.getByRole('button', { name: '지원서 제출하기' }));
+      const dialog = await screen.findByRole('dialog');
+      draftClosed.release();
+      const banner = await screen.findByRole('alert', { hidden: true }, { timeout: 4000 });
+
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame'] });
+      fireEvent.click(within(dialog).getByRole('button', { name: '취소' }));
+      // 회수 history.back() 은 닫힘 커밋의 마이크로태스크라 브라우저에서는 닫힘 포커스(setTimeout(0))보다 먼저 돈다 — 같은 순서로 흘린다.
+      await Promise.resolve();
+      act(() => {
+        vi.advanceTimersByTime(1);
+      });
+      expect(banner).toHaveFocus();
+      return banner;
+    }
+
+    /** 마커 없는 페이지 엔트리로 돌아온 popstate 를 보낸다 — state 를 비워 backDismiss 가 죽은 엔트리 건너뛰기 back 을 잇지 않게 한다. */
+    function dispatchPageEntryPopState() {
+      const historyState = vi.spyOn(window.history, 'state', 'get').mockReturnValue(null);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+      historyState.mockRestore();
+    }
+
+    it('회수 popstate 가 닫힘 포커스보다 먼저 오면 400ms 폴백을 기다리지 않고 다음 프레임에 배너를 다시 들인다', async () => {
+      // 앞선 테스트가 남긴 자기 이동 수를 비운다 — jsdom 은 pushState 때 대기 중인 이동 태스크를 지워, 회수 back() 직후 다시 연 창이
+      // 그 popstate 를 없앤다. 남아 있으면 기다릴 popstate 가 있는 것으로 본다.
+      while (hasPendingSelfTraversal()) dispatchPageEntryPopState();
+      // 브라우저는 회수 back() 의 popstate 를 닫힘 포커스보다 먼저 보낸다(실측: 보통 모션 약 135ms, 동작 줄이기 1ms 전) — back() 안에서 바로 보낸다.
+      const historyBack = vi.spyOn(window.history, 'back').mockImplementation(dispatchPageEntryPopState);
+      const { scrollIntoView, restore } = stubScrollIntoView();
+      try {
+        const banner = await closeConfirmAfterAutosaveClosed();
+        expect(historyBack).toHaveBeenCalledTimes(1);
+
+        act(() => {
+          vi.advanceTimersByTime(16);
+        });
+        expect(scrollIntoView).toHaveBeenCalledTimes(1);
+        expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
+        expect(scrollIntoView.mock.contexts[0]).toBe(banner);
+        act(() => {
+          vi.advanceTimersByTime(1000);
+        });
+        expect(scrollIntoView).toHaveBeenCalledTimes(1);
+      } finally {
+        vi.useRealTimers();
+        historyBack.mockRestore();
+        restore();
+      }
+    }, 10_000);
+
+    it.each([
+      ['휠', (banner: HTMLElement) => fireEvent.wheel(banner, { deltaY: 450 })],
+      ['터치 이동', (banner: HTMLElement) => fireEvent.touchMove(banner)],
+      ['키보드 스크롤 키', (banner: HTMLElement) => fireEvent.keyDown(banner, { key: 'PageDown' })],
+      ['포인터 누름', (banner: HTMLElement) => fireEvent.pointerDown(banner)],
+    ])('배너를 다시 들이기 전에 사용자가 직접 조작하면(%s) 다시 들이지 않는다', async (_inputName, userInput) => {
+      const historyBack = vi.spyOn(window.history, 'back').mockImplementation(() => {});
+      const { scrollIntoView, restore } = stubScrollIntoView();
+      try {
+        const banner = await closeConfirmAfterAutosaveClosed();
+        userInput(banner);
+
+        act(() => {
+          window.dispatchEvent(new PopStateEvent('popstate'));
+          vi.advanceTimersByTime(1000);
+        });
+        expect(scrollIntoView).not.toHaveBeenCalled();
+      } finally {
+        vi.useRealTimers();
+        historyBack.mockRestore();
+        restore();
+      }
+    }, 10_000);
+
+    it('회수 popstate 가 오면 다음 프레임에 배너를 가장 가까운 자리로 다시 들인다', async () => {
+      const historyBack = vi.spyOn(window.history, 'back').mockImplementation(() => {});
+      const { scrollIntoView, restore } = stubScrollIntoView();
+      try {
+        const banner = await closeConfirmAfterAutosaveClosed();
+        expect(scrollIntoView).not.toHaveBeenCalled();
+
+        act(() => {
+          window.dispatchEvent(new PopStateEvent('popstate'));
+        });
+        expect(scrollIntoView).not.toHaveBeenCalled();
+        act(() => {
+          vi.advanceTimersByTime(16);
+        });
+        expect(scrollIntoView).toHaveBeenCalledTimes(1);
+        expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
+        expect(scrollIntoView.mock.contexts[0]).toBe(banner);
+        // popstate 로 들였으면 폴백은 걷혀 다시 부르지 않는다.
+        act(() => {
+          vi.advanceTimersByTime(1000);
+        });
+        expect(scrollIntoView).toHaveBeenCalledTimes(1);
+      } finally {
+        vi.useRealTimers();
+        historyBack.mockRestore();
+        restore();
+      }
+    }, 10_000);
+
+    it('회수 popstate 가 오지 않으면 400ms 폴백 뒤 다음 프레임에 배너를 다시 들인다', async () => {
+      const historyBack = vi.spyOn(window.history, 'back').mockImplementation(() => {});
+      const { scrollIntoView, restore } = stubScrollIntoView();
+      try {
+        const banner = await closeConfirmAfterAutosaveClosed();
+
+        act(() => {
+          vi.advanceTimersByTime(398);
+        });
+        expect(scrollIntoView).not.toHaveBeenCalled();
+        act(() => {
+          vi.advanceTimersByTime(50);
+        });
+        expect(scrollIntoView).toHaveBeenCalledTimes(1);
+        expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
+        expect(scrollIntoView.mock.contexts[0]).toBe(banner);
+      } finally {
+        vi.useRealTimers();
+        historyBack.mockRestore();
+        restore();
+      }
+    }, 10_000);
   });
 });

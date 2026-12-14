@@ -1,5 +1,6 @@
-import { act, render, screen, fireEvent, within } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { ConfirmDialog } from '../../app/_components/ConfirmDialog';
 
@@ -132,6 +133,59 @@ describe('ConfirmDialog', () => {
     rerender(<ConfirmDialog open title="삭제할까요?" onConfirm={() => {}} onCancel={onCancel} />);
     fireEvent.pointerDown(document.body);
     expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('ConfirmDialog — onCloseAutoFocus', () => {
+  type HarnessProps = { onCloseAutoFocus?: (event: Event) => void };
+
+  // 소비처처럼 버튼으로 열고 취소로 닫는다 — 닫힐 때 포커스가 어디로 가는지 본다.
+  function ConfirmDialogHarness({ onCloseAutoFocus }: HarnessProps) {
+    const [open, setOpen] = useState(false);
+    return (
+      <>
+        <button type="button" onClick={() => setOpen(true)}>
+          열기
+        </button>
+        <p id="close-focus-target" tabIndex={-1}>
+          닫힌 뒤 갈 곳
+        </p>
+        <ConfirmDialog
+          open={open}
+          title="삭제할까요?"
+          onConfirm={() => setOpen(false)}
+          onCancel={() => setOpen(false)}
+          onCloseAutoFocus={onCloseAutoFocus}
+        />
+      </>
+    );
+  }
+
+  it('넘기면 닫힐 때 불리고, preventDefault 하면 소비처가 정한 곳으로 포커스가 간다', async () => {
+    const user = userEvent.setup();
+    const onCloseAutoFocus = vi.fn((event: Event) => {
+      event.preventDefault();
+      document.getElementById('close-focus-target')?.focus();
+    });
+    render(<ConfirmDialogHarness onCloseAutoFocus={onCloseAutoFocus} />);
+
+    await user.click(screen.getByRole('button', { name: '열기' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: '취소' }));
+
+    await waitFor(() => expect(onCloseAutoFocus).toHaveBeenCalledTimes(1));
+    expect(document.getElementById('close-focus-target')).toHaveFocus();
+  });
+
+  it('넘기지 않으면 기존처럼 열기 직전 자리(트리거)로 돌아간다', async () => {
+    const user = userEvent.setup();
+    render(<ConfirmDialogHarness />);
+    const openButton = screen.getByRole('button', { name: '열기' });
+
+    await user.click(openButton);
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: '취소' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(openButton).toHaveFocus());
   });
 });
 

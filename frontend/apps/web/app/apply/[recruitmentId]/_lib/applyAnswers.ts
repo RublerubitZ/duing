@@ -3,9 +3,9 @@ import type { DraftAnswer, RecruitmentQuestionItem } from '@duing/types';
 // 서버 UpsertDraftRequest·SubmitApplicationRequest 의 @Size(max = 2000) 과 같은 값 — 넘치면 제출은 문항 안내로 막고, 자동저장은 보내지 않고 화면에 안내한다.
 export const TEXT_ANSWER_MAX_LENGTH = 2000;
 
-export const TEXT_REQUIRED_MESSAGE = '필수 질문입니다. 답변을 입력해주세요.';
-export const CHOICE_REQUIRED_MESSAGE = '필수 질문입니다. 항목을 선택해주세요.';
-export const TEXT_TOO_LONG_MESSAGE = `${TEXT_ANSWER_MAX_LENGTH}자를 넘었어요. ${TEXT_ANSWER_MAX_LENGTH}자 이내로 줄여 주세요.`;
+export const TEXT_REQUIRED_MESSAGE = '필수 문항이에요. 답변을 입력해주세요.';
+export const CHOICE_REQUIRED_MESSAGE = '필수 문항이에요. 항목을 선택해주세요.';
+export const TEXT_TOO_LONG_MESSAGE = `${TEXT_ANSWER_MAX_LENGTH}자를 넘었어요. ${TEXT_ANSWER_MAX_LENGTH}자 이내로 줄여주세요.`;
 
 export type ApplyProgress = {
   answeredCount: number;
@@ -80,10 +80,15 @@ export function computeApplyProgress(
   };
 }
 
+/** 제출 검증 요약 — 레일·시트 안내 줄과 검증 요약 낭독이 같은 문장을 쓴다. */
+export function fieldErrorSummary(fieldErrorCount: number): string {
+  return `확인이 필요한 문항이 ${fieldErrorCount}개 있어요`;
+}
+
 /** 진행 패널 안내 줄 — 긴 문장은 데스크톱 레일·시트, 짧은 문장은 모바일 아래 바. */
 export function progressGuidance(progress: ApplyProgress, fieldErrorCount: number): ProgressGuidance {
   if (fieldErrorCount > 0) {
-    return { long: `확인이 필요한 문항이 ${fieldErrorCount}개 있어요`, short: `확인할 문항 ${fieldErrorCount}개`, tone: 'error' };
+    return { long: fieldErrorSummary(fieldErrorCount), short: `확인할 문항 ${fieldErrorCount}개`, tone: 'error' };
   }
   const remaining = progress.remainingRequiredCount;
   if (remaining > 0) return { long: `필수 문항 ${remaining}개가 남았어요`, short: `필수 ${remaining}개 남음`, tone: 'pending' };

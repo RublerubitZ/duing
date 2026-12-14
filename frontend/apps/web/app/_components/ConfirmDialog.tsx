@@ -41,6 +41,11 @@ type Props = {
   children?: ReactNode;
   /** 추가 단계를 아직 통과하지 못한 상태 — 확인 버튼만 잠근다(취소는 열어둔다). */
   confirmDisabled?: boolean;
+  /**
+   * 닫힐 때 포커스를 어디로 보낼지 소비처가 정한다(DialogContent 로 그대로 넘긴다) — preventDefault 하면 기본 복귀(열기 직전 자리)를 건너뛴다.
+   * 복귀 자리가 닫히는 사이 비활성이 되는 소비처용. 넘기지 않으면 지금 동작 그대로다.
+   */
+  onCloseAutoFocus?: (event: Event) => void;
   onConfirm: () => void;
   onCancel: () => void;
 };
@@ -60,6 +65,7 @@ export function ConfirmDialog({
   errorMessage = null,
   children,
   confirmDisabled = false,
+  onCloseAutoFocus,
   onConfirm,
   onCancel,
 }: Props) {
@@ -73,6 +79,7 @@ export function ConfirmDialog({
       <DialogContent
         className="max-w-sm"
         busy={isPending}
+        onCloseAutoFocus={onCloseAutoFocus}
       >
         <DialogHeader>
           <DialogTitle className="break-keep [overflow-wrap:anywhere]">{title}</DialogTitle>

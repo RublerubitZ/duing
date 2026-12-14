@@ -6,6 +6,7 @@ import {
   TEXT_TOO_LONG_MESSAGE,
   collectAnswerViolations,
   computeApplyProgress,
+  fieldErrorSummary,
   isQuestionAnswered,
   progressGuidance,
 } from '@/app/apply/[recruitmentId]/_lib/applyAnswers';
@@ -92,6 +93,11 @@ describe('progressGuidance', () => {
     expect(progressGuidance(progress, 2)).toEqual({ long: '확인이 필요한 문항이 2개 있어요', short: '확인할 문항 2개', tone: 'error' });
   });
 
+  it('오류 수 안내 문장은 검증 요약 낭독과 같은 문장 함수를 쓴다', () => {
+    expect(fieldErrorSummary(2)).toBe('확인이 필요한 문항이 2개 있어요');
+    expect(progressGuidance(computeApplyProgress(QUESTIONS, []), 3).long).toBe(fieldErrorSummary(3));
+  });
+
   it('남은 필수가 있으면 남은 수를, 없으면 완료를 알린다', () => {
     expect(progressGuidance(computeApplyProgress(QUESTIONS, []), 0)).toEqual({ long: '필수 문항 2개가 남았어요', short: '필수 2개 남음', tone: 'pending' });
     const done = computeApplyProgress(QUESTIONS, answersOf({ 'q-text': ['a'], 'q-single': ['mon'] }));
@@ -120,6 +126,6 @@ describe('collectAnswerViolations', () => {
   });
 
   it('길이 안내 문구는 줄일 한도를 알려 준다', () => {
-    expect(TEXT_TOO_LONG_MESSAGE).toBe('2000자를 넘었어요. 2000자 이내로 줄여 주세요.');
+    expect(TEXT_TOO_LONG_MESSAGE).toBe('2000자를 넘었어요. 2000자 이내로 줄여주세요.');
   });
 });
