@@ -153,6 +153,18 @@ describe('관리자 지원서 열람 시트', () => {
     expect(screen.getByText('미작성')).toBeInTheDocument();
   });
 
+  it('공백 없는 긴 URL 은 질문·답변 모두 테두리 상자 안에서 접는다', () => {
+    const longUrl = `https://example.com/${'a'.repeat(300)}`;
+    render(
+      <AdminApplicationSheetContent
+        detail={makeDetail({ answers: [{ question: `참고 링크 ${longUrl}`, answer: longUrl }] })}
+      />,
+    );
+
+    expect(screen.getByText(`참고 링크 ${longUrl}`)).toHaveClass('[overflow-wrap:anywhere]');
+    expect(screen.getByText(longUrl)).toHaveClass('whitespace-pre-wrap', '[overflow-wrap:anywhere]');
+  });
+
   it('총동연은 심사 주체가 아니라 상태를 바꿀 수단을 두지 않는다', () => {
     render(<AdminApplicationSheetContent detail={makeDetail()} />);
 

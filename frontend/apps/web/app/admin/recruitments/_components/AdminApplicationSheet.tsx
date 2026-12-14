@@ -91,12 +91,12 @@ export function AdminApplicationSheetContent({ detail }: { detail: AdminApplicat
                 key={`${questionAnswer.question}-${index}`}
                 className="rounded-xl border border-line bg-cream px-3 py-2.5"
               >
-                <p className="text-[12px] font-semibold text-charcoal-2">
+                <p className="text-[12px] font-semibold text-charcoal-2 [overflow-wrap:anywhere]">
                   {questionAnswer.question}
                 </p>
                 {/* 미답변은 빈칸으로 두면 화면이 깨진 것처럼 보인다 — 답을 안 했다고 말한다. */}
                 {questionAnswer.answer ? (
-                  <p className="mt-1 whitespace-pre-wrap text-[13px] leading-relaxed text-ink">
+                  <p className="mt-1 whitespace-pre-wrap text-[13px] leading-relaxed text-ink [overflow-wrap:anywhere]">
                     {questionAnswer.answer}
                   </p>
                 ) : (

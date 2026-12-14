@@ -42,19 +42,9 @@ const ACTIVITY_PRESETS: Record<HeroActivityType, { message: string; variant: Her
 /** 토스트 캐러셀 슬라이드 상한 — 이보다 많이 오면 앞에서부터 자른다. */
 export const MAX_HERO_TOASTS = 5;
 
-// 실활동이 하나도 없을 때만 쓰는 기본 토스트. 실제 동아리명 대신 일반 명칭을 써
-// 초기 서비스에서도 어색하지 않게 한다. 슬라이드가 하나뿐이라 페이저는 자동으로 사라진다.
-// 가짜 토스트를 여러 장 깔지 않는 이유 — 활동이 없는 상태를 활발한 것처럼 보이게 하지 않는다.
-const FALLBACK_TOAST: HeroToast = {
-  variant: 'light',
-  clubName: '캠퍼스 동아리',
-  message: '신규 모집 오픈',
-  timeAgo: '방금 전',
-};
-
 function toHeroToast(activity: HeroActivity, now: Date): HeroToast | null {
   // 백엔드가 먼저 배포한 새 활동 타입은 문구를 모르므로 건너뛴다 — 서버 렌더(ISR)를 깨지 않게, 그리고
-  // 무슨 일인지 모르는 활동을 그럴듯한 문구로 꾸미지 않게(폴백 토스트와 같은 원칙).
+  // 무슨 일인지 모르는 활동을 그럴듯한 문구로 꾸미지 않게.
   const preset = ACTIVITY_PRESETS[activity.type];
   if (!preset) return null;
   return {
@@ -67,11 +57,9 @@ function toHeroToast(activity: HeroActivity, now: Date): HeroToast | null {
 
 /**
  * 실활동을 최대 {@link MAX_HERO_TOASTS} 개까지 토스트로 매핑한다. 문구를 모르는 활동은 건너뛴다.
- * 남는 활동이 하나도 없으면 폴백 한 장만 돌려준다 — 항상 1개 이상이라 호출부가 빈 배열을 다룰 필요가 없다.
+ * 남는 활동이 없으면 빈 배열이다 — 호출부는 토스트 자리를 통째로 그리지 않는다. 가짜 토스트로 채우지 않는 이유는
+ * 백엔드 피드가 최근 며칠(기본 30일) 창이라, 조용한 기간에 "방금 전 신규 모집 오픈" 같은 없는 일을 보여주게 되기 때문이다.
  */
 export function resolveHeroToasts(activities: HeroActivity[], now: Date): HeroToast[] {
-  const toasts = activities
-    .flatMap((activity) => toHeroToast(activity, now) ?? [])
-    .slice(0, MAX_HERO_TOASTS);
-  return toasts.length > 0 ? toasts : [FALLBACK_TOAST];
+  return activities.flatMap((activity) => toHeroToast(activity, now) ?? []).slice(0, MAX_HERO_TOASTS);
 }

@@ -29,7 +29,7 @@ public class ApplicationRepositoryImpl implements ApplicationRepositoryCustom {
     /**
      * 목록 행이 실제로 쓰는 컬럼만 projection 으로 읽는다 — Application·User 엔티티를 통째로 읽으면
      * 화면에 쓰지 않는 비밀번호 해시·전화번호·관리자 메모까지 매 요청 전송된다.
-     * answers(jsonb)는 답변 미리보기에 쓰이므로 유일하게 남는 큰 컬럼이다.
+     * 답변(jsonb)도 목록 화면이 쓰지 않으므로 읽지 않는다.
      * <p>InterviewSchedule(ASSIGNED) → InterviewSlot.startTime 을 leftJoin 으로 끌어와
      * 운영진 목록 행의 interviewStartAt 값을 채운다. ASSIGNED schedule 이 없거나 CANCELLED 면 null.
      */
@@ -41,7 +41,6 @@ public class ApplicationRepositoryImpl implements ApplicationRepositoryCustom {
                         application.id,
                         application.status,
                         application.createdAt,
-                        application.answers,
                         user.id,
                         user.name,
                         user.studentId,
