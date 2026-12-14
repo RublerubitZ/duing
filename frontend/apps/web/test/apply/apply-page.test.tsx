@@ -9,7 +9,9 @@ import { delay, http, HttpResponse } from 'msw';
 import type { PathParams } from 'msw';
 import type { DraftAnswer, RecruitmentDetail, RecruitmentQuestionItem, UpsertDraftPayload } from '@duing/types';
 import { createApiClient } from '@duing/api';
-import { ApiClientProvider, applicationQueryKeys, draftQueryKeys, recruitmentQueryKeys } from '@duing/hooks';
+import { ApiClientProvider, applicationQueryKeys, clubQueryKeys, draftQueryKeys, recruitmentQueryKeys } from '@duing/hooks';
+
+import { applyClubDetail } from './apply-club.data';
 
 const mockRouterPush = vi.fn();
 const mockRouterReplace = vi.fn();
@@ -90,6 +92,7 @@ const server = setupServer(
   mockDraftHandler(),
   mockEligibilityHandler(200),
   mockDraftSaveHandler(),
+  mockClubDetailHandler(),
 );
 const apiClient = createApiClient({ baseUrl: 'http://localhost:8080/api/v1' });
 
@@ -180,6 +183,10 @@ function recordDraftSave(draftBodies: UpsertDraftPayload[]) {
   });
 }
 
+function mockClubDetailHandler() {
+  return http.get('*/clubs/:clubId', () => HttpResponse.json({ ok: true, data: applyClubDetail, message: null }));
+}
+
 function mockEligibilityHandler(status: number, message: string | null = null) {
   return http.get(`*/recruitments/${RECRUITMENT_ID}/applications/eligibility`, () =>
     HttpResponse.json({ ok: status < 300, data: null, message }, { status }),
@@ -209,7 +216,7 @@ function renderForm(opts: RecruitmentDetailMockOpts = {}) {
     values: [],
   }));
 
-  return render(
+  const rendered = render(
     <Wrapper>
       <ApplyForm
         recruitment={recruitment}
@@ -219,6 +226,7 @@ function renderForm(opts: RecruitmentDetailMockOpts = {}) {
       />
     </Wrapper>,
   );
+  return { ...rendered, queryClient };
 }
 /** 제출 버튼 → 확인 다이얼로그의 [제출] 까지 — 검증을 통과한 제출은 이제 확인을 거친다. */
 async function submitAndConfirm(user: ReturnType<typeof userEvent.setup>) {
@@ -473,7 +481,7 @@ describe('ApplyForm — 질문 유형별 렌더·검증·구조화 제출', () =
     expect(screen.getByRole('checkbox', { name: '프론트엔드' })).toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: '백엔드' })).toBeInTheDocument();
 
-    // 필수 여부는 aria-required(스크린리더) + (선택) 배지(시각)로 함께 전달한다.
+    // 필수 여부는 aria-required(스크린리더) + '선택' 표기(시각)로 함께 전달한다.
     expect(screen.getByRole('textbox', { name: /지원 동기/ })).toHaveAttribute(
       'aria-required',
       'true',
@@ -482,7 +490,10 @@ describe('ApplyForm — 질문 유형별 렌더·검증·구조화 제출', () =
       'aria-required',
       'true',
     );
-    expect(screen.getByText('(선택)')).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('group', { name: /관심 분야를 모두 고르세요/ })).getByText('선택'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('여러 개 고를 수 있어요.')).toBeInTheDocument();
   });
 
   it('필수 질문을 비우고 제출하면 질문별 안내가 뜨고 요청이 나가지 않는다', async () => {
@@ -694,6 +705,29 @@ describe('ApplyForm — 질문 유형별 렌더·검증·구조화 제출', () =
     },
     10000,
   );
+
+  it('2000자를 넘은 주관식은 제출 확인 없이 그 질문에 줄이라는 안내를 띄우고 요청을 보내지 않는다', async () => {
+    const user = userEvent.setup();
+    let submitCalls = 0;
+    server.use(
+      http.post(`*/recruitments/${RECRUITMENT_ID}/applications`, () => {
+        submitCalls += 1;
+        return HttpResponse.json({ ok: true, data: 1, message: null });
+      }),
+    );
+    renderForm();
+
+    const textarea = screen.getByRole('textbox', { name: /지원 동기/ });
+    // 브라우저 maxlength 는 사용자 입력만 막는다 — 불러온 옛 저장본처럼 코드가 넣은 값은 넘칠 수 있다.
+    fireEvent.change(textarea, { target: { value: 'a'.repeat(2001) } });
+    await user.click(screen.getByRole('button', { name: '지원서 제출하기' }));
+
+    expect(await screen.findByText('2000자를 넘었어요. 2000자 이내로 줄여 주세요.')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(textarea).toHaveAttribute('aria-invalid', 'true');
+    expect(textarea).toHaveFocus();
+    expect(submitCalls).toBe(0);
+  });
 });
 
 function makeQueryClient() {
@@ -2086,5 +2120,141 @@ describe('ApplyForm — 주관식 글자 수', () => {
 
     await user.type(textarea, '열정');
     expect(screen.getByText('2/2000')).toBeInTheDocument();
+  });
+
+  it('2000자에 닿으면 글자 수를 강조하고 더 들어가지 않는다고 알린다', async () => {
+    renderForm();
+    const textarea = screen.getByRole('textbox', { name: /지원 동기/ });
+    expect(screen.queryByText('2000자까지만 입력돼요.')).not.toBeInTheDocument();
+
+    fireEvent.change(textarea, { target: { value: 'a'.repeat(2000) } });
+
+    expect(screen.getByText('2000자까지만 입력돼요.')).toBeInTheDocument();
+    expect(screen.getByText('2000/2000')).toHaveClass('text-warm-deep');
+  });
+
+  it('필수 질문을 비우고 제출하면 그 질문 카드에 오류 테두리가 붙는다', async () => {
+    const user = userEvent.setup();
+    renderForm();
+    await user.click(screen.getByRole('button', { name: '지원서 제출하기' }));
+
+    const group = screen.getByRole('group', { name: /지원 동기/ });
+    expect(group.parentElement).toHaveClass('border-coral');
+  });
+});
+
+describe('ApplyForm — 진행 레일 화면', () => {
+  it('상단 바는 동아리 페이지로 돌아가는 링크와 저장 상태를 하나씩 둔다', () => {
+    renderForm();
+    expect(screen.getByRole('link', { name: '테스트 동아리 동아리 페이지로' })).toHaveAttribute('href', '/clubs/1');
+    expect(screen.getAllByRole('button', { name: '지원서 제출하기' })).toHaveLength(1);
+  });
+
+  it('답을 채우면 진행 막대와 남은 필수 안내가 바뀐다', async () => {
+    const user = userEvent.setup();
+    renderForm({ questionItems: MIXED_QUESTION_ITEMS });
+    const bar = screen.getByRole('progressbar', { name: '답한 문항' });
+    expect(bar).toHaveAttribute('aria-valuenow', '0');
+    expect(screen.getByText('필수 문항 2개가 남았어요')).toBeInTheDocument();
+
+    await user.type(screen.getByRole('textbox', { name: /지원 동기/ }), '열정');
+
+    expect(bar).toHaveAttribute('aria-valuenow', '1');
+    expect(screen.getByText('필수 문항 1개가 남았어요')).toBeInTheDocument();
+  });
+
+  it('필수를 비우고 제출하면 확인할 문항 수를 알리고, 답을 고치면 그 수가 줄어든다', async () => {
+    const user = userEvent.setup();
+    renderForm({ questionItems: MIXED_QUESTION_ITEMS });
+    await user.click(screen.getByRole('button', { name: '지원서 제출하기' }));
+    expect(screen.getByText('확인이 필요한 문항이 2개 있어요')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('radio', { name: '월요일' }));
+    expect(screen.getByText('확인이 필요한 문항이 1개 있어요')).toBeInTheDocument();
+  });
+
+  it('레일 문항을 누르면 그 질문의 컨트롤로 포커스가 간다', async () => {
+    const user = userEvent.setup();
+    renderForm({ questionItems: MIXED_QUESTION_ITEMS });
+    // 아무것도 안 썼으면 '다음에 쓸 문항'은 첫 문항이다 — 둘째 문항은 '아직 안 씀'.
+    expect(screen.getByRole('button', { name: /지원 동기는\?, 다음에 쓸 문항/ })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /주 활동 요일은\?, 아직 안 씀/ }));
+    expect(screen.getByRole('radiogroup', { name: /주 활동 요일/ })).toHaveFocus();
+  });
+
+  it('모바일 시트에서 문항을 고르면 시트가 닫히고 그 질문으로 포커스가 간다', async () => {
+    const user = userEvent.setup();
+    renderForm({ questionItems: MIXED_QUESTION_ITEMS });
+    await user.click(screen.getByRole('button', { name: /작성 현황 보기/ }));
+    const sheet = await screen.findByRole('dialog', { name: '작성 현황' });
+    await user.click(within(sheet).getByRole('button', { name: /관심 분야를 모두 고르세요/ }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '작성 현황' })).not.toBeInTheDocument());
+    await waitFor(() => expect(document.getElementById(`q-${MULTI_QUESTION_ID}`)).toHaveFocus());
+  });
+
+  it('동아리 카드가 모집 제목을 h1 으로, 분류·소속과 상시모집을 보여 준다', async () => {
+    renderForm();
+    const card = screen.getByRole('region', { name: '테스트 모집' });
+    expect(within(card).getByRole('heading', { level: 1, name: '테스트 모집' })).toBeInTheDocument();
+    expect(within(card).getByText('상시모집')).toBeInTheDocument();
+    expect(await within(card).findByText('취미 · 중앙동아리')).toBeInTheDocument();
+  });
+
+  it('동아리 상세 조회가 실패해도 폼은 그대로 쓸 수 있다', async () => {
+    server.use(
+      http.get('*/clubs/:clubId', () => HttpResponse.json({ ok: false, data: null, message: '오류' }, { status: 500 })),
+    );
+    const { queryClient } = renderForm();
+    // 실패 응답이 실제로 도착한 뒤의 화면을 본다 — 받는 중 화면(이니셜·소속 없음)과 구별되지 않으므로.
+    await waitFor(() => expect(queryClient.getQueryState(clubQueryKeys.detail(1))?.status).toBe('error'));
+    const card = screen.getByRole('region', { name: '테스트 모집' });
+    expect(screen.getByRole('textbox', { name: /지원 동기/ })).toBeEnabled();
+    expect(within(card).getByText('테')).toBeInTheDocument();
+    expect(within(card).queryByText('취미 · 중앙동아리')).not.toBeInTheDocument();
+  });
+
+  it('모바일에서 길게 넘치는 모집 안내는 접혀 있고 모두 보기로 펼친다', async () => {
+    const user = userEvent.setup();
+    const scrollHeight = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(400);
+    const clientHeight = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(80);
+    try {
+      renderForm({ content: '## 환영합니다\n\n- OT 9/30\n- 회비 2만 원' });
+      const toggle = await screen.findByRole('button', { name: '모두 보기' });
+      expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      await user.click(toggle);
+      expect(screen.getByRole('button', { name: '접기' })).toHaveAttribute('aria-expanded', 'true');
+    } finally {
+      scrollHeight.mockRestore();
+      clientHeight.mockRestore();
+    }
+  });
+
+  it('scrollHeight 가 clientHeight 보다 14px 이하로만 크면 토글이 없다', () => {
+    // 꼭 3줄인 공고: 접힌 높이 76px + 마지막 블록 아래 여백 12px — 숨은 글이 없으므로 넘침이 아니다.
+    const scrollHeight = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(88);
+    const clientHeight = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(76);
+    try {
+      renderForm({ content: '세 줄을 꼭 채우는 안내 문단' });
+      expect(screen.getByRole('region', { name: '모집 안내' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: '모두 보기' })).not.toBeInTheDocument();
+    } finally {
+      scrollHeight.mockRestore();
+      clientHeight.mockRestore();
+    }
+  });
+
+  it('질문 이름은 번호와 제목, 선택 표기를 나눠 읽는다', () => {
+    renderForm({ questionItems: MIXED_QUESTION_ITEMS });
+    // 구분은 마침표·쉼표가 맡는다 — 그 뒤 공백은 jsdom(dom-accessibility-api)이 요소 끝에서 잘라 내므로 선택으로 본다.
+    expect(screen.getByRole('textbox', { name: /지원 동기/ })).toHaveAccessibleName(/^1\. ?지원 동기는\?$/);
+    expect(screen.getByRole('radiogroup', { name: /주 활동 요일/ })).toHaveAccessibleName(/^2\. ?주 활동 요일은\?$/);
+    expect(screen.getByRole('group', { name: /관심 분야/ })).toHaveAccessibleName(/^3\. ?관심 분야를 모두 고르세요, ?선택$/);
+  });
+
+  it('모집 안내가 넘치지 않으면 접기 토글이 없다', () => {
+    renderForm({ content: '짧은 안내' });
+    expect(screen.getByRole('region', { name: '모집 안내' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '모두 보기' })).not.toBeInTheDocument();
   });
 });

@@ -1,5 +1,6 @@
 'use client';
 
+import { cn } from '@/app/_lib/cn';
 import type { DraftAnswer, RecruitmentQuestionChoice, RecruitmentQuestionItem } from '@duing/types';
 
 type Props = {
@@ -10,20 +11,33 @@ type Props = {
   disabled?: boolean;
 };
 
-const TEXTAREA_CLASS =
-  'w-full resize-y rounded-[12px] border border-field bg-white px-4 py-3.5 text-sm leading-[1.55] text-charcoal shadow-[0_1px_0_rgba(47,58,46,0.04),_0_1px_2px_rgba(47,58,46,0.05)] transition-[border-color,box-shadow] placeholder:text-charcoal-3 focus:border-ink focus:outline-none focus:ring-[3px] focus:ring-ink/[.15] disabled:bg-graysoft disabled:text-charcoal-3';
+// 크림 위 흰 카드는 면으로 가른다. 상태 강조 카드 규약(DESIGN.md) — 평소 투명 1px(고대비에서는 시스템 색으로 그려진다), 오류일 때 색만 바꾼다.
+// 패딩은 이 div 에 둔다 — fieldset 에 주면 legend 가 윗변에 붙을 수 있다.
+const QUESTION_CARD_CLASS = 'rounded-lg border border-transparent bg-paper p-5 lg:px-7 lg:pb-7 lg:pt-[26px]';
 
-const CHOICE_LABEL_CLASS =
-  'flex cursor-pointer items-center gap-2.5 rounded-[10px] border border-field bg-white px-4 py-3 text-sm leading-[1.55] text-charcoal transition-colors hover:border-ink has-[:disabled]:cursor-not-allowed has-[:disabled]:bg-graysoft has-[:disabled]:text-charcoal-3';
+// 모바일 16px — iOS Safari 는 16px 미만 입력칸에 포커스하면 화면을 확대한다.
+// scroll-mt/mb 는 포커스 이동(첫 위반·레일·시트)이 모바일 sticky 상단 바·fixed 하단 바에 가리지 않게 한다 — scroll-margin 은 포커스되는 요소 자신의 값만 쓰인다.
+const TEXTAREA_CLASS =
+  'block min-h-[168px] w-full scroll-mb-28 scroll-mt-20 resize-y rounded-md border border-field bg-paper px-4 py-3.5 text-base leading-[1.65] text-charcoal transition-[border-color,box-shadow] placeholder:text-charcoal-3 focus:border-ink focus:outline-none focus:ring-[3px] focus:ring-ink/15 disabled:bg-graysoft disabled:text-charcoal-3 lg:text-[15px]';
+
+const CHOICE_TILE_CLASS =
+  'flex min-h-[52px] cursor-pointer items-center gap-3 rounded-md border border-field bg-paper px-4 py-3 text-[15px] leading-[1.5] text-charcoal transition-colors hover:border-ink has-[:checked]:border-ink has-[:checked]:bg-sage-tint has-[:checked]:ring-1 has-[:checked]:ring-inset has-[:checked]:ring-ink has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ink has-[:disabled]:cursor-not-allowed has-[:disabled]:bg-graysoft has-[:disabled]:text-charcoal-3';
+
+const CHOICE_INPUT_CLASS = 'h-[18px] w-[18px] shrink-0 accent-ink';
 
 // 선택형 컨테이너는 tabIndex=-1 로 두어 검증 실패 시 프로그램적으로 포커스를 받을 수 있게 한다
 // (개별 radio/checkbox 로 보내면 스크린리더가 그룹 안내와 에러 메시지를 건너뛴다).
-const CHOICE_GROUP_CLASS = 'space-y-2 focus:outline-none';
+// 마우스 클릭 뒤 프로그램 포커스에는 외곽선을 그리지 않고, 키보드 흐름에서만 위치를 보인다.
+const CHOICE_GROUP_CLASS =
+  'grid scroll-mb-28 scroll-mt-20 gap-2.5 rounded-md focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink sm:grid-cols-2';
 
-// 서버 UpsertDraftRequest·SubmitApplicationRequest 의 @Size(max = 2000) 과 같은 값 — 넘치면 제출은 400, 자동저장은 보내지 않고 화면에 안내한다.
+// 서버 UpsertDraftRequest·SubmitApplicationRequest 의 @Size(max = 2000) 과 같은 값 — 넘치면 제출은 문항 안내로 막고, 자동저장은 보내지 않고 화면에 안내한다.
 export const TEXT_ANSWER_MAX_LENGTH = 2000;
 
-function questionControlId(questionId: string): string {
+// 붙여넣기는 브라우저가 maxlength 에서 조용히 자른다 — 닿으면(한도를 넘긴 옛 저장본 포함) 글로 알린다(aria-live).
+const TEXT_LIMIT_HINT = `${TEXT_ANSWER_MAX_LENGTH}자까지만 입력돼요.`;
+
+export function questionControlId(questionId: string): string {
   return `q-${questionId}`;
 }
 
@@ -35,22 +49,20 @@ function questionLegendId(questionId: string): string {
   return `q-${questionId}-legend`;
 }
 
-export function ApplyAnswersStep({
-  questions,
-  answers,
-  errors,
-  onChange,
-  disabled = false,
-}: Props) {
+function counterToneClass(textLength: number): string {
+  if (textLength > TEXT_ANSWER_MAX_LENGTH) return 'font-semibold text-coral-deep';
+  if (textLength === TEXT_ANSWER_MAX_LENGTH) return 'font-semibold text-warm-deep';
+  return 'text-charcoal-3';
+}
+
+export function ApplyAnswersStep({ questions, answers, errors, onChange, disabled = false }: Props) {
   function valuesOf(questionId: string): string[] {
     return answers.find((answer) => answer.questionId === questionId)?.values ?? [];
   }
 
   function replaceValues(questionId: string, values: string[]) {
     onChange(
-      answers.map((answer) =>
-        answer.questionId === questionId ? { questionId, values } : answer,
-      ),
+      answers.map((answer) => (answer.questionId === questionId ? { questionId, values } : answer)),
     );
   }
 
@@ -63,17 +75,11 @@ export function ApplyAnswersStep({
     replaceValues(questionId, [choiceId]);
   }
 
-  function handleMultipleChoiceToggle(
-    question: RecruitmentQuestionItem,
-    choiceId: string,
-    checked: boolean,
-  ) {
+  function handleMultipleChoiceToggle(question: RecruitmentQuestionItem, choiceId: string, checked: boolean) {
     const currentValues = valuesOf(question.id);
     // 선택지 정의 순서로 다시 만들어 중복(BE 400)과 순서 흔들림을 원천 차단한다.
     const nextValues = question.choices
-      .filter((choice) =>
-        choice.id === choiceId ? checked : currentValues.includes(choice.id),
-      )
+      .filter((choice) => (choice.id === choiceId ? checked : currentValues.includes(choice.id)))
       .map((choice) => choice.id);
     replaceValues(question.id, nextValues);
   }
@@ -81,7 +87,7 @@ export function ApplyAnswersStep({
   if (questions.length === 0) {
     return (
       <p className="text-sm text-charcoal-3">
-        이 모집은 별도 질문이 없습니다. 아래 &apos;지원서 제출하기&apos; 버튼으로 바로 지원할 수 있어요.
+        이 모집은 별도 질문이 없습니다. &apos;지원서 제출하기&apos; 버튼으로 바로 지원할 수 있어요.
       </p>
     );
   }
@@ -90,9 +96,9 @@ export function ApplyAnswersStep({
   const hasTextQuestion = questions.some((question) => question.type === 'TEXT');
 
   return (
-    <div className="space-y-7">
+    <div className="flex flex-col gap-3 lg:gap-4">
       {hasTextQuestion && (
-        <p className="text-sm text-charcoal-3">
+        <p className="px-1 text-[13.5px] text-charcoal-3">
           학번·전화번호 등 개인정보는 꼭 필요한 경우에만 입력해주세요.
         </p>
       )}
@@ -103,115 +109,123 @@ export function ApplyAnswersStep({
         const hasError = errorMessage !== undefined;
         const describedBy = hasError ? questionErrorId(question.id) : undefined;
         const selectedValues = valuesOf(question.id);
+        const textLength = (selectedValues[0] ?? '').length;
 
         return (
-          <fieldset key={question.id} className="space-y-2.5">
-            <legend
-              id={legendId}
-              className="mb-2.5 block text-sm font-semibold tracking-body text-charcoal"
-            >
-              <span className="mr-1.5 tabular-nums font-semibold text-ink">{index + 1}.</span>
-              {question.text}
-              {question.required ? (
-                <span aria-hidden="true" className="ml-1 text-coral-deep">
-                  *
+          <div key={question.id} className={cn(QUESTION_CARD_CLASS, hasError && 'border-coral')}>
+            <fieldset className="m-0 min-w-0 border-0 p-0">
+              <legend id={legendId} className="mb-3 block w-full p-0">
+                <span className="flex items-baseline justify-between gap-3 text-[17px] font-semibold leading-[1.45] tracking-body text-ink-deep lg:text-[18px]">
+                  <span>
+                    <span className="mr-2 tabular-nums text-ink-soft">
+                      {index + 1}
+                      <span className="sr-only">. </span>
+                    </span>
+                    {question.text}
+                  </span>
+                  {question.required ? (
+                    <span aria-hidden="true" className="shrink-0 text-[12.5px] font-semibold text-coral-deep">
+                      필수
+                    </span>
+                  ) : (
+                    <span className="shrink-0 text-[12.5px] font-normal text-charcoal-3">
+                      <span className="sr-only">, </span>선택
+                    </span>
+                  )}
                 </span>
-              ) : (
-                <span className="ml-2 rounded-full bg-cream-2 px-2 py-0.5 text-[11.5px] font-medium text-charcoal-3">
-                  (선택)
-                </span>
-              )}
-            </legend>
+              </legend>
 
-            {question.type === 'TEXT' && (
-              <>
-                <textarea
+              {question.type === 'MULTIPLE_CHOICE' && (
+                <p className="-mt-1.5 mb-3 text-sm text-charcoal-3">여러 개 고를 수 있어요.</p>
+              )}
+
+              {question.type === 'TEXT' && (
+                <>
+                  <textarea
+                    id={controlId}
+                    aria-labelledby={legendId}
+                    aria-required={question.required}
+                    aria-invalid={hasError}
+                    aria-describedby={describedBy}
+                    disabled={disabled}
+                    maxLength={TEXT_ANSWER_MAX_LENGTH}
+                    value={selectedValues[0] ?? ''}
+                    onChange={(event) => handleTextChange(question.id, event.target.value)}
+                    className={TEXTAREA_CLASS}
+                  />
+                  <div className="mt-2 flex items-start justify-between gap-3 text-xs">
+                    <p aria-live="polite" className="text-warm-deep">
+                      {textLength >= TEXT_ANSWER_MAX_LENGTH ? TEXT_LIMIT_HINT : ''}
+                    </p>
+                    <p className={cn('shrink-0 tabular-nums', counterToneClass(textLength))}>
+                      {textLength}/{TEXT_ANSWER_MAX_LENGTH}
+                    </p>
+                  </div>
+                </>
+              )}
+
+              {question.type === 'SINGLE_CHOICE' && (
+                <div
                   id={controlId}
+                  role="radiogroup"
+                  tabIndex={-1}
                   aria-labelledby={legendId}
                   aria-required={question.required}
                   aria-invalid={hasError}
                   aria-describedby={describedBy}
-                  disabled={disabled}
-                  maxLength={TEXT_ANSWER_MAX_LENGTH}
-                  value={selectedValues[0] ?? ''}
-                  onChange={(event) => handleTextChange(question.id, event.target.value)}
-                  className={TEXTAREA_CLASS}
-                  style={{ minHeight: '180px' }}
-                />
-                <p className="text-right text-xs tabular-nums text-charcoal-3">
-                  {(selectedValues[0] ?? '').length}/{TEXT_ANSWER_MAX_LENGTH}
+                  className={CHOICE_GROUP_CLASS}
+                >
+                  {question.choices.map((choice: RecruitmentQuestionChoice) => (
+                    <label key={choice.id} className={CHOICE_TILE_CLASS}>
+                      <input
+                        type="radio"
+                        name={`question-${question.id}`}
+                        value={choice.id}
+                        checked={selectedValues.includes(choice.id)}
+                        disabled={disabled}
+                        onChange={() => handleSingleChoiceChange(question.id, choice.id)}
+                        className={CHOICE_INPUT_CLASS}
+                      />
+                      {choice.label}
+                    </label>
+                  ))}
+                </div>
+              )}
+
+              {/*
+                그룹 의미와 이름은 바깥 fieldset/legend 가 이미 제공하므로 안쪽 role 은 불필요하다.
+                컨테이너는 검증 실패 시 포커스를 받는 타깃 + 에러 연결(aria-describedby) 역할만 맡는다.
+                필수 여부·오류 상태는 aria-required/aria-invalid 를 Supported 로 두는 role=checkbox
+                (= 개별 input)에 실어야 보조기술에 전달된다 — 그룹 컨테이너로는 전달되지 않는다.
+              */}
+              {question.type === 'MULTIPLE_CHOICE' && (
+                <div id={controlId} tabIndex={-1} aria-describedby={describedBy} className={CHOICE_GROUP_CLASS}>
+                  {question.choices.map((choice: RecruitmentQuestionChoice) => (
+                    <label key={choice.id} className={CHOICE_TILE_CLASS}>
+                      <input
+                        type="checkbox"
+                        name={`question-${question.id}`}
+                        value={choice.id}
+                        checked={selectedValues.includes(choice.id)}
+                        disabled={disabled}
+                        aria-required={question.required}
+                        aria-invalid={hasError}
+                        onChange={(event) => handleMultipleChoiceToggle(question, choice.id, event.target.checked)}
+                        className={CHOICE_INPUT_CLASS}
+                      />
+                      {choice.label}
+                    </label>
+                  ))}
+                </div>
+              )}
+
+              {hasError && (
+                <p id={questionErrorId(question.id)} role="alert" className="mt-2.5 text-sm text-coral-deep">
+                  {errorMessage}
                 </p>
-              </>
-            )}
-
-            {question.type === 'SINGLE_CHOICE' && (
-              <div
-                id={controlId}
-                role="radiogroup"
-                tabIndex={-1}
-                aria-labelledby={legendId}
-                aria-required={question.required}
-                aria-invalid={hasError}
-                aria-describedby={describedBy}
-                className={CHOICE_GROUP_CLASS}
-              >
-                {question.choices.map((choice: RecruitmentQuestionChoice) => (
-                  <label key={choice.id} className={CHOICE_LABEL_CLASS}>
-                    <input
-                      type="radio"
-                      name={`question-${question.id}`}
-                      value={choice.id}
-                      checked={selectedValues.includes(choice.id)}
-                      disabled={disabled}
-                      onChange={() => handleSingleChoiceChange(question.id, choice.id)}
-                      className="h-4 w-4 shrink-0 accent-ink"
-                    />
-                    {choice.label}
-                  </label>
-                ))}
-              </div>
-            )}
-
-            {/*
-              그룹 의미와 이름은 바깥 fieldset/legend 가 이미 제공하므로 안쪽 role 은 불필요하다.
-              컨테이너는 검증 실패 시 포커스를 받는 타깃 + 에러 연결(aria-describedby) 역할만 맡는다.
-              필수 여부·오류 상태는 aria-required/aria-invalid 를 Supported 로 두는 role=checkbox
-              (= 개별 input)에 실어야 보조기술에 전달된다 — 그룹 컨테이너로는 전달되지 않는다.
-            */}
-            {question.type === 'MULTIPLE_CHOICE' && (
-              <div
-                id={controlId}
-                tabIndex={-1}
-                aria-describedby={describedBy}
-                className={CHOICE_GROUP_CLASS}
-              >
-                {question.choices.map((choice: RecruitmentQuestionChoice) => (
-                  <label key={choice.id} className={CHOICE_LABEL_CLASS}>
-                    <input
-                      type="checkbox"
-                      name={`question-${question.id}`}
-                      value={choice.id}
-                      checked={selectedValues.includes(choice.id)}
-                      disabled={disabled}
-                      aria-required={question.required}
-                      aria-invalid={hasError}
-                      onChange={(event) =>
-                        handleMultipleChoiceToggle(question, choice.id, event.target.checked)
-                      }
-                      className="h-4 w-4 shrink-0 rounded accent-ink"
-                    />
-                    {choice.label}
-                  </label>
-                ))}
-              </div>
-            )}
-
-            {hasError && (
-              <p id={questionErrorId(question.id)} role="alert" className="text-sm text-coral-deep">
-                {errorMessage}
-              </p>
-            )}
-          </fieldset>
+              )}
+            </fieldset>
+          </div>
         );
       })}
     </div>
