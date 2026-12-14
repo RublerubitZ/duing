@@ -29,10 +29,14 @@ const TEXTAREA_CLASS = cn(
 
 // min-w-0: 640px 미만 그룹은 암시적 auto 열이라, 타일이 줄어들 수 있어야 끊을 수 없는 긴 선택지가 카드 밖으로 넘치지 않는다.
 // 고대비에서는 테두리가 모두 같은 시스템 색이라, 고른 타일은 포커스 외곽선과 다른 수단(고대비 선택 관례 Highlight 바탕·HighlightText 글자)으로 가른다.
-// 시스템 색 키워드는 강제 색에서도 유지돼 forced-color-adjust 는 두지 않는다(Chromium 에뮬레이션 확인). 외곽선은 강제 색에서 글자색(HighlightText)을
-// 따라가 바깥 Canvas 와 같아지므로 CanvasText 로 둔다 — 고름·포커스가 겹쳐도 둘 다 보이게.
+// 시스템 색 키워드는 강제 색에서도 유지돼 타일에는 forced-color-adjust 를 두지 않는다(상속돼 input·외곽선까지 강제 색을 잃는다 — 글자만 CHOICE_TEXT_CLASS).
+// 외곽선은 강제 색에서 글자색(HighlightText)을 따라가 바깥 Canvas 와 같아지므로 CanvasText 로 둔다 — 고름·포커스가 겹쳐도 둘 다 보이게.
 const CHOICE_TILE_CLASS =
   'flex min-h-[52px] min-w-0 cursor-pointer items-center gap-3 rounded-md border border-field bg-paper px-4 py-3 text-[15px] leading-[1.5] text-charcoal transition-colors hover:border-ink has-[:checked]:border-ink has-[:checked]:bg-sage-tint has-[:checked]:ring-1 has-[:checked]:ring-inset has-[:checked]:ring-ink has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ink has-[:disabled]:cursor-not-allowed has-[:disabled]:bg-graysoft has-[:disabled]:text-charcoal-3 forced-colors:has-[:checked]:bg-[Highlight] forced-colors:has-[:checked]:text-[HighlightText] forced-colors:has-[:checked]:outline-[CanvasText]';
+
+// 강제 색은 글자 뒤에 Canvas 색 받침을 깔아, 고른 타일의 HighlightText(흰) 글자가 흰 상자에 가려진다(Chromium 에뮬레이션 확인) — 고른 타일의 글자만
+// 강제 색 조정을 빼 받침을 없앤다. 글자색은 타일의 HighlightText 를 물려받는다.
+const CHOICE_TEXT_CLASS = 'min-w-0 break-words forced-colors:[label:has(:checked)>&]:[forced-color-adjust:none]';
 
 // 여백은 키보드 포커스에만 건다 — 항상 걸면 타일을 마우스·터치로 누를 때 브라우저가 input 으로 스크롤해 화면이 튄다(짧은 화면 0 도 같은 focus-visible 을 겹쳐야 우선순위가 같다).
 // 포커스 표시는 타일 외곽선 한 겹 — input 기본 링은 끈다. outline-none 은 '2px 투명 외곽선'이라 고대비에서 시스템 색으로 다시 보인다.
@@ -210,7 +214,7 @@ export function ApplyAnswersStep({ questions, answers, errors, onChange, disable
                         onChange={() => handleSingleChoiceChange(question.id, choice.id)}
                         className={CHOICE_INPUT_CLASS}
                       />
-                      <span className="min-w-0 break-words">{choice.label}</span>
+                      <span className={CHOICE_TEXT_CLASS}>{choice.label}</span>
                     </label>
                   ))}
                 </div>
@@ -244,7 +248,7 @@ export function ApplyAnswersStep({ questions, answers, errors, onChange, disable
                         onChange={(event) => handleMultipleChoiceToggle(question, choice.id, event.target.checked)}
                         className={CHOICE_INPUT_CLASS}
                       />
-                      <span className="min-w-0 break-words">{choice.label}</span>
+                      <span className={CHOICE_TEXT_CLASS}>{choice.label}</span>
                     </label>
                   ))}
                 </div>

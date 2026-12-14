@@ -2778,6 +2778,8 @@ describe('ApplyForm — 문구·시각', () => {
       'forced-colors:has-[:checked]:text-[HighlightText]',
       'forced-colors:has-[:checked]:outline-[CanvasText]',
     );
+    // 강제 색이 글자 뒤에 까는 Canvas 받침이 흰 글자를 가린다 — 고른 타일의 글자만 강제 색 조정을 뺀다(타일·input 은 그대로 받는다).
+    expect(screen.getByText('월요일')).toHaveClass('forced-colors:[label:has(:checked)>&]:[forced-color-adjust:none]');
   });
 });
 
