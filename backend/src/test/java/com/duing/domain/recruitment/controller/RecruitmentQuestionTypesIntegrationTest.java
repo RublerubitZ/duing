@@ -255,6 +255,56 @@ class RecruitmentQuestionTypesIntegrationTest extends IntegrationTestBase {
     }
 
     @Test
+    @DisplayName("주관식 답변의 NUL 문자는 걷어내고 제출된다 — jsonb 가 거부해 409 로 막히지 않는다")
+    void submittingTextAnswerWithNulCharacterStripsItAndSucceeds() {
+        Long recruitmentId = createChoiceQuestionRecruitment();
+        RecruitmentFormIds formIds = readFormIds(recruitmentId);
+
+        // JSON 이스케이프로 보낸 NUL — Jackson 은 받지만 PostgreSQL jsonb 는 22P05 로 거부한다.
+        Long applicationId = submitAnswerItems(recruitmentId, """
+                {"answerItems": [
+                  {"questionId": "%s", "values": ["a\\u0000b"]},
+                  {"questionId": "%s", "values": ["%s"]},
+                  {"questionId": "%s", "values": []}
+                ]}
+                """.formatted(
+                        formIds.motivationQuestionId(),
+                        formIds.weekdayQuestionId(), formIds.weekdayChoiceIds().get(0),
+                        formIds.interestQuestionId()))
+                .statusCode(HttpStatus.CREATED.value())
+                .extract().jsonPath().getLong("data");
+
+        RestAssured.given()
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + applicantToken)
+                .when()
+                    .get("/api/v1/users/me/applications/{applicationId}", applicationId)
+                .then()
+                    .statusCode(HttpStatus.OK.value())
+                    .body("data.answers[0]", equalTo("ab"));
+    }
+
+    @Test
+    @DisplayName("NUL 문자만 든 필수 주관식 답변은 걷어내면 빈 답이라 400 과 필수 답변 안내를 받는다")
+    void submittingRequiredTextAnswerWithOnlyNulCharacterIsRejected() {
+        Long recruitmentId = createChoiceQuestionRecruitment();
+        RecruitmentFormIds formIds = readFormIds(recruitmentId);
+
+        submitAnswerItems(recruitmentId, """
+                {"answerItems": [
+                  {"questionId": "%s", "values": ["\\u0000"]},
+                  {"questionId": "%s", "values": ["%s"]},
+                  {"questionId": "%s", "values": []}
+                ]}
+                """.formatted(
+                        formIds.motivationQuestionId(),
+                        formIds.weekdayQuestionId(), formIds.weekdayChoiceIds().get(0),
+                        formIds.interestQuestionId()))
+                .statusCode(HttpStatus.BAD_REQUEST.value())
+                .body("ok", equalTo(false))
+                .body("message", equalTo("필수 질문에 답변을 입력해주세요."));
+    }
+
+    @Test
     @DisplayName("legacy questions 로 생성한 모집도 상세에서 필수 주관식 questionItems 로 승격되어 보인다")
     void legacyCreatedRecruitmentIsPromotedToRequiredTextQuestionItems() {
         Club club = saveActiveClubLedByLeader("legacy승격동아리");
