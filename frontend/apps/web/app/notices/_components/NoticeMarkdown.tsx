@@ -23,6 +23,11 @@ export function NoticeMarkdown({ content }: Props) {
           li: ({ node: _node, children, ...rest }) => (
             <li {...rest}>{withoutBlockLineBreaks(children)}</li>
           ),
+          // 강제 줄바꿈은 <br> 뒤에 '\n' 노드가 붙는다 — pre-wrap 문단에서 둘이 각각 줄을 바꿔 빈 줄이 하나 더 생기니 뺀다.
+          // eslint-disable-next-line @typescript-eslint/no-unused-vars -- react-markdown 의 node prop 은 DOM 으로 전파 금지
+          p: ({ node: _node, children, ...rest }) => (
+            <p {...rest}>{withoutBlockLineBreaks(children)}</p>
+          ),
         }}
       >{content}</ReactMarkdown>
     </div>
