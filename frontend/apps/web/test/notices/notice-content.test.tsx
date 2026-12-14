@@ -126,7 +126,7 @@ describe('NoticeMarkdown', () => {
     );
     const { container } = render(<NoticeMarkdown content={'- 1학년\n- 2학년\n[활동 내용]\n\n---\n\n- 상위\n  - 하위'} />);
 
-    expect(container.firstElementChild).toHaveClass('[&_li]:whitespace-pre-wrap', '[&_ul]:whitespace-normal', '[&_ol]:whitespace-normal');
+    expect(container.firstElementChild).toHaveClass('[&_li]:whitespace-pre-wrap', '[&_ul]:whitespace-normal', '[&_ol]:whitespace-normal', '[&_blockquote]:whitespace-normal');
     expect(container.querySelectorAll('li')[1]?.textContent).toBe('2학년\n[활동 내용]');
     const lineBreakNodes = [...container.querySelectorAll('li')].flatMap((item) =>
       [...item.childNodes].filter((child) => child.nodeType === Node.TEXT_NODE && child.nodeValue === '\n'),

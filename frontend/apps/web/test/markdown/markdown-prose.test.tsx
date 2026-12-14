@@ -40,11 +40,24 @@ describe('MarkdownProse', () => {
     );
 
     const root = container.firstElementChild;
-    expect(root).toHaveClass('[&_li]:whitespace-pre-wrap', '[&_ul]:whitespace-normal', '[&_ol]:whitespace-normal');
+    expect(root).toHaveClass('[&_li]:whitespace-pre-wrap', '[&_ul]:whitespace-normal', '[&_ol]:whitespace-normal', '[&_blockquote]:whitespace-normal');
     expect(container.querySelectorAll('li')[1]?.textContent).toBe('2학년\n[활동 내용]');
     const lineBreakNodes = [...container.querySelectorAll('li')].flatMap((item) =>
       [...item.childNodes].filter((child) => child.nodeType === Node.TEXT_NODE && child.nodeValue === '\n'),
     );
     expect(lineBreakNodes).toHaveLength(0);
+  });
+
+  // 줄 끝과 다음 줄 첫머리가 둘 다 인라인 요소면 줄바꿈이 따로 떨어진 '\n' 노드로 온다 — 이것은 블록 사이 노드가 아니라 실제 줄바꿈이다.
+  it('목록 항목 안에서 인라인 요소 사이 줄바꿈은 남기고, 하드 브레이크는 한 번만 줄바꿈한다', () => {
+    const { container } = render(
+      <MarkdownProse content={'- [신청서](https://a.com)\n[안내문](https://b.com)\n- **필수**\n**선택**\n- 줄1\\\n줄2'} />,
+    );
+
+    const items = container.querySelectorAll('li');
+    expect(items[0]?.textContent).toBe('신청서\n안내문');
+    expect(items[1]?.textContent).toBe('필수\n선택');
+    expect(items[2]?.querySelector('br')).not.toBeNull();
+    expect(items[2]?.textContent).toBe('줄1줄2');
   });
 });
