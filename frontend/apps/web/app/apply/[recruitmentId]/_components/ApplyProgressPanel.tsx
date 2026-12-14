@@ -7,6 +7,7 @@ import { cn } from '@/app/_lib/cn';
 import { Check, X } from '@/components/duing/Icon';
 import { ButtonSpinner } from '@/components/loading/Spinner';
 import { Sheet, SheetClose, SheetContent, SheetTitle } from '@/components/ui/sheet';
+import { runAfterOverlayTraversal } from '../_lib/afterOverlayTraversal';
 import { computeApplyProgress, progressGuidance } from '../_lib/applyAnswers';
 import type { ApplyProgress, ProgressGuidanceTone } from '../_lib/applyAnswers';
 import type { DraftAnswer, RecruitmentQuestionItem } from '@duing/types';
@@ -60,9 +61,6 @@ type PendingJump = {
   /** 시트 닫힘이 회수하는 history.back() 의 popstate 를 이미 받았는가. */
   traversed: boolean;
 };
-
-// popstate 를 못 받는 닫힘(회수할 엔트리가 없는 경우)에서 이동을 놓치지 않을 상한.
-const TRAVERSAL_FALLBACK_MS = 400;
 
 // 레일이 보이고 열기 버튼(lg:hidden)이 숨는 폭 — Tailwind lg.
 const DESKTOP_QUERY = '(min-width: 1024px)';
@@ -221,32 +219,10 @@ export function ApplyProgressPanel({
     pendingJumpRef.current = null;
     event.preventDefault();
     cancelPendingWaitRef.current();
-    let fallbackTimer = 0;
-    let frameId = 0;
-    const jump = () => {
-      frameId = window.requestAnimationFrame(() => {
-        cancelPendingWaitRef.current = () => {};
-        onJumpToQuestion(pendingJump.questionId);
-      });
-    };
-    const handleTraversed = () => {
-      window.clearTimeout(fallbackTimer);
-      jump();
-    };
-    cancelPendingWaitRef.current = () => {
-      window.removeEventListener('popstate', handleTraversed);
-      window.clearTimeout(fallbackTimer);
-      window.cancelAnimationFrame(frameId);
-    };
-    if (pendingJump.traversed) {
-      jump();
-      return;
-    }
-    window.addEventListener('popstate', handleTraversed, { once: true });
-    fallbackTimer = window.setTimeout(() => {
-      window.removeEventListener('popstate', handleTraversed);
-      jump();
-    }, TRAVERSAL_FALLBACK_MS);
+    cancelPendingWaitRef.current = runAfterOverlayTraversal(() => {
+      cancelPendingWaitRef.current = () => {};
+      onJumpToQuestion(pendingJump.questionId);
+    }, pendingJump.traversed);
   }
 
   return (

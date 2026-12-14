@@ -111,6 +111,15 @@ afterEach(() => {
 });
 afterAll(() => server.close());
 
+// jsdom 에는 scrollIntoView 가 없다 — 마감으로 닫힌 확인 창 뒤 배너를 다시 들이는 호출(회수 popstate·400ms 폴백 뒤)이
+// 테스트가 이어지는 동안 불려도 오류가 나지 않게 빈 함수로 둔다. 호출을 단언하는 테스트는 그 안에서 vi.fn 으로 바꿨다 되돌린다.
+beforeAll(() => {
+  HTMLElement.prototype.scrollIntoView = () => {};
+});
+afterAll(() => {
+  Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
+});
+
 type RecruitmentDetailMockOpts = {
   useInterview?: boolean;
   questionItems?: RecruitmentQuestionItem[];
@@ -2742,6 +2751,84 @@ describe('ApplyForm — 포커스·스크롤 후속', () => {
         firstLegend?.blur();
       });
       expect(firstLegend).toHaveAttribute('tabindex', '-1');
+    }, 10_000);
+  });
+
+  // 확인 창 닫힘이 회수하는 history.back() 을 막고 popstate 를 테스트가 직접 보낸다. 막힌 회수가 backDismiss 모듈 상태를 남기므로 파일 맨 끝에 둔다.
+  describe('마감으로 닫힌 확인 창 뒤 배너 다시 들이기', () => {
+    /** 창이 열린 동안 자동저장 410 으로 마감시킨 뒤, 가짜 타이머로 바꿔 '취소'로 닫는다 — 닫힘 포커스(Radix setTimeout(0))까지 흘린다. */
+    async function closeConfirmAfterAutosaveClosed() {
+      server.use(
+        http.put(`*/recruitments/${RECRUITMENT_ID}/draft`, () =>
+          HttpResponse.json({ ok: false, data: null, message: '마감된 모집 공고입니다.' }, { status: 410 }),
+        ),
+      );
+      const user = userEvent.setup();
+      renderForm();
+      await user.type(screen.getByRole('textbox', { name: /지원 동기/ }), '열정');
+      await user.click(screen.getByRole('button', { name: '지원서 제출하기' }));
+      const dialog = await screen.findByRole('dialog');
+      const banner = await screen.findByRole('alert', { hidden: true }, { timeout: 4000 });
+
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame'] });
+      fireEvent.click(within(dialog).getByRole('button', { name: '취소' }));
+      act(() => {
+        vi.advanceTimersByTime(1);
+      });
+      expect(banner).toHaveFocus();
+      return banner;
+    }
+
+    it('회수 popstate 가 오면 다음 프레임에 배너를 가장 가까운 자리로 다시 들인다', async () => {
+      const historyBack = vi.spyOn(window.history, 'back').mockImplementation(() => {});
+      const { scrollIntoView, restore } = stubScrollIntoView();
+      try {
+        const banner = await closeConfirmAfterAutosaveClosed();
+        expect(scrollIntoView).not.toHaveBeenCalled();
+
+        act(() => {
+          window.dispatchEvent(new PopStateEvent('popstate'));
+        });
+        expect(scrollIntoView).not.toHaveBeenCalled();
+        act(() => {
+          vi.advanceTimersByTime(16);
+        });
+        expect(scrollIntoView).toHaveBeenCalledTimes(1);
+        expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
+        expect(scrollIntoView.mock.contexts[0]).toBe(banner);
+        // popstate 로 들였으면 폴백은 걷혀 다시 부르지 않는다.
+        act(() => {
+          vi.advanceTimersByTime(1000);
+        });
+        expect(scrollIntoView).toHaveBeenCalledTimes(1);
+      } finally {
+        vi.useRealTimers();
+        historyBack.mockRestore();
+        restore();
+      }
+    }, 10_000);
+
+    it('회수 popstate 가 오지 않으면 400ms 폴백 뒤 다음 프레임에 배너를 다시 들인다', async () => {
+      const historyBack = vi.spyOn(window.history, 'back').mockImplementation(() => {});
+      const { scrollIntoView, restore } = stubScrollIntoView();
+      try {
+        const banner = await closeConfirmAfterAutosaveClosed();
+
+        act(() => {
+          vi.advanceTimersByTime(398);
+        });
+        expect(scrollIntoView).not.toHaveBeenCalled();
+        act(() => {
+          vi.advanceTimersByTime(50);
+        });
+        expect(scrollIntoView).toHaveBeenCalledTimes(1);
+        expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
+        expect(scrollIntoView.mock.contexts[0]).toBe(banner);
+      } finally {
+        vi.useRealTimers();
+        historyBack.mockRestore();
+        restore();
+      }
     }, 10_000);
   });
 });

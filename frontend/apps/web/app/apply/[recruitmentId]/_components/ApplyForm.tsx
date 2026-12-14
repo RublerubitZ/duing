@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import Link from 'next/link';
 import { ChevronLeft } from 'lucide-react';
@@ -29,6 +29,7 @@ import { ApplyGuideCard } from './ApplyGuideCard';
 import { ApplyProgressPanel } from './ApplyProgressPanel';
 import { toRoute } from '../../../_lib/route';
 import { captureEvent } from '../../../_lib/analytics';
+import { runAfterOverlayTraversal } from '../_lib/afterOverlayTraversal';
 import { collectAnswerViolations } from '../_lib/applyAnswers';
 
 type Props = {
@@ -93,6 +94,8 @@ export function ApplyForm({ recruitment, recruitmentId, questionItems, initialAn
   const formId = useId();
   const closedBannerRef = useRef<HTMLDivElement>(null);
   const guideHeadingRef = useRef<HTMLHeadingElement>(null);
+  // 확인 창 닫힘 뒤 배너를 다시 들이려고 건 popstate 리스너·폴백 타이머·프레임을 걷는다 — 다시 걸기 직전·언마운트 때 부른다.
+  const cancelBannerRevealRef = useRef<() => void>(() => {});
 
   // 제출 중·제출 뒤(늦은 PUT 이 제출하며 지운 서버 저장본을 되살린다)와 제출로 지원 불가가 확정되면 끈다 — enabled 가 effect deps 라 보류 중인 타이머도 취소된다.
   const autosaveStatus = useAutosaveDraft(answers, {
@@ -105,6 +108,8 @@ export function ApplyForm({ recruitment, recruitmentId, questionItems, initialAn
   // 렌더 밖(확인 창 닫힘 포커스·blur 콜백)에서 그 순간의 마감 여부를 읽는다.
   const isClosedRef = useRef(isClosed);
   isClosedRef.current = isClosed;
+
+  useEffect(() => () => cancelBannerRevealRef.current(), []);
 
   function handleAnswersChange(next: DraftAnswer[]) {
     // 답변이 바뀐 질문의 안내만 걷어낸다 — 아직 손대지 않은 다른 위반은 그대로 남긴다.
@@ -165,6 +170,10 @@ export function ApplyForm({ recruitment, recruitmentId, questionItems, initialAn
     if (!isClosedRef.current || closedBanner === null) return;
     event.preventDefault();
     closedBanner.focus();
+    // 확인 창도 닫히며 history.back() 을 회수한다 — 동작 줄이기에서는 그 popstate 의 스크롤 복원이 이 포커스 스크롤을 덮어
+    // 배너가 화면 밖에 남으므로, 복원 뒤에 한 번 더 들인다(이미 보이면 nearest 라 움직이지 않는다).
+    cancelBannerRevealRef.current();
+    cancelBannerRevealRef.current = runAfterOverlayTraversal(() => closedBanner.scrollIntoView({ block: 'nearest' }));
   }
 
   // 평소 포커스를 받지 않는 제목(상시 tabIndex 면 글자를 누를 때 포커스가 옮겨진다)에 이때만 tabindex=-1 을 달고, 떠나면 걷는다.
