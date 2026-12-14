@@ -250,8 +250,7 @@ describe('RecruitmentForm — 질문 유형 빌더', () => {
     fireEvent.click(screen.getByRole('radio', { name: '객관식(단일 선택)' }));
     fireEvent.change(screen.getByPlaceholderText('선택지 1'), { target: { value: '1학년' } });
 
-    const choiceRemoveButtons = screen.getAllByLabelText('선택지 삭제');
-    fireEvent.click(choiceRemoveButtons[1] as HTMLElement);
+    fireEvent.click(screen.getByLabelText('질문 1 선택지 2 삭제'));
     expect(screen.getByText('선택지를 2개 이상 등록해주세요.')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /모집 시작/ }));
@@ -286,7 +285,7 @@ describe('RecruitmentForm — 질문 유형 빌더', () => {
 
     fillCreateBasics();
     addQuestion('지원 동기를 알려주세요');
-    fireEvent.click(screen.getByLabelText('삭제'));
+    fireEvent.click(screen.getByLabelText('질문 1 삭제'));
 
     fireEvent.click(screen.getByRole('button', { name: /모집 시작/ }));
 
@@ -314,7 +313,7 @@ describe('RecruitmentForm — 질문 유형 빌더', () => {
       />,
     );
 
-    fireEvent.click(screen.getByLabelText('삭제'));
+    fireEvent.click(screen.getByLabelText('질문 1 삭제'));
     fireEvent.click(screen.getByRole('button', { name: /수정 저장/ }));
 
     expect(
