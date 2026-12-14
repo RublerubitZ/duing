@@ -191,6 +191,18 @@ class NoticePublicAcceptanceTest extends IntegrationTestBase {
                 .body("message", equalTo("검색어는 100자 이하로 입력해주세요."));
     }
 
+    @Test
+    @DisplayName("검색어에 NUL 문자가 있으면 DB 가 거부해도 409 재시도 안내가 아니라 400 과 처리 불가 안내를 받는다")
+    void keywordWithNulCharacterIsRejected() {
+        RestAssured.given()
+                .queryParam("keyword", "공지\u0000안내")
+            .when()
+                .get("/api/v1/notices")
+            .then()
+                .statusCode(HttpStatus.BAD_REQUEST.value())
+                .body("message", equalTo("처리할 수 없는 문자나 값이 포함되어 있습니다."));
+    }
+
     // ---- seeders via admin POST ----
 
     private void seedPublicNotice(String title) {
