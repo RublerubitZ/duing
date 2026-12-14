@@ -244,6 +244,35 @@ class ApplicationDraftControllerTest extends IntegrationTestBase {
     }
 
     @Test
+    @DisplayName("PUT draft — values 안의 NUL 문자는 걷어내고 저장한다 — jsonb 가 거부해 409 로 반복 실패하지 않는다")
+    void upsertDraftWithNulCharacterStripsItAndSaves() {
+        // JSON 이스케이프로 보낸 NUL — Jackson 은 받지만 PostgreSQL jsonb 는 22P05 로 거부한다.
+        String nulValuePayload = """
+                {"answers": [{"questionId": 0, "values": ["a\\u0000b"]}]}
+                """;
+
+        RestAssured
+                .given()
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + studentToken)
+                    .contentType(ContentType.JSON)
+                    .body(nulValuePayload)
+                .when()
+                    .put("/api/v1/recruitments/{recruitmentId}/draft", openRecruitment.getId())
+                .then()
+                    .statusCode(HttpStatus.NO_CONTENT.value());
+
+        RestAssured
+                .given()
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + studentToken)
+                .when()
+                    .get("/api/v1/recruitments/{recruitmentId}/draft", openRecruitment.getId())
+                .then()
+                    .statusCode(HttpStatus.OK.value())
+                    .body("data.exists", equalTo(true))
+                    .body("data.answers[0].values", contains("ab"));
+    }
+
+    @Test
     @DisplayName("PUT draft — answers 배열의 null 원소는 400 으로 거부된다 — 500 이 아니다")
     void upsertDraftWithNullAnswerElementReturns400() {
         // 컨테이너 @Size 도 원소 @Valid 캐스케이드도 null 원소를 유효로 통과시킨다(Bean Validation 규약).

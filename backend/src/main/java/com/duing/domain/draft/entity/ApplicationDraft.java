@@ -70,7 +70,8 @@ public class ApplicationDraft {
             // @Size 컨테이너 제약은 null 원소를 유효로 간주하므로(Bean Validation 규약) 요청 DTO 검증만으로는
             // values:[null] 이 그대로 흘러들어온다. 정규화 없이 List.copyOf 를 쓰면 NPE(500)가 된다.
             List<String> sanitized = values == null ? new ArrayList<>() : new ArrayList<>(values);
-            sanitized.replaceAll(value -> value == null ? "" : value);
+            // NUL 은 PostgreSQL jsonb 가 받지 않아(22P05) 저장이 409 로 계속 실패하므로 걷어낸다.
+            sanitized.replaceAll(value -> value == null ? "" : value.replace("\u0000", ""));
             values = List.copyOf(sanitized);
         }
     }

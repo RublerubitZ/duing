@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.duing.domain.draft.entity.ApplicationDraft.DraftAnswer;
 import java.util.Arrays;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -23,5 +24,13 @@ class DraftAnswerTest {
         DraftAnswer draftAnswer = new DraftAnswer("q1", null);
 
         assertThat(draftAnswer.values()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("임시저장 values 의 NUL 문자는 걷어낸다 — PostgreSQL jsonb 가 \\u0000 을 받지 않아 409 가 반복되던 결함")
+    void nulCharactersAreStrippedFromValues() {
+        DraftAnswer draftAnswer = new DraftAnswer("q1", List.of("a\u0000b"));
+
+        assertThat(draftAnswer.values()).containsExactly("ab");
     }
 }
