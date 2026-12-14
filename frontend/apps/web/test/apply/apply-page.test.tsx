@@ -2222,7 +2222,7 @@ describe('ApplyForm — 주관식 글자 수', () => {
     renderForm();
     const textarea = screen.getByRole('textbox', { name: /지원 동기/ });
 
-    // 서버 UpsertDraftRequest·SubmitApplicationRequest 의 @Size(max = 300) 과 같은 값이다.
+    // 서버 ApplicationAnswerRules.TEXT_MAX_LENGTH(임시저장·제출 요청의 @Size 상한)와 같은 값이다.
     expect(textarea).toHaveAttribute('maxlength', '300');
     expect(screen.getByText('0/300')).toBeInTheDocument();
 

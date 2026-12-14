@@ -1,6 +1,6 @@
 import type { DraftAnswer, RecruitmentQuestionItem } from '@duing/types';
 
-// 서버 UpsertDraftRequest·SubmitApplicationRequest 의 @Size(max = 300) 과 같은 값 — 넘치면 제출은 문항 안내로 막고, 자동저장은 보내지 않고 화면에 안내한다.
+// 서버 ApplicationAnswerRules.TEXT_MAX_LENGTH(임시저장·제출 요청의 @Size 상한)와 같은 값 — 넘치면 제출은 문항 안내로 막고, 자동저장은 보내지 않고 화면에 안내한다.
 export const TEXT_ANSWER_MAX_LENGTH = 300;
 
 export const TEXT_REQUIRED_MESSAGE = '필수 문항이에요. 답변을 입력해주세요.';
@@ -34,7 +34,7 @@ export function isQuestionAnswered(question: RecruitmentQuestionItem, values: st
 /**
  * 제출 전 검증 — 체크박스 그룹은 HTML `required` 로 표현할 수 없으므로 주관식까지 JS 로 일원화한다
  * (브라우저 기본 말풍선과 인라인 안내의 이중 노출 방지).
- * 길이는 서버 @Size(max = 300) 과 같은 한도다 — 넘친 채 보내면 확인 창에 영문 필드 경로가 섞인 400 이 뜬다(불러온 옛 저장본·조합 중 넘침).
+ * 길이는 서버 ApplicationAnswerRules.TEXT_MAX_LENGTH 와 같은 한도다 — 넘친 채 보내면 확인 창에 영문 필드 경로가 섞인 400 이 뜬다(불러온 옛 저장본·조합 중 넘침).
  */
 export function collectAnswerViolations(
   questionItems: RecruitmentQuestionItem[],

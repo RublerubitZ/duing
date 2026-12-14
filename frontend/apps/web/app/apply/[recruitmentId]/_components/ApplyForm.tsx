@@ -424,12 +424,7 @@ export function ApplyForm({ recruitment, recruitmentId, questionItems, initialAn
       <ConfirmDialog
         open={confirmOpen}
         title="지원서를 제출할까요?"
-        description={
-          // 띄어쓰기 없는 긴 제목(URL 등)이 확인 창 격자를 넓혀 '제출' 버튼을 화면 밖으로 밀지 않게 — break-words 는 격자 최소 폭을 줄이지 못한다.
-          <span className="[overflow-wrap:anywhere]">
-            {`${recruitment.title} · 문항 ${questionItems.length}개 · 제출 후에는 수정할 수 없어요.`}
-          </span>
-        }
+        description={`${recruitment.title} · 문항 ${questionItems.length}개 · 제출 후에는 수정할 수 없어요.`}
         confirmLabel="제출"
         confirmVariant="primary"
         isPending={submit.isPending}
