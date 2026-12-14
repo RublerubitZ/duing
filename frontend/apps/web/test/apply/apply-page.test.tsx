@@ -1985,6 +1985,46 @@ describe('자동저장 — 보내는 때와 재전송', () => {
     expect(draftPutCount).toBe(2);
   }, 15_000);
 
+  // 재시도 저장 중에 오류 문구가 빠지면 모바일 상단 바가 둘째 줄을 잃어 2초마다 높이가 바뀌고, 입력 중인 칸이 밀린다.
+  it('오류 뒤 다시 저장하는 동안에도 오류 문구와 둘째 줄 배치를 그대로 두고 옆에 스피너를 띄운다', async () => {
+    let draftPutCount = 0;
+    let releaseRetry: () => void = () => {};
+    const retryGate = new Promise<void>((resolve) => {
+      releaseRetry = resolve;
+    });
+    server.use(
+      http.put(`*/recruitments/${RECRUITMENT_ID}/draft`, async () => {
+        draftPutCount += 1;
+        if (draftPutCount === 1) {
+          return HttpResponse.json(
+            { ok: false, data: null, message: '일시적인 오류가 발생했습니다.' },
+            { status: 500 },
+          );
+        }
+        await retryGate;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderForm();
+
+    await user.type(screen.getByRole('textbox', { name: /지원 동기/ }), '열정');
+    const errorStatus = (await screen.findByText(AUTOSAVE_FAILED_TEXT, {}, { timeout: 4000 })).parentElement;
+    expect(errorStatus).toHaveClass('max-lg:basis-full');
+    expect(screen.queryByRole('status', { name: '저장 중' })).not.toBeInTheDocument();
+
+    await waitFor(() => expect(draftPutCount).toBe(2), { timeout: 4000 });
+    const spinner = await screen.findByRole('status', { name: '저장 중' });
+    expect(screen.getByText(AUTOSAVE_FAILED_TEXT).parentElement).toBe(errorStatus);
+    expect(errorStatus).toHaveClass('max-lg:basis-full');
+    expect(errorStatus).toContainElement(spinner);
+
+    releaseRetry();
+    expect(await screen.findByText(/^마지막 저장 /, {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(screen.queryByText(AUTOSAVE_FAILED_TEXT)).not.toBeInTheDocument();
+    expect(screen.queryByRole('status', { name: '저장 중' })).not.toBeInTheDocument();
+  }, 15_000);
+
   it('임시저장이 404 이면 같은 내용을 다시 보내지 않고, 답을 고치면 다시 보낸다', async () => {
     const draftBodies: unknown[] = [];
     server.use(
@@ -2167,6 +2207,44 @@ describe('ApplyForm — 진행 레일 화면', () => {
     expect(await screen.findByText(/^마지막 저장 /, {}, { timeout: 4000 })).toBeInTheDocument();
     expect(screen.getAllByText(/^마지막 저장 /)).toHaveLength(1);
   }, 10_000);
+
+  // 저장 중에 저장 시각 문구가 스피너로 바뀌면 상태 자리 폭이 달라 모바일 이름 말줄임 폭이 저장마다 깜빡인다.
+  it('저장된 뒤 다음 저장 중에도 마지막 저장 시각을 두고 같은 폭의 점 자리에 스피너를 띄운다', async () => {
+    let draftPutCount = 0;
+    let releaseSecondSave: () => void = () => {};
+    const secondSaveGate = new Promise<void>((resolve) => {
+      releaseSecondSave = resolve;
+    });
+    server.use(
+      http.put(`*/recruitments/${RECRUITMENT_ID}/draft`, async () => {
+        draftPutCount += 1;
+        if (draftPutCount === 2) await secondSaveGate;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderForm();
+    const textarea = screen.getByRole('textbox', { name: /지원 동기/ });
+
+    await user.type(textarea, '열정');
+    const savedStatus = await screen.findByText(/^마지막 저장 \d{2}:\d{2}:\d{2}$/, {}, { timeout: 4000 });
+    const savedText = savedStatus.textContent ?? '';
+    const dotSlot = savedStatus.firstElementChild;
+    expect(dotSlot).toHaveClass('w-3');
+
+    await user.type(textarea, '!');
+    await waitFor(() => expect(draftPutCount).toBe(2), { timeout: 4000 });
+    const spinner = await screen.findByRole('status', { name: '저장 중' });
+    expect(screen.getByText(savedText)).toBe(savedStatus);
+    expect(spinner.parentElement).toBe(dotSlot);
+    expect(dotSlot).toHaveClass('w-3');
+
+    releaseSecondSave();
+    await waitFor(() => expect(screen.queryByRole('status', { name: '저장 중' })).not.toBeInTheDocument(), {
+      timeout: 4000,
+    });
+    expect(screen.getByText(/^마지막 저장 /)).toBe(savedStatus);
+  }, 15_000);
 
   it('답을 채우면 진행 막대와 남은 필수 안내가 바뀐다', async () => {
     const user = userEvent.setup();

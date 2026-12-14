@@ -6,12 +6,16 @@ import { useApplicationDraftMutation } from '@duing/hooks';
 import type { DraftAnswer } from '@duing/types';
 import { TEXT_ANSWER_MAX_LENGTH } from '../_lib/applyAnswers';
 
-export type AutosaveStatus =
+type SettledAutosaveStatus =
   | { kind: 'idle' }
-  | { kind: 'saving' }
   | { kind: 'saved'; at: Date }
   | { kind: 'closed' }
   | { kind: 'error'; message: string };
+
+export type AutosaveStatus =
+  | SettledAutosaveStatus
+  // 직전 상태를 싣는다 — 저장 중에도 상단 바가 직전 문구(마지막 저장 시각·오류)를 그대로 두어 높이·폭이 흔들리지 않는다.
+  | { kind: 'saving'; previous: SettledAutosaveStatus };
 
 type Options = { recruitmentId: number; enabled: boolean };
 
@@ -73,7 +77,10 @@ export function useAutosaveDraft(
         lastSerializedRef.current = serialized;
         return;
       }
-      setAutosaveStatus({ kind: 'saving' });
+      setAutosaveStatus((current) => ({
+        kind: 'saving',
+        previous: current.kind === 'saving' ? current.previous : current,
+      }));
       mutate(
         { answers },
         {

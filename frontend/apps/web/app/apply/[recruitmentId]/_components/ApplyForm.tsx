@@ -184,6 +184,9 @@ export function ApplyForm({ recruitment, recruitmentId, questionItems, initialAn
   }
 
   // 긴 상태(자동저장 오류·마감)는 모바일 상단 바에서 이름 옆에 들어가지 않는다 — 문구는 테스트가 전문을 고정하므로 줄이지 않고 같은 요소를 둘째 줄로 내린다.
+  // 저장 중에는 직전 문구(마지막 저장 시각·오류)를 그대로 두고 점 자리에 스피너만 띄운다.
+  const settledAutosaveStatus =
+    autosaveStatus.kind === 'saving' ? autosaveStatus.previous : autosaveStatus;
   const saveStatus = isClosed ? (
     <span className={cn(SAVE_STATUS_CLASS, 'text-coral-deep', SAVE_STATUS_OWN_LINE_CLASS)}>
       {isNotStarted ? '모집 시작 전' : '모집 마감'} — 임시저장 및 제출 불가
@@ -193,21 +196,27 @@ export function ApplyForm({ recruitment, recruitmentId, questionItems, initialAn
       className={cn(
         SAVE_STATUS_CLASS,
         'text-charcoal-3',
-        autosaveStatus.kind === 'error' && SAVE_STATUS_OWN_LINE_CLASS,
+        settledAutosaveStatus.kind === 'error' && SAVE_STATUS_OWN_LINE_CLASS,
       )}
     >
-      {autosaveStatus.kind === 'saved' && (
-        <>
-          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-ink-soft ring-[3px] ring-ink-soft/20" />
-          마지막 저장 {AUTOSAVE_TIME_FORMATTER.format(autosaveStatus.at)}
-        </>
+      {/* 점·스피너 자리는 폭을 고정한다 — 둘이 바뀌어도 이름 말줄임 폭·오류 문구 줄바꿈이 그대로다. */}
+      <span className="inline-flex w-3 shrink-0 justify-center">
+        {autosaveStatus.kind === 'saving' ? (
+          <span role="status" aria-label="저장 중" className="inline-flex items-center">
+            <Spinner size={12} />
+          </span>
+        ) : (
+          settledAutosaveStatus.kind === 'saved' && (
+            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-ink-soft ring-[3px] ring-ink-soft/20" />
+          )
+        )}
+      </span>
+      {settledAutosaveStatus.kind === 'saved' && (
+        <>마지막 저장 {AUTOSAVE_TIME_FORMATTER.format(settledAutosaveStatus.at)}</>
       )}
-      {autosaveStatus.kind === 'saving' && (
-        <span role="status" aria-label="저장 중" className="inline-flex items-center">
-          <Spinner size={12} />
-        </span>
+      {settledAutosaveStatus.kind === 'error' && (
+        <span className="text-coral-deep">{settledAutosaveStatus.message}</span>
       )}
-      {autosaveStatus.kind === 'error' && <span className="text-coral-deep">{autosaveStatus.message}</span>}
     </span>
   );
 
@@ -217,7 +226,7 @@ export function ApplyForm({ recruitment, recruitmentId, questionItems, initialAn
       <header className="sticky top-0 z-20 bg-cream/95 pt-[env(safe-area-inset-top)] backdrop-blur max-lg:border-b max-lg:border-line lg:static lg:bg-transparent lg:pt-0 lg:backdrop-blur-none">
         <div className="mx-auto flex min-h-[52px] max-w-layout flex-wrap items-center justify-between gap-x-3 px-4 py-1 sm:px-6 md:px-10 lg:min-h-0 lg:flex-nowrap lg:py-4">
           {/* 남는 폭은 감싸개가 차지한다 — 링크(누르는 영역·포커스 외곽선)는 이름 길이만큼만. */}
-          <div className="flex min-w-0 flex-1 lg:flex-none">
+          <div className="flex min-w-0 flex-1 lg:flex-initial">
             <Link
               href={toRoute(`/clubs/${recruitment.clubId}`)}
               aria-label={`${recruitment.clubName} 동아리 페이지로`}
