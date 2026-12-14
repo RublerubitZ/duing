@@ -119,4 +119,18 @@ describe('NoticeMarkdown', () => {
     expect(root).toHaveClass('[&_p]:whitespace-pre-wrap');
     expect(container.querySelector('p')?.textContent).toBe('줄1\n줄2');
   });
+
+  it('목록 항목 안 줄바꿈은 살리고, 항목 안 블록 사이 줄바꿈 노드는 남기지 않는다', async () => {
+    const { NoticeMarkdown } = await vi.importActual<typeof import('../../app/notices/_components/NoticeMarkdown')>(
+      '../../app/notices/_components/NoticeMarkdown',
+    );
+    const { container } = render(<NoticeMarkdown content={'- 1학년\n- 2학년\n[활동 내용]\n\n---\n\n- 상위\n  - 하위'} />);
+
+    expect(container.firstElementChild).toHaveClass('[&_li]:whitespace-pre-wrap', '[&_ul]:whitespace-normal', '[&_ol]:whitespace-normal');
+    expect(container.querySelectorAll('li')[1]?.textContent).toBe('2학년\n[활동 내용]');
+    const lineBreakNodes = [...container.querySelectorAll('li')].flatMap((item) =>
+      [...item.childNodes].filter((child) => child.nodeType === Node.TEXT_NODE && child.nodeValue === '\n'),
+    );
+    expect(lineBreakNodes).toHaveLength(0);
+  });
 });

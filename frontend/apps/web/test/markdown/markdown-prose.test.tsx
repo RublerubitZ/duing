@@ -31,4 +31,20 @@ describe('MarkdownProse', () => {
     expect(root).toHaveClass('[&_p]:whitespace-pre-wrap');
     expect(container.querySelector('p')?.textContent).toBe('줄1\n줄2');
   });
+
+  // 목록 바로 뒤에 빈 줄 없이 쓴 줄은 마지막 항목 글에 '\n' 으로 붙는다 — li 도 pre-wrap 이라야 두 줄로 보인다.
+  // 그러면 li 안 블록 사이 '\n' 노드(중첩·느슨한 목록)가 빈 줄이 되므로 렌더러가 뺀다.
+  it('목록 항목 안 줄바꿈은 살리고, 항목 안 블록 사이 줄바꿈 노드는 남기지 않는다', () => {
+    const { container } = render(
+      <MarkdownProse content={'- 1학년\n- 2학년\n[활동 내용]\n\n---\n\n- 상위\n  - 하위\n\n- 느슨한 항목'} />,
+    );
+
+    const root = container.firstElementChild;
+    expect(root).toHaveClass('[&_li]:whitespace-pre-wrap', '[&_ul]:whitespace-normal', '[&_ol]:whitespace-normal');
+    expect(container.querySelectorAll('li')[1]?.textContent).toBe('2학년\n[활동 내용]');
+    const lineBreakNodes = [...container.querySelectorAll('li')].flatMap((item) =>
+      [...item.childNodes].filter((child) => child.nodeType === Node.TEXT_NODE && child.nodeValue === '\n'),
+    );
+    expect(lineBreakNodes).toHaveLength(0);
+  });
 });
