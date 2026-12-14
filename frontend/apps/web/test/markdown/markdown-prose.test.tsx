@@ -20,4 +20,15 @@ describe('MarkdownProse', () => {
     render(<MarkdownProse content={'<img src=x onerror=alert(1)>안전'} />);
     expect(document.querySelector('img')).toBeNull();
   });
+
+  // react-markdown 은 블록 사이에 '\n' 텍스트 노드를 넣는다 — 루트가 pre-wrap 이면 그것이 블록마다 빈 줄로 그려진다.
+  // pre-wrap 은 문단에만 걸어 문단 안 소프트 줄바꿈(textarea Enter 한 번)만 살린다.
+  it('pre-wrap 은 문단에만 걸고, 문단 안 줄바꿈 문자는 그대로 둔다', () => {
+    const { container } = render(<MarkdownProse content={'줄1\n줄2\n\n- 항목'} />);
+
+    const root = container.firstElementChild;
+    expect(root).not.toHaveClass('whitespace-pre-wrap');
+    expect(root).toHaveClass('[&_p]:whitespace-pre-wrap');
+    expect(container.querySelector('p')?.textContent).toBe('줄1\n줄2');
+  });
 });
