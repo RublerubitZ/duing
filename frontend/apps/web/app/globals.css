@@ -193,8 +193,10 @@ body {
     color: var(--pill-sky-ink);
   }
 
+  /* 고대비(forced-colors)에서는 배경이 시스템 색으로 바뀌어 채운·투명 버튼의 경계가 사라지므로 그때만 테두리를 그린다(#1857).
+     btn-secondary 는 원래 1px 테두리라 두께가 같고, 고대비가 아닐 때 화면은 바뀌지 않는다. */
   .btn {
-    @apply inline-flex items-center justify-center gap-2 px-5 py-3 rounded-md font-semibold text-sm cursor-pointer transition;
+    @apply inline-flex items-center justify-center gap-2 px-5 py-3 rounded-md font-semibold text-sm cursor-pointer transition forced-colors:border;
     font-family: inherit;
     letter-spacing: -0.01em;
   }
