@@ -17,7 +17,7 @@ type Props = {
 const QUESTION_CARD_CLASS = 'rounded-lg border border-transparent bg-paper p-5 lg:px-7 lg:pb-7 lg:pt-[26px]';
 
 // 포커스 이동(첫 위반·레일·시트)과 Tab 이 모바일 sticky 상단 바(상태에 따라 53~98px)·fixed 하단 바에 가리지 않게 하는 여백 — scroll-margin 은 포커스되는 요소 자신의 값만 쓰인다.
-const FOCUS_SCROLL_MARGIN_CLASS = 'scroll-mb-28 scroll-mt-28';
+export const FOCUS_SCROLL_MARGIN_CLASS = 'scroll-mb-28 scroll-mt-28';
 
 // 모바일 16px — iOS Safari 는 16px 미만 입력칸에 포커스하면 화면을 확대한다.
 const TEXTAREA_CLASS = cn(
@@ -34,7 +34,7 @@ const CHOICE_INPUT_CLASS =
   'h-[18px] w-[18px] shrink-0 accent-ink focus-visible:scroll-mb-28 focus-visible:scroll-mt-28';
 
 // 마우스 클릭 뒤 프로그램 포커스에는 외곽선을 그리지 않고, 키보드 흐름에서만 위치를 보인다.
-const PROGRAMMATIC_FOCUS_RING_CLASS =
+export const PROGRAMMATIC_FOCUS_RING_CLASS =
   'focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink';
 
 // 선택형 컨테이너는 tabIndex=-1 로 두어 검증 실패 시 프로그램적으로 포커스를 받을 수 있게 한다
@@ -161,6 +161,13 @@ export function ApplyAnswersStep({ questions, answers, errors, onChange, disable
                     maxLength={TEXT_ANSWER_MAX_LENGTH}
                     value={selectedValues[0] ?? ''}
                     onChange={(event) => handleTextChange(question.id, event.target.value)}
+                    // 1024px 미만에서 Tab·Shift+Tab 으로 들어오면 Chromium 은 캐럿만 보이게 스크롤해(scroll-margin 무시) 고정 바에 가린다 — 칸째 들인다.
+                    // keyup 은 포커스가 옮겨진 새 칸에서 난다. :focus-visible 로 가르지 않는다 — textarea 는 터치 포커스도 focus-visible 이라 탭할 때 화면이 튄다.
+                    onKeyUp={(event) => {
+                      if (event.key !== 'Tab' || typeof window.matchMedia !== 'function') return;
+                      if (window.matchMedia('(min-width: 1024px)').matches) return;
+                      event.currentTarget.scrollIntoView({ block: 'nearest' });
+                    }}
                     className={TEXTAREA_CLASS}
                   />
                   <div className="mt-2 flex items-start justify-between gap-3 text-xs">

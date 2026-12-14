@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import Link from 'next/link';
 import { ChevronLeft } from 'lucide-react';
@@ -17,7 +17,13 @@ import { ConfirmDialog } from '@/app/_components/ConfirmDialog';
 import { cn } from '@/app/_lib/cn';
 import { Spinner } from '@/components/loading/Spinner';
 import { useAutosaveDraft } from '../_hooks/useAutosaveDraft';
-import { ApplyAnswersStep, questionControlId, questionLegendId } from './ApplyAnswersStep';
+import {
+  ApplyAnswersStep,
+  FOCUS_SCROLL_MARGIN_CLASS,
+  PROGRAMMATIC_FOCUS_RING_CLASS,
+  questionControlId,
+  questionLegendId,
+} from './ApplyAnswersStep';
 import { ApplyClubCard } from './ApplyClubCard';
 import { ApplyGuideCard } from './ApplyGuideCard';
 import { ApplyProgressPanel } from './ApplyProgressPanel';
@@ -85,6 +91,8 @@ export function ApplyForm({ recruitment, recruitmentId, questionItems, initialAn
   // 제출 확인 — 제출 후 수정 API 가 없어 되돌릴 수 없는 행동이라 검증 통과 후 한 번 묻는다.
   const [confirmOpen, setConfirmOpen] = useState(false);
   const formId = useId();
+  const closedBannerRef = useRef<HTMLDivElement>(null);
+  const guideHeadingRef = useRef<HTMLHeadingElement>(null);
 
   // 제출 중·제출 뒤(늦은 PUT 이 제출하며 지운 서버 저장본을 되살린다)와 제출로 지원 불가가 확정되면 끈다 — enabled 가 effect deps 라 보류 중인 타이머도 취소된다.
   const autosaveStatus = useAutosaveDraft(answers, {
@@ -94,6 +102,9 @@ export function ApplyForm({ recruitment, recruitmentId, questionItems, initialAn
 
   const isClosed = autosaveStatus.kind === 'closed' || blockedBySubmit !== null;
   const isNotStarted = blockedBySubmit === 'notStarted';
+  // 렌더 밖(확인 창 닫힘 포커스·blur 콜백)에서 그 순간의 마감 여부를 읽는다.
+  const isClosedRef = useRef(isClosed);
+  isClosedRef.current = isClosed;
 
   function handleAnswersChange(next: DraftAnswer[]) {
     // 답변이 바뀐 질문의 안내만 걷어낸다 — 아직 손대지 않은 다른 위반은 그대로 남긴다.
@@ -145,6 +156,42 @@ export function ApplyForm({ recruitment, recruitmentId, questionItems, initialAn
     // 마감으로 비활성인 주관식은 포커스를 받지 않는다 — 문항 제목으로 보내 위치를 잃지 않게 한다(보내지 않으면 시트 경로는 포커스가 body 로 빠진다).
     const target = control?.matches(':disabled') ? document.getElementById(questionLegendId(questionId)) : control;
     target?.focus();
+  }
+
+  // 확인 창이 마감·시작 전 상태로 닫히면(제출 409, 창이 열린 동안 자동저장 410 뒤 취소) 복귀 자리인 제출 버튼이 비활성이라
+  // 포커스가 body 로 빠진다 — 마감 배너로 보낸다. 배너는 고정 바 scroll-margin 을 가져 포커스 스크롤이 바에 가리지 않는다.
+  function handleConfirmCloseAutoFocus(event: Event) {
+    const closedBanner = closedBannerRef.current;
+    if (!isClosedRef.current || closedBanner === null) return;
+    event.preventDefault();
+    closedBanner.focus();
+  }
+
+  // 평소 포커스를 받지 않는 제목(상시 tabIndex 면 글자를 누를 때 포커스가 옮겨진다)에 이때만 tabindex=-1 을 달고, 떠나면 걷는다.
+  function focusWithTemporaryTabIndex(target: HTMLElement) {
+    if (!target.hasAttribute('tabindex')) {
+      target.setAttribute('tabindex', '-1');
+      target.addEventListener(
+        'blur',
+        () => {
+          // 그사이 마감되면 legend 의 -1 은 React 가 단 값이다(마감 뒤 문항 이동이 제목으로 간다) — 지우지 않는다.
+          if (isClosedRef.current && target instanceof HTMLLegendElement) return;
+          target.removeAttribute('tabindex');
+        },
+        { once: true },
+      );
+    }
+    target.focus();
+  }
+
+  // 안내가 사라지며 포커스가 body 로 빠지지 않게 바로 아래 제목(모집 안내, 없으면 첫 문항)으로 보낸다.
+  function handleRestoredNoticeClose() {
+    setRestoredNoticeVisible(false);
+    const firstQuestion = questionItems[0];
+    const nextHeading =
+      guideHeadingRef.current ??
+      (firstQuestion === undefined ? null : document.getElementById(questionLegendId(firstQuestion.id)));
+    if (nextHeading !== null) focusWithTemporaryTabIndex(nextHeading);
   }
 
   async function submitApplication() {
@@ -223,7 +270,7 @@ export function ApplyForm({ recruitment, recruitmentId, questionItems, initialAn
   return (
     <div className="apply-paper min-h-dvh text-charcoal">
       {/* 모바일은 스크롤해도 붙어 있는 반투명 상단 바(콘텐츠가 뒤로 지나가 헤어라인), 데스크톱은 정적 머리줄(선 없음). */}
-      <header className="sticky top-0 z-20 bg-cream/95 pt-[env(safe-area-inset-top)] backdrop-blur max-lg:border-b max-lg:border-line lg:static lg:bg-transparent lg:pt-0 lg:backdrop-blur-none">
+      <header data-apply-sticky-header className="sticky top-0 z-20 bg-cream/95 pt-[env(safe-area-inset-top)] backdrop-blur max-lg:border-b max-lg:border-line lg:static lg:bg-transparent lg:pt-0 lg:backdrop-blur-none">
         <div className="mx-auto flex min-h-[52px] max-w-layout flex-wrap items-center justify-between gap-x-3 px-4 py-1 sm:px-6 md:px-10 lg:min-h-0 lg:flex-nowrap lg:py-4">
           {/* 남는 폭은 감싸개가 차지한다 — 링크(누르는 영역·포커스 외곽선)는 이름 길이만큼만. */}
           <div className="flex min-w-0 flex-1 lg:flex-initial">
@@ -248,8 +295,17 @@ export function ApplyForm({ recruitment, recruitmentId, questionItems, initialAn
 
         <div className="flex min-w-0 flex-col gap-3 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:gap-4">
           {isClosed && (
-            // 제출 실패로 동적 삽입되는 경로가 있어 role="alert" 로 스크린리더에 알린다.
-            <div role="alert" className="rounded-md border border-coral/50 bg-coral/10 px-4 py-3">
+            // 제출 실패로 동적 삽입되는 경로가 있어 role="alert" 로 스크린리더에 알린다. tabIndex=-1 은 확인 창이 마감 상태로 닫힐 때 포커스를 받는 자리.
+            <div
+              ref={closedBannerRef}
+              role="alert"
+              tabIndex={-1}
+              className={cn(
+                'rounded-md border border-coral/50 bg-coral/10 px-4 py-3',
+                FOCUS_SCROLL_MARGIN_CLASS,
+                PROGRAMMATIC_FOCUS_RING_CLASS,
+              )}
+            >
               <p className="text-sm text-coral-deep">
                 {isNotStarted
                   ? '아직 모집이 시작되지 않았어요. 제출할 수 없습니다.'
@@ -270,7 +326,7 @@ export function ApplyForm({ recruitment, recruitmentId, questionItems, initialAn
               </p>
               <button
                 type="button"
-                onClick={() => setRestoredNoticeVisible(false)}
+                onClick={handleRestoredNoticeClose}
                 aria-label="임시저장 안내 닫기"
                 className="btn btn-ghost btn-sm min-h-11 shrink-0 focus-visible:scroll-mb-28 focus-visible:scroll-mt-28"
               >
@@ -280,7 +336,7 @@ export function ApplyForm({ recruitment, recruitmentId, questionItems, initialAn
           )}
 
           {/* 모집 안내문 — 모집 정보(카드) → 안내문 → 지원서 질문 순서 정책. content 없으면 미표시 */}
-          {recruitment.content && <ApplyGuideCard content={recruitment.content} />}
+          {recruitment.content && <ApplyGuideCard content={recruitment.content} headingRef={guideHeadingRef} />}
 
           <form id={formId} onSubmit={handleSubmit} noValidate className="flex flex-col gap-3 lg:gap-4">
             <ApplyAnswersStep
@@ -328,6 +384,7 @@ export function ApplyForm({ recruitment, recruitmentId, questionItems, initialAn
         isPending={submit.isPending}
         busyLabel="지원서 제출 중"
         errorMessage={error}
+        onCloseAutoFocus={handleConfirmCloseAutoFocus}
         onConfirm={submitApplication}
         onCancel={() => setConfirmOpen(false)}
       />

@@ -6,9 +6,14 @@ import { ChevronDown } from 'lucide-react';
 
 import { cn } from '@/app/_lib/cn';
 import { MarkdownProse } from '@/components/markdown/MarkdownProse';
+import { FOCUS_SCROLL_MARGIN_CLASS, PROGRAMMATIC_FOCUS_RING_CLASS } from './ApplyAnswersStep';
+
+import type { Ref } from 'react';
 
 type Props = {
   content: string;
+  /** 임시저장 복원 안내를 닫으면 ApplyForm 이 이 제목으로 포커스를 보낸다. */
+  headingRef?: Ref<HTMLHeadingElement>;
 };
 
 // 모바일에서만 본문을 3줄 높이(줄 높이 14.5px×1.75=25.375px 의 3배)로 접는다 — 긴 공고가 질문을 화면 밖으로 밀어내지 않게. 데스크톱은 항상 전부 보인다.
@@ -18,10 +23,13 @@ const COLLAPSED_BODY_CLASS = 'max-lg:max-h-[76px] max-lg:overflow-hidden';
 const COLLAPSED_FADE_CLASS = 'max-lg:[mask-image:linear-gradient(to_bottom,black_60%,transparent)]';
 // 4줄(약 102px)과 5줄(약 127px) 사이 값 — 내용이 이 이하(4줄 이하 공고)면 접힌 본문(76px)+토글 줄이 펼친 높이와 비슷하거나 커서 접지 않는다.
 const COLLAPSE_THRESHOLD_PX = 124;
+// 접은 뒤 토글을 상단 바 아래로 들일 때 바와 띄우는 거리.
+const COLLAPSED_TOGGLE_GAP_PX = 12;
 
-export function ApplyGuideCard({ content }: Props) {
+export function ApplyGuideCard({ content, headingRef }: Props) {
   const bodyId = useId();
   const bodyRef = useRef<HTMLDivElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
   const [expanded, setExpanded] = useState(false);
   const [overflowing, setOverflowing] = useState(false);
 
@@ -42,9 +50,30 @@ export function ApplyGuideCard({ content }: Props) {
     return () => observer.disconnect();
   }, [expanded]);
 
+  // 아래쪽 '접기'로 접으면 본문이 줄어 토글이 화면 위로 사라질 수 있다 — 접힘을 DOM 에 반영한 뒤 상단 바 아래에 없을 때만 들인다.
+  // 상시 scroll-margin 은 탭할 때 화면을 튀게 해 쓰지 않고, 상단 바의 실제 아래쪽을 잰다(짧은 화면에서 바가 흐름에 있으면 0 이하 → 화면 위 끝).
+  function handleToggleClick() {
+    if (!expanded) {
+      setExpanded(true);
+      return;
+    }
+    flushSync(() => setExpanded(false));
+    const toggle = toggleRef.current;
+    if (toggle === null) return;
+    const header = document.querySelector('[data-apply-sticky-header]');
+    const visibleTop = Math.max(0, header?.getBoundingClientRect().bottom ?? 0);
+    const toggleTop = toggle.getBoundingClientRect().top;
+    if (toggleTop < visibleTop) window.scrollBy({ top: toggleTop - visibleTop - COLLAPSED_TOGGLE_GAP_PX });
+  }
+
   return (
     <section aria-label="모집 안내" className="rounded-lg bg-paper px-5 py-[18px] forced-colors:border lg:px-7 lg:py-6">
-      <h2 className="mb-2 text-[15px] font-semibold text-ink-deep lg:mb-3">모집 안내</h2>
+      <h2
+        ref={headingRef}
+        className={cn('mb-2 rounded-md text-[15px] font-semibold text-ink-deep lg:mb-3', FOCUS_SCROLL_MARGIN_CLASS, PROGRAMMATIC_FOCUS_RING_CLASS)}
+      >
+        모집 안내
+      </h2>
       {/* 접힌 본문 안 링크로 키보드 포커스가 들어오면 펼친다 — 잘린 곳에 포커스가 숨지 않게(React onFocus 는 버블링). */}
       <div
         ref={bodyRef}
@@ -68,10 +97,11 @@ export function ApplyGuideCard({ content }: Props) {
       </div>
       {overflowing && (
         <button
+          ref={toggleRef}
           type="button"
           aria-expanded={expanded}
           aria-controls={bodyId}
-          onClick={() => setExpanded((previous) => !previous)}
+          onClick={handleToggleClick}
           className="-mb-2 mt-1 inline-flex min-h-11 items-center gap-1 rounded-md text-[13.5px] font-semibold text-ink focus-visible:scroll-mb-28 focus-visible:scroll-mt-28 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ink lg:hidden"
         >
           {expanded ? '접기' : '모두 보기'}

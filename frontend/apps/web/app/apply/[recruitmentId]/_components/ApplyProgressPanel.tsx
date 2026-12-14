@@ -64,6 +64,12 @@ type PendingJump = {
 // popstate 를 못 받는 닫힘(회수할 엔트리가 없는 경우)에서 이동을 놓치지 않을 상한.
 const TRAVERSAL_FALLBACK_MS = 400;
 
+// 레일이 보이고 열기 버튼(lg:hidden)이 숨는 폭 — Tailwind lg.
+const DESKTOP_QUERY = '(min-width: 1024px)';
+
+// matchMedia 가 없는 환경(jsdom 등)은 폭 전환을 보지 않는다(useIsMobileExplore 전례).
+const isDesktopViewport = () => typeof window.matchMedia === 'function' && window.matchMedia(DESKTOP_QUERY).matches;
+
 function statusOf(questionId: string, progress: ApplyProgress): QuestionStatus {
   if (progress.answeredQuestionIds.has(questionId)) return 'answered';
   return progress.nextQuestionId === questionId ? 'next' : 'todo';
@@ -152,6 +158,7 @@ export function ApplyProgressPanel({
   const pendingJumpRef = useRef<PendingJump | null>(null);
   // 대기 중인 이동이 건 popstate 리스너·폴백 타이머·프레임을 한 번에 걷는다 — 새 선택·닫힘 뒤 대기를 걸기 직전·언마운트 때 부르고, 이동이 실행되면 비운다.
   const cancelPendingWaitRef = useRef<() => void>(() => {});
+  const railRef = useRef<HTMLDivElement>(null);
   const progress = computeApplyProgress(questions, answers);
   const guidance = progressGuidance(progress, fieldErrorCount);
   const toneClass = TONE_CLASS[guidance.tone];
@@ -167,6 +174,24 @@ export function ApplyProgressPanel({
     },
     [],
   );
+
+  // 시트를 연 채 레일이 보이는 폭으로 넓어지면 시트를 닫는다 — 데스크톱에는 시트를 다시 열 버튼이 없다.
+  useEffect(() => {
+    if (!sheetOpen || typeof window.matchMedia !== 'function') return;
+    const desktopMediaQuery = window.matchMedia(DESKTOP_QUERY);
+    const handleViewportChange = (event: MediaQueryListEvent) => {
+      if (event.matches) setSheetOpen(false);
+    };
+    desktopMediaQuery.addEventListener('change', handleViewportChange);
+    return () => desktopMediaQuery.removeEventListener('change', handleViewportChange);
+  }, [sheetOpen]);
+
+  // 다시 열면 앞서 고른 문항으로의 늦은 이동(리스너·폴백 타이머·프레임)을 버린다 — 새로 연 시트 뒤에서 포커스가 옮겨지지 않게.
+  function handleSheetOpen() {
+    cancelPendingWaitRef.current();
+    pendingJumpRef.current = null;
+    setSheetOpen(true);
+  }
 
   // 시트가 닫히면 뒤로가기 닫기(useBackDismiss)가 history.back() 으로 엔트리를 회수하고, 브라우저는 그 popstate 뒤 스크롤을
   // 시트 열기 전 자리로 복원한다. 동작 줄이기에서는 닫힘 애니메이션 없이 바로 언마운트돼 포커스 이동이 그 복원보다 먼저
@@ -185,7 +210,14 @@ export function ApplyProgressPanel({
 
   function handleSheetCloseAutoFocus(event: Event) {
     const pendingJump = pendingJumpRef.current;
-    if (pendingJump === null) return;
+    if (pendingJump === null) {
+      // 데스크톱 폭에서는 열기 버튼이 숨어 있어 되돌리면 body 로 빠진다 — 레일 문항 목록 첫 버튼으로 보낸다.
+      const railFirstButton = railRef.current?.querySelector<HTMLButtonElement>('li button');
+      if (!isDesktopViewport() || !railFirstButton) return;
+      event.preventDefault();
+      railFirstButton.focus();
+      return;
+    }
     pendingJumpRef.current = null;
     event.preventDefault();
     cancelPendingWaitRef.current();
@@ -223,7 +255,7 @@ export function ApplyProgressPanel({
         <button
           type="button"
           aria-haspopup="dialog"
-          onClick={() => setSheetOpen(true)}
+          onClick={handleSheetOpen}
           className="flex min-h-12 min-w-0 flex-1 items-center gap-2.5 rounded-md px-2 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-ink lg:hidden"
         >
           <span className="flex min-w-0 flex-col gap-0.5">
@@ -245,7 +277,7 @@ export function ApplyProgressPanel({
       )}
 
       {hasQuestions && (
-        <div className="hidden min-h-0 flex-col gap-3.5 lg:flex">
+        <div ref={railRef} className="hidden min-h-0 flex-col gap-3.5 lg:flex">
           <div className="flex items-baseline justify-between gap-3 px-2">
             <p className="text-[15px] font-semibold text-ink-deep">작성 현황</p>
             <p className="text-[13px] tabular-nums text-charcoal-2">

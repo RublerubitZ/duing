@@ -195,7 +195,7 @@ function mockEligibilityHandler(status: number, message: string | null = null) {
   );
 }
 
-function renderForm(opts: RecruitmentDetailMockOpts = {}) {
+function renderForm(opts: RecruitmentDetailMockOpts = {}, { restoredDraft = false }: { restoredDraft?: boolean } = {}) {
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: { retry: false, refetchOnWindowFocus: false },
@@ -225,6 +225,7 @@ function renderForm(opts: RecruitmentDetailMockOpts = {}) {
         recruitmentId={RECRUITMENT_ID}
         questionItems={questionItems}
         initialAnswers={initialAnswers}
+        restoredDraft={restoredDraft}
       />
     </Wrapper>,
   );
@@ -2451,5 +2452,296 @@ describe('ApplyForm — 진행 레일 화면', () => {
     expect(within(dialog).getByText('테스트 모집 · 문항 1개 · 제출 후에는 수정할 수 없어요.')).toHaveClass(
       '[overflow-wrap:anywhere]',
     );
+  });
+});
+
+describe('ApplyForm — 포커스·스크롤 후속', () => {
+  type MediaQueryStubOptions = { desktop: boolean };
+
+  /** jsdom 에는 matchMedia 가 없다 — 1024px 이상 여부만 정해 스텁한다. 걷기는 호출처가 Reflect.deleteProperty 로. */
+  function stubDesktopMediaQuery({ desktop }: MediaQueryStubOptions) {
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      writable: true,
+      value: (query: string) => ({
+        matches: query === '(min-width: 1024px)' && desktop,
+        media: query,
+        onchange: null,
+        addListener: () => undefined,
+        removeListener: () => undefined,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+        dispatchEvent: () => false,
+      }),
+    });
+  }
+
+  /** jsdom 에는 scrollIntoView 가 없다 — 테스트 동안만 두고 돌려받은 restore 로 원래대로 되돌린다. */
+  function stubScrollIntoView() {
+    const originalScrollIntoView = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollIntoView');
+    const scrollIntoView = vi.fn((_options?: boolean | ScrollIntoViewOptions) => {});
+    HTMLElement.prototype.scrollIntoView = scrollIntoView;
+    return {
+      scrollIntoView,
+      restore() {
+        if (originalScrollIntoView === undefined) Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
+        else Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', originalScrollIntoView);
+      },
+    };
+  }
+
+  type GuideLayout = { toggleTop: number; headerBottom: number };
+
+  /** 안내 토글·상단 바의 화면 위치를 정한다 — jsdom 은 배치를 계산하지 않아 모두 0 이다. */
+  function mockGuideLayout(layout: GuideLayout) {
+    return vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      if (this.hasAttribute('data-apply-sticky-header')) return new DOMRect(0, layout.headerBottom - 60, 390, 60);
+      if (this.matches('button[aria-controls]')) return new DOMRect(0, layout.toggleTop, 120, 44);
+      return new DOMRect(0, 0, 0, 0);
+    });
+  }
+
+  describe('긴 안내 접기', () => {
+    it.each([
+      ['화면 위로 사라지면', { toggleTop: -333, headerBottom: 60 }, -333 - 60 - 12],
+      ['상단 바에 반쯤 가리면', { toggleTop: 30, headerBottom: 60 }, 30 - 60 - 12],
+      // 짧은 화면에서 상단 바가 문서 흐름에 있어 화면 위로 지나가면 아래쪽이 0 이하다 — 화면 위 끝이 기준이다.
+      ['상단 바가 흐름에 있어 화면 위로 지나갔으면(아래쪽 ≤ 0) 화면 위 끝 기준으로', { toggleTop: -333, headerBottom: -500 }, -333 - 12],
+    ])('접은 뒤 토글이 %s 상단 바 아래 12px 자리로 스크롤한다', async (_caseName, layout, expectedScrollTop) => {
+      const user = userEvent.setup();
+      const scrollHeight = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(400);
+      const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+      const rect = mockGuideLayout(layout);
+      try {
+        renderForm({ content: '## 환영합니다\n\n- OT 9/30\n- 회비 2만 원' });
+        await user.click(await screen.findByRole('button', { name: '모두 보기' }));
+        await user.click(screen.getByRole('button', { name: '접기' }));
+
+        expect(screen.getByRole('button', { name: '모두 보기' })).toHaveAttribute('aria-expanded', 'false');
+        expect(scrollBy).toHaveBeenCalledTimes(1);
+        expect(scrollBy).toHaveBeenCalledWith({ top: expectedScrollTop });
+      } finally {
+        rect.mockRestore();
+        scrollHeight.mockRestore();
+        scrollBy.mockRestore();
+      }
+    });
+
+    it('접은 뒤 토글이 상단 바 아래 화면 안에 있으면 스크롤하지 않는다', async () => {
+      const user = userEvent.setup();
+      const scrollHeight = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(400);
+      const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+      const rect = mockGuideLayout({ toggleTop: 200, headerBottom: 60 });
+      try {
+        renderForm({ content: '## 환영합니다\n\n- OT 9/30\n- 회비 2만 원' });
+        await user.click(await screen.findByRole('button', { name: '모두 보기' }));
+        await user.click(screen.getByRole('button', { name: '접기' }));
+
+        expect(screen.getByRole('button', { name: '모두 보기' })).toBeInTheDocument();
+        expect(scrollBy).not.toHaveBeenCalled();
+      } finally {
+        rect.mockRestore();
+        scrollHeight.mockRestore();
+        scrollBy.mockRestore();
+      }
+    });
+
+    it('펼칠 때는 토글이 화면 위에 있어도 스크롤하지 않는다', async () => {
+      const user = userEvent.setup();
+      const scrollHeight = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(400);
+      const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+      const rect = mockGuideLayout({ toggleTop: -333, headerBottom: 60 });
+      try {
+        renderForm({ content: '## 환영합니다\n\n- OT 9/30\n- 회비 2만 원' });
+        await user.click(await screen.findByRole('button', { name: '모두 보기' }));
+
+        expect(screen.getByRole('button', { name: '접기' })).toBeInTheDocument();
+        expect(scrollBy).not.toHaveBeenCalled();
+      } finally {
+        rect.mockRestore();
+        scrollHeight.mockRestore();
+        scrollBy.mockRestore();
+      }
+    });
+  });
+
+  describe('주관식 칸 Tab 진입', () => {
+    /** 제출 버튼 앞 마지막 칸(주관식)으로 Shift+Tab — 열기 버튼(작성 현황 보기)에서 한 칸 뒤로 간다. */
+    async function shiftTabIntoTextarea(user: ReturnType<typeof userEvent.setup>) {
+      act(() => {
+        screen.getByRole('button', { name: /작성 현황 보기/ }).focus();
+      });
+      await user.tab({ shift: true });
+      const textarea = screen.getByRole('textbox', { name: /지원 동기/ });
+      expect(textarea).toHaveFocus();
+      return textarea;
+    }
+
+    it('1024px 미만에서 키보드로 들어오면 칸을 가장 가까운 자리로 들인다', async () => {
+      stubDesktopMediaQuery({ desktop: false });
+      const { scrollIntoView, restore } = stubScrollIntoView();
+      try {
+        const user = userEvent.setup();
+        renderForm();
+        const textarea = await shiftTabIntoTextarea(user);
+
+        expect(scrollIntoView).toHaveBeenCalledTimes(1);
+        expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
+        expect(scrollIntoView.mock.contexts[0]).toBe(textarea);
+      } finally {
+        restore();
+        Reflect.deleteProperty(window, 'matchMedia');
+      }
+    });
+
+    it('1024px 이상이면 키보드로 들어와도 스크롤하지 않는다', async () => {
+      stubDesktopMediaQuery({ desktop: true });
+      const { scrollIntoView, restore } = stubScrollIntoView();
+      try {
+        const user = userEvent.setup();
+        renderForm();
+        await shiftTabIntoTextarea(user);
+
+        expect(scrollIntoView).not.toHaveBeenCalled();
+      } finally {
+        restore();
+        Reflect.deleteProperty(window, 'matchMedia');
+      }
+    });
+
+    it('matchMedia 가 없으면 키보드로 들어와도 스크롤하지 않는다', async () => {
+      const { scrollIntoView, restore } = stubScrollIntoView();
+      try {
+        const user = userEvent.setup();
+        renderForm();
+        await shiftTabIntoTextarea(user);
+
+        expect(scrollIntoView).not.toHaveBeenCalled();
+      } finally {
+        restore();
+      }
+    });
+
+    it('1024px 미만이어도 눌러서(마우스·터치) 들어오면 스크롤하지 않는다', async () => {
+      stubDesktopMediaQuery({ desktop: false });
+      const { scrollIntoView, restore } = stubScrollIntoView();
+      try {
+        const user = userEvent.setup();
+        renderForm();
+        await user.click(screen.getByRole('textbox', { name: /지원 동기/ }));
+        await user.keyboard('열정');
+
+        expect(screen.getByRole('textbox', { name: /지원 동기/ })).toHaveFocus();
+        expect(scrollIntoView).not.toHaveBeenCalled();
+      } finally {
+        restore();
+        Reflect.deleteProperty(window, 'matchMedia');
+      }
+    });
+  });
+
+  describe('제출 확인 창이 닫힐 때 포커스', () => {
+    it('제출이 마감(409)으로 닫히면 비활성 제출 버튼 대신 마감 배너로 포커스가 간다', async () => {
+      server.use(mockSubmitClosedHandler());
+      const user = userEvent.setup();
+      renderForm();
+      await user.type(screen.getByRole('textbox', { name: /지원 동기/ }), '열정');
+      await submitAndConfirm(user);
+
+      const banner = await screen.findByRole('alert');
+      expect(screen.getByRole('button', { name: '지원서 제출하기' })).toBeDisabled();
+      await waitFor(() => expect(banner).toHaveFocus());
+      expect(banner).toHaveAttribute('tabindex', '-1');
+    });
+
+    it('창이 열린 동안 자동저장이 410 을 받으면 취소해도 마감 배너로 포커스가 간다', async () => {
+      server.use(
+        http.put(`*/recruitments/${RECRUITMENT_ID}/draft`, () =>
+          HttpResponse.json({ ok: false, data: null, message: '마감된 모집 공고입니다.' }, { status: 410 }),
+        ),
+      );
+      const user = userEvent.setup();
+      renderForm();
+      await user.type(screen.getByRole('textbox', { name: /지원 동기/ }), '열정');
+      await user.click(screen.getByRole('button', { name: '지원서 제출하기' }));
+      const dialog = await screen.findByRole('dialog');
+
+      // 창이 열린 동안 배너는 창 바깥(aria-hidden) 이라 hidden 으로 찾는다.
+      const banner = await screen.findByRole('alert', { hidden: true }, { timeout: 4000 });
+      await user.click(within(dialog).getByRole('button', { name: '취소' }));
+
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      await waitFor(() => expect(banner).toHaveFocus());
+    }, 10_000);
+
+    it('마감이 아니면 취소했을 때 기존처럼 제출 버튼으로 돌아간다', async () => {
+      const user = userEvent.setup();
+      renderForm();
+      await user.type(screen.getByRole('textbox', { name: /지원 동기/ }), '열정');
+      const submitButton = screen.getByRole('button', { name: '지원서 제출하기' });
+      await user.click(submitButton);
+      const dialog = await screen.findByRole('dialog');
+      await user.click(within(dialog).getByRole('button', { name: '취소' }));
+
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      await waitFor(() => expect(submitButton).toHaveFocus());
+    });
+  });
+
+  describe('임시저장 복원 안내 닫기', () => {
+    it('모집 안내가 있으면 그 제목으로 포커스를 보내고, 임시 tabindex 는 포커스가 떠나면 걷는다', async () => {
+      const user = userEvent.setup();
+      renderForm({ content: '짧은 안내' }, { restoredDraft: true });
+      const guideHeading = screen.getByRole('heading', { level: 2, name: '모집 안내' });
+      expect(guideHeading).not.toHaveAttribute('tabindex');
+
+      await user.click(screen.getByRole('button', { name: '임시저장 안내 닫기' }));
+
+      expect(screen.queryByText('임시저장한 답변을 불러왔어요')).not.toBeInTheDocument();
+      expect(guideHeading).toHaveFocus();
+      expect(guideHeading).toHaveAttribute('tabindex', '-1');
+      act(() => {
+        guideHeading.blur();
+      });
+      expect(guideHeading).not.toHaveAttribute('tabindex');
+    });
+
+    it('모집 안내가 없으면 첫 문항 제목으로 포커스를 보내고, 임시 tabindex 는 포커스가 떠나면 걷는다', async () => {
+      const user = userEvent.setup();
+      renderForm({ questionItems: MIXED_QUESTION_ITEMS }, { restoredDraft: true });
+      const firstLegend = document.getElementById(`q-${TEXT_QUESTION_ID}-legend`);
+      expect(firstLegend).not.toHaveAttribute('tabindex');
+
+      await user.click(screen.getByRole('button', { name: '임시저장 안내 닫기' }));
+
+      expect(firstLegend).toHaveFocus();
+      expect(firstLegend).toHaveAttribute('tabindex', '-1');
+      act(() => {
+        firstLegend?.blur();
+      });
+      expect(firstLegend).not.toHaveAttribute('tabindex');
+    });
+
+    it('첫 문항 제목에 머무는 사이 마감되면 포커스가 떠나도 제목의 tabindex=-1 을 남긴다', async () => {
+      // 마감 뒤 문항 이동은 비활성 입력칸 대신 제목으로 포커스를 보낸다 — 그 -1 을 지우면 이동이 body 로 빠진다.
+      server.use(
+        http.put(`*/recruitments/${RECRUITMENT_ID}/draft`, () =>
+          HttpResponse.json({ ok: false, data: null, message: '마감된 모집 공고입니다.' }, { status: 410 }),
+        ),
+      );
+      const user = userEvent.setup();
+      renderForm({}, { restoredDraft: true });
+      await user.type(screen.getByRole('textbox', { name: /지원 동기/ }), '열정');
+      await user.click(screen.getByRole('button', { name: '임시저장 안내 닫기' }));
+      const firstLegend = document.getElementById(`q-${TEXT_QUESTION_ID}-legend`);
+      expect(firstLegend).toHaveFocus();
+
+      await screen.findByRole('alert', {}, { timeout: 4000 });
+      expect(screen.getByRole('textbox', { name: /지원 동기/ })).toBeDisabled();
+      act(() => {
+        firstLegend?.blur();
+      });
+      expect(firstLegend).toHaveAttribute('tabindex', '-1');
+    }, 10_000);
   });
 });

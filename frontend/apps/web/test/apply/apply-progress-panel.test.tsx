@@ -43,9 +43,48 @@ function renderPanel(overrides: RenderPanelOptions = {}) {
   return { onJump, unmount: view.unmount };
 }
 
+const DESKTOP_QUERY = '(min-width: 1024px)';
+
+type MediaChangeListener = (event: { matches: boolean }) => void;
+
+/** jsdom 에는 matchMedia 가 없다 — 1024px 이상 여부를 바꾸며 change 를 보낼 수 있게 스텁한다(afterEach 가 걷는다). */
+function stubDesktopMediaQuery() {
+  let desktopMatches = false;
+  const changeListeners = new Set<MediaChangeListener>();
+  Object.defineProperty(window, 'matchMedia', {
+    configurable: true,
+    writable: true,
+    value: (query: string) => ({
+      get matches() {
+        return query === DESKTOP_QUERY && desktopMatches;
+      },
+      media: query,
+      onchange: null,
+      addListener: () => undefined,
+      removeListener: () => undefined,
+      addEventListener: (_type: string, listener: MediaChangeListener) => {
+        if (query === DESKTOP_QUERY) changeListeners.add(listener);
+      },
+      removeEventListener: (_type: string, listener: MediaChangeListener) => {
+        changeListeners.delete(listener);
+      },
+      dispatchEvent: () => false,
+    }),
+  });
+  return {
+    changeDesktop(nextMatches: boolean) {
+      desktopMatches = nextMatches;
+      act(() => {
+        changeListeners.forEach((listener) => listener({ matches: nextMatches }));
+      });
+    },
+  };
+}
+
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
+  Reflect.deleteProperty(window, 'matchMedia');
 });
 
 describe('ApplyProgressPanel', () => {
@@ -209,6 +248,81 @@ describe('ApplyProgressPanel', () => {
       vi.advanceTimersByTime(elapsedMs);
     });
     unmount();
+    act(() => {
+      vi.advanceTimersByTime(2000);
+    });
+    expect(onJump).not.toHaveBeenCalled();
+  });
+
+  it('시트를 연 채 1024px 이상으로 넓어지면 시트를 닫고 레일 문항 목록의 첫 버튼으로 포커스를 보낸다', async () => {
+    // 열기 버튼은 데스크톱에서 lg:hidden 이라 그리로 돌려보내면 포커스가 body 로 빠진다.
+    const viewport = stubDesktopMediaQuery();
+    const user = userEvent.setup();
+    const { onJump } = renderPanel();
+    await user.click(screen.getByRole('button', { name: /작성 현황 보기/ }));
+    await screen.findByRole('dialog', { name: '작성 현황' });
+
+    viewport.changeDesktop(true);
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    const railList = within(screen.getByRole('region', { name: '작성 현황' })).getByRole('list');
+    await waitFor(() => expect(within(railList).getAllByRole('button')[0]).toHaveFocus());
+    expect(onJump).not.toHaveBeenCalled();
+  });
+
+  it('1024px 미만으로 좁아지는 change 는 시트를 닫지 않고, 닫기 버튼으로 닫으면 열기 버튼으로 돌아간다', async () => {
+    const viewport = stubDesktopMediaQuery();
+    const user = userEvent.setup();
+    renderPanel();
+    const openButton = screen.getByRole('button', { name: /작성 현황 보기/ });
+    await user.click(openButton);
+    const sheet = await screen.findByRole('dialog', { name: '작성 현황' });
+
+    viewport.changeDesktop(false);
+    expect(screen.getByRole('dialog', { name: '작성 현황' })).toBeInTheDocument();
+
+    await user.click(within(sheet).getByRole('button', { name: '닫기' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(openButton).toHaveFocus());
+  });
+
+  it('시트에서 문항을 고른 직후(이동 대기 중) 1024px 이상으로 넓어지면 고른 문항으로 포커스가 간다', () => {
+    const viewport = stubDesktopMediaQuery();
+    vi.spyOn(window.history, 'back').mockImplementation(() => {});
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame'] });
+    const onJump = vi.fn((questionId: string) => document.getElementById(`q-${questionId}`)?.focus());
+    renderPanel({ onJump });
+
+    fireEvent.click(screen.getByRole('button', { name: /작성 현황 보기/ }));
+    const sheet = screen.getByRole('dialog', { name: '작성 현황' });
+    fireEvent.click(within(sheet).getByRole('button', { name: /주 활동 요일은\?/ }));
+    // 닫힘 포커스(Radix 의 setTimeout(0))가 돌기 전에 넓어진다 — 그때 이미 데스크톱 폭이어도 대기 중 이동이 우선이다.
+    viewport.changeDesktop(true);
+    act(() => {
+      vi.advanceTimersByTime(450);
+    });
+
+    expect(onJump).toHaveBeenCalledWith('q2');
+    expect(document.getElementById('q-q2')).toHaveFocus();
+  });
+
+  it.each([
+    ['닫힘 포커스 전(고른 문항만 대기)', 0],
+    ['폴백 타이머 대기 중', 100],
+    ['폴백 뒤 다음 프레임 대기 중', 400],
+  ])('%s에 시트를 다시 열면 시간이 흘러도 앞서 고른 문항으로 이동하지 않는다', (_caseName, elapsedMs) => {
+    vi.spyOn(window.history, 'back').mockImplementation(() => {});
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame'] });
+    const onJump = vi.fn();
+    renderPanel({ onJump });
+
+    fireEvent.click(screen.getByRole('button', { name: /작성 현황 보기/ }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: '작성 현황' })).getByRole('button', { name: /주 활동 요일은\?/ }));
+    act(() => {
+      vi.advanceTimersByTime(elapsedMs);
+    });
+    fireEvent.click(screen.getByRole('button', { name: /작성 현황 보기/ }));
+    expect(screen.getByRole('dialog', { name: '작성 현황' })).toBeInTheDocument();
     act(() => {
       vi.advanceTimersByTime(2000);
     });
