@@ -16,12 +16,12 @@ class UpsertDraftRequestValidationTest {
     private final Validator validator = Validation.buildDefaultValidatorFactory().getValidator();
 
     @Test
-    @DisplayName("임시저장 답변 값이 2000자를 초과하면 캐스케이드 검증에서 거부된다")
+    @DisplayName("임시저장 답변 값이 300자를 초과(301자)하면 캐스케이드 검증에서 거부된다")
     void draftValueExceedingMaxLengthIsRejected() {
         UpsertDraftRequest request = new UpsertDraftRequest(
-                List.of(new DraftAnswerPayload("1", "가".repeat(2001), null)));
+                List.of(new DraftAnswerPayload("1", "가".repeat(301), null)));
         assertThat(validator.validate(request)).anyMatch(violation ->
-                violation.getMessage().contains("2000자"));
+                violation.getMessage().equals("답변은 300자 이하여야 합니다."));
     }
 
     @Test
@@ -36,11 +36,11 @@ class UpsertDraftRequestValidationTest {
     }
 
     @Test
-    @DisplayName("50개 이하의 정상 길이 임시저장 답변은 통과한다")
+    @DisplayName("50개 이하의 정상 길이 임시저장 답변(정확히 300자 경계값 포함)은 통과한다")
     void validDraftAnswersPass() {
         UpsertDraftRequest request = new UpsertDraftRequest(List.of(
                 new DraftAnswerPayload("1", "정상 값", null),
-                new DraftAnswerPayload("2", "가".repeat(2000), null)));
+                new DraftAnswerPayload("2", "가".repeat(300), null)));
         assertThat(validator.validate(request)).isEmpty();
     }
 
@@ -66,11 +66,19 @@ class UpsertDraftRequestValidationTest {
     }
 
     @Test
-    @DisplayName("values 원소가 2000자를 초과하면 캐스케이드 검증에서 거부된다")
+    @DisplayName("values 원소가 300자를 초과(301자)하면 캐스케이드 검증에서 거부된다")
     void valuesElementExceedingMaxLengthIsRejected() {
         UpsertDraftRequest request = new UpsertDraftRequest(
-                List.of(new DraftAnswerPayload("1", null, List.of("가".repeat(2001)))));
+                List.of(new DraftAnswerPayload("1", null, List.of("가".repeat(301)))));
         assertThat(validator.validate(request)).anyMatch(violation ->
-                violation.getMessage().contains("2000자"));
+                violation.getMessage().equals("답변은 300자 이하여야 합니다."));
+    }
+
+    @Test
+    @DisplayName("values 원소가 정확히 300자(경계값)면 통과한다")
+    void valuesElementAtMaxLengthPasses() {
+        UpsertDraftRequest request = new UpsertDraftRequest(
+                List.of(new DraftAnswerPayload("1", null, List.of("가".repeat(300)))));
+        assertThat(validator.validate(request)).isEmpty();
     }
 }

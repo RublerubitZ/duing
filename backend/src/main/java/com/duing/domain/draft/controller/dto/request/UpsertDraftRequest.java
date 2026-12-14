@@ -2,6 +2,7 @@ package com.duing.domain.draft.controller.dto.request;
 
 import com.duing.domain.draft.service.dto.command.UpsertDraftCommand;
 import com.duing.domain.draft.service.dto.command.UpsertDraftCommand.DraftAnswerEntry;
+import com.duing.global.constant.ApplicationAnswerRules;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -22,9 +23,9 @@ public record UpsertDraftRequest(
             // 신 FE 는 질문 UUID(String) 를 그대로 보낸다.
             String questionId,
             // TODO(legacy-questions-v1): 신 FE 전환 후 제거 — values 로 대체된 legacy 단일 문자열 통로.
-            @Size(max = 2000, message = "답변은 2000자 이하여야 합니다.") String value,
+            @Size(max = ApplicationAnswerRules.TEXT_MAX_LENGTH, message = ApplicationAnswerRules.TEXT_MAX_LENGTH_MESSAGE) String value,
             @Size(max = 20, message = "답변 선택지는 최대 20개까지 저장할 수 있습니다.")
-            List<@Size(max = 2000, message = "답변은 2000자 이하여야 합니다.") String> values
+            List<@Size(max = ApplicationAnswerRules.TEXT_MAX_LENGTH, message = ApplicationAnswerRules.TEXT_MAX_LENGTH_MESSAGE) String> values
     ) {}
 
     public UpsertDraftCommand toCommand(Long userId, Long recruitmentId) {

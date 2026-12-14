@@ -1,6 +1,7 @@
 package com.duing.domain.application.controller.dto.request;
 
 import com.duing.domain.application.service.dto.command.SubmitApplicationCommand;
+import com.duing.global.constant.ApplicationAnswerRules;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -14,7 +15,7 @@ public record SubmitApplicationRequest(
         // 개별 답변은 빈 문자열(무응답)을 허용하므로 @NotBlank 없이 길이 상한만 둔다.
         // answerItems 와 정확히 하나만 채워야 하며, 그 검증은 SubmitApplicationCommand 컴팩트 생성자가 담당한다.
         @Size(max = 50, message = "답변은 최대 50개까지 제출할 수 있습니다.")
-        List<@Size(max = 2000, message = "답변은 2000자 이하여야 합니다.") String> answers,
+        List<@Size(max = ApplicationAnswerRules.TEXT_MAX_LENGTH, message = ApplicationAnswerRules.TEXT_MAX_LENGTH_MESSAGE) String> answers,
 
         // 원소 @NotNull 은 필수다 — @Size 컨테이너 제약도 @Valid 캐스케이드도 null 원소를 유효로 간주하므로
         // (Bean Validation 규약) answerItems:[null] 이 toCommand 까지 흘러들어와 NPE(500)가 된다.
@@ -32,7 +33,7 @@ public record SubmitApplicationRequest(
 
             @Size(max = 20, message = "선택 항목은 20개 이하여야 합니다.")
             List<@NotNull(message = "답변 값은 null 일 수 없습니다.")
-                    @Size(max = 2000, message = "답변은 2000자 이하여야 합니다.") String> values
+                    @Size(max = ApplicationAnswerRules.TEXT_MAX_LENGTH, message = ApplicationAnswerRules.TEXT_MAX_LENGTH_MESSAGE) String> values
     ) {}
 
     public SubmitApplicationCommand toCommand(Long recruitmentId, Long userId) {
