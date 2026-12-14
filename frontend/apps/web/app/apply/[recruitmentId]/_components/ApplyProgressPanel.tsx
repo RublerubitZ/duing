@@ -15,7 +15,8 @@ import type { DraftAnswer, RecruitmentQuestionItem } from '@duing/types';
 type ApplyProgressPanelProps = {
   questions: RecruitmentQuestionItem[];
   answers: DraftAnswer[];
-  fieldErrorCount: number;
+  /** 제출 검증에 걸린 문항 — 레일·시트에서 '확인 필요'로 표시하고, 개수는 안내 줄에 쓴다. */
+  fieldErrorQuestionIds: ReadonlySet<string>;
   /** 제출할 수 없는 사유('모집 마감'·'모집 시작 전') — null 이면 작성 중. 데스크톱 레일은 스크롤해도 보이므로 여기서 사유를 알린다. */
   closedLabel: string | null;
   formId: string;
@@ -24,13 +25,14 @@ type ApplyProgressPanelProps = {
   onJumpToQuestion: (questionId: string) => void;
 };
 
-type QuestionStatus = 'answered' | 'next' | 'todo';
+type QuestionStatus = 'error' | 'answered' | 'next' | 'todo';
 
 type ProgressBarProps = { progress: ApplyProgress; className?: string };
 
 type QuestionNavListProps = {
   questions: RecruitmentQuestionItem[];
   progress: ApplyProgress;
+  fieldErrorQuestionIds: ReadonlySet<string>;
   onSelect: (questionId: string) => void;
   className?: string;
 };
@@ -44,6 +46,7 @@ const TONE_CLASS: Record<ProgressGuidanceTone, string> = {
 };
 
 const STATUS_LABEL: Record<QuestionStatus, string> = {
+  error: '확인 필요',
   answered: '답함',
   next: '다음에 쓸 문항',
   todo: '아직 안 씀',
@@ -68,12 +71,30 @@ const DESKTOP_QUERY = '(min-width: 1024px)';
 // matchMedia 가 없는 환경(jsdom 등)은 폭 전환을 보지 않는다(useIsMobileExplore 전례).
 const isDesktopViewport = () => typeof window.matchMedia === 'function' && window.matchMedia(DESKTOP_QUERY).matches;
 
-function statusOf(questionId: string, progress: ApplyProgress): QuestionStatus {
+// 오류가 답함·다음·미답보다 우선한다 — 답을 고쳐 오류가 걷히면 원래 상태로 돌아간다.
+function statusOf(questionId: string, progress: ApplyProgress, fieldErrorQuestionIds: ReadonlySet<string>): QuestionStatus {
+  if (fieldErrorQuestionIds.has(questionId)) return 'error';
   if (progress.answeredQuestionIds.has(questionId)) return 'answered';
   return progress.nextQuestionId === questionId ? 'next' : 'todo';
 }
 
+/** '5문항 중 3문항 답함' — 진행 막대 aria-valuetext 와, 보이는 '3 / 5 답함' 대신 읽힐 글. */
+function answeredSpeechOf(progress: ApplyProgress): string {
+  return `${progress.totalCount}문항 중 ${progress.answeredCount}문항 답함`;
+}
+
 function StatusMark({ status }: StatusMarkProps) {
+  // 오류는 진한 코랄(흰 바탕 대비 충분, 연한 coral 은 3.1:1) 원에 흰 '!' — Icon 에 느낌표가 없어 글자로 둔다. 고대비에서는 글리프로 구분된다.
+  if (status === 'error') {
+    return (
+      <span
+        aria-hidden="true"
+        className="grid size-[22px] shrink-0 place-items-center rounded-full bg-coral-deep text-[13px] font-bold leading-none text-paper"
+      >
+        !
+      </span>
+    );
+  }
   if (status === 'answered') {
     return (
       <span aria-hidden="true" className="grid size-[22px] shrink-0 place-items-center rounded-full bg-ink text-paper">
@@ -101,6 +122,7 @@ function ProgressBar({ progress, className }: ProgressBarProps) {
       aria-valuemin={0}
       aria-valuemax={progress.totalCount}
       aria-valuenow={progress.answeredCount}
+      aria-valuetext={answeredSpeechOf(progress)}
       className={cn('h-1.5 shrink-0 overflow-hidden rounded-full bg-sage-mist forced-colors:border', className)}
     >
       <div
@@ -111,11 +133,11 @@ function ProgressBar({ progress, className }: ProgressBarProps) {
   );
 }
 
-function QuestionNavList({ questions, progress, onSelect, className }: QuestionNavListProps) {
+function QuestionNavList({ questions, progress, fieldErrorQuestionIds, onSelect, className }: QuestionNavListProps) {
   return (
     <ol className={cn('flex flex-col gap-0.5', className)}>
       {questions.map((question) => {
-        const status = statusOf(question.id, progress);
+        const status = statusOf(question.id, progress, fieldErrorQuestionIds);
         return (
           <li key={question.id}>
             <button
@@ -144,7 +166,7 @@ function QuestionNavList({ questions, progress, onSelect, className }: QuestionN
 export function ApplyProgressPanel({
   questions,
   answers,
-  fieldErrorCount,
+  fieldErrorQuestionIds,
   closedLabel,
   formId,
   submitDisabled,
@@ -158,7 +180,8 @@ export function ApplyProgressPanel({
   const cancelPendingWaitRef = useRef<() => void>(() => {});
   const railRef = useRef<HTMLDivElement>(null);
   const progress = computeApplyProgress(questions, answers);
-  const guidance = progressGuidance(progress, fieldErrorCount);
+  const guidance = progressGuidance(progress, fieldErrorQuestionIds.size);
+  const answeredSpeech = answeredSpeechOf(progress);
   const toneClass = TONE_CLASS[guidance.tone];
   const hasQuestions = progress.totalCount > 0;
   const isClosed = closedLabel !== null;
@@ -237,7 +260,10 @@ export function ApplyProgressPanel({
           <span className="flex min-w-0 flex-col gap-0.5">
             <span className="text-sm font-semibold tabular-nums text-ink-deep">
               <span className="sr-only">작성 현황 보기, </span>
-              {progress.answeredCount} / {progress.totalCount} 답함
+              <span className="sr-only">{answeredSpeech}</span>
+              <span aria-hidden="true">
+                {progress.answeredCount} / {progress.totalCount} 답함
+              </span>
             </span>
             {!isClosed && (
               <span className={cn('truncate text-xs font-semibold', toneClass)}>
@@ -257,13 +283,17 @@ export function ApplyProgressPanel({
           <div className="flex items-baseline justify-between gap-3 px-2">
             <p className="text-[15px] font-semibold text-ink-deep">작성 현황</p>
             <p className="text-[13px] tabular-nums text-charcoal-2">
-              <strong className="font-semibold text-ink">{progress.answeredCount}</strong> / {progress.totalCount} 답함
+              <span aria-hidden="true">
+                <strong className="font-semibold text-ink">{progress.answeredCount}</strong> / {progress.totalCount} 답함
+              </span>
+              <span className="sr-only">{answeredSpeech}</span>
             </p>
           </div>
           <ProgressBar progress={progress} className="mx-2" />
           <QuestionNavList
             questions={questions}
             progress={progress}
+            fieldErrorQuestionIds={fieldErrorQuestionIds}
             onSelect={onJumpToQuestion}
             className="min-h-0 overflow-y-auto"
           />
@@ -298,7 +328,10 @@ export function ApplyProgressPanel({
               <div className="flex items-center gap-2 pl-2">
                 <SheetTitle className="flex-1 text-lg font-bold">작성 현황</SheetTitle>
                 <p className="text-[13.5px] tabular-nums text-charcoal-2">
-                  <strong className="font-semibold text-ink">{progress.answeredCount}</strong> / {progress.totalCount} 답함
+                  <span aria-hidden="true">
+                    <strong className="font-semibold text-ink">{progress.answeredCount}</strong> / {progress.totalCount} 답함
+                  </span>
+                  <span className="sr-only">{answeredSpeech}</span>
                 </p>
                 <SheetClose className="grid size-11 place-items-center rounded-full text-charcoal-2 transition-colors hover:bg-graysoft focus-visible:outline focus-visible:outline-2 focus-visible:outline-ink">
                   <X size={20} />
@@ -307,7 +340,12 @@ export function ApplyProgressPanel({
               </div>
               <ProgressBar progress={progress} className="mx-2 mt-2" />
             </div>
-            <QuestionNavList questions={questions} progress={progress} onSelect={handleSheetSelect} />
+            <QuestionNavList
+              questions={questions}
+              progress={progress}
+              fieldErrorQuestionIds={fieldErrorQuestionIds}
+              onSelect={handleSheetSelect}
+            />
             <p className={cn('mx-2.5 mt-3.5 text-[13px]', isClosed ? 'text-coral-deep' : toneClass)}>
               {isClosed ? `${closedLabel} — 제출할 수 없어요` : guidance.long}
             </p>

@@ -91,6 +91,10 @@ export function ApplyForm({ recruitment, recruitmentId, questionItems, initialAn
   const [draftSavedAtLabel] = useState(() => draftSavedAtLabelOf(draftUpdatedAt));
   // 제출 확인 — 제출 후 수정 API 가 없어 되돌릴 수 없는 행동이라 검증 통과 후 한 번 묻는다.
   const [confirmOpen, setConfirmOpen] = useState(false);
+  // 제출 검증 요약 낭독 — attempt 를 안쪽 글 요소의 key 로 써 같은 문장으로 연달아 실패해도 새 노드로 다시 읽히게 한다.
+  const [validationAnnouncement, setValidationAnnouncement] = useState<{ attempt: number; violatedCount: number } | null>(
+    null,
+  );
   const formId = useId();
   const closedBannerRef = useRef<HTMLDivElement>(null);
   const guideHeadingRef = useRef<HTMLHeadingElement>(null);
@@ -144,6 +148,10 @@ export function ApplyForm({ recruitment, recruitmentId, questionItems, initialAn
 
     const violations = collectAnswerViolations(questionItems, answers);
     setFieldErrors(violations);
+    const violatedCount = Object.keys(violations).length;
+    setValidationAnnouncement((current) =>
+      violatedCount === 0 ? null : { attempt: (current?.attempt ?? 0) + 1, violatedCount },
+    );
     const firstViolatedQuestion = questionItems.find(
       (question) => violations[question.id] !== undefined,
     );
@@ -243,6 +251,10 @@ export function ApplyForm({ recruitment, recruitmentId, questionItems, initialAn
   // 저장 중에는 직전 문구(마지막 저장 시각·오류)를 그대로 두고 점 자리에 스피너만 띄운다.
   const settledAutosaveStatus =
     autosaveStatus.kind === 'saving' ? autosaveStatus.previous : autosaveStatus;
+  // 자동저장 낭독은 실패 문구만 — 저장 중에도 직전 문구라 오류 → 재시도 → 오류 동안 글이 그대로여서 다시 읽히지 않는다.
+  // 마감은 배너(role="alert")가 알리므로 여기서는 비운다(두 번 읽힘 방지).
+  const autosaveAnnouncement =
+    !isClosed && settledAutosaveStatus.kind === 'error' ? settledAutosaveStatus.message : '';
   const saveStatus = isClosed ? (
     <span className={cn(SAVE_STATUS_CLASS, 'text-coral-deep', SAVE_STATUS_OWN_LINE_CLASS)}>
       {isNotStarted ? '모집 시작 전' : '모집 마감'} — 임시저장 및 제출 불가
@@ -255,12 +267,11 @@ export function ApplyForm({ recruitment, recruitmentId, questionItems, initialAn
         settledAutosaveStatus.kind === 'error' && SAVE_STATUS_OWN_LINE_CLASS,
       )}
     >
-      {/* 점·스피너 자리는 폭을 고정한다 — 둘이 바뀌어도 이름 말줄임 폭·오류 문구 줄바꿈이 그대로다. */}
+      {/* 점·스피너 자리는 폭을 고정한다 — 둘이 바뀌어도 이름 말줄임 폭·오류 문구 줄바꿈이 그대로다.
+          스피너는 시각 전용(svg aria-hidden) — 저장마다 붙었다 떨어지는 status 는 낭독이 들쭉날쭉해 두지 않는다. */}
       <span className="inline-flex w-3 shrink-0 justify-center">
         {autosaveStatus.kind === 'saving' ? (
-          <span role="status" aria-label="저장 중" className="inline-flex items-center">
-            <Spinner size={12} />
-          </span>
+          <Spinner size={12} />
         ) : (
           settledAutosaveStatus.kind === 'saved' && (
             <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-ink-soft ring-[3px] ring-ink-soft/20" />
@@ -295,6 +306,16 @@ export function ApplyForm({ recruitment, recruitmentId, questionItems, initialAn
           {saveStatus}
         </div>
       </header>
+
+      {/* 항상 붙어 있는 낭독 영역 — 내용과 함께 삽입되는 라이브 영역은 읽히지 않을 수 있다. 검증 요약과 자동저장 실패는 따로 둔다. */}
+      <div data-testid="apply-validation-announcer" aria-live="polite" className="sr-only">
+        {validationAnnouncement !== null && (
+          <p key={validationAnnouncement.attempt}>{`확인이 필요한 문항이 ${validationAnnouncement.violatedCount}개 있어요`}</p>
+        )}
+      </div>
+      <div data-testid="apply-autosave-announcer" aria-live="polite" className="sr-only">
+        {autosaveAnnouncement}
+      </div>
 
       {/* 모바일 하단 여백 = 고정 바 높이(약 4.5rem) + 여유 + 홈 표시줄 — 마지막 질문·제출 오류 알림이 바에 가리지 않게. */}
       <main className="mx-auto grid max-w-layout grid-cols-1 gap-3 px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-3 sm:px-6 md:px-10 lg:grid-cols-[340px_minmax(0,1fr)] lg:grid-rows-[auto_1fr] lg:gap-x-8 lg:gap-y-4 lg:pb-24 lg:pt-1">
@@ -369,7 +390,7 @@ export function ApplyForm({ recruitment, recruitmentId, questionItems, initialAn
           <ApplyProgressPanel
             questions={questionItems}
             answers={answers}
-            fieldErrorCount={Object.keys(fieldErrors).length}
+            fieldErrorQuestionIds={new Set(Object.keys(fieldErrors))}
             closedLabel={isClosed ? (isNotStarted ? '모집 시작 전' : '모집 마감') : null}
             formId={formId}
             submitDisabled={submitDisabled}

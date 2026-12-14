@@ -240,6 +240,16 @@ function renderForm(opts: RecruitmentDetailMockOpts = {}, { restoredDraft = fals
   );
   return { ...rendered, queryClient };
 }
+/** 문항 오류 문단(id `q-<문항>-error`) — 문항마다 alert 를 두지 않아(검증 요약은 낭독 영역이 알린다) id 로 화면 순서대로 찾는다. */
+function questionErrorMessages(): HTMLElement[] {
+  return Array.from(document.querySelectorAll<HTMLElement>('[id^="q-"][id$="-error"]'));
+}
+
+/** 자동저장 스피너 — 시각 전용이라(role·이름 없음) 회전 클래스로 찾는다. */
+function autosaveSpinnerIn(container: Element | null): Element | null {
+  return container?.querySelector('.animate-spin') ?? null;
+}
+
 /** 제출 버튼 → 확인 다이얼로그의 [제출] 까지 — 검증을 통과한 제출은 이제 확인을 거친다. */
 async function submitAndConfirm(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole('button', { name: '지원서 제출하기' }));
@@ -512,9 +522,13 @@ describe('ApplyForm — 질문 유형별 렌더·검증·구조화 제출', () =
       'aria-required',
       'true',
     );
-    expect(
-      within(screen.getByRole('group', { name: /관심 분야를 모두 고르세요/ })).getByText('선택'),
-    ).toBeInTheDocument();
+    // 문항 fieldset 과 그 안 선택 컨테이너(role=group, 같은 제목으로 이름)가 함께 걸린다 — '선택' 표기는 fieldset 의 legend 에 있다.
+    const multipleChoiceGroups = screen.getAllByRole('group', { name: /관심 분야를 모두 고르세요/ });
+    expect(multipleChoiceGroups).toHaveLength(2);
+    const [questionFieldset, choiceGroup] = multipleChoiceGroups as [HTMLElement, HTMLElement];
+    expect(questionFieldset.tagName).toBe('FIELDSET');
+    expect(choiceGroup).toHaveAttribute('id', `q-${MULTI_QUESTION_ID}`);
+    expect(within(questionFieldset).getByText('선택')).toBeInTheDocument();
     expect(screen.getByText('여러 개 고를 수 있어요.')).toBeInTheDocument();
   });
 
@@ -528,10 +542,10 @@ describe('ApplyForm — 질문 유형별 렌더·검증·구조화 제출', () =
     await user.click(screen.getByRole('button', { name: '지원서 제출하기' }));
 
     // 필수 주관식 + 필수 단일 선택 두 건. 복수 선택은 선택 질문이라 위반이 아니다.
-    const alerts = await screen.findAllByRole('alert');
-    expect(alerts).toHaveLength(2);
-    expect(alerts[0]).toHaveTextContent('필수 질문입니다. 답변을 입력해주세요.');
-    expect(alerts[1]).toHaveTextContent('필수 질문입니다. 항목을 선택해주세요.');
+    const errorMessages = questionErrorMessages();
+    expect(errorMessages).toHaveLength(2);
+    expect(errorMessages[0]).toHaveTextContent('필수 질문입니다. 답변을 입력해주세요.');
+    expect(errorMessages[1]).toHaveTextContent('필수 질문입니다. 항목을 선택해주세요.');
 
     expect(capturedBodies).toHaveLength(0);
     expect(mockRouterPush).not.toHaveBeenCalled();
@@ -559,9 +573,9 @@ describe('ApplyForm — 질문 유형별 렌더·검증·구조화 제출', () =
 
     await user.click(screen.getByRole('button', { name: '지원서 제출하기' }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      '필수 질문입니다. 항목을 선택해주세요.',
-    );
+    const errorMessages = questionErrorMessages();
+    expect(errorMessages).toHaveLength(1);
+    expect(errorMessages[0]).toHaveTextContent('필수 질문입니다. 항목을 선택해주세요.');
     expect(capturedBodies).toHaveLength(0);
     expect(screen.getByRole('checkbox', { name: '프론트엔드' })).toHaveAttribute(
       'aria-invalid',
@@ -593,9 +607,9 @@ describe('ApplyForm — 질문 유형별 렌더·검증·구조화 제출', () =
     await user.click(screen.getByRole('radio', { name: '월요일' }));
     await user.click(screen.getByRole('button', { name: '지원서 제출하기' }));
 
-    const alerts = await screen.findAllByRole('alert');
-    expect(alerts).toHaveLength(1);
-    expect(alerts[0]).toHaveTextContent('필수 질문입니다. 답변을 입력해주세요.');
+    const errorMessages = questionErrorMessages();
+    expect(errorMessages).toHaveLength(1);
+    expect(errorMessages[0]).toHaveTextContent('필수 질문입니다. 답변을 입력해주세요.');
     expect(capturedBodies).toHaveLength(0);
     expect(document.activeElement).toBe(screen.getByRole('textbox', { name: /지원 동기/ }));
   });
@@ -608,15 +622,15 @@ describe('ApplyForm — 질문 유형별 렌더·검증·구조화 제출', () =
     renderForm({ questionItems: MIXED_QUESTION_ITEMS });
 
     await user.click(screen.getByRole('button', { name: '지원서 제출하기' }));
-    expect(await screen.findAllByRole('alert')).toHaveLength(2);
+    expect(questionErrorMessages()).toHaveLength(2);
 
     // 주관식을 채우면 그 질문의 에러만 해제된다.
     await user.type(screen.getByRole('textbox', { name: /지원 동기/ }), '열정');
-    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(questionErrorMessages()).toHaveLength(1);
 
     await user.click(screen.getByRole('button', { name: '지원서 제출하기' }));
 
-    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(questionErrorMessages()).toHaveLength(1);
     expect(capturedBodies).toHaveLength(0);
     // 선택형 위반은 radiogroup 컨테이너(tabIndex=-1)로 포커스를 옮긴다.
     expect(document.activeElement).toBe(
@@ -1938,7 +1952,7 @@ describe('자동저장 — 보내는 때와 재전송', () => {
     const textarea = screen.getByRole('textbox', { name: /지원 동기/ });
 
     await user.type(textarea, '열정');
-    expect(await screen.findByText(AUTOSAVE_FAILED_TEXT, {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(await within(screen.getByRole('banner')).findByText(AUTOSAVE_FAILED_TEXT, {}, { timeout: 4000 })).toBeInTheDocument();
     expect(draftBodies).toHaveLength(1);
     // 수정 전에는 error 로 바뀔 때마다 2초 뒤 같은 body 를 또 보낸다.
     await new Promise((resolve) => setTimeout(resolve, 3000));
@@ -2019,20 +2033,25 @@ describe('자동저장 — 보내는 때와 재전송', () => {
     renderForm();
 
     await user.type(screen.getByRole('textbox', { name: /지원 동기/ }), '열정');
-    const errorStatus = (await screen.findByText(AUTOSAVE_FAILED_TEXT, {}, { timeout: 4000 })).parentElement;
+    const header = screen.getByRole('banner');
+    const errorStatus = (await within(header).findByText(AUTOSAVE_FAILED_TEXT, {}, { timeout: 4000 })).parentElement;
     expect(errorStatus).toHaveClass('max-lg:basis-full');
-    expect(screen.queryByRole('status', { name: '저장 중' })).not.toBeInTheDocument();
+    expect(autosaveSpinnerIn(header)).toBeNull();
 
     await waitFor(() => expect(draftPutCount).toBe(2), { timeout: 4000 });
-    const spinner = await screen.findByRole('status', { name: '저장 중' });
-    expect(screen.getByText(AUTOSAVE_FAILED_TEXT).parentElement).toBe(errorStatus);
+    const spinner = await waitFor(() => {
+      const spinning = autosaveSpinnerIn(header);
+      expect(spinning).not.toBeNull();
+      return spinning;
+    });
+    expect(within(header).getByText(AUTOSAVE_FAILED_TEXT).parentElement).toBe(errorStatus);
     expect(errorStatus).toHaveClass('max-lg:basis-full');
-    expect(errorStatus).toContainElement(spinner);
+    expect(errorStatus).toContainElement(spinner as HTMLElement);
 
     releaseRetry();
-    expect(await screen.findByText(/^마지막 저장 /, {}, { timeout: 4000 })).toBeInTheDocument();
-    expect(screen.queryByText(AUTOSAVE_FAILED_TEXT)).not.toBeInTheDocument();
-    expect(screen.queryByRole('status', { name: '저장 중' })).not.toBeInTheDocument();
+    expect(await within(header).findByText(/^마지막 저장 /, {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(within(header).queryByText(AUTOSAVE_FAILED_TEXT)).not.toBeInTheDocument();
+    expect(autosaveSpinnerIn(header)).toBeNull();
   }, 15_000);
 
   it('임시저장이 404 이면 같은 내용을 다시 보내지 않고, 답을 고치면 다시 보낸다', async () => {
@@ -2051,7 +2070,7 @@ describe('자동저장 — 보내는 때와 재전송', () => {
     const textarea = screen.getByRole('textbox', { name: /지원 동기/ });
 
     await user.type(textarea, '열정');
-    expect(await screen.findByText(AUTOSAVE_FAILED_TEXT, {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(await within(screen.getByRole('banner')).findByText(AUTOSAVE_FAILED_TEXT, {}, { timeout: 4000 })).toBeInTheDocument();
     expect(draftBodies).toHaveLength(1);
     await new Promise((resolve) => setTimeout(resolve, 3000));
     expect(draftBodies).toHaveLength(1);
@@ -2107,7 +2126,8 @@ describe('자동저장 — 보내는 때와 재전송', () => {
     fireEvent.change(textarea, { target: { value: `${fullText}b` } });
     await new Promise((resolve) => setTimeout(resolve, 3000));
     expect(draftBodies).toHaveLength(1);
-    expect(await screen.findByText(OVERFLOW_TEXT, {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(await within(screen.getByRole('banner')).findByText(OVERFLOW_TEXT, {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(screen.getByTestId('apply-autosave-announcer')).toHaveTextContent(OVERFLOW_TEXT);
     expect(screen.getByText('2001/2000')).toBeInTheDocument();
 
     // 직전 저장값과 같은 2000자로 돌아와도 다시 저장해야 안내가 사라진다.
@@ -2115,7 +2135,8 @@ describe('자동저장 — 보내는 때와 재전송', () => {
     await waitFor(() => expect(draftBodies).toHaveLength(2), { timeout: 4000 });
     expect(draftBodies[1]).toEqual({ answers: [{ questionId: TEXT_QUESTION_ID, values: [fullText] }] });
     expect(await screen.findByText(/^마지막 저장 /, {}, { timeout: 4000 })).toBeInTheDocument();
-    expect(screen.queryByText(OVERFLOW_TEXT)).not.toBeInTheDocument();
+    expect(within(screen.getByRole('banner')).queryByText(OVERFLOW_TEXT)).not.toBeInTheDocument();
+    expect(screen.getByTestId('apply-autosave-announcer')).toBeEmptyDOMElement();
 
     const otherFullText = `${'a'.repeat(1999)}b`;
     fireEvent.change(textarea, { target: { value: otherFullText } });
@@ -2153,7 +2174,7 @@ describe('자동저장 — 보내는 때와 재전송', () => {
     await user.click(screen.getByRole('radio', { name: '월요일' }));
     await new Promise((resolve) => setTimeout(resolve, 3000));
     expect(draftBodies).toHaveLength(0);
-    expect(await screen.findByText(OVERFLOW_TEXT, {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(await within(screen.getByRole('banner')).findByText(OVERFLOW_TEXT, {}, { timeout: 4000 })).toBeInTheDocument();
     expect(screen.getByText('2300/2000')).toBeInTheDocument();
 
     const fullText = 'a'.repeat(2000);
@@ -2167,7 +2188,7 @@ describe('자동저장 — 보내는 때와 재전송', () => {
       ],
     });
     expect(await screen.findByText(/^마지막 저장 /, {}, { timeout: 4000 })).toBeInTheDocument();
-    expect(screen.queryByText(OVERFLOW_TEXT)).not.toBeInTheDocument();
+    expect(within(screen.getByRole('banner')).queryByText(OVERFLOW_TEXT)).not.toBeInTheDocument();
   }, 20_000);
 });
 
@@ -2244,13 +2265,17 @@ describe('ApplyForm — 진행 레일 화면', () => {
 
     await user.type(textarea, '!');
     await waitFor(() => expect(draftPutCount).toBe(2), { timeout: 4000 });
-    const spinner = await screen.findByRole('status', { name: '저장 중' });
+    const spinner = await waitFor(() => {
+      const spinning = autosaveSpinnerIn(dotSlot);
+      expect(spinning).not.toBeNull();
+      return spinning;
+    });
     expect(screen.getByText(savedText)).toBe(savedStatus);
-    expect(spinner.parentElement).toBe(dotSlot);
+    expect(spinner?.parentElement).toBe(dotSlot);
     expect(dotSlot).toHaveClass('w-3');
 
     releaseSecondSave();
-    await waitFor(() => expect(screen.queryByRole('status', { name: '저장 중' })).not.toBeInTheDocument(), {
+    await waitFor(() => expect(autosaveSpinnerIn(dotSlot)).toBeNull(), {
       timeout: 4000,
     });
     expect(screen.getByText(/^마지막 저장 /)).toBe(savedStatus);
@@ -2272,11 +2297,12 @@ describe('ApplyForm — 진행 레일 화면', () => {
   it('필수를 비우고 제출하면 확인할 문항 수를 알리고, 답을 고치면 그 수가 줄어든다', async () => {
     const user = userEvent.setup();
     renderForm({ questionItems: MIXED_QUESTION_ITEMS });
+    const panel = screen.getByRole('region', { name: '작성 현황' });
     await user.click(screen.getByRole('button', { name: '지원서 제출하기' }));
-    expect(screen.getByText('확인이 필요한 문항이 2개 있어요')).toBeInTheDocument();
+    expect(within(panel).getByText('확인이 필요한 문항이 2개 있어요')).toBeInTheDocument();
 
     await user.click(screen.getByRole('radio', { name: '월요일' }));
-    expect(screen.getByText('확인이 필요한 문항이 1개 있어요')).toBeInTheDocument();
+    expect(within(panel).getByText('확인이 필요한 문항이 1개 있어요')).toBeInTheDocument();
   });
 
   it('레일 문항을 누르면 그 질문의 컨트롤로 포커스가 간다', async () => {
@@ -2365,7 +2391,12 @@ describe('ApplyForm — 진행 레일 화면', () => {
     // 구분은 마침표·쉼표가 맡는다 — 그 뒤 공백은 jsdom(dom-accessibility-api)이 요소 끝에서 잘라 내므로 선택으로 본다.
     expect(screen.getByRole('textbox', { name: /지원 동기/ })).toHaveAccessibleName(/^1\. ?지원 동기는\?$/);
     expect(screen.getByRole('radiogroup', { name: /주 활동 요일/ })).toHaveAccessibleName(/^2\. ?주 활동 요일은\?$/);
-    expect(screen.getByRole('group', { name: /관심 분야/ })).toHaveAccessibleName(/^3\. ?관심 분야를 모두 고르세요, ?선택$/);
+    // 문항 fieldset 과 그 안 선택 컨테이너(role=group, aria-labelledby=제목) 둘 다 같은 이름이다.
+    const multipleChoiceGroups = screen.getAllByRole('group', { name: /관심 분야/ });
+    expect(multipleChoiceGroups).toHaveLength(2);
+    multipleChoiceGroups.forEach((group) =>
+      expect(group).toHaveAccessibleName(/^3\. ?관심 분야를 모두 고르세요, ?선택$/),
+    );
   });
 
   it('모집 안내가 넘치지 않으면 접기 토글이 없다', () => {
@@ -2462,6 +2493,132 @@ describe('ApplyForm — 진행 레일 화면', () => {
       '[overflow-wrap:anywhere]',
     );
   });
+});
+
+describe('ApplyForm — 상태 표시·낭독', () => {
+  const AUTOSAVE_FAILED_MESSAGE = '임시저장에 실패했어요. 잠시 후 다시 시도해주세요.';
+
+  it('필수를 비우고 제출하면 레일의 그 문항이 확인 필요로 바뀌고, 답하면 원래 상태로 돌아온다', async () => {
+    const user = userEvent.setup();
+    renderForm({ questionItems: MIXED_QUESTION_ITEMS });
+    const panel = screen.getByRole('region', { name: '작성 현황' });
+    const railRow = (name: RegExp) => within(panel).getByRole('button', { name });
+
+    await user.click(screen.getByRole('button', { name: '지원서 제출하기' }));
+    expect(railRow(/^지원 동기는\?/)).toHaveAccessibleName('지원 동기는?, 확인 필요');
+    expect(railRow(/^주 활동 요일은\?/)).toHaveAccessibleName('주 활동 요일은?, 확인 필요');
+
+    await user.type(screen.getByRole('textbox', { name: /지원 동기/ }), '열정');
+    expect(railRow(/^지원 동기는\?/)).toHaveAccessibleName('지원 동기는?, 답함');
+    expect(railRow(/^주 활동 요일은\?/)).toHaveAccessibleName('주 활동 요일은?, 확인 필요');
+
+    await user.click(screen.getByRole('radio', { name: '월요일' }));
+    expect(railRow(/^주 활동 요일은\?/)).toHaveAccessibleName('주 활동 요일은?, 답함');
+    expect(railRow(/^관심 분야를 모두 고르세요/)).toHaveAccessibleName(/^관심 분야를 모두 고르세요, 다음에 쓸 문항, ?선택$/);
+  });
+
+  it('검증 실패 때 문항마다 alert 를 넣지 않고, 다중 선택 컨테이너는 문항 제목을 이름으로 하는 group 이다', async () => {
+    const user = userEvent.setup();
+    renderForm({ questionItems: REQUIRED_MULTI_QUESTION_ITEMS });
+    await user.click(screen.getByRole('button', { name: '지원서 제출하기' }));
+
+    const errorText = document.getElementById(`q-${MULTI_QUESTION_ID}-error`);
+    expect(errorText).not.toBeNull();
+    expect(errorText).not.toHaveAttribute('role');
+    expect(screen.queryAllByRole('alert')).toHaveLength(0);
+
+    // 첫 위반으로 포커스가 가는 컨테이너가 이름(문항 제목)과 설명(오류)을 함께 읽힌다.
+    const choiceGroup = document.getElementById(`q-${MULTI_QUESTION_ID}`);
+    expect(choiceGroup).toHaveFocus();
+    expect(choiceGroup).toHaveAttribute('role', 'group');
+    expect(choiceGroup).toHaveAttribute('aria-labelledby', `q-${MULTI_QUESTION_ID}-legend`);
+    expect(choiceGroup).toHaveAccessibleName(/관심 분야를 모두 고르세요/);
+    expect(choiceGroup).toHaveAttribute('aria-describedby', `q-${MULTI_QUESTION_ID}-error`);
+  });
+
+  it('검증 요약은 처음부터 있는 낭독 영역이 알리고, 같은 상태로 다시 제출해도 새 글로 다시 알리며, 통과하면 비운다', async () => {
+    const user = userEvent.setup();
+    renderForm({ questionItems: MIXED_QUESTION_ITEMS });
+    const announcer = screen.getByTestId('apply-validation-announcer');
+    expect(announcer).toHaveAttribute('aria-live', 'polite');
+    expect(announcer).toHaveClass('sr-only');
+    expect(announcer).toBeEmptyDOMElement();
+
+    await user.click(screen.getByRole('button', { name: '지원서 제출하기' }));
+    expect(announcer).toHaveTextContent(/^확인이 필요한 문항이 2개 있어요$/);
+    const firstMessage = announcer.firstElementChild;
+    expect(firstMessage).not.toBeNull();
+
+    // 글이 같아도 안쪽 노드를 새로 만들어야 낭독기가 다시 읽는다 — 영역 자체는 그대로다.
+    await user.click(screen.getByRole('button', { name: '지원서 제출하기' }));
+    expect(screen.getByTestId('apply-validation-announcer')).toBe(announcer);
+    expect(announcer.children).toHaveLength(1);
+    expect(announcer.firstElementChild).not.toBe(firstMessage);
+    expect(announcer).toHaveTextContent(/^확인이 필요한 문항이 2개 있어요$/);
+
+    await user.type(screen.getByRole('textbox', { name: /지원 동기/ }), '열정');
+    await user.click(screen.getByRole('radio', { name: '월요일' }));
+    await user.click(screen.getByRole('button', { name: '지원서 제출하기' }));
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    expect(announcer).toBeEmptyDOMElement();
+  });
+
+  it('자동저장 실패 문구만 처음부터 있는 낭독 영역에 두고, 다시 저장하는 동안 글을 바꾸지 않으며, 저장되면 비운다', async () => {
+    let draftPutCount = 0;
+    let releaseRetry: () => void = () => {};
+    const retryGate = new Promise<void>((resolve) => {
+      releaseRetry = resolve;
+    });
+    server.use(
+      http.put(`*/recruitments/${RECRUITMENT_ID}/draft`, async () => {
+        draftPutCount += 1;
+        if (draftPutCount === 1) {
+          return HttpResponse.json(
+            { ok: false, data: null, message: '일시적인 오류가 발생했습니다.' },
+            { status: 500 },
+          );
+        }
+        await retryGate;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderForm();
+    const announcer = screen.getByTestId('apply-autosave-announcer');
+    expect(announcer).toHaveAttribute('aria-live', 'polite');
+    expect(announcer).toHaveClass('sr-only');
+    expect(announcer).toBeEmptyDOMElement();
+
+    await user.type(screen.getByRole('textbox', { name: /지원 동기/ }), '열정');
+    await waitFor(() => expect(announcer).toHaveTextContent(AUTOSAVE_FAILED_MESSAGE), { timeout: 4000 });
+    const failedTextNode = announcer.firstChild;
+
+    // 재시도 저장 중 — 스피너는 시각 전용(상태 낭독 없음)이고, 낭독 영역의 글 노드는 그대로라 다시 읽히지 않는다.
+    await waitFor(() => expect(draftPutCount).toBe(2), { timeout: 4000 });
+    await waitFor(() => expect(autosaveSpinnerIn(screen.getByRole('banner'))).not.toBeNull());
+    expect(document.querySelector('[role="status"]')).toBeNull();
+    expect(screen.queryByLabelText('저장 중')).not.toBeInTheDocument();
+    expect(announcer.firstChild).toBe(failedTextNode);
+    expect(announcer).toHaveTextContent(AUTOSAVE_FAILED_MESSAGE);
+
+    releaseRetry();
+    expect(await within(screen.getByRole('banner')).findByText(/^마지막 저장 /, {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(announcer).toBeEmptyDOMElement();
+  }, 15_000);
+
+  it('자동저장이 마감(410)이면 자동저장 낭독 영역은 마감을 말하지 않는다 — 마감 배너(alert)가 알린다', async () => {
+    server.use(
+      http.put(`*/recruitments/${RECRUITMENT_ID}/draft`, () =>
+        HttpResponse.json({ ok: false, data: null, message: '마감된 모집 공고입니다.' }, { status: 410 }),
+      ),
+    );
+    const user = userEvent.setup();
+    renderForm();
+    await user.type(screen.getByRole('textbox', { name: /지원 동기/ }), '열정');
+
+    expect(await screen.findByRole('alert', {}, { timeout: 4000 })).toHaveTextContent(CLOSED_BANNER_TEXT);
+    expect(screen.getByTestId('apply-autosave-announcer')).toBeEmptyDOMElement();
+  }, 10_000);
 });
 
 describe('ApplyForm — 포커스·스크롤 후속', () => {

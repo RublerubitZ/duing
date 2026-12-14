@@ -14,7 +14,7 @@ const QUESTIONS: RecruitmentQuestionItem[] = [
 type RenderPanelOptions = {
   questions?: RecruitmentQuestionItem[];
   answers?: DraftAnswer[];
-  fieldErrorCount?: number;
+  fieldErrorQuestionIds?: ReadonlySet<string>;
   closedLabel?: string | null;
   submitDisabled?: boolean;
   onJump?: (id: string) => void;
@@ -31,7 +31,7 @@ function renderPanel(overrides: RenderPanelOptions = {}) {
       <ApplyProgressPanel
         questions={overrides.questions ?? QUESTIONS}
         answers={overrides.answers ?? [{ questionId: 'q1', values: ['열정'] }]}
-        fieldErrorCount={overrides.fieldErrorCount ?? 0}
+        fieldErrorQuestionIds={overrides.fieldErrorQuestionIds ?? new Set()}
         closedLabel={overrides.closedLabel ?? null}
         formId="apply-form"
         submitDisabled={overrides.submitDisabled ?? false}
@@ -94,12 +94,36 @@ describe('ApplyProgressPanel', () => {
     const bar = within(panel).getByRole('progressbar', { name: '답한 문항' });
     expect(bar).toHaveAttribute('aria-valuenow', '1');
     expect(bar).toHaveAttribute('aria-valuemax', '3');
+    expect(bar).toHaveAttribute('aria-valuetext', '3문항 중 1문항 답함');
     expect(within(panel).getByText('필수 문항 1개가 남았어요')).toBeInTheDocument();
     expect(within(panel).getByText('필수 1개 남음')).toBeInTheDocument();
     // 요약 버튼의 두 줄은 접근 이름에서 쉼표로 나뉜다 — '답함필수' 처럼 붙지 않게.
     // 쉼표 뒤 공백은 선택: jsdom(dom-accessibility-api)은 요소 끝 공백을 잘라 낸다. 구분은 쉼표가 맡는다.
     expect(within(panel).getByRole('button', { name: /작성 현황 보기/ })).toHaveAccessibleName(
-      /^작성 현황 보기, ?1 \/ 3 답함, ?필수 1개 남음$/,
+      /^작성 현황 보기, ?3문항 중 1문항 답함, ?필수 1개 남음$/,
+    );
+  });
+
+  it('보이는 \'1 / 3 답함\' 은 보조기술에서 숨기고, 같은 자리(모바일 바·레일·시트 머리)에 문장으로 읽힐 글을 둔다', async () => {
+    const user = userEvent.setup();
+    renderPanel();
+    const panel = screen.getByRole('region', { name: '작성 현황' });
+    const expectSpokenAsSentence = (speech: HTMLElement) => {
+      expect(speech).toHaveClass('sr-only');
+      const visibleCount = speech.parentElement?.querySelector('[aria-hidden="true"]');
+      expect(visibleCount).toHaveTextContent(/^1 \/ 3 답함$/);
+    };
+    // 모바일 바·레일 — 시트는 아직 닫혀 있다.
+    const barAndRailSpeeches = within(panel).getAllByText('3문항 중 1문항 답함');
+    expect(barAndRailSpeeches).toHaveLength(2);
+    barAndRailSpeeches.forEach(expectSpokenAsSentence);
+
+    await user.click(screen.getByRole('button', { name: /작성 현황 보기/ }));
+    const sheet = await screen.findByRole('dialog', { name: '작성 현황' });
+    expectSpokenAsSentence(within(sheet).getByText('3문항 중 1문항 답함'));
+    expect(within(sheet).getByRole('progressbar', { name: '답한 문항' })).toHaveAttribute(
+      'aria-valuetext',
+      '3문항 중 1문항 답함',
     );
   });
 
@@ -114,8 +138,29 @@ describe('ApplyProgressPanel', () => {
   });
 
   it('필드 오류가 있으면 확인할 문항 수를 알린다', () => {
-    renderPanel({ answers: [], fieldErrorCount: 2 });
+    renderPanel({ answers: [], fieldErrorQuestionIds: new Set(['q1', 'q2']) });
     expect(screen.getByText('확인이 필요한 문항이 2개 있어요')).toBeInTheDocument();
+  });
+
+  it('오류 문항은 레일·시트에서 \'!\' 표시와 \'확인 필요\' 로 바뀌고, 다음에 쓸 문항이어도 강조하지 않는다', async () => {
+    const user = userEvent.setup();
+    // q1 은 미답이라 순서상 '다음에 쓸 문항'이지만 오류가 우선한다.
+    renderPanel({ answers: [], fieldErrorQuestionIds: new Set(['q1']) });
+    const expectErrorRow = (row: HTMLElement) => {
+      expect(row).toHaveAccessibleName('지원 동기는?, 확인 필요');
+      expect(row).not.toHaveClass('bg-sage-tint');
+      expect(row).not.toHaveClass('font-semibold');
+      const mark = row.firstElementChild;
+      expect(mark).toHaveAttribute('aria-hidden', 'true');
+      expect(mark).toHaveTextContent(/^!$/);
+      expect(mark).toHaveClass('size-[22px]', 'bg-coral-deep', 'text-paper', 'font-bold');
+    };
+    expectErrorRow(screen.getByRole('button', { name: /^지원 동기는\?/ }));
+    expect(screen.getByRole('button', { name: /주 활동 요일은\?/ })).toHaveAccessibleName('주 활동 요일은?, 아직 안 씀');
+
+    await user.click(screen.getByRole('button', { name: /작성 현황 보기/ }));
+    const sheet = await screen.findByRole('dialog', { name: '작성 현황' });
+    expectErrorRow(within(sheet).getByRole('button', { name: /^지원 동기는\?/ }));
   });
 
   it('마감이면 남은 문항 안내 대신 마감 사유를 두고, 모바일 요약의 둘째 줄은 숨긴다', () => {

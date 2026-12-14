@@ -210,13 +210,20 @@ export function ApplyAnswersStep({ questions, answers, errors, onChange, disable
               )}
 
               {/*
-                그룹 의미와 이름은 바깥 fieldset/legend 가 이미 제공하므로 안쪽 role 은 불필요하다.
-                컨테이너는 검증 실패 시 포커스를 받는 타깃 + 에러 연결(aria-describedby) 역할만 맡는다.
+                컨테이너는 검증 실패 시 포커스를 받는 타깃이다 — role 없는 div 는 포커스돼도 이름·설명이 읽히지 않으므로
+                role="group" + 문항 제목(aria-labelledby)을 줘 포커스 때 이름과 오류(aria-describedby)가 함께 읽히게 한다.
                 필수 여부·오류 상태는 aria-required/aria-invalid 를 Supported 로 두는 role=checkbox
                 (= 개별 input)에 실어야 보조기술에 전달된다 — 그룹 컨테이너로는 전달되지 않는다.
               */}
               {question.type === 'MULTIPLE_CHOICE' && (
-                <div id={controlId} tabIndex={-1} aria-describedby={describedBy} className={CHOICE_GROUP_CLASS}>
+                <div
+                  id={controlId}
+                  role="group"
+                  tabIndex={-1}
+                  aria-labelledby={legendId}
+                  aria-describedby={describedBy}
+                  className={CHOICE_GROUP_CLASS}
+                >
                   {question.choices.map((choice: RecruitmentQuestionChoice) => (
                     <label key={choice.id} className={CHOICE_TILE_CLASS}>
                       <input
@@ -236,8 +243,9 @@ export function ApplyAnswersStep({ questions, answers, errors, onChange, disable
                 </div>
               )}
 
+              {/* role="alert" 를 두지 않는다 — 검증 실패 때 문항마다 한꺼번에 읽힌다. 오류는 포커스된 칸의 aria-describedby 와 폼의 검증 요약 낭독 영역이 알린다. */}
               {hasError && (
-                <p id={questionErrorId(question.id)} role="alert" className="mt-2.5 text-sm text-coral-deep">
+                <p id={questionErrorId(question.id)} className="mt-2.5 text-sm text-coral-deep">
                   {errorMessage}
                 </p>
               )}
