@@ -100,7 +100,7 @@ class GlobalExceptionHandlerTest {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(response.getBody()).isNotNull();
         assertThat(response.getBody().ok()).isFalse();
-        assertThat(response.getBody().message()).isEqualTo("입력한 내용에 저장할 수 없는 문자나 값이 있습니다.");
+        assertThat(response.getBody().message()).isEqualTo("저장할 수 없는 문자나 값이 포함되어 있습니다.");
         assertThat(response.getBody().code()).isNull();
         List<String> warnLines = output.getAll().lines()
                 .filter(line -> line.contains("DB 데이터 예외 (400 변환)"))

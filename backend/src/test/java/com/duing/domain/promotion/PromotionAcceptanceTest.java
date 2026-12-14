@@ -135,7 +135,7 @@ class PromotionAcceptanceTest extends IntegrationTestBase {
                 .when().post("/api/v1/clubs/" + clubId + "/promotion-requests")
                 .then().statusCode(HttpStatus.BAD_REQUEST.value())
                 .body("ok", equalTo(false))
-                .body("message", equalTo("입력한 내용에 저장할 수 없는 문자나 값이 있습니다."));
+                .body("message", equalTo("저장할 수 없는 문자나 값이 포함되어 있습니다."));
     }
 
     @Test

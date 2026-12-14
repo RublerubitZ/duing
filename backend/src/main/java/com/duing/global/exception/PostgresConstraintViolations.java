@@ -13,7 +13,7 @@ import org.springframework.dao.DataIntegrityViolationException;
  * SQLState + 제약명 메시지 매칭으로 판정한다(모집 도메인 전례).
  *
  * <p>데이터 예외 판정({@code isDataException})은 제약 하나가 아니라 SQLState 클래스 22 전체를 본다 —
- * NUL 문자·길이 초과처럼 입력 값 자체를 저장할 수 없어 재시도로 풀리지 않는 경우다(#1860).
+ * NUL 문자·길이 초과처럼 값 자체를 저장할 수 없어 재시도로 풀리지 않는 경우다(사용자 입력·외부 데이터 모두, #1860).
  */
 public final class PostgresConstraintViolations {
 

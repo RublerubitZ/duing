@@ -613,7 +613,7 @@ class BankTransactionSyncTest extends IntegrationTestBase {
                 deposit(FixedClockConfig.TODAY.minusDays(1).atTime(9, 0), 30000L, "가".repeat(101)));
 
         syncAs(tokenOf(leader), clubId)
-                .then().statusCode(HttpStatus.CONFLICT.value());   // DataIntegrityViolationException → GlobalExceptionHandler 409
+                .then().statusCode(HttpStatus.BAD_REQUEST.value());   // 길이 초과(SQLState 22001) → GlobalExceptionHandler 400(#1860)
 
         assertThat(lastSyncedAtOf(clubId)).isNull();
         Integer rowCount = jdbcTemplate.queryForObject(
