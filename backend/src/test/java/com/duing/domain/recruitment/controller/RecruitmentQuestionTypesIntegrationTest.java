@@ -58,7 +58,7 @@ class RecruitmentQuestionTypesIntegrationTest extends IntegrationTestBase {
     private static final String WEEKDAY_QUESTION_TEXT = "선호 활동 요일";
     private static final String INTEREST_QUESTION_TEXT = "관심 분야";
     private static final String MOTIVATION_ANSWER_TEXT = "동아리 활동에 열심히 참여하고 싶습니다";
-    private static final String DATA_EXCEPTION_MESSAGE = "저장할 수 없는 문자나 값이 포함되어 있습니다.";
+    private static final String DATA_EXCEPTION_MESSAGE = "처리할 수 없는 문자나 값이 포함되어 있습니다.";
 
     @LocalServerPort
     private int port;
