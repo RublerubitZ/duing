@@ -50,7 +50,7 @@ function affiliationLabel(club: ClubDetail): string {
 
 export function ApplyClubCard({ recruitment, isClosed }: Props) {
   const titleId = useId();
-  // 받는 중·실패여도 카드는 바로 그린다 — 로고 자리는 이니셜, 소속 줄은 생략(폼을 막지 않는다).
+  // 받는 중·실패여도 카드는 바로 그린다 — 로고 자리는 이니셜, 소속 줄은 빈 자리(폼을 막지 않는다).
   const { data: club } = useClubDetailQuery(recruitment.clubId);
   const daysLeft = useRecruitmentDaysLeft(recruitment.endDate);
   const deadlineText =
@@ -75,8 +75,14 @@ export function ApplyClubCard({ recruitment, isClosed }: Props) {
           </ClubLogo>
         </div>
         <div className="min-w-0">
-          <p className="truncate text-[15px] font-semibold text-ink">{recruitment.clubName}</p>
-          {affiliation && <p className="mt-0.5 text-[12.5px] text-charcoal-3">{affiliation}</p>}
+          {/* 상단 바 링크는 한 줄 말줄임이라 긴 이름은 여기서 두 줄까지 보인다. */}
+          <p className="line-clamp-2 break-keep text-[15px] font-semibold text-ink [overflow-wrap:anywhere]">
+            {recruitment.clubName}
+          </p>
+          {/* 소속 줄 자리는 늘 둔다 — 조회가 끝나 글이 들어와도 이름·아래 내용이 밀리지 않게. 빈 자리는 같은 높이의 공백이라 읽지 않게 숨긴다. */}
+          <p aria-hidden={affiliation ? undefined : true} className="mt-0.5 text-[12.5px] text-charcoal-3">
+            {affiliation || '\u00A0'}
+          </p>
         </div>
       </div>
       <h1

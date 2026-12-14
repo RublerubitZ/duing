@@ -2222,7 +2222,7 @@ describe('ApplyForm — 주관식 글자 수', () => {
     renderForm();
     const textarea = screen.getByRole('textbox', { name: /지원 동기/ });
 
-    // 서버 UpsertDraftRequest·SubmitApplicationRequest 의 @Size(max = 300) 과 같은 값이다.
+    // 서버 ApplicationAnswerRules.TEXT_MAX_LENGTH(임시저장·제출 요청의 @Size 상한)와 같은 값이다.
     expect(textarea).toHaveAttribute('maxlength', '300');
     expect(screen.getByText('0/300')).toBeInTheDocument();
 
@@ -2368,6 +2368,36 @@ describe('ApplyForm — 진행 레일 화면', () => {
     expect(screen.getByRole('textbox', { name: /지원 동기/ })).toBeEnabled();
     expect(within(card).getByText('테')).toBeInTheDocument();
     expect(within(card).queryByText('취미 · 중앙동아리')).not.toBeInTheDocument();
+    // 소속 줄 자리는 실패해도 남는다(조회 전과 같은 높이) — 빈 자리는 보조기술에서 숨긴다.
+    const affiliationSlot = within(card).getByText('테스트 동아리').nextElementSibling;
+    expect(affiliationSlot).toHaveAttribute('aria-hidden', 'true');
+    expect(affiliationSlot?.textContent?.trim()).toBe('');
+  });
+
+  it('카드의 동아리 이름은 두 줄까지 줄바꿈해 보이고, 상단 바 링크의 이름은 한 줄 말줄임을 유지한다', async () => {
+    renderForm();
+    const card = screen.getByRole('region', { name: '테스트 모집' });
+    const cardName = within(card).getByText('테스트 동아리');
+    expect(cardName).toHaveClass('line-clamp-2', 'break-keep', '[overflow-wrap:anywhere]');
+    expect(cardName).not.toHaveClass('truncate');
+    const headerLink = screen.getByRole('link', { name: '테스트 동아리 동아리 페이지로' });
+    expect(within(headerLink).getByText('테스트 동아리')).toHaveClass('truncate');
+    // 상세 요청이 끝날 때까지 기다려 테스트 뒤에 요청이 떠 있지 않게 한다.
+    expect(await within(card).findByText('취미 · 중앙동아리')).toBeInTheDocument();
+  });
+
+  it('데스크톱 레일의 최대 높이는 main 아래 여백만큼 더 뺀다 — 맨 아래로 내려도 레일 위쪽이 창 밖으로 밀리지 않게', () => {
+    // 레일 감싸개는 main 아래 여백 위에서 끝난다 — 맨 아래 스크롤에서 sticky 레일은 '창 높이 − 아래 여백' 안으로 밀려 올라가므로,
+    // 최대 높이가 그보다 크면 위 끝이 0 위로 나간다(12/14 측정: 1280×380 에서 −48px).
+    renderForm();
+    const bottomPadding = /(?:^|\s)lg:pb-(\d+)(?:\s|$)/.exec(screen.getByRole('main').className);
+    expect(bottomPadding).not.toBeNull();
+    const bottomPaddingRem = Number(bottomPadding?.[1]) / 4;
+    expect(screen.getByRole('region', { name: '작성 현황' })).toHaveClass(
+      'lg:sticky',
+      'lg:top-6',
+      `lg:max-h-[calc(100dvh-${bottomPaddingRem}rem)]`,
+    );
   });
 
   it('모바일에서 길게 넘치는 모집 안내는 접혀 있고 모두 보기로 펼친다', async () => {

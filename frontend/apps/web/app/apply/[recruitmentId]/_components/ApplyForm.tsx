@@ -337,7 +337,8 @@ export function ApplyForm({ recruitment, recruitmentId, questionItems, initialAn
         {autosaveAnnouncement}
       </div>
 
-      {/* 모바일 하단 여백 = 고정 바 높이(약 4.5rem) + 여유 + 홈 표시줄 — 마지막 질문·제출 오류 알림이 바에 가리지 않게. 바가 흐름에 있는 짧은 화면은 0. */}
+      {/* 모바일 하단 여백 = 고정 바 높이(약 4.5rem) + 여유 + 홈 표시줄 — 마지막 질문·제출 오류 알림이 바에 가리지 않게. 바가 흐름에 있는 짧은 화면은 0.
+          데스크톱 아래 여백(lg:pb-24)은 레일 최대 높이(ApplyProgressPanel)가 같은 값을 뺀다 — 바꾸면 함께 바꾼다. */}
       <main className="mx-auto grid max-w-layout grid-cols-1 gap-3 px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-3 max-lg:[@media(max-height:400px)]:pb-0 sm:px-6 md:px-10 lg:grid-cols-[340px_minmax(0,1fr)] lg:grid-rows-[auto_1fr] lg:gap-x-8 lg:gap-y-4 lg:pb-24 lg:pt-1">
         <div className="lg:col-start-1 lg:row-start-1">
           <ApplyClubCard recruitment={recruitment} isClosed={isClosed} />
@@ -423,12 +424,7 @@ export function ApplyForm({ recruitment, recruitmentId, questionItems, initialAn
       <ConfirmDialog
         open={confirmOpen}
         title="지원서를 제출할까요?"
-        description={
-          // 띄어쓰기 없는 긴 제목(URL 등)이 확인 창 격자를 넓혀 '제출' 버튼을 화면 밖으로 밀지 않게 — break-words 는 격자 최소 폭을 줄이지 못한다.
-          <span className="[overflow-wrap:anywhere]">
-            {`${recruitment.title} · 문항 ${questionItems.length}개 · 제출 후에는 수정할 수 없어요.`}
-          </span>
-        }
+        description={`${recruitment.title} · 문항 ${questionItems.length}개 · 제출 후에는 수정할 수 없어요.`}
         confirmLabel="제출"
         confirmVariant="primary"
         isPending={submit.isPending}

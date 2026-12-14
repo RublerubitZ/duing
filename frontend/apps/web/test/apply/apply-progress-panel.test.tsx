@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
+import { hasPendingSelfTraversal } from '@/app/_lib/backDismiss';
 import { ApplyProgressPanel } from '@/app/apply/[recruitmentId]/_components/ApplyProgressPanel';
 import type { DraftAnswer, RecruitmentQuestionItem } from '@duing/types';
 
@@ -97,6 +98,12 @@ function holdReclaimBack() {
 function releaseReclaimBack() {
   reclaimBackHeld = false;
   History.prototype.back.call(window.history);
+}
+
+// 회수 history.back() 은 닫힘 정리가 건 마이크로태스크에서 나간다 — 브라우저는 Radix 닫힘 포커스(setTimeout(0))보다 먼저 돌리지만,
+// 동기 테스트에서는 테스트가 끝날 때까지 밀린다. 고른 직후 흘려 보내 브라우저 순서(회수 back → 닫힘 포커스)를 만든다.
+async function flushReclaimBack() {
+  await act(async () => {});
 }
 
 // 오버레이 마커 없는 페이지 엔트리로 돌아올 때까지 기다린다 — 회수·건너뛰기 popstate 가 다음 테스트에 닿지 않게.
@@ -297,7 +304,7 @@ describe('ApplyProgressPanel', () => {
     expect(onJump).not.toHaveBeenCalled();
   });
 
-  it('회수 popstate 가 오지 않으면 400ms 폴백 뒤 다음 프레임에 이동한다', () => {
+  it('회수 popstate 가 오지 않으면 400ms 폴백 뒤 다음 프레임에 이동한다', async () => {
     // history.back 을 막아 popstate 가 오지 않는 닫힘을 만든다 — popstate 경로와 구별하려고 400ms 전에는 불리지 않았음을 본다.
     holdReclaimBack();
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame'] });
@@ -307,6 +314,7 @@ describe('ApplyProgressPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: /작성 현황 보기/ }));
     const sheet = screen.getByRole('dialog', { name: '작성 현황' });
     fireEvent.click(within(sheet).getByRole('button', { name: /주 활동 요일은\?/ }));
+    await flushReclaimBack();
     // Radix 는 닫힘 정리에서 setTimeout(0) 으로 onCloseAutoFocus 를 부른다.
     act(() => {
       vi.advanceTimersByTime(399);
@@ -318,7 +326,7 @@ describe('ApplyProgressPanel', () => {
     expect(onJump).toHaveBeenCalledWith('q2');
   });
 
-  it('회수 popstate 가 오면 400ms 폴백을 기다리지 않고 그 다음 프레임에 고른 문항으로 포커스를 보낸다', () => {
+  it('회수 popstate 가 오면 400ms 폴백을 기다리지 않고 그 다음 프레임에 고른 문항으로 포커스를 보낸다', async () => {
     // 회수 back 을 붙잡았다가 놓아 popstate 가 오는 때를 정한다(jsdom 의 이동 태스크도 가짜 setTimeout 을 탄다).
     holdReclaimBack();
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame'] });
@@ -328,6 +336,7 @@ describe('ApplyProgressPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: /작성 현황 보기/ }));
     const sheet = screen.getByRole('dialog', { name: '작성 현황' });
     fireEvent.click(within(sheet).getByRole('button', { name: /주 활동 요일은\?/ }));
+    await flushReclaimBack();
     // 닫힘 포커스(Radix 의 setTimeout(0))는 지났지만 popstate 가 아직 없다 — 폴백을 기다리는 중이라 이동하지 않았다.
     act(() => {
       vi.advanceTimersByTime(50);
@@ -345,6 +354,51 @@ describe('ApplyProgressPanel', () => {
     });
     expect(onJump).toHaveBeenCalledWith('q2');
     expect(document.getElementById('q-q2')).toHaveFocus();
+  });
+
+  it('닫힘 애니메이션 중(회수 popstate 가 이미 지나간 뒤) 다른 문항을 고르면 400ms 를 기다리지 않고 다음 프레임에 그 문항으로 이동한다', async () => {
+    // jsdom 에는 애니메이션이 없다 — 시트 내용의 animationName 을 열림·닫힘마다 다르게 돌려 Radix Presence 가 animationend 까지 시트를 남기게 한다.
+    const realGetComputedStyle = window.getComputedStyle.bind(window);
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((element, pseudoElement) => {
+      const styles = realGetComputedStyle(element, pseudoElement);
+      if (element.getAttribute('role') !== 'dialog') return styles;
+      return new Proxy(styles, {
+        get(target, property) {
+          if (property === 'animationName') return element.getAttribute('data-state') === 'closed' ? 'exit' : 'enter';
+          const value: unknown = Reflect.get(target, property);
+          return typeof value === 'function' ? value.bind(target) : value;
+        },
+      });
+    });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame'] });
+    const onJump = vi.fn();
+    renderPanel({ onJump });
+
+    fireEvent.click(screen.getByRole('button', { name: /작성 현황 보기/ }));
+    const sheet = screen.getByRole('dialog', { name: '작성 현황' });
+    fireEvent.click(within(sheet).getByRole('button', { name: /주 활동 요일은\?/ }));
+    await flushReclaimBack();
+    expect(hasPendingSelfTraversal()).toBe(true);
+    // 그 popstate 가 돌아온다(jsdom 의 이동 태스크도 가짜 setTimeout 을 탄다) — 시트는 아직 닫히는 중이다.
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(hasPendingSelfTraversal()).toBe(false);
+    expect(sheet).toHaveAttribute('data-state', 'closed');
+    expect(sheet).toBeInTheDocument();
+
+    fireEvent.click(within(sheet).getByRole('button', { name: /하고 싶은 말/ }));
+    // jsdom 에는 AnimationEvent 가 없어 fireEvent.animationEnd 의 animationName 이 버려진다 — 이름을 직접 단다.
+    const exitAnimationEnd = new Event('animationend');
+    Object.defineProperty(exitAnimationEnd, 'animationName', { value: 'exit' });
+    fireEvent(sheet, exitAnimationEnd);
+    expect(sheet).not.toBeInTheDocument();
+    // 닫힘 포커스(Radix 의 setTimeout(0)) 뒤 다음 프레임 — 기다릴 popstate 가 없어 폴백(400ms)을 타지 않는다.
+    act(() => {
+      vi.advanceTimersByTime(20);
+    });
+    expect(onJump).toHaveBeenCalledTimes(1);
+    expect(onJump).toHaveBeenCalledWith('q3');
   });
 
   it('시트에서 고른 직후 패널이 언마운트되면 시간이 흘러도 이동하지 않는다', () => {
@@ -367,7 +421,7 @@ describe('ApplyProgressPanel', () => {
   it.each([
     ['폴백 타이머 대기 중', 100],
     ['폴백 뒤 다음 프레임 대기 중', 400],
-  ])('%s에 패널이 언마운트되면 이동하지 않는다', (_caseName, elapsedMs) => {
+  ])('%s에 패널이 언마운트되면 이동하지 않는다', async (_caseName, elapsedMs) => {
     // 언마운트 정리가 걸려 있는 리스너·타이머·프레임을 걷는지 본다(위 테스트는 고른 문항을 버리는 쪽만 본다).
     holdReclaimBack();
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame'] });
@@ -377,6 +431,7 @@ describe('ApplyProgressPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: /작성 현황 보기/ }));
     const sheet = screen.getByRole('dialog', { name: '작성 현황' });
     fireEvent.click(within(sheet).getByRole('button', { name: /주 활동 요일은\?/ }));
+    await flushReclaimBack();
     act(() => {
       vi.advanceTimersByTime(elapsedMs);
     });
@@ -443,7 +498,7 @@ describe('ApplyProgressPanel', () => {
     ['닫힘 포커스 전(고른 문항만 대기)', 0],
     ['폴백 타이머 대기 중', 100],
     ['폴백 뒤 다음 프레임 대기 중', 400],
-  ])('%s에 시트를 다시 열면 시간이 흘러도 앞서 고른 문항으로 이동하지 않는다', (_caseName, elapsedMs) => {
+  ])('%s에 시트를 다시 열면 시간이 흘러도 앞서 고른 문항으로 이동하지 않는다', async (_caseName, elapsedMs) => {
     holdReclaimBack();
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame'] });
     const onJump = vi.fn();
@@ -451,6 +506,7 @@ describe('ApplyProgressPanel', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /작성 현황 보기/ }));
     fireEvent.click(within(screen.getByRole('dialog', { name: '작성 현황' })).getByRole('button', { name: /주 활동 요일은\?/ }));
+    await flushReclaimBack();
     act(() => {
       vi.advanceTimersByTime(elapsedMs);
     });
