@@ -298,6 +298,15 @@ public class GlobalExceptionHandler {
                     .body(ApiResponse.error(FacilityBookingException.SlotUnavailableException.MESSAGE,
                             FacilityBookingException.SlotUnavailableException.CODE));
         }
+        String dataExceptionSqlState = PostgresConstraintViolations.dataExceptionSqlState(exception);
+        if (dataExceptionSqlState != null) {
+            // SQLState 클래스 22(NUL 문자·길이 초과 등)는 입력 값 자체를 저장할 수 없어 재시도로 풀리지 않는다 —
+            // 409 재시도 안내 대신 400(#1860). 서버가 만든 값의 결함도 이리 오지만 Hibernate SqlExceptionHelper 의
+            // ERROR 로그(Sentry)는 그대로 남으므로 여기서는 warn 으로 둔다.
+            log.warn("DB 데이터 예외 (400 변환): SQLState {}, {}", dataExceptionSqlState, rootCauseMessage(exception));
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(ApiResponse.error("입력한 내용에 저장할 수 없는 문자나 값이 있습니다."));
+        }
         // error 승격(2026-07-17 감사 제안) — 정상 사용자 경합 경로(찜·가입·번호변경·클럽 이름·FAQ 카테고리)가
         // 전부 도메인 로컬 catch 로 분류되면서, 여기 도달하는 위반은 분류되지 않은 새 제약 경합뿐이다.
         // 새 unique/CHECK/FK 를 추가할 때는 해당 도메인에 로컬 catch 를 함께 정비한다.
