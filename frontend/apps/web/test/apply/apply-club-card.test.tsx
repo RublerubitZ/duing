@@ -82,6 +82,29 @@ describe('ApplyClubCard', () => {
     expect(within(card).getByText('테스트 동아리')).toBeInTheDocument();
   });
 
+  it('동아리 상세를 받는 동안에도 소속 줄 자리를 두고 보조기술에서 숨긴다 — 받으면 같은 자리에 글이 들어가고 숨김이 풀린다', async () => {
+    let releaseClubDetail: () => void = () => {};
+    const clubDetailGate = new Promise<void>((resolve) => {
+      releaseClubDetail = resolve;
+    });
+    server.use(
+      http.get('*/clubs/1', async () => {
+        await clubDetailGate;
+        return HttpResponse.json({ ok: true, data: applyClubDetail, message: null });
+      }),
+    );
+    renderCard(makeRecruitment());
+
+    const card = screen.getByRole('region', { name: '테스트 모집' });
+    const affiliationSlot = within(card).getByText('테스트 동아리').nextElementSibling;
+    expect(affiliationSlot).toHaveAttribute('aria-hidden', 'true');
+    expect(affiliationSlot?.textContent?.trim()).toBe('');
+
+    releaseClubDetail();
+    expect(await within(card).findByText('취미 · 중앙동아리')).toBe(affiliationSlot);
+    expect(affiliationSlot).not.toHaveAttribute('aria-hidden');
+  });
+
   it('동아리 상세가 실패해도 이름·이니셜·모집 정보는 그린다', async () => {
     server.use(clubDetailHandler(500));
     const { queryClient } = renderCard(makeRecruitment());
