@@ -9,7 +9,7 @@ import { HeroActivityToasts } from './HeroActivityToasts';
 import { fetchPublicActivities } from '@/app/_lib/public-activities';
 
 export async function HomeHero() {
-  // 통계·활동을 병렬 조회. 활동 조회 실패 시 [] → resolveHeroToasts 가 폴백 토스트로 채운다.
+  // 통계·활동을 병렬 조회. 활동이 없거나 조회 실패로 [] 면 토스트 자리를 그리지 않는다.
   const [stats, activities] = await Promise.all([fetchClubStats(), fetchPublicActivities()]);
   const now = new Date();
   const toasts = resolveHeroToasts(activities, now);
@@ -164,10 +164,12 @@ export function HeroRightVisual({ toasts }: { toasts: HeroToast[] }) {
           className="h-auto w-full object-contain"
         />
 
-        {/* 활동 토스트 — 시안대로 일러스트 우측 상단 한 자리에만 두고, 나머지는 옆으로 밀어 본다. */}
-        <div className="pointer-events-auto absolute right-1 top-10 lg:right-3 lg:top-16">
-          <HeroActivityToasts toasts={toasts} />
-        </div>
+        {/* 활동 토스트 — 시안대로 일러스트 우측 상단 한 자리에만 두고, 나머지는 옆으로 밀어 본다. 활동이 없으면 일러스트만 둔다. */}
+        {toasts.length > 0 ? (
+          <div className="pointer-events-auto absolute right-1 top-10 lg:right-3 lg:top-16">
+            <HeroActivityToasts toasts={toasts} />
+          </div>
+        ) : null}
       </div>
     </div>
   );

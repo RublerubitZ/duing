@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -11,15 +11,35 @@ vi.mock('next/link', () => ({
 const mockQueue = vi.fn();
 const mockCounts = vi.fn();
 vi.mock('@duing/hooks', () => ({
+  ADMIN_TRIAGE_QUEUE_LIMIT: 10,
   useAdminTriageQueue: () => mockQueue(),
   useAdminPendingCountsQuery: () => mockCounts(),
 }) satisfies Partial<Record<keyof typeof import('@duing/hooks'), unknown>>);
 
 import { AdminTriageQueueCard } from '@/app/admin/_components/home/AdminTriageQueueCard';
 import { renderWithQueryClient } from '../../shared/renderWithQueryClient';
-import { CLUB_ITEM, INACTIVE_CLUB_ITEM, NOW_ISO, PENDING_COUNTS, PROMOTION_ITEM, REPORT_ITEM, readyArea, triageQueue } from './adminHome.data';
+import {
+  CLUB_ITEM,
+  INACTIVE_CLUB_ITEM,
+  NOW_ISO,
+  PENDING_COUNTS,
+  PENDING_COUNTS_WITH_INACTIVE_CLUB,
+  PROMOTION_ITEM,
+  REPORT_ITEM,
+  readyArea,
+  triageQueue,
+} from './adminHome.data';
 
 const NO_CLUB_APPROVAL = { ...PENDING_COUNTS, clubApproval: 0 };
+// 오래된 순으로 이미 합쳐진 신고 행 n건 — 페이지 경계를 보는 데만 쓴다.
+const reportRows = (count: number) =>
+  Array.from({ length: count }, (_, index) => ({
+    ...REPORT_ITEM,
+    id: index + 1,
+    targetLabel: `신고 대상 ${index + 1}`,
+    waitingSince: new Date(Date.UTC(2026, 9, 1, index)).toISOString(),
+  }));
+const rowLinks = () => screen.getAllByRole('link').map((link) => link.getAttribute('href'));
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -32,10 +52,10 @@ afterEach(() => {
 });
 
 describe('AdminTriageQueueCard', () => {
-  it('오래 기다린 순 행마다 링크 하나로 처리 화면에 가고, 요약 줄에 표시 건수·전체 건수를 쓴다', () => {
+  it('오래 기다린 순 행마다 링크 하나로 처리 화면에 가고, 요약 줄에 정렬 기준·전체 건수를 쓴다', () => {
     renderWithQueryClient(<AdminTriageQueueCard />);
     expect(screen.getByRole('heading', { name: '처리 대기열' })).toBeInTheDocument();
-    expect(screen.getByText('오래 기다린 2건 · 전체 28건')).toBeInTheDocument();
+    expect(screen.getByText('오래 기다린 순 · 전체 28건')).toBeInTheDocument();
 
     const rows = screen.getAllByRole('listitem');
     expect(rows).toHaveLength(3);
@@ -121,7 +141,7 @@ describe('AdminTriageQueueCard', () => {
   it('건수를 받지 못하면 요약에서 전체 건수를 빼고 일부 실패를 알린다', () => {
     mockCounts.mockReturnValue({ data: undefined, isError: true });
     renderWithQueryClient(<AdminTriageQueueCard />);
-    expect(screen.getByText('오래 기다린 2건')).toBeInTheDocument();
+    expect(screen.getByText('오래 기다린 순')).toBeInTheDocument();
     expect(screen.getByText('일부 정보를 불러오지 못했어요.')).toBeInTheDocument();
   });
 
@@ -179,5 +199,68 @@ describe('AdminTriageQueueCard', () => {
     renderWithQueryClient(<AdminTriageQueueCard />);
     expect(screen.queryByText('운영 중단 미결')).toBeNull();
     expect(screen.getByText('처리할 대기 건이 없어요')).toBeInTheDocument();
+  });
+
+  describe('페이지', () => {
+    it('10건까지는 페이지 버튼이 없다', () => {
+      mockCounts.mockReturnValue({ data: NO_CLUB_APPROVAL, isError: false });
+      mockQueue.mockReturnValue(triageQueue({ items: reportRows(10) }));
+      renderWithQueryClient(<AdminTriageQueueCard />);
+      expect(screen.getAllByRole('listitem')).toHaveLength(10);
+      expect(screen.queryByRole('navigation', { name: '처리 대기열 페이지' })).toBeNull();
+    });
+
+    it('10건을 넘으면 10건씩 나눠 보여 주고, 건수만 아는 줄(동아리 승인·운영 중단 미결)은 마지막 페이지에만 둔다', () => {
+      mockCounts.mockReturnValue({ data: PENDING_COUNTS_WITH_INACTIVE_CLUB, isError: false });
+      mockQueue.mockReturnValue(triageQueue({ items: reportRows(12) }));
+      renderWithQueryClient(<AdminTriageQueueCard />);
+      expect(rowLinks()).toEqual(Array.from({ length: 10 }, (_, index) => `/admin/reports/${index + 1}`));
+      expect(screen.queryByText('승인 대기 3건')).toBeNull();
+      expect(screen.queryByText('운영 중단 미결')).toBeNull();
+
+      const pager = screen.getByRole('navigation', { name: '처리 대기열 페이지' });
+      fireEvent.click(within(pager).getByRole('button', { name: '2' }));
+      expect(rowLinks()).toEqual(['/admin/reports/11', '/admin/reports/12', '/admin/clubs', '/admin/clubs?status=INACTIVE_PENDING']);
+      expect(screen.getByText('승인 대기 3건')).toBeInTheDocument();
+      expect(screen.getByText('운영 중단 미결')).toBeInTheDocument();
+      expect(within(pager).getByRole('button', { name: '2' })).toHaveAttribute('aria-current', 'page');
+      // 페이지를 넘기면 카드 첫머리(제목)로 초점이 온다 — 아래 페이지 버튼에 남지 않고, 스크롤 뒤 제목이 가려지지 않게.
+      expect(document.activeElement).toHaveAttribute('data-pagination-anchor');
+      expect(document.activeElement).toContainElement(screen.getByRole('heading', { name: '처리 대기열' }));
+    });
+
+    it('다시 받는 동안 잠깐 로딩으로 바뀌어도 끝나면 보던 페이지로 돌아온다', () => {
+      mockCounts.mockReturnValue({ data: NO_CLUB_APPROVAL, isError: false });
+      mockQueue.mockReturnValue(triageQueue({ items: reportRows(25) }));
+      const { rerender } = renderWithQueryClient(<AdminTriageQueueCard />);
+      fireEvent.click(screen.getByRole('button', { name: '3' }));
+
+      mockQueue.mockReturnValue(triageQueue({ isLoading: true }));
+      rerender(<AdminTriageQueueCard />);
+      expect(screen.queryByRole('navigation', { name: '처리 대기열 페이지' })).toBeNull();
+
+      mockQueue.mockReturnValue(triageQueue({ items: reportRows(25) }));
+      rerender(<AdminTriageQueueCard />);
+      expect(rowLinks()).toEqual(Array.from({ length: 5 }, (_, index) => `/admin/reports/${index + 21}`));
+    });
+
+    it('처리해서 행이 줄어 보던 페이지가 없어지면 마지막 페이지를 보여 준다', () => {
+      mockCounts.mockReturnValue({ data: NO_CLUB_APPROVAL, isError: false });
+      mockQueue.mockReturnValue(triageQueue({ items: reportRows(25) }));
+      const { rerender } = renderWithQueryClient(<AdminTriageQueueCard />);
+      fireEvent.click(screen.getByRole('button', { name: '3' }));
+      expect(rowLinks()).toEqual(Array.from({ length: 5 }, (_, index) => `/admin/reports/${index + 21}`));
+
+      mockQueue.mockReturnValue(triageQueue({ items: reportRows(15) }));
+      rerender(<AdminTriageQueueCard />);
+      expect(rowLinks()).toEqual(Array.from({ length: 5 }, (_, index) => `/admin/reports/${index + 11}`));
+      expect(screen.getByRole('button', { name: '2' })).toHaveAttribute('aria-current', 'page');
+
+      // 당긴 페이지는 확정된다 — 행이 다시 늘어도 누르지 않은 3페이지로 넘어가지 않는다.
+      mockQueue.mockReturnValue(triageQueue({ items: reportRows(25) }));
+      rerender(<AdminTriageQueueCard />);
+      expect(rowLinks()).toEqual(Array.from({ length: 10 }, (_, index) => `/admin/reports/${index + 11}`));
+      expect(screen.getByRole('button', { name: '2' })).toHaveAttribute('aria-current', 'page');
+    });
   });
 });

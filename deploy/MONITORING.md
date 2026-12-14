@@ -125,7 +125,7 @@ EOF
 | 마지막 사유 | 뜻 | 조치 |
 |---|---|---|
 | `HTTP_401` | 비밀값 짝 불일치 | 서버 `.env` `DUING_FRONTEND_REVALIDATE_SECRET` 과 Vercel `REVALIDATE_SECRET` 을 같은 값으로 맞춘다(한쪽만 바꾼 경우). 서버는 재기동, Vercel 은 재배포해야 반영된다 |
-| `HTTP_503` | Vercel `REVALIDATE_SECRET` 미설정·32바이트 미만 | Vercel 환경변수를 넣고 재배포. 사이트 전체가 503 이고 Better Stack 프론트 다운 알림이 함께 왔다면 프로젝트 일시정지(Hobby 사용량 초과)일 수 있다 — Vercel Usage 를 먼저 본다 |
+| `HTTP_503` | Vercel `REVALIDATE_SECRET` 미설정·32바이트 미만 | Vercel 환경변수를 넣고 재배포. 사이트 전체가 503 이고 Better Stack 프론트 다운 알림이 함께 왔다면 Vercel 일시정지(Hobby 사용량 초과)일 수 있다 — Vercel Usage 를 먼저 본다([UPTIME.md](./UPTIME.md) 장애 대응 런북의 '3번만 다운' 항목) |
 | `HTTP_403` | 방화벽 차단 | Vercel Firewall 사용자 규칙 `내부 재검증 — 백엔드 서버 외 차단 (#1364)` 의 IP 조건이 지금 서버 고정 IP 와 같은지 확인(고정 IP 를 바꿨다면 EDGE-EMERGENCY.md 1-6). 그 밖의 앞단 규칙이 백엔드 요청(UA `DuingBackend-Revalidator/1.0`)을 막는지도 본다 |
 | `HTTP_400` | 허용 목록 밖 경로 | 프론트 `app/api/internal/revalidate/route.ts` 의 허용 목록과 백엔드가 보낸 경로를 대조 |
 | `HTTP_3xx` | `DUING_FRONTEND_BASE_URL` 리다이렉트(apex↔www) | 서버 `.env` 를 리다이렉트 없는 최종 주소로 고치고 재기동 |
@@ -236,7 +236,7 @@ EOF
 3. 런이 success 인데 경고면 `Record backup success` 스텝의 `::warning::` 을 본다 — 백업은 R2 에 있고 기록만 실패한 것이다. 문구의
    psql 종료 코드가 2 면 연결 실패(풀러·비밀값), 3 이면 SQL 오류(권한·잠금·문장 상한)다. 덤프 롤을 분리했다면(#1323) 이 테이블 쓰기
    권한이 빠진 것이다.
-4. 원인을 치운 뒤 `gh workflow run backup.yml` 로 다시 뜬다(RPO 24시간 — [DB-RESTORE.md](./DB-RESTORE.md)).
+4. 원인을 치운 뒤 `gh workflow run backup.yml` 로 다시 뜬다(RPO 목표 24시간 — [DB-RESTORE.md](./DB-RESTORE.md)).
 
 감지 범위: 이틀 이상 이어지는 공백은 반드시 잡는다. 하루만 빠지면 다음 날 실행이 09:00 뒤에 끝나거나, 전날 실행이 03:00 전에 끝났을 때만 잡는다 — 그 밖에는 다음 날 실행이
 공백을 덮는다.

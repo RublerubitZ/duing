@@ -16,7 +16,6 @@ import type {
 import { adminQueryKeys } from './adminQueryKeys';
 import {
   ADMIN_TRIAGE_PAGE_SIZE,
-  ADMIN_TRIAGE_QUEUE_LIMIT,
   facilityTriageItem,
   inactiveClubTriageItems,
   inquiryTriageItem,
@@ -38,8 +37,8 @@ type ListStatus = AdminTriageAreaState['status'];
 type SubList = { status: ListStatus; items: AdminTriageItem[]; totalElements: number | undefined; tailFailed: boolean };
 type PageQuery<Row> = { queryKey: QueryKey; queryFn: () => Promise<PageResponse<Row>> };
 
-// 검토 대기는 서버가 오래된 순(createdAt asc)으로 주므로 대기열 상한만큼이면 충분하다.
-const PENDING_BOOKING_PARAMS: AdminBookingQueueParams = { status: 'PENDING', page: 0, size: ADMIN_TRIAGE_QUEUE_LIMIT };
+// 검토 대기는 서버가 오래된 순(createdAt asc)으로 준다 — 대기열 카드가 뒤 페이지도 보여 주므로 서버 상한(100)까지 받는다.
+const PENDING_BOOKING_PARAMS: AdminBookingQueueParams = { status: 'PENDING', page: 0, size: ADMIN_TRIAGE_PAGE_SIZE };
 // 목록 화면의 "진행 중 · 오래 방치된 순"과 같은 키 — 영역 칸으로 연 목록과 캐시를 공유한다.
 const STALE_RECRUITMENT_PARAMS: AdminRecruitmentSearchParams = { status: 'OPEN', sort: 'STALE' };
 // 승인 대기 동아리 — 이름순 고정 목록이라 한 페이지(100곳)를 받는다. 동아리 상태 변경·폐쇄가 clubsAll 을 무효화한다.
@@ -105,7 +104,7 @@ const areaOf = (subLists: SubList[]): { state: AdminTriageAreaState; items: Admi
 };
 
 /**
- * 총동연 홈 처리 대기열 — 영역별 대기 목록을 받아 오래 기다린 순 상위 10건으로 합친다.
+ * 총동연 홈 처리 대기열 — 영역별 대기 목록을 받아 오래 기다린 순으로 합친다(카드가 10건씩 나눠 보여 준다).
  * 영역 칸·대기열 카드가 각각 부르지만 쿼리 키가 같아 요청은 한 번이다. 키는 각 도메인 키 팩토리라 처리 뮤테이션의 무효화가 그대로 닿는다.
  */
 export function useAdminTriageQueue(): AdminTriageQueue {
