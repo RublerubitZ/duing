@@ -2,6 +2,7 @@
 
 import type { QuestionItemPayload, QuestionType, RecruitmentQuestionItem } from '@duing/types';
 
+import { TEXT_ANSWER_MAX_LENGTH } from '@/app/apply/[recruitmentId]/_lib/applyAnswers';
 import { FormSegment } from './form-controls';
 import { ChevronDown, ChevronUp, X } from 'lucide-react';
 
@@ -220,6 +221,10 @@ export function QuestionBuilder({ questions, onChange, nextKey }: QuestionBuilde
               />
               필수 질문
             </label>
+
+            {question.type === 'TEXT' && (
+              <p className="mt-3 text-xs text-charcoal-3">지원자는 {TEXT_ANSWER_MAX_LENGTH}자까지 답할 수 있어요.</p>
+            )}
 
             {question.type !== 'TEXT' && (
               <div className="mt-3 space-y-2">

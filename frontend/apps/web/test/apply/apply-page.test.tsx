@@ -763,7 +763,7 @@ describe('ApplyForm — 질문 유형별 렌더·검증·구조화 제출', () =
     10000,
   );
 
-  it('2000자를 넘은 주관식은 제출 확인 없이 그 질문에 줄이라는 안내를 띄우고 요청을 보내지 않는다', async () => {
+  it('300자를 넘은 주관식은 제출 확인 없이 그 질문에 줄이라는 안내를 띄우고 요청을 보내지 않는다', async () => {
     const user = userEvent.setup();
     let submitCalls = 0;
     server.use(
@@ -776,10 +776,10 @@ describe('ApplyForm — 질문 유형별 렌더·검증·구조화 제출', () =
 
     const textarea = screen.getByRole('textbox', { name: /지원 동기/ });
     // 브라우저 maxlength 는 사용자 입력만 막는다 — 불러온 옛 저장본처럼 코드가 넣은 값은 넘칠 수 있다.
-    fireEvent.change(textarea, { target: { value: 'a'.repeat(2001) } });
+    fireEvent.change(textarea, { target: { value: 'a'.repeat(301) } });
     await user.click(screen.getByRole('button', { name: '지원서 제출하기' }));
 
-    expect(await screen.findByText('2000자를 넘었어요. 2000자 이내로 줄여주세요.')).toBeInTheDocument();
+    expect(await screen.findByText('300자를 넘었어요. 300자 이내로 줄여주세요.')).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(textarea).toHaveAttribute('aria-invalid', 'true');
     expect(textarea).toHaveFocus();
@@ -1703,14 +1703,14 @@ describe('ApplyPage — 화면을 떠날 때 자동저장', () => {
     expect(draftBodies).toHaveLength(1);
   }, 10_000);
 
-  // 한글 조합 중엔 textarea 값이 maxLength 를 잠깐 넘는다 — 기존 2000자 테스트처럼 fireEvent.change 로 흉내 낸다(보내도 400).
-  it('2000자를 넘긴 답이 있으면 떠날 때 보내지 않는다', async () => {
+  // 한글 조합 중엔 textarea 값이 maxLength 를 잠깐 넘는다 — 기존 300자 테스트처럼 fireEvent.change 로 흉내 낸다(보내도 400).
+  it('300자를 넘긴 답이 있으면 떠날 때 보내지 않는다', async () => {
     const draftBodies: UpsertDraftPayload[] = [];
     server.use(recordDraftSave(draftBodies));
     const queryClient = makeQueryClient();
     const view = renderApplyPage(queryClient);
 
-    fireEvent.change(await screen.findByRole('textbox', { name: /지원 동기/ }), { target: { value: 'a'.repeat(2001) } });
+    fireEvent.change(await screen.findByRole('textbox', { name: /지원 동기/ }), { target: { value: 'a'.repeat(301) } });
     view.unmount();
     await waitFor(() => expect(queryClient.isMutating()).toBe(0));
     expect(draftBodies).toHaveLength(0);
@@ -1961,7 +1961,7 @@ describe('자동저장 — 보내는 때와 재전송', () => {
       http.put(`*/recruitments/${RECRUITMENT_ID}/draft`, async ({ request }) => {
         draftBodies.push(await request.json());
         return HttpResponse.json(
-          { ok: false, data: null, message: 'answers[0].values[0]: 답변은 2000자 이하여야 합니다.' },
+          { ok: false, data: null, message: 'answers[0].values[0]: 답변은 300자 이하여야 합니다.' },
           { status: 400 },
         );
       }),
@@ -2127,10 +2127,10 @@ describe('자동저장 — 보내는 때와 재전송', () => {
     ]);
   }, 15_000);
 
-  const OVERFLOW_TEXT = /^2000자를 넘은 답변이 있어 임시저장하지 않았어요\. 2000자 이내로 줄여주세요\.$/;
+  const OVERFLOW_TEXT = /^300자를 넘은 답변이 있어 임시저장하지 않았어요\. 300자 이내로 줄여주세요\.$/;
 
   // 한글 조합 중엔 textarea 값이 maxLength 를 잠깐 넘는다 — fireEvent.change 로 그 값을 흉내 낸다(user.type 은 maxLength 를 지킨다).
-  it('주관식이 2000자를 넘으면 PUT 대신 안내를 띄우고, 2000자 이내로 돌아오면 다시 저장한다', async () => {
+  it('주관식이 300자를 넘으면 PUT 대신 안내를 띄우고, 300자 이내로 돌아오면 다시 저장한다', async () => {
     const draftBodies: unknown[] = [];
     server.use(
       http.put(`*/recruitments/${RECRUITMENT_ID}/draft`, async ({ request }) => {
@@ -2140,7 +2140,7 @@ describe('자동저장 — 보내는 때와 재전송', () => {
     );
     renderForm();
     const textarea = screen.getByRole('textbox', { name: /지원 동기/ });
-    const fullText = 'a'.repeat(2000);
+    const fullText = 'a'.repeat(300);
 
     fireEvent.change(textarea, { target: { value: fullText } });
     await waitFor(() => expect(draftBodies).toHaveLength(1), { timeout: 4000 });
@@ -2152,9 +2152,9 @@ describe('자동저장 — 보내는 때와 재전송', () => {
     expect(draftBodies).toHaveLength(1);
     expect(await within(screen.getByRole('banner')).findByText(OVERFLOW_TEXT, {}, { timeout: 4000 })).toBeInTheDocument();
     expect(screen.getByTestId('apply-autosave-announcer')).toHaveTextContent(OVERFLOW_TEXT);
-    expect(screen.getByText('2001/2000')).toBeInTheDocument();
+    expect(screen.getByText('301/300')).toBeInTheDocument();
 
-    // 직전 저장값과 같은 2000자로 돌아와도 다시 저장해야 안내가 사라진다.
+    // 직전 저장값과 같은 300자로 돌아와도 다시 저장해야 안내가 사라진다.
     fireEvent.change(textarea, { target: { value: fullText } });
     await waitFor(() => expect(draftBodies).toHaveLength(2), { timeout: 4000 });
     expect(draftBodies[1]).toEqual({ answers: [{ questionId: TEXT_QUESTION_ID, values: [fullText] }] });
@@ -2162,15 +2162,15 @@ describe('자동저장 — 보내는 때와 재전송', () => {
     expect(screen.queryByText(OVERFLOW_TEXT)).not.toBeInTheDocument();
     expect(screen.getByTestId('apply-autosave-announcer')).toBeEmptyDOMElement();
 
-    const otherFullText = `${'a'.repeat(1999)}b`;
+    const otherFullText = `${'a'.repeat(299)}b`;
     fireEvent.change(textarea, { target: { value: otherFullText } });
     await waitFor(() => expect(draftBodies).toHaveLength(3), { timeout: 4000 });
     expect(draftBodies.at(-1)).toEqual({ answers: [{ questionId: TEXT_QUESTION_ID, values: [otherFullText] }] });
   }, 20_000);
 
-  it('불러온 임시저장이 2000자를 넘으면 다른 답을 고쳐도 PUT 대신 안내를 띄우고, 줄이면 저장한다', async () => {
+  it('불러온 임시저장이 300자를 넘으면 다른 답을 고쳐도 PUT 대신 안내를 띄우고, 줄이면 저장한다', async () => {
     const draftBodies: unknown[] = [];
-    const overflowText = 'a'.repeat(2300);
+    const overflowText = 'a'.repeat(600);
     server.use(
       mockRecruitmentDetailHandler(makeRecruitment({ questionItems: MIXED_QUESTION_ITEMS })),
       http.get(`*/recruitments/${RECRUITMENT_ID}/draft`, () =>
@@ -2194,14 +2194,14 @@ describe('자동저장 — 보내는 때와 재전송', () => {
 
     const textarea = await screen.findByRole('textbox', { name: /지원 동기/ });
     expect(textarea).toHaveValue(overflowText);
-    expect(screen.getByText('2000자까지만 입력돼요.')).toBeInTheDocument();
+    expect(screen.getByText('300자까지만 입력돼요.')).toBeInTheDocument();
     await user.click(screen.getByRole('radio', { name: '월요일' }));
     await new Promise((resolve) => setTimeout(resolve, 3000));
     expect(draftBodies).toHaveLength(0);
     expect(await within(screen.getByRole('banner')).findByText(OVERFLOW_TEXT, {}, { timeout: 4000 })).toBeInTheDocument();
-    expect(screen.getByText('2300/2000')).toBeInTheDocument();
+    expect(screen.getByText('600/300')).toBeInTheDocument();
 
-    const fullText = 'a'.repeat(2000);
+    const fullText = 'a'.repeat(300);
     fireEvent.change(textarea, { target: { value: fullText } });
     await waitFor(() => expect(draftBodies).toHaveLength(1), { timeout: 4000 });
     expect(draftBodies[0]).toEqual({
@@ -2217,28 +2217,28 @@ describe('자동저장 — 보내는 때와 재전송', () => {
 });
 
 describe('ApplyForm — 주관식 글자 수', () => {
-  it('주관식 입력칸은 서버 한도 2000자로 막고 지금 글자 수를 보여준다', async () => {
+  it('주관식 입력칸은 서버 한도 300자로 막고 지금 글자 수를 보여준다', async () => {
     const user = userEvent.setup();
     renderForm();
     const textarea = screen.getByRole('textbox', { name: /지원 동기/ });
 
-    // 서버 UpsertDraftRequest·SubmitApplicationRequest 의 @Size(max = 2000) 과 같은 값이다.
-    expect(textarea).toHaveAttribute('maxlength', '2000');
-    expect(screen.getByText('0/2000')).toBeInTheDocument();
+    // 서버 UpsertDraftRequest·SubmitApplicationRequest 의 @Size(max = 300) 과 같은 값이다.
+    expect(textarea).toHaveAttribute('maxlength', '300');
+    expect(screen.getByText('0/300')).toBeInTheDocument();
 
     await user.type(textarea, '열정');
-    expect(screen.getByText('2/2000')).toBeInTheDocument();
+    expect(screen.getByText('2/300')).toBeInTheDocument();
   });
 
-  it('2000자에 닿으면 글자 수를 강조하고 더 들어가지 않는다고 알린다', async () => {
+  it('300자에 닿으면 글자 수를 강조하고 더 들어가지 않는다고 알린다', async () => {
     renderForm();
     const textarea = screen.getByRole('textbox', { name: /지원 동기/ });
-    expect(screen.queryByText('2000자까지만 입력돼요.')).not.toBeInTheDocument();
+    expect(screen.queryByText('300자까지만 입력돼요.')).not.toBeInTheDocument();
 
-    fireEvent.change(textarea, { target: { value: 'a'.repeat(2000) } });
+    fireEvent.change(textarea, { target: { value: 'a'.repeat(300) } });
 
-    expect(screen.getByText('2000자까지만 입력돼요.')).toBeInTheDocument();
-    expect(screen.getByText('2000/2000')).toHaveClass('text-warm-deep');
+    expect(screen.getByText('300자까지만 입력돼요.')).toBeInTheDocument();
+    expect(screen.getByText('300/300')).toHaveClass('text-warm-deep');
   });
 
   it('필수 질문을 비우고 제출하면 그 질문 카드에 오류 테두리가 붙는다', async () => {

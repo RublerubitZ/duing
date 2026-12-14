@@ -117,15 +117,15 @@ describe('collectAnswerViolations', () => {
     });
   });
 
-  it('2000자를 넘은 주관식은 필수·선택과 상관없이 막고, 정확히 2000자는 통과한다', () => {
+  it('300자를 넘은 주관식은 필수·선택과 상관없이 막고, 정확히 300자는 통과한다', () => {
     const violations = collectAnswerViolations(
       [TEXT_REQUIRED, TEXT_OPTIONAL],
-      answersOf({ 'q-text': ['a'.repeat(2000)], 'q-note': ['b'.repeat(2001)] }),
+      answersOf({ 'q-text': ['a'.repeat(300)], 'q-note': ['b'.repeat(301)] }),
     );
     expect(violations).toEqual({ 'q-note': TEXT_TOO_LONG_MESSAGE });
   });
 
   it('길이 안내 문구는 줄일 한도를 알려 준다', () => {
-    expect(TEXT_TOO_LONG_MESSAGE).toBe('2000자를 넘었어요. 2000자 이내로 줄여주세요.');
+    expect(TEXT_TOO_LONG_MESSAGE).toBe('300자를 넘었어요. 300자 이내로 줄여주세요.');
   });
 });
