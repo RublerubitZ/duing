@@ -2386,6 +2386,20 @@ describe('ApplyForm — 진행 레일 화면', () => {
     expect(await within(card).findByText('취미 · 중앙동아리')).toBeInTheDocument();
   });
 
+  it('데스크톱 레일의 최대 높이는 main 아래 여백만큼 더 뺀다 — 맨 아래로 내려도 레일 위쪽이 창 밖으로 밀리지 않게', () => {
+    // 레일 감싸개는 main 아래 여백 위에서 끝난다 — 맨 아래 스크롤에서 sticky 레일은 '창 높이 − 아래 여백' 안으로 밀려 올라가므로,
+    // 최대 높이가 그보다 크면 위 끝이 0 위로 나간다(12/14 측정: 1280×380 에서 −48px).
+    renderForm();
+    const bottomPadding = /(?:^|\s)lg:pb-(\d+)(?:\s|$)/.exec(screen.getByRole('main').className);
+    expect(bottomPadding).not.toBeNull();
+    const bottomPaddingRem = Number(bottomPadding?.[1]) / 4;
+    expect(screen.getByRole('region', { name: '작성 현황' })).toHaveClass(
+      'lg:sticky',
+      'lg:top-6',
+      `lg:max-h-[calc(100dvh-${bottomPaddingRem}rem)]`,
+    );
+  });
+
   it('모바일에서 길게 넘치는 모집 안내는 접혀 있고 모두 보기로 펼친다', async () => {
     const user = userEvent.setup();
     const scrollHeight = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(400);

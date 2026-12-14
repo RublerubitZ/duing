@@ -56,9 +56,11 @@ const STATUS_LABEL: Record<QuestionStatus, string> = {
 // 모바일 = 아래 고정 바, 데스크톱 = 레일의 sticky 카드. 같은 요소의 클래스로 바꿔 제출 버튼이 DOM 에 하나만 있게 한다.
 // 하단 바 규약: data-bottom-bar(토스트가 재서 비켜 뜬다)·z-40(시트·다이얼로그 z-50 아래)·border-t. 데스크톱은 상태 강조 카드처럼 투명 1px(고대비에서만 보임).
 // 짧은 화면(1024 미만이면서 높이 400 이하)에서는 고정을 풀어 폼 뒤 흐름에 둔다 — 상단 바와 같은 조건(ApplyForm).
+// 데스크톱 최대 높이는 ApplyForm main 의 아래 여백(lg:pb-24)만큼 뺀다 — 레일 감싸개가 그 여백 위에서 끝나, 맨 아래 스크롤에서
+// 레일이 '창 높이 − 6rem' 안으로 밀려 올라간다. 그보다 크면 위쪽이 창 밖으로 잘리고, 작으면 지금 잘리지 않는 레일까지 줄어든다.
 const PANEL_CLASS = cn(
   'fixed inset-x-0 bottom-0 z-40 flex items-center gap-2 border-t border-line bg-paper pb-[calc(0.625rem+env(safe-area-inset-bottom))] pl-2 pr-3 pt-2.5 max-lg:[@media(max-height:400px)]:static',
-  'lg:sticky lg:inset-x-auto lg:bottom-auto lg:top-6 lg:z-auto lg:max-h-[calc(100dvh-3rem)] lg:flex-col lg:items-stretch lg:gap-3.5 lg:rounded-lg lg:border lg:border-transparent lg:px-4 lg:pb-4 lg:pt-[22px]',
+  'lg:sticky lg:inset-x-auto lg:bottom-auto lg:top-6 lg:z-auto lg:max-h-[calc(100dvh-6rem)] lg:flex-col lg:items-stretch lg:gap-3.5 lg:rounded-lg lg:border lg:border-transparent lg:px-4 lg:pb-4 lg:pt-[22px]',
 );
 
 type PendingJump = {
