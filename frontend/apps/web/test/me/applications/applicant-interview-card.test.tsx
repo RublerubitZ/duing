@@ -292,7 +292,9 @@ describe('ApplicantInterviewCard', () => {
 
     renderCard();
 
-    expect(await screen.findByText('주말은 모두 불가합니다.')).toBeInTheDocument();
+    const alternativeText = await screen.findByText('주말은 모두 불가합니다.');
+    // 사유는 여러 줄 textarea 로 받는다 — 줄바꿈을 살리고 공백 없는 긴 문자열은 줄 안에서 접는다.
+    expect(alternativeText).toHaveClass('whitespace-pre-wrap', '[overflow-wrap:anywhere]');
   });
 
   it('마감된 미응답 카드는 마감 안내를 보여준다', async () => {
@@ -340,7 +342,8 @@ describe('ApplicantInterviewCard', () => {
     renderCard();
 
     expect(await screen.findByText(/6월 25일/)).toBeInTheDocument();
-    expect(screen.getByText('공학관 202호')).toBeInTheDocument();
+    // 가로 flex 안의 장소 칸 — 긴 Zoom 링크가 최소 폭을 밀어 지원 상세 창을 가로로 넓히지 않게 접는다.
+    expect(screen.getByText('공학관 202호')).toHaveClass('min-w-0', '[overflow-wrap:anywhere]');
   });
 
   it('가능없음으로 응답한 뒤 변경하기를 누르면 토글과 사유가 채워진 채 열린다', async () => {

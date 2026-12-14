@@ -169,6 +169,7 @@ export function ApplicantInterviewCard({ applicationId }: Props) {
           </p>
           {myAlternativeText && (
             <p
+              className="whitespace-pre-wrap [overflow-wrap:anywhere]"
               style={{
                 fontSize: 12.5,
                 color: 'var(--charcoal-3)',
@@ -223,7 +224,10 @@ export function ApplicantInterviewCard({ applicationId }: Props) {
             <dt style={{ color: 'var(--charcoal-3)', minWidth: 32, fontWeight: 600 }}>
               장소
             </dt>
-            <dd style={{ color: 'var(--ink-deep)', margin: 0 }}>
+            <dd
+              className="min-w-0 [overflow-wrap:anywhere]"
+              style={{ color: 'var(--ink-deep)', margin: 0 }}
+            >
               {scheduledInterview.location ?? '미정'}
             </dd>
           </div>
