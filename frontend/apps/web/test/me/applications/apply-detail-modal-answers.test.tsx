@@ -57,7 +57,7 @@ describe('ApplyDetailModal — 지원서 답변 표시', () => {
       </ToastProvider>,
     );
 
-    // 기본 정규화가 \n 을 공백으로 합쳐 찾으므로, 찾은 요소의 원문에 \n 이 남아 있는지 따로 본다.
+    // 원문 \n 확인은 수정 전에도 통과한다(React 가 \n 을 DOM 에 그대로 둠) — 화면 줄바꿈의 실제 가드는 아래 whitespace-pre-wrap 단언이다.
     const multilineAnswer = screen.getByText('줄1 줄2');
     expect(multilineAnswer.textContent).toBe('줄1\n줄2');
     expect(multilineAnswer).toHaveClass('whitespace-pre-wrap', '[overflow-wrap:anywhere]');
