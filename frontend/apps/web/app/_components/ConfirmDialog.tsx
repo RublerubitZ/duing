@@ -82,15 +82,15 @@ export function ConfirmDialog({
         onCloseAutoFocus={onCloseAutoFocus}
       >
         <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          {description && <DialogDescription>{description}</DialogDescription>}
+          <DialogTitle className="break-keep [overflow-wrap:anywhere]">{title}</DialogTitle>
+          {description && <DialogDescription className="break-keep [overflow-wrap:anywhere]">{description}</DialogDescription>}
         </DialogHeader>
 
         {/* 실패는 모달 안에 남긴다 — 바깥에 그리면 오버레이와 aria-hidden 뒤에 갇혀 눈에도
             스크린리더에도 닿지 않는다. role="alert" 이 나중에 나타나는 이 문구를 즉시 읽게 한다.
             errorMessage 를 넘기지 않으면 이 노드 자체가 없어 기존 소비처 DOM 은 그대로다. */}
         {errorMessage && (
-          <p role="alert" className="rounded-md bg-coral/5 px-3 py-2 text-sm text-coral-deep">
+          <p role="alert" className="rounded-md bg-coral/5 px-3 py-2 text-sm text-coral-deep break-keep [overflow-wrap:anywhere]">
             {errorMessage}
           </p>
         )}

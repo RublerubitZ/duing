@@ -138,11 +138,10 @@ describe('mergeTriageQueue', () => {
     expect(merged.map((item) => `${item.area}:${item.id}`)).toEqual(['REPORT:1', 'PROMOTION:1']);
   });
 
-  it(`가장 오래된 ${ADMIN_TRIAGE_QUEUE_LIMIT}건까지만 남긴다`, () => {
+  it(`${ADMIN_TRIAGE_QUEUE_LIMIT}건을 넘어도 자르지 않고 받은 행 전부를 오래된 순으로 준다 — 카드가 페이지로 나눈다`, () => {
     const items = Array.from({ length: 12 }, (_, index) => reportItem(index + 1, `2026-10-${String(10 + index).padStart(2, '0')}T00:00:00Z`));
     const merged = mergeTriageQueue(items.slice().reverse());
-    expect(merged).toHaveLength(ADMIN_TRIAGE_QUEUE_LIMIT);
-    expect(merged.map((item) => item.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    expect(merged.map((item) => item.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
   });
 
   it('빈 목록이면 빈 배열', () => {

@@ -44,8 +44,9 @@ export function DetailRow({ label, value, multiline = false }: DetailRowProps) {
         borderBottom: '1px solid var(--gray-line)',
         fontSize: 13.5,
       }}>
-        <div style={{ color: 'var(--charcoal-3)', fontWeight: 600, wordBreak: 'keep-all' }}>{label}</div>
-        <div style={{
+        <div className="[overflow-wrap:anywhere]" style={{ color: 'var(--charcoal-3)', fontWeight: 600, wordBreak: 'keep-all' }}>{label}</div>
+        {/* 주관식 답변의 줄바꿈을 살리고, 공백 없는 긴 URL 이 sm 격자 트랙을 늘리지 않게 min-content 까지 줄여 접는다. */}
+        <div className="whitespace-pre-wrap [overflow-wrap:anywhere]" style={{
           color: 'var(--ink-deep)',
           fontWeight: 500,
           lineHeight: 1.6,

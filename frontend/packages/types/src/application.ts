@@ -96,7 +96,6 @@ export type Applicant = {
   college: College;
   major: string;
   grade: Grade;
-  answers: string[];
   status: ApplicationStatus;
   submittedAt: string;
   interviewStartAt: string | null;

@@ -33,35 +33,37 @@ import {
 import { resolveHeroToasts, type HeroActivity } from '../../app/_components/sections/hero-activity';
 
 const NOW = new Date('2026-06-28T12:00:00.000Z');
-const fallbackToasts = resolveHeroToasts([], NOW);
+const noToasts = resolveHeroToasts([], NOW);
 
 describe('HeroRightVisual', () => {
   it('목업 카드 카피(트레몰로/두잉코드/면접 확정!)를 렌더하지 않는다', () => {
-    render(<HeroRightVisual toasts={fallbackToasts} />);
+    render(<HeroRightVisual toasts={noToasts} />);
     expect(screen.queryByText('트레몰로')).not.toBeInTheDocument();
     expect(screen.queryByText('두잉코드')).not.toBeInTheDocument();
     expect(screen.queryByText('면접 확정!')).not.toBeInTheDocument();
   });
 
   it('일러스트를 alt 와 함께 렌더한다', () => {
-    render(<HeroRightVisual toasts={fallbackToasts} />);
+    render(<HeroRightVisual toasts={noToasts} />);
     expect(
       screen.getByRole('img', { name: '두잉 — 캠퍼스 동아리 활동 일러스트레이션' }),
     ).toBeInTheDocument();
   });
 
   it('시안대로 모집중 카드를 두지 않는다', () => {
-    render(<HeroRightVisual toasts={fallbackToasts} />);
+    render(<HeroRightVisual toasts={noToasts} />);
     expect(screen.queryByText(/이번 학기 모집중/)).not.toBeInTheDocument();
   });
 
-  it('활동이 없으면 폴백 토스트 한 장만 렌더한다', () => {
-    render(<HeroRightVisual toasts={fallbackToasts} />);
-    expect(screen.getAllByText('캠퍼스 동아리')).toHaveLength(1);
-    expect(screen.getByText('신규 모집 오픈')).toBeInTheDocument();
+  it('활동이 없으면 토스트 자리를 그리지 않고 일러스트만 둔다', () => {
+    render(<HeroRightVisual toasts={noToasts} />);
+    expect(screen.queryByRole('group', { name: '최근 동아리 활동' })).not.toBeInTheDocument();
+    expect(screen.queryByText('캠퍼스 동아리')).not.toBeInTheDocument();
+    expect(screen.queryByText('신규 모집 오픈')).not.toBeInTheDocument();
+    expect(screen.getByRole('img', { name: '두잉 — 캠퍼스 동아리 활동 일러스트레이션' })).toBeInTheDocument();
   });
 
-  it('실활동 토스트는 동아리명·발생문구를 렌더한다(폴백 대체)', () => {
+  it('실활동 토스트는 동아리명·발생문구를 렌더한다', () => {
     const toasts = resolveHeroToasts(
       [
         { type: 'NOTICE_CREATED', clubName: '두잉코딩', occurredAt: '2026-06-28T11:30:00.000Z' },
@@ -70,11 +72,11 @@ describe('HeroRightVisual', () => {
       NOW,
     );
     render(<HeroRightVisual toasts={toasts} />);
+    expect(screen.getByRole('group', { name: '최근 동아리 활동' })).toBeInTheDocument();
     expect(screen.getByText('두잉코딩')).toBeInTheDocument();
     expect(screen.getByText('새 공지 등록')).toBeInTheDocument();
     expect(screen.getByText('캠퍼스밴드')).toBeInTheDocument();
     expect(screen.getByText('합격자 발표')).toBeInTheDocument();
-    expect(screen.queryByText('캠퍼스 동아리')).not.toBeInTheDocument();
   });
 });
 
@@ -86,8 +88,16 @@ describe('HomeHero (server component)', () => {
     render(<>{await HomeHero()}</>);
 
     expect(screen.queryByText(/이번 학기 모집중/)).not.toBeInTheDocument();
-    // 활동 토스트는 우측 비주얼의 캐러셀 한 자리뿐이다.
-    expect(screen.getAllByText('캠퍼스 동아리')).toHaveLength(1);
+  });
+
+  it('활동이 없으면 토스트 자리를 그리지 않는다 — 가짜 활동("캠퍼스 동아리 · 방금 전")을 띄우지 않는다', async () => {
+    mockFetchClubStats.mockResolvedValueOnce({ totalCount: 40, recruitingCount: 16 });
+    mockFetchPublicActivities.mockResolvedValueOnce([]);
+
+    render(<>{await HomeHero()}</>);
+
+    expect(screen.queryByRole('group', { name: '최근 동아리 활동' })).not.toBeInTheDocument();
+    expect(screen.queryByText('캠퍼스 동아리')).not.toBeInTheDocument();
   });
 
   it('통계 조회에 실패해도 히어로가 렌더된다(문구만 숫자 없는 기본형으로 내려간다)', async () => {

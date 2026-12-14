@@ -11,7 +11,7 @@ import type {
 } from '@duing/types';
 import { parseKstInstant } from './dashboardDate';
 
-/** 대기열에 보여 줄 최대 행 수. 서버가 오래된 순으로 주는 시설 검토 대기도 이만큼만 받는다. */
+/** 대기열 카드 한 페이지의 행 수 — 최신순 목록의 끝 페이지는 첫 페이지가 정확하도록 가장 오래된 이만큼을 받는다. */
 export const ADMIN_TRIAGE_QUEUE_LIMIT = 10;
 /** 최신순 목록을 받는 페이지 크기 — 서버 상한(100)이다. */
 export const ADMIN_TRIAGE_PAGE_SIZE = 100;
@@ -139,7 +139,12 @@ export const staleRecruitmentTriageItems = (recruitments: AdminRecruitmentListIt
 // shortcut: 정렬 비교마다 시각 문자열을 다시 파싱하고, 칸·대기열 카드가 같은 훅을 불러 두 번 합친다 — 영역마다 100건씩 차는 규모가 되면 훅에서 입력 data 기준으로 memo 한다.
 const waitingMs = (item: AdminTriageItem): number => parseKstInstant(item.waitingSince).getTime();
 
-/** (영역, 식별자)로 중복을 빼고 오래 기다린 순 → 영역 순서 → 식별자 순으로 정렬해 상위 QUEUE_LIMIT 건. */
+/**
+ * (영역, 식별자)로 중복을 빼고 오래 기다린 순 → 영역 순서 → 식별자 순으로 정렬한 받은 행 전부 — 카드가 QUEUE_LIMIT 건씩 나눠 보여 준다.
+ * shortcut: 최신순 목록 하나(문의 접수·답변중, 시설 충돌은 각각)가 210건 이상이면 최신 100건과 끝 페이지(10~109건) 사이가 빠지고,
+ * 시설 검토 대기는 오래된 순 100건만 받아 100건을 넘으면 최근 건이 빠진다 — 첫 페이지는 정확하지만 뒤 페이지에서 그 건들이 빠진다.
+ * 목록 하나가 100건을 넘는 일이 생기면 서버 통합 대기열 API 로 옮긴다.
+ */
 export const mergeTriageQueue = (items: AdminTriageItem[]): AdminTriageItem[] => {
   // 끝 페이지를 받는 사이 새 건이 들어오면 페이지 경계가 밀려 같은 건이 두 번 온다.
   const seenKeys = new Set<string>();
@@ -153,8 +158,7 @@ export const mergeTriageQueue = (items: AdminTriageItem[]): AdminTriageItem[] =>
     .sort(
       (left, right) =>
         waitingMs(left) - waitingMs(right) || AREA_ORDER[left.area] - AREA_ORDER[right.area] || left.id - right.id,
-    )
-    .slice(0, ADMIN_TRIAGE_QUEUE_LIMIT);
+    );
 };
 
 export const oldestWaitingSince = (items: AdminTriageItem[]): string | null => {
