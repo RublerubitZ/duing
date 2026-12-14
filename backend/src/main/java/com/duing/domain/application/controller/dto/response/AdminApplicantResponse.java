@@ -7,7 +7,7 @@ import com.duing.global.time.TimeMapper;
 import java.time.Instant;
 
 /**
- * 총동연 지원자 목록 행. 운영진 목록과 달리 학년·답변 미리보기·평가 점수를 담지 않는다 —
+ * 총동연 지원자 목록 행. 운영진 목록과 달리 학년·평가 점수를 담지 않는다 —
  * 총동연은 심사 주체가 아니라 감독 주체라 신원 확인에 필요한 최소 항목만 본다.
  */
 public record AdminApplicantResponse(

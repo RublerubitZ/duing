@@ -4,8 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.hasKey;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
 
 import com.duing.common.IntegrationTestBase;
 import com.duing.common.TestcontainersConfiguration;
@@ -170,7 +172,7 @@ class RecruitmentQuestionTypesIntegrationTest extends IntegrationTestBase {
                     .body("data.answers[2].question", equalTo(INTEREST_QUESTION_TEXT))
                     .body("data.answers[2].answer", equalTo("백엔드, 프론트엔드"));
 
-        // 운영진 목록 미리보기 — 여기에도 choiceId 가 아니라 라벨이 실려야 한다.
+        // 운영진 목록 — 답변은 싣지 않는다(답변 표시는 위 상세 API 만 맡는다).
         RestAssured.given()
                     .header(HttpHeaders.AUTHORIZATION, "Bearer " + leaderToken)
                 .when()
@@ -178,8 +180,7 @@ class RecruitmentQuestionTypesIntegrationTest extends IntegrationTestBase {
                 .then()
                     .statusCode(HttpStatus.OK.value())
                     .body("data", hasSize(1))
-                    .body("data[0].answers", contains(
-                            MOTIVATION_ANSWER_TEXT, "평일", "백엔드, 프론트엔드"));
+                    .body("data[0]", not(hasKey("answers")));
     }
 
     @Test

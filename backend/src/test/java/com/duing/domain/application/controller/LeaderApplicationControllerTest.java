@@ -1,11 +1,12 @@
 package com.duing.domain.application.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.endsWith;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.everyItem;
+import static org.hamcrest.Matchers.hasKey;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.nullValue;
 
@@ -108,7 +109,7 @@ class LeaderApplicationControllerTest extends IntegrationTestBase {
     }
 
     @Test
-    @DisplayName("지원자 목록 행은 신원·학년·답변·제출시각을 채우고 미배정 면접·미평가 항목은 null 로 내려준다")
+    @DisplayName("지원자 목록 행은 신원·학년·제출시각을 채우고 미배정 면접·미평가 항목은 null 로 내려주며 답변은 싣지 않는다")
     void applicantRowCarriesEveryResponseField() {
         Club club = saveActiveClub("행스키마동아리");
         clubMemberRepository.save(ClubMember.asLeader(club, leader));
@@ -134,8 +135,8 @@ class LeaderApplicationControllerTest extends IntegrationTestBase {
                 .body("data[0].college", equalTo("EDUCATION"))
                 .body("data[0].major", equalTo("교육학"))
                 .body("data[0].grade", equalTo("FRESHMAN"))
-                // jsonb 답변이 projection 을 거쳐도 폼 질문 순서대로 그대로 복원된다
-                .body("data[0].answers", contains("열심히 하겠습니다."))
+                // 답변이 저장돼 있어도 목록에는 싣지 않는다 — 답변은 상세 API 로만 본다
+                .body("data[0]", not(hasKey("answers")))
                 .body("data[0].status", equalTo("SUBMITTED"))
                 .body("data[0].submittedAt", endsWith("Z"))
                 .body("data[0].interviewStartAt", nullValue())

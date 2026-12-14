@@ -652,9 +652,9 @@ describe('RecruitmentDetailPage — 이 모집에서 할 일 카드', () => {
       statsSummaryHandler({ total: 3, submitted: 2, onHold: 1, oldestPendingSubmittedAt: '2026-10-20T01:00:00Z' }),
       submittedApplicantsHandler([
         { applicationId: 21, userId: 1, userName: '박지후', studentId: '20260021', college: 'GLOBAL_BUSINESS', major: '경영학과', grade: 'FRESHMAN',
-          answers: [], status: 'SUBMITTED', submittedAt: '2026-10-25T01:00:00Z', interviewStartAt: null, myScore: null },
+          status: 'SUBMITTED', submittedAt: '2026-10-25T01:00:00Z', interviewStartAt: null, myScore: null },
         { applicationId: 20, userId: 2, userName: '김서연', studentId: '20260020', college: 'GLOBAL_BUSINESS', major: '경영학과', grade: 'FRESHMAN',
-          answers: [], status: 'SUBMITTED', submittedAt: '2026-10-20T01:00:00Z', interviewStartAt: null, myScore: null },
+          status: 'SUBMITTED', submittedAt: '2026-10-20T01:00:00Z', interviewStartAt: null, myScore: null },
       ]),
     );
     renderPage();

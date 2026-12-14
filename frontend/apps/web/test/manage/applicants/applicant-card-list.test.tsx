@@ -12,7 +12,6 @@ const baseApplicant: Applicant = {
   college: 'IT_ENGINEERING',
   major: '컴퓨터공학과',
   grade: 'JUNIOR',
-  answers: [],
   status: 'SUBMITTED',
   submittedAt: '2026-05-01T10:00:00',
   interviewStartAt: '2026-05-10T14:00:00',
