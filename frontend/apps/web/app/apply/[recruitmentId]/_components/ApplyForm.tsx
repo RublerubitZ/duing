@@ -30,7 +30,7 @@ import { ApplyProgressPanel } from './ApplyProgressPanel';
 import { toRoute } from '../../../_lib/route';
 import { captureEvent } from '../../../_lib/analytics';
 import { runAfterOverlayTraversal } from '../_lib/afterOverlayTraversal';
-import { collectAnswerViolations } from '../_lib/applyAnswers';
+import { collectAnswerViolations, fieldErrorSummary } from '../_lib/applyAnswers';
 
 type Props = {
   recruitment: RecruitmentDetail;
@@ -309,10 +309,11 @@ export function ApplyForm({ recruitment, recruitmentId, questionItems, initialAn
         </div>
       </header>
 
-      {/* 항상 붙어 있는 낭독 영역 — 내용과 함께 삽입되는 라이브 영역은 읽히지 않을 수 있다. 검증 요약과 자동저장 실패는 따로 둔다. */}
+      {/* 항상 붙어 있는 낭독 영역 — 내용과 함께 삽입되는 라이브 영역은 읽히지 않을 수 있다. 검증 요약과 자동저장 실패는 따로 둔다.
+          문항 오류를 모두 고치면 요약을 비운다(지우는 변화는 읽히지 않는다). 일부만 고쳤을 때는 다시 읽히지 않게 글을 바꾸지 않는다. */}
       <div data-testid="apply-validation-announcer" aria-live="polite" className="sr-only">
-        {validationAnnouncement !== null && (
-          <p key={validationAnnouncement.attempt}>{`확인이 필요한 문항이 ${validationAnnouncement.violatedCount}개 있어요`}</p>
+        {validationAnnouncement !== null && Object.keys(fieldErrors).length > 0 && (
+          <p key={validationAnnouncement.attempt}>{fieldErrorSummary(validationAnnouncement.violatedCount)}</p>
         )}
       </div>
       <div data-testid="apply-autosave-announcer" aria-live="polite" className="sr-only">
@@ -338,7 +339,7 @@ export function ApplyForm({ recruitment, recruitmentId, questionItems, initialAn
                 PROGRAMMATIC_FOCUS_RING_CLASS,
               )}
             >
-              <p className="text-sm text-coral-deep">
+              <p className="break-keep text-sm text-coral-deep">
                 {isNotStarted
                   ? '아직 모집이 시작되지 않아 임시저장과 제출을 할 수 없어요.'
                   : '모집이 마감되어 임시저장과 제출을 할 수 없어요.'}

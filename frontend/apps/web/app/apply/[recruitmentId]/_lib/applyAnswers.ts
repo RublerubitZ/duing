@@ -80,10 +80,15 @@ export function computeApplyProgress(
   };
 }
 
+/** 제출 검증 요약 — 레일·시트 안내 줄과 검증 요약 낭독이 같은 문장을 쓴다. */
+export function fieldErrorSummary(fieldErrorCount: number): string {
+  return `확인이 필요한 문항이 ${fieldErrorCount}개 있어요`;
+}
+
 /** 진행 패널 안내 줄 — 긴 문장은 데스크톱 레일·시트, 짧은 문장은 모바일 아래 바. */
 export function progressGuidance(progress: ApplyProgress, fieldErrorCount: number): ProgressGuidance {
   if (fieldErrorCount > 0) {
-    return { long: `확인이 필요한 문항이 ${fieldErrorCount}개 있어요`, short: `확인할 문항 ${fieldErrorCount}개`, tone: 'error' };
+    return { long: fieldErrorSummary(fieldErrorCount), short: `확인할 문항 ${fieldErrorCount}개`, tone: 'error' };
   }
   const remaining = progress.remainingRequiredCount;
   if (remaining > 0) return { long: `필수 문항 ${remaining}개가 남았어요`, short: `필수 ${remaining}개 남음`, tone: 'pending' };

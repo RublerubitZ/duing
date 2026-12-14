@@ -298,7 +298,7 @@ export function ApplyProgressPanel({
             onSelect={onJumpToQuestion}
             className="min-h-0 overflow-y-auto"
           />
-          <p className={cn('px-2 text-[12.5px]', isClosed ? 'text-coral-deep' : toneClass)}>
+          <p className={cn('break-keep px-2 text-[12.5px]', isClosed ? 'text-coral-deep' : toneClass)}>
             {isClosed ? `${closedLabel} — 임시저장과 제출을 할 수 없어요` : guidance.long}
           </p>
         </div>
@@ -347,7 +347,7 @@ export function ApplyProgressPanel({
               fieldErrorQuestionIds={fieldErrorQuestionIds}
               onSelect={handleSheetSelect}
             />
-            <p className={cn('mx-2.5 mt-3.5 text-[13px]', isClosed ? 'text-coral-deep' : toneClass)}>
+            <p className={cn('mx-2.5 mt-3.5 break-keep text-[13px]', isClosed ? 'text-coral-deep' : toneClass)}>
               {isClosed ? `${closedLabel} — 임시저장과 제출을 할 수 없어요` : guidance.long}
             </p>
           </SheetContent>

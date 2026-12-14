@@ -214,7 +214,8 @@ describe('ApplyProgressPanel', () => {
     renderPanel({ closedLabel: '모집 마감' });
     await user.click(screen.getByRole('button', { name: /작성 현황 보기/ }));
     const sheet = await screen.findByRole('dialog', { name: '작성 현황' });
-    expect(within(sheet).getByText('모집 마감 — 임시저장과 제출을 할 수 없어요')).toBeInTheDocument();
+    // 어절 단위 줄바꿈 — 좁은 시트에서 '없어/요' 처럼 한 음절만 넘어가지 않게.
+    expect(within(sheet).getByText('모집 마감 — 임시저장과 제출을 할 수 없어요')).toHaveClass('break-keep');
     expect(within(sheet).queryByText('필수 문항 1개가 남았어요')).not.toBeInTheDocument();
   });
 

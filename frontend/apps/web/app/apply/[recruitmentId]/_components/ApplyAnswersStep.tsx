@@ -36,8 +36,9 @@ const CHOICE_TILE_CLASS =
 
 // 여백은 키보드 포커스에만 건다 — 항상 걸면 타일을 마우스·터치로 누를 때 브라우저가 input 으로 스크롤해 화면이 튄다(짧은 화면 0 도 같은 focus-visible 을 겹쳐야 우선순위가 같다).
 // 포커스 표시는 타일 외곽선 한 겹 — input 기본 링은 끈다. outline-none 은 '2px 투명 외곽선'이라 고대비에서 시스템 색으로 다시 보인다.
+// 타일 외곽선은 :has() 라, :has 를 지원할 때만 끈다 — 미지원 브라우저(Firefox 111~120)는 기본 링이 유일한 포커스 표시다.
 const CHOICE_INPUT_CLASS =
-  'h-[18px] w-[18px] shrink-0 accent-ink focus-visible:scroll-mb-28 focus-visible:scroll-mt-28 max-lg:[@media(max-height:400px)]:focus-visible:scroll-m-0 focus-visible:[outline:none]';
+  'h-[18px] w-[18px] shrink-0 accent-ink focus-visible:scroll-mb-28 focus-visible:scroll-mt-28 max-lg:[@media(max-height:400px)]:focus-visible:scroll-m-0 supports-[selector(:has(*))]:focus-visible:[outline:none]';
 
 // 마우스 클릭 뒤 프로그램 포커스에는 외곽선을 그리지 않고, 키보드 흐름에서만 위치를 보인다.
 export const PROGRAMMATIC_FOCUS_RING_CLASS =

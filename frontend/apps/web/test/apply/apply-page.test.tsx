@@ -2571,6 +2571,20 @@ describe('ApplyForm — 상태 표시·낭독', () => {
     expect(announcer).toBeEmptyDOMElement();
   });
 
+  it('검증에 걸린 문항을 모두 고치면 다시 제출하지 않아도 검증 요약을 비운다', async () => {
+    // 낭독 영역에 남은 글은 탐색 중 다시 읽힐 수 있다 — 고칠 것이 없는데 'N개 있어요' 가 남지 않게.
+    const user = userEvent.setup();
+    renderForm({ questionItems: MIXED_QUESTION_ITEMS });
+    const announcer = screen.getByTestId('apply-validation-announcer');
+    await user.click(screen.getByRole('button', { name: '지원서 제출하기' }));
+    expect(announcer).toHaveTextContent(/^확인이 필요한 문항이 2개 있어요$/);
+
+    await user.type(screen.getByRole('textbox', { name: /지원 동기/ }), '열정');
+    expect(announcer).not.toBeEmptyDOMElement();
+    await user.click(screen.getByRole('radio', { name: '월요일' }));
+    expect(announcer).toBeEmptyDOMElement();
+  });
+
   it('자동저장 실패 문구만 처음부터 있는 낭독 영역에 두고, 다시 저장하는 동안 글을 바꾸지 않으며, 저장되면 비운다', async () => {
     let draftPutCount = 0;
     let releaseRetry: () => void = () => {};
@@ -2708,11 +2722,26 @@ describe('ApplyForm — 문구·시각', () => {
     expect(await screen.findByRole('alert')).toHaveClass('scroll-mt-28', SHORT_SCREEN_NO_SCROLL_MARGIN);
   });
 
+  it('마감 문장(배너·레일)은 어절 단위로 줄을 바꾼다 — 한 음절만 다음 줄로 넘어가지 않게', async () => {
+    server.use(mockSubmitClosedHandler());
+    const user = userEvent.setup();
+    renderForm();
+    await user.type(screen.getByRole('textbox', { name: /지원 동기/ }), '열정');
+    await submitAndConfirm(user);
+
+    expect(within(await screen.findByRole('alert')).getByText(CLOSED_BANNER_TEXT)).toHaveClass('break-keep');
+    expect(
+      within(screen.getByRole('region', { name: '작성 현황' })).getByText('모집 마감 — 임시저장과 제출을 할 수 없어요'),
+    ).toHaveClass('break-keep');
+  });
+
   it('선택 input 은 기본 포커스 링을 끄고 타일 외곽선 한 겹만 남긴다', () => {
     renderForm({ questionItems: MIXED_QUESTION_ITEMS });
     // outline-none 은 '2px 투명 외곽선'이라 고대비에서 다시 보인다 — 외곽선 자체를 없앤다.
+    // 타일 외곽선은 :has() 로 그려진다 — 미지원 브라우저(Firefox 111~120)에서는 기본 링을 남겨 포커스가 보이게 한다.
     [...screen.getAllByRole('radio'), ...screen.getAllByRole('checkbox')].forEach((input) => {
-      expect(input).toHaveClass('focus-visible:[outline:none]');
+      expect(input).toHaveClass('supports-[selector(:has(*))]:focus-visible:[outline:none]');
+      expect(input).not.toHaveClass('focus-visible:[outline:none]');
       expect(input).not.toHaveClass('outline-none');
       expect(input.closest('label')).toHaveClass('has-[:focus-visible]:outline');
     });

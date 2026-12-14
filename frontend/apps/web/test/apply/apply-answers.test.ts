@@ -6,6 +6,7 @@ import {
   TEXT_TOO_LONG_MESSAGE,
   collectAnswerViolations,
   computeApplyProgress,
+  fieldErrorSummary,
   isQuestionAnswered,
   progressGuidance,
 } from '@/app/apply/[recruitmentId]/_lib/applyAnswers';
@@ -90,6 +91,11 @@ describe('progressGuidance', () => {
   it('필드 오류가 있으면 오류 수를 알린다', () => {
     const progress = computeApplyProgress(QUESTIONS, []);
     expect(progressGuidance(progress, 2)).toEqual({ long: '확인이 필요한 문항이 2개 있어요', short: '확인할 문항 2개', tone: 'error' });
+  });
+
+  it('오류 수 안내 문장은 검증 요약 낭독과 같은 문장 함수를 쓴다', () => {
+    expect(fieldErrorSummary(2)).toBe('확인이 필요한 문항이 2개 있어요');
+    expect(progressGuidance(computeApplyProgress(QUESTIONS, []), 3).long).toBe(fieldErrorSummary(3));
   });
 
   it('남은 필수가 있으면 남은 수를, 없으면 완료를 알린다', () => {
