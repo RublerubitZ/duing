@@ -22,6 +22,7 @@ vi.mock('next/navigation', () => ({
   useParams: () => ({ recruitmentId: '42' }),
 }));
 
+import { hasPendingSelfTraversal } from '@/app/_lib/backDismiss';
 import { ApplyForm } from '@/app/apply/[recruitmentId]/_components/ApplyForm';
 import ApplyPage from '@/app/apply/[recruitmentId]/page';
 
@@ -3082,12 +3083,73 @@ describe('ApplyForm — 포커스·스크롤 후속', () => {
 
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame'] });
       fireEvent.click(within(dialog).getByRole('button', { name: '취소' }));
+      // 회수 history.back() 은 닫힘 커밋의 마이크로태스크라 브라우저에서는 닫힘 포커스(setTimeout(0))보다 먼저 돈다 — 같은 순서로 흘린다.
+      await Promise.resolve();
       act(() => {
         vi.advanceTimersByTime(1);
       });
       expect(banner).toHaveFocus();
       return banner;
     }
+
+    /** 마커 없는 페이지 엔트리로 돌아온 popstate 를 보낸다 — state 를 비워 backDismiss 가 죽은 엔트리 건너뛰기 back 을 잇지 않게 한다. */
+    function dispatchPageEntryPopState() {
+      const historyState = vi.spyOn(window.history, 'state', 'get').mockReturnValue(null);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+      historyState.mockRestore();
+    }
+
+    it('회수 popstate 가 닫힘 포커스보다 먼저 오면 400ms 폴백을 기다리지 않고 다음 프레임에 배너를 다시 들인다', async () => {
+      // 앞선 테스트가 남긴 자기 이동 수를 비운다 — jsdom 은 pushState 때 대기 중인 이동 태스크를 지워, 회수 back() 직후 다시 연 창이
+      // 그 popstate 를 없앤다. 남아 있으면 기다릴 popstate 가 있는 것으로 본다.
+      while (hasPendingSelfTraversal()) dispatchPageEntryPopState();
+      // 브라우저는 회수 back() 의 popstate 를 닫힘 포커스보다 먼저 보낸다(실측: 보통 모션 약 135ms, 동작 줄이기 1ms 전) — back() 안에서 바로 보낸다.
+      const historyBack = vi.spyOn(window.history, 'back').mockImplementation(dispatchPageEntryPopState);
+      const { scrollIntoView, restore } = stubScrollIntoView();
+      try {
+        const banner = await closeConfirmAfterAutosaveClosed();
+        expect(historyBack).toHaveBeenCalledTimes(1);
+
+        act(() => {
+          vi.advanceTimersByTime(16);
+        });
+        expect(scrollIntoView).toHaveBeenCalledTimes(1);
+        expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
+        expect(scrollIntoView.mock.contexts[0]).toBe(banner);
+        act(() => {
+          vi.advanceTimersByTime(1000);
+        });
+        expect(scrollIntoView).toHaveBeenCalledTimes(1);
+      } finally {
+        vi.useRealTimers();
+        historyBack.mockRestore();
+        restore();
+      }
+    }, 10_000);
+
+    it.each([
+      ['휠', (banner: HTMLElement) => fireEvent.wheel(banner, { deltaY: 450 })],
+      ['터치 이동', (banner: HTMLElement) => fireEvent.touchMove(banner)],
+      ['키보드 스크롤 키', (banner: HTMLElement) => fireEvent.keyDown(banner, { key: 'PageDown' })],
+      ['포인터 누름', (banner: HTMLElement) => fireEvent.pointerDown(banner)],
+    ])('배너를 다시 들이기 전에 사용자가 직접 조작하면(%s) 다시 들이지 않는다', async (_inputName, userInput) => {
+      const historyBack = vi.spyOn(window.history, 'back').mockImplementation(() => {});
+      const { scrollIntoView, restore } = stubScrollIntoView();
+      try {
+        const banner = await closeConfirmAfterAutosaveClosed();
+        userInput(banner);
+
+        act(() => {
+          window.dispatchEvent(new PopStateEvent('popstate'));
+          vi.advanceTimersByTime(1000);
+        });
+        expect(scrollIntoView).not.toHaveBeenCalled();
+      } finally {
+        vi.useRealTimers();
+        historyBack.mockRestore();
+        restore();
+      }
+    }, 10_000);
 
     it('회수 popstate 가 오면 다음 프레임에 배너를 가장 가까운 자리로 다시 들인다', async () => {
       const historyBack = vi.spyOn(window.history, 'back').mockImplementation(() => {});

@@ -5,6 +5,7 @@ import type { FormEvent } from 'react';
 import Link from 'next/link';
 import { ChevronLeft } from 'lucide-react';
 import { useGuardedRouter } from '@/app/_lib/useGuardedRouter';
+import { hasPendingSelfTraversal } from '@/app/_lib/backDismiss';
 import { ApiError } from '@duing/api';
 import type {
   DraftAnswer,
@@ -66,6 +67,9 @@ const SAVE_STATUS_CLASS = 'inline-flex shrink-0 items-center gap-1.5 text-right 
 // 모바일에서 긴 상태를 상단 바 둘째 줄(가로 꽉 참·왼쪽 정렬)로 내린다.
 const SAVE_STATUS_OWN_LINE_CLASS = 'max-lg:min-w-0 max-lg:shrink max-lg:basis-full max-lg:pb-2 max-lg:text-left';
 
+// 마감 배너를 다시 들이기 전 사용자가 직접 스크롤·조작한 신호. 키는 스크롤 키에 한하지 않는다 — Tab 등으로 포커스를 옮긴 뒤에 배너로 끌어오지 않게.
+const USER_SCROLL_INPUT_EVENTS = ['wheel', 'touchmove', 'keydown', 'pointerdown'] as const;
+
 function draftSavedAtLabelOf(updatedAt: string | null): string | null {
   if (updatedAt === null) return null;
   const parsed = parseKstInstant(updatedAt);
@@ -98,7 +102,7 @@ export function ApplyForm({ recruitment, recruitmentId, questionItems, initialAn
   const formId = useId();
   const closedBannerRef = useRef<HTMLDivElement>(null);
   const guideHeadingRef = useRef<HTMLHeadingElement>(null);
-  // 확인 창 닫힘 뒤 배너를 다시 들이려고 건 popstate 리스너·폴백 타이머·프레임을 걷는다 — 다시 걸기 직전·언마운트 때 부른다.
+  // 확인 창 닫힘 뒤 배너를 다시 들이려고 건 popstate 리스너·폴백 타이머·프레임·조작 감시를 걷는다 — 다시 걸기 직전·언마운트 때 부른다.
   const cancelBannerRevealRef = useRef<() => void>(() => {});
 
   // 제출 중·제출 뒤(늦은 PUT 이 제출하며 지운 서버 저장본을 되살린다)와 제출로 지원 불가가 확정되면 끈다 — enabled 가 effect deps 라 보류 중인 타이머도 취소된다.
@@ -178,10 +182,23 @@ export function ApplyForm({ recruitment, recruitmentId, questionItems, initialAn
     if (!isClosedRef.current || closedBanner === null) return;
     event.preventDefault();
     closedBanner.focus();
-    // 확인 창도 닫히며 history.back() 을 회수한다 — 동작 줄이기에서는 그 popstate 의 스크롤 복원이 이 포커스 스크롤을 덮어
-    // 배너가 화면 밖에 남으므로, 복원 뒤에 한 번 더 들인다(이미 보이면 nearest 라 움직이지 않는다).
+    // 확인 창도 닫히며 history.back() 을 회수한다 — 그 popstate 의 스크롤 복원이 이 포커스보다 늦으면 포커스 스크롤을 덮어
+    // 배너가 화면 밖에 남으므로, 복원 뒤에 한 번 더 들인다(이미 보이면 nearest 라 움직이지 않는다). popstate 는 대개 이 포커스보다
+    // 먼저 와 지나가 있다 — 그때는 기다리지 않고 다음 프레임에 들인다(기다리면 400ms 폴백이 사용자가 그새 내린 화면을 끌어올린다).
     cancelBannerRevealRef.current();
-    cancelBannerRevealRef.current = runAfterOverlayTraversal(() => closedBanner.scrollIntoView({ block: 'nearest' }));
+    const cancelReveal = () => {
+      cancelTraversalWait();
+      for (const type of USER_SCROLL_INPUT_EVENTS) window.removeEventListener(type, cancelReveal, true);
+    };
+    const cancelTraversalWait = runAfterOverlayTraversal(() => {
+      cancelReveal();
+      closedBanner.scrollIntoView({ block: 'nearest' });
+    }, !hasPendingSelfTraversal());
+    // 들이기 전에 사용자가 직접 스크롤·조작하면 그 자리를 두고 다시 들이지 않는다.
+    for (const type of USER_SCROLL_INPUT_EVENTS) {
+      window.addEventListener(type, cancelReveal, { capture: true, passive: true });
+    }
+    cancelBannerRevealRef.current = cancelReveal;
   }
 
   // 평소 포커스를 받지 않는 제목(상시 tabIndex 면 글자를 누를 때 포커스가 옮겨진다)에 이때만 tabindex=-1 을 달고, 떠나면 걷는다.
