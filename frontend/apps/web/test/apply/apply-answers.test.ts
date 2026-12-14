@@ -120,6 +120,6 @@ describe('collectAnswerViolations', () => {
   });
 
   it('길이 안내 문구는 줄일 한도를 알려 준다', () => {
-    expect(TEXT_TOO_LONG_MESSAGE).toBe('2000자를 넘었어요. 2000자 이내로 줄여 주세요.');
+    expect(TEXT_TOO_LONG_MESSAGE).toBe('2000자를 넘었어요. 2000자 이내로 줄여주세요.');
   });
 });

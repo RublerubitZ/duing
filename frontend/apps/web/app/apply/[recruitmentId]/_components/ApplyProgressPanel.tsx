@@ -54,8 +54,9 @@ const STATUS_LABEL: Record<QuestionStatus, string> = {
 
 // 모바일 = 아래 고정 바, 데스크톱 = 레일의 sticky 카드. 같은 요소의 클래스로 바꿔 제출 버튼이 DOM 에 하나만 있게 한다.
 // 하단 바 규약: data-bottom-bar(토스트가 재서 비켜 뜬다)·z-40(시트·다이얼로그 z-50 아래)·border-t. 데스크톱은 상태 강조 카드처럼 투명 1px(고대비에서만 보임).
+// 짧은 화면(1024 미만이면서 높이 400 이하)에서는 고정을 풀어 폼 뒤 흐름에 둔다 — 상단 바와 같은 조건(ApplyForm).
 const PANEL_CLASS = cn(
-  'fixed inset-x-0 bottom-0 z-40 flex items-center gap-2 border-t border-line bg-paper pb-[calc(0.625rem+env(safe-area-inset-bottom))] pl-2 pr-3 pt-2.5',
+  'fixed inset-x-0 bottom-0 z-40 flex items-center gap-2 border-t border-line bg-paper pb-[calc(0.625rem+env(safe-area-inset-bottom))] pl-2 pr-3 pt-2.5 max-lg:[@media(max-height:400px)]:static',
   'lg:sticky lg:inset-x-auto lg:bottom-auto lg:top-6 lg:z-auto lg:max-h-[calc(100dvh-3rem)] lg:flex-col lg:items-stretch lg:gap-3.5 lg:rounded-lg lg:border lg:border-transparent lg:px-4 lg:pb-4 lg:pt-[22px]',
 );
 
@@ -298,7 +299,7 @@ export function ApplyProgressPanel({
             className="min-h-0 overflow-y-auto"
           />
           <p className={cn('px-2 text-[12.5px]', isClosed ? 'text-coral-deep' : toneClass)}>
-            {isClosed ? `${closedLabel} — 제출할 수 없어요` : guidance.long}
+            {isClosed ? `${closedLabel} — 임시저장과 제출을 할 수 없어요` : guidance.long}
           </p>
         </div>
       )}
@@ -326,7 +327,7 @@ export function ApplyProgressPanel({
             <div className="sticky top-0 z-10 bg-card pb-3 pt-2">
               <div aria-hidden="true" className="mx-auto mb-2.5 h-1 w-9 rounded-full bg-line" />
               <div className="flex items-center gap-2 pl-2">
-                <SheetTitle className="flex-1 text-lg font-bold">작성 현황</SheetTitle>
+                <SheetTitle className="flex-1">작성 현황</SheetTitle>
                 <p className="text-[13.5px] tabular-nums text-charcoal-2">
                   <span aria-hidden="true">
                     <strong className="font-semibold text-ink">{progress.answeredCount}</strong> / {progress.totalCount} 답함
@@ -347,7 +348,7 @@ export function ApplyProgressPanel({
               onSelect={handleSheetSelect}
             />
             <p className={cn('mx-2.5 mt-3.5 text-[13px]', isClosed ? 'text-coral-deep' : toneClass)}>
-              {isClosed ? `${closedLabel} — 제출할 수 없어요` : guidance.long}
+              {isClosed ? `${closedLabel} — 임시저장과 제출을 할 수 없어요` : guidance.long}
             </p>
           </SheetContent>
         </Sheet>

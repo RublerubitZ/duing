@@ -257,7 +257,7 @@ export function ApplyForm({ recruitment, recruitmentId, questionItems, initialAn
     !isClosed && settledAutosaveStatus.kind === 'error' ? settledAutosaveStatus.message : '';
   const saveStatus = isClosed ? (
     <span className={cn(SAVE_STATUS_CLASS, 'text-coral-deep', SAVE_STATUS_OWN_LINE_CLASS)}>
-      {isNotStarted ? '모집 시작 전' : '모집 마감'} — 임시저장 및 제출 불가
+      {isNotStarted ? '모집 시작 전' : '모집 마감'} — 임시저장·제출 불가
     </span>
   ) : (
     <span
@@ -289,8 +289,10 @@ export function ApplyForm({ recruitment, recruitmentId, questionItems, initialAn
 
   return (
     <div className="apply-paper min-h-dvh text-charcoal">
-      {/* 모바일은 스크롤해도 붙어 있는 반투명 상단 바(콘텐츠가 뒤로 지나가 헤어라인), 데스크톱은 정적 머리줄(선 없음). */}
-      <header data-apply-sticky-header className="sticky top-0 z-20 bg-cream/95 pt-[env(safe-area-inset-top)] backdrop-blur max-lg:border-b max-lg:border-line lg:static lg:bg-transparent lg:pt-0 lg:backdrop-blur-none">
+      {/* 모바일은 스크롤해도 붙어 있는 반투명 상단 바(콘텐츠가 뒤로 지나가 헤어라인), 데스크톱은 정적 머리줄(선 없음).
+          짧은 화면(1024 미만이면서 높이 400 이하 — 400% 확대·휴대폰 가로)에서는 고정 바 둘이 화면 절반을 덮어 흐름에 둔다.
+          높이 조건은 max-lg: 에 겹친다 — max-width:1023px 를 따로 쓰면 확대 배율에서 1023.x px 틈이 생긴다. */}
+      <header data-apply-sticky-header className="sticky top-0 z-20 bg-cream/95 pt-[env(safe-area-inset-top)] backdrop-blur max-lg:border-b max-lg:border-line max-lg:[@media(max-height:400px)]:static lg:static lg:bg-transparent lg:pt-0 lg:backdrop-blur-none">
         <div className="mx-auto flex min-h-[52px] max-w-layout flex-wrap items-center justify-between gap-x-3 px-4 py-1 sm:px-6 md:px-10 lg:min-h-0 lg:flex-nowrap lg:py-4">
           {/* 남는 폭은 감싸개가 차지한다 — 링크(누르는 영역·포커스 외곽선)는 이름 길이만큼만. */}
           <div className="flex min-w-0 flex-1 lg:flex-initial">
@@ -317,8 +319,8 @@ export function ApplyForm({ recruitment, recruitmentId, questionItems, initialAn
         {autosaveAnnouncement}
       </div>
 
-      {/* 모바일 하단 여백 = 고정 바 높이(약 4.5rem) + 여유 + 홈 표시줄 — 마지막 질문·제출 오류 알림이 바에 가리지 않게. */}
-      <main className="mx-auto grid max-w-layout grid-cols-1 gap-3 px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-3 sm:px-6 md:px-10 lg:grid-cols-[340px_minmax(0,1fr)] lg:grid-rows-[auto_1fr] lg:gap-x-8 lg:gap-y-4 lg:pb-24 lg:pt-1">
+      {/* 모바일 하단 여백 = 고정 바 높이(약 4.5rem) + 여유 + 홈 표시줄 — 마지막 질문·제출 오류 알림이 바에 가리지 않게. 바가 흐름에 있는 짧은 화면은 0. */}
+      <main className="mx-auto grid max-w-layout grid-cols-1 gap-3 px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-3 max-lg:[@media(max-height:400px)]:pb-0 sm:px-6 md:px-10 lg:grid-cols-[340px_minmax(0,1fr)] lg:grid-rows-[auto_1fr] lg:gap-x-8 lg:gap-y-4 lg:pb-24 lg:pt-1">
         <div className="lg:col-start-1 lg:row-start-1">
           <ApplyClubCard recruitment={recruitment} isClosed={isClosed} />
         </div>
@@ -338,8 +340,8 @@ export function ApplyForm({ recruitment, recruitmentId, questionItems, initialAn
             >
               <p className="text-sm text-coral-deep">
                 {isNotStarted
-                  ? '아직 모집이 시작되지 않았어요. 제출할 수 없습니다.'
-                  : '모집이 마감되어 더 이상 임시저장되지 않습니다. 제출도 불가합니다.'}
+                  ? '아직 모집이 시작되지 않아 임시저장과 제출을 할 수 없어요.'
+                  : '모집이 마감되어 임시저장과 제출을 할 수 없어요.'}
               </p>
             </div>
           )}
@@ -358,7 +360,7 @@ export function ApplyForm({ recruitment, recruitmentId, questionItems, initialAn
                 type="button"
                 onClick={handleRestoredNoticeClose}
                 aria-label="임시저장 안내 닫기"
-                className="btn btn-ghost btn-sm min-h-11 shrink-0 focus-visible:scroll-mb-28 focus-visible:scroll-mt-28"
+                className="btn btn-ghost btn-sm min-h-11 shrink-0 focus-visible:scroll-mb-28 focus-visible:scroll-mt-28 max-lg:[@media(max-height:400px)]:focus-visible:scroll-m-0"
               >
                 닫기
               </button>

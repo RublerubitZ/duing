@@ -165,14 +165,14 @@ describe('ApplyProgressPanel', () => {
 
   it('마감이면 남은 문항 안내 대신 마감 사유를 두고, 모바일 요약의 둘째 줄은 숨긴다', () => {
     renderPanel({ closedLabel: '모집 마감' });
-    expect(screen.getByText('모집 마감 — 제출할 수 없어요')).toBeInTheDocument();
+    expect(screen.getByText('모집 마감 — 임시저장과 제출을 할 수 없어요')).toBeInTheDocument();
     expect(screen.queryByText('필수 문항 1개가 남았어요')).not.toBeInTheDocument();
     expect(screen.queryByText('필수 1개 남음')).not.toBeInTheDocument();
   });
 
   it('시작 전이면 시작 전 사유를 둔다', () => {
     renderPanel({ closedLabel: '모집 시작 전' });
-    expect(screen.getByText('모집 시작 전 — 제출할 수 없어요')).toBeInTheDocument();
+    expect(screen.getByText('모집 시작 전 — 임시저장과 제출을 할 수 없어요')).toBeInTheDocument();
   });
 
   it('마감이면 시트에도 남은 문항 안내 대신 마감 사유를 둔다', async () => {
@@ -180,8 +180,29 @@ describe('ApplyProgressPanel', () => {
     renderPanel({ closedLabel: '모집 마감' });
     await user.click(screen.getByRole('button', { name: /작성 현황 보기/ }));
     const sheet = await screen.findByRole('dialog', { name: '작성 현황' });
-    expect(within(sheet).getByText('모집 마감 — 제출할 수 없어요')).toBeInTheDocument();
+    expect(within(sheet).getByText('모집 마감 — 임시저장과 제출을 할 수 없어요')).toBeInTheDocument();
     expect(within(sheet).queryByText('필수 문항 1개가 남았어요')).not.toBeInTheDocument();
+  });
+
+  it('시트 제목은 공용 SheetTitle 기본 크기를 쓴다', async () => {
+    const user = userEvent.setup();
+    renderPanel();
+    await user.click(screen.getByRole('button', { name: /작성 현황 보기/ }));
+    const sheet = await screen.findByRole('dialog', { name: '작성 현황' });
+    const title = within(sheet).getByRole('heading', { name: '작성 현황' });
+    expect(title).toHaveClass('flex-1', 'text-base', 'font-semibold');
+    expect(title).not.toHaveClass('text-lg');
+    expect(title).not.toHaveClass('font-bold');
+  });
+
+  // 400% 확대(320×256)·휴대폰 가로에서 고정 바 둘이 화면 절반을 덮는다 — 1024 미만 그리고 높이 400 이하에서만 흐름에 둔다.
+  it('하단 바는 짧은 화면에서만 고정을 푼다', () => {
+    renderPanel();
+    expect(screen.getByRole('region', { name: '작성 현황' })).toHaveClass(
+      'fixed',
+      'lg:sticky',
+      'max-lg:[@media(max-height:400px)]:static',
+    );
   });
 
   it('레일 문항을 누르면 그 문항으로 이동을 요청한다', async () => {

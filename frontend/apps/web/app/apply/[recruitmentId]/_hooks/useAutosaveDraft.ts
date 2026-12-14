@@ -72,7 +72,7 @@ export function useAutosaveDraft(
       if (hasOverflowAnswer(answers)) {
         setAutosaveStatus({
           kind: 'error',
-          message: `${TEXT_ANSWER_MAX_LENGTH}자를 넘은 답변이 있어 임시저장하지 않았어요. ${TEXT_ANSWER_MAX_LENGTH}자 이내로 줄여 주세요.`,
+          message: `${TEXT_ANSWER_MAX_LENGTH}자를 넘은 답변이 있어 임시저장하지 않았어요. ${TEXT_ANSWER_MAX_LENGTH}자 이내로 줄여주세요.`,
         });
         lastSerializedRef.current = serialized;
         return;

@@ -28,7 +28,7 @@ import ApplyPage from '@/app/apply/[recruitmentId]/page';
 const RECRUITMENT_ID = 42;
 
 /** 마감 배너 문구 — 자동저장 410 과 제출 409(RECRUITMENT_CLOSED)가 같은 UI 로 수렴한다. */
-const CLOSED_BANNER_TEXT = '모집이 마감되어 더 이상 임시저장되지 않습니다. 제출도 불가합니다.';
+const CLOSED_BANNER_TEXT = '모집이 마감되어 임시저장과 제출을 할 수 없어요.';
 
 // 질문 id 는 V78 이후 서버가 발급하는 UUID 다 — 배열 인덱스가 아니라는 점이 드러나도록 UUID 형태로 둔다.
 // (makeRecruitment 의 기본 인자로 쓰이므로 setupServer 호출보다 위에 있어야 TDZ 를 피한다.)
@@ -342,6 +342,9 @@ describe('ApplyForm — 단일 스텝 지원', () => {
 
     // 자동저장 410 과 같은 마감 UI 로 전환된다 — 서버 메시지 대신 배너가 안내를 대체한다.
     expect(await screen.findByRole('alert')).toHaveTextContent(CLOSED_BANNER_TEXT);
+    // 상단 바는 짧은 표지, 레일·시트는 해요체 문장 — 마감 문구가 세 자리에서 같은 말을 한다.
+    expect(within(screen.getByRole('banner')).getByText('모집 마감 — 임시저장·제출 불가')).toBeInTheDocument();
+    expect(screen.getByText('모집 마감 — 임시저장과 제출을 할 수 없어요')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '지원서 제출하기' })).toBeDisabled();
     expect(mockRouterPush).not.toHaveBeenCalled();
   });
@@ -372,9 +375,10 @@ describe('ApplyForm — 단일 스텝 지원', () => {
     await submitAndConfirm(user);
 
     // 마감과 같은 지원 불가 UI 로 수렴하되 문구만 시작 전 안내로 바뀐다.
-    expect(await screen.findByRole('alert')).toHaveTextContent('아직 모집이 시작되지 않았어요. 제출할 수 없습니다.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('아직 모집이 시작되지 않아 임시저장과 제출을 할 수 없어요.');
     expect(screen.queryByText(CLOSED_BANNER_TEXT)).not.toBeInTheDocument();
-    expect(screen.getByText(/모집 시작 전 — 임시저장 및 제출 불가/)).toBeInTheDocument();
+    expect(screen.getByText('모집 시작 전 — 임시저장·제출 불가')).toBeInTheDocument();
+    expect(screen.getByText('모집 시작 전 — 임시저장과 제출을 할 수 없어요')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '지원서 제출하기' })).toBeDisabled();
     expect(mockRouterPush).not.toHaveBeenCalled();
     // 입력 직후 debounce 창 안에서 차단됐다 — 보류 중이던 자동저장 타이머(2초)도 취소돼 초안 PUT 이 나가지 않는다.
@@ -544,8 +548,8 @@ describe('ApplyForm — 질문 유형별 렌더·검증·구조화 제출', () =
     // 필수 주관식 + 필수 단일 선택 두 건. 복수 선택은 선택 질문이라 위반이 아니다.
     const errorMessages = questionErrorMessages();
     expect(errorMessages).toHaveLength(2);
-    expect(errorMessages[0]).toHaveTextContent('필수 질문입니다. 답변을 입력해주세요.');
-    expect(errorMessages[1]).toHaveTextContent('필수 질문입니다. 항목을 선택해주세요.');
+    expect(errorMessages[0]).toHaveTextContent('필수 문항이에요. 답변을 입력해주세요.');
+    expect(errorMessages[1]).toHaveTextContent('필수 문항이에요. 항목을 선택해주세요.');
 
     expect(capturedBodies).toHaveLength(0);
     expect(mockRouterPush).not.toHaveBeenCalled();
@@ -575,7 +579,7 @@ describe('ApplyForm — 질문 유형별 렌더·검증·구조화 제출', () =
 
     const errorMessages = questionErrorMessages();
     expect(errorMessages).toHaveLength(1);
-    expect(errorMessages[0]).toHaveTextContent('필수 질문입니다. 항목을 선택해주세요.');
+    expect(errorMessages[0]).toHaveTextContent('필수 문항이에요. 항목을 선택해주세요.');
     expect(capturedBodies).toHaveLength(0);
     expect(screen.getByRole('checkbox', { name: '프론트엔드' })).toHaveAttribute(
       'aria-invalid',
@@ -609,7 +613,7 @@ describe('ApplyForm — 질문 유형별 렌더·검증·구조화 제출', () =
 
     const errorMessages = questionErrorMessages();
     expect(errorMessages).toHaveLength(1);
-    expect(errorMessages[0]).toHaveTextContent('필수 질문입니다. 답변을 입력해주세요.');
+    expect(errorMessages[0]).toHaveTextContent('필수 문항이에요. 답변을 입력해주세요.');
     expect(capturedBodies).toHaveLength(0);
     expect(document.activeElement).toBe(screen.getByRole('textbox', { name: /지원 동기/ }));
   });
@@ -758,7 +762,7 @@ describe('ApplyForm — 질문 유형별 렌더·검증·구조화 제출', () =
     fireEvent.change(textarea, { target: { value: 'a'.repeat(2001) } });
     await user.click(screen.getByRole('button', { name: '지원서 제출하기' }));
 
-    expect(await screen.findByText('2000자를 넘었어요. 2000자 이내로 줄여 주세요.')).toBeInTheDocument();
+    expect(await screen.findByText('2000자를 넘었어요. 2000자 이내로 줄여주세요.')).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(textarea).toHaveAttribute('aria-invalid', 'true');
     expect(textarea).toHaveFocus();
@@ -2103,7 +2107,7 @@ describe('자동저장 — 보내는 때와 재전송', () => {
     ]);
   }, 15_000);
 
-  const OVERFLOW_TEXT = /^2000자를 넘은 답변이 있어 임시저장하지 않았어요/;
+  const OVERFLOW_TEXT = /^2000자를 넘은 답변이 있어 임시저장하지 않았어요\. 2000자 이내로 줄여주세요\.$/;
 
   // 한글 조합 중엔 textarea 값이 maxLength 를 잠깐 넘는다 — fireEvent.change 로 그 값을 흉내 낸다(user.type 은 maxLength 를 지킨다).
   it('주관식이 2000자를 넘으면 PUT 대신 안내를 띄우고, 2000자 이내로 돌아오면 다시 저장한다', async () => {
@@ -2619,6 +2623,95 @@ describe('ApplyForm — 상태 표시·낭독', () => {
     expect(await screen.findByRole('alert', {}, { timeout: 4000 })).toHaveTextContent(CLOSED_BANNER_TEXT);
     expect(screen.getByTestId('apply-autosave-announcer')).toBeEmptyDOMElement();
   }, 10_000);
+});
+
+// jsdom 은 미디어 조건·고대비를 그리지 않는다 — 클래스로 고정하고 실제 배치·색은 브라우저 QA 에서 본다.
+describe('ApplyForm — 문구·시각', () => {
+  // 1024 미만 그리고 높이 400 이하 — max-lg: 에 높이 조건을 겹친다(Tailwind 는 글자 그대로 쓴 클래스만 만든다).
+  const SHORT_SCREEN_STATIC = 'max-lg:[@media(max-height:400px)]:static';
+  const SHORT_SCREEN_NO_SCROLL_MARGIN = 'max-lg:[@media(max-height:400px)]:scroll-m-0';
+  // 키보드 포커스에만 건 여백은 같은 focus-visible 을 겹쳐야 0 이 우선순위에서 이긴다.
+  const SHORT_SCREEN_NO_FOCUS_SCROLL_MARGIN = 'max-lg:[@media(max-height:400px)]:focus-visible:scroll-m-0';
+
+  it('짧은 화면에서는 상단·하단 고정 바를 흐름에 두고, 바 몫 하단 여백과 포커스 대상의 scroll-margin 을 0 으로 한다', () => {
+    const scrollHeight = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(400);
+    try {
+      renderForm({ questionItems: MIXED_QUESTION_ITEMS, content: '[안내 링크](https://example.com)' }, { restoredDraft: true });
+
+      expect(screen.getByRole('banner')).toHaveClass('sticky', SHORT_SCREEN_STATIC);
+      expect(screen.getByRole('region', { name: '작성 현황' })).toHaveClass('fixed', SHORT_SCREEN_STATIC);
+      expect(screen.getByRole('main')).toHaveClass('pb-[calc(6.5rem+env(safe-area-inset-bottom))]', 'max-lg:[@media(max-height:400px)]:pb-0');
+
+      // 상시 여백(문항 칸·선택 그룹·제목·안내 h2)은 평소 값을 두고 짧은 화면에서만 0.
+      [
+        screen.getByRole('textbox', { name: /지원 동기/ }),
+        screen.getByRole('radiogroup', { name: /주 활동 요일/ }),
+        document.getElementById(`q-${MULTI_QUESTION_ID}`),
+        document.getElementById(`q-${TEXT_QUESTION_ID}-legend`),
+        screen.getByRole('heading', { level: 2, name: '모집 안내' }),
+      ].forEach((target) => expect(target).toHaveClass('scroll-mt-28', 'scroll-mb-28', SHORT_SCREEN_NO_SCROLL_MARGIN));
+
+      // 키보드 포커스 여백(선택 input·안내 토글·복원 안내 닫기)은 focus-visible 을 겹친 0.
+      [
+        ...screen.getAllByRole('radio'),
+        ...screen.getAllByRole('checkbox'),
+        screen.getByRole('button', { name: '모두 보기' }),
+        screen.getByRole('button', { name: '임시저장 안내 닫기' }),
+      ].forEach((target) =>
+        expect(target).toHaveClass('focus-visible:scroll-mt-28', 'focus-visible:scroll-mb-28', SHORT_SCREEN_NO_FOCUS_SCROLL_MARGIN),
+      );
+
+      // 안내 링크 여백은 마크다운 루트의 [&_a:focus-visible] 로 걸린다 — 0 도 같은 선택자를 겹친다.
+      const guideToggle = screen.getByRole('button', { name: '모두 보기' });
+      const guideBody = document.getElementById(guideToggle.getAttribute('aria-controls') ?? '');
+      expect(within(guideBody ?? document.body).getByRole('link', { name: '안내 링크' })).toBeInTheDocument();
+      expect(guideBody?.firstElementChild).toHaveClass(
+        '[&_a:focus-visible]:scroll-mt-28',
+        'max-lg:[@media(max-height:400px)]:[&_a:focus-visible]:scroll-m-0',
+      );
+    } finally {
+      scrollHeight.mockRestore();
+    }
+  });
+
+  it('마감 배너도 짧은 화면에서는 scroll-margin 을 0 으로 한다', async () => {
+    server.use(mockSubmitClosedHandler());
+    const user = userEvent.setup();
+    renderForm();
+    await user.type(screen.getByRole('textbox', { name: /지원 동기/ }), '열정');
+    await submitAndConfirm(user);
+
+    expect(await screen.findByRole('alert')).toHaveClass('scroll-mt-28', SHORT_SCREEN_NO_SCROLL_MARGIN);
+  });
+
+  it('선택 input 은 기본 포커스 링을 끄고 타일 외곽선 한 겹만 남긴다', () => {
+    renderForm({ questionItems: MIXED_QUESTION_ITEMS });
+    // outline-none 은 '2px 투명 외곽선'이라 고대비에서 다시 보인다 — 외곽선 자체를 없앤다.
+    [...screen.getAllByRole('radio'), ...screen.getAllByRole('checkbox')].forEach((input) => {
+      expect(input).toHaveClass('focus-visible:[outline:none]');
+      expect(input).not.toHaveClass('outline-none');
+      expect(input.closest('label')).toHaveClass('has-[:focus-visible]:outline');
+    });
+  });
+
+  it('고대비에서 오류 카드는 굵은 외곽선, 고른 타일은 Highlight 바탕으로 포커스 외곽선과 따로 구분된다', async () => {
+    const user = userEvent.setup();
+    renderForm({ questionItems: MIXED_QUESTION_ITEMS });
+    await user.click(screen.getByRole('radio', { name: '월요일' }));
+    await user.click(screen.getByRole('button', { name: '지원서 제출하기' }));
+
+    const errorCard = screen.getByRole('group', { name: /지원 동기/ }).parentElement;
+    expect(errorCard).toHaveClass('border-coral', 'forced-colors:outline', 'forced-colors:outline-2');
+    const answeredCard = screen.getByRole('radiogroup', { name: /주 활동 요일/ }).closest('fieldset')?.parentElement;
+    expect(answeredCard).not.toHaveClass('forced-colors:outline');
+
+    // 외곽선은 강제 색에서 글자색(HighlightText)을 따라가 바깥과 같아진다 — 고른 타일은 CanvasText 로 되돌려 고름·포커스가 함께 보이게.
+    expect(screen.getByRole('radio', { name: '월요일' }).closest('label')).toHaveClass(
+      'forced-colors:has-[:checked]:bg-[Highlight]',
+      'forced-colors:has-[:checked]:text-[HighlightText]',
+      'forced-colors:has-[:checked]:outline-[CanvasText]',
+    );
+  });
 });
 
 describe('ApplyForm — 포커스·스크롤 후속', () => {

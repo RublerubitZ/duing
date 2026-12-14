@@ -89,10 +89,11 @@ export function ApplyGuideCard({ content, headingRef }: Props) {
       >
         {/* 첫 블록(## 제목 등)의 위 여백을 없앤다 — 접힌 상자 안에서 여백이 줄을 잡아먹지 않게.
             leading 은 글자 크기 클래스 뒤에 둔다 — 앞에 두면 tailwind-merge 가 글자 크기와 함께 공용 기본 행간(1.75)을 지운다.
-            break-words 는 띄어쓰기 없는 긴 주소가 카드 밖으로 넘치지 않게, 링크의 scroll-margin 은 키보드 포커스가 고정 바에 가리지 않게. */}
+            break-words 는 띄어쓰기 없는 긴 주소가 카드 밖으로 넘치지 않게, 링크의 scroll-margin 은 키보드 포커스가 고정 바에 가리지 않게(바가 흐름에 있는 짧은 화면은 0).
+            0 으로 덮는 쪽도 같은 [&_a:focus-visible] 를 겹쳐야 선택자 우선순위가 같아진다. */}
         <MarkdownProse
           content={content}
-          className="text-[14.5px] lg:text-[15px] leading-[1.75] break-words [&>:first-child]:mt-0 [&_a:focus-visible]:scroll-mb-28 [&_a:focus-visible]:scroll-mt-28"
+          className="text-[14.5px] lg:text-[15px] leading-[1.75] break-words [&>:first-child]:mt-0 [&_a:focus-visible]:scroll-mb-28 [&_a:focus-visible]:scroll-mt-28 max-lg:[@media(max-height:400px)]:[&_a:focus-visible]:scroll-m-0"
         />
       </div>
       {overflowing && (
@@ -102,7 +103,7 @@ export function ApplyGuideCard({ content, headingRef }: Props) {
           aria-expanded={expanded}
           aria-controls={bodyId}
           onClick={handleToggleClick}
-          className="-mb-2 mt-1 inline-flex min-h-11 items-center gap-1 rounded-md text-[13.5px] font-semibold text-ink focus-visible:scroll-mb-28 focus-visible:scroll-mt-28 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ink lg:hidden"
+          className="-mb-2 mt-1 inline-flex min-h-11 items-center gap-1 rounded-md text-[13.5px] font-semibold text-ink focus-visible:scroll-mb-28 focus-visible:scroll-mt-28 max-lg:[@media(max-height:400px)]:focus-visible:scroll-m-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ink lg:hidden"
         >
           {expanded ? '접기' : '모두 보기'}
           <ChevronDown
