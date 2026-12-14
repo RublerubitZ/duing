@@ -297,11 +297,8 @@ public class GeneralApplicationService implements ApplicationService {
         clubAuthService.requireManagerOrHidden(currentUserId, recruitment.getClub().getId(),
                 RecruitmentException.RecruitmentNotFoundException::new);
 
-        // 객관식 답변은 jsonb 에 choiceId(UUID) 로 저장되므로, 목록 미리보기도 상세와 동일하게
-        // 폼 질문을 통해 라벨로 해석해야 한다. 폼이 없는 모집(EXTERNAL 등)은 빈 목록이라 답변도 비어 나간다.
-        List<RecruitmentQuestion> formQuestions = questionsOf(recruitment);
         return applicationRepository.searchApplicants(recruitmentId, currentUserId, condition).stream()
-                .map(row -> ApplicantQuery.of(row, formQuestions))
+                .map(ApplicantQuery::of)
                 .toList();
     }
 

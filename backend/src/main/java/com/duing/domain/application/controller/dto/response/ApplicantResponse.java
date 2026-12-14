@@ -7,7 +7,6 @@ import com.duing.domain.user.entity.Grade;
 import com.duing.global.time.TimeMapper;
 import java.time.Instant;
 import java.time.LocalDateTime;
-import java.util.List;
 
 public record ApplicantResponse(
         Long applicationId,
@@ -17,7 +16,6 @@ public record ApplicantResponse(
         College college,
         String major,
         Grade grade,
-        List<String> answers,
         ApplicationStatus status,
         Instant submittedAt,
         LocalDateTime interviewStartAt,
@@ -32,7 +30,6 @@ public record ApplicantResponse(
                 applicantQuery.college(),
                 applicantQuery.major(),
                 applicantQuery.grade(),
-                applicantQuery.answers(),
                 applicantQuery.status(),
                 TimeMapper.systemWallClockToInstant(applicantQuery.submittedAt()),
                 applicantQuery.interviewStartAt(),
