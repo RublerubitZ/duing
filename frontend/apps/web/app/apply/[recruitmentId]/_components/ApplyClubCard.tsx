@@ -13,6 +13,8 @@ import type { ClubDetail, RecruitmentDetail } from '@duing/types';
 
 type Props = {
   recruitment: RecruitmentDetail;
+  /** 작성 중 마감·시작 전으로 지원할 수 없게 됐는가 — 마감일만 보는 D-day 알약이 조기 마감을 모르므로 숨긴다. */
+  isClosed: boolean;
 };
 
 // "M월 D일 (요일)" — 로케일 패턴 대신 formatToParts 로 조립한다(ApplyForm 임시저장 시각과 같은 이유, TIMEZONE.md).
@@ -46,7 +48,7 @@ function affiliationLabel(club: ClubDetail): string {
     .join(' · ');
 }
 
-export function ApplyClubCard({ recruitment }: Props) {
+export function ApplyClubCard({ recruitment, isClosed }: Props) {
   const titleId = useId();
   // 받는 중·실패여도 카드는 바로 그린다 — 로고 자리는 이니셜, 소속 줄은 생략(폼을 막지 않는다).
   const { data: club } = useClubDetailQuery(recruitment.clubId);
@@ -79,7 +81,7 @@ export function ApplyClubCard({ recruitment }: Props) {
       </div>
       <h1
         id={titleId}
-        className="mt-4 text-[20px] font-bold leading-[1.35] tracking-tightest text-ink-deep lg:text-[22px]"
+        className="mt-4 break-words text-[20px] font-bold leading-[1.35] tracking-tightest text-ink-deep lg:text-[22px]"
       >
         {recruitment.title}
       </h1>
@@ -88,7 +90,7 @@ export function ApplyClubCard({ recruitment }: Props) {
           <dt className={TERM_CLASS}>마감</dt>
           <dd className={DETAIL_CLASS}>
             <span>{deadlineText}</span>
-            {recruitment.endDate !== null && daysLeft !== null && daysLeft >= 0 && (
+            {!isClosed && recruitment.endDate !== null && daysLeft !== null && daysLeft >= 0 && (
               <span className="rounded-full bg-warm/20 px-2 py-0.5 text-xs font-semibold text-warm-deep">
                 {ddayLabel(daysLeft)}
               </span>

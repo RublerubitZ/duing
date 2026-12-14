@@ -1,6 +1,7 @@
 'use client';
 
 import { cn } from '@/app/_lib/cn';
+import { TEXT_ANSWER_MAX_LENGTH } from '../_lib/applyAnswers';
 import type { DraftAnswer, RecruitmentQuestionChoice, RecruitmentQuestionItem } from '@duing/types';
 
 type Props = {
@@ -15,24 +16,33 @@ type Props = {
 // 패딩은 이 div 에 둔다 — fieldset 에 주면 legend 가 윗변에 붙을 수 있다.
 const QUESTION_CARD_CLASS = 'rounded-lg border border-transparent bg-paper p-5 lg:px-7 lg:pb-7 lg:pt-[26px]';
 
+// 포커스 이동(첫 위반·레일·시트)과 Tab 이 모바일 sticky 상단 바(상태에 따라 53~98px)·fixed 하단 바에 가리지 않게 하는 여백 — scroll-margin 은 포커스되는 요소 자신의 값만 쓰인다.
+const FOCUS_SCROLL_MARGIN_CLASS = 'scroll-mb-28 scroll-mt-28';
+
 // 모바일 16px — iOS Safari 는 16px 미만 입력칸에 포커스하면 화면을 확대한다.
-// scroll-mt/mb 는 포커스 이동(첫 위반·레일·시트)이 모바일 sticky 상단 바·fixed 하단 바에 가리지 않게 한다 — scroll-margin 은 포커스되는 요소 자신의 값만 쓰인다.
-const TEXTAREA_CLASS =
-  'block min-h-[168px] w-full scroll-mb-28 scroll-mt-20 resize-y rounded-md border border-field bg-paper px-4 py-3.5 text-base leading-[1.65] text-charcoal transition-[border-color,box-shadow] placeholder:text-charcoal-3 focus:border-ink focus:outline-none focus:ring-[3px] focus:ring-ink/15 disabled:bg-graysoft disabled:text-charcoal-3 lg:text-[15px]';
+const TEXTAREA_CLASS = cn(
+  'block min-h-[168px] w-full resize-y rounded-md border border-field bg-paper px-4 py-3.5 text-base leading-[1.65] text-charcoal transition-[border-color,box-shadow] placeholder:text-charcoal-3 focus:border-ink focus:outline-none focus:ring-[3px] focus:ring-ink/15 disabled:bg-graysoft disabled:text-charcoal-3 lg:text-[15px]',
+  FOCUS_SCROLL_MARGIN_CLASS,
+);
 
+// min-w-0: 640px 미만 그룹은 암시적 auto 열이라, 타일이 줄어들 수 있어야 끊을 수 없는 긴 선택지가 카드 밖으로 넘치지 않는다.
 const CHOICE_TILE_CLASS =
-  'flex min-h-[52px] cursor-pointer items-center gap-3 rounded-md border border-field bg-paper px-4 py-3 text-[15px] leading-[1.5] text-charcoal transition-colors hover:border-ink has-[:checked]:border-ink has-[:checked]:bg-sage-tint has-[:checked]:ring-1 has-[:checked]:ring-inset has-[:checked]:ring-ink has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ink has-[:disabled]:cursor-not-allowed has-[:disabled]:bg-graysoft has-[:disabled]:text-charcoal-3';
+  'flex min-h-[52px] min-w-0 cursor-pointer items-center gap-3 rounded-md border border-field bg-paper px-4 py-3 text-[15px] leading-[1.5] text-charcoal transition-colors hover:border-ink has-[:checked]:border-ink has-[:checked]:bg-sage-tint has-[:checked]:ring-1 has-[:checked]:ring-inset has-[:checked]:ring-ink has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ink has-[:disabled]:cursor-not-allowed has-[:disabled]:bg-graysoft has-[:disabled]:text-charcoal-3';
 
-const CHOICE_INPUT_CLASS = 'h-[18px] w-[18px] shrink-0 accent-ink';
+// 여백은 키보드 포커스에만 건다 — 항상 걸면 타일을 마우스·터치로 누를 때 브라우저가 input 으로 스크롤해 화면이 튄다.
+const CHOICE_INPUT_CLASS =
+  'h-[18px] w-[18px] shrink-0 accent-ink focus-visible:scroll-mb-28 focus-visible:scroll-mt-28';
+
+// 마우스 클릭 뒤 프로그램 포커스에는 외곽선을 그리지 않고, 키보드 흐름에서만 위치를 보인다.
+const PROGRAMMATIC_FOCUS_RING_CLASS =
+  'focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink';
 
 // 선택형 컨테이너는 tabIndex=-1 로 두어 검증 실패 시 프로그램적으로 포커스를 받을 수 있게 한다
 // (개별 radio/checkbox 로 보내면 스크린리더가 그룹 안내와 에러 메시지를 건너뛴다).
-// 마우스 클릭 뒤 프로그램 포커스에는 외곽선을 그리지 않고, 키보드 흐름에서만 위치를 보인다.
-const CHOICE_GROUP_CLASS =
-  'grid scroll-mb-28 scroll-mt-20 gap-2.5 rounded-md focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink sm:grid-cols-2';
+const CHOICE_GROUP_CLASS = cn('grid gap-2.5 rounded-md sm:grid-cols-2', FOCUS_SCROLL_MARGIN_CLASS, PROGRAMMATIC_FOCUS_RING_CLASS);
 
-// 서버 UpsertDraftRequest·SubmitApplicationRequest 의 @Size(max = 2000) 과 같은 값 — 넘치면 제출은 문항 안내로 막고, 자동저장은 보내지 않고 화면에 안내한다.
-export const TEXT_ANSWER_MAX_LENGTH = 2000;
+// 마감으로 입력이 비활성이면 문항 이동이 이 제목으로 포커스를 보낸다(비활성 입력칸은 포커스를 받지 않는다).
+const LEGEND_CLASS = cn('mb-3 block w-full rounded-md p-0', FOCUS_SCROLL_MARGIN_CLASS, PROGRAMMATIC_FOCUS_RING_CLASS);
 
 // 붙여넣기는 브라우저가 maxlength 에서 조용히 자른다 — 닿으면(한도를 넘긴 옛 저장본 포함) 글로 알린다(aria-live).
 const TEXT_LIMIT_HINT = `${TEXT_ANSWER_MAX_LENGTH}자까지만 입력돼요.`;
@@ -45,7 +55,7 @@ function questionErrorId(questionId: string): string {
   return `q-${questionId}-error`;
 }
 
-function questionLegendId(questionId: string): string {
+export function questionLegendId(questionId: string): string {
   return `q-${questionId}-legend`;
 }
 
@@ -114,9 +124,9 @@ export function ApplyAnswersStep({ questions, answers, errors, onChange, disable
         return (
           <div key={question.id} className={cn(QUESTION_CARD_CLASS, hasError && 'border-coral')}>
             <fieldset className="m-0 min-w-0 border-0 p-0">
-              <legend id={legendId} className="mb-3 block w-full p-0">
+              <legend id={legendId} tabIndex={disabled ? -1 : undefined} className={LEGEND_CLASS}>
                 <span className="flex items-baseline justify-between gap-3 text-[17px] font-semibold leading-[1.45] tracking-body text-ink-deep lg:text-[18px]">
-                  <span>
+                  <span className="min-w-0 break-words">
                     <span className="mr-2 tabular-nums text-ink-soft">
                       {index + 1}
                       <span className="sr-only">. </span>
@@ -186,7 +196,7 @@ export function ApplyAnswersStep({ questions, answers, errors, onChange, disable
                         onChange={() => handleSingleChoiceChange(question.id, choice.id)}
                         className={CHOICE_INPUT_CLASS}
                       />
-                      {choice.label}
+                      <span className="min-w-0 break-words">{choice.label}</span>
                     </label>
                   ))}
                 </div>
@@ -213,7 +223,7 @@ export function ApplyAnswersStep({ questions, answers, errors, onChange, disable
                         onChange={(event) => handleMultipleChoiceToggle(question, choice.id, event.target.checked)}
                         className={CHOICE_INPUT_CLASS}
                       />
-                      {choice.label}
+                      <span className="min-w-0 break-words">{choice.label}</span>
                     </label>
                   ))}
                 </div>

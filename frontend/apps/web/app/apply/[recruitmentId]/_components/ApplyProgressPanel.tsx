@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ChevronUp } from 'lucide-react';
 
 import { cn } from '@/app/_lib/cn';
@@ -15,7 +15,8 @@ type ApplyProgressPanelProps = {
   questions: RecruitmentQuestionItem[];
   answers: DraftAnswer[];
   fieldErrorCount: number;
-  isClosed: boolean;
+  /** 제출할 수 없는 사유('모집 마감'·'모집 시작 전') — null 이면 작성 중. 데스크톱 레일은 스크롤해도 보이므로 여기서 사유를 알린다. */
+  closedLabel: string | null;
   formId: string;
   submitDisabled: boolean;
   isSubmitting: boolean;
@@ -58,7 +59,6 @@ type PendingJump = {
   questionId: string;
   /** 시트 닫힘이 회수하는 history.back() 의 popstate 를 이미 받았는가. */
   traversed: boolean;
-  stopListening: () => void;
 };
 
 // popstate 를 못 받는 닫힘(회수할 엔트리가 없는 경우)에서 이동을 놓치지 않을 상한.
@@ -80,7 +80,7 @@ function StatusMark({ status }: StatusMarkProps) {
   if (status === 'next') {
     return (
       <span aria-hidden="true" className="grid size-[22px] shrink-0 place-items-center rounded-full border-2 border-ink">
-        <span className="size-2 rounded-full bg-ink" />
+        <span className="size-2 rounded-full bg-ink forced-colors:bg-[CanvasText]" />
       </span>
     );
   }
@@ -97,10 +97,10 @@ function ProgressBar({ progress, className }: ProgressBarProps) {
       aria-valuemin={0}
       aria-valuemax={progress.totalCount}
       aria-valuenow={progress.answeredCount}
-      className={cn('h-1.5 shrink-0 overflow-hidden rounded-full bg-sage-mist', className)}
+      className={cn('h-1.5 shrink-0 overflow-hidden rounded-full bg-sage-mist forced-colors:border', className)}
     >
       <div
-        className="h-full rounded-full bg-ink transition-[width] duration-300 motion-reduce:transition-none"
+        className="h-full rounded-full bg-ink transition-[width] duration-300 motion-reduce:transition-none forced-colors:bg-[CanvasText]"
         style={{ width: `${percent}%` }}
       />
     </div>
@@ -141,7 +141,7 @@ export function ApplyProgressPanel({
   questions,
   answers,
   fieldErrorCount,
-  isClosed,
+  closedLabel,
   formId,
   submitDisabled,
   isSubmitting,
@@ -150,25 +150,36 @@ export function ApplyProgressPanel({
   const [sheetOpen, setSheetOpen] = useState(false);
   // 시트에서 고른 문항 — 시트가 닫히며 포커스를 되돌리는 순간 이 문항으로 보낸다(열기 버튼으로의 복귀가 이동을 덮지 않게).
   const pendingJumpRef = useRef<PendingJump | null>(null);
+  // 대기 중인 이동이 건 popstate 리스너·폴백 타이머·프레임을 한 번에 걷는다 — 새 선택·닫힘 뒤 대기를 걸기 직전·언마운트 때 부르고, 이동이 실행되면 비운다.
+  const cancelPendingWaitRef = useRef<() => void>(() => {});
   const progress = computeApplyProgress(questions, answers);
   const guidance = progressGuidance(progress, fieldErrorCount);
   const toneClass = TONE_CLASS[guidance.tone];
   const hasQuestions = progress.totalCount > 0;
+  const isClosed = closedLabel !== null;
+
+  // Radix FocusScope 는 닫힘 정리에서 setTimeout(0) 으로 onCloseAutoFocus 를 부른다 — 닫힘 중 언마운트되면 이 정리 뒤에
+  // 불리므로, 고른 문항 자체를 버려 그때 대기를 새로 걸지 않게 한다.
+  useEffect(
+    () => () => {
+      cancelPendingWaitRef.current();
+      pendingJumpRef.current = null;
+    },
+    [],
+  );
 
   // 시트가 닫히면 뒤로가기 닫기(useBackDismiss)가 history.back() 으로 엔트리를 회수하고, 브라우저는 그 popstate 뒤 스크롤을
   // 시트 열기 전 자리로 복원한다. 동작 줄이기에서는 닫힘 애니메이션 없이 바로 언마운트돼 포커스 이동이 그 복원보다 먼저
   // 일어나 덮인다 — 그래서 고른 순간부터 popstate 를 지켜보고, 받은 뒤 다음 프레임에 옮긴다.
   function handleSheetSelect(questionId: string) {
-    pendingJumpRef.current?.stopListening();
+    cancelPendingWaitRef.current();
+    const pendingJump: PendingJump = { questionId, traversed: false };
     const markTraversed = () => {
-      if (pendingJumpRef.current !== null) pendingJumpRef.current.traversed = true;
+      pendingJump.traversed = true;
     };
     window.addEventListener('popstate', markTraversed, { once: true });
-    pendingJumpRef.current = {
-      questionId,
-      traversed: false,
-      stopListening: () => window.removeEventListener('popstate', markTraversed),
-    };
+    cancelPendingWaitRef.current = () => window.removeEventListener('popstate', markTraversed);
+    pendingJumpRef.current = pendingJump;
     setSheetOpen(false);
   }
 
@@ -177,17 +188,28 @@ export function ApplyProgressPanel({
     if (pendingJump === null) return;
     pendingJumpRef.current = null;
     event.preventDefault();
-    pendingJump.stopListening();
-    const jump = () => window.requestAnimationFrame(() => onJumpToQuestion(pendingJump.questionId));
-    if (pendingJump.traversed) {
-      jump();
-      return;
-    }
+    cancelPendingWaitRef.current();
     let fallbackTimer = 0;
+    let frameId = 0;
+    const jump = () => {
+      frameId = window.requestAnimationFrame(() => {
+        cancelPendingWaitRef.current = () => {};
+        onJumpToQuestion(pendingJump.questionId);
+      });
+    };
     const handleTraversed = () => {
       window.clearTimeout(fallbackTimer);
       jump();
     };
+    cancelPendingWaitRef.current = () => {
+      window.removeEventListener('popstate', handleTraversed);
+      window.clearTimeout(fallbackTimer);
+      window.cancelAnimationFrame(frameId);
+    };
+    if (pendingJump.traversed) {
+      jump();
+      return;
+    }
     window.addEventListener('popstate', handleTraversed, { once: true });
     fallbackTimer = window.setTimeout(() => {
       window.removeEventListener('popstate', handleTraversed);
@@ -237,7 +259,9 @@ export function ApplyProgressPanel({
             onSelect={onJumpToQuestion}
             className="min-h-0 overflow-y-auto"
           />
-          {!isClosed && <p className={cn('px-2 text-[12.5px]', toneClass)}>{guidance.long}</p>}
+          <p className={cn('px-2 text-[12.5px]', isClosed ? 'text-coral-deep' : toneClass)}>
+            {isClosed ? `${closedLabel} — 제출할 수 없어요` : guidance.long}
+          </p>
         </div>
       )}
 
@@ -252,27 +276,33 @@ export function ApplyProgressPanel({
 
       {hasQuestions && (
         <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
+          {/* 시트 자체가 스크롤 영역이다. 머리는 sticky 로 고정하고, 위 여백을 머리 감싸개가 가져야 sticky 기준선과 어긋나 생기는 틈으로 목록이 비치지 않는다.
+              scroll-pt 는 시트 안 Tab·Shift+Tab 포커스가 sticky 머리(약 92px)에 가리지 않게 한다. */}
           <SheetContent
             side="bottom"
             hideClose
             aria-describedby={undefined}
             onCloseAutoFocus={handleSheetCloseAutoFocus}
-            className="px-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-2 text-charcoal"
+            className="scroll-pt-24 px-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-0 text-charcoal"
           >
-            <div aria-hidden="true" className="mx-auto mb-2.5 h-1 w-9 rounded-full bg-line" />
-            <div className="flex items-center gap-2 pl-2">
-              <SheetTitle className="flex-1 text-lg font-bold">작성 현황</SheetTitle>
-              <p className="text-[13.5px] tabular-nums text-charcoal-2">
-                <strong className="font-semibold text-ink">{progress.answeredCount}</strong> / {progress.totalCount} 답함
-              </p>
-              <SheetClose className="grid size-11 place-items-center rounded-full text-charcoal-2 transition-colors hover:bg-graysoft focus-visible:outline focus-visible:outline-2 focus-visible:outline-ink">
-                <X size={20} />
-                <span className="sr-only">닫기</span>
-              </SheetClose>
+            <div className="sticky top-0 z-10 bg-card pb-3 pt-2">
+              <div aria-hidden="true" className="mx-auto mb-2.5 h-1 w-9 rounded-full bg-line" />
+              <div className="flex items-center gap-2 pl-2">
+                <SheetTitle className="flex-1 text-lg font-bold">작성 현황</SheetTitle>
+                <p className="text-[13.5px] tabular-nums text-charcoal-2">
+                  <strong className="font-semibold text-ink">{progress.answeredCount}</strong> / {progress.totalCount} 답함
+                </p>
+                <SheetClose className="grid size-11 place-items-center rounded-full text-charcoal-2 transition-colors hover:bg-graysoft focus-visible:outline focus-visible:outline-2 focus-visible:outline-ink">
+                  <X size={20} />
+                  <span className="sr-only">닫기</span>
+                </SheetClose>
+              </div>
+              <ProgressBar progress={progress} className="mx-2 mt-2" />
             </div>
-            <ProgressBar progress={progress} className="mx-2 mb-3 mt-2" />
             <QuestionNavList questions={questions} progress={progress} onSelect={handleSheetSelect} />
-            {!isClosed && <p className={cn('mx-2.5 mt-3.5 text-[13px]', toneClass)}>{guidance.long}</p>}
+            <p className={cn('mx-2.5 mt-3.5 text-[13px]', isClosed ? 'text-coral-deep' : toneClass)}>
+              {isClosed ? `${closedLabel} — 제출할 수 없어요` : guidance.long}
+            </p>
           </SheetContent>
         </Sheet>
       )}

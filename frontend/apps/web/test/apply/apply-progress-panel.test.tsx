@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { ApplyProgressPanel } from '@/app/apply/[recruitmentId]/_components/ApplyProgressPanel';
@@ -11,28 +11,42 @@ const QUESTIONS: RecruitmentQuestionItem[] = [
   { id: 'q3', text: '하고 싶은 말', type: 'TEXT', required: false, choices: [] },
 ];
 
-function renderPanel(overrides: { answers?: DraftAnswer[]; fieldErrorCount?: number; isClosed?: boolean; onJump?: (id: string) => void } = {}) {
+type RenderPanelOptions = {
+  questions?: RecruitmentQuestionItem[];
+  answers?: DraftAnswer[];
+  fieldErrorCount?: number;
+  closedLabel?: string | null;
+  submitDisabled?: boolean;
+  onJump?: (id: string) => void;
+};
+
+function renderPanel(overrides: RenderPanelOptions = {}) {
   const onJump = overrides.onJump ?? vi.fn();
-  render(
+  const view = render(
     <>
       <form id="apply-form" onSubmit={(event) => event.preventDefault()} />
       <button type="button" id="q-q2" tabIndex={-1}>
         주 활동 요일 그룹
       </button>
       <ApplyProgressPanel
-        questions={QUESTIONS}
+        questions={overrides.questions ?? QUESTIONS}
         answers={overrides.answers ?? [{ questionId: 'q1', values: ['열정'] }]}
         fieldErrorCount={overrides.fieldErrorCount ?? 0}
-        isClosed={overrides.isClosed ?? false}
+        closedLabel={overrides.closedLabel ?? null}
         formId="apply-form"
-        submitDisabled={false}
+        submitDisabled={overrides.submitDisabled ?? false}
         isSubmitting={false}
         onJumpToQuestion={onJump}
       />
     </>,
   );
-  return { onJump };
+  return { onJump, unmount: view.unmount };
 }
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 describe('ApplyProgressPanel', () => {
   it('답한 수를 진행 막대와 글로 보여 주고, 남은 필수 안내를 띄운다', () => {
@@ -65,10 +79,25 @@ describe('ApplyProgressPanel', () => {
     expect(screen.getByText('확인이 필요한 문항이 2개 있어요')).toBeInTheDocument();
   });
 
-  it('마감이면 안내 줄을 숨긴다', () => {
-    renderPanel({ isClosed: true });
+  it('마감이면 남은 문항 안내 대신 마감 사유를 두고, 모바일 요약의 둘째 줄은 숨긴다', () => {
+    renderPanel({ closedLabel: '모집 마감' });
+    expect(screen.getByText('모집 마감 — 제출할 수 없어요')).toBeInTheDocument();
     expect(screen.queryByText('필수 문항 1개가 남았어요')).not.toBeInTheDocument();
     expect(screen.queryByText('필수 1개 남음')).not.toBeInTheDocument();
+  });
+
+  it('시작 전이면 시작 전 사유를 둔다', () => {
+    renderPanel({ closedLabel: '모집 시작 전' });
+    expect(screen.getByText('모집 시작 전 — 제출할 수 없어요')).toBeInTheDocument();
+  });
+
+  it('마감이면 시트에도 남은 문항 안내 대신 마감 사유를 둔다', async () => {
+    const user = userEvent.setup();
+    renderPanel({ closedLabel: '모집 마감' });
+    await user.click(screen.getByRole('button', { name: /작성 현황 보기/ }));
+    const sheet = await screen.findByRole('dialog', { name: '작성 현황' });
+    expect(within(sheet).getByText('모집 마감 — 제출할 수 없어요')).toBeInTheDocument();
+    expect(within(sheet).queryByText('필수 문항 1개가 남았어요')).not.toBeInTheDocument();
   });
 
   it('레일 문항을 누르면 그 문항으로 이동을 요청한다', async () => {
@@ -99,5 +128,103 @@ describe('ApplyProgressPanel', () => {
     // 이동은 회수 history.back() 의 popstate(또는 폴백) 뒤 다음 프레임에 일어난다.
     await waitFor(() => expect(document.getElementById('q-q2')).toHaveFocus());
     expect(onJump).toHaveBeenCalledWith('q2');
+  });
+
+  it('시트 머리(닫기 버튼·진행 막대)는 목록과 함께 스크롤되지 않게 sticky 감싸개 안에 있다', async () => {
+    const user = userEvent.setup();
+    renderPanel();
+    await user.click(screen.getByRole('button', { name: /작성 현황 보기/ }));
+    const sheet = await screen.findByRole('dialog', { name: '작성 현황' });
+    const header = within(sheet).getByRole('button', { name: '닫기' }).closest('.sticky');
+    expect(header).not.toBeNull();
+    expect(header).toContainElement(within(sheet).getByRole('progressbar', { name: '답한 문항' }));
+    expect(header).not.toContainElement(within(sheet).getByRole('list'));
+  });
+
+  it('시트를 닫기 버튼으로 닫으면 열기 버튼으로 포커스가 돌아간다', async () => {
+    const user = userEvent.setup();
+    const { onJump } = renderPanel();
+    const openButton = screen.getByRole('button', { name: /작성 현황 보기/ });
+    await user.click(openButton);
+    const sheet = await screen.findByRole('dialog', { name: '작성 현황' });
+    await user.click(within(sheet).getByRole('button', { name: '닫기' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(openButton).toHaveFocus());
+    expect(onJump).not.toHaveBeenCalled();
+  });
+
+  it('회수 popstate 가 오지 않으면 400ms 폴백 뒤 다음 프레임에 이동한다', () => {
+    // history.back 을 막아 popstate 가 오지 않는 닫힘을 만든다 — popstate 경로와 구별하려고 400ms 전에는 불리지 않았음을 본다.
+    vi.spyOn(window.history, 'back').mockImplementation(() => {});
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame'] });
+    const onJump = vi.fn();
+    renderPanel({ onJump });
+
+    fireEvent.click(screen.getByRole('button', { name: /작성 현황 보기/ }));
+    const sheet = screen.getByRole('dialog', { name: '작성 현황' });
+    fireEvent.click(within(sheet).getByRole('button', { name: /주 활동 요일은\?/ }));
+    // Radix 는 닫힘 정리에서 setTimeout(0) 으로 onCloseAutoFocus 를 부른다.
+    act(() => {
+      vi.advanceTimersByTime(399);
+    });
+    expect(onJump).not.toHaveBeenCalled();
+    act(() => {
+      vi.advanceTimersByTime(50);
+    });
+    expect(onJump).toHaveBeenCalledWith('q2');
+  });
+
+  it('시트에서 고른 직후 패널이 언마운트되면 시간이 흘러도 이동하지 않는다', () => {
+    vi.spyOn(window.history, 'back').mockImplementation(() => {});
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame'] });
+    const onJump = vi.fn();
+    const { unmount } = renderPanel({ onJump });
+
+    fireEvent.click(screen.getByRole('button', { name: /작성 현황 보기/ }));
+    const sheet = screen.getByRole('dialog', { name: '작성 현황' });
+    fireEvent.click(within(sheet).getByRole('button', { name: /주 활동 요일은\?/ }));
+    // Radix 의 setTimeout(0)(onCloseAutoFocus)이 돌기 전에 내린다 — 언마운트 정리 뒤에 대기가 새로 걸리는 순서.
+    unmount();
+    act(() => {
+      vi.advanceTimersByTime(2000);
+    });
+    expect(onJump).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['폴백 타이머 대기 중', 100],
+    ['폴백 뒤 다음 프레임 대기 중', 400],
+  ])('%s에 패널이 언마운트되면 이동하지 않는다', (_caseName, elapsedMs) => {
+    // 언마운트 정리가 걸려 있는 리스너·타이머·프레임을 걷는지 본다(위 테스트는 고른 문항을 버리는 쪽만 본다).
+    vi.spyOn(window.history, 'back').mockImplementation(() => {});
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame'] });
+    const onJump = vi.fn();
+    const { unmount } = renderPanel({ onJump });
+
+    fireEvent.click(screen.getByRole('button', { name: /작성 현황 보기/ }));
+    const sheet = screen.getByRole('dialog', { name: '작성 현황' });
+    fireEvent.click(within(sheet).getByRole('button', { name: /주 활동 요일은\?/ }));
+    act(() => {
+      vi.advanceTimersByTime(elapsedMs);
+    });
+    unmount();
+    act(() => {
+      vi.advanceTimersByTime(2000);
+    });
+    expect(onJump).not.toHaveBeenCalled();
+  });
+
+  it('문항이 없으면 요약 버튼·진행 막대·문항 목록 없이 제출 버튼만 둔다', () => {
+    renderPanel({ questions: [], answers: [] });
+    expect(screen.queryByRole('button', { name: /작성 현황 보기/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+    expect(screen.queryByRole('list')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '지원서 제출하기' })).toBeEnabled();
+  });
+
+  it('submitDisabled 면 제출 버튼이 비활성이다', () => {
+    renderPanel({ submitDisabled: true });
+    expect(screen.getByRole('button', { name: '지원서 제출하기' })).toBeDisabled();
   });
 });

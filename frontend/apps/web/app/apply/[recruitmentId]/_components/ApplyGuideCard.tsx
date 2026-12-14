@@ -1,6 +1,7 @@
 'use client';
 
 import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { ChevronDown } from 'lucide-react';
 
 import { cn } from '@/app/_lib/cn';
@@ -10,10 +11,13 @@ type Props = {
   content: string;
 };
 
-// 모바일에서만 본문을 약 3줄 높이(본문 줄 높이 14.5px×1.75 의 3배)로 접는다 — 긴 공고가 질문을 화면 밖으로 밀어내지 않게. 데스크톱은 항상 전부 보인다.
-const COLLAPSED_BODY_CLASS = 'max-lg:max-h-[4.75rem] max-lg:overflow-hidden';
-// 넘쳐서 잘릴 때만 아래를 흐리게 한다 — 줄 중간 잘림을 가리고, 짧은 공고의 마지막 줄은 흐리지 않는다(mask 는 레이아웃·측정과 무관).
+// 모바일에서만 본문을 3줄 높이(줄 높이 14.5px×1.75=25.375px 의 3배)로 접는다 — 긴 공고가 질문을 화면 밖으로 밀어내지 않게. 데스크톱은 항상 전부 보인다.
+// 본문 글자가 px 라 접힌 높이·임계도 px 로 둔다.
+const COLLAPSED_BODY_CLASS = 'max-lg:max-h-[76px] max-lg:overflow-hidden';
+// 잘릴 때 아래를 흐리게 한다 — 줄 중간 잘림을 가린다(mask 는 레이아웃·측정과 무관).
 const COLLAPSED_FADE_CLASS = 'max-lg:[mask-image:linear-gradient(to_bottom,black_60%,transparent)]';
+// 4줄(약 102px)과 5줄(약 127px) 사이 값 — 내용이 이 이하(4줄 이하 공고)면 접힌 본문(76px)+토글 줄이 펼친 높이와 비슷하거나 커서 접지 않는다.
+const COLLAPSE_THRESHOLD_PX = 124;
 
 export function ApplyGuideCard({ content }: Props) {
   const bodyId = useId();
@@ -21,18 +25,20 @@ export function ApplyGuideCard({ content }: Props) {
   const [expanded, setExpanded] = useState(false);
   const [overflowing, setOverflowing] = useState(false);
 
-  // 접힌 높이보다 내용이 큰지 재서 토글을 보인다. 펼친 동안은 재지 않는다(펼치면 넘침이 사라져 '접기'가 없어지므로).
-  // 폭이 바뀌면(브레이크포인트 통과 포함) ResizeObserver 로 다시 잰다.
+  // 펼친 높이가 임계를 넘는지 재서 접는다. 넘지 않으면 접힘 클래스를 붙이지 않으므로 첫 렌더는 펼친 채 그리고, 첫 페인트 전에 잰다.
+  // 펼친 동안은 재지 않는다(펼친 상태를 유지하며 '접기'를 남긴다). 폭·내용 높이가 바뀌면(브레이크포인트 통과, 늦은 이미지·글꼴) 다시 잰다 —
+  // 접힌 감싸개는 높이가 고정이라 안쪽 마크다운 루트도 함께 본다.
   // shortcut: ResizeObserver 가 없는 브라우저는 첫 측정만 한다 — 그런 브라우저가 지원 대상에 들면 resize 리스너로 바꾼다.
   useLayoutEffect(() => {
     const body = bodyRef.current;
     if (body === null || expanded) return;
-    // 임계 14px: 마지막 블록 아래 여백(12px)은 넘지만 한 줄(약 25px)보다 작다 — 꼭 3줄인 공고를 넘침으로 재지 않게.
-    const measure = () => setOverflowing(body.scrollHeight > body.clientHeight + 14);
+    const measure = () => setOverflowing(body.scrollHeight > COLLAPSE_THRESHOLD_PX);
     measure();
     if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(measure);
     observer.observe(body);
+    const markdownRoot = body.firstElementChild;
+    if (markdownRoot !== null) observer.observe(markdownRoot);
     return () => observer.disconnect();
   }, [expanded]);
 
@@ -43,13 +49,22 @@ export function ApplyGuideCard({ content }: Props) {
       <div
         ref={bodyRef}
         id={bodyId}
-        onFocus={() => {
-          if (overflowing && !expanded) setExpanded(true);
+        onFocus={(event) => {
+          if (!overflowing || expanded) return;
+          // 브라우저는 접힌 상자 안을 스크롤해 링크를 보인 뒤 focus 를 알린다 — 펼치면 그 스크롤이 풀려 링크가 화면 밖으로 밀릴 수 있어, 펼친 배치에서 다시 보이게 한다.
+          const focusedElement = event.target;
+          flushSync(() => setExpanded(true));
+          focusedElement.scrollIntoView({ block: 'nearest' });
         }}
-        className={cn(!expanded && COLLAPSED_BODY_CLASS, !expanded && overflowing && COLLAPSED_FADE_CLASS)}
+        className={cn(overflowing && !expanded && [COLLAPSED_BODY_CLASS, COLLAPSED_FADE_CLASS])}
       >
-        {/* 첫 블록(## 제목 등)의 위 여백을 없앤다 — 접힌 상자 안에서 여백이 줄을 잡아먹지 않게. */}
-        <MarkdownProse content={content} className="text-[14.5px] lg:text-[15px] [&>:first-child]:mt-0" />
+        {/* 첫 블록(## 제목 등)의 위 여백을 없앤다 — 접힌 상자 안에서 여백이 줄을 잡아먹지 않게.
+            leading 은 글자 크기 클래스 뒤에 둔다 — 앞에 두면 tailwind-merge 가 글자 크기와 함께 공용 기본 행간(1.75)을 지운다.
+            break-words 는 띄어쓰기 없는 긴 주소가 카드 밖으로 넘치지 않게, 링크의 scroll-margin 은 키보드 포커스가 고정 바에 가리지 않게. */}
+        <MarkdownProse
+          content={content}
+          className="text-[14.5px] lg:text-[15px] leading-[1.75] break-words [&>:first-child]:mt-0 [&_a:focus-visible]:scroll-mb-28 [&_a:focus-visible]:scroll-mt-28"
+        />
       </div>
       {overflowing && (
         <button
@@ -57,7 +72,7 @@ export function ApplyGuideCard({ content }: Props) {
           aria-expanded={expanded}
           aria-controls={bodyId}
           onClick={() => setExpanded((previous) => !previous)}
-          className="-mb-2 mt-1 inline-flex min-h-11 items-center gap-1 rounded-md text-[13.5px] font-semibold text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-ink lg:hidden"
+          className="-mb-2 mt-1 inline-flex min-h-11 items-center gap-1 rounded-md text-[13.5px] font-semibold text-ink focus-visible:scroll-mb-28 focus-visible:scroll-mt-28 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ink lg:hidden"
         >
           {expanded ? '접기' : '모두 보기'}
           <ChevronDown

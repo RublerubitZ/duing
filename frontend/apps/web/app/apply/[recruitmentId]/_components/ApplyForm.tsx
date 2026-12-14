@@ -17,7 +17,7 @@ import { ConfirmDialog } from '@/app/_components/ConfirmDialog';
 import { cn } from '@/app/_lib/cn';
 import { Spinner } from '@/components/loading/Spinner';
 import { useAutosaveDraft } from '../_hooks/useAutosaveDraft';
-import { ApplyAnswersStep, questionControlId } from './ApplyAnswersStep';
+import { ApplyAnswersStep, questionControlId, questionLegendId } from './ApplyAnswersStep';
 import { ApplyClubCard } from './ApplyClubCard';
 import { ApplyGuideCard } from './ApplyGuideCard';
 import { ApplyProgressPanel } from './ApplyProgressPanel';
@@ -141,7 +141,10 @@ export function ApplyForm({ recruitment, recruitmentId, questionItems, initialAn
 
   // 안내가 붙는 컨트롤(주관식 textarea / 선택형 그룹 컨테이너)로 포커스를 옮긴다 — 첫 위반과 레일·시트 이동이 같은 길을 쓴다.
   function focusQuestion(questionId: string) {
-    document.getElementById(questionControlId(questionId))?.focus();
+    const control = document.getElementById(questionControlId(questionId));
+    // 마감으로 비활성인 주관식은 포커스를 받지 않는다 — 문항 제목으로 보내 위치를 잃지 않게 한다(보내지 않으면 시트 경로는 포커스가 body 로 빠진다).
+    const target = control?.matches(':disabled') ? document.getElementById(questionLegendId(questionId)) : control;
+    target?.focus();
   }
 
   async function submitApplication() {
@@ -181,6 +184,9 @@ export function ApplyForm({ recruitment, recruitmentId, questionItems, initialAn
   }
 
   // 긴 상태(자동저장 오류·마감)는 모바일 상단 바에서 이름 옆에 들어가지 않는다 — 문구는 테스트가 전문을 고정하므로 줄이지 않고 같은 요소를 둘째 줄로 내린다.
+  // 저장 중에는 직전 문구(마지막 저장 시각·오류)를 그대로 두고 점 자리에 스피너만 띄운다.
+  const settledAutosaveStatus =
+    autosaveStatus.kind === 'saving' ? autosaveStatus.previous : autosaveStatus;
   const saveStatus = isClosed ? (
     <span className={cn(SAVE_STATUS_CLASS, 'text-coral-deep', SAVE_STATUS_OWN_LINE_CLASS)}>
       {isNotStarted ? '모집 시작 전' : '모집 마감'} — 임시저장 및 제출 불가
@@ -190,21 +196,27 @@ export function ApplyForm({ recruitment, recruitmentId, questionItems, initialAn
       className={cn(
         SAVE_STATUS_CLASS,
         'text-charcoal-3',
-        autosaveStatus.kind === 'error' && SAVE_STATUS_OWN_LINE_CLASS,
+        settledAutosaveStatus.kind === 'error' && SAVE_STATUS_OWN_LINE_CLASS,
       )}
     >
-      {autosaveStatus.kind === 'saved' && (
-        <>
-          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-ink-soft ring-[3px] ring-ink-soft/20" />
-          마지막 저장 {AUTOSAVE_TIME_FORMATTER.format(autosaveStatus.at)}
-        </>
+      {/* 점·스피너 자리는 폭을 고정한다 — 둘이 바뀌어도 이름 말줄임 폭·오류 문구 줄바꿈이 그대로다. */}
+      <span className="inline-flex w-3 shrink-0 justify-center">
+        {autosaveStatus.kind === 'saving' ? (
+          <span role="status" aria-label="저장 중" className="inline-flex items-center">
+            <Spinner size={12} />
+          </span>
+        ) : (
+          settledAutosaveStatus.kind === 'saved' && (
+            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-ink-soft ring-[3px] ring-ink-soft/20" />
+          )
+        )}
+      </span>
+      {settledAutosaveStatus.kind === 'saved' && (
+        <>마지막 저장 {AUTOSAVE_TIME_FORMATTER.format(settledAutosaveStatus.at)}</>
       )}
-      {autosaveStatus.kind === 'saving' && (
-        <span role="status" aria-label="저장 중" className="inline-flex items-center">
-          <Spinner size={12} />
-        </span>
+      {settledAutosaveStatus.kind === 'error' && (
+        <span className="text-coral-deep">{settledAutosaveStatus.message}</span>
       )}
-      {autosaveStatus.kind === 'error' && <span className="text-coral-deep">{autosaveStatus.message}</span>}
     </span>
   );
 
@@ -214,7 +226,7 @@ export function ApplyForm({ recruitment, recruitmentId, questionItems, initialAn
       <header className="sticky top-0 z-20 bg-cream/95 pt-[env(safe-area-inset-top)] backdrop-blur max-lg:border-b max-lg:border-line lg:static lg:bg-transparent lg:pt-0 lg:backdrop-blur-none">
         <div className="mx-auto flex min-h-[52px] max-w-layout flex-wrap items-center justify-between gap-x-3 px-4 py-1 sm:px-6 md:px-10 lg:min-h-0 lg:flex-nowrap lg:py-4">
           {/* 남는 폭은 감싸개가 차지한다 — 링크(누르는 영역·포커스 외곽선)는 이름 길이만큼만. */}
-          <div className="flex min-w-0 flex-1 lg:flex-none">
+          <div className="flex min-w-0 flex-1 lg:flex-initial">
             <Link
               href={toRoute(`/clubs/${recruitment.clubId}`)}
               aria-label={`${recruitment.clubName} 동아리 페이지로`}
@@ -231,7 +243,7 @@ export function ApplyForm({ recruitment, recruitmentId, questionItems, initialAn
       {/* 모바일 하단 여백 = 고정 바 높이(약 4.5rem) + 여유 + 홈 표시줄 — 마지막 질문·제출 오류 알림이 바에 가리지 않게. */}
       <main className="mx-auto grid max-w-layout grid-cols-1 gap-3 px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-3 sm:px-6 md:px-10 lg:grid-cols-[340px_minmax(0,1fr)] lg:grid-rows-[auto_1fr] lg:gap-x-8 lg:gap-y-4 lg:pb-24 lg:pt-1">
         <div className="lg:col-start-1 lg:row-start-1">
-          <ApplyClubCard recruitment={recruitment} />
+          <ApplyClubCard recruitment={recruitment} isClosed={isClosed} />
         </div>
 
         <div className="flex min-w-0 flex-col gap-3 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:gap-4">
@@ -260,7 +272,7 @@ export function ApplyForm({ recruitment, recruitmentId, questionItems, initialAn
                 type="button"
                 onClick={() => setRestoredNoticeVisible(false)}
                 aria-label="임시저장 안내 닫기"
-                className="btn btn-ghost btn-sm min-h-11 shrink-0"
+                className="btn btn-ghost btn-sm min-h-11 shrink-0 focus-visible:scroll-mb-28 focus-visible:scroll-mt-28"
               >
                 닫기
               </button>
@@ -293,7 +305,7 @@ export function ApplyForm({ recruitment, recruitmentId, questionItems, initialAn
             questions={questionItems}
             answers={answers}
             fieldErrorCount={Object.keys(fieldErrors).length}
-            isClosed={isClosed}
+            closedLabel={isClosed ? (isNotStarted ? '모집 시작 전' : '모집 마감') : null}
             formId={formId}
             submitDisabled={submitDisabled}
             isSubmitting={submit.isPending}
@@ -305,7 +317,12 @@ export function ApplyForm({ recruitment, recruitmentId, questionItems, initialAn
       <ConfirmDialog
         open={confirmOpen}
         title="지원서를 제출할까요?"
-        description={`${recruitment.title} · 문항 ${questionItems.length}개 · 제출 후에는 수정할 수 없어요.`}
+        description={
+          // 띄어쓰기 없는 긴 제목(URL 등)이 확인 창 격자를 넓혀 '제출' 버튼을 화면 밖으로 밀지 않게 — break-words 는 격자 최소 폭을 줄이지 못한다.
+          <span className="[overflow-wrap:anywhere]">
+            {`${recruitment.title} · 문항 ${questionItems.length}개 · 제출 후에는 수정할 수 없어요.`}
+          </span>
+        }
         confirmLabel="제출"
         confirmVariant="primary"
         isPending={submit.isPending}

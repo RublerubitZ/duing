@@ -1,5 +1,7 @@
-import { TEXT_ANSWER_MAX_LENGTH } from '../_components/ApplyAnswersStep';
 import type { DraftAnswer, RecruitmentQuestionItem } from '@duing/types';
+
+// 서버 UpsertDraftRequest·SubmitApplicationRequest 의 @Size(max = 2000) 과 같은 값 — 넘치면 제출은 문항 안내로 막고, 자동저장은 보내지 않고 화면에 안내한다.
+export const TEXT_ANSWER_MAX_LENGTH = 2000;
 
 export const TEXT_REQUIRED_MESSAGE = '필수 질문입니다. 답변을 입력해주세요.';
 export const CHOICE_REQUIRED_MESSAGE = '필수 질문입니다. 항목을 선택해주세요.';
