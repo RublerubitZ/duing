@@ -42,6 +42,16 @@ describe('MarkdownProse', () => {
     expect(render(<MarkdownProse content={'줄1\n줄2'} />).container.querySelector('p')?.textContent).toBe('줄1\n줄2');
   });
 
+  // react-markdown 은 '\n' 노드를 <br> 뒤에만 붙인다 — <br> 앞에 따로 선 '\n' 은 인라인 요소로 끝난 줄 뒤 소프트 줄바꿈이라 남겨야 줄 수가 입력과 같다.
+  it('굵게·링크로 끝난 줄 뒤 소프트 줄바꿈은 강제 줄바꿈 앞에서도 남긴다(문단·목록 항목)', () => {
+    const { container } = render(<MarkdownProse content={'**굵게**\n\\\n줄3\n\n[링크](https://a.com)\n\\\n줄3\n\n- **굵게**\n  \\\n  줄3'} />);
+
+    const paragraphs = container.querySelectorAll('p');
+    expect(paragraphs[0]?.innerHTML).toBe('<strong>굵게</strong>\n<br>줄3');
+    expect(paragraphs[1]?.innerHTML).toBe('<a href="https://a.com" target="_blank" rel="noreferrer">링크</a>\n<br>줄3');
+    expect(container.querySelector('li')?.innerHTML).toBe('<strong>굵게</strong>\n<br>줄3');
+  });
+
   // 목록 바로 뒤에 빈 줄 없이 쓴 줄은 마지막 항목 글에 '\n' 으로 붙는다 — li 도 pre-wrap 이라야 두 줄로 보인다.
   // 그러면 li 안 블록 사이 '\n' 노드(중첩·느슨한 목록)가 빈 줄이 되므로 렌더러가 뺀다.
   it('목록 항목 안 줄바꿈은 살리고, 항목 안 블록 사이 줄바꿈 노드는 남기지 않는다', () => {

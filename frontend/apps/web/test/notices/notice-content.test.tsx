@@ -145,4 +145,16 @@ describe('NoticeMarkdown', () => {
     expect(paragraphHtml('줄1\\\n\\\n줄3')).toBe('줄1<br><br>줄3');
     expect(render(<NoticeMarkdown content={'줄1\n줄2'} />).container.querySelector('p')?.textContent).toBe('줄1\n줄2');
   });
+
+  it('굵게·링크로 끝난 줄 뒤 소프트 줄바꿈은 강제 줄바꿈 앞에서도 남긴다(문단·목록 항목)', async () => {
+    const { NoticeMarkdown } = await vi.importActual<typeof import('../../app/notices/_components/NoticeMarkdown')>(
+      '../../app/notices/_components/NoticeMarkdown',
+    );
+    const { container } = render(<NoticeMarkdown content={'**굵게**\n\\\n줄3\n\n[링크](https://a.com)\n\\\n줄3\n\n- **굵게**\n  \\\n  줄3'} />);
+
+    const paragraphs = container.querySelectorAll('p');
+    expect(paragraphs[0]?.innerHTML).toBe('<strong>굵게</strong>\n<br>줄3');
+    expect(paragraphs[1]?.innerHTML).toBe('<a href="https://a.com" target="_blank" rel="noreferrer">링크</a>\n<br>줄3');
+    expect(container.querySelector('li')?.innerHTML).toBe('<strong>굵게</strong>\n<br>줄3');
+  });
 });
