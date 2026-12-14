@@ -88,6 +88,8 @@ let reclaimBackHeld = false;
 
 function holdReclaimBack() {
   vi.spyOn(window.history, 'back').mockImplementation(() => {
+    // 붙잡은 back 이 둘이면 afterEach 는 하나만 놓는다 — 두 번째 붙잡기는 여기서 바로 실패시킨다.
+    expect(reclaimBackHeld).toBe(false);
     reclaimBackHeld = true;
   });
 }
@@ -99,9 +101,10 @@ function releaseReclaimBack() {
 
 // 오버레이 마커 없는 페이지 엔트리로 돌아올 때까지 기다린다 — 회수·건너뛰기 popstate 가 다음 테스트에 닿지 않게.
 async function waitForPageEntry() {
-  await waitFor(() => expect(window.history.state?.__overlayToken).toBeUndefined());
+  await waitFor(() => expect(window.history.state?.__overlayToken).toBeUndefined(), { timeout: 5000 });
 }
 
+// '다시 열면' 테스트는 backDismiss 의 건너뛰기 예산(skipBudget, 상한 10)을 1씩 쓴다 — 이런 테스트가 10개를 넘으면 격리가 깨진다.
 afterEach(async () => {
   vi.useRealTimers();
   vi.restoreAllMocks();
@@ -114,7 +117,7 @@ afterEach(async () => {
   // 시트를 연 채 끝난 테스트는 언마운트가 회수 back 을 건다 — RTL 자동 cleanup 은 이 훅 뒤라 여기서 먼저 내리고 기다린다.
   cleanup();
   await waitForPageEntry();
-});
+}, 15_000); // 대기 두 번(각 5초)이 기본 훅 시간 10초에 걸리지 않게
 
 describe('ApplyProgressPanel', () => {
   it('답한 수를 진행 막대와 글로 보여 주고, 남은 필수 안내를 띄운다', () => {

@@ -270,6 +270,19 @@ function mockSubmitClosedHandler() {
   );
 }
 
+/** 자동저장이 마감(410)을 받게 하되 응답은 release() 까지 붙잡는다 — 입력과 다음 조작 사이가 디바운스(2초)를 넘어도 마감이 그 조작보다 먼저 오지 않는다. */
+function mockHeldDraftClosedHandler() {
+  let release: () => void = () => {};
+  const closedGate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const handler = http.put(`*/recruitments/${RECRUITMENT_ID}/draft`, async () => {
+    await closedGate;
+    return HttpResponse.json({ ok: false, data: null, message: '마감된 모집 공고입니다.' }, { status: 410 });
+  });
+  return { handler, release };
+}
+
 describe('ApplyForm — 단일 스텝 지원', () => {
   it('useInterview=false 면 다음 버튼 없이 제출 버튼이 바로 노출된다', () => {
     renderForm({ useInterview: false });
@@ -2967,16 +2980,14 @@ describe('ApplyForm — 포커스·스크롤 후속', () => {
     });
 
     it('창이 열린 동안 자동저장이 410 을 받으면 취소해도 마감 배너로 포커스가 간다', async () => {
-      server.use(
-        http.put(`*/recruitments/${RECRUITMENT_ID}/draft`, () =>
-          HttpResponse.json({ ok: false, data: null, message: '마감된 모집 공고입니다.' }, { status: 410 }),
-        ),
-      );
+      const draftClosed = mockHeldDraftClosedHandler();
+      server.use(draftClosed.handler);
       const user = userEvent.setup();
       renderForm();
       await user.type(screen.getByRole('textbox', { name: /지원 동기/ }), '열정');
       await user.click(screen.getByRole('button', { name: '지원서 제출하기' }));
       const dialog = await screen.findByRole('dialog');
+      draftClosed.release();
 
       // 창이 열린 동안 배너는 창 바깥(aria-hidden) 이라 hidden 으로 찾는다.
       const banner = await screen.findByRole('alert', { hidden: true }, { timeout: 4000 });
@@ -3036,17 +3047,15 @@ describe('ApplyForm — 포커스·스크롤 후속', () => {
 
     it('첫 문항 제목에 머무는 사이 마감되면 포커스가 떠나도 제목의 tabindex=-1 을 남긴다', async () => {
       // 마감 뒤 문항 이동은 비활성 입력칸 대신 제목으로 포커스를 보낸다 — 그 -1 을 지우면 이동이 body 로 빠진다.
-      server.use(
-        http.put(`*/recruitments/${RECRUITMENT_ID}/draft`, () =>
-          HttpResponse.json({ ok: false, data: null, message: '마감된 모집 공고입니다.' }, { status: 410 }),
-        ),
-      );
+      const draftClosed = mockHeldDraftClosedHandler();
+      server.use(draftClosed.handler);
       const user = userEvent.setup();
       renderForm({}, { restoredDraft: true });
       await user.type(screen.getByRole('textbox', { name: /지원 동기/ }), '열정');
       await user.click(screen.getByRole('button', { name: '임시저장 안내 닫기' }));
       const firstLegend = document.getElementById(`q-${TEXT_QUESTION_ID}-legend`);
       expect(firstLegend).toHaveFocus();
+      draftClosed.release();
 
       await screen.findByRole('alert', {}, { timeout: 4000 });
       expect(screen.getByRole('textbox', { name: /지원 동기/ })).toBeDisabled();
@@ -3061,16 +3070,14 @@ describe('ApplyForm — 포커스·스크롤 후속', () => {
   describe('마감으로 닫힌 확인 창 뒤 배너 다시 들이기', () => {
     /** 창이 열린 동안 자동저장 410 으로 마감시킨 뒤, 가짜 타이머로 바꿔 '취소'로 닫는다 — 닫힘 포커스(Radix setTimeout(0))까지 흘린다. */
     async function closeConfirmAfterAutosaveClosed() {
-      server.use(
-        http.put(`*/recruitments/${RECRUITMENT_ID}/draft`, () =>
-          HttpResponse.json({ ok: false, data: null, message: '마감된 모집 공고입니다.' }, { status: 410 }),
-        ),
-      );
+      const draftClosed = mockHeldDraftClosedHandler();
+      server.use(draftClosed.handler);
       const user = userEvent.setup();
       renderForm();
       await user.type(screen.getByRole('textbox', { name: /지원 동기/ }), '열정');
       await user.click(screen.getByRole('button', { name: '지원서 제출하기' }));
       const dialog = await screen.findByRole('dialog');
+      draftClosed.release();
       const banner = await screen.findByRole('alert', { hidden: true }, { timeout: 4000 });
 
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame'] });
