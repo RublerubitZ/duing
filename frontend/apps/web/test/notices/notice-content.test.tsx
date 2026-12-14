@@ -103,3 +103,34 @@ describe('NoticeContent', () => {
     expect(screen.queryByTestId('notice-lightbox-image')).not.toBeInTheDocument();
   });
 });
+
+// 위 describe 는 위임만 보려고 NoticeMarkdown 을 목으로 바꿨다 — 여기서는 실제 모듈을 그린다.
+describe('NoticeMarkdown', () => {
+  // react-markdown 은 블록 사이에 '\n' 텍스트 노드를 넣는다 — 루트가 pre-wrap 이면 그것이 블록마다 빈 줄로 그려진다.
+  // pre-wrap 은 문단에만 걸어 문단 안 소프트 줄바꿈만 살린다.
+  it('pre-wrap 은 문단에만 걸고, 문단 안 줄바꿈 문자는 그대로 둔다', async () => {
+    const { NoticeMarkdown } = await vi.importActual<typeof import('../../app/notices/_components/NoticeMarkdown')>(
+      '../../app/notices/_components/NoticeMarkdown',
+    );
+    const { container } = render(<NoticeMarkdown content={'줄1\n줄2\n\n- 항목'} />);
+
+    const root = container.firstElementChild;
+    expect(root).not.toHaveClass('whitespace-pre-wrap');
+    expect(root).toHaveClass('[&_p]:whitespace-pre-wrap');
+    expect(container.querySelector('p')?.textContent).toBe('줄1\n줄2');
+  });
+
+  it('목록 항목 안 줄바꿈은 살리고, 항목 안 블록 사이 줄바꿈 노드는 남기지 않는다', async () => {
+    const { NoticeMarkdown } = await vi.importActual<typeof import('../../app/notices/_components/NoticeMarkdown')>(
+      '../../app/notices/_components/NoticeMarkdown',
+    );
+    const { container } = render(<NoticeMarkdown content={'- 1학년\n- 2학년\n[활동 내용]\n\n---\n\n- 상위\n  - 하위'} />);
+
+    expect(container.firstElementChild).toHaveClass('[&_li]:whitespace-pre-wrap', '[&_ul]:whitespace-normal', '[&_ol]:whitespace-normal', '[&_blockquote]:whitespace-normal');
+    expect(container.querySelectorAll('li')[1]?.textContent).toBe('2학년\n[활동 내용]');
+    const lineBreakNodes = [...container.querySelectorAll('li')].flatMap((item) =>
+      [...item.childNodes].filter((child) => child.nodeType === Node.TEXT_NODE && child.nodeValue === '\n'),
+    );
+    expect(lineBreakNodes).toHaveLength(0);
+  });
+});

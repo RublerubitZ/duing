@@ -134,3 +134,27 @@ describe('ConfirmDialog', () => {
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('ConfirmDialog — 긴 글 줄바꿈', () => {
+  // 기본 word-break 는 한글을 음절마다 끊는다('없어/요.'). keep-all 만 걸면 격자(DialogContent)
+  // 안에서 공백 없는 긴 덩어리가 창을 밀어내므로 overflow-wrap:anywhere 를 함께 건다.
+  it('제목·설명·오류 문단을 어절 단위로 접고, 줄보다 긴 덩어리만 글자 단위로 쪼갠다', () => {
+    render(
+      <ConfirmDialog
+        open
+        title="긴 이름의 동아리를 삭제할까요?"
+        description="삭제하면 되돌릴 수 없어요."
+        errorMessage="권한이 없습니다."
+        onConfirm={() => {}}
+        onCancel={() => {}}
+      />,
+    );
+
+    expect(screen.getByRole('heading', { name: '긴 이름의 동아리를 삭제할까요?' })).toHaveClass(
+      'break-keep',
+      '[overflow-wrap:anywhere]',
+    );
+    expect(screen.getByText('삭제하면 되돌릴 수 없어요.')).toHaveClass('break-keep', '[overflow-wrap:anywhere]');
+    expect(screen.getByRole('alert')).toHaveClass('break-keep', '[overflow-wrap:anywhere]');
+  });
+});
