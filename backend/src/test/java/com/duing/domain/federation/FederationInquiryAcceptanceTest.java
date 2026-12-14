@@ -378,6 +378,28 @@ class FederationInquiryAcceptanceTest extends IntegrationTestBase {
     }
 
     @Test
+    @DisplayName("NUL 문자가 든 답변은 이미 답변됨 409 가 아니라 400 과 입력 안내를 받고, 문의는 답변 전 상태로 남는다")
+    void nulCharacterInAnswerIsBadRequest() {
+        Long inquiryId = createInquiry(studentToken, "제목", "내용");
+        transitionToInProgress(inquiryId, adminDetailVersion(inquiryId));
+
+        RestAssured.given()
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                .contentType(ContentType.JSON)
+                .body("""
+                    { "content": "답변\\u0000내용" }
+                    """)
+            .when()
+                .post("/api/v1/admin/federation/inquiries/" + inquiryId + "/answer")
+            .then()
+                .statusCode(HttpStatus.BAD_REQUEST.value())
+                .body("ok", equalTo(false))
+                .body("message", equalTo("입력한 내용에 저장할 수 없는 문자나 값이 있습니다."));
+
+        answerInquiry(inquiryId, "답변 내용");
+    }
+
+    @Test
     @DisplayName("답변이 등록되면 문의가 답변완료로 전환되고 작성자에게 답변 알림이 발송된다")
     void answerFlowMarksAnsweredAndNotifies() {
         Long inquiryId = createInquiry(studentToken, "제목", "내용");

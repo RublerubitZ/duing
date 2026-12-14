@@ -131,6 +131,23 @@ class ReportAcceptanceTest extends IntegrationTestBase {
     }
 
     @Test
+    @DisplayName("NUL 문자가 든 상세로 신고하면 중복 대기 409 가 아니라 400 과 입력 안내를 받는다")
+    void nulCharacterInDetailIsBadRequest() {
+        RestAssured.given()
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + studentToken)
+                .contentType(ContentType.JSON)
+                .body(Map.of(
+                        "targetType", "CLUB",
+                        "targetId", clubId,
+                        "reasonCode", "INAPPROPRIATE",
+                        "detail", "부적절한\u0000운영"))
+                .when().post("/api/v1/reports")
+                .then().statusCode(HttpStatus.BAD_REQUEST.value())
+                .body("ok", equalTo(false))
+                .body("message", equalTo("입력한 내용에 저장할 수 없는 문자나 값이 있습니다."));
+    }
+
+    @Test
     @DisplayName("STUDENT 는 /admin/reports 에 접근할 수 없다 (403)")
     void studentForbiddenFromAdmin() {
         RestAssured.given()

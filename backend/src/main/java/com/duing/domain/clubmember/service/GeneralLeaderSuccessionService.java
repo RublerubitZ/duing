@@ -23,6 +23,7 @@ import com.duing.domain.clubmember.service.dto.query.SuccessionRequestMyLatestQu
 import com.duing.domain.user.entity.User;
 import com.duing.domain.user.repository.UserRepository;
 import com.duing.global.constant.AdminLabels;
+import com.duing.global.exception.PostgresConstraintViolations;
 import com.duing.global.frontend.event.ClubPublicPageChangedEvent;
 import com.duing.global.web.PageRequestGuard;
 import com.duing.global.web.SortWhitelist;
@@ -79,6 +80,10 @@ public class GeneralLeaderSuccessionService implements LeaderSuccessionService {
                     command.clubId(), command.requesterUserId(), command.reason()
             )).getId();
         } catch (DataIntegrityViolationException race) {
+            if (PostgresConstraintViolations.isDataException(race)) {
+                // 저장할 수 없는 입력(SQLState 22)은 경합이 아니다 — 전역 처리기의 400 으로 보낸다(#1860).
+                throw race;
+            }
             throw new ClubMemberException.DuplicatePendingSuccession();
         }
     }

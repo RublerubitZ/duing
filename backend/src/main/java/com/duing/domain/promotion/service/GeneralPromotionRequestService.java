@@ -17,6 +17,7 @@ import com.duing.domain.promotion.service.dto.query.PromotionRequestLatestQuery;
 import com.duing.domain.user.entity.User;
 import com.duing.domain.user.repository.UserRepository;
 import com.duing.global.constant.AdminLabels;
+import com.duing.global.exception.PostgresConstraintViolations;
 import com.duing.global.file.UploadedObjectService;
 import java.util.HashSet;
 import java.util.List;
@@ -64,6 +65,10 @@ public class GeneralPromotionRequestService implements PromotionRequestService {
                     command.suggestedBannerImageUrl(), command.suggestedLinkUrl()
             )).getId();
         } catch (DataIntegrityViolationException race) {
+            if (PostgresConstraintViolations.isDataException(race)) {
+                // 저장할 수 없는 입력(SQLState 22)은 경합이 아니다 — 전역 처리기의 400 으로 보낸다(#1860).
+                throw race;
+            }
             throw new PromotionException.DuplicatePendingPromotionRequestException();
         }
         uploadedObjectService.activate(command.suggestedBannerImageUrl());

@@ -98,6 +98,19 @@ class LeaderSuccessionAcceptanceTest extends IntegrationTestBase {
     }
 
     @Test
+    @DisplayName("NUL 문자가 든 사유로 승계 요청하면 중복 대기 409 가 아니라 400 과 입력 안내를 받는다")
+    void nulCharacterInReasonIsBadRequest() {
+        RestAssured.given()
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + officerToken)
+                .contentType(ContentType.JSON)
+                .body(Map.of("reason", "잠수\u00003개월"))
+                .when().post("/api/v1/clubs/" + clubId + "/leader-succession-requests")
+                .then().statusCode(HttpStatus.BAD_REQUEST.value())
+                .body("ok", equalTo(false))
+                .body("message", equalTo("입력한 내용에 저장할 수 없는 문자나 값이 있습니다."));
+    }
+
+    @Test
     @DisplayName("운영 중단된 동아리에서는 회장 승계를 요청할 수 없다")
     void inactiveClubCannotCreateSuccessionRequest() {
         // 셋업은 ACTIVE — 운영 중단(INACTIVE) 상태로 직접 전환해 운영 행위 게이트(Part C)를 검증한다.
