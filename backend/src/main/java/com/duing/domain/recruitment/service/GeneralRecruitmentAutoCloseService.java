@@ -5,6 +5,7 @@ import com.duing.domain.application.repository.ApplicationRepository;
 import com.duing.domain.interview.entity.RoundStatus;
 import com.duing.domain.interview.repository.InterviewRoundRepository;
 import com.duing.domain.recruitment.entity.Recruitment;
+import com.duing.domain.recruitment.entity.RecruitmentClosedVia;
 import com.duing.domain.recruitment.repository.RecruitmentCountRow;
 import com.duing.domain.recruitment.repository.RecruitmentRepository;
 import com.duing.domain.recruitment.service.dto.query.AutoCloseOutlookQuery;
@@ -63,7 +64,7 @@ public class GeneralRecruitmentAutoCloseService implements RecruitmentAutoCloseS
         if (outlook == null || !outlook.closable()) {
             return false;
         }
-        recruitment.close(LocalDateTime.now(clock));
+        recruitment.close(LocalDateTime.now(clock), RecruitmentClosedVia.AUTO, null);
         // 트랜잭션 안에서 발행한다 — 리스너가 AFTER_COMMIT·fallbackExecution=false 라 밖에서 내면 버려진다.
         eventPublisher.publishEvent(new ClubPublicPageChangedEvent(recruitment.getClub().getId()));
         return true;

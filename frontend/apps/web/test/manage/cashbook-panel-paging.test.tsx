@@ -17,6 +17,7 @@ import type {
 vi.mock('@/app/_components/toast/ToastProvider', () => ({ useToast: () => ({ addToast: vi.fn() }) }));
 
 import { CashbookPanel } from '@/app/manage/clubs/[clubId]/fees/_components/CashbookPanel';
+import { ClubFeesPage } from '@/app/manage/clubs/[clubId]/fees/_pages/ClubFeesPage';
 
 // 장부 목록 페이지 이동(#1752). API 응답만 msw 로 모킹하고 React Query·무효화는 실제로 돌린다 —
 // 페이지 이동이 합계 요청을 다시 부르는지, 변경 뒤 같은 page 키를 다시 받는지가 캐시 동작에 달려 있다.
@@ -126,6 +127,21 @@ function renderPanel(
     <ApiClientProvider client={apiClient}>
       <QueryClientProvider client={queryClient}>
         <CashbookPanel clubId={CLUB_ID} />
+      </QueryClientProvider>
+    </ApiClientProvider>,
+  );
+  return user;
+}
+
+/** 회비 관리 화면을 장부 탭으로 연다 — 다시 시도 성공 뒤 포커스가 갈 화면 제목까지 함께 그린다(#1776). */
+function renderFeesPageOnCashbook(): UserEvent {
+  const user = userEvent.setup();
+  render(
+    <ApiClientProvider client={apiClient}>
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}
+      >
+        <ClubFeesPage clubId={CLUB_ID} initialTab="cashbook" />
       </QueryClientProvider>
     </ApiClientProvider>,
   );
@@ -480,6 +496,61 @@ describe('금전출납부 패널 — 조회 실패(#1762)', () => {
     expect(screen.queryByText('장부를 불러오지 못했어요.')).not.toBeInTheDocument();
   });
 
+  it('다시 시도가 성공하면 사라진 버튼 대신 회비 관리 화면 제목에 포커스가 간다(#1776)', async () => {
+    seedEntries(3);
+    overrideList({ when: pageIs(0), fail: true });
+    const user = renderFeesPageOnCashbook();
+    const retryButton = await screen.findByRole('button', { name: '다시 시도' });
+
+    server.resetHandlers();
+    await user.click(retryButton);
+
+    expect(await screen.findByText('총 3건')).toBeInTheDocument();
+    const pageHeading = screen.getByRole('heading', { level: 1, name: '회비 관리' });
+    await waitFor(() => expect(pageHeading).toHaveFocus());
+    expect(pageHeading).toHaveAttribute('tabindex', '-1');
+  });
+
+  it('처음 조회가 성공하면 화면 제목으로 포커스를 옮기지 않는다(#1776)', async () => {
+    seedEntries(3);
+    renderFeesPageOnCashbook();
+
+    expect(await screen.findByText('총 3건')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: '회비 관리' })).not.toHaveFocus();
+    expect(document.body).toHaveFocus();
+  });
+
+  it('누른 뒤 받는 동안 다른 곳으로 포커스를 옮겼으면 성공해도 그대로 둔다(#1776)', async () => {
+    seedEntries(3);
+    overrideList({ when: pageIs(0), fail: true });
+    const user = renderFeesPageOnCashbook();
+    const retryButton = await screen.findByRole('button', { name: '다시 시도' });
+    const gate = createGate();
+    overrideList({ when: pageIs(0), gate: gate.opened });
+
+    await user.click(retryButton);
+    await screen.findByRole('button', { name: '다시 불러오는 중' });
+    const incomeFilter = screen.getByRole('button', { name: '수입' });
+    act(() => incomeFilter.focus());
+    gate.open();
+
+    await waitFor(() => expect(screen.queryByText('장부를 불러오지 못했어요.')).not.toBeInTheDocument());
+    expect(incomeFilter).toHaveFocus();
+  });
+
+  it('다시 시도가 다시 실패하면 누른 버튼에 포커스가 남고 제목으로 옮기지 않는다(#1776)', async () => {
+    seedEntries(3);
+    overrideList({ when: pageIs(0), fail: true });
+    const user = renderFeesPageOnCashbook();
+    const retryButton = await screen.findByRole('button', { name: '다시 시도' });
+
+    await user.click(retryButton);
+    await waitFor(() => expect(listRequestCount(0)).toBe(2));
+
+    expect(await screen.findByRole('button', { name: '다시 시도' })).toBe(retryButton);
+    expect(retryButton).toHaveFocus();
+  });
+
   it('2쪽으로 옮긴 직후 실패하면 첫 페이지로가 생기고, 누르면 1쪽으로 돌아간다', async () => {
     seedEntries(25);
     overrideList({ when: pageIs(1), fail: true });
@@ -544,7 +615,7 @@ describe('금전출납부 패널 — 조회 실패(#1762)', () => {
 });
 
 describe('금전출납부 패널 — 쪽 이동 중 상태(#1762)', () => {
-  it('처음 가는 쪽을 받는 동안 이전 쪽을 흐리게 두고, 누른 다음 버튼에 포커스를 남긴 채 이전·다음을 잠근다', async () => {
+  it('처음 가는 쪽을 받는 동안 이전 쪽을 흐리게 두고, 초점을 목록 첫머리(표지)로 옮긴 채 이전·다음을 잠근다(#1581)', async () => {
     seedEntries(41);
     const gate = createGate();
     overrideList({ when: pageIs(1), gate: gate.opened });
@@ -556,7 +627,8 @@ describe('금전출납부 패널 — 쪽 이동 중 상태(#1762)', () => {
     expect(screen.getByText('항목 41')).toBeInTheDocument();
     expect(screen.getByRole('list')).toHaveAttribute('aria-busy', 'true');
     expect(screen.getByRole('button', { name: '다음' })).toBe(nextButton);
-    expect(nextButton).toHaveFocus();
+    expect(screen.getByRole('list').closest('[data-pagination-anchor]')).toHaveFocus();
+    expect(document.activeElement).not.toBe(document.body);
     expect(nextButton).toHaveAttribute('aria-disabled', 'true');
     // 받는 중 잠김은 겉모습을 바꾸지 않는다 — 끝 쪽 흐림(opacity-40)은 조건부 클래스로만 건다.
     expect(nextButton).not.toHaveClass('opacity-40');
@@ -588,7 +660,7 @@ describe('금전출납부 패널 — 쪽 이동 중 상태(#1762)', () => {
     expect(await screen.findByText('3 / 3')).toBeInTheDocument();
   });
 
-  it('마지막 쪽에 닿으면 다음은 disabled 가 아니라 aria-disabled 로 포커스를 남기고, 눌러도 옮기지 않는다', async () => {
+  it('마지막 쪽에 닿으면 다음은 disabled 가 아니라 aria-disabled 이고 눌러도 옮기지 않는다 — 닿을 때 초점은 목록 첫머리(표지)로 간다(#1581)', async () => {
     seedEntries(25);
     const user = renderPanel();
     await goToSecondPage(user);
@@ -596,19 +668,21 @@ describe('금전출납부 패널 — 쪽 이동 중 상태(#1762)', () => {
 
     expect(nextButton).toHaveAttribute('aria-disabled', 'true');
     expect(nextButton).not.toBeDisabled();
-    expect(nextButton).toHaveFocus();
+    expect(screen.getByRole('list').closest('[data-pagination-anchor]')).toHaveFocus();
+    expect(document.activeElement).not.toBe(document.body);
     await user.click(nextButton);
     // 눌린 것으로 처리되면 같은 렌더에서 새 page 키의 자리 채움이 걸려 목록이 aria-busy 가 된다.
     expect(screen.getByRole('list')).not.toHaveAttribute('aria-busy');
     expect(screen.getByText('2 / 2')).toBeInTheDocument();
 
-    // 첫 쪽의 '이전'도 끝 쪽이라 disabled 가 아니라 aria-disabled — 눌러 1쪽에 닿아도 포커스가 남는다.
+    // 첫 쪽의 '이전'도 끝 쪽이라 disabled 가 아니라 aria-disabled — 눌러 1쪽에 닿으면 초점은 목록 첫머리로 가고 body 로 빠지지 않는다.
     const previousButton = screen.getByRole('button', { name: '이전' });
     await user.click(previousButton);
     expect(await screen.findByText('1 / 2')).toBeInTheDocument();
     expect(previousButton).toHaveAttribute('aria-disabled', 'true');
     expect(previousButton).not.toBeDisabled();
-    expect(previousButton).toHaveFocus();
+    expect(screen.getByRole('list').closest('[data-pagination-anchor]')).toHaveFocus();
+    expect(document.activeElement).not.toBe(document.body);
   });
 
   it('이전·다음은 장부 페이지 내비게이션 안에 있고, 쪽 표시는 바뀔 때 읽히는 알림 영역이다', async () => {

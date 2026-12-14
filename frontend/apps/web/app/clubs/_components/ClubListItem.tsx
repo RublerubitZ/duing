@@ -97,7 +97,7 @@ export function ClubListItem({
     <Link
       href={toRoute(`/clubs/${club.id}`)}
       onPointerDown={onPointerDown}
-      className="tap-card group relative flex items-center gap-3 rounded-2xl border border-line bg-paper p-3.5 hover:shadow-2"
+      className="tap-card group relative flex items-center gap-3 rounded-2xl forced-colors:border bg-paper p-3.5 hover:shadow-2"
     >
       <div
         className="relative grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-2xl text-[23px] font-bold leading-none text-white shadow-1"

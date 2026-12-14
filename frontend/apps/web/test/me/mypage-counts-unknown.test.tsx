@@ -561,6 +561,66 @@ describe('마이페이지 — 받은 목록이 없으면 숫자를 모른다', (
   });
 });
 
+describe('마이페이지 — 다시 시도가 성공하면 누른 섹션의 제목으로 포커스(#1776)', () => {
+  it('지난 지원의 다시 시도가 성공하면 사라진 버튼 대신 그 섹션 제목에 포커스가 간다 — 같은 목록의 진행 중 지원 제목이 아니다', async () => {
+    server.use(http.get(APPLICATIONS_URL, () => serverError()));
+    renderWithClient(<MyPage />);
+    const retryButton = await within(section('archived')).findByRole('button', { name: '다시 시도' });
+    server.use(http.get(APPLICATIONS_URL, () => ok(applications)));
+
+    await userEvent.click(retryButton);
+
+    const archivedHeading = await within(section('archived')).findByRole('heading', { level: 2, name: '지난 지원 · 1' });
+    await waitFor(() => expect(archivedHeading).toHaveFocus());
+    expect(archivedHeading).toHaveAttribute('tabindex', '-1');
+  });
+
+  it('진행 중 지원의 다시 시도가 성공해 섹션이 목록 모양으로 바뀌어도 새로 그린 제목에 포커스가 간다', async () => {
+    server.use(http.get(APPLICATIONS_URL, () => serverError()));
+    renderWithClient(<MyPage />);
+    const retryButton = await within(section('apply')).findByRole('button', { name: '다시 시도' });
+    server.use(http.get(APPLICATIONS_URL, () => ok(applications)));
+
+    await userEvent.click(retryButton);
+
+    const applyHeading = await within(section('apply')).findByRole('heading', { level: 2, name: '진행 중인 지원 · 2' });
+    await waitFor(() => expect(applyHeading).toHaveFocus());
+  });
+
+  it('처음 조회가 성공하면 포커스를 건드리지 않는다', async () => {
+    renderWithClient(<MyPage />);
+
+    await waitFor(() => expect(headerCount('가입')).toBe('2'));
+    expect(within(section('joined')).getByRole('heading', { level: 2, name: '가입한 동아리 · 2' })).not.toHaveFocus();
+    expect(document.body).toHaveFocus();
+  });
+
+  it('누른 뒤 받는 동안 다른 곳으로 포커스를 옮겼으면 성공해도 그대로 둔다', async () => {
+    server.use(http.get(MY_CLUBS_URL, () => serverError()));
+    renderWithClient(<MyPage />);
+    const retryButton = await within(section('joined')).findByRole('button', { name: '다시 시도' });
+    let releaseMyClubs: () => void = () => undefined;
+    const myClubsGate = new Promise<void>((resolve) => {
+      releaseMyClubs = resolve;
+    });
+    server.use(
+      http.get(MY_CLUBS_URL, async () => {
+        await myClubsGate;
+        return ok([club(1), club(2)]);
+      }),
+    );
+
+    await userEvent.click(retryButton);
+    await waitFor(() => expect(retryButton).toHaveAccessibleName('다시 불러오는 중'));
+    const appliedTab = tab('지원 현황');
+    act(() => appliedTab.focus());
+    releaseMyClubs();
+
+    await within(section('joined')).findByRole('heading', { level: 2, name: '가입한 동아리 · 2' });
+    expect(appliedTab).toHaveFocus();
+  });
+});
+
 describe('마이페이지·설정 — 찜은 전체 수로 센다(#1580)', () => {
   it('마이페이지: 첫 페이지 20개만 그리고 숫자는 전체 25, 나머지는 전체 보기로 /me/favorites', async () => {
     server.use(http.get(FAVORITES_URL, () => ok(favoritePage(25))));

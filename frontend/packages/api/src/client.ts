@@ -57,6 +57,7 @@ import type {
   ApplicantPhone,
   RecruitmentDetail,
   RecruitmentSummary,
+  RecruitmentClosedViaItem,
   UpdateRecruitmentPayload,
   SignupPayload,
   UpdateProfilePayload,
@@ -116,6 +117,7 @@ import type {
   CreateClubNoticePayload,
   UpdateClubNoticePayload,
   ClubNoticeDetail,
+  AdminClubEventCard,
   ClubEventCard,
   ClubEventDetail,
   ClubEventListParams,
@@ -347,6 +349,8 @@ export type DuingApiClient = {
     // 상시모집이 아니거나 시작일이 지나지 않았으면 400, 이미 마감(CLOSED)이면 409.
     stopIntake(recruitmentId: number): Promise<void>;
     remove(recruitmentId: number): Promise<void>;
+    // 운영진 전용 마감 경로(#1583) — 경로가 기록된 모집만, 마감한 사람은 없다. 운영진 아님·비 ACTIVE 동아리는 403.
+    closedViaByClub(clubId: number): Promise<RecruitmentClosedViaItem[]>;
   };
   applications: {
     submit(recruitmentId: number, payload: SubmitApplicationPayload): Promise<number>;
@@ -490,6 +494,8 @@ export type DuingApiClient = {
   };
   clubEvents: {
     list(clubId: number, params?: ClubEventListParams): Promise<ClubEventCard[]>;
+    // GET /me/club-events — 회원인 ACTIVE 동아리 일정 묶음(출처 동아리 포함, 관리자 집계와 같은 모양)
+    listMine(params: ClubEventListParams): Promise<AdminClubEventCard[]>;
     get(clubId: number, eventId: number): Promise<ClubEventDetail>;
     create(clubId: number, payload: CreateClubEventPayload): Promise<number>;
     update(clubId: number, eventId: number, payload: UpdateClubEventPayload): Promise<void>;
@@ -1067,6 +1073,8 @@ export function createApiClient(options: CreateApiClientOptions): DuingApiClient
         jsonVoid(http.patch(`leader/recruitments/${recruitmentId}/stop-intake`)),
       remove: (recruitmentId) =>
         jsonVoid(http.delete(`leader/recruitments/${recruitmentId}`)),
+      closedViaByClub: (clubId) =>
+        jsonOk<RecruitmentClosedViaItem[]>(http.get(`leader/clubs/${clubId}/recruitments/closed-via`)),
     },
     applications: {
       submit: (recruitmentId, payload) =>
@@ -1296,6 +1304,10 @@ export function createApiClient(options: CreateApiClientOptions): DuingApiClient
       list: (clubId, params) =>
         jsonOk<ClubEventCard[]>(
           http.get(`clubs/${clubId}/events`, { searchParams: cleanParams(params ?? {}) }),
+        ),
+      listMine: (params) =>
+        jsonOk<AdminClubEventCard[]>(
+          http.get('me/club-events', { searchParams: cleanParams(params) }),
         ),
       get: (clubId, eventId) =>
         jsonOk<ClubEventDetail>(http.get(`clubs/${clubId}/events/${eventId}`)),

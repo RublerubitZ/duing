@@ -7,4 +7,6 @@ export const ADMIN_USER_ACTION_LABEL: Record<AdminUserActionType, string> = {
   FORCE_LOGOUT: '강제 로그아웃',
   ADMIN_NOTE_UPDATED: '관리자 메모 수정',
   PHONE_VIEW: '원본 번호 열람',
+  ADMIN_ROLE_GRANTED: '관리자 지정',
+  ADMIN_ROLE_REVOKED: '관리자 해제',
 };

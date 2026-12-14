@@ -14,7 +14,7 @@ const UPCOMING = [
 /** 모집 캘린더 — 모집 마감 일정을 한눈에 보는 학생 관점 미리보기. */
 export function CalendarMockup() {
   return (
-    <div className="rounded-lg border border-line bg-paper p-4 shadow-2">
+    <div className="rounded-lg forced-colors:border bg-paper p-4 shadow-2">
       <div className="mb-3 flex items-center justify-between">
         <span className="flex items-center gap-1.5 text-[14px] font-bold text-ink-deep">
           <CalendarDays size={16} strokeWidth={1.75} className="text-ink" aria-hidden />

@@ -18,6 +18,7 @@ import com.duing.domain.clubmember.entity.ClubMember;
 import com.duing.domain.clubmember.entity.ClubMemberRole;
 import com.duing.domain.clubmember.repository.ClubMemberRepository;
 import com.duing.domain.recruitment.entity.Recruitment;
+import com.duing.domain.recruitment.entity.RecruitmentClosedVia;
 import com.duing.domain.recruitment.repository.RecruitmentRepository;
 import com.duing.domain.user.entity.College;
 import com.duing.domain.user.entity.Grade;
@@ -262,7 +263,7 @@ class ApplicationBulkStatusServiceTest extends IntegrationTestBase {
                         LocalDate.now().minusDays(10), LocalDate.now().minusDays(3), 10));
         Application applicationInClosedRecruitment =
                 saveApplicationWithStatus(closedRecruitment, ApplicationStatus.SUBMITTED, "마감지원자");
-        closedRecruitment.close(LocalDateTime.now());
+        closedRecruitment.close(LocalDateTime.now(), RecruitmentClosedVia.AUTO, null);
         recruitmentRepository.save(closedRecruitment);
 
         Recruitment openRecruitment = recruitmentRepository.save(
@@ -303,7 +304,7 @@ class ApplicationBulkStatusServiceTest extends IntegrationTestBase {
                 saveApplicationWithStatus(closedRecruitment, ApplicationStatus.SUBMITTED, "확정지원자1");
         Application second =
                 saveApplicationWithStatus(closedRecruitment, ApplicationStatus.SUBMITTED, "확정지원자2");
-        closedRecruitment.close(LocalDateTime.now());
+        closedRecruitment.close(LocalDateTime.now(), RecruitmentClosedVia.AUTO, null);
         recruitmentRepository.save(closedRecruitment);
 
         BulkUpdateApplicationStatusResult result = applicationService.bulkUpdateStatus(

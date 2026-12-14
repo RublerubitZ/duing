@@ -27,6 +27,7 @@ import com.duing.domain.clubmember.entity.ClubMember;
 import com.duing.domain.clubmember.repository.ClubMemberRepository;
 import com.duing.domain.recruitment.entity.ApplicationMode;
 import com.duing.domain.recruitment.entity.Recruitment;
+import com.duing.domain.recruitment.entity.RecruitmentClosedVia;
 import com.duing.domain.recruitment.entity.TargetRole;
 import com.duing.domain.recruitment.exception.RecruitmentException;
 import com.duing.domain.recruitment.repository.RecruitmentRepository;
@@ -110,7 +111,7 @@ class GeneralApplicationServiceTest extends IntegrationTestBase {
     }
 
     private void closeActiveRecruitment() {
-        activeRecruitment.close(LocalDateTime.now());
+        activeRecruitment.close(LocalDateTime.now(), RecruitmentClosedVia.AUTO, null);
         activeRecruitment = recruitmentRepository.save(activeRecruitment);
     }
 

@@ -20,18 +20,18 @@ function articleOf(title: string): HTMLElement {
 // 개정일은 상수 하나로 두고 시행일은 개정일 + 7일(개정 고지 유예)로 산출한다 — 헤더·약관 부칙·처리방침 13조가
 // 같은 값을 쓰므로, 상수를 바꾸면 세 곳이 함께 움직여야 한다.
 describe('TermsPage 개정일·시행일', () => {
-  it('최종 개정일 2026-12-03 과 시행일 2026-12-10(개정일 + 7일)를 헤더에 나란히 보여준다', () => {
+  it('최종 개정일 2026-12-14 과 시행일 2026-12-21(개정일 + 7일)를 헤더에 나란히 보여준다', () => {
     render(<TermsPage />);
 
-    expect(screen.getByText(/최종 개정일: 2026-12-03/)).toBeInTheDocument();
-    expect(screen.getByText(/시행일: 2026-12-10/)).toBeInTheDocument();
+    expect(screen.getByText(/최종 개정일: 2026-12-14/)).toBeInTheDocument();
+    expect(screen.getByText(/시행일: 2026-12-21/)).toBeInTheDocument();
   });
 
   it('약관 부칙과 처리방침 13조가 같은 시행일로 "부터 시행합니다" 를 말한다', () => {
     render(<TermsPage />);
 
-    expect(screen.getAllByText(/2026-12-10부터 시행합니다/)).toHaveLength(2);
-    expect(screen.queryByText(/2026-11-27/)).not.toBeInTheDocument();
+    expect(screen.getAllByText(/2026-12-21부터 시행합니다/)).toHaveLength(2);
+    expect(screen.queryByText(/2026-12-10/)).not.toBeInTheDocument();
   });
 });
 
@@ -50,6 +50,9 @@ describe('TermsPage 광고 쿠키·행태정보 고지', () => {
       screen.getByText(/웹 비콘이나 IP 주소를 이용해 정보를 수집할 수 있습니다/),
     ).toBeInTheDocument();
     expect(screen.getByText(/개인정보를 광고 사업자에게 제공하지 않습니다/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/행태정보를 수집·이용하는 사업자: Google LLC\(미국\)/),
+    ).toBeInTheDocument();
   });
 
   it('Google·제3자 맞춤 광고 해제와 Google 의 데이터 사용 방식 안내를 새 탭 링크로 연다', () => {
@@ -59,6 +62,16 @@ describe('TermsPage 광고 쿠키·행태정보 고지', () => {
     expect(adsSettingsLink).toHaveAttribute('href', 'https://www.google.com/settings/ads');
     expect(adsSettingsLink).toHaveAttribute('target', '_blank');
     expect(adsSettingsLink).toHaveAttribute('rel', 'noopener noreferrer');
+
+    const certifiedVendorsLink = screen.getByRole('link', {
+      name: 'Google 인증 외부 광고 업체 안내',
+    });
+    expect(certifiedVendorsLink).toHaveAttribute(
+      'href',
+      'https://support.google.com/adsense/answer/94149?hl=ko',
+    );
+    expect(certifiedVendorsLink).toHaveAttribute('target', '_blank');
+    expect(certifiedVendorsLink).toHaveAttribute('rel', 'noopener noreferrer');
 
     const thirdPartyOptOutLink = screen.getByRole('link', { name: 'aboutads.info' });
     expect(thirdPartyOptOutLink).toHaveAttribute('href', 'https://www.aboutads.info/choices/');

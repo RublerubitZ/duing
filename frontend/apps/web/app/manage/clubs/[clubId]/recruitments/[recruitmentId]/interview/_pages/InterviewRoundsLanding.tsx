@@ -30,7 +30,7 @@ function RoundCard({ round, clubId, recruitmentId }: RoundCardProps) {
   const isDraft = round.status === 'DRAFT';
 
   return (
-    <div className="rounded-xl border border-line bg-white px-5 py-4">
+    <div className="rounded-xl bg-white px-5 py-4 forced-colors:border">
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-1">
           <div className="flex items-center gap-2">
@@ -93,7 +93,7 @@ function CandidateQueueSection({ clubId, recruitmentId }: CandidateQueueSectionP
 
   if (candidatesQuery.isLoading) {
     return (
-      <div className="rounded-xl border border-line bg-white px-5 py-4">
+      <div className="rounded-xl bg-white px-5 py-4 forced-colors:border">
         <div role="status" aria-label="대기열 불러오는 중" className="delayed-show">
           <Spinner size={16} className="text-charcoal-3" />
         </div>
@@ -103,7 +103,7 @@ function CandidateQueueSection({ clubId, recruitmentId }: CandidateQueueSectionP
 
   if (candidatesQuery.isError) {
     return (
-      <div className="rounded-xl border border-line bg-white px-5 py-4">
+      <div className="rounded-xl bg-white px-5 py-4 forced-colors:border">
         <p className="text-sm text-coral-deep">대기열을 불러오지 못했습니다.</p>
       </div>
     );
@@ -113,7 +113,7 @@ function CandidateQueueSection({ clubId, recruitmentId }: CandidateQueueSectionP
   const previewCandidates = candidates.slice(0, 5);
 
   return (
-    <div className="rounded-xl border border-line bg-white px-5 py-4">
+    <div className="rounded-xl bg-white px-5 py-4 forced-colors:border">
       <div className="mb-3 flex items-center justify-between gap-2">
         <h2 className="text-sm font-semibold text-charcoal">
           면접 대기열
@@ -204,7 +204,7 @@ export function InterviewRoundsLanding({ clubId, recruitmentId }: Props) {
 
       {/* 목록 / 빈 상태 */}
       {rounds.length === 0 ? (
-        <div className="flex flex-col items-center gap-4 rounded-xl border border-line bg-paper px-6 py-12 text-center">
+        <div className="flex flex-col items-center gap-4 rounded-xl bg-paper px-6 py-12 text-center forced-colors:border">
           <p className="text-sm text-charcoal-3">아직 면접 라운드가 없습니다</p>
           <Link
             href={toRoute(

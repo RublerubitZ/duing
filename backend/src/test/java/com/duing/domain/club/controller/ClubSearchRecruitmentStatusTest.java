@@ -15,6 +15,7 @@ import com.duing.domain.club.entity.ClubCategory;
 import com.duing.domain.club.entity.ClubStatus;
 import com.duing.domain.club.repository.ClubRepository;
 import com.duing.domain.recruitment.entity.Recruitment;
+import com.duing.domain.recruitment.entity.RecruitmentClosedVia;
 import com.duing.domain.recruitment.repository.RecruitmentRepository;
 import io.restassured.RestAssured;
 import java.lang.reflect.Field;
@@ -214,7 +215,7 @@ class ClubSearchRecruitmentStatusTest extends IntegrationTestBase {
 
     private Recruitment saveClosedRecruitment(Club club, LocalDate startDate, LocalDate endDate) {
         Recruitment created = Recruitment.create(club, "모집-" + sequence.getAndIncrement(), null, startDate, endDate, 10);
-        created.close(LocalDateTime.now());
+        created.close(LocalDateTime.now(), RecruitmentClosedVia.AUTO, null);
         return recruitmentRepository.save(created);
     }
 }

@@ -95,6 +95,16 @@ export function isOverlayOnlyTraversal(): boolean {
 }
 
 /**
+ * 우리가 건 history 이동(닫힘 회수 back·죽은 엔트리 건너뛰기)의 popstate 가 아직 오지 않았는지 알려준다.
+ *
+ * <p>오버레이 닫힘 뒤 그 popstate(스크롤 복원)를 기다렸다 할 일이 있는 소비처가 읽는다 — false 면 이미 지나갔거나 회수할
+ * 엔트리가 없던 닫힘이라 기다릴 popstate 가 없다.
+ */
+export function hasPendingSelfTraversal(): boolean {
+  return selfTraversals > 0;
+}
+
+/**
  * 오버레이를 "닫으면서 곧바로 앞으로 이동"하는 소비처(모바일 콘솔 메뉴 링크·알림 항목 탭 등)가
  * 닫기 직전에 호출한다. 다음 최상단 오버레이 닫힘 1회는 회수 back() 을 건너뛰어, 진행 중인
  * 내비게이션을 back() 이 되돌려 삼키는 것을 막는다. 건너뛴 엔트리는 자동 스킵되므로 히스토리도 안전하다.

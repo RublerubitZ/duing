@@ -290,7 +290,7 @@ export function AdminInquiryDetailPage({ inquiryId }: Props) {
         <h1 className="text-[22px] font-bold text-ink">1:1 문의 상세</h1>
       </header>
 
-      <div className="rounded-xl border border-line bg-paper p-6 space-y-5">
+      <div className="rounded-xl bg-paper p-6 space-y-5 forced-colors:border">
         <div className="flex items-center justify-between">
           <span className="text-[13px] text-charcoal-2">
             {inquiry.authorName} ({inquiry.authorStudentId})
@@ -361,7 +361,7 @@ export function AdminInquiryDetailPage({ inquiryId }: Props) {
       )}
 
       {inquiry.status === 'ANSWERED' && isEditingAnswer && (
-        <div className="mt-5 rounded-xl border border-line bg-paper p-6 space-y-4">
+        <div className="mt-5 rounded-xl bg-paper p-6 space-y-4 forced-colors:border">
           <label className="flex flex-col gap-1.5">
             <span className="text-[13px] font-semibold text-charcoal-2">답변 내용</span>
             <textarea
@@ -418,7 +418,7 @@ export function AdminInquiryDetailPage({ inquiryId }: Props) {
       )}
 
       {showAnswerForm && (
-        <div className="mt-5 rounded-xl border border-line bg-paper p-6 space-y-4">
+        <div className="mt-5 rounded-xl bg-paper p-6 space-y-4 forced-colors:border">
           <label className="flex flex-col gap-1.5">
             <span className="text-[13px] font-semibold text-charcoal-2">답변 내용</span>
             <textarea

@@ -6,6 +6,7 @@ import { setupServer } from 'msw/node';
 import { http, HttpResponse } from 'msw';
 import { createApiClient } from '@duing/api';
 import { ApiClientProvider } from '../src/api-context';
+import { clubEventKeys } from '../src/clubEventQueryKeys';
 import { clubMembershipKeys } from '../src/clubMembershipQueryKeys';
 import { useLeaveClubMutation } from '../src/clubs';
 
@@ -44,5 +45,23 @@ describe('leave club hook', () => {
     });
 
     expect(queryClient.getQueryState(clubMembershipKeys.byClub(10))?.isInvalidated).toBe(true);
+  });
+
+  // 캘린더의 내 동아리 묶음 조회는 staleTime 2분이라, 무효화하지 않으면 떠난 동아리 일정이 남는다.
+  it('탈퇴 성공 시 내 동아리 일정 묶음 쿼리키를 무효화한다', async () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    const mineKey = clubEventKeys.mine({ from: '2026-12-01', to: '2026-12-31' });
+    queryClient.setQueryData(mineKey, []);
+
+    const { result } = renderHook(() => useLeaveClubMutation(10), {
+      wrapper: makeWrapper(queryClient),
+    });
+    await act(async () => {
+      await result.current.mutateAsync();
+    });
+
+    expect(queryClient.getQueryState(mineKey)?.isInvalidated).toBe(true);
   });
 });

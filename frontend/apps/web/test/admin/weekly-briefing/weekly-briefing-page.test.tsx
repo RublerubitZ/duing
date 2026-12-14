@@ -111,6 +111,8 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date(NOW_ISO));
   window.history.replaceState(null, '', '/admin/weekly-briefing');
+  // 실제 화면처럼 레이아웃 <title> 이 있는 head 에서 시작한다 — 탭 제목 훅은 <title> 이 없으면 생길 때까지 쓰기를 미룬다(#1606)
+  document.title = '총동연 콘솔 | 두잉';
   replaceStateSpy = spyOnReplaceState();
   printSpy = spyOnPrint();
   mockReplace.mockReset();

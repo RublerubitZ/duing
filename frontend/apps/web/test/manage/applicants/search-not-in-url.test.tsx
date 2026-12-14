@@ -79,7 +79,6 @@ const applicantsHandler = http.get(
         college: 'IT_ENGINEERING',
         major: '컴퓨터공학과',
         grade: 'JUNIOR',
-        answers: [],
         status: 'SUBMITTED',
         submittedAt: '2026-03-10T10:00:00',
         interviewStartAt: null,

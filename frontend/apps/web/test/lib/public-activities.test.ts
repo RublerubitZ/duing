@@ -37,14 +37,14 @@ describe('fetchPublicActivities', () => {
     await expect(fetchPublicActivities()).rejects.toThrow('backend unavailable');
   });
 
-  it('빌드 국면에서는 list 가 throw 해도 빈 배열을 반환한다(폴백 토스트로 대체)', async () => {
+  it('빌드 국면에서는 list 가 throw 해도 빈 배열을 반환한다(히어로는 토스트 없이 그린다)', async () => {
     stubPhase('production', 'phase-production-build');
     listMock.mockRejectedValue(new Error('backend unavailable'));
 
     await expect(fetchPublicActivities()).resolves.toEqual([]);
   });
 
-  it('development 에서 list 가 throw 하면 빈 배열을 반환한다(폴백 토스트로 대체)', async () => {
+  it('development 에서 list 가 throw 하면 빈 배열을 반환한다(히어로는 토스트 없이 그린다)', async () => {
     stubPhase('development');
     listMock.mockRejectedValue(new Error('backend unavailable'));
 

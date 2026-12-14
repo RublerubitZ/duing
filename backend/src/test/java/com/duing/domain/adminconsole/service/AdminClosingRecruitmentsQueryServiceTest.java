@@ -16,6 +16,7 @@ import com.duing.domain.application.repository.ApplicationRepository;
 import com.duing.domain.club.repository.ClubRepository;
 import com.duing.domain.recruitment.entity.ApplicationMode;
 import com.duing.domain.recruitment.entity.Recruitment;
+import com.duing.domain.recruitment.entity.RecruitmentClosedVia;
 import com.duing.domain.recruitment.entity.RecruitmentDisplayStatus;
 import com.duing.domain.recruitment.entity.RecruitmentStatus;
 import com.duing.domain.recruitment.entity.TargetRole;
@@ -74,7 +75,7 @@ class AdminClosingRecruitmentsQueryServiceTest extends IntegrationTestBase {
         saveOpen(MONDAY.plusDays(7), ApplicationMode.SELF);
         saveOpen(null, ApplicationMode.SELF);
         Recruitment closed = saveOpen(MONDAY.plusDays(2), ApplicationMode.SELF);
-        closed.close(MONDAY.plusDays(2).atTime(18, 0));
+        closed.close(MONDAY.plusDays(2).atTime(18, 0), RecruitmentClosedVia.AUTO, null);
         recruitmentRepository.save(closed);
         recruitmentRepository.delete(saveOpen(MONDAY.plusDays(4), ApplicationMode.SELF));
 

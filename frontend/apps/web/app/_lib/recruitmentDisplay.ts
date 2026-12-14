@@ -3,6 +3,7 @@ import type {
   AdminRecruitmentListItem,
   ApplicationMode,
   RecruitmentAutoCloseOutlook,
+  RecruitmentClosedVia,
   RecruitmentDisplayStatus,
   RecruitmentSummary,
 } from '@duing/types';
@@ -58,6 +59,22 @@ export const RECRUITMENT_EXPIRED_OPEN_BADGE = 'pill pill-warm-outline';
 
 /** 백엔드 자동 마감 유예(RecruitmentAutoClosePolicy.GRACE_DAYS)와 같은 값이다 — 바뀌면 함께 고친다. */
 export const AUTO_CLOSE_GRACE_DAYS = 7;
+
+/** 운영진 화면의 마감 경로 문구(#1583) — 운영진에게는 사람 이름 없이 경로만 보인다. */
+const RECRUITMENT_CLOSED_VIA_LABEL: Record<RecruitmentClosedVia, string> = {
+  MANAGER: '운영진이 마감',
+  ADMIN_FORCE: '총동연이 마감',
+  AUTO: `자동 마감(종료 ${AUTO_CLOSE_GRACE_DAYS}일 경과)`,
+  NEW_RECRUITMENT: '새 모집 등록으로 마감',
+  CLUB_DEACTIVATION: '동아리 운영 중단으로 마감',
+  CLUB_CLOSURE: '동아리 폐쇄로 마감',
+};
+
+/** 마감 경로 문구. 경로가 없거나(V141 이전 마감) 이 화면이 모르는 값이면 null — 줄을 그리지 않는다(지어내지 않는다). */
+export function recruitmentClosedViaLabel(closedVia: RecruitmentClosedVia | null | undefined): string | null {
+  if (closedVia == null || !Object.hasOwn(RECRUITMENT_CLOSED_VIA_LABEL, closedVia)) return null;
+  return RECRUITMENT_CLOSED_VIA_LABEL[closedVia];
+}
 
 /** 만료-OPEN 안내의 첫 문장 — 자동 마감 전망을 받기 전에도 늘 참이라, 화면이 먼저 이 문장으로 안내 자리를 잡는다. */
 export const EXPIRED_OPEN_LEAD = '모집 기간이 끝났지만 아직 마감 전이에요.';

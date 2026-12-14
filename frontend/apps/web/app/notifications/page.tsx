@@ -174,7 +174,7 @@ function NotificationGroup({ title, items, onClick }: GroupProps) {
       <h2 className="mb-2 px-1 text-xs font-bold !tracking-normal !text-charcoal-3">{title}</h2>
       <ul className="space-y-1.5">
         {items.map((notification) => (
-          <li key={notification.id}>
+          <li key={`${notification.source}:${notification.id}`}>
             <NotificationItem notification={notification} onClick={onClick} />
           </li>
         ))}

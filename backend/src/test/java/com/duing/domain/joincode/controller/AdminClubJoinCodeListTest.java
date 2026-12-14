@@ -17,6 +17,7 @@ import com.duing.domain.joincode.repository.ClubJoinRequestRepository;
 import com.duing.domain.joincode.service.JoinCodeService;
 import com.duing.domain.recruitment.entity.ApplicationMode;
 import com.duing.domain.recruitment.entity.Recruitment;
+import com.duing.domain.recruitment.entity.RecruitmentClosedVia;
 import com.duing.domain.recruitment.entity.TargetRole;
 import com.duing.domain.recruitment.repository.RecruitmentRepository;
 import com.duing.domain.user.entity.User;
@@ -274,7 +275,7 @@ class AdminClubJoinCodeListTest extends IntegrationTestBase {
         Recruitment recruitment = recruitmentRepository.save(Recruitment.createWithOptions(
                 club, title, "내용", LocalDate.now().minusDays(30), LocalDate.now().minusDays(20),
                 10, ApplicationMode.EXTERNAL, EXTERNAL_FORM_URL, false, TargetRole.MEMBER, null, null, false));
-        recruitment.close(closedAt);
+        recruitment.close(closedAt, RecruitmentClosedVia.AUTO, null);
         return recruitmentRepository.save(recruitment);
     }
 

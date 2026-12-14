@@ -181,6 +181,17 @@ describe('RecruitmentForm — 질문 유형 빌더', () => {
     expect(screen.getByRole('button', { name: '+ 선택지 추가' })).toBeInTheDocument();
   });
 
+  it('주관식 질문에는 지원자 답변 한도(서버 300자)를 안내하고, 선택형으로 바꾸면 안내가 사라진다', () => {
+    render(<RecruitmentForm mode="create" submitLabel="모집 시작" onSubmit={vi.fn()} isPending={false} />);
+
+    fireEvent.click(screen.getByRole('button', { name: '+ 질문 추가' }));
+    expect(screen.getByText('지원자는 300자까지 답할 수 있어요.')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('radio', { name: '객관식(단일 선택)' }));
+
+    expect(screen.queryByText('지원자는 300자까지 답할 수 있어요.')).not.toBeInTheDocument();
+  });
+
   it('객관식 질문은 선택지와 함께 제출된다', async () => {
     const onSubmit = vi.fn().mockResolvedValue(undefined);
     render(<RecruitmentForm mode="create" submitLabel="모집 시작" onSubmit={onSubmit} isPending={false} />);
@@ -239,8 +250,7 @@ describe('RecruitmentForm — 질문 유형 빌더', () => {
     fireEvent.click(screen.getByRole('radio', { name: '객관식(단일 선택)' }));
     fireEvent.change(screen.getByPlaceholderText('선택지 1'), { target: { value: '1학년' } });
 
-    const choiceRemoveButtons = screen.getAllByLabelText('선택지 삭제');
-    fireEvent.click(choiceRemoveButtons[1] as HTMLElement);
+    fireEvent.click(screen.getByLabelText('질문 1 선택지 2 삭제'));
     expect(screen.getByText('선택지를 2개 이상 등록해주세요.')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /모집 시작/ }));
@@ -275,7 +285,7 @@ describe('RecruitmentForm — 질문 유형 빌더', () => {
 
     fillCreateBasics();
     addQuestion('지원 동기를 알려주세요');
-    fireEvent.click(screen.getByLabelText('삭제'));
+    fireEvent.click(screen.getByLabelText('질문 1 삭제'));
 
     fireEvent.click(screen.getByRole('button', { name: /모집 시작/ }));
 
@@ -303,7 +313,7 @@ describe('RecruitmentForm — 질문 유형 빌더', () => {
       />,
     );
 
-    fireEvent.click(screen.getByLabelText('삭제'));
+    fireEvent.click(screen.getByLabelText('질문 1 삭제'));
     fireEvent.click(screen.getByRole('button', { name: /수정 저장/ }));
 
     expect(

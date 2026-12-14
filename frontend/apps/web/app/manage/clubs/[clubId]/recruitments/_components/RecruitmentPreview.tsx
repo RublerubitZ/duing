@@ -61,7 +61,7 @@ export function RecruitmentPreview({ data }: { data: RecruitmentPreviewData }) {
         지원자에게 보이는 지원 화면
       </div>
 
-      <div className="overflow-hidden rounded-[22px] border border-line bg-paper shadow-2">
+      <div className="overflow-hidden rounded-[22px] bg-paper shadow-2 forced-colors:border">
         {/* 상단 헤더 스트립 */}
         <div className="flex h-16 items-end bg-gradient-to-br from-ink to-ink-soft p-4">
           <span className="rounded-full bg-sage px-2.5 py-1 text-[10.5px] font-bold text-ink-deep">

@@ -39,7 +39,7 @@ export function RoundMemberTable({ detail, onExclude, onManualAssign }: RoundMem
   const slotById = new Map(slots.map((slot) => [slot.slotId, slot]));
 
   return (
-    <div className="rounded-xl border border-line bg-white overflow-hidden">
+    <div className="rounded-xl bg-white overflow-hidden forced-colors:border">
       <div className="px-5 py-3">
         <h2 className="text-sm font-semibold text-charcoal">면접 대상 지원자</h2>
       </div>

@@ -51,13 +51,14 @@ duing/
 - `.github/workflows/ci-gate.yml` — **모든 PR 에서 실행**. 변경 영역을 판정해 아래 세 워크플로를 필요한 만큼만 호출하고, 그 결과를 모아 `Gate` 체크 하나로 낸다.
 - `.github/workflows/backend-ci.yml` — `backend/**` 변경 시 (PR 은 게이트가 호출, develop·main push 는 직접 실행)
 - `.github/workflows/frontend-ci.yml` — `frontend/**` 변경 시 (동일)
-- `.github/workflows/deploy-config-ci.yml` — `deploy/**`·`backend/src/main/resources/application-prod.yml`·백업 워크플로(`backup.yml`·`restore-rehearsal.yml`) 변경 시 (동일)
+- `.github/workflows/deploy-config-ci.yml` — `deploy/**`·`backend/src/main/resources/application-prod.yml`·백업 워크플로(`backup.yml`·`restore-rehearsal.yml`)·배포 워크플로(`deploy-backend.yml`) 변경 시 (동일)
 - PR 템플릿: [`.github/PULL_REQUEST_TEMPLATE.md`](./.github/PULL_REQUEST_TEMPLATE.md)
 
 `develop` 브랜치 보호의 필수 체크는 **`Gate` 하나뿐**이다. 개별 CI 를 직접 필수로 지정하면, 해당 경로를
 건드리지 않은 PR 에서는 체크가 생성되지 않아 GitHub 이 이를 pending 으로 간주하고 머지가 영구히 막힌다.
 게이트는 "변경이 있는데 성공이 아닌" 경우와 "변경이 없는데 건너뛰지 않은" 경우를 모두 실패로 처리하므로,
-검사가 돌지 않았는데 통과하는 경로는 없다. 게이트 자신이 바뀌면 전 영역 CI 를 모두 돌린다.
+영역으로 판정된 변경이 검사 없이 통과하는 경로는 없다(어느 영역에도 들지 않는 파일만 바꾼 PR 은 돌릴 검사가 없어 통과한다).
+게이트 자신이 바뀌거나 변경 경로가 3000건 이상이면(PR 파일 목록 API 가 3000개에서 잘린다) 전 영역 CI 를 모두 돌린다.
 
 ### Dependabot
 - `.github/dependabot.yml` 이 월 1회(09:00 KST) 생태계별 묶음 PR 을 연다 — GitHub Actions·프론트 npm·백엔드 Gradle
@@ -65,7 +66,7 @@ duing/
   - 세 생태계 모두 메이저는 제외하고, 새 릴리스는 7일 뒤에 받는다
   - 보안 업데이트 PR(저장소 설정으로 켬)은 이 제약 없이 알림이 생길 때마다 온다. BOM 이 관리하는 전이 의존성은 PR 없이 알림만 온다 — 오버라이드로 대응
   - QueryDSL 보안 PR 이 7.x 를 제안하면 머지하지 않고 닫는다 — 7.x 는 Hibernate 7(Boot 4) 전용이다. 알림은 dismiss 하지 않고 노출 경로를 평가해, 필요하면 Boot 4 전환을 앞당긴다
-  - 프론트 `@opentelemetry/api` 는 `frontend/package.json` 의 `pnpm.overrides` 로 `>=1.9.1 <1.10.0` 에 묶는다(#1616) — `@sentry/nextjs` 10.76.x 는 1.10.0 까지 열어 두지만 같은 트리의 OpenTelemetry SDK 2.x 는 `<1.10.0` 만 받는다. `@sentry/nextjs` 를 10.77.1 이상으로 올리면(그 버전이 같은 범위를 직접 건다) 이 override 를 지운다
+  - 프론트 `pnpm.overrides` 의 `@sentry/bundler-plugins>glob` 은 `@sentry/nextjs` 10.x 가 glob 13 을 묶어 보안 수정판(14.0.6+)을 못 받아 둔 것이다 — Sentry 11 로 올리면(플러그인이 glob ^14 를 직접 선언) 지운다. 11 은 첫 로드 JS 가 gzip 약 29KB 늘어 보류 중이다
   - 프론트 Radix(`@radix-ui/*`)는 버전 업데이트를 받지 않는다(ignore) — 터치 드롭다운 클릭 관통 회귀(#1331)가 해결되면 ignore 를 지운다. Radix 보안 PR 은 #1331 의 터치 QA(390 폭, 메뉴 4곳)를 거친 뒤 머지한다
   - 프론트 `next-view-transitions` 는 `frontend/patches` 로 패치해 쓰므로 버전 업데이트를 받지 않는다(ignore) — 올릴 때는 새 버전에 `pnpm patch` 를 다시 만들고 `test/lib/view-transitions-popstate-patch.test.tsx` 로 확인한다. 보안 PR 은 패치 미적용으로 설치가 실패하므로 같은 절차로 직접 올린다
   - 프론트 `next` 를 올리는 PR 은 머지 전에 `frontend/apps/web/e2e/clubs-native-back*.spec.ts` 두 파일 전체를 회원 계정 환경변수(`E2E_MEMBER_*`)와 함께 돌린다 — 동아리 목록 유지(P1)의 슬롯 판별은 라우트 그룹 세그먼트 노출에, 인터셉트 상세의 탭 제목 유지(로그아웃 포함)는 Next 의 head `<title>` 커밋 방식(16.4 는 `<title>` 이 빠지는 틈이 생길 수 있다)에 맞춘 제목 연속성 가드(`ClubsRouteAnnouncer`)에 기대고, CI 에는 E2E 가 없다(세그먼트 표기만 단위 가드 `test/clubs/clubs-modal-segment-path.test.ts` 가 CI 에서 본다)
@@ -94,7 +95,7 @@ duing/
 - **squash 머지 때 제목을 한국어 Conventional Commits 로 고친다** — 예: `chore(backend): 의존성 월간 업데이트 — jsoup 1.23.3 외 2건 (#N)`. 봇 PR 본문은 그대로 둔다
 - **Dependabot PR 은 90일 안에 머지하거나 닫는다** — 무반응이 90일을 넘으면 Dependabot 이 버전·보안 업데이트를 모두 멈춘다
   - 닫은 PR 의 버전은 다시 오지 않는다. 그 뒤 새 버전이 나오면 다음 묶음에 실린다
-- Dependabot PR 이 `deploy-backend.yml` 을 바꾸면(`actions-deploy` 묶음, 또는 `actions/checkout` 갱신) 그 워크플로는 게이트 영역 밖이라 PR 에서 검증되지 않는다
+- Dependabot PR 이 `deploy-backend.yml` 을 바꾸면(`actions-deploy` 묶음, 또는 `actions/checkout` 갱신) PR 에서는 스크립트 린트와 Caddy 태그 일치만 본다(`deploy-config-ci.yml`) — 바뀐 액션은 main 배포 전까지 실행되지 않는다
   - 머지 뒤 첫 main 배포에서 `deploy-backend` 실행을 지켜보고, 실패하면 해당 액션을 되돌리는 PR 을 낸다(운영은 기존 이미지로 남는다)
 - PR 에서 도는 워크플로(`ci-gate` 와 그 호출 대상)의 `permissions` 는 read 로 유지한다 — Dependabot PR 도 워크플로에 적힌 권한을 그대로 받는다
 - Dependabot 브랜치(`dependabot/**`)는 Vercel 프리뷰를 만들지 않는다(`frontend/apps/web/vercel.json`)

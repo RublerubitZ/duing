@@ -1,5 +1,6 @@
 package com.duing.domain.user.service;
 
+import com.duing.domain.user.service.dto.command.ChangeUserRoleCommand;
 import com.duing.domain.user.service.dto.command.ChangeUserStatusCommand;
 import com.duing.domain.user.service.dto.command.UpdateAdminNoteCommand;
 
@@ -7,6 +8,12 @@ public interface AdminUserCommandService {
 
     /** 계정 상태를 변경한다. 현재 상태와 같으면 아무것도 하지 않고, 감사 로그도 남기지 않는다. */
     void changeStatus(ChangeUserStatusCommand changeStatusCommand);
+
+    /**
+     * 회원의 전역 역할(ADMIN·STUDENT)을 바꾼다. 역할 관리자만 호출할 수 있고(아니면 AccessDeniedException),
+     * 바뀌면 대상의 토큰·세션을 모두 무효화해 재로그인시킨다. 현재 역할과 같으면 아무것도 하지 않는다.
+     */
+    void changeRole(ChangeUserRoleCommand changeRoleCommand);
 
     /**
      * 관리자 메모를 저장한다. 빈 문자열로 비우는 것도 감사 대상 행위라 로그를 남긴다.

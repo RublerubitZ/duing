@@ -190,6 +190,45 @@ class AdminUserDetailControllerTest extends IntegrationTestBase {
     }
 
     @Test
+    @DisplayName("역할 관리자가 다른 회원을 보면 역할 변경 가능(roleChangeAllowed)이 true 다")
+    void roleManagerSeesRoleChangeAllowedForOthers() {
+        // setUp 의 adminUser 는 첫 저장 사용자(id 1)라 테스트 설정의 역할 관리자다.
+        User target = saveUser("역할대상", UserRole.STUDENT);
+
+        RestAssured.given()
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                .when().get("/api/v1/admin/users/{userId}", target.getId())
+                .then()
+                .statusCode(HttpStatus.OK.value())
+                .body("data.roleChangeAllowed", Matchers.equalTo(true));
+    }
+
+    @Test
+    @DisplayName("역할 관리자가 자기 자신을 보면 roleChangeAllowed 가 false 다")
+    void roleManagerSeesRoleChangeNotAllowedForSelf() {
+        RestAssured.given()
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                .when().get("/api/v1/admin/users/{userId}", adminUser.getId())
+                .then()
+                .statusCode(HttpStatus.OK.value())
+                .body("data.roleChangeAllowed", Matchers.equalTo(false));
+    }
+
+    @Test
+    @DisplayName("역할 관리자가 아닌 관리자가 보면 roleChangeAllowed 가 false 다")
+    void otherAdminSeesRoleChangeNotAllowed() {
+        User otherAdmin = saveUser("다른관리자", UserRole.ADMIN);
+        User target = saveUser("역할대상", UserRole.STUDENT);
+
+        RestAssured.given()
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenFor(otherAdmin))
+                .when().get("/api/v1/admin/users/{userId}", target.getId())
+                .then()
+                .statusCode(HttpStatus.OK.value())
+                .body("data.roleChangeAllowed", Matchers.equalTo(false));
+    }
+
+    @Test
     @DisplayName("STUDENT 가 회원 상세를 조회하면 403 을 반환한다")
     void studentGetsForbidden() {
         RestAssured.given()

@@ -48,6 +48,7 @@ export {
   useCloseRecruitmentMutation,
   useStopRecruitmentIntakeMutation,
   useDeleteRecruitmentMutation,
+  useClubRecruitmentClosedViaQuery,
 } from './recruitments';
 export {
   useSubmitApplicationMutation,
@@ -158,6 +159,7 @@ export {
   useAdminUserSearchQuery,
   useAdminUserDetailQuery,
   useAdminUserStatusMutation,
+  useAdminUserRoleMutation,
   useAdminUserNoteMutation,
   useAdminUserPhoneMutation,
   useAdminForceLogoutMutation,
@@ -325,6 +327,7 @@ export {
   useClubFeedCounts,
 } from './dashboard';
 export { useAdminTriageQueue } from './adminTriage';
+export { ADMIN_TRIAGE_QUEUE_LIMIT } from './adminTriageSelectors';
 export { useAdminClosingRecruitmentsQuery, useAdminWeeklyBriefingQuery, useAdminWeeklyFacilityHeatmapQuery } from './adminWeeklyBriefing';
 export { buildPendingTrendBars, pendingTrendComparison, recordedDayCount } from './adminPendingTrend';
 export type { PendingTrendBar, PendingTrendComparison } from './adminPendingTrend';

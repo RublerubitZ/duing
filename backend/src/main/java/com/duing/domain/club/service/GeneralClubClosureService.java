@@ -81,7 +81,7 @@ public class GeneralClubClosureService implements ClubClosureService {
         // 2. 모집 → 가입 링크 → 지원 → 면접 (모집 id 체인)
         // 모집의 soft-delete 는 지원/면접 cascade 가 모집을 참조해 처리할 수 있도록 가장 마지막에 한다.
         // (먼저 삭제하면 @SQLRestriction 으로 모집이 가려져 cascade 가 누락된다.)
-        List<Long> recruitmentIds = recruitmentService.closeAllOnClubClosure(clubId);
+        List<Long> recruitmentIds = recruitmentService.closeAllOnClubClosure(clubId, actorAdminUserId);
         // 이미 배포된 가입 링크는 회수할 수 없으므로 폐쇄가 서버에서 끊어야 한다 — 폐기하지 않으면
         // 죽은 동아리로 학생이 계속 유입된다(#869).
         //

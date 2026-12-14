@@ -25,6 +25,7 @@ import com.duing.domain.joincode.repository.ClubJoinCodeRepository;
 import com.duing.domain.joincode.repository.ClubJoinRequestRepository;
 import com.duing.domain.recruitment.entity.ApplicationMode;
 import com.duing.domain.recruitment.entity.Recruitment;
+import com.duing.domain.recruitment.entity.RecruitmentClosedVia;
 import com.duing.domain.recruitment.entity.TargetRole;
 import com.duing.domain.recruitment.repository.RecruitmentRepository;
 import com.duing.domain.user.entity.AuthSession;
@@ -178,6 +179,55 @@ class AdminRecruitmentQueryControllerTest extends IntegrationTestBase {
         assertThat(detail.jsonPath().getString("data.displayStatus")).isEqualTo("CLOSED");
         assertThat(detail.jsonPath().getString("data.closedAt"))
                 .as("강제 마감의 주체인 화면이라 언제 마감됐는지 알 수 있어야 한다").endsWith("Z");
+    }
+
+    @Test
+    @DisplayName("관리자 상세는 마감 경로와 마감한 사람 이름을 주고, 자동 마감·레거시는 이름을 비우며 사람 id 는 싣지 않는다")
+    void detailCarriesCloseRouteAndCloserName() {
+        Club deltaClub = clubRepository.save(ClubFixture.academic("델타동아리-" + sequence.incrementAndGet()));
+        Recruitment manualClosed = saveRecruitment(deltaClub, "수동 마감 모집", ApplicationMode.SELF,
+                LocalDate.now().minusDays(20), LocalDate.now().minusDays(5));
+        closeRecruitment(manualClosed, LocalDateTime.now(clock), RecruitmentClosedVia.MANAGER, leaderUser.getId());
+
+        Response manualDetail = getDetail(adminToken, manualClosed.getId());
+        manualDetail.then().statusCode(HttpStatus.OK.value());
+        assertThat(manualDetail.jsonPath().getString("data.closedVia")).isEqualTo("MANAGER");
+        assertThat(manualDetail.jsonPath().getString("data.closedByName")).isEqualTo(leaderUser.getName());
+        assertThat(manualDetail.jsonPath().getMap("data")).doesNotContainKey("closedById");
+
+        // setUp 픽스처(Task 4 치환으로 AUTO)에 기대지 않고 이 테스트에서 자동 마감 모집을 직접 만든다.
+        Recruitment autoClosed = saveRecruitment(deltaClub, "자동 마감 모집", ApplicationMode.SELF,
+                LocalDate.now().minusDays(40), LocalDate.now().minusDays(30));
+        closeRecruitment(autoClosed, LocalDateTime.now(clock), RecruitmentClosedVia.AUTO, null);
+        Response autoDetail = getDetail(adminToken, autoClosed.getId());
+        autoDetail.then().statusCode(HttpStatus.OK.value());
+        assertThat(autoDetail.jsonPath().getString("data.closedVia")).isEqualTo("AUTO");
+        assertThat(autoDetail.jsonPath().getString("data.closedByName")).isNull();
+
+        // V141 이전에 닫힌 레거시 행 — 경로를 지어내지 않는다.
+        jdbcTemplate.update("UPDATE recruitment SET closed_via = NULL, closed_by = NULL WHERE id = ?",
+                autoClosed.getId());
+        Response legacyDetail = getDetail(adminToken, autoClosed.getId());
+        legacyDetail.then().statusCode(HttpStatus.OK.value());
+        assertThat(legacyDetail.jsonPath().getString("data.closedVia")).isNull();
+        assertThat(legacyDetail.jsonPath().getString("data.closedByName")).isNull();
+    }
+
+    @Test
+    @DisplayName("마감한 사람이 탈퇴했으면 경로는 그대로 주고 이름만 비운다 — 화면은 '탈퇴한 회원'으로 읽는다")
+    void detailBlanksWithdrawnCloserName() {
+        User closer = userRepository.save(UserFixture.unique());
+        Club deltaClub = clubRepository.save(ClubFixture.academic("델타동아리-" + sequence.incrementAndGet()));
+        Recruitment manualClosed = saveRecruitment(deltaClub, "탈퇴자 마감 모집", ApplicationMode.SELF,
+                LocalDate.now().minusDays(20), LocalDate.now().minusDays(5));
+        closeRecruitment(manualClosed, LocalDateTime.now(clock), RecruitmentClosedVia.MANAGER, closer.getId());
+        userService.withdraw(closer.getId());
+
+        Response detail = getDetail(adminToken, manualClosed.getId());
+
+        detail.then().statusCode(HttpStatus.OK.value());
+        assertThat(detail.jsonPath().getString("data.closedVia")).isEqualTo("MANAGER");
+        assertThat(detail.jsonPath().getString("data.closedByName")).isNull();
     }
 
     @Test
@@ -590,7 +640,14 @@ class AdminRecruitmentQueryControllerTest extends IntegrationTestBase {
 
     private void closeRecruitment(Recruitment recruitment, LocalDateTime closedAt) {
         Recruitment stored = recruitmentRepository.findById(recruitment.getId()).orElseThrow();
-        stored.close(closedAt);
+        stored.close(closedAt, RecruitmentClosedVia.AUTO, null);
+        recruitmentRepository.save(stored);
+    }
+
+    private void closeRecruitment(Recruitment recruitment, LocalDateTime closedAt,
+                                  RecruitmentClosedVia closedVia, Long closedById) {
+        Recruitment stored = recruitmentRepository.findById(recruitment.getId()).orElseThrow();
+        stored.close(closedAt, closedVia, closedById);
         recruitmentRepository.save(stored);
     }
 

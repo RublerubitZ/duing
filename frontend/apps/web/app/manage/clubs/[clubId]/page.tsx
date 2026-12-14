@@ -37,48 +37,51 @@ export default function ClubManagePage({
 
   return (
     <div className="duing mx-auto max-w-5xl px-6 py-8">
-      {/* 배지는 lg 이상에서 버튼 옆, 그 아래(모바일·사이드바가 붙는 md 구간)에서는 줄을 바꿔 헤더 아래로 — 제목·버튼 줄을 밀지 않는다. */}
       <header className="mb-8 flex flex-wrap items-center gap-2">
-        {/* 제목과 보조 줄은 한 블록 — 배지(order-last basis-full)보다 위에 남는다. */}
-        <div className="flex-1">
-          <h1 className="text-xl font-bold">
+        {/* 제목과 보조 줄은 한 블록. sm 미만에서는 한 줄을 다 써 긴 이름이 버튼 곁에서 몇 줄로 꺾이지 않게 하고, 버튼 묶음은 다음 줄로. */}
+        <div className="flex-1 max-sm:basis-full">
+          <h1 className="text-xl font-bold break-keep [overflow-wrap:anywhere]">
             {currentManagedClub?.clubName ?? '동아리'}
           </h1>
           <DashboardHeadline clubId={currentClubId} />
         </div>
-        {latestPromotionRequest && promotionBadgeText !== null && (
-          <p className="order-last basis-full lg:order-none lg:basis-auto">
-            <span
-              id={promotionBadgeId}
-              className={cn(
-                'inline-flex rounded-full px-2.5 py-1 text-xs font-semibold',
-                promotionRequestStatusChip(latestPromotionRequest.status).badgeClass,
-              )}
+        {/* 버튼 둘과 배지는 한 묶음 — 동아리 이름이 길어도 갈라지지 않고 함께 다음 줄로 내려간다.
+            배지는 DOM 에서 버튼 뒤(읽기 순서: 제목 → 버튼 → 배지). lg 미만은 버튼 줄 바로 아래 — 묶음이 놓인 쪽(sm 미만 왼쪽, 그 위 오른쪽)으로 붙이고,
+            lg 이상은 order-first 로 버튼 왼쪽. */}
+        <div className="flex shrink-0 flex-col items-start gap-2 sm:items-end lg:flex-row lg:items-center">
+          <div className="flex items-center gap-2">
+            {/* 대기 중이면 disabled 대신 aria-disabled — 제출 직후 재조회로 잠겨도 포커스가 body 로 빠지지 않고, Tab 으로 닿아 배지 설명이 읽힌다. */}
+            <button
+              type="button"
+              onClick={() => {
+                if (!isPromotionPending) setPromotionOpen(true);
+              }}
+              aria-disabled={isPromotionPending || undefined}
+              aria-describedby={promotionBadgeText !== null ? promotionBadgeId : undefined}
+              className="rounded-lg border border-line px-4 py-2 text-sm font-medium text-charcoal-2 hover:border-ink hover:text-ink aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:border-line aria-disabled:hover:text-charcoal-2"
             >
-              {promotionBadgeText}
-            </span>
-          </p>
-        )}
-        {/* 버튼 둘은 한 묶음 — 동아리 이름이 길어도 갈라지지 않고 함께 다음 줄로 내려간다. */}
-        <div className="flex shrink-0 items-center gap-2">
-          {/* 대기 중이면 disabled 대신 aria-disabled — 제출 직후 재조회로 잠겨도 포커스가 body 로 빠지지 않고, Tab 으로 닿아 배지 설명이 읽힌다. */}
-          <button
-            type="button"
-            onClick={() => {
-              if (!isPromotionPending) setPromotionOpen(true);
-            }}
-            aria-disabled={isPromotionPending || undefined}
-            aria-describedby={isPromotionPending ? promotionBadgeId : undefined}
-            className="rounded-lg border border-line px-4 py-2 text-sm font-medium text-charcoal-2 hover:border-ink hover:text-ink aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:border-line aria-disabled:hover:text-charcoal-2"
-          >
-            홍보 요청
-          </button>
-          <Link
-            href={toRoute(`/manage/clubs/${currentClubId}/recruitments/new`)}
-            className="rounded-lg bg-ink px-4 py-2 text-sm font-medium text-paper hover:bg-ink-deep"
-          >
-            신규 모집 작성
-          </Link>
+              홍보 요청
+            </button>
+            <Link
+              href={toRoute(`/manage/clubs/${currentClubId}/recruitments/new`)}
+              className="rounded-lg bg-ink px-4 py-2 text-sm font-medium text-paper hover:bg-ink-deep"
+            >
+              신규 모집 작성
+            </Link>
+          </div>
+          {latestPromotionRequest && promotionBadgeText !== null && (
+            <p className="lg:order-first">
+              <span
+                id={promotionBadgeId}
+                className={cn(
+                  'inline-flex rounded-full px-2.5 py-1 text-xs font-semibold',
+                  promotionRequestStatusChip(latestPromotionRequest.status).badgeClass,
+                )}
+              >
+                {promotionBadgeText}
+              </span>
+            </p>
+          )}
         </div>
       </header>
 

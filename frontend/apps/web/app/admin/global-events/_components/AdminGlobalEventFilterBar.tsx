@@ -23,7 +23,7 @@ export function AdminGlobalEventFilterBar({
   onKeywordSubmit,
 }: Props) {
   return (
-    <div className="flex flex-wrap items-center gap-3 p-4 border border-line rounded-lg bg-paper">
+    <div className="flex flex-wrap items-center gap-3 p-4 rounded-lg bg-paper forced-colors:border">
       <select
         value={category}
         onChange={(changeEvent) => {

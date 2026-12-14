@@ -14,6 +14,7 @@ import com.duing.domain.interview.entity.RoundStatus;
 import com.duing.domain.interview.service.InterviewRoundService;
 import com.duing.domain.interview.service.dto.command.CreateInterviewRoundCommand;
 import com.duing.domain.recruitment.entity.Recruitment;
+import com.duing.domain.recruitment.entity.RecruitmentClosedVia;
 import com.duing.domain.recruitment.entity.RecruitmentStatus;
 import com.duing.domain.recruitment.service.RecruitmentService;
 import com.duing.domain.user.entity.User;
@@ -184,7 +185,7 @@ class RecruitmentInterviewOffGuardIntegrationTest extends InterviewControllerTes
     void closedRecruitmentKeepsClosedConflict() {
         Recruitment recruitment = saveInterviewRecruitment(club, "마감모집");
         saveRound(recruitment, RoundStatus.DRAFT);
-        recruitment.close(LocalDateTime.now());
+        recruitment.close(LocalDateTime.now(), RecruitmentClosedVia.AUTO, null);
         recruitmentRepository.saveAndFlush(recruitment);
 
         patchRecruitment(leaderToken, recruitment, CHANGED_TITLE, false)

@@ -1,5 +1,6 @@
-import { act, render, screen, fireEvent, within } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { ConfirmDialog } from '../../app/_components/ConfirmDialog';
 
@@ -132,5 +133,82 @@ describe('ConfirmDialog', () => {
     rerender(<ConfirmDialog open title="삭제할까요?" onConfirm={() => {}} onCancel={onCancel} />);
     fireEvent.pointerDown(document.body);
     expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('ConfirmDialog — onCloseAutoFocus', () => {
+  type HarnessProps = { onCloseAutoFocus?: (event: Event) => void };
+
+  // 소비처처럼 버튼으로 열고 취소로 닫는다 — 닫힐 때 포커스가 어디로 가는지 본다.
+  function ConfirmDialogHarness({ onCloseAutoFocus }: HarnessProps) {
+    const [open, setOpen] = useState(false);
+    return (
+      <>
+        <button type="button" onClick={() => setOpen(true)}>
+          열기
+        </button>
+        <p id="close-focus-target" tabIndex={-1}>
+          닫힌 뒤 갈 곳
+        </p>
+        <ConfirmDialog
+          open={open}
+          title="삭제할까요?"
+          onConfirm={() => setOpen(false)}
+          onCancel={() => setOpen(false)}
+          onCloseAutoFocus={onCloseAutoFocus}
+        />
+      </>
+    );
+  }
+
+  it('넘기면 닫힐 때 불리고, preventDefault 하면 소비처가 정한 곳으로 포커스가 간다', async () => {
+    const user = userEvent.setup();
+    const onCloseAutoFocus = vi.fn((event: Event) => {
+      event.preventDefault();
+      document.getElementById('close-focus-target')?.focus();
+    });
+    render(<ConfirmDialogHarness onCloseAutoFocus={onCloseAutoFocus} />);
+
+    await user.click(screen.getByRole('button', { name: '열기' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: '취소' }));
+
+    await waitFor(() => expect(onCloseAutoFocus).toHaveBeenCalledTimes(1));
+    expect(document.getElementById('close-focus-target')).toHaveFocus();
+  });
+
+  it('넘기지 않으면 기존처럼 열기 직전 자리(트리거)로 돌아간다', async () => {
+    const user = userEvent.setup();
+    render(<ConfirmDialogHarness />);
+    const openButton = screen.getByRole('button', { name: '열기' });
+
+    await user.click(openButton);
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: '취소' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(openButton).toHaveFocus());
+  });
+});
+
+describe('ConfirmDialog — 긴 글 줄바꿈', () => {
+  // 기본 word-break 는 한글을 음절마다 끊는다('없어/요.'). keep-all 만 걸면 격자(DialogContent)
+  // 안에서 공백 없는 긴 덩어리가 창을 밀어내므로 overflow-wrap:anywhere 를 함께 건다.
+  it('제목·설명·오류 문단을 어절 단위로 접고, 줄보다 긴 덩어리만 글자 단위로 쪼갠다', () => {
+    render(
+      <ConfirmDialog
+        open
+        title="긴 이름의 동아리를 삭제할까요?"
+        description="삭제하면 되돌릴 수 없어요."
+        errorMessage="권한이 없습니다."
+        onConfirm={() => {}}
+        onCancel={() => {}}
+      />,
+    );
+
+    expect(screen.getByRole('heading', { name: '긴 이름의 동아리를 삭제할까요?' })).toHaveClass(
+      'break-keep',
+      '[overflow-wrap:anywhere]',
+    );
+    expect(screen.getByText('삭제하면 되돌릴 수 없어요.')).toHaveClass('break-keep', '[overflow-wrap:anywhere]');
+    expect(screen.getByRole('alert')).toHaveClass('break-keep', '[overflow-wrap:anywhere]');
   });
 });

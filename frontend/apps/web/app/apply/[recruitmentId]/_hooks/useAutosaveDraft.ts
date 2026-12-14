@@ -4,14 +4,18 @@ import { useEffect, useRef, useState } from 'react';
 import { ApiError } from '@duing/api';
 import { useApplicationDraftMutation } from '@duing/hooks';
 import type { DraftAnswer } from '@duing/types';
-import { TEXT_ANSWER_MAX_LENGTH } from '../_components/ApplyAnswersStep';
+import { TEXT_ANSWER_MAX_LENGTH } from '../_lib/applyAnswers';
 
-export type AutosaveStatus =
+type SettledAutosaveStatus =
   | { kind: 'idle' }
-  | { kind: 'saving' }
   | { kind: 'saved'; at: Date }
   | { kind: 'closed' }
   | { kind: 'error'; message: string };
+
+export type AutosaveStatus =
+  | SettledAutosaveStatus
+  // 직전 상태를 싣는다 — 저장 중에도 상단 바가 직전 문구(마지막 저장 시각·오류)를 그대로 두어 높이·폭이 흔들리지 않는다.
+  | { kind: 'saving'; previous: SettledAutosaveStatus };
 
 type Options = { recruitmentId: number; enabled: boolean };
 
@@ -27,7 +31,7 @@ export function useAutosaveDraft(
   // 떠날 때 저장 전용 관찰자 — 디바운스 저장의 관찰자를 reset 하면, 정리만 돌고 화면은 남는 렌더링(Activity hidden)에서 진행 중 저장까지 떼어 '저장 중'에 멈춘다.
   const { mutateAsync: saveOnLeave, reset: resetLeaveSave } = useApplicationDraftMutation(recruitmentId);
   const [autosaveStatus, setAutosaveStatus] = useState<AutosaveStatus>({ kind: 'idle' });
-  // 서버에 이미 있거나(마운트 시드·저장 성공) 다시 보내도 결과가 같은(400·404·2000자 넘침) 답변 직렬화 — 같으면 보내지 않는다.
+  // 서버에 이미 있거나(마운트 시드·저장 성공) 다시 보내도 결과가 같은(400·404·300자 넘침) 답변 직렬화 — 같으면 보내지 않는다.
   const lastSerializedRef = useRef<string | null>(null);
   // 언마운트 정리 함수는 마운트 때 한 번만 걸린다 — 떠나는 순간의 값은 렌더마다 갱신하는 ref 로 읽는다.
   const latestRef = useRef({ answers, enabled, statusKind: autosaveStatus.kind });
@@ -68,12 +72,15 @@ export function useAutosaveDraft(
       if (hasOverflowAnswer(answers)) {
         setAutosaveStatus({
           kind: 'error',
-          message: `${TEXT_ANSWER_MAX_LENGTH}자를 넘은 답변이 있어 임시저장하지 않았어요. ${TEXT_ANSWER_MAX_LENGTH}자 이내로 줄여 주세요.`,
+          message: `${TEXT_ANSWER_MAX_LENGTH}자를 넘은 답변이 있어 임시저장하지 않았어요. ${TEXT_ANSWER_MAX_LENGTH}자 이내로 줄여주세요.`,
         });
         lastSerializedRef.current = serialized;
         return;
       }
-      setAutosaveStatus({ kind: 'saving' });
+      setAutosaveStatus((current) => ({
+        kind: 'saving',
+        previous: current.kind === 'saving' ? current.previous : current,
+      }));
       mutate(
         { answers },
         {

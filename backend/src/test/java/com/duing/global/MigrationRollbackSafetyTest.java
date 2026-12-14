@@ -17,6 +17,8 @@ import com.duing.domain.recruitment.repository.RecruitmentRepository;
 import com.duing.domain.user.entity.User;
 import com.duing.domain.user.repository.UserRepository;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -138,6 +140,29 @@ class MigrationRollbackSafetyTest extends IntegrationTestBase {
                 "SELECT inactive_club_pending FROM admin_pending_snapshot WHERE snapshot_date = ?",
                 Integer.class, snapshotDate);
         assertThat(inactiveClubPending).isZero();
+    }
+
+    @Test
+    @DisplayName("closed_via·closed_by 를 모르는 구 이미지가 모집을 INSERT 하고 마감해도 실패하지 않고, 두 칸은 비어 화면에 표시되지 않는다")
+    void recruitmentInsertAndCloseSucceedWithoutCloseRecordColumns() {
+        Club club = clubRepository.save(ClubFixture.academic("롤백안전동아리-" + sequence.getAndIncrement()));
+
+        // V141 이전 이미지의 INSERT 형태 — closed_via·closed_by 가 컬럼 목록에 없다(나머지 NOT NULL 열은 기본값).
+        Long recruitmentId = jdbcTemplate.queryForObject(
+                "INSERT INTO recruitment (club_id, title, start_date, end_date, capacity) "
+                        + "VALUES (?, ?, ?, ?, 10) RETURNING id",
+                Long.class, club.getId(), "구 이미지 모집", LocalDate.now().minusDays(10), LocalDate.now().minusDays(1));
+        // V141 이전 이미지의 마감 UPDATE — 엔티티가 매핑한 status·closed_at 만 바꾼다.
+        jdbcTemplate.update("UPDATE recruitment SET status = 'CLOSED', closed_at = ? WHERE id = ?",
+                LocalDateTime.now(), recruitmentId);
+
+        Map<String, Object> closeRecord = jdbcTemplate.queryForMap(
+                "SELECT closed_via, closed_by FROM recruitment WHERE id = ?", recruitmentId);
+        assertThat(closeRecord.get("closed_via")).isNull();
+        assertThat(closeRecord.get("closed_by")).isNull();
+        // 새 이미지가 다시 떠도 그 행은 경로 없음으로 읽히고, 운영진 마감 경로 목록에서 빠진다(표시 없음).
+        assertThat(recruitmentRepository.findById(recruitmentId).orElseThrow().getClosedVia()).isNull();
+        assertThat(recruitmentRepository.findClosedViaByClubId(club.getId())).isEmpty();
     }
 
 }

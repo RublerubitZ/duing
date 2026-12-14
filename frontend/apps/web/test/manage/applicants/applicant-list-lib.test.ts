@@ -17,7 +17,6 @@ function makeApplicant(applicationId: number, status: Applicant['status']): Appl
     college: 'IT_ENGINEERING',
     major: '컴퓨터공학과',
     grade: 'JUNIOR',
-    answers: [],
     status,
     submittedAt: '2026-05-01T10:00:00',
     interviewStartAt: null,

@@ -73,9 +73,11 @@ public interface UserRepository extends JpaRepository<User, Long> {
                    OR u.studentId LIKE CONCAT(CAST(:q AS String), '%') ESCAPE '!'
                    OR LOWER(u.name) LIKE LOWER(CONCAT('%', CAST(:q AS String), '%')) ESCAPE '!')
               AND (:status IS NULL OR u.status = :status)
+              AND (:role IS NULL OR u.role = :role)
             """)
     Page<User> searchForAdmin(@Param("q") String q,
                               @Param("status") UserStatus status,
+                              @Param("role") UserRole role,
                               Pageable pageable);
 
     /**

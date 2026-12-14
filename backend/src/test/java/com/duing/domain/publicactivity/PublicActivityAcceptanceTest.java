@@ -27,6 +27,7 @@ import com.duing.domain.notice.entity.NoticeContentFormat;
 import com.duing.domain.notice.entity.NoticeVisibility;
 import com.duing.domain.notice.repository.NoticeRepository;
 import com.duing.domain.recruitment.entity.Recruitment;
+import com.duing.domain.recruitment.entity.RecruitmentClosedVia;
 import com.duing.domain.recruitment.repository.RecruitmentRepository;
 import com.duing.domain.user.entity.College;
 import com.duing.domain.user.entity.Grade;
@@ -361,7 +362,7 @@ class PublicActivityAcceptanceTest extends IntegrationTestBase {
         Recruitment recruitment = Recruitment.create(
                 club, "마감 모집", "내용",
                 LocalDate.now(), LocalDate.now().plusDays(14), 10);
-        recruitment.close(LocalDateTime.now());
+        recruitment.close(LocalDateTime.now(), RecruitmentClosedVia.AUTO, null);
         return recruitmentRepository.save(recruitment);
     }
 

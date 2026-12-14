@@ -18,6 +18,7 @@ import com.duing.domain.report.service.dto.query.ReportAdminSummaryQuery;
 import com.duing.domain.user.entity.User;
 import com.duing.domain.user.repository.UserRepository;
 import com.duing.global.constant.AdminLabels;
+import com.duing.global.exception.PostgresConstraintViolations;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -57,6 +58,10 @@ public class GeneralReportService implements ReportService {
                     command.reporterId(), command.targetType(), command.targetId(),
                     command.reasonCode(), command.detail()));
         } catch (DataIntegrityViolationException raceCondition) {
+            if (PostgresConstraintViolations.isDataException(raceCondition)) {
+                // 저장할 수 없는 입력(SQLState 22)은 경합이 아니다 — 전역 처리기의 400 으로 보낸다(#1860).
+                throw raceCondition;
+            }
             throw new ReportException.DuplicatePendingReportException();
         }
         return saved.getId();

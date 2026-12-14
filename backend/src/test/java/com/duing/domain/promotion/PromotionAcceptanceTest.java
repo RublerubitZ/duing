@@ -126,6 +126,19 @@ class PromotionAcceptanceTest extends IntegrationTestBase {
     }
 
     @Test
+    @DisplayName("NUL 문자가 든 제목으로 홍보 요청하면 중복 대기 409 가 아니라 400 과 입력 안내를 받는다")
+    void nulCharacterInTitleIsBadRequest() {
+        RestAssured.given()
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + leaderToken)
+                .contentType(ContentType.JSON)
+                .body(Map.of("title", "행사\u0000홍보", "description", "내용"))
+                .when().post("/api/v1/clubs/" + clubId + "/promotion-requests")
+                .then().statusCode(HttpStatus.BAD_REQUEST.value())
+                .body("ok", equalTo(false))
+                .body("message", equalTo("처리할 수 없는 문자나 값이 포함되어 있습니다."));
+    }
+
+    @Test
     @DisplayName("홍보 요청을 한 번도 하지 않은 동아리의 최근 요청 조회는 200 + data null 이다")
     void latestRequestIsNullWhenNoneSubmitted() {
         RestAssured.given()

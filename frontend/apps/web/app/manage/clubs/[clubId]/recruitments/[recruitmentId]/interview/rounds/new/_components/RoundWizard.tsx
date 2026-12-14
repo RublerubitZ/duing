@@ -172,7 +172,7 @@ export function RoundWizard({ clubId, recruitmentId }: Props) {
         </p>
       )}
 
-      <div className="rounded-lg border border-line bg-white p-6">
+      <div className="rounded-lg bg-white p-6 forced-colors:border">
         {step === 1 && (
           <Step1Candidates
             recruitmentId={recruitmentId}

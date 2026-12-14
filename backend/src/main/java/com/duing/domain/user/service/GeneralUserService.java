@@ -476,7 +476,7 @@ public class GeneralUserService implements UserService {
 
     @Override
     public Page<UserSearchResultQuery> searchForAdmin(String queryOrNull, UserStatus statusOrNull,
-                                                      Pageable pageable) {
+                                                      UserRole roleOrNull, Pageable pageable) {
         SortWhitelist.assertAllowed(pageable.getSort(), ALLOWED_ADMIN_USER_SORT);
         PageRequestGuard.assertOffsetWithinInt(pageable);
         // 검색어는 선택이다 — 상태 필터만으로 목록을 훑는 경로(정지 회원 찾기)가 필요하다.
@@ -484,7 +484,7 @@ public class GeneralUserService implements UserService {
         String normalizedQuery = StringUtils.hasText(queryOrNull)
                 ? LikeEscapes.escape(queryOrNull.strip())
                 : null;
-        return userRepository.searchForAdmin(normalizedQuery, statusOrNull, withStableSort(pageable))
+        return userRepository.searchForAdmin(normalizedQuery, statusOrNull, roleOrNull, withStableSort(pageable))
                 .map(UserSearchResultQuery::from);
     }
 

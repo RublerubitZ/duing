@@ -64,7 +64,7 @@ export function RoundStatusBanner({
       role="group"
       aria-labelledby={`${ROUND_STATUS_BANNER_ID}-status ${ROUND_STATUS_BANNER_ID}-title`}
       tabIndex={-1}
-      className="scroll-mt-16 rounded-xl border border-line bg-white px-5 py-4 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink md:scroll-mt-6"
+      className="scroll-mt-16 rounded-xl bg-white px-5 py-4 forced-colors:border focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink md:scroll-mt-6"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">

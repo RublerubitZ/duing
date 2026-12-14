@@ -21,7 +21,7 @@ export function SubmissionAuditHistory({ audits }: Props) {
         // 감사 로그는 append-only(재정렬 없음)라 index 를 키에 섞어 동일 시각·동일 액션 충돌만 방지한다.
         <li
           key={`${audit.action}-${audit.createdAt}-${index}`}
-          className="rounded-lg border border-line bg-paper px-3 py-2 text-sm"
+          className="rounded-lg bg-paper px-3 py-2 text-sm forced-colors:border"
         >
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-medium text-ink-deep">{AUDIT_ACTION_LABELS[audit.action]}</span>

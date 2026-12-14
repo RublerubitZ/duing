@@ -184,6 +184,11 @@ public class User extends BaseEntity {
         this.adminNote = note;
     }
 
+    /** 전역 역할을 바꾼다. 세션 폐기·토큰 무효화는 호출 측(서비스)이 함께 조율한다. */
+    public void changeRole(UserRole role) {
+        this.role = role;
+    }
+
     /** 토큰 버전을 올려 기존에 발급된 모든 액세스 토큰을 무효화한다(로그아웃·자격 변경·탈퇴·관리자 조치). */
     public void bumpTokenVersion() {
         this.tokenVersion += 1;

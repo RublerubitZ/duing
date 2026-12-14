@@ -13,7 +13,8 @@ public record ApplicationAnswer(String questionId, List<String> values) {
     public ApplicationAnswer {
         // null 원소는 빈 문자열(무응답)로 정규화 — 기존 Application.submit 의 #604 정규화를 record 로 이전.
         List<String> sanitized = values == null ? new ArrayList<>() : new ArrayList<>(values);
-        sanitized.replaceAll(value -> value == null ? "" : value);
+        // NUL 은 PostgreSQL jsonb 가 받지 않아(22P05) 저장이 409 로 계속 실패하므로 걷어낸다.
+        sanitized.replaceAll(value -> value == null ? "" : value.replace("\u0000", ""));
         values = List.copyOf(sanitized);
     }
 }

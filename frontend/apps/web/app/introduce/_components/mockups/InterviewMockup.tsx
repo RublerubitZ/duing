@@ -19,7 +19,7 @@ function slotTint(level: number): string {
 /** 면접 운영 — 가능시간 수합 → 자동 배정 결과 미리보기. */
 export function InterviewMockup() {
   return (
-    <div className="rounded-lg border border-line bg-paper p-4 shadow-2">
+    <div className="rounded-lg forced-colors:border bg-paper p-4 shadow-2">
       <div className="mb-3.5 flex items-center justify-between">
         <p className="text-[11.5px] font-semibold text-charcoal-3">
           면접 1라운드

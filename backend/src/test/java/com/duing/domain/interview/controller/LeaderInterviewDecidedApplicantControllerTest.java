@@ -25,6 +25,7 @@ import com.duing.domain.interview.repository.InterviewAvailabilityRepository;
 import com.duing.domain.interview.repository.InterviewScheduleRepository;
 import com.duing.domain.interview.repository.InterviewSlotRepository;
 import com.duing.domain.recruitment.entity.Recruitment;
+import com.duing.domain.recruitment.entity.RecruitmentClosedVia;
 import com.duing.domain.user.entity.User;
 import io.restassured.RestAssured;
 import io.restassured.http.ContentType;
@@ -348,7 +349,7 @@ class LeaderInterviewDecidedApplicantControllerTest extends InterviewControllerT
         InterviewRound round = saveRound(RoundStatus.COLLECTING);
         InterviewSlot slot = saveSlot(round, "2026-06-20T14:00:00", 1);
         Application decided = saveMember(round, "마감합격자", RoundMemberStatus.RESPONDED, slot);
-        recruitment.close(LocalDateTime.now());
+        recruitment.close(LocalDateTime.now(), RecruitmentClosedVia.AUTO, null);
         recruitmentRepository.save(recruitment);
 
         decide(decided, "ACCEPTED");

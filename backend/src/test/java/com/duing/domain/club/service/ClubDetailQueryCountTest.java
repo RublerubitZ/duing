@@ -10,6 +10,7 @@ import com.duing.domain.club.repository.ClubRepository;
 import com.duing.domain.club.service.dto.query.ClubDetailQuery;
 import com.duing.domain.club.service.dto.query.ClubViewer;
 import com.duing.domain.recruitment.entity.Recruitment;
+import com.duing.domain.recruitment.entity.RecruitmentClosedVia;
 import com.duing.domain.recruitment.entity.RecruitmentDisplayStatus;
 import com.duing.domain.recruitment.repository.RecruitmentRepository;
 import jakarta.persistence.EntityManager;
@@ -59,7 +60,7 @@ class ClubDetailQueryCountTest {
         for (int i = 0; i < 19; i++) {
             Recruitment closed = saveOpenRecruitment(
                     bigClub, LocalDate.now().minusWeeks(i + 2), LocalDate.now().minusWeeks(i + 2).plusDays(3));
-            closed.close(LocalDateTime.now());
+            closed.close(LocalDateTime.now(), RecruitmentClosedVia.AUTO, null);
             recruitmentRepository.flush();
         }
         Recruitment bigOpen = saveOpenRecruitment(bigClub, LocalDate.now().minusDays(1), null);

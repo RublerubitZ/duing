@@ -2,15 +2,18 @@ package com.duing.domain.recruitment.api;
 
 import com.duing.domain.recruitment.controller.dto.request.CreateRecruitmentRequest;
 import com.duing.domain.recruitment.controller.dto.request.UpdateRecruitmentRequest;
+import com.duing.domain.recruitment.controller.dto.response.RecruitmentClosedViaResponse;
 import com.duing.global.auth.UserPrincipal;
 import com.duing.global.response.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import java.util.List;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -28,6 +31,16 @@ public interface LeaderRecruitmentApi {
     ResponseEntity<ApiResponse<Long>> createRecruitment(
             @PathVariable Long clubId,
             @Valid @RequestBody CreateRecruitmentRequest createRecruitmentRequest,
+            @AuthenticationPrincipal UserPrincipal currentUser
+    );
+
+    @Operation(summary = "동아리 모집 마감 경로 목록", description = "운영진 화면의 마감 경로 표기용(#1583). "
+            + "경로가 기록된 모집만 [{recruitmentId, closedVia}] 로 모집 id 오름차순 반환한다 — 진행 중·V141 이전 마감·삭제 모집은 빠진다. "
+            + "closedVia 는 MANAGER·ADMIN_FORCE·AUTO·NEW_RECRUITMENT·CLUB_DEACTIVATION·CLUB_CLOSURE. 마감한 사람은 싣지 않는다. "
+            + "운영진(LEADER/OFFICER)만, 동아리가 ACTIVE 가 아니면 403.")
+    @GetMapping("/leader/clubs/{clubId}/recruitments/closed-via")
+    ResponseEntity<ApiResponse<List<RecruitmentClosedViaResponse>>> getRecruitmentClosedVia(
+            @PathVariable Long clubId,
             @AuthenticationPrincipal UserPrincipal currentUser
     );
 

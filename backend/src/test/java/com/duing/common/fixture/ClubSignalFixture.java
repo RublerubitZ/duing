@@ -11,6 +11,7 @@ import com.duing.domain.clubmember.repository.ClubMemberRepository;
 import com.duing.domain.joincode.entity.ClubJoinRequest;
 import com.duing.domain.recruitment.entity.ApplicationMode;
 import com.duing.domain.recruitment.entity.Recruitment;
+import com.duing.domain.recruitment.entity.RecruitmentClosedVia;
 import com.duing.domain.recruitment.entity.TargetRole;
 import com.duing.domain.recruitment.repository.RecruitmentRepository;
 import com.duing.domain.user.entity.AuthSession;
@@ -68,7 +69,7 @@ public final class ClubSignalFixture {
     public static Recruitment saveClosedRecruitment(RecruitmentRepository recruitmentRepository, Club club,
                                                     LocalDate startDate, LocalDate endDate, LocalDateTime closedAt) {
         Recruitment recruitment = newOpenRecruitment(club, startDate, endDate);
-        recruitment.close(closedAt);
+        recruitment.close(closedAt, RecruitmentClosedVia.AUTO, null);
         return recruitmentRepository.save(recruitment);
     }
 

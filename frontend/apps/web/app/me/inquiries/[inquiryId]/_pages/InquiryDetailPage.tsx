@@ -166,7 +166,7 @@ export function InquiryDetailPage({ inquiryId }: Props) {
 
         <div className="mt-4 space-y-5">
           {/* 질문 카드 */}
-          <section className="rounded-xl border border-line bg-paper p-6">
+          <section className="rounded-xl forced-colors:border bg-paper p-6">
             {isEditing ? (
               <div className="space-y-4">
                 <label className="flex flex-col gap-1.5">

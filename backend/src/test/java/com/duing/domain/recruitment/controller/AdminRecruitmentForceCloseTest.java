@@ -17,6 +17,7 @@ import com.duing.domain.joincode.entity.ClubJoinCode;
 import com.duing.domain.joincode.repository.ClubJoinCodeRepository;
 import com.duing.domain.recruitment.entity.ApplicationMode;
 import com.duing.domain.recruitment.entity.Recruitment;
+import com.duing.domain.recruitment.entity.RecruitmentClosedVia;
 import com.duing.domain.recruitment.entity.RecruitmentStatus;
 import com.duing.domain.recruitment.entity.TargetRole;
 import com.duing.domain.recruitment.repository.RecruitmentRepository;
@@ -122,6 +123,8 @@ class AdminRecruitmentForceCloseTest extends IntegrationTestBase {
         assertThat(closed.getStatus()).isEqualTo(RecruitmentStatus.CLOSED);
         assertThat(closed.getClosedAt())
                 .as("종료 시각은 가입 링크 사용 기간의 기준점이라 반드시 남는다").isNotNull();
+        assertThat(closed.getClosedVia()).isEqualTo(RecruitmentClosedVia.ADMIN_FORCE);
+        assertThat(closed.getClosedById()).isEqualTo(adminUser.getId());
 
         List<ClubAuditEvent> auditEvents = clubAuditEventRepository.findAll();
         assertThat(auditEvents).hasSize(1);

@@ -13,6 +13,7 @@ import com.duing.domain.joincode.repository.ClubJoinCodeRepository;
 import com.duing.domain.joincode.repository.ClubJoinRequestRepository;
 import com.duing.domain.recruitment.entity.ApplicationMode;
 import com.duing.domain.recruitment.entity.Recruitment;
+import com.duing.domain.recruitment.entity.RecruitmentClosedVia;
 import com.duing.domain.recruitment.entity.TargetRole;
 import com.duing.domain.recruitment.repository.RecruitmentRepository;
 import com.duing.domain.user.entity.User;
@@ -49,7 +50,7 @@ public final class PendingItemsFixture {
                 today.minusDays(10), today.plusDays(10), 10, ApplicationMode.SELF, null, true,
                 TargetRole.MEMBER, null, null, false);
         if (closed) {
-            recruitment.close(today.atTime(9, 0));
+            recruitment.close(today.atTime(9, 0), RecruitmentClosedVia.AUTO, null);
         }
         return recruitmentRepository.save(recruitment);
     }

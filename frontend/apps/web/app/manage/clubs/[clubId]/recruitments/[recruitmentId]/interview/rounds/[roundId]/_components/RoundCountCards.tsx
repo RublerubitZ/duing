@@ -20,7 +20,7 @@ export function RoundCountCards({ detail }: { detail: InterviewRoundDetail }) {
       ].map(({ label, value }) => (
         <div
           key={label}
-          className="rounded-xl border border-line bg-white px-4 py-3 text-center"
+          className="rounded-xl bg-white px-4 py-3 text-center forced-colors:border"
         >
           <p className="text-xs text-charcoal-3">{label}</p>
           <p className="text-2xl font-bold text-ink-deep">{value}</p>

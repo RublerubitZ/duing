@@ -157,6 +157,26 @@ public class UserException extends ApplicationException {
         }
     }
 
+    /** 역할 관리자가 자기 역할을 바꾸는 것을 막는다 — 스스로 관리자를 내려놓아 지정 권한이 사라지는 사고 방지. */
+    public static class SelfRoleChangeNotAllowedException extends UserException {
+
+        private static final String MESSAGE = "자기 자신의 역할은 바꿀 수 없습니다.";
+
+        public SelfRoleChangeNotAllowedException() {
+            super(MESSAGE, HttpStatus.BAD_REQUEST, "SELF_ROLE_CHANGE_NOT_ALLOWED");
+        }
+    }
+
+    /** 정지된 계정은 관리자 정지 금지 정책 때문에 관리자가 되면 다시 정지할 수 없어 지정 자체를 막는다. */
+    public static class SuspendedAdminGrantNotAllowedException extends UserException {
+
+        private static final String MESSAGE = "이용 정지된 계정은 관리자로 지정할 수 없습니다.";
+
+        public SuspendedAdminGrantNotAllowedException() {
+            super(MESSAGE, HttpStatus.BAD_REQUEST, "SUSPENDED_ADMIN_GRANT_NOT_ALLOWED");
+        }
+    }
+
     public static class ReservedNameException extends UserException {
         private static final String MESSAGE = "사용할 수 없는 이름입니다. 다른 이름을 입력해 주세요.";
 

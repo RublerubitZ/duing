@@ -10,19 +10,18 @@ import type {
 import { adminQueryKeys } from './adminQueryKeys';
 import { useApiClient } from './api-context';
 import { clubEventKeys } from './clubEventQueryKeys';
-import { useMyClubsQuery } from './clubs';
 import { CALENDAR_STALE_TIME_MS } from './freshness';
 import { globalEventKeys } from './globalEventQueryKeys';
 import { recruitmentQueryKeys } from './recruitmentQueryKeys';
 
 export type CalendarMonthOptions = {
   /**
-   * 비로그인 시 false 로 호출 — myClubs / clubEvents skip.
+   * 비로그인 시 false 로 호출 — 동아리 일정 조회 skip.
    * 401 을 isError 로 잡지 않게 하기 위함.
    */
   isAuthenticated: boolean;
   /**
-   * 총동연(ADMIN) 이면 동아리별 조회 대신 전 동아리 집계 1건으로 대체한다. 두 경로는 배타 —
+   * 총동연(ADMIN) 이면 내 동아리 묶음 조회 대신 전 동아리 집계 1건으로 대체한다. 두 경로는 배타 —
    * ADMIN 이 어느 동아리의 멤버이더라도 그 결과는 집계 응답의 부분집합이라 요청만 늘어난다.
    *
    * <p>role 은 호출자가 판정해 주입한다(`isAuthenticated` 와 같은 패턴) — packages/hooks 가
@@ -33,7 +32,7 @@ export type CalendarMonthOptions = {
   mappers: {
     toGlobal: (item: GlobalEventCard) => CalEvent;
     toRecruitment: (item: RecruitmentSummary) => CalEvent | null;
-    /** club 은 출처 표시에 필요한 두 필드만 받는다 — 내 동아리 요약과 집계 응답 양쪽이 만족한다. */
+    /** club 은 출처 표시에 필요한 두 필드만 받는다 — 묶음·집계 응답의 clubId·clubName 에서 채운다. */
     toClubEvent: (item: ClubEventCard, club: { clubId: number; clubName: string }) => CalEvent;
   };
 };
@@ -121,10 +120,8 @@ export function useCalendarMonthsQuery(
     [monthsKey],
   );
 
-  // 동아리별 경로를 쓰는 조건 — ADMIN 은 집계 1건으로 대체하므로 내 동아리 목록조차 필요 없다.
+  // 내 동아리 묶음 경로를 쓰는 조건 — ADMIN 은 전 동아리 집계로 대체한다.
   const usesMyClubEvents = isAuthenticated && !isAdmin;
-  const myClubsQuery = useMyClubsQuery({ enabled: usesMyClubEvents });
-  const myClubs = usesMyClubEvents ? (myClubsQuery.data ?? []) : [];
 
   // 캘린더 축은 CALENDAR_STALE_TIME_MS(freshness.ts)로 계층화한다 — 마감일·일정은 초 단위로
   // 바뀌지 않고, 관측자가 그리드·Upcoming·단독 훅 여럿이라 같은 키의 staleTime 을 반드시 공유한다.
@@ -144,26 +141,22 @@ export function useCalendarMonthsQuery(
     })),
   });
 
-  // queryFn 안에서 club 을 클로저로 캡처 → data 는 CalEvent[].
-  // 이 패턴으로 index 정렬 의존성 제거 + myClubs 순서가 바뀌어도 안전.
+  // 학생 경로 — 회원인 동아리 일정을 서버가 묶어 주므로 동아리 수와 무관하게 월당 1건.
+  // 응답에 출처 동아리가 실려 있어 내 동아리 목록을 따로 조회하지 않는다.
   const clubEventQueries = useQueries({
-    queries: myClubs.flatMap((club) =>
-      ranges.map((range) => ({
-        queryKey: clubEventKeys.list(club.clubId, { from: range.from, to: range.to }),
-        queryFn: async (): Promise<CalEvent[]> => {
-          const items = await client.clubEvents.list(club.clubId, {
-            from: range.from,
-            to: range.to,
-          });
-          return items.map((item) => mappers.toClubEvent(item, club));
-        },
-        enabled: usesMyClubEvents,
-        staleTime: CALENDAR_STALE_TIME_MS,
-      })),
-    ),
+    queries: (usesMyClubEvents ? ranges : []).map((range) => ({
+      queryKey: clubEventKeys.mine({ from: range.from, to: range.to }),
+      queryFn: async (): Promise<CalEvent[]> => {
+        const items = await client.clubEvents.listMine({ from: range.from, to: range.to });
+        return items.map((item) =>
+          mappers.toClubEvent(item, { clubId: item.clubId, clubName: item.clubName }),
+        );
+      },
+      staleTime: CALENDAR_STALE_TIME_MS,
+    })),
   });
 
-  // 총동연 경로 — 동아리 수와 무관하게 월당 1건. 동아리별 경로와 배타이므로 둘 중 하나만 쿼리를 만든다.
+  // 총동연 경로 — 월당 1건. 학생 경로와 배타이므로 둘 중 하나만 쿼리를 만든다.
   const adminClubEventQueries = useQueries({
     queries: (isAdmin ? ranges : []).map((range) => ({
       queryKey: adminQueryKeys.clubEventsList({ from: range.from, to: range.to }),
@@ -182,7 +175,6 @@ export function useCalendarMonthsQuery(
   // 달을 바꿔도 시그니처가 동일해 이전 달 결과가 그대로 남는다.
   const dataSignature = [
     monthsKey,
-    myClubs.map((club) => club.clubId).join(','),
     ...[
       ...globalEventQueries,
       ...recruitmentQueries,
@@ -238,13 +230,11 @@ export function useCalendarMonthsQuery(
   // 동아리 일정 로딩·오류는 두 경로를 함께 본다 — ADMIN 경로를 빼면 집계를 받는 동안 isLoading 이
   // false 라 "일정이 없어요" 가 떴다가 채워지고, 실패해도 오류 배너가 뜨지 않는다.
   const clubEventsLoading =
-    (usesMyClubEvents && myClubsQuery.isLoading)
-    || clubEventQueries.some((query) => query.isLoading)
+    clubEventQueries.some((query) => query.isLoading)
     || adminClubEventQueries.some((query) => query.isLoading);
 
   const clubEventsError =
-    (usesMyClubEvents && myClubsQuery.isError)
-    || clubEventQueries.some((query) => query.isError)
+    clubEventQueries.some((query) => query.isError)
     || adminClubEventQueries.some((query) => query.isError);
 
   const isLoading =

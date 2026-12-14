@@ -1,6 +1,7 @@
 import { COLLEGE_DISPLAY_NAME, isCollege } from '@duing/types';
-import type { AdminJoinLinkStatus, ApplicationMode } from '@duing/types';
+import type { AdminJoinLinkStatus, ApplicationMode, RecruitmentClosedVia } from '@duing/types';
 
+import { recruitmentClosedViaLabel } from '@/app/_lib/recruitmentDisplay';
 import { externalFormPlatformLabel } from '@/app/manage/clubs/[clubId]/recruitments/_lib/externalFormPlatform';
 
 export const JOIN_LINK_STATUS_LABEL: Record<AdminJoinLinkStatus['linkStatus'], string> = {
@@ -34,4 +35,31 @@ export function applicationModeLabel(
 ): string {
   if (applicationMode === 'SELF') return '자체 지원';
   return externalFormPlatformLabel(externalFormUrl) ?? '외부 폼';
+}
+
+/**
+ * 총동연 상세의 마감 경로 문구(#1583) — 운영진 화면과 달리 마감한 사람 이름까지 보인다.
+ * 사람이 있는 경로인데 이름이 비면 탈퇴한 회원이다(전례 AdminClubJoinCodesTable·activityActorLabel).
+ * 자동 마감·폐쇄는 사람이 없어 운영진 문구와 같다. 경로가 없거나 모르는 값이면 null.
+ */
+export function adminRecruitmentClosedViaLabel(
+  closedVia: RecruitmentClosedVia | null | undefined,
+  closedByName: string | null | undefined,
+): string | null {
+  const closerName = closedByName ?? '탈퇴한 회원';
+  switch (closedVia) {
+    case 'MANAGER':
+      return `운영진 ${closerName} 마감`;
+    case 'ADMIN_FORCE':
+      return `총동연 ${closerName} 강제 마감`;
+    case 'NEW_RECRUITMENT':
+      return `운영진 ${closerName} 새 모집 등록으로 마감`;
+    case 'CLUB_DEACTIVATION':
+      return `총동연 ${closerName} 운영 중단으로 일괄 마감`;
+    case 'AUTO':
+    case 'CLUB_CLOSURE':
+      return recruitmentClosedViaLabel(closedVia);
+    default:
+      return null;
+  }
 }

@@ -36,6 +36,7 @@ import com.duing.domain.notice.entity.NoticeContentFormat;
 import com.duing.domain.notice.entity.NoticeVisibility;
 import com.duing.domain.notice.repository.NoticeRepository;
 import com.duing.domain.recruitment.entity.Recruitment;
+import com.duing.domain.recruitment.entity.RecruitmentClosedVia;
 import com.duing.domain.recruitment.repository.RecruitmentRepository;
 import com.duing.domain.user.entity.Grade;
 import com.duing.domain.user.entity.User;
@@ -120,7 +121,7 @@ class AdminWeeklyBriefingActivityIntegrationTest extends IntegrationTestBase {
         // 기간 끝 — 월요일(안), 일요일·마감(안), 전 일요일(밖), 다음 월요일(밖), 지운 모집(밖). 이 모집들은 이번 주에 등록돼 등록 수에는 없다.
         saveRecruitment(weekStart);
         Recruitment closedOnSunday = Recruitment.create(saveClub(), "마감 모집", null, weekStart.minusDays(10), weekStart.plusDays(6), 10);
-        closedOnSunday.close(weekStart.plusDays(6).atTime(18, 0));
+        closedOnSunday.close(weekStart.plusDays(6).atTime(18, 0), RecruitmentClosedVia.AUTO, null);
         recruitmentRepository.save(closedOnSunday);
         saveRecruitment(weekStart.minusDays(1));
         saveRecruitment(weekStart.plusDays(7));

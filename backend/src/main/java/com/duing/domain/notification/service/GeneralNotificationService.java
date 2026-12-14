@@ -1,7 +1,6 @@
 package com.duing.domain.notification.service;
 
 import com.duing.domain.notice.broadcast.entity.NoticeBroadcast;
-import com.duing.domain.notice.broadcast.entity.NoticeBroadcastRead;
 import com.duing.domain.notice.broadcast.exception.NoticeBroadcastException;
 import com.duing.domain.notice.broadcast.repository.NoticeBroadcastReadRepository;
 import com.duing.domain.notice.broadcast.repository.NoticeBroadcastRepository;
@@ -151,9 +150,7 @@ public class GeneralNotificationService implements NotificationService {
         if (!broadcastRepository.existsById(broadcastId)) {
             throw new NoticeBroadcastException.NoticeBroadcastNotFoundException();
         }
-        if (broadcastReadRepository.existsByIdBroadcastIdAndIdUserId(broadcastId, userId)) {
-            return; // 멱등
-        }
-        broadcastReadRepository.save(new NoticeBroadcastRead(broadcastId, userId));
+        // 멱등 — 이미 읽었거나 '모두 읽음'이 같은 행을 넣는 중이어도 ON CONFLICT 로 건너뛴다(#1772).
+        broadcastReadRepository.insertIfAbsent(broadcastId, userId);
     }
 }

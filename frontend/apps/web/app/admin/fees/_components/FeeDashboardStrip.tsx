@@ -90,7 +90,7 @@ function Kpi({
   warn?: boolean;
 }) {
   return (
-    <li className="rounded-[14px] border border-line bg-paper px-3.5 py-3">
+    <li className="rounded-[14px] bg-paper px-3.5 py-3 forced-colors:border">
       <p className="text-[11.5px] font-semibold text-charcoal-3">{label}</p>
       {value === undefined ? (
         <span

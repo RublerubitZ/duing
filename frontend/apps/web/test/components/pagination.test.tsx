@@ -59,4 +59,34 @@ describe('Pagination — 페이지를 바꾸면 새 페이지의 첫머리로', 
     expect(scrollIntoView).toHaveBeenCalledWith({ block: 'start' });
     expect(scrollTo).not.toHaveBeenCalled();
   });
+
+  it('다른 페이지로 옮기면 키보드 초점이 화면 제목으로 간다', async () => {
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    render(
+      <main>
+        <h1>공지사항</h1>
+        <Pagination page={0} totalPages={3} onChange={vi.fn()} />
+      </main>,
+    );
+
+    await userEvent.setup().click(screen.getByRole('button', { name: '다음' }));
+
+    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1, name: '공지사항' }));
+  });
+
+  it('현재 번호를 다시 누르면 초점도 그대로 둔다', async () => {
+    const scrollTo = vi.spyOn(window, 'scrollTo');
+    render(
+      <main>
+        <h1>공지사항</h1>
+        <Pagination page={1} totalPages={3} onChange={vi.fn()} />
+      </main>,
+    );
+    const currentPageButton = screen.getByRole('button', { name: '2' });
+
+    await userEvent.setup().click(currentPageButton);
+
+    expect(document.activeElement).toBe(currentPageButton);
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
 });

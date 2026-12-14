@@ -17,6 +17,7 @@ import jakarta.persistence.Table;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Objects;
 import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
@@ -62,6 +63,15 @@ public class Recruitment extends BaseEntity {
     /** 실제 종료 시각(V101). CLOSED 인데 비어 있으면 가입 링크는 사용 불가로 본다(fail-closed). */
     @Column(name = "closed_at")
     private LocalDateTime closedAt;
+
+    /** 마감 경로(V141, #1583). 이전 마감·롤백 이미지가 닫은 행은 NULL — 화면은 아무것도 표시하지 않는다. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "closed_via", length = 30)
+    private RecruitmentClosedVia closedVia;
+
+    /** 마감한 사람 users.id(V141). 자동 마감·이전 마감은 NULL. 운영진·공개 응답에는 싣지 않는다(총동연 상세만 이름으로). */
+    @Column(name = "closed_by")
+    private Long closedById;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "application_mode", nullable = false, length = 20)
@@ -248,18 +258,22 @@ public class Recruitment extends BaseEntity {
     }
 
     /**
-     * 모집을 마감하고 실제 종료 시각을 스탬프한다.
+     * 모집을 마감하고 실제 종료 시각·마감 경로·마감한 사람을 함께 스탬프한다(#1583).
      *
      * <p>{@code closedAt} 은 가입 링크의 사용 가능 기간 기준점이므로(스펙 v2 4.3) 종료 전이 경로마다
-     * 반드시 남겨야 한다 — 벌크 마감({@code closeAllOpenByClubId})도 같은 값을 함께 UPDATE 한다.
+     * 반드시 남겨야 한다 — 벌크 마감({@code closeAllOpenByClubId})도 closedAt·closedVia·closedById 를 함께 UPDATE 한다.
      * seoulClock 벽시계(KST)로 기록하고 응답 경계에서 절대시각으로 변환한다(TIMEZONE.md).
+     * 자동 마감은 {@code closedById} 가 null 이다 — 경로와 행위자의 짝은 호출부 테스트가 지킨다.
      */
-    public void close(LocalDateTime closedAt) {
+    public void close(LocalDateTime closedAt, RecruitmentClosedVia closedVia, Long closedById) {
+        Objects.requireNonNull(closedVia, "closedVia");
         if (this.status == RecruitmentStatus.CLOSED) {
             throw new RecruitmentException.RecruitmentAlreadyClosedException();
         }
         this.status = RecruitmentStatus.CLOSED;
         this.closedAt = closedAt;
+        this.closedVia = closedVia;
+        this.closedById = closedById;
     }
 
     /**

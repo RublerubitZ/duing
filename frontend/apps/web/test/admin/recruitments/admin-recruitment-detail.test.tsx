@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 import { todayKstDateString } from '@duing/hooks/datetime';
-import type { AdminJoinLinkStatus, AdminRecruitmentDetail } from '@duing/types';
+import type { AdminJoinLinkStatus, AdminRecruitmentDetail, RecruitmentClosedVia } from '@duing/types';
 
 /* ── 모듈 모킹 ─────────────────────────────────────────────── */
 const mockDetailQuery = vi.fn();
@@ -153,6 +153,60 @@ describe('관리자 모집 상세', () => {
     render(<AdminRecruitmentDetailPage recruitmentId={5} />);
 
     expect(screen.queryByText('마감 시각')).toBeNull();
+  });
+
+  it('마감 경로가 있으면 경로와 마감한 사람 이름을 보여준다(#1583)', () => {
+    mockDetailQuery.mockReturnValue(
+      detailSuccess(
+        makeDetail({
+          status: 'CLOSED',
+          displayStatus: 'CLOSED',
+          closedAt: '2026-08-01T05:00:00Z',
+          closedVia: 'ADMIN_FORCE',
+          closedByName: '김총무',
+        }),
+      ),
+    );
+
+    render(<AdminRecruitmentDetailPage recruitmentId={5} />);
+
+    expect(screen.getByText('마감 경로')).toBeInTheDocument();
+    expect(screen.getByText('총동연 김총무 강제 마감')).toBeInTheDocument();
+  });
+
+  it('마감한 사람이 탈퇴했으면 탈퇴한 회원으로 읽는다', () => {
+    mockDetailQuery.mockReturnValue(
+      detailSuccess(
+        makeDetail({ status: 'CLOSED', displayStatus: 'CLOSED', closedVia: 'MANAGER', closedByName: null }),
+      ),
+    );
+
+    render(<AdminRecruitmentDetailPage recruitmentId={5} />);
+
+    expect(screen.getByText('운영진 탈퇴한 회원 마감')).toBeInTheDocument();
+  });
+
+  it('경로가 없거나(레거시·옛 서버) 모르는 값이면 마감 경로 줄을 띄우지 않는다', () => {
+    mockDetailQuery.mockReturnValue(
+      detailSuccess(makeDetail({ status: 'CLOSED', displayStatus: 'CLOSED', closedVia: null })),
+    );
+    const { unmount } = render(<AdminRecruitmentDetailPage recruitmentId={5} />);
+    expect(screen.queryByText('마감 경로')).toBeNull();
+    unmount();
+
+    mockDetailQuery.mockReturnValue(
+      detailSuccess(
+        makeDetail({
+          status: 'CLOSED',
+          displayStatus: 'CLOSED',
+          closedVia: 'SOMETHING_NEW' as unknown as RecruitmentClosedVia,
+          closedByName: '김총무',
+        }),
+      ),
+    );
+    render(<AdminRecruitmentDetailPage recruitmentId={5} />);
+    expect(screen.queryByText('마감 경로')).toBeNull();
+    expect(screen.queryByText(/SOMETHING_NEW/)).toBeNull();
   });
 
   it('자체 지원 모집에는 외부 모집 안내 대신 지원자 패널을 붙인다', () => {

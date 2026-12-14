@@ -25,6 +25,7 @@ import com.duing.domain.notification.entity.NotificationType;
 import com.duing.domain.notification.repository.NotificationRepository;
 import com.duing.domain.notification.service.NotificationService;
 import com.duing.domain.recruitment.entity.Recruitment;
+import com.duing.domain.recruitment.entity.RecruitmentClosedVia;
 import com.duing.domain.recruitment.repository.RecruitmentRepository;
 import com.duing.domain.user.entity.User;
 import com.duing.domain.user.repository.UserRepository;
@@ -193,7 +194,7 @@ class ApplicationPendingReminderJobTest extends IntegrationTestBase {
         LocalDate today = LocalDate.now(clock);
         Recruitment closedRecruitment = Recruitment.create(closedRecruitmentStaff.club(), "마감모집",
                 null, today.minusDays(30), today.plusDays(7), 10);
-        closedRecruitment.close(LocalDateTime.now(clock));
+        closedRecruitment.close(LocalDateTime.now(clock), RecruitmentClosedVia.AUTO, null);
         recruitmentRepository.save(closedRecruitment);
         saveSubmittedApplicationDaysAgo(closedRecruitment, 10);
 

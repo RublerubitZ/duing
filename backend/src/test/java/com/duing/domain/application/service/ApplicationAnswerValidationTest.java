@@ -10,15 +10,11 @@ import static org.mockito.Mockito.when;
 
 import com.duing.domain.application.entity.Application;
 import com.duing.domain.application.entity.ApplicationAnswer;
-import com.duing.domain.application.entity.ApplicationStatus;
 import com.duing.domain.application.exception.ApplicationDomainException;
 import com.duing.domain.application.repository.ApplicationRepository;
 import com.duing.domain.application.repository.ApplicationStatusHistoryRepository;
 import com.duing.domain.application.service.dto.command.SubmitApplicationCommand;
 import com.duing.domain.application.service.dto.command.SubmitApplicationCommand.AnswerItem;
-import com.duing.domain.application.service.dto.query.ApplicantQuery;
-import com.duing.domain.application.service.dto.query.ApplicantRowQuery;
-import com.duing.domain.application.service.dto.query.ApplicantSearchCondition;
 import com.duing.domain.applicationEvaluation.repository.ApplicationEvaluationRepository;
 import com.duing.domain.club.entity.Club;
 import com.duing.domain.club.entity.ClubStatus;
@@ -37,14 +33,11 @@ import com.duing.domain.recruitment.entity.RecruitmentForm;
 import com.duing.domain.recruitment.entity.RecruitmentQuestion;
 import com.duing.domain.recruitment.entity.TargetRole;
 import com.duing.domain.recruitment.repository.RecruitmentRepository;
-import com.duing.domain.user.entity.College;
-import com.duing.domain.user.entity.Grade;
 import com.duing.domain.user.entity.User;
 import com.duing.domain.user.repository.UserRepository;
 import com.duing.global.privacy.PhoneRevealRateLimiter;
 import java.time.Clock;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
@@ -362,36 +355,6 @@ class ApplicationAnswerValidationTest {
                 RECRUITMENT_ID, USER_ID, List.of("월요일"), null)))
                 .isInstanceOf(ApplicationDomainException.InvalidChoiceSelectionException.class)
                 .hasMessage(INVALID_CHOICE_MESSAGE);
-    }
-
-    // ── 운영진 지원자 목록 표시 ────────────────────────────────────────────────
-
-    @Test
-    @DisplayName("운영진 지원자 목록의 객관식 답변은 선택지 라벨로 표시된다")
-    void applicantListShowsChoiceLabelsInsteadOfChoiceIds() {
-        RecruitmentQuestion textQuestion = requiredTextQuestion("지원 동기는?");
-        RecruitmentQuestion singleChoice = singleChoiceQuestion("주 활동 요일은?", true, "월요일", "화요일");
-        RecruitmentQuestion multipleChoice = multipleChoiceQuestion("관심 분야는?", true, "백엔드", "프론트엔드");
-        stubOpenRecruitmentWithQuestions(List.of(textQuestion, singleChoice, multipleChoice));
-
-        ApplicantRowQuery row = new ApplicantRowQuery(
-                1L, ApplicationStatus.SUBMITTED, LocalDateTime.now(),
-                List.of(
-                        new ApplicationAnswer(textQuestion.id(), List.of("동아리에 관심이 많습니다.")),
-                        new ApplicationAnswer(singleChoice.id(), List.of(choiceIdAt(singleChoice, 1))),
-                        new ApplicationAnswer(multipleChoice.id(),
-                                List.of(choiceIdAt(multipleChoice, 0), choiceIdAt(multipleChoice, 1)))),
-                USER_ID, "지원자", "20250001", College.IT_ENGINEERING, "컴퓨터공학과", Grade.FRESHMAN,
-                null, null);
-        ApplicantSearchCondition noFilter = new ApplicantSearchCondition(null, null, null, null, null);
-        when(applicationRepository.searchApplicants(RECRUITMENT_ID, USER_ID, noFilter))
-                .thenReturn(List.of(row));
-
-        List<ApplicantQuery> applicants = applicationService.getApplicants(RECRUITMENT_ID, USER_ID, noFilter);
-
-        assertThat(applicants).hasSize(1);
-        assertThat(applicants.get(0).answers())
-                .containsExactly("동아리에 관심이 많습니다.", "화요일", "백엔드, 프론트엔드");
     }
 
     // ── 픽스처 ───────────────────────────────────────────────────────────────

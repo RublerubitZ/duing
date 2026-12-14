@@ -19,7 +19,7 @@ export function ClubDetailActivityIntro({ projects }: Props) {
           return (
             <li
               key={`${project.title}-${index}`}
-              className="rounded-[18px] border border-line bg-white p-5 shadow-1"
+              className="rounded-[18px] forced-colors:border bg-white p-5 shadow-1"
             >
               <span
                 className={`mb-3 grid h-11 w-11 place-items-center rounded-[12px] ${projectCardTone(index)}`}

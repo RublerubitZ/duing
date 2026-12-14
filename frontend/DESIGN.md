@@ -3,7 +3,7 @@
 
 **Theme:** light (라이트 고정 — `color-scheme: light`, 다크모드 없음)
 
-Du-ing 의 비주얼 랭귀지는 따뜻한 크림 캔버스(#F6F3EC) 위에서 딥 포레스트 그린 잉크(#1F4A36)가 모든 구조적 무게를 담당하는 에디토리얼 스크랩북이다. 헤딩과 프라이머리 버튼은 잉크가, 장식은 세이지(#9DB6A0)가 맡는다 — Sparkle 스티커, 형광펜 밑줄, 라이브 도트가 전부 세이지다. 깊이는 두꺼운 테두리가 아니라 1px 웜그레이 헤어라인(#E5E2DA)이 그리는 컴포넌트 윤곽과 잉크색 틴트 소프트 섀도, 그리고 인라인 rotate 로 기울인 카드 콜라주가 만든다. 헤어라인은 컴포넌트의 경계를 그릴 때 쓴다 — 섹션과 섹션 사이는 여백이 가른다. 타이포는 Pretendard 한 서체로 통일하고 위계를 weight 로 만든다 — 78px 초대형 헤드라인이 ExtraBold 로 포스터처럼 외치고, Bold 가 섹션 제목을, SemiBold 가 카드 제목과 라벨을, Regular 가 본문을 맡는다. 와이드 트래킹을 준 영문 대문자 마이크로 라벨(`01 / 04`)이 사전(辭典) 같은 격식을 더한다. 무드는 절제된 playful — 이모지는 그래픽 레이어에만, 느낌표는 페이지당 1회, 장난기는 `두잉/ing` 워드플레이로만 표현한다.
+Du-ing 의 비주얼 랭귀지는 따뜻한 크림 캔버스(#F6F3EC) 위에서 딥 포레스트 그린 잉크(#1F4A36)가 모든 구조적 무게를 담당하는 에디토리얼 스크랩북이다. 헤딩과 프라이머리 버튼은 잉크가, 장식은 세이지(#9DB6A0)가 맡는다 — Sparkle 스티커, 형광펜 밑줄, 라이브 도트가 전부 세이지다. 깊이는 두꺼운 테두리가 아니라 크림 위에 놓인 흰 면과 잉크색 틴트 소프트 섀도, 그리고 인라인 rotate 로 기울인 카드 콜라주가 만든다. 크림 위 흰 카드는 테두리 없이 면으로만 가르고, 1px 웜그레이 헤어라인(#E5E2DA)은 흰 면 위에 또 놓인 상자·표와 목록의 행·고정 바 chrome 처럼 면만으로 경계가 서지 않는 자리에 쓴다 — 섹션과 섹션 사이는 여백이 가른다. 타이포는 Pretendard 한 서체로 통일하고 위계를 weight 로 만든다 — 78px 초대형 헤드라인이 ExtraBold 로 포스터처럼 외치고, Bold 가 섹션 제목을, SemiBold 가 카드 제목과 라벨을, Regular 가 본문을 맡는다. 와이드 트래킹을 준 영문 대문자 마이크로 라벨(`01 / 04`)이 사전(辭典) 같은 격식을 더한다. 무드는 절제된 playful — 이모지는 그래픽 레이어에만, 느낌표는 페이지당 1회, 장난기는 `두잉/ing` 워드플레이로만 표현한다.
 
 > 토큰 원본: `apps/web/tailwind.config.ts` + `apps/web/app/globals.css`
 > 모든 토큰은 **`.duing` 스코프 안에서만 적용**된다 — 페이지 루트에 `className="duing min-h-screen bg-cream"` 래퍼 필수.
@@ -29,8 +29,8 @@ Du-ing 의 비주얼 랭귀지는 따뜻한 크림 캔버스(#F6F3EC) 위에서 
 | Charcoal | `#2F3433` | `charcoal` / `--charcoal` | 본문 기본 텍스트 (`.duing` 기본값) |
 | Charcoal 2 | `#4A504F` | `charcoal-2` / `--charcoal-2` | 보조 텍스트 |
 | Charcoal 3 | `#5C645F` | `charcoal-3` / `--charcoal-3` | 메타·캡션·빈 상태 텍스트 — 텍스트 위계의 바닥 |
-| Line | `#E5E2DA` | `line` / `--gray-line` | 카드·표·구분선 보더의 기본 — 1px 웜그레이 헤어라인. 점선 변형도 이 색. 입력칸 테두리는 `field` |
-| Field | `#828884` | `field` / `--field` | 입력칸·선택칸·글상자의 테두리 — 주변과 3:1 이상(흰 바탕 3.62, 크림 3.26, 크림2 3.04). 테두리 없이 흰 면으로만 분리하는 홈 검색 캡슐은 시안대로 예외. 카드·표·구분선에는 쓰지 않는다(그쪽은 `line`) |
+| Line | `#E5E2DA` | `line` / `--gray-line` | 구분선·표·흰 면 위 중첩 상자 보더의 기본 — 1px 웜그레이 헤어라인. 점선 변형도 이 색. 크림 위 흰 카드에는 쓰지 않는다(면으로만 가름). 입력칸 테두리는 `field` |
+| Field | `#828884` | `field` / `--field` | 입력칸·선택칸·글상자의 테두리 — 주변과 3:1 이상(흰 바탕 3.62, 크림 3.26, 크림2 3.04). 테두리 없이 흰 면으로만 분리하는 홈 검색 캡슐은 시안대로 예외. 흰 면 위 중첩 상자·표·구분선에는 쓰지 않는다(그쪽은 `line`) |
 | Gray Soft | `#F0EDE5` | `graysoft` / `--gray-soft` | `btn-ghost` hover, 빈 상태 배경 워시 |
 | Warm | `#E8B968` | `warm` / `--warm` | 옐로 액센트 — pill 페어 전용 (`#fbefd7` / `#8e6620`) |
 | Coral | `#D97757` | `coral` / `--coral` | 코랄 액센트 — pill 페어(`#fce2d9` / `#9a3f23`). 흰 글자를 얹는 위험 버튼·긴급 배지는 coral 이 아니라 `danger` |
@@ -193,7 +193,7 @@ Secondary: `bg-paper text-ink border border-line hover:border-sage` — 보더�
 ### Default Card (`.card` 확장형)
 **Role:** 동아리·콘텐츠 카드의 표준형.
 
-`group relative flex flex-col gap-3 overflow-hidden rounded-lg border border-line bg-paper p-4 transition hover:shadow-2` — hover 는 섀도만, transform 없음. 썸네일은 `grid h-[156px] place-items-center rounded-md` + 카테고리색 틴트 그라디언트. 카드 푸터는 구분선 없이 `pt-3` 여백으로만 띄운다. 로고 없으면 카테고리색 이니셜 글자(`text-[44px] font-bold`)로 대체.
+`group relative flex flex-col gap-3 overflow-hidden rounded-lg bg-paper p-4 transition hover:shadow-2 forced-colors:border` — 크림 위 흰 카드는 테두리 없이 흰 면으로만 가르고, 고대비(forced-colors)에서만 테두리를 그린다. 흰 면(카드·모달·시트) 위에 또 놓이는 상자는 면이 같아 `border border-line` 을 둔다. 입력칸(`border-field`)·테두리형 버튼·상태 테두리(`border-coral/50` 등, 선택·활성 `border-ink`)·점선 상자는 바탕과 무관하게 테두리를 유지한다. 상태가 있을 때만 테두리로 강조하는 카드는 평소 `border border-transparent`(두께는 그대로, 고대비에서는 시스템 색으로 그려진다)로 두고 상태일 때 색만 바꾼다. 세이지 틴트처럼 크림과 대비가 작은 색 면 카드는 `border-line` 을 유지한다. hover 는 섀도만, transform 없음. 썸네일은 `grid h-[156px] place-items-center rounded-md` + 카테고리색 틴트 그라디언트. 카드 푸터는 구분선 없이 `pt-3` 여백으로만 띄운다. 로고 없으면 카테고리색 이니셜 글자(`text-[44px] font-bold`)로 대체.
 
 ### Lift Card (카테고리 타일)
 **Role:** 더 적극적인 인터랙션이 필요한 탐색 타일 — 페이지당 한 종류만.
@@ -306,7 +306,7 @@ Secondary: `bg-paper text-ink border border-line hover:border-sage` — 보더�
 ### Don't
 - 섹션과 섹션 사이에 가로 구분선을 긋지 않는다 — 헤더↔본문, 히어로↔콘텐츠, 필터↔목록, 카드 안 블록 사이는 전부 여백이 가른다. 가로선은 표의 행, 목록의 행, 모달·시트·고정 바의 chrome, 컴포넌트 외곽선, 활성·강조 표시(탭 언더라인·형광펜 밑줄)에만 쓴다
 - **고정 바의 chrome 판정 기준:** 콘텐츠가 그 바 *뒤로 겹쳐 지나가면* 가를 여백 자체가 없으므로 헤어라인을 둔다 — 하단 탭바의 `border-t`, 반투명 상단 sticky 바의 `border-b` 가 여기 해당한다. 같은 컴포넌트라도 `md:static` 처럼 겹침이 사라지는 구간에서는 선을 두지 않는다(`max-md:border-b` 로 분기). 배경이 불투명해 콘텐츠가 비치지 않는 바는 선 없이 배경 대비만으로 충분하다
-- `border-2 border-black`, 하드 드롭섀도, 임의 `shadow-[...]` — 네오브루탈 문법 금지. 테두리는 항상 1px `border-line`(입력칸은 `border-field`)
+- `border-2 border-black`, 하드 드롭섀도, 임의 `shadow-[...]` — 네오브루탈 문법 금지. 테두리를 그을 때는 항상 1px `border-line`(입력칸은 `border-field`) — 크림 위 흰 카드에는 긋지 않는다
 - sage 를 텍스트 컬러로 쓰지 않는다 — 장식 전용이다
 - 버튼에 transform hover·그림자 변화를 주지 않는다 — 버튼 hover 는 색상 전환만
 - 무한 마퀴·과도한 스프링 모션 금지 — 모션은 절제가 기본값
@@ -319,7 +319,7 @@ Secondary: `bg-paper text-ink border border-line hover:border-sage` — 보더�
 | Level | Name | Value | Purpose |
 |-------|------|-------|---------|
 | 0 | Cream Canvas | `#F6F3EC` | 페이지 배경 — 모든 섹션의 베이스 |
-| 1 | Paper Card | `#FFFFFF` | 카드·패널 — 헤어라인 보더 + 잉크 섀도와 함께. 히어로 검색 캡슐만 보더·섀도 없이 흰 면 |
+| 1 | Paper Card | `#FFFFFF` | 카드·패널 — 크림 위에서는 보더 없이 흰 면 + 잉크 섀도(고대비에서만 `forced-colors:border`). 흰 면 위에 또 놓이면 헤어라인 보더 |
 | 2 | Sage Mist Panel | `#E8EEE8` | CTA 패널, pill 배경 — 보더·섀도 없이 색 면으로 분리 |
 | 3 | Cream 2 | `#EFEBE0` | 푸터 — 본문보다 한 톤 가라앉은 마감 |
 | 4 | Ink Deep Band | `#143025` | 풀블리드 다크 띠(티커) — 페이지당 1회의 다크 브레이크, Paper 텍스트 |
@@ -354,7 +354,7 @@ Secondary: `bg-paper text-ink border border-line hover:border-sage` — 보더�
 **Example Component Prompts**
 
 1. **섹션 도입부**: `mb-9 flex items-end justify-between`. 좌측에 h2 `지원 현황`(자동으로 ink-deep bold) 단독. 우측에 아이콘 전용 `전체 보기` 링크(lucide `ChevronRight` 24px, 접근명은 `aria-label`).
-2. **표준 카드**: `rounded-lg border border-line bg-paper p-4 transition hover:shadow-2`. 상단 썸네일 `grid h-[156px] place-items-center rounded-md` + `linear-gradient(135deg, #1F4A3622, #1F4A3611)`. 제목 h3 17px, 설명 `text-[12.5px] text-charcoal-3`, 푸터 `pt-3` 양끝 정렬(구분선 없음).
+2. **표준 카드**: `rounded-lg bg-paper p-4 transition hover:shadow-2 forced-colors:border`(크림 위 — 흰 면 위에 놓이면 `border border-line` 추가). 상단 썸네일 `grid h-[156px] place-items-center rounded-md` + `linear-gradient(135deg, #1F4A3622, #1F4A3611)`. 제목 h3 17px, 설명 `text-[12.5px] text-charcoal-3`, 푸터 `pt-3` 양끝 정렬(구분선 없음).
 3. **상태 배지**: `.pill` + `h-1.5 w-1.5 rounded-full bg-sage` 도트 + `모집중`. 강조형은 `rounded-full bg-ink px-2.5 py-1 text-[11.5px] font-bold text-paper`.
 4. **CTA 패널**: `rounded-xl bg-sage-mist px-14 py-11 md:grid-cols-[1fr_auto]`, 좌측 h2 `text-4xl` + 서브 `지원자 관리 · 공지 발송 · 회비 정산까지.` 스타일 나열, 우측 `btn btn-primary btn-big` + ArrowRight. SparkleFull 48px sage 절대배치 1~2개.
 5. **빈 상태**: 데이터 없으면 섹션 `return null`. 필드 레벨은 `bg-graysoft text-charcoal-3 text-[13px]` 에 `소개 준비중` 같은 명사형 한 줄 — 사과·느낌표 없이.
@@ -510,7 +510,7 @@ shadcn(Radix) 프리미티브는 **동작·접근성이 중요한 컴포넌트**
 
 **아직 이 규칙 밖인 것(후속):** 관리자 개별 다이얼로그(`AdminClubDeleteDialog` 등) — 자체 `errorMessage` 는 있으나 `role="alert"` 없음 · 자동배정 확인(`AutoAssignDialog`) — 실패하면 창을 닫고 본문 피드백 · 일괄 처리 — 부분 성공 결과라 **의도적 예외** · 시설 예약 폼 — 닫고 토스트(토스트는 스크림 위라 도달 가능).
 
-**토큰:** 스크림 `bg-ink/35`, 패널 `bg-card`(시트 `rounded-t-xl` / 중앙 `rounded-lg`)·`shadow-3` — **두잉 토큰 고정, stone 금지.** **금지:** 중앙 Dialog 안 긴 세로 스크롤(상하 잘림) · 키보드가 액션 가리는 배치 · 파괴 액션을 스크림/Esc 로 실행.
+**토큰:** 스크림 `bg-ink/35`, 패널 `bg-card`(시트 `rounded-t-xl` / 중앙 `rounded-lg`)·`shadow-3` — **두잉 토큰 고정, stone 금지.** 흰 카드를 담는 시트(날짜별 일정·주간 블록·모바일 모집 미리보기)는 카드 경계가 보이도록 패널을 `bg-cream` 으로 덮는다. **금지:** 중앙 Dialog 안 긴 세로 스크롤(상하 잘림) · 키보드가 액션 가리는 배치 · 파괴 액션을 스크림/Esc 로 실행.
 
 ### Table vs Card
 - **유지**(컬럼 ≤3) / **가로 스크롤**(`overflow-x-auto` 래핑 — 열람 위주, 조작 적음) / **카드 변환**(조작 빈도 높고 모바일 잦음).

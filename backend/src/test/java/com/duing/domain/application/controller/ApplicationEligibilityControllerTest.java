@@ -15,6 +15,7 @@ import com.duing.domain.clubmember.entity.ClubMember;
 import com.duing.domain.clubmember.repository.ClubMemberRepository;
 import com.duing.domain.recruitment.entity.ApplicationMode;
 import com.duing.domain.recruitment.entity.Recruitment;
+import com.duing.domain.recruitment.entity.RecruitmentClosedVia;
 import com.duing.domain.recruitment.entity.TargetRole;
 import com.duing.domain.recruitment.repository.RecruitmentRepository;
 import com.duing.domain.user.entity.College;
@@ -105,7 +106,7 @@ class ApplicationEligibilityControllerTest extends IntegrationTestBase {
     void closedRecruitmentReturnsConflictWithCode() {
         Club club = saveActiveClub("마감동아리");
         Recruitment recruitment = saveOpenRecruitment(club, "마감모집");
-        recruitment.close(LocalDateTime.now());
+        recruitment.close(LocalDateTime.now(), RecruitmentClosedVia.AUTO, null);
         recruitmentRepository.save(recruitment);
         User applicant = saveUser("마감지원희망자");
         String applicantToken = jwtTokenProvider.createToken(applicant.getId(), applicant.getRole().name());
@@ -123,7 +124,7 @@ class ApplicationEligibilityControllerTest extends IntegrationTestBase {
     void closedRecruitmentSubmitReturnsConflictWithCode() {
         Club club = saveActiveClub("마감제출동아리");
         Recruitment recruitment = saveOpenRecruitment(club, "마감제출모집");
-        recruitment.close(LocalDateTime.now());
+        recruitment.close(LocalDateTime.now(), RecruitmentClosedVia.AUTO, null);
         recruitmentRepository.save(recruitment);
         User applicant = saveUser("마감제출자");
         String applicantToken = jwtTokenProvider.createToken(applicant.getId(), applicant.getRole().name());
@@ -278,7 +279,7 @@ class ApplicationEligibilityControllerTest extends IntegrationTestBase {
     void closedRecruitmentEligibilityMatchesSubmitFailure() {
         Club club = saveActiveClub("정책동등동아리2");
         Recruitment recruitment = saveOpenRecruitment(club, "정책동등모집2");
-        recruitment.close(LocalDateTime.now());
+        recruitment.close(LocalDateTime.now(), RecruitmentClosedVia.AUTO, null);
         recruitmentRepository.save(recruitment);
         User applicant = saveUser("정책동등지원자2");
         String applicantToken = jwtTokenProvider.createToken(applicant.getId(), applicant.getRole().name());

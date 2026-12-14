@@ -32,9 +32,10 @@ public class GeneralAdminUserQueryService implements AdminUserQueryService {
     private final UserRepository userRepository;
     private final ClubMemberRepository clubMemberRepository;
     private final AdminUserActionLogRepository adminUserActionLogRepository;
+    private final AdminRoleManagerPolicy adminRoleManagerPolicy;
 
     @Override
-    public AdminUserDetailQuery getDetail(Long userId) {
+    public AdminUserDetailQuery getDetail(Long userId, Long actorUserId) {
         User user = userRepository.findById(userId)
                 .orElseThrow(UserException.UserNotFoundException::new);
 
@@ -55,6 +56,7 @@ public class GeneralAdminUserQueryService implements AdminUserQueryService {
                 user.getCollege(),
                 user.getMajor(),
                 user.getRole(),
+                adminRoleManagerPolicy.isRoleManager(actorUserId) && !user.getId().equals(actorUserId),
                 PhoneMasker.mask(user.getPhone()),
                 user.getPhoneVerifiedAt() != null,
                 user.getPhoneVerifiedAt(),

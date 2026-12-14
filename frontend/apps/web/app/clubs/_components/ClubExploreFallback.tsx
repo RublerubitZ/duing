@@ -79,7 +79,7 @@ export function ClubExploreFallback({ page }: { page: PageResponse<ClubSummary> 
 
         <section className="pt-6 pb-20">
           <div className="max-w-layout mx-auto grid grid-cols-[256px_1fr] gap-8 px-4 sm:px-6 md:px-10">
-            <div className="h-[420px] rounded-[18px] border border-line bg-paper animate-pulse motion-reduce:animate-none" />
+            <div className="h-[420px] rounded-[18px] forced-colors:border bg-paper animate-pulse motion-reduce:animate-none" />
 
             <div>
               {/* ClubExplorePage 의 같은 행 — 카운트 문구·찜 칩·정렬. 행·칩·정렬 클래스와 정렬 선택지는 exploreUi 공용

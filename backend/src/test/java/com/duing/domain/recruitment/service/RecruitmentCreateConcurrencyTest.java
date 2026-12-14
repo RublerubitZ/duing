@@ -12,6 +12,7 @@ import com.duing.domain.clubmember.entity.ClubMember;
 import com.duing.domain.clubmember.repository.ClubMemberRepository;
 import com.duing.domain.recruitment.entity.ApplicationMode;
 import com.duing.domain.recruitment.entity.Recruitment;
+import com.duing.domain.recruitment.entity.RecruitmentClosedVia;
 import com.duing.domain.recruitment.entity.RecruitmentStatus;
 import com.duing.domain.recruitment.entity.TargetRole;
 import com.duing.domain.recruitment.exception.RecruitmentException;
@@ -126,19 +127,39 @@ class RecruitmentCreateConcurrencyTest extends IntegrationTestBase {
         Recruitment expiredOpen = saveExpiredOpenRecruitment(club);
 
         Throwable createFailure = requestWhileRowLockedBy(
-                "UPDATE recruitment SET status = 'CLOSED', closed_at = :closedAt WHERE id = :id",
+                "UPDATE recruitment SET status = 'CLOSED', closed_at = :closedAt, closed_via = 'MANAGER' WHERE id = :id",
                 Map.of("closedAt", RIVAL_CLOSED_AT, "id", expiredOpen.getId()),
                 () -> tryCreate(buildExternalCommand(club, leader, "새모집")));
 
         assertThat(createFailure).isNull();
-        assertThat(recruitmentRepository.findById(expiredOpen.getId()).orElseThrow().getClosedAt())
+        Recruitment rivalClosed = recruitmentRepository.findById(expiredOpen.getId()).orElseThrow();
+        assertThat(rivalClosed.getClosedAt())
                 .as("잠금이 없으면 옛 OPEN 을 읽어 자동 마감하면서 종료 시각을 덮는다")
                 .isEqualTo(RIVAL_CLOSED_AT);
+        assertThat(rivalClosed.getClosedVia())
+                .as("먼저 닫은 쪽의 경로가 남는다 — 새 모집 등록 정리로 덮지 않는다")
+                .isEqualTo(RecruitmentClosedVia.MANAGER);
         assertThat(recruitmentRepository.findByClubIdOrderByStatusOpenFirstAndStartDateDesc(club.getId()))
                 .filteredOn(recruitment -> recruitment.getStatus() == RecruitmentStatus.OPEN)
                 .singleElement()
                 .extracting(Recruitment::getId)
                 .isNotEqualTo(expiredOpen.getId());
+    }
+
+    @Test
+    @DisplayName("새 모집 등록이 만료-OPEN 모집을 정리하면 그 모집에 새 모집 등록 경로와 등록한 운영진이 남는다")
+    void createRecordsNewRecruitmentRouteOnExpiredOpen() throws Exception {
+        User leader = saveUser("정리기록리더", UserRole.STUDENT);
+        Club club = saveActiveClub("정리기록동아리");
+        clubMemberRepository.save(ClubMember.asLeader(club, leader));
+        Recruitment expiredOpen = saveExpiredOpenRecruitment(club);
+
+        recruitmentService.create(buildExternalCommand(club, leader, "새모집"));
+
+        Recruitment cleanedUp = recruitmentRepository.findById(expiredOpen.getId()).orElseThrow();
+        assertThat(cleanedUp.getStatus()).isEqualTo(RecruitmentStatus.CLOSED);
+        assertThat(cleanedUp.getClosedVia()).isEqualTo(RecruitmentClosedVia.NEW_RECRUITMENT);
+        assertThat(cleanedUp.getClosedById()).isEqualTo(leader.getId());
     }
 
     /** 기간이 지났지만 아직 OPEN 인 모집 — 서비스 검증(종료일 과거 거절)을 거치지 않게 저장소로 직접 넣는다. */

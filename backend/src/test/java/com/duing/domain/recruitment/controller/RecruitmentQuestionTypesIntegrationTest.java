@@ -4,8 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.hasKey;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
 
 import com.duing.common.IntegrationTestBase;
 import com.duing.common.TestcontainersConfiguration;
@@ -56,6 +58,7 @@ class RecruitmentQuestionTypesIntegrationTest extends IntegrationTestBase {
     private static final String WEEKDAY_QUESTION_TEXT = "선호 활동 요일";
     private static final String INTEREST_QUESTION_TEXT = "관심 분야";
     private static final String MOTIVATION_ANSWER_TEXT = "동아리 활동에 열심히 참여하고 싶습니다";
+    private static final String DATA_EXCEPTION_MESSAGE = "처리할 수 없는 문자나 값이 포함되어 있습니다.";
 
     @LocalServerPort
     private int port;
@@ -170,7 +173,7 @@ class RecruitmentQuestionTypesIntegrationTest extends IntegrationTestBase {
                     .body("data.answers[2].question", equalTo(INTEREST_QUESTION_TEXT))
                     .body("data.answers[2].answer", equalTo("백엔드, 프론트엔드"));
 
-        // 운영진 목록 미리보기 — 여기에도 choiceId 가 아니라 라벨이 실려야 한다.
+        // 운영진 목록 — 답변은 싣지 않는다(답변 표시는 위 상세 API 만 맡는다).
         RestAssured.given()
                     .header(HttpHeaders.AUTHORIZATION, "Bearer " + leaderToken)
                 .when()
@@ -178,8 +181,7 @@ class RecruitmentQuestionTypesIntegrationTest extends IntegrationTestBase {
                 .then()
                     .statusCode(HttpStatus.OK.value())
                     .body("data", hasSize(1))
-                    .body("data[0].answers", contains(
-                            MOTIVATION_ANSWER_TEXT, "평일", "백엔드, 프론트엔드"));
+                    .body("data[0]", not(hasKey("answers")));
     }
 
     @Test
@@ -252,6 +254,131 @@ class RecruitmentQuestionTypesIntegrationTest extends IntegrationTestBase {
                     .statusCode(HttpStatus.OK.value())
                     .body("data.answers[1]", equalTo("주말"))
                     .body("data.answers[2]", equalTo(""));
+    }
+
+    @Test
+    @DisplayName("주관식 답변의 NUL 문자는 걷어내고 제출된다 — jsonb 가 거부해 409 로 막히지 않는다")
+    void submittingTextAnswerWithNulCharacterStripsItAndSucceeds() {
+        Long recruitmentId = createChoiceQuestionRecruitment();
+        RecruitmentFormIds formIds = readFormIds(recruitmentId);
+
+        // JSON 이스케이프로 보낸 NUL — Jackson 은 받지만 PostgreSQL jsonb 는 22P05 로 거부한다.
+        Long applicationId = submitAnswerItems(recruitmentId, """
+                {"answerItems": [
+                  {"questionId": "%s", "values": ["a\\u0000b"]},
+                  {"questionId": "%s", "values": ["%s"]},
+                  {"questionId": "%s", "values": []}
+                ]}
+                """.formatted(
+                        formIds.motivationQuestionId(),
+                        formIds.weekdayQuestionId(), formIds.weekdayChoiceIds().get(0),
+                        formIds.interestQuestionId()))
+                .statusCode(HttpStatus.CREATED.value())
+                .extract().jsonPath().getLong("data");
+
+        RestAssured.given()
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + applicantToken)
+                .when()
+                    .get("/api/v1/users/me/applications/{applicationId}", applicationId)
+                .then()
+                    .statusCode(HttpStatus.OK.value())
+                    .body("data.answers[0]", equalTo("ab"));
+    }
+
+    @Test
+    @DisplayName("NUL 문자만 든 필수 주관식 답변은 걷어내면 빈 답이라 400 과 필수 답변 안내를 받는다")
+    void submittingRequiredTextAnswerWithOnlyNulCharacterIsRejected() {
+        Long recruitmentId = createChoiceQuestionRecruitment();
+        RecruitmentFormIds formIds = readFormIds(recruitmentId);
+
+        submitAnswerItems(recruitmentId, """
+                {"answerItems": [
+                  {"questionId": "%s", "values": ["\\u0000"]},
+                  {"questionId": "%s", "values": ["%s"]},
+                  {"questionId": "%s", "values": []}
+                ]}
+                """.formatted(
+                        formIds.motivationQuestionId(),
+                        formIds.weekdayQuestionId(), formIds.weekdayChoiceIds().get(0),
+                        formIds.interestQuestionId()))
+                .statusCode(HttpStatus.BAD_REQUEST.value())
+                .body("ok", equalTo(false))
+                .body("message", equalTo("필수 질문에 답변을 입력해주세요."));
+    }
+
+    @Test
+    @DisplayName("NUL 문자가 든 질문으로 모집을 만들면 jsonb 가 거부해도 재시도 안내 409 가 아니라 400 과 입력 안내를 받는다")
+    void creatingRecruitmentWithNulInQuestionIsBadRequest() {
+        Club club = saveActiveClubLedByLeader("NUL질문생성동아리");
+        LocalDate today = LocalDate.now();
+
+        RestAssured.given()
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + leaderToken)
+                    .contentType(ContentType.JSON)
+                    .body("""
+                            {
+                              "title": "NUL 질문 모집",
+                              "startDate": "%s",
+                              "endDate": "%s",
+                              "capacity": 10,
+                              "questionItems": [{"text": "지원\\u0000동기", "type": "TEXT", "required": true}]
+                            }
+                            """.formatted(today.minusDays(1), today.plusDays(7)))
+                .when()
+                    .post("/api/v1/leader/clubs/{clubId}/recruitments", club.getId())
+                .then()
+                    .statusCode(HttpStatus.BAD_REQUEST.value())
+                    .body("ok", equalTo(false))
+                    .body("message", equalTo(DATA_EXCEPTION_MESSAGE));
+    }
+
+    @Test
+    @DisplayName("질문을 NUL 문자가 든 글로 수정하면 커밋 때 flush 에서 거부돼도 400 과 입력 안내를 받고 질문은 그대로다")
+    void updatingQuestionWithNulIsBadRequestAtCommitFlush() {
+        Long recruitmentId = createChoiceQuestionRecruitment();
+        RecruitmentFormIds formIds = readFormIds(recruitmentId);
+
+        // 지원자가 없어 질문 수정이 허용되는 상태 — 변경 감지로 커밋 시점 flush 에서 jsonb 가 거부한다.
+        RestAssured.given()
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + leaderToken)
+                    .contentType(ContentType.JSON)
+                    .body(updateBodyPreservingIds(formIds, "백엔드\\u0000개발"))
+                .when()
+                    .patch("/api/v1/leader/recruitments/{recruitmentId}", recruitmentId)
+                .then()
+                    .statusCode(HttpStatus.BAD_REQUEST.value())
+                    .body("ok", equalTo(false))
+                    .body("message", equalTo(DATA_EXCEPTION_MESSAGE));
+
+        assertThat(fetchRecruitmentDetail(recruitmentId)
+                .getList("data.questionItems[2].choices.label", String.class))
+                .containsExactly("백엔드", "프론트엔드", "디자인");
+    }
+
+    @Test
+    @DisplayName("NUL 문자가 든 제목(문자열 칼럼)으로 모집을 만들어도 400 과 입력 안내를 받는다")
+    void creatingRecruitmentWithNulInTitleIsBadRequest() {
+        Club club = saveActiveClubLedByLeader("NUL제목동아리");
+        LocalDate today = LocalDate.now();
+
+        RestAssured.given()
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + leaderToken)
+                    .contentType(ContentType.JSON)
+                    .body("""
+                            {
+                              "title": "NUL\\u0000제목",
+                              "startDate": "%s",
+                              "endDate": "%s",
+                              "capacity": 10,
+                              "questionItems": [{"text": "%s", "type": "TEXT", "required": true}]
+                            }
+                            """.formatted(today.minusDays(1), today.plusDays(7), MOTIVATION_QUESTION_TEXT))
+                .when()
+                    .post("/api/v1/leader/clubs/{clubId}/recruitments", club.getId())
+                .then()
+                    .statusCode(HttpStatus.BAD_REQUEST.value())
+                    .body("ok", equalTo(false))
+                    .body("message", equalTo(DATA_EXCEPTION_MESSAGE));
     }
 
     @Test

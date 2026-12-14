@@ -19,7 +19,7 @@ updates:
       prefix: ci
       include: scope
     groups:
-      # 배포 워크플로(deploy-backend.yml) 전용 액션 — PR CI(Gate)가 검증하지 못하므로 따로 묶는다.
+      # 배포 워크플로(deploy-backend.yml) 전용 액션 — PR CI(Gate)는 스크립트 린트만 하고 바뀐 액션을 실행하지 못하므로 따로 묶는다.
       # 그룹은 먼저 매칭된 쪽에 들어가므로 이 항목이 actions 보다 앞에 있어야 한다.
       actions-deploy:
         patterns: ["docker/*", "appleboy/*"]

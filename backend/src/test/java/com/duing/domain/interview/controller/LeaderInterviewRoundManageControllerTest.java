@@ -19,6 +19,7 @@ import com.duing.domain.interview.entity.RoundStatus;
 import com.duing.domain.interview.repository.InterviewScheduleRepository;
 import com.duing.domain.interview.repository.InterviewSlotRepository;
 import com.duing.domain.recruitment.entity.Recruitment;
+import com.duing.domain.recruitment.entity.RecruitmentClosedVia;
 import com.duing.domain.user.entity.User;
 import com.duing.global.constant.ErrorCodes;
 import io.restassured.RestAssured;
@@ -265,7 +266,7 @@ class LeaderInterviewRoundManageControllerTest extends InterviewControllerTestSu
     void closedRecruitmentAllowsDraftDiscardWithExpectedStatus() {
         InterviewRound draftRound = interviewRoundRepository.save(
                 InterviewRoundFixture.draft(recruitment.getId(), LocalDateTime.now().plusDays(7)));
-        recruitment.close(LocalDateTime.now());
+        recruitment.close(LocalDateTime.now(), RecruitmentClosedVia.AUTO, null);
         recruitmentRepository.saveAndFlush(recruitment);
 
         givenLeader()
@@ -482,7 +483,7 @@ class LeaderInterviewRoundManageControllerTest extends InterviewControllerTestSu
     void closedRecruitmentStillAllowsRoundCancel() {
         InterviewRound round = interviewRoundRepository.save(
                 InterviewRoundFixture.draft(recruitment.getId(), LocalDateTime.now().plusDays(7)));
-        recruitment.close(LocalDateTime.now());
+        recruitment.close(LocalDateTime.now(), RecruitmentClosedVia.AUTO, null);
         recruitmentRepository.saveAndFlush(recruitment);
 
         givenLeader()
@@ -498,7 +499,7 @@ class LeaderInterviewRoundManageControllerTest extends InterviewControllerTestSu
     void closedRecruitmentBlocksRoundUpdate() {
         InterviewRound round = interviewRoundRepository.save(
                 InterviewRoundFixture.draft(recruitment.getId(), LocalDateTime.now().plusDays(7)));
-        recruitment.close(LocalDateTime.now());
+        recruitment.close(LocalDateTime.now(), RecruitmentClosedVia.AUTO, null);
         recruitmentRepository.saveAndFlush(recruitment);
 
         givenLeader()
@@ -515,7 +516,7 @@ class LeaderInterviewRoundManageControllerTest extends InterviewControllerTestSu
         // 라운드 상세는 InterviewRoundAccessor 조회 경로를 타므로, 쓰기 전환이 열람을 막았는지 여기서 드러난다.
         InterviewRound round = interviewRoundRepository.save(
                 InterviewRoundFixture.draft(recruitment.getId(), LocalDateTime.now().plusDays(7)));
-        recruitment.close(LocalDateTime.now());
+        recruitment.close(LocalDateTime.now(), RecruitmentClosedVia.AUTO, null);
         recruitmentRepository.saveAndFlush(recruitment);
 
         givenLeader()

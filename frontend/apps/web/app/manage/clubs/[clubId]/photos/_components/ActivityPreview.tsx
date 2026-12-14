@@ -16,7 +16,7 @@ type PreviewProps = {
  */
 export function ActivityPreview({ clubName, heroActivities, photos }: PreviewProps) {
   return (
-    <div className="space-y-4 rounded-[18px] border border-line bg-white p-4">
+    <div className="space-y-4 rounded-[18px] bg-white p-4 forced-colors:border">
       <header className="flex items-center gap-1.5 text-[13px] font-semibold">
         <span className="text-ink">{clubName}</span>
         <span aria-hidden className="text-charcoal-3">

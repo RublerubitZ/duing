@@ -116,7 +116,7 @@ export function NotificationSheet({ open, onOpenChange, unreadCount }: Props) {
           ) : (
             <ul className="space-y-1 px-2 py-1.5">
               {notifications.map((notification) => (
-                <li key={notification.id}>
+                <li key={`${notification.source}:${notification.id}`}>
                   <NotificationItem notification={notification} onClick={handleItemClick} />
                 </li>
               ))}

@@ -19,7 +19,7 @@ const INVALID_CODE_TITLE = '유효하지 않은 가입 링크입니다';
 function LandingShell({ children }: { children: ReactNode }) {
   return (
     <main className="grid min-h-dvh place-items-center bg-cream px-5 py-12">
-      <div className="w-full max-w-[420px] rounded-lg border border-line bg-paper p-6 text-center">
+      <div className="w-full max-w-[420px] rounded-lg forced-colors:border bg-paper p-6 text-center">
         {children}
       </div>
     </main>

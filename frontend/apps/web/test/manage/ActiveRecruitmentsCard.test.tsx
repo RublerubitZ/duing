@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { screen } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 import type { RecruitmentSummary } from '@duing/types';
 
@@ -12,6 +12,7 @@ vi.mock('@duing/hooks', async (importOriginal) => {
 });
 
 import { ActiveRecruitmentsCard } from '@/app/manage/_components/dashboard/ActiveRecruitmentsCard';
+import { renderWithQueryClient } from '../shared/renderWithQueryClient';
 
 // 테스트가 시간이 지나도 썩지 않도록 KST 기준 오늘+N일 날짜를 동적으로 만든다.
 const KST_DATE_FORMATTER = new Intl.DateTimeFormat('en-CA', {
@@ -48,19 +49,19 @@ function recruitment(over: Partial<RecruitmentSummary> = {}): RecruitmentSummary
 describe('ActiveRecruitmentsCard', () => {
   it('로딩 상태를 표시한다', () => {
     mockUseActiveRecruitments.mockReturnValue({ data: undefined, isLoading: true, isError: false });
-    render(<ActiveRecruitmentsCard clubId={1} />);
+    renderWithQueryClient(<ActiveRecruitmentsCard clubId={1} />);
     expect(screen.getByRole('status', { name: '불러오는 중' })).toBeInTheDocument();
   });
 
   it('데이터가 없으면 빈 상태를 표시한다', () => {
     mockUseActiveRecruitments.mockReturnValue({ data: [], isLoading: false, isError: false });
-    render(<ActiveRecruitmentsCard clubId={1} />);
+    renderWithQueryClient(<ActiveRecruitmentsCard clubId={1} />);
     expect(screen.getByText('진행 중인 모집이 없어요')).toBeInTheDocument();
   });
 
   it('OPEN 모집이 있으면 제목과 모집중 pill을 표시한다', () => {
     mockUseActiveRecruitments.mockReturnValue({ data: [recruitment()], isLoading: false, isError: false });
-    render(<ActiveRecruitmentsCard clubId={1} />);
+    renderWithQueryClient(<ActiveRecruitmentsCard clubId={1} />);
     expect(screen.getByText('2026 봄 모집')).toBeInTheDocument();
     expect(screen.getByText('모집중')).toBeInTheDocument();
   });
@@ -71,7 +72,7 @@ describe('ActiveRecruitmentsCard', () => {
       isLoading: false,
       isError: false,
     });
-    render(<ActiveRecruitmentsCard clubId={1} />);
+    renderWithQueryClient(<ActiveRecruitmentsCard clubId={1} />);
     const badge = screen.getByText('D-2');
     expect(badge).toBeInTheDocument();
     expect(badge.className).toContain('pill-coral');
@@ -83,7 +84,7 @@ describe('ActiveRecruitmentsCard', () => {
       isLoading: false,
       isError: false,
     });
-    render(<ActiveRecruitmentsCard clubId={1} />);
+    renderWithQueryClient(<ActiveRecruitmentsCard clubId={1} />);
     expect(screen.getByText('D-3').className).toContain('pill-coral');
   });
 
@@ -93,7 +94,7 @@ describe('ActiveRecruitmentsCard', () => {
       isLoading: false,
       isError: false,
     });
-    render(<ActiveRecruitmentsCard clubId={1} />);
+    renderWithQueryClient(<ActiveRecruitmentsCard clubId={1} />);
     const badge = screen.getByText('D-4');
     expect(badge.className).not.toContain('pill-coral');
     expect(badge.className).toContain('text-charcoal-3');
@@ -105,7 +106,7 @@ describe('ActiveRecruitmentsCard', () => {
       isLoading: false,
       isError: false,
     });
-    render(<ActiveRecruitmentsCard clubId={1} />);
+    renderWithQueryClient(<ActiveRecruitmentsCard clubId={1} />);
     const badge = screen.getByText('D-day');
     expect(badge).toBeInTheDocument();
     expect(badge.className).toContain('pill-coral');
@@ -117,7 +118,7 @@ describe('ActiveRecruitmentsCard', () => {
       isLoading: false,
       isError: false,
     });
-    render(<ActiveRecruitmentsCard clubId={1} />);
+    renderWithQueryClient(<ActiveRecruitmentsCard clubId={1} />);
     const badge = screen.getByText('D-30');
     expect(badge).toBeInTheDocument();
     expect(badge.className).not.toContain('pill-coral');
@@ -132,7 +133,7 @@ describe('ActiveRecruitmentsCard', () => {
       isLoading: false,
       isError: false,
     });
-    render(<ActiveRecruitmentsCard clubId={1} />);
+    renderWithQueryClient(<ActiveRecruitmentsCard clubId={1} />);
     expect(screen.getByText('기간 종료')).toBeInTheDocument();
     expect(screen.queryByText('모집마감')).toBeNull();
   });
@@ -143,7 +144,7 @@ describe('ActiveRecruitmentsCard', () => {
       isLoading: false,
       isError: false,
     });
-    render(<ActiveRecruitmentsCard clubId={1} />);
+    renderWithQueryClient(<ActiveRecruitmentsCard clubId={1} />);
     expect(screen.getByText('상시모집')).toBeInTheDocument();
     expect(screen.queryByText(/^D-/)).toBeNull();
   });

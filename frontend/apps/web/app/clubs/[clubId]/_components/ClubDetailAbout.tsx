@@ -133,7 +133,7 @@ export function ClubDetailAbout({ description, highlights }: Props) {
         </span>
       </div>
 
-      <div className="rounded-[20px] border border-line bg-white p-7 shadow-1">
+      <div className="rounded-[20px] forced-colors:border bg-white p-7 shadow-1">
         {description !== null && <AboutDescription description={description} />}
 
         {highlights.length > 0 && (

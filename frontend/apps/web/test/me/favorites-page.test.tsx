@@ -224,6 +224,61 @@ describe('MyFavoritesPage — 셸·첫 페이지', () => {
 
     expect(await screen.findByText('찜동아리1')).toBeInTheDocument();
   });
+
+  it('다시 시도가 성공하면 사라진 버튼 대신 화면 제목에 포커스가 간다(#1776)', async () => {
+    server.use(http.get(FAVORITES_URL, () => serverError()));
+    renderPage();
+    const retryButton = await screen.findByRole('button', { name: '다시 시도' });
+    serveFavorites(1);
+
+    await userEvent.click(retryButton);
+
+    await screen.findByText('찜동아리1');
+    const pageHeading = screen.getByRole('heading', { level: 1, name: '찜한 동아리' });
+    await waitFor(() => expect(pageHeading).toHaveFocus());
+    expect(pageHeading).toHaveAttribute('tabindex', '-1');
+  });
+
+  it('다시 받아 보니 찜이 비었어도 빈 안내 제목에 포커스가 간다(#1776)', async () => {
+    server.use(http.get(FAVORITES_URL, () => serverError()));
+    renderPage();
+    const retryButton = await screen.findByRole('button', { name: '다시 시도' });
+    serveFavorites(0);
+
+    await userEvent.click(retryButton);
+
+    const emptyHeading = await screen.findByRole('heading', { level: 1, name: '아직 찜한 동아리가 없어요' });
+    await waitFor(() => expect(emptyHeading).toHaveFocus());
+  });
+
+  it('처음 조회가 성공하면 제목으로 포커스를 옮기지 않는다(#1776)', async () => {
+    serveFavorites(1);
+    renderPage();
+
+    await screen.findByText('찜동아리1');
+    expect(screen.getByRole('heading', { level: 1, name: '찜한 동아리' })).not.toHaveFocus();
+    expect(document.body).toHaveFocus();
+  });
+
+  it('누른 뒤 받는 동안 다른 곳으로 포커스를 옮겼으면 성공해도 그대로 둔다(#1776)', async () => {
+    server.use(http.get(FAVORITES_URL, () => serverError()));
+    renderPage();
+    const retryButton = await screen.findByRole('button', { name: '다시 시도' });
+    serveFavorites(1);
+    const retryGate = createGate();
+    holdFavoritesPage(0, retryGate, 'ok');
+    // 상단바는 이 파일에서 모킹이라 포커스를 받을 자리를 따로 둔다 — 실제 화면의 상단바 링크 자리다.
+    const outsideButton = document.createElement('button');
+    document.body.append(outsideButton);
+    onTestFinished(() => outsideButton.remove());
+
+    await userEvent.click(retryButton);
+    act(() => outsideButton.focus());
+    retryGate.open();
+
+    await screen.findByText('찜동아리1');
+    expect(outsideButton).toHaveFocus();
+  });
 });
 
 describe('MyFavoritesPage — 페이지 이동', () => {
@@ -346,7 +401,7 @@ describe('MyFavoritesPage — 페이지 이동', () => {
 describe('MyFavoritesPage — 이전 쪽 유지·첫 페이지로·다시 받는 동안 잠금(#1756)', () => {
   const pageNav = () => screen.getByRole('navigation', { name: '찜한 동아리 페이지' });
 
-  it('처음 가는 쪽으로 옮기는 동안 이전 쪽과 페이지 버튼을 남기고, 누른 번호에 포커스가 남는다', async () => {
+  it('처음 가는 쪽으로 옮기는 동안 이전 쪽과 페이지 버튼을 남기고, 초점은 화면 제목으로 간다(#1581)', async () => {
     serveFavorites(25);
     renderPage();
     await waitFor(() => expect(cardCount()).toBe(20));
@@ -355,7 +410,9 @@ describe('MyFavoritesPage — 이전 쪽 유지·첫 페이지로·다시 받는
 
     await goToPage('2');
 
-    expect(within(pageNav()).getByRole('button', { name: '2' })).toHaveFocus();
+    expect(within(pageNav()).getByRole('button', { name: '2' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: '찜한 동아리' })).toHaveFocus();
+    expect(document.activeElement).not.toBe(document.body);
     expect(cardCount()).toBe(20);
     expect(screen.getByRole('list')).toHaveAttribute('aria-busy', 'true');
     expect(screen.queryByRole('status', { name: '찜한 동아리 불러오는 중' })).not.toBeInTheDocument();
@@ -366,6 +423,20 @@ describe('MyFavoritesPage — 이전 쪽 유지·첫 페이지로·다시 받는
 
     await waitFor(() => expect(cardCount()).toBe(5));
     expect(screen.getByRole('list')).toHaveAttribute('aria-busy', 'false');
+  });
+
+  it('쪽을 옮긴 직후 실패해도 초점은 실패 안내의 화면 제목에 남는다 — 제목이 초점을 받을 수 있다(#1581)', async () => {
+    serveFavorites(25);
+    renderPage();
+    await waitFor(() => expect(cardCount()).toBe(20));
+    server.use(http.get(FAVORITES_URL, () => serverError()));
+
+    await goToPage('2');
+
+    expect(await screen.findByText('찜한 동아리를 불러오지 못했어요.')).toBeInTheDocument();
+    const failureHeading = screen.getByRole('heading', { level: 1, name: '찜한 동아리' });
+    expect(failureHeading).toHaveFocus();
+    expect(failureHeading).toHaveAttribute('tabindex', '-1');
   });
 
   it('쪽을 옮긴 직후 실패하면 실패 안내 아래 첫 페이지로가 있고, 누르면 첫 페이지 목록으로 돌아간다', async () => {
@@ -509,7 +580,9 @@ describe('MyFavoritesPage — 이전 쪽 유지·첫 페이지로·다시 받는
     await goToPage('2');
     await goToPage('3');
 
-    expect(within(pageNav()).getByRole('button', { name: '3' })).toHaveFocus();
+    expect(within(pageNav()).getByRole('button', { name: '3' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: '찜한 동아리' })).toHaveFocus();
+    expect(document.activeElement).not.toBe(document.body);
     expect(await screen.findByText('찜동아리41')).toBeInTheDocument();
 
     secondPageGate.open();

@@ -1110,7 +1110,7 @@ export function RecruitmentForm(props: RecruitmentFormProps) {
         {/* xl 미만에서 우측 고정 프리뷰 대신 여는 같은 화면 */}
         <Sheet open={isPreviewOpen} onOpenChange={setIsPreviewOpen}>
           {/* pt-12 — 우상단 닫기 버튼 자리를 비운다(그 아래부터 미리보기가 시작한다). */}
-          <SheetContent side="right" className="w-[92vw] max-w-[420px] overflow-y-auto p-4 pt-12">
+          <SheetContent side="right" className="w-[92vw] max-w-[420px] overflow-y-auto bg-cream p-4 pt-12">
             <SheetTitle className="sr-only">지원자에게 보이는 화면</SheetTitle>
             {/* Radix Dialog 는 설명이 없으면 콘솔 경고를 낸다 — 화면에는 미리보기 카드만 보이면 되므로 sr-only. */}
             <SheetDescription className="sr-only">

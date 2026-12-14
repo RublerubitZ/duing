@@ -11,6 +11,9 @@ import com.duing.domain.club.repository.ClubRepository;
 import com.duing.domain.clubmember.entity.ClubMember;
 import com.duing.domain.clubmember.entity.ClubMemberRole;
 import com.duing.domain.clubmember.repository.ClubMemberRepository;
+import com.duing.domain.recruitment.entity.Recruitment;
+import com.duing.domain.recruitment.entity.RecruitmentClosedVia;
+import com.duing.domain.recruitment.repository.RecruitmentRepository;
 import com.duing.domain.user.entity.College;
 import com.duing.domain.user.entity.Grade;
 import com.duing.domain.user.entity.User;
@@ -25,6 +28,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.concurrent.atomic.AtomicLong;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -61,12 +65,16 @@ class RecruitmentManageAuthorizationTest extends IntegrationTestBase {
     private ClubMemberRepository clubMemberRepository;
 
     @Autowired
+    private RecruitmentRepository recruitmentRepository;
+
+    @Autowired
     private JwtTokenProvider jwtTokenProvider;
 
     private final AtomicLong sequence = new AtomicLong(System.nanoTime());
 
     private Club targetClub;
     private Long targetRecruitmentId;
+    private Long targetLeaderId;
     private String targetLeaderToken;
     private String targetPlainMemberToken;
     private String otherLeaderToken;
@@ -77,6 +85,7 @@ class RecruitmentManageAuthorizationTest extends IntegrationTestBase {
         RestAssured.port = port;
 
         User targetLeader = saveStudent("대상동아리회장");
+        targetLeaderId = targetLeader.getId();
         targetLeaderToken = tokenFor(targetLeader);
         targetClub = saveActiveClub("대상동아리", targetLeader, ClubMemberRole.LEADER);
 
@@ -103,10 +112,13 @@ class RecruitmentManageAuthorizationTest extends IntegrationTestBase {
     }
 
     @Test
-    @DisplayName("이미 마감된 모집을 다시 마감하면 409 와 마감 코드로 거절된다")
+    @DisplayName("운영진 마감은 경로 MANAGER·마감한 운영진을 남기고, 다시 마감하면 409 와 마감 코드로 거절된다")
     void closingAlreadyClosedRecruitmentReturnsClosedCode() {
         closeRecruitment(targetLeaderToken, targetRecruitmentId)
                 .then().statusCode(HttpStatus.NO_CONTENT.value());
+        Recruitment closed = recruitmentRepository.findById(targetRecruitmentId).orElseThrow();
+        Assertions.assertEquals(RecruitmentClosedVia.MANAGER, closed.getClosedVia());
+        Assertions.assertEquals(targetLeaderId, closed.getClosedById());
 
         // 마감 모집 쓰기 실패는 읽기 전용 가드(RECRUITMENT_CLOSED)와 같은 코드로 나가야
         // 프론트가 마감 관련 실패를 단일 분기로 처리할 수 있다.

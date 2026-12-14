@@ -290,9 +290,8 @@ export function NoticePage() {
         style={{ maxWidth: 1280 }}
       >
         {/* ===== Left sidebar (데스크탑 전용 — 모바일은 태그 칩이 카테고리 필터 제공) ===== */}
-        <aside className="hidden md:block" style={{
+        <aside className="hidden md:block forced-colors:border" style={{
           background: 'var(--paper)',
-          border: '1px solid var(--gray-line)',
           borderRadius: 18,
           padding: '20px 14px',
           position: 'sticky', top: 24,
@@ -484,7 +483,7 @@ export function NoticePage() {
           {listQuery.isError && listQuery.data && (
             <div
               role="alert"
-              className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-paper px-4 py-3 text-[13px] text-charcoal-2"
+              className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl forced-colors:border bg-paper px-4 py-3 text-[13px] text-charcoal-2"
             >
               <span>최신 공지를 불러오지 못했습니다. 지금 보이는 목록은 이전 내용일 수 있습니다.</span>
               {/* 데이터가 있는 재요청은 진행 중에도 status 가 error 로 남아 화면이 그대로다 — 버튼으로 진행 중임을 알리고,
@@ -523,11 +522,10 @@ export function NoticePage() {
                         <Link
                           key={n.id}
                           href={toRoute(`/notices/${n.id}`)}
-                          className="tap-card"
+                          className="tap-card forced-colors:border"
                           style={{
                             background: isDark ? 'var(--ink)' : 'var(--paper)',
                             color: isDark ? 'var(--paper)' : 'var(--charcoal)',
-                            border: isDark ? 'none' : '1px solid var(--gray-line)',
                             borderRadius: 16, padding: '20px 22px',
                             position: 'relative', overflow: 'hidden',
                             cursor: 'pointer', minHeight: 188,
@@ -638,7 +636,7 @@ export function NoticePage() {
                   크림 위 텍스트 행은 어느 높이에 걸쳐도 다른 탭 진입 화면과 같은 구도로 읽힌다. */}
               {/* 고정 카드만 있는 페이지(일반·넘친 고정 0건)는 표를 그리지 않는다 — 데스크탑에 머리글만 남은 빈 시트가 된다. */}
               {(listRowItems.length > 0 || items.length === 0) && (
-              <div className="md:overflow-hidden md:rounded-[14px] md:border md:border-line md:bg-paper">
+              <div className="md:overflow-hidden md:rounded-[14px] md:forced-colors:border md:bg-paper">
                 {/* Header row (lg+ 전용 — 그 아래는 카드형 행) */}
                 <div className="hidden bg-paper-warm lg:grid" style={{
                   gridTemplateColumns: '56px 56px 72px 1fr 110px',

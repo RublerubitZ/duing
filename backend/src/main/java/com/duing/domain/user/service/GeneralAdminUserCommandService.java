@@ -9,12 +9,14 @@ import com.duing.domain.user.entity.UserStatus;
 import com.duing.domain.user.exception.UserException;
 import com.duing.domain.user.repository.AdminUserActionLogRepository;
 import com.duing.domain.user.repository.UserRepository;
+import com.duing.domain.user.service.dto.command.ChangeUserRoleCommand;
 import com.duing.domain.user.service.dto.command.ChangeUserStatusCommand;
 import com.duing.domain.user.service.dto.command.UpdateAdminNoteCommand;
 import com.duing.global.monitoring.event.AdminUserActionEvent;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,6 +32,7 @@ public class GeneralAdminUserCommandService implements AdminUserCommandService {
     private final AdminUserActionLogRepository adminUserActionLogRepository;
     private final AuthSessionService authSessionService;
     private final ApplicationEventPublisher eventPublisher;
+    private final AdminRoleManagerPolicy adminRoleManagerPolicy;
 
     @Override
     @Transactional
@@ -72,6 +75,44 @@ public class GeneralAdminUserCommandService implements AdminUserCommandService {
 
         log.info("Admin account status change. actorId={}, targetUserId={}, action={}",
                 changeStatusCommand.actorUserId(), target.getId(), action);
+    }
+
+    @Override
+    @Transactional
+    public void changeRole(ChangeUserRoleCommand changeRoleCommand) {
+        if (!adminRoleManagerPolicy.isRoleManager(changeRoleCommand.actorUserId())) {
+            throw new AccessDeniedException("관리자 역할은 지정된 역할 관리자만 바꿀 수 있습니다.");
+        }
+        if (changeRoleCommand.targetUserId().equals(changeRoleCommand.actorUserId())) {
+            throw new UserException.SelfRoleChangeNotAllowedException();
+        }
+
+        // changeStatus 와 같은 이유로 행을 잠근다 — token_version lost update 방지.
+        User target = userRepository.findByIdForUpdate(changeRoleCommand.targetUserId())
+                .orElseThrow(UserException.UserNotFoundException::new);
+
+        if (target.getRole() == changeRoleCommand.role()) {
+            return;
+        }
+        if (changeRoleCommand.role() == UserRole.ADMIN && target.getStatus() == UserStatus.SUSPENDED) {
+            throw new UserException.SuspendedAdminGrantNotAllowedException();
+        }
+
+        target.changeRole(changeRoleCommand.role());
+        // /admin 진입은 로그인·갱신 때만 재발급되는 auth_hint 쿠키의 role 로 갈린다 — 재로그인시켜 화면에도 즉시 맞게 한다.
+        target.bumpTokenVersion();
+        authSessionService.revokeAll(target.getId(), SessionRevokeReason.ADMIN_FORCE);
+
+        AdminUserAction action = changeRoleCommand.role() == UserRole.ADMIN
+                ? AdminUserAction.ADMIN_ROLE_GRANTED
+                : AdminUserAction.ADMIN_ROLE_REVOKED;
+        adminUserActionLogRepository.save(AdminUserActionLog.of(
+                changeRoleCommand.actorUserId(), target.getId(), action, null));
+
+        eventPublisher.publishEvent(new AdminUserActionEvent(action, target.getId(), changeRoleCommand.actorUserId()));
+
+        log.info("Admin role change. actorId={}, targetUserId={}, action={}",
+                changeRoleCommand.actorUserId(), target.getId(), action);
     }
 
     @Override

@@ -200,8 +200,9 @@ export function CalendarPage({ renderedTodayIso }: Props) {
 
   // 권한 판정('내 일정 추가' 노출 조건·비로그인 managed 조회 skip)의 정의는 useOperatorAccess —
   // 디스패처도 같은 훅을 본다. isAdmin 은 캘린더 조회 경로도 가른다: 총동연은 어느 동아리의
-  // 멤버도 아니라 동아리별 조회로는 아무것도 못 봐서 전 동아리 집계 1건으로 대체한다. role 확정
-  // 전에는 false 라 학생 경로로 시작하지만, 그동안 myClubs 가 비어 per-club 요청은 나가지 않는다.
+  // 멤버도 아니라 내 동아리 묶음 조회로는 아무것도 못 봐서 전 동아리 집계 1건으로 대체한다.
+  // isAuthenticated·isAdmin 은 같은 me 에서 함께 확정되므로, 총동연이 학생 경로의 묶음 조회를
+  // 먼저 보내는 순간은 없다.
   const { isAuthenticated, isAdmin, isMeLoading, canOperate } = useOperatorAccess();
 
   // mapper 안정화 — 모듈 스코프 함수이므로 deps 비어있어도 stable.
@@ -361,8 +362,8 @@ export function CalendarPage({ renderedTodayIso }: Props) {
               // 총동연은 전 동아리 일정을 보므로 '내' 가 붙으면 거짓이 된다.
               { label: isAdmin ? '동아리 일정' : '내 동아리 일정', num: stats.event, color: 'var(--ink-deep)', dot: 'var(--sage)' },
             ].map((card) => (
-              <div key={card.label} style={{
-                background: 'var(--paper)', border: '1px solid var(--gray-line)',
+              <div key={card.label} className="forced-colors:border" style={{
+                background: 'var(--paper)',
                 borderRadius: 16, padding: '18px 20px',
                 display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between',
               }}>
@@ -480,8 +481,8 @@ export function CalendarPage({ renderedTodayIso }: Props) {
               transition: 'transform .42s cubic-bezier(.22,.61,.36,1)',
             }}>
             {/* —— Month grid —— */}
-            <div ref={calendarCardRef} style={{
-              background: 'var(--paper)', border: '1px solid var(--gray-line)',
+            <div ref={calendarCardRef} className="forced-colors:border" style={{
+              background: 'var(--paper)',
               borderRadius: 24, overflow: 'hidden',
             }}>
               {/* Day-of-week header */}
@@ -699,8 +700,8 @@ export function CalendarPage({ renderedTodayIso }: Props) {
               </div>
 
               {/* Day events list */}
-              <div style={{
-                background: 'var(--paper)', border: '1px solid var(--gray-line)',
+              <div className="forced-colors:border" style={{
+                background: 'var(--paper)',
                 borderRadius: 24, padding: '8px 0', flex: 1,
                 overflowY: 'auto', minHeight: 0,
               }}>

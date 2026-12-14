@@ -88,7 +88,7 @@ export function WeeklyActivityCards({ weekStart, briefing, previous }: Props) {
 
 function ActivityCard({ title, rows, footer }: { title: string; rows: ActivityRow[]; footer?: ReactNode }) {
   return (
-    <section aria-label={title} className="card p-4 print:break-inside-avoid">
+    <section aria-label={title} className="card border border-line p-4 print:break-inside-avoid">
       <h3 className="text-sm font-semibold text-charcoal">{title}</h3>
       <dl className="mt-2 space-y-2 text-sm">
         {rows.map((row) => {

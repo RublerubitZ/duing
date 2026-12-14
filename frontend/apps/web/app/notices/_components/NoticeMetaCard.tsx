@@ -31,7 +31,7 @@ export function NoticeMetaCard({ category, createdAt, expiresAt, tags, linkUrl }
   const safeLink = safeExternalHref(linkUrl);
 
   return (
-    <div className="rounded-lg border border-line bg-paper p-5">
+    <div className="rounded-lg forced-colors:border bg-paper p-5">
       <div className="text-[12.5px] font-bold text-charcoal-3 mb-4">공지 정보</div>
       <dl className="flex flex-col gap-3">
         {rows.map((row) => (

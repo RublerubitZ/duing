@@ -82,7 +82,7 @@ export function FaqPageFallback({ page, categories }: Props) {
         </div>
 
         {/* FaqPage 와 같은 상시 CTA(손으로 맞춤) */}
-        <div className="mt-10 flex flex-col items-center gap-3 rounded-[18px] border border-line bg-paper px-6 py-8 text-center">
+        <div className="mt-10 flex flex-col items-center gap-3 rounded-[18px] forced-colors:border bg-paper px-6 py-8 text-center">
           <p className="text-[14px] font-semibold text-ink-deep">원하는 답을 못 찾으셨나요?</p>
           <Link
             href={toRoute('/me/inquiries/new')}

@@ -61,7 +61,7 @@ type SettingsCardProps = {
 
 function SettingsCard({ title, hint, children, danger = false, id }: SettingsCardProps) {
   return (
-    <section id={id} className="bg-paper rounded-lg border border-line mb-4 overflow-hidden scroll-mt-24">
+    <section id={id} className="bg-paper rounded-lg forced-colors:border mb-4 overflow-hidden scroll-mt-24">
       <div
         className={danger ? 'px-7 py-5 bg-coral/5' : 'px-7 py-5'}
       >

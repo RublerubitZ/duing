@@ -19,6 +19,7 @@ import com.duing.domain.joincode.repository.ClubJoinRequestRepository;
 import com.duing.domain.joincode.service.JoinCodeService;
 import com.duing.domain.recruitment.entity.ApplicationMode;
 import com.duing.domain.recruitment.entity.Recruitment;
+import com.duing.domain.recruitment.entity.RecruitmentClosedVia;
 import com.duing.domain.recruitment.entity.RecruitmentForm;
 import com.duing.domain.recruitment.entity.RecruitmentQuestion;
 import com.duing.domain.recruitment.entity.RecruitmentStatus;
@@ -512,6 +513,9 @@ class RecruitmentUpdateAndCloseServiceTest {
         assertThat(recruitment.getStatus()).isEqualTo(RecruitmentStatus.CLOSED);
         assertThat(recruitment.getClosedAt())
                 .as("실제 종료 시각을 남긴다 — 가입 링크의 사용 가능 기간 기준점이다").isNotNull();
+        assertThat(recruitment.getClosedVia()).isEqualTo(RecruitmentClosedVia.MANAGER);
+        assertThat(recruitment.getClosedById())
+                .as("마감한 운영진이 남는다 — 총동연 상세가 이름으로 보여 준다").isEqualTo(MANAGER_USER_ID);
     }
 
     @Test

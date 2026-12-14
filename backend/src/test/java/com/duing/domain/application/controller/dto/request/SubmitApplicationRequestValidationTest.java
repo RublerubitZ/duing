@@ -17,11 +17,11 @@ class SubmitApplicationRequestValidationTest {
     private final Validator validator = Validation.buildDefaultValidatorFactory().getValidator();
 
     @Test
-    @DisplayName("답변 항목이 2000자를 초과하면 Bean Validation 에서 거부된다")
+    @DisplayName("답변 항목이 300자를 초과(301자)하면 Bean Validation 에서 거부된다")
     void answerExceedingMaxLengthIsRejected() {
-        SubmitApplicationRequest request = new SubmitApplicationRequest(List.of("가".repeat(2001)), null);
+        SubmitApplicationRequest request = new SubmitApplicationRequest(List.of("가".repeat(301)), null);
         assertThat(validator.validate(request)).anyMatch(violation ->
-                violation.getMessage().contains("2000자"));
+                violation.getMessage().equals("답변은 300자 이하여야 합니다."));
     }
 
     @Test
@@ -36,9 +36,9 @@ class SubmitApplicationRequestValidationTest {
     }
 
     @Test
-    @DisplayName("50개 이하의 정상 길이 답변(빈 문자열 포함)은 통과한다")
+    @DisplayName("50개 이하의 정상 길이 답변(빈 문자열·정확히 300자 경계값 포함)은 통과한다")
     void validAnswersIncludingBlankPass() {
-        List<String> answers = List.of("정상 답변", "", "가".repeat(2000));
+        List<String> answers = List.of("정상 답변", "", "가".repeat(300));
         SubmitApplicationRequest request = new SubmitApplicationRequest(answers, null);
         assertThat(validator.validate(request)).isEmpty();
     }
@@ -65,12 +65,20 @@ class SubmitApplicationRequestValidationTest {
     }
 
     @Test
-    @DisplayName("구조화 답변의 값 하나가 2000자를 초과하면 Bean Validation 에서 거부된다")
+    @DisplayName("구조화 답변의 값 하나가 300자를 초과(301자)하면 Bean Validation 에서 거부된다")
     void answerItemValueExceedingMaxLengthIsRejected() {
         SubmitApplicationRequest request = new SubmitApplicationRequest(
-                null, List.of(new AnswerItemPayload("question-1", List.of("가".repeat(2001)))));
+                null, List.of(new AnswerItemPayload("question-1", List.of("가".repeat(301)))));
         assertThat(validator.validate(request)).anyMatch(violation ->
-                violation.getMessage().contains("2000자"));
+                violation.getMessage().equals("답변은 300자 이하여야 합니다."));
+    }
+
+    @Test
+    @DisplayName("구조화 답변의 값 하나가 정확히 300자(경계값)면 통과한다")
+    void answerItemValueAtMaxLengthPasses() {
+        SubmitApplicationRequest request = new SubmitApplicationRequest(
+                null, List.of(new AnswerItemPayload("question-1", List.of("가".repeat(300)))));
+        assertThat(validator.validate(request)).isEmpty();
     }
 
     @Test

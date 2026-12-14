@@ -1,11 +1,13 @@
 package com.duing.domain.user.controller;
 
 import com.duing.domain.user.api.AdminUserApi;
+import com.duing.domain.user.controller.dto.request.ChangeUserRoleRequest;
 import com.duing.domain.user.controller.dto.request.ChangeUserStatusRequest;
 import com.duing.domain.user.controller.dto.request.UpdateAdminNoteRequest;
 import com.duing.domain.user.controller.dto.response.AdminUserDetailResponse;
 import com.duing.domain.user.controller.dto.response.AdminUserPhoneResponse;
 import com.duing.domain.user.controller.dto.response.AdminUserSearchResponse;
+import com.duing.domain.user.entity.UserRole;
 import com.duing.domain.user.entity.UserStatus;
 import com.duing.domain.user.service.AdminUserCommandService;
 import com.duing.domain.user.service.AdminUserQueryService;
@@ -42,17 +44,21 @@ public class AdminUserController implements AdminUserApi {
     public ResponseEntity<ApiResponse<PageResponse<AdminUserSearchResponse>>> searchUsers(
             @RequestParam(required = false) String q,
             @RequestParam(required = false) UserStatus status,
+            @RequestParam(required = false) UserRole role,
             Pageable pageable
     ) {
-        Page<AdminUserSearchResponse> page = userService.searchForAdmin(q, status, pageable)
+        Page<AdminUserSearchResponse> page = userService.searchForAdmin(q, status, role, pageable)
                 .map(AdminUserSearchResponse::from);
         return ResponseEntity.ok(ApiResponse.success(PageResponse.from(page)));
     }
 
     @Override
-    public ResponseEntity<ApiResponse<AdminUserDetailResponse>> getUserDetail(@PathVariable Long userId) {
-        return ResponseEntity.ok(
-                ApiResponse.success(AdminUserDetailResponse.from(adminUserQueryService.getDetail(userId))));
+    public ResponseEntity<ApiResponse<AdminUserDetailResponse>> getUserDetail(
+            @PathVariable Long userId,
+            @AuthenticationPrincipal UserPrincipal currentUser
+    ) {
+        return ResponseEntity.ok(ApiResponse.success(
+                AdminUserDetailResponse.from(adminUserQueryService.getDetail(userId, currentUser.id()))));
     }
 
     @Override
@@ -72,6 +78,16 @@ public class AdminUserController implements AdminUserApi {
     ) {
         adminUserCommandService.changeStatus(
                 changeUserStatusRequest.toCommand(userId, currentUser.id()));
+        return ResponseEntity.noContent().build();
+    }
+
+    @Override
+    public ResponseEntity<ApiResponse<Void>> changeUserRole(
+            @PathVariable Long userId,
+            @RequestBody @Valid ChangeUserRoleRequest changeUserRoleRequest,
+            @AuthenticationPrincipal UserPrincipal currentUser
+    ) {
+        adminUserCommandService.changeRole(changeUserRoleRequest.toCommand(userId, currentUser.id()));
         return ResponseEntity.noContent().build();
     }
 

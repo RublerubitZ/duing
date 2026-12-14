@@ -1,7 +1,9 @@
 'use client';
 
+import { useId } from 'react';
 import type { QuestionItemPayload, QuestionType, RecruitmentQuestionItem } from '@duing/types';
 
+import { TEXT_ANSWER_MAX_LENGTH } from '@/app/apply/[recruitmentId]/_lib/applyAnswers';
 import { FormSegment } from './form-controls';
 import { ChevronDown, ChevronUp, X } from 'lucide-react';
 
@@ -78,6 +80,13 @@ type QuestionBuilderProps = {
 };
 
 export function QuestionBuilder({ questions, onChange, nextKey }: QuestionBuilderProps) {
+  const noticeIdPrefix = useId();
+
+  // 질문마다 유일한 안내 id — 순서가 바뀌어도 안내와 칸이 같은 질문을 따라가도록 key 로 짓는다.
+  function noticeId(questionKey: string, notice: 'text-limit' | 'choice-count') {
+    return `${noticeIdPrefix}-${questionKey}-${notice}`;
+  }
+
   function replaceQuestion(targetKey: string, update: (question: BuilderQuestion) => BuilderQuestion) {
     onChange(questions.map((question) => (question.key === targetKey ? update(question) : question)));
   }
@@ -171,6 +180,8 @@ export function QuestionBuilder({ questions, onChange, nextKey }: QuestionBuilde
               value={question.text}
               onChange={(event) => handleChangeText(question.key, event.target.value)}
               placeholder={`질문 ${index + 1}을 입력하세요`}
+              aria-label={`질문 ${index + 1}`}
+              aria-describedby={question.type === 'TEXT' ? noticeId(question.key, 'text-limit') : undefined}
               className="min-w-0 flex-1 rounded-[10px] border border-field bg-paper px-3 py-2 text-sm focus:border-ink focus:outline-none focus:ring-[3px] focus:ring-ink/15"
             />
             <div className="flex basis-full justify-end gap-1 md:basis-auto">
@@ -179,7 +190,7 @@ export function QuestionBuilder({ questions, onChange, nextKey }: QuestionBuilde
                 onClick={() => handleMoveUp(index)}
                 disabled={index === 0}
                 className="grid h-9 w-9 place-items-center rounded text-charcoal-3 hover:bg-graysoft disabled:opacity-30"
-                aria-label="위로 이동"
+                aria-label={`질문 ${index + 1} 위로 이동`}
               >
                 <ChevronUp size={16} aria-hidden />
               </button>
@@ -188,7 +199,7 @@ export function QuestionBuilder({ questions, onChange, nextKey }: QuestionBuilde
                 onClick={() => handleMoveDown(index)}
                 disabled={index === questions.length - 1}
                 className="grid h-9 w-9 place-items-center rounded text-charcoal-3 hover:bg-graysoft disabled:opacity-30"
-                aria-label="아래로 이동"
+                aria-label={`질문 ${index + 1} 아래로 이동`}
               >
                 <ChevronDown size={16} aria-hidden />
               </button>
@@ -196,7 +207,7 @@ export function QuestionBuilder({ questions, onChange, nextKey }: QuestionBuilde
                 type="button"
                 onClick={() => handleRemoveQuestion(question.key)}
                 className="grid h-9 w-9 place-items-center rounded text-danger hover:bg-danger/5"
-                aria-label="삭제"
+                aria-label={`질문 ${index + 1} 삭제`}
               >
                 <X size={16} aria-hidden />
               </button>
@@ -221,6 +232,12 @@ export function QuestionBuilder({ questions, onChange, nextKey }: QuestionBuilde
               필수 질문
             </label>
 
+            {question.type === 'TEXT' && (
+              <p id={noticeId(question.key, 'text-limit')} className="mt-3 text-xs text-charcoal-3">
+                지원자는 {TEXT_ANSWER_MAX_LENGTH}자까지 답할 수 있어요.
+              </p>
+            )}
+
             {question.type !== 'TEXT' && (
               <div className="mt-3 space-y-2">
                 {question.choices.map((choice, choiceIndex) => (
@@ -232,24 +249,32 @@ export function QuestionBuilder({ questions, onChange, nextKey }: QuestionBuilde
                         handleChangeChoiceLabel(question.key, choice.key, event.target.value)
                       }
                       placeholder={`선택지 ${choiceIndex + 1}`}
+                      aria-label={`질문 ${index + 1} 선택지 ${choiceIndex + 1}`}
                       className="min-w-0 flex-1 rounded-[10px] border border-field bg-paper px-3 py-2 text-sm focus:border-ink focus:outline-none focus:ring-[3px] focus:ring-ink/15"
                     />
                     <button
                       type="button"
                       onClick={() => handleRemoveChoice(question.key, choice.key)}
                       className="grid h-9 w-9 place-items-center rounded text-danger hover:bg-danger/5"
-                      aria-label="선택지 삭제"
+                      aria-label={`질문 ${index + 1} 선택지 ${choiceIndex + 1} 삭제`}
                     >
                       <X size={16} aria-hidden />
                     </button>
                   </div>
                 ))}
                 {question.choices.length < MIN_CHOICE_COUNT && (
-                  <p className="text-xs text-charcoal-3">선택지를 2개 이상 등록해주세요.</p>
+                  <p id={noticeId(question.key, 'choice-count')} className="text-xs text-charcoal-3">
+                    선택지를 2개 이상 등록해주세요.
+                  </p>
                 )}
                 <button
                   type="button"
                   onClick={() => handleAddChoice(question.key)}
+                  aria-describedby={
+                    question.choices.length < MIN_CHOICE_COUNT
+                      ? noticeId(question.key, 'choice-count')
+                      : undefined
+                  }
                   className="rounded-md border border-dashed border-line px-3 py-1.5 text-xs text-charcoal-3 hover:border-charcoal-3 hover:text-charcoal"
                 >
                   + 선택지 추가

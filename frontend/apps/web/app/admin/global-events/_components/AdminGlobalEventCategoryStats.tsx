@@ -17,14 +17,14 @@ export function AdminGlobalEventCategoryStats() {
 
   if (statsQuery.isLoading) {
     return (
-      <div className="border border-line rounded-lg bg-paper p-5">
+      <div className="rounded-lg bg-paper p-5 forced-colors:border">
         <LoadingGate className="min-h-0 py-6" label="카테고리 분포 불러오는 중" />
       </div>
     );
   }
   if (statsQuery.isError || !statsQuery.data) {
     return (
-      <div className="border border-line rounded-lg bg-paper p-5 text-[13px] text-coral-deep flex items-center justify-between">
+      <div className="rounded-lg bg-paper p-5 forced-colors:border text-[13px] text-coral-deep flex items-center justify-between">
         <span>분포를 불러오지 못했습니다.</span>
         <button
           type="button"
@@ -46,7 +46,7 @@ export function AdminGlobalEventCategoryStats() {
   const otherIsAbove = otherRatio >= OTHER_WARN_THRESHOLD;
 
   return (
-    <div className="border border-line rounded-lg bg-paper p-5">
+    <div className="rounded-lg bg-paper p-5 forced-colors:border">
       <div className="flex items-center justify-between mb-3">
         <h2 className="text-[14px] font-bold text-ink">카테고리 분포</h2>
         <span className="text-[12px] text-charcoal-3">총 {total}건</span>

@@ -26,7 +26,7 @@ export function BookingRow({ booking, onSelect }: Props) {
     <li>
       <div
         className={`rounded-xl border bg-paper p-4 motion-safe:transition-colors ${
-          isConflict ? 'border-coral/40' : 'border-line hover:border-sage'
+          isConflict ? 'border-coral/40' : 'border-transparent hover:border-sage'
         }`}
       >
         <button

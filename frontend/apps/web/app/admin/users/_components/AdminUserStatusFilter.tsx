@@ -8,6 +8,13 @@ const OPTIONS: { label: string; value?: UserStatus }[] = [
   { label: '이용 정지', value: 'SUSPENDED' },
 ];
 
+/** 옆의 '관리자만' 토글도 같은 칩으로 보이도록 내보낸다. */
+export function filterChipClass(selected: boolean): string {
+  return `rounded-full border px-3 py-1 text-[12.5px] font-semibold transition-colors ${
+    selected ? 'border-ink bg-ink text-paper' : 'border-line bg-paper text-charcoal-2 hover:bg-graysoft'
+  }`;
+}
+
 type Props = {
   value?: UserStatus;
   onChange: (next?: UserStatus) => void;
@@ -26,11 +33,7 @@ export function AdminUserStatusFilter({ value, onChange }: Props) {
             type="button"
             aria-pressed={selected}
             onClick={() => onChange(option.value)}
-            className={`rounded-full border px-3 py-1 text-[12.5px] font-semibold transition-colors ${
-              selected
-                ? 'border-ink bg-ink text-paper'
-                : 'border-line bg-paper text-charcoal-2 hover:bg-graysoft'
-            }`}
+            className={filterChipClass(selected)}
           >
             {option.label}
           </button>

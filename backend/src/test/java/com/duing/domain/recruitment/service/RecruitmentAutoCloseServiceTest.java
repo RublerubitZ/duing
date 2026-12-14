@@ -26,6 +26,7 @@ import com.duing.domain.interview.repository.InterviewRoundMemberRepository;
 import com.duing.domain.interview.repository.InterviewRoundRepository;
 import com.duing.domain.recruitment.entity.ApplicationMode;
 import com.duing.domain.recruitment.entity.Recruitment;
+import com.duing.domain.recruitment.entity.RecruitmentClosedVia;
 import com.duing.domain.recruitment.entity.RecruitmentStatus;
 import com.duing.domain.recruitment.entity.TargetRole;
 import com.duing.domain.recruitment.repository.RecruitmentRepository;
@@ -179,6 +180,8 @@ class RecruitmentAutoCloseServiceTest extends IntegrationTestBase {
         Recruitment reloaded = reload(recruitment);
         assertThat(reloaded.getStatus()).isEqualTo(RecruitmentStatus.CLOSED);
         assertThat(reloaded.getClosedAt()).isEqualTo(FIXED_NOW);
+        assertThat(reloaded.getClosedVia()).isEqualTo(RecruitmentClosedVia.AUTO);
+        assertThat(reloaded.getClosedById()).as("자동 마감은 사람이 없다").isNull();
     }
 
     @Test
@@ -270,11 +273,15 @@ class RecruitmentAutoCloseServiceTest extends IntegrationTestBase {
     void leavesAlreadyClosedRecruitmentUntouched() {
         Recruitment recruitment = saveOpenRecruitmentEndedDaysAgo(8);
         LocalDateTime manuallyClosedAt = FIXED_NOW.minusDays(5);
-        jdbcTemplate.update("UPDATE recruitment SET status = 'CLOSED', closed_at = ? WHERE id = ?",
+        jdbcTemplate.update(
+                "UPDATE recruitment SET status = 'CLOSED', closed_at = ?, closed_via = 'MANAGER' WHERE id = ?",
                 manuallyClosedAt, recruitment.getId());
 
         assertThat(recruitmentAutoCloseService.closeIfSettled(recruitment.getId())).isFalse();
-        assertThat(reload(recruitment).getClosedAt()).isEqualTo(manuallyClosedAt);
+        Recruitment untouched = reload(recruitment);
+        assertThat(untouched.getClosedAt()).isEqualTo(manuallyClosedAt);
+        assertThat(untouched.getClosedVia())
+                .as("운영진이 먼저 닫은 모집을 자동 마감으로 덮지 않는다").isEqualTo(RecruitmentClosedVia.MANAGER);
     }
 
     @Test

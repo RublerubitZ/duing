@@ -97,8 +97,8 @@ export function NotificationItem({ notification, onClick }: Props) {
       className={cn(
         'flex w-full items-start gap-3 rounded-2xl p-3 text-left transition-colors',
         notification.isRead
-          ? 'border border-transparent hover:bg-cream-2/60'
-          : 'border border-line bg-paper hover:bg-paper',
+          ? 'hover:bg-cream-2/60'
+          : 'bg-paper hover:bg-paper forced-colors:border',
       )}
     >
       <span className={cn('grid h-10 w-10 shrink-0 place-items-center rounded-xl', tone)}>

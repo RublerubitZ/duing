@@ -143,9 +143,9 @@ describe('useAdminTriageQueue', () => {
     expect(requestsTo('/admin/federation/inquiries')).toEqual(
       expect.arrayContaining([{ status: 'RECEIVED', page: '0', size: '100' }, { status: 'IN_PROGRESS', page: '0', size: '100' }]),
     );
-    // 검토 대기는 서버가 오래된 순으로 주므로 대기열 상한(10)만 받는다.
+    // 검토 대기는 서버가 오래된 순으로 준다 — 카드가 뒤 페이지도 보여 주므로 서버 상한(100)까지 받는다.
     expect(requestsTo('/admin/facility-bookings')).toEqual(
-      expect.arrayContaining([{ status: 'PENDING', page: '0', size: '10' }, { status: 'CONFLICT', page: '0', size: '100' }]),
+      expect.arrayContaining([{ status: 'PENDING', page: '0', size: '100' }, { status: 'CONFLICT', page: '0', size: '100' }]),
     );
     expect(requestsTo('/admin/recruitments')).toEqual([{ status: 'OPEN', sort: 'STALE' }]);
     expect(requestsTo('/admin/promotion-requests')).toEqual([{ status: 'PENDING', page: '0', size: '100' }]);
@@ -153,7 +153,7 @@ describe('useAdminTriageQueue', () => {
 
     expect(queryClient.getQueryData(adminQueryKeys.reportsList({ status: 'PENDING', page: 0, size: 100 }))).toBeDefined();
     expect(queryClient.getQueryData(federationInquiryQueryKeys.adminList({ status: 'RECEIVED', page: 0, size: 100 }))).toBeDefined();
-    expect(queryClient.getQueryData(adminQueryKeys.facilityBookingQueue({ status: 'PENDING', page: 0, size: 10 }))).toBeDefined();
+    expect(queryClient.getQueryData(adminQueryKeys.facilityBookingQueue({ status: 'PENDING', page: 0, size: 100 }))).toBeDefined();
     expect(queryClient.getQueryData(adminQueryKeys.recruitmentsList({ status: 'OPEN', sort: 'STALE' }))).toBeDefined();
   });
 

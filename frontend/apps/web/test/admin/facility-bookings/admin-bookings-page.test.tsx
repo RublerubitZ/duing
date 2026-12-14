@@ -17,6 +17,8 @@ let mockTabParam: string | null = null;
 
 const mockBatchesListQuery = vi.fn();
 const mockCandidatesQuery = vi.fn();
+let mockBatchesTotal = 0;
+let mockAwaitingCount: number | undefined;
 
 // 큐 테이블이 쓰는 formatDateTimeKst 등 순수 유틸은 실제 구현을 유지한다(batches-tab 테스트 동일 패턴).
 vi.mock('@duing/hooks', async (importOriginal) => ({
@@ -26,14 +28,15 @@ vi.mock('@duing/hooks', async (importOriginal) => ({
   // prepare 탭(SubmissionPrepareTab)이 마운트되면 호출되는 훅 — 기본 탭 테스트에선 미사용이나 모킹을 채워둔다.
   useSubmissionCandidatesQuery: (...args: unknown[]) => {
     mockCandidatesQuery(...args);
-    return { data: undefined, isLoading: false, isSuccess: false, isError: false, refetch: vi.fn() };
+    const data = mockAwaitingCount === undefined ? undefined : { summary: { awaitingCount: mockAwaitingCount } };
+    return { data, isLoading: false, isSuccess: false, isError: false, refetch: vi.fn() };
   },
   useCreateSubmissionBatchMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
   // batches 탭·셸 건수 조회가 호출하는 훅 — 인자를 스파이로 남기고 빈 목록 성공을 돌려준다.
   useSubmissionBatchesQuery: (...args: unknown[]) => {
     mockBatchesListQuery(...args);
     return {
-      data: { content: [], page: 0, size: 10, totalElements: 0, totalPages: 0, hasNext: false },
+      data: { content: [], page: 0, size: 10, totalElements: mockBatchesTotal, totalPages: 0, hasNext: false },
       isLoading: false,
       isSuccess: true,
       isError: false,
@@ -156,6 +159,8 @@ const queueError = {
 describe('AdminFacilityBookingsPage', () => {
   beforeEach(() => {
     mockTabParam = null;
+    mockBatchesTotal = 0;
+    mockAwaitingCount = undefined;
     mockReplace.mockReset();
     mockRefetch.mockReset();
     mockSummaryRefetch.mockReset();
@@ -198,6 +203,39 @@ describe('AdminFacilityBookingsPage', () => {
     expect(within(activeTab).getByText('예약 검토').parentElement).not.toHaveClass('sr-only');
     // 단계 사이 화살표 5개는 xl 부터
     expect(stepper.querySelectorAll(':scope > span.xl\\:flex')).toHaveLength(5);
+  });
+
+  it('압축 레일(lg~xl)의 비활성 단계는 번호 원 옆에 단위 붙은 건수를 보이고, 활성 단계에는 그리지 않는다 (#1577)', () => {
+    mockBatchesTotal = 1;
+    mockAwaitingCount = 2;
+    render(<AdminFacilityBookingsPage />);
+
+    // 번호 원도 숫자라 getByText 는 모호 — title 로 찾는다. jsdom 은 미디어 쿼리를 모르므로 폭 구간은 클래스로 못박는다
+    const readyTab = screen.getByRole('tab', { name: '제출 대기 1건' });
+    const compactCount = within(readyTab).getByTitle('제출 대기 1건');
+    // 단위를 붙여 번호 원 "3" 옆 "1" 이 "31" 로 읽히지 않게 한다
+    expect(compactCount).toHaveTextContent(/^1건$/);
+    expect(compactCount).toHaveAttribute('aria-hidden');
+    expect(compactCount).toHaveClass('hidden', 'lg:inline', 'xl:hidden');
+    // 아래 부재 단정이 쓰는 구조 선택자가 이 요소를 정확히 가리키는지 먼저 확인한다
+    expect(readyTab.querySelector('.lg\\:inline.xl\\:hidden')).toBe(compactCount);
+    // 버튼에는 title 을 달지 않는다 — 접근성 이름과 겹쳐 두 번 읽히지 않게
+    expect(readyTab).not.toHaveAttribute('title');
+    // 제출 준비 건수는 기간 기준이 있어 xl 건수 줄과 같은 안내를 붙인다
+    const prepareTab = screen.getByRole('tab', { name: '제출 준비 2건' });
+    expect(within(prepareTab).getByTitle('제출 준비 2건 (오늘~다음 달 말일 기준)')).toHaveTextContent(/^2건$/);
+    // 활성 단계(예약 검토 7건)는 이름·건수가 이미 보여 압축 숫자가 없다
+    const activeTab = screen.getByRole('tab', { name: '예약 검토 7건' });
+    expect(activeTab.querySelector('.lg\\:inline.xl\\:hidden')).toBeNull();
+  });
+
+  it('압축 레일 건수는 0건이면 그리지 않는다 (#1577)', () => {
+    render(<AdminFacilityBookingsPage />);
+
+    const readyTab = screen.getByRole('tab', { name: '제출 대기 0건' });
+    expect(readyTab.querySelector('.lg\\:inline.xl\\:hidden')).toBeNull();
+    // 건수가 없는 단계(제출 준비 미조회·이력·크롤·오픈일)와 활성 단계에도 없다
+    expect(screen.getByRole('tablist', { name: '시설 예약 업무 단계' }).querySelectorAll('.lg\\:inline.xl\\:hidden')).toHaveLength(0);
   });
 
   it('스테퍼 "제출 준비" 건수는 준비 탭 기본 기간(오늘~다음 달 말일)으로 조회한다', () => {

@@ -26,6 +26,14 @@ class ApplicationSubmitAnswersTest {
     }
 
     @Test
+    @DisplayName("답변 values 의 NUL 문자는 걷어낸다 — PostgreSQL jsonb 가 \\u0000 을 받지 않아 제출이 409 로 막히던 결함")
+    void nulCharactersAreStrippedFromValues() {
+        ApplicationAnswer answer = new ApplicationAnswer("q1", List.of("a\u0000b"));
+
+        assertThat(answer.values()).containsExactly("ab");
+    }
+
+    @Test
     @DisplayName("답변 목록 자체의 null 원소는 제거되어 저장된다")
     void nullAnswerElementsAreFilteredOut() {
         Application application = Application.submit(null, null,

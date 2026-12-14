@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { DashboardTaskGroup } from '@duing/types';
 
@@ -16,6 +16,7 @@ vi.mock('@duing/hooks', async (importOriginal) => {
 });
 
 import { ActionItemsCard } from '@/app/manage/_components/dashboard/ActionItemsCard';
+import { renderWithQueryClient } from '../shared/renderWithQueryClient';
 
 const groups: DashboardTaskGroup[] = [
   { key: 'NOW', tasks: [
@@ -33,7 +34,7 @@ const groups: DashboardTaskGroup[] = [
 describe('ActionItemsCard', () => {
   it('세 묶음을 머리글·건수와 함께, 묶음 순서대로 그린다', () => {
     mockQueue.mockReturnValue({ groups, totalCount: 4, isLoading: false, isError: false });
-    render(<ActionItemsCard clubId={10} />);
+    renderWithQueryClient(<ActionItemsCard clubId={10} />);
     expect(screen.getByText('처리 필요 업무')).toBeInTheDocument();
     expect(screen.getByText('4')).toBeInTheDocument();
     const headings = screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent);
@@ -42,7 +43,7 @@ describe('ActionItemsCard', () => {
 
   it('행마다 링크 하나, 큐 안에 버튼 역할은 없다', () => {
     mockQueue.mockReturnValue({ groups, totalCount: 4, isLoading: false, isError: false });
-    render(<ActionItemsCard clubId={10} />);
+    renderWithQueryClient(<ActionItemsCard clubId={10} />);
     const links = screen.getAllByRole('link');
     expect(links.map((link) => link.getAttribute('href'))).toEqual([
       '/manage/clubs/10/recruitments/1/applicants',
@@ -73,7 +74,7 @@ describe('ActionItemsCard', () => {
       ] },
     ];
     mockQueue.mockReturnValue({ groups: staleGroups, totalCount: 1, isLoading: false, isError: false });
-    render(<ActionItemsCard clubId={10} />);
+    renderWithQueryClient(<ActionItemsCard clubId={10} />);
     const link = screen.getByRole('link', { name: /미처리 7일/ });
     expect(link).toHaveAccessibleName(/지원자 검토/);
     expect(link).toHaveAttribute('href', '/manage/clubs/10/recruitments/2/applicants?status=SUBMITTED');
@@ -81,14 +82,14 @@ describe('ActionItemsCard', () => {
 
   it('맥락 문구는 말줄임하지 않는다(모바일에서 모집명이 잘리지 않게)', () => {
     mockQueue.mockReturnValue({ groups, totalCount: 4, isLoading: false, isError: false });
-    render(<ActionItemsCard clubId={10} />);
+    renderWithQueryClient(<ActionItemsCard clubId={10} />);
     const context = screen.getByText('아주 긴 이름의 2026학년도 2학기 신입 부원 정기 모집 · 5명');
     expect(context).not.toHaveClass('truncate');
   });
 
   it('일부 실패면 항목은 남기고 배지·묶음 건수를 숨긴다', () => {
     mockQueue.mockReturnValue({ groups, totalCount: 4, isLoading: false, isError: true });
-    render(<ActionItemsCard clubId={10} />);
+    renderWithQueryClient(<ActionItemsCard clubId={10} />);
     expect(screen.queryByText('4')).not.toBeInTheDocument();
     expect(screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent)).toEqual(['지금 처리', '처리 대기', '확인만']);
     expect(screen.getByText('회비 연체')).toBeInTheDocument();
@@ -97,19 +98,19 @@ describe('ActionItemsCard', () => {
 
   it('로딩 중에는 배지를 그리지 않는다', () => {
     mockQueue.mockReturnValue({ groups: [], totalCount: 2, isLoading: true, isError: false });
-    render(<ActionItemsCard clubId={10} />);
+    renderWithQueryClient(<ActionItemsCard clubId={10} />);
     expect(screen.queryByText('2')).not.toBeInTheDocument();
   });
 
   it('업무가 없으면 빈 상태', () => {
     mockQueue.mockReturnValue({ groups: [], totalCount: 0, isLoading: false, isError: false });
-    render(<ActionItemsCard clubId={10} />);
+    renderWithQueryClient(<ActionItemsCard clubId={10} />);
     expect(screen.getByText('처리할 업무가 없어요')).toBeInTheDocument();
   });
 
   it('조회에 실패해 0건이면 빈 상태 대신 오류 안내', () => {
     mockQueue.mockReturnValue({ groups: [], totalCount: 0, isLoading: false, isError: true });
-    render(<ActionItemsCard clubId={10} />);
+    renderWithQueryClient(<ActionItemsCard clubId={10} />);
     expect(screen.getByText('불러오지 못했어요. 잠시 후 다시 시도해 주세요.')).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(screen.queryByText('처리할 업무가 없어요')).not.toBeInTheDocument();

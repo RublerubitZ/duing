@@ -19,7 +19,7 @@ export function RelatedNotices({ category, currentId }: Props) {
   if (items.length === 0) return null;
 
   return (
-    <div className="rounded-lg border border-line bg-paper p-5">
+    <div className="rounded-lg forced-colors:border bg-paper p-5">
       <div className="text-[12.5px] font-bold text-charcoal-3 mb-1">관련 공지</div>
       <div className="flex flex-col">
         {items.map((item, index) => (

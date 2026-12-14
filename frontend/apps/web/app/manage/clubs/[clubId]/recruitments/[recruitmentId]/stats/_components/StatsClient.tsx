@@ -65,7 +65,7 @@ export function StatsClient({ params }: StatsClientProps) {
           </Link>
           <h1 className="text-xl font-bold text-ink-deep">{`통계 — ${recruitmentTitle}`}</h1>
         </div>
-        <div className="rounded-xl border border-line bg-paper px-6 py-8 text-center">
+        <div className="rounded-xl bg-paper px-6 py-8 text-center forced-colors:border">
           <p className="text-sm text-charcoal-2">
             외부 폼 모집은 지원서를 두잉에서 받지 않아 통계를 제공하지 않아요.
           </p>
@@ -110,7 +110,7 @@ export function StatsClient({ params }: StatsClientProps) {
       {/* 일자별 라인 차트 */}
       <section className="mb-8">
         <h2 className="mb-3 text-sm font-semibold text-charcoal">일자별 지원 추이</h2>
-        <div className="rounded-xl border border-line bg-white p-4">
+        <div className="rounded-xl bg-white p-4 forced-colors:border">
           {isDailyLoading && (
             <LoadingGate label="일자별 지원 추이 불러오는 중" className="min-h-0 py-8" />
           )}
@@ -128,7 +128,7 @@ export function StatsClient({ params }: StatsClientProps) {
       {/* Funnel 차트 */}
       <section className="mb-8">
         <h2 className="mb-3 text-sm font-semibold text-charcoal">전형 단계별 현황</h2>
-        <div className="rounded-xl border border-line bg-white p-4">
+        <div className="rounded-xl bg-white p-4 forced-colors:border">
           {isFunnelLoading && (
             <LoadingGate label="전형 단계별 현황 불러오는 중" className="min-h-0 py-8" />
           )}

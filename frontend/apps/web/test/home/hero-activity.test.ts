@@ -38,7 +38,7 @@ describe('resolveHeroToasts', () => {
     });
   });
 
-  it('실활동 1개 → 폴백 없이 실제 토스트 1개만', () => {
+  it('실활동 1개 → 실제 토스트 1개만', () => {
     const activities: HeroActivity[] = [
       { type: 'NOTICE_CREATED', clubName: '두잉코드', occurredAt: isoAgo(60_000) },
     ];
@@ -49,11 +49,8 @@ describe('resolveHeroToasts', () => {
     ]);
   });
 
-  it('실활동 0개 → 폴백 한 장만 반환한다', () => {
-    const toasts = resolveHeroToasts([], NOW);
-    expect(toasts).toEqual([
-      { variant: 'light', clubName: '캠퍼스 동아리', message: '신규 모집 오픈', timeAgo: '방금 전' },
-    ]);
+  it('실활동 0개 → 빈 배열(가짜 토스트로 채우지 않는다)', () => {
+    expect(resolveHeroToasts([], NOW)).toEqual([]);
   });
 
   it('실활동이 상한을 넘으면 앞에서부터 상한 개수만 쓴다', () => {
@@ -76,13 +73,11 @@ describe('resolveHeroToasts', () => {
     expect(resolveHeroToasts(activities, NOW).map((toast) => toast.clubName)).toEqual(['A', 'B', 'C']);
   });
 
-  it('모르는 활동 타입만 있으면 폴백 한 장만 반환한다', () => {
+  it('모르는 활동 타입만 있으면 빈 배열이다', () => {
     const activities: HeroActivity[] = [
       { type: UNKNOWN_TYPE, clubName: '새타입동아리', occurredAt: isoAgo(60_000) },
     ];
-    expect(resolveHeroToasts(activities, NOW)).toEqual([
-      { variant: 'light', clubName: '캠퍼스 동아리', message: '신규 모집 오픈', timeAgo: '방금 전' },
-    ]);
+    expect(resolveHeroToasts(activities, NOW)).toEqual([]);
   });
 
   it('모르는 활동 타입이 섞이면 알려진 것만 순서대로 토스트가 된다', () => {

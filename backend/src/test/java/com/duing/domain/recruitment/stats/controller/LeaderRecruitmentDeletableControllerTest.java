@@ -19,6 +19,7 @@ import com.duing.domain.joincode.repository.ClubJoinCodeRepository;
 import com.duing.domain.joincode.repository.ClubJoinRequestRepository;
 import com.duing.domain.recruitment.entity.ApplicationMode;
 import com.duing.domain.recruitment.entity.Recruitment;
+import com.duing.domain.recruitment.entity.RecruitmentClosedVia;
 import com.duing.domain.recruitment.entity.TargetRole;
 import com.duing.domain.recruitment.repository.RecruitmentRepository;
 import com.duing.domain.user.entity.User;
@@ -141,7 +142,7 @@ class LeaderRecruitmentDeletableControllerTest extends IntegrationTestBase {
                 LocalDate.now(clock).minusDays(40), LocalDate.now(clock).minusDays(10), 10, applicationMode,
                 applicationMode == ApplicationMode.EXTERNAL ? "https://forms.example.com/duing" : null,
                 false, TargetRole.MEMBER, null, null, false);
-        closed.close(LocalDateTime.now(clock));
+        closed.close(LocalDateTime.now(clock), RecruitmentClosedVia.AUTO, null);
         return recruitmentRepository.save(closed);
     }
 

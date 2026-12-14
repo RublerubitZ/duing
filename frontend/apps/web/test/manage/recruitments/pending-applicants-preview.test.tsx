@@ -26,7 +26,7 @@ const daysAgo = (days: number) => new Date(NOW.getTime() - days * DAY_MS).toISOS
 function applicant(applicationId: number, submittedAt: string, over: Partial<Applicant> = {}): Applicant {
   return {
     applicationId, userId: applicationId + 100, userName: `지원자${applicationId}`, studentId: `2026${applicationId}`,
-    college: 'GLOBAL_BUSINESS', major: '경영학과', grade: 'FRESHMAN', answers: [], status: 'SUBMITTED',
+    college: 'GLOBAL_BUSINESS', major: '경영학과', grade: 'FRESHMAN', status: 'SUBMITTED',
     submittedAt, interviewStartAt: null, myScore: null, ...over,
   };
 }

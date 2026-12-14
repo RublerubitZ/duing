@@ -18,6 +18,7 @@ import com.duing.domain.interview.entity.RoundMemberStatus;
 import com.duing.domain.interview.entity.RoundStatus;
 import com.duing.domain.recruitment.entity.ApplicationMode;
 import com.duing.domain.recruitment.entity.Recruitment;
+import com.duing.domain.recruitment.entity.RecruitmentClosedVia;
 import com.duing.domain.recruitment.entity.RecruitmentStatus;
 import com.duing.domain.recruitment.entity.TargetRole;
 import com.duing.domain.recruitment.service.RecruitmentService;
@@ -348,7 +349,7 @@ class LeaderInterviewRoundCreateControllerTest extends InterviewControllerTestSu
     @DisplayName("마감된 모집에는 면접 라운드를 새로 만들 수 없고 마감 코드와 함께 409 로 거절된다")
     void closedRecruitmentBlocksRoundCreation() {
         Application candidate = saveOnHoldApplication(recruitment, "마감후보");
-        recruitment.close(LocalDateTime.now());
+        recruitment.close(LocalDateTime.now(), RecruitmentClosedVia.AUTO, null);
         recruitmentRepository.save(recruitment);
 
         RestAssured.given()

@@ -27,6 +27,7 @@ import com.duing.domain.joincode.repository.ClubJoinCodeRepository;
 import com.duing.domain.joincode.repository.ClubJoinRequestRepository;
 import com.duing.domain.recruitment.entity.ApplicationMode;
 import com.duing.domain.recruitment.entity.Recruitment;
+import com.duing.domain.recruitment.entity.RecruitmentClosedVia;
 import com.duing.domain.recruitment.entity.TargetRole;
 import com.duing.domain.recruitment.repository.RecruitmentRepository;
 import com.duing.domain.user.entity.User;
@@ -747,7 +748,7 @@ class ClubJoinRequestControllerTest extends IntegrationTestBase {
 
     private void closeRecruitment(LocalDateTime closedAt) {
         Recruitment stored = recruitmentRepository.findById(recruitment.getId()).orElseThrow();
-        stored.close(closedAt);
+        stored.close(closedAt, RecruitmentClosedVia.AUTO, null);
         recruitmentRepository.save(stored);
     }
 

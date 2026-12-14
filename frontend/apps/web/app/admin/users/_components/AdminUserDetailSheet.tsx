@@ -60,6 +60,9 @@ function suspendBlockedReason(detail: AdminUserDetail, currentUserId: number | n
   return null;
 }
 
+// 서버도 같은 조건을 400 으로 막는다 — 화면은 확인 다이얼로그까지 갔다가 거절당하는 헛수고만 없앤다.
+const SUSPENDED_ADMIN_GRANT_REASON = '이용 정지된 계정은 관리자로 지정할 수 없습니다.';
+
 type ContentProps = {
   detail: AdminUserDetail;
   /** 자기 자신 정지를 미리 거르기 위한 현재 관리자 id. 세션이 아직 안 실렸으면 null(서버가 막는다). */
@@ -72,6 +75,7 @@ type ContentProps = {
   onSuspend: () => void;
   onUnsuspend: () => void;
   onForceLogout: () => void;
+  onChangeRole: () => void;
 };
 
 export function AdminUserDetailSheetContent({
@@ -85,6 +89,7 @@ export function AdminUserDetailSheetContent({
   onSuspend,
   onUnsuspend,
   onForceLogout,
+  onChangeRole,
 }: ContentProps) {
   const [note, setNote] = useState(detail.adminNote ?? '');
   const [showAllActions, setShowAllActions] = useState(false);
@@ -312,6 +317,26 @@ export function AdminUserDetailSheetContent({
                 destructive={false}
               />
             )}
+            {/* 역할 관리자 한 명에게만 서버가 true 를 준다 — 그 밖의 관리자에게는 줄 자체를 두지 않는다. */}
+            {detail.roleChangeAllowed &&
+              (detail.role === 'ADMIN' ? (
+                <DangerRow
+                  title="관리자 권한"
+                  description="총동연 콘솔 권한을 거두고 모든 기기에서 로그아웃시킵니다."
+                  actionLabel="관리자 해제"
+                  onAction={onChangeRole}
+                />
+              ) : (
+                <DangerRow
+                  title="관리자 권한"
+                  description="총동연 콘솔 전체 권한을 주고 모든 기기에서 로그아웃시킵니다."
+                  actionLabel="관리자로 지정"
+                  onAction={onChangeRole}
+                  disabledReason={detail.status === 'SUSPENDED' ? SUSPENDED_ADMIN_GRANT_REASON : null}
+                  // 지정은 거두는 쪽이 아니라 파괴적 강조를 쓰지 않는다 — 확인 다이얼로그 버튼과 같은 기준이다.
+                  destructive={false}
+                />
+              ))}
           </div>
         </div>
       </div>
@@ -385,6 +410,7 @@ type Props = {
   onSuspend: (detail: AdminUserDetail) => void;
   onUnsuspend: (detail: AdminUserDetail) => void;
   onForceLogout: (detail: AdminUserDetail) => void;
+  onChangeRole: (detail: AdminUserDetail) => void;
 };
 
 export function AdminUserDetailSheet({
@@ -393,6 +419,7 @@ export function AdminUserDetailSheet({
   onSuspend,
   onUnsuspend,
   onForceLogout,
+  onChangeRole,
 }: Props) {
   const { addToast } = useToast();
   const currentUserId = useAuthStore((state) => state.user?.id ?? null);
@@ -462,6 +489,7 @@ export function AdminUserDetailSheet({
             onSuspend={() => onSuspend(detail)}
             onUnsuspend={() => onUnsuspend(detail)}
             onForceLogout={() => onForceLogout(detail)}
+            onChangeRole={() => onChangeRole(detail)}
           />
         )}
       </SheetContent>
