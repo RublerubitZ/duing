@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronUp } from 'lucide-react';
 
+import { hasPendingSelfTraversal } from '@/app/_lib/backDismiss';
 import { cn } from '@/app/_lib/cn';
 import { Check, X } from '@/components/duing/Icon';
 import { ButtonSpinner } from '@/components/loading/Spinner';
@@ -243,10 +244,12 @@ export function ApplyProgressPanel({
     pendingJumpRef.current = null;
     event.preventDefault();
     cancelPendingWaitRef.current();
+    // 닫히는 동안 다시 고른 문항은 이미 지나간 popstate 를 받지 못한다 — 기다릴 자기 이동이 없으면 폴백(400ms) 없이
+    // 다음 프레임에 옮긴다(ApplyForm 마감 배너와 같은 판정).
     cancelPendingWaitRef.current = runAfterOverlayTraversal(() => {
       cancelPendingWaitRef.current = () => {};
       onJumpToQuestion(pendingJump.questionId);
-    }, pendingJump.traversed);
+    }, pendingJump.traversed || !hasPendingSelfTraversal());
   }
 
   return (
