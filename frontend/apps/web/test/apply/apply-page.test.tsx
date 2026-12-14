@@ -30,6 +30,9 @@ const RECRUITMENT_ID = 42;
 /** 마감 배너 문구 — 자동저장 410 과 제출 409(RECRUITMENT_CLOSED)가 같은 UI 로 수렴한다. */
 const CLOSED_BANNER_TEXT = '모집이 마감되어 임시저장과 제출을 할 수 없어요.';
 
+/** 자동저장 실패(400·404·500 등) 문구 — 상단 바와 자동저장 낭독 영역이 같은 글을 쓴다. */
+const AUTOSAVE_FAILED_TEXT = '임시저장에 실패했어요. 잠시 후 다시 시도해주세요.';
+
 // 질문 id 는 V78 이후 서버가 발급하는 UUID 다 — 배열 인덱스가 아니라는 점이 드러나도록 UUID 형태로 둔다.
 // (makeRecruitment 의 기본 인자로 쓰이므로 setupServer 호출보다 위에 있어야 TDZ 를 피한다.)
 const TEXT_QUESTION_ID = '11111111-1111-1111-1111-111111111111';
@@ -1911,8 +1914,6 @@ describe('ApplyPage — 화면을 떠날 때 자동저장', () => {
 });
 
 describe('자동저장 — 보내는 때와 재전송', () => {
-  const AUTOSAVE_FAILED_TEXT = '임시저장에 실패했어요. 잠시 후 다시 시도해주세요.';
-
   it('임시저장이 있는 지원서를 열기만 하면 PUT 을 보내지 않는다', async () => {
     let draftPutCount = 0;
     server.use(
@@ -2041,8 +2042,12 @@ describe('자동저장 — 보내는 때와 재전송', () => {
     const errorStatus = (await within(header).findByText(AUTOSAVE_FAILED_TEXT, {}, { timeout: 4000 })).parentElement;
     expect(errorStatus).toHaveClass('max-lg:basis-full');
     expect(autosaveSpinnerIn(header)).toBeNull();
+    // 한 번도 저장되기 전 실패에도 점·스피너 12px 자리를 둔다 — 저장 중에만 그리면 재시도마다 문구 폭이 바뀌어 좁은 화면 줄바꿈이 흔들린다.
+    const indicatorSlot = errorStatus?.firstElementChild;
+    expect(indicatorSlot).toHaveClass('w-3');
 
     await waitFor(() => expect(draftPutCount).toBe(2), { timeout: 4000 });
+    // 자리 안이 아니라 상단 바 전체에서 찾는다 — 자리 안에서 찾으면 아래 parentElement 단언이 늘 참이다.
     const spinner = await waitFor(() => {
       const spinning = autosaveSpinnerIn(header);
       expect(spinning).not.toBeNull();
@@ -2051,10 +2056,11 @@ describe('자동저장 — 보내는 때와 재전송', () => {
     expect(within(header).getByText(AUTOSAVE_FAILED_TEXT).parentElement).toBe(errorStatus);
     expect(errorStatus).toHaveClass('max-lg:basis-full');
     expect(errorStatus).toContainElement(spinner as HTMLElement);
+    expect(spinner?.parentElement).toBe(indicatorSlot);
 
     releaseRetry();
     expect(await within(header).findByText(/^마지막 저장 /, {}, { timeout: 4000 })).toBeInTheDocument();
-    expect(within(header).queryByText(AUTOSAVE_FAILED_TEXT)).not.toBeInTheDocument();
+    expect(screen.queryByText(AUTOSAVE_FAILED_TEXT)).not.toBeInTheDocument();
     expect(autosaveSpinnerIn(header)).toBeNull();
   }, 15_000);
 
@@ -2139,7 +2145,7 @@ describe('자동저장 — 보내는 때와 재전송', () => {
     await waitFor(() => expect(draftBodies).toHaveLength(2), { timeout: 4000 });
     expect(draftBodies[1]).toEqual({ answers: [{ questionId: TEXT_QUESTION_ID, values: [fullText] }] });
     expect(await screen.findByText(/^마지막 저장 /, {}, { timeout: 4000 })).toBeInTheDocument();
-    expect(within(screen.getByRole('banner')).queryByText(OVERFLOW_TEXT)).not.toBeInTheDocument();
+    expect(screen.queryByText(OVERFLOW_TEXT)).not.toBeInTheDocument();
     expect(screen.getByTestId('apply-autosave-announcer')).toBeEmptyDOMElement();
 
     const otherFullText = `${'a'.repeat(1999)}b`;
@@ -2192,7 +2198,7 @@ describe('자동저장 — 보내는 때와 재전송', () => {
       ],
     });
     expect(await screen.findByText(/^마지막 저장 /, {}, { timeout: 4000 })).toBeInTheDocument();
-    expect(within(screen.getByRole('banner')).queryByText(OVERFLOW_TEXT)).not.toBeInTheDocument();
+    expect(screen.queryByText(OVERFLOW_TEXT)).not.toBeInTheDocument();
   }, 20_000);
 });
 
@@ -2500,8 +2506,6 @@ describe('ApplyForm — 진행 레일 화면', () => {
 });
 
 describe('ApplyForm — 상태 표시·낭독', () => {
-  const AUTOSAVE_FAILED_MESSAGE = '임시저장에 실패했어요. 잠시 후 다시 시도해주세요.';
-
   it('필수를 비우고 제출하면 레일의 그 문항이 확인 필요로 바뀌고, 답하면 원래 상태로 돌아온다', async () => {
     const user = userEvent.setup();
     renderForm({ questionItems: MIXED_QUESTION_ITEMS });
@@ -2594,7 +2598,7 @@ describe('ApplyForm — 상태 표시·낭독', () => {
     expect(announcer).toBeEmptyDOMElement();
 
     await user.type(screen.getByRole('textbox', { name: /지원 동기/ }), '열정');
-    await waitFor(() => expect(announcer).toHaveTextContent(AUTOSAVE_FAILED_MESSAGE), { timeout: 4000 });
+    await waitFor(() => expect(announcer).toHaveTextContent(AUTOSAVE_FAILED_TEXT), { timeout: 4000 });
     const failedTextNode = announcer.firstChild;
 
     // 재시도 저장 중 — 스피너는 시각 전용(상태 낭독 없음)이고, 낭독 영역의 글 노드는 그대로라 다시 읽히지 않는다.
@@ -2603,7 +2607,7 @@ describe('ApplyForm — 상태 표시·낭독', () => {
     expect(document.querySelector('[role="status"]')).toBeNull();
     expect(screen.queryByLabelText('저장 중')).not.toBeInTheDocument();
     expect(announcer.firstChild).toBe(failedTextNode);
-    expect(announcer).toHaveTextContent(AUTOSAVE_FAILED_MESSAGE);
+    expect(announcer).toHaveTextContent(AUTOSAVE_FAILED_TEXT);
 
     releaseRetry();
     expect(await within(screen.getByRole('banner')).findByText(/^마지막 저장 /, {}, { timeout: 4000 })).toBeInTheDocument();
@@ -2622,6 +2626,26 @@ describe('ApplyForm — 상태 표시·낭독', () => {
 
     expect(await screen.findByRole('alert', {}, { timeout: 4000 })).toHaveTextContent(CLOSED_BANNER_TEXT);
     expect(screen.getByTestId('apply-autosave-announcer')).toBeEmptyDOMElement();
+  }, 10_000);
+
+  it('자동저장 실패 문구가 남은 채 제출이 마감(409)으로 막히면 자동저장 낭독 영역을 비운다 — 마감 배너(alert)가 알린다', async () => {
+    // 제출로 막히면 자동저장이 꺼질 뿐 직전 상태(오류)는 그대로다 — 낭독 영역을 비우는 것은 마감 가드다.
+    server.use(
+      http.put(`*/recruitments/${RECRUITMENT_ID}/draft`, () =>
+        HttpResponse.json({ ok: false, data: null, message: '일시적인 오류가 발생했습니다.' }, { status: 500 }),
+      ),
+      mockSubmitClosedHandler(),
+    );
+    const user = userEvent.setup();
+    renderForm();
+    const announcer = screen.getByTestId('apply-autosave-announcer');
+    await user.type(screen.getByRole('textbox', { name: /지원 동기/ }), '열정');
+    await waitFor(() => expect(announcer).toHaveTextContent(AUTOSAVE_FAILED_TEXT), { timeout: 4000 });
+
+    await submitAndConfirm(user);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(CLOSED_BANNER_TEXT);
+    expect(announcer).toBeEmptyDOMElement();
   }, 10_000);
 });
 

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { ApplyProgressPanel } from '@/app/apply/[recruitmentId]/_components/ApplyProgressPanel';
@@ -81,10 +81,39 @@ function stubDesktopMediaQuery() {
   };
 }
 
-afterEach(() => {
+// 시트 닫힘의 회수 history.back() 을 붙잡아 popstate 가 오지 않는 닫힘을 만든다. 붙잡은 back 은 backDismiss 에
+// 자기 유발 이동 수(selfTraversals) 하나와 회수 못 한 히스토리 엔트리를 남긴다 — 놓아(진짜 back) 둘 다 비운다.
+// 이 파일의 목 테스트는 시트를 한 번만 닫는다(붙잡는 back 은 하나).
+let reclaimBackHeld = false;
+
+function holdReclaimBack() {
+  vi.spyOn(window.history, 'back').mockImplementation(() => {
+    reclaimBackHeld = true;
+  });
+}
+
+function releaseReclaimBack() {
+  reclaimBackHeld = false;
+  History.prototype.back.call(window.history);
+}
+
+// 오버레이 마커 없는 페이지 엔트리로 돌아올 때까지 기다린다 — 회수·건너뛰기 popstate 가 다음 테스트에 닿지 않게.
+async function waitForPageEntry() {
+  await waitFor(() => expect(window.history.state?.__overlayToken).toBeUndefined());
+}
+
+afterEach(async () => {
   vi.useRealTimers();
   vi.restoreAllMocks();
   Reflect.deleteProperty(window, 'matchMedia');
+  // 다시 연 시트가 그 위에 있으면 죽은 엔트리 건너뛰기 back 이 이어지고, 그 popstate 가 열린 시트도 닫는다.
+  if (reclaimBackHeld) {
+    releaseReclaimBack();
+    await waitForPageEntry();
+  }
+  // 시트를 연 채 끝난 테스트는 언마운트가 회수 back 을 건다 — RTL 자동 cleanup 은 이 훅 뒤라 여기서 먼저 내리고 기다린다.
+  cleanup();
+  await waitForPageEntry();
 });
 
 describe('ApplyProgressPanel', () => {
@@ -135,6 +164,11 @@ describe('ApplyProgressPanel', () => {
     // 상태와 '선택' 표기는 접근 이름에서 쉼표로 나뉜다 — '아직 안 씀선택' 처럼 붙지 않게(쉼표 뒤 공백은 jsdom 이 잘라 낸다).
     expect(screen.getByRole('button', { name: /하고 싶은 말/ })).toHaveAccessibleName(/^하고 싶은 말, 아직 안 씀, ?선택$/);
     expect(screen.getByRole('button', { name: /지원 동기는\?/ })).toHaveAccessibleName('지원 동기는?, 답함');
+  });
+
+  it('답한 문항도 오류에 걸렸으면(예: 글자 수 상한 초과) 답함이 아니라 확인 필요로 읽힌다', () => {
+    renderPanel({ answers: [{ questionId: 'q1', values: ['열정'] }], fieldErrorQuestionIds: new Set(['q1']) });
+    expect(screen.getByRole('button', { name: /^지원 동기는\?/ })).toHaveAccessibleName('지원 동기는?, 확인 필요');
   });
 
   it('필드 오류가 있으면 확인할 문항 수를 알린다', () => {
@@ -261,7 +295,7 @@ describe('ApplyProgressPanel', () => {
 
   it('회수 popstate 가 오지 않으면 400ms 폴백 뒤 다음 프레임에 이동한다', () => {
     // history.back 을 막아 popstate 가 오지 않는 닫힘을 만든다 — popstate 경로와 구별하려고 400ms 전에는 불리지 않았음을 본다.
-    vi.spyOn(window.history, 'back').mockImplementation(() => {});
+    holdReclaimBack();
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame'] });
     const onJump = vi.fn();
     renderPanel({ onJump });
@@ -280,8 +314,37 @@ describe('ApplyProgressPanel', () => {
     expect(onJump).toHaveBeenCalledWith('q2');
   });
 
+  it('회수 popstate 가 오면 400ms 폴백을 기다리지 않고 그 다음 프레임에 고른 문항으로 포커스를 보낸다', () => {
+    // 회수 back 을 붙잡았다가 놓아 popstate 가 오는 때를 정한다(jsdom 의 이동 태스크도 가짜 setTimeout 을 탄다).
+    holdReclaimBack();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame'] });
+    const onJump = vi.fn((questionId: string) => document.getElementById(`q-${questionId}`)?.focus());
+    renderPanel({ onJump });
+
+    fireEvent.click(screen.getByRole('button', { name: /작성 현황 보기/ }));
+    const sheet = screen.getByRole('dialog', { name: '작성 현황' });
+    fireEvent.click(within(sheet).getByRole('button', { name: /주 활동 요일은\?/ }));
+    // 닫힘 포커스(Radix 의 setTimeout(0))는 지났지만 popstate 가 아직 없다 — 폴백을 기다리는 중이라 이동하지 않았다.
+    act(() => {
+      vi.advanceTimersByTime(50);
+    });
+    expect(onJump).not.toHaveBeenCalled();
+
+    act(() => {
+      releaseReclaimBack();
+      vi.advanceTimersByTime(1);
+    });
+    // popstate 는 왔고, 스크롤 복원 뒤로 미루는 다음 프레임 전이다.
+    expect(onJump).not.toHaveBeenCalled();
+    act(() => {
+      vi.advanceTimersByTime(16);
+    });
+    expect(onJump).toHaveBeenCalledWith('q2');
+    expect(document.getElementById('q-q2')).toHaveFocus();
+  });
+
   it('시트에서 고른 직후 패널이 언마운트되면 시간이 흘러도 이동하지 않는다', () => {
-    vi.spyOn(window.history, 'back').mockImplementation(() => {});
+    holdReclaimBack();
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame'] });
     const onJump = vi.fn();
     const { unmount } = renderPanel({ onJump });
@@ -302,7 +365,7 @@ describe('ApplyProgressPanel', () => {
     ['폴백 뒤 다음 프레임 대기 중', 400],
   ])('%s에 패널이 언마운트되면 이동하지 않는다', (_caseName, elapsedMs) => {
     // 언마운트 정리가 걸려 있는 리스너·타이머·프레임을 걷는지 본다(위 테스트는 고른 문항을 버리는 쪽만 본다).
-    vi.spyOn(window.history, 'back').mockImplementation(() => {});
+    holdReclaimBack();
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame'] });
     const onJump = vi.fn();
     const { unmount } = renderPanel({ onJump });
@@ -354,7 +417,7 @@ describe('ApplyProgressPanel', () => {
 
   it('시트에서 문항을 고른 직후(이동 대기 중) 1024px 이상으로 넓어지면 고른 문항으로 포커스가 간다', () => {
     const viewport = stubDesktopMediaQuery();
-    vi.spyOn(window.history, 'back').mockImplementation(() => {});
+    holdReclaimBack();
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame'] });
     const onJump = vi.fn((questionId: string) => document.getElementById(`q-${questionId}`)?.focus());
     renderPanel({ onJump });
@@ -377,7 +440,7 @@ describe('ApplyProgressPanel', () => {
     ['폴백 타이머 대기 중', 100],
     ['폴백 뒤 다음 프레임 대기 중', 400],
   ])('%s에 시트를 다시 열면 시간이 흘러도 앞서 고른 문항으로 이동하지 않는다', (_caseName, elapsedMs) => {
-    vi.spyOn(window.history, 'back').mockImplementation(() => {});
+    holdReclaimBack();
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame'] });
     const onJump = vi.fn();
     renderPanel({ onJump });
