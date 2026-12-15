@@ -5,7 +5,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { setupServer } from 'msw/node';
 import { http, HttpResponse } from 'msw';
 import { createApiClient } from '@duing/api';
-import type { MyClubRegistrationSummary, SubmitClubRegistrationPayload } from '@duing/types';
+import type {
+  MyClubRegistrationDetail,
+  MyClubRegistrationSummary,
+  SubmitClubRegistrationPayload,
+} from '@duing/types';
 import { ApiClientProvider } from '../src/api-context';
 import { clubRegistrationQueryKeys } from '../src/clubRegistrationQueryKeys';
 import {
@@ -33,6 +37,31 @@ const pendingSummary: MyClubRegistrationSummary = {
   rejectionReason: null,
   submittedAt: '2026-12-20T01:00:00Z',
   reviewedAt: null,
+};
+
+const rejectedDetail: MyClubRegistrationDetail = {
+  ...pendingSummary,
+  status: 'REJECTED',
+  rejectionReason: '회칙에 회계 조항이 없습니다.',
+  reviewedAt: '2026-12-22T02:00:00Z',
+  category: 'ACADEMIC',
+  division: null,
+  college: 'IT_ENGINEERING',
+  department: null,
+  tagline: '코드로 함께 자라요',
+  description: '매주 모여 코드를 써요',
+  logoUrl: null,
+  memberCount: 12,
+  minMembersRequired: 1,
+  members: null,
+  advisor: null,
+  detailsUnavailable: false,
+  purged: false,
+  advisorConsentConfirmed: false,
+  bylawsText: null,
+  bylawsCoversMembership: false,
+  bylawsCoversOfficers: false,
+  bylawsCoversFinance: false,
 };
 
 const collegePayload: SubmitClubRegistrationPayload = {
@@ -100,6 +129,19 @@ describe('useMyClubRegistrationQuery / useMyClubRegistrationDetailsQuery', () =>
     expect(result.current.fetchStatus).toBe('idle');
   });
 
+  it('상세는 보는 화면이 사라지면 캐시에 남기지 않는다(gcTime 0 — 명단 개인정보)', async () => {
+    server.use(http.get(DETAILS_URL, () => HttpResponse.json({ ok: true, data: rejectedDetail, message: null })));
+    const queryClient = newQueryClient();
+    const { result, unmount } = renderHook(() => useMyClubRegistrationDetailsQuery(true), {
+      wrapper: makeWrapper(queryClient),
+    });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+    unmount();
+
+    await waitFor(() => expect(queryClient.getQueryState(clubRegistrationQueryKeys.details)).toBeUndefined());
+  });
+
   it('백엔드가 없으면(404 — FE 선배포·BE 롤백 중) 다시 요청하지 않는다', async () => {
     let mineRequests = 0;
     server.use(
@@ -147,9 +189,9 @@ describe('useClubRegistrationNameCheckQuery', () => {
 
 describe('useSubmitClubRegistrationMutation — 내 신청 무효화', () => {
   it.each([
-    ['성공', () => HttpResponse.json({ ok: true, data: { clubId: 77 }, message: null }, { status: 201 })],
-    ['실패(409)', () => HttpResponse.json({ ok: false, data: null, message: '이미 심사 중인 신청이 있습니다.' }, { status: 409 })],
-  ])('%s 뒤에도 요약을 다시 받고, 상세 캐시는 지우고, 이름 확인 캐시는 무효로 만든다', async (_label, submitResponse) => {
+    ['성공', () => HttpResponse.json({ ok: true, data: { clubId: 77 }, message: null }, { status: 201 }), true],
+    ['실패(409)', () => HttpResponse.json({ ok: false, data: null, message: '이미 심사 중인 신청이 있습니다.' }, { status: 409 }), false],
+  ])('%s 뒤에도 요약을 다시 받고 이름 확인 캐시는 무효로 만든다 — 상세 캐시는 성공했을 때만 지운다', async (_label, submitResponse, detailsRemoved) => {
     let mineRequests = 0;
     server.use(
       http.get(MINE_URL, () => {
@@ -172,8 +214,50 @@ describe('useSubmitClubRegistrationMutation — 내 신청 무효화', () => {
     });
 
     await waitFor(() => expect(queryClient.getQueryData(clubRegistrationQueryKeys.mine)).toEqual(pendingSummary));
-    expect(queryClient.getQueryState(clubRegistrationQueryKeys.details)).toBeUndefined();
+    if (detailsRemoved) {
+      expect(queryClient.getQueryState(clubRegistrationQueryKeys.details)).toBeUndefined();
+    } else {
+      expect(queryClient.getQueryState(clubRegistrationQueryKeys.details)?.isInvalidated).toBe(true);
+    }
     expect(queryClient.getQueryState(clubRegistrationQueryKeys.nameCheck('두잉 코딩'))?.isInvalidated).toBe(true);
+  });
+
+  // '고쳐서 다시 신청' 화면은 상세를 보며 폼을 그린다 — 제출이 실패했는데 상세가 pending 으로 떨어지면 적던 폼이 다시 그려진다.
+  it('실패(409)하면 화면이 보고 있는 상세 데이터를 그대로 두고 pending 으로 떨어뜨리지 않는다', async () => {
+    let detailsRequests = 0;
+    server.use(
+      http.get(MINE_URL, () => HttpResponse.json({ ok: true, data: rejectedDetail, message: null })),
+      http.get(DETAILS_URL, () => {
+        detailsRequests += 1;
+        return HttpResponse.json({ ok: true, data: rejectedDetail, message: null });
+      }),
+      http.post(SUBMIT_URL, () =>
+        HttpResponse.json({ ok: false, data: null, message: '이미 심사 중인 신청이 있습니다.' }, { status: 409 }),
+      ),
+    );
+    const queryClient = newQueryClient();
+    const observedDetailStatuses: string[] = [];
+    const { result } = renderHook(
+      () => {
+        const details = useMyClubRegistrationDetailsQuery(true);
+        observedDetailStatuses.push(details.status);
+        return { details, submit: useSubmitClubRegistrationMutation() };
+      },
+      { wrapper: makeWrapper(queryClient) },
+    );
+    await waitFor(() => expect(result.current.details.isSuccess).toBe(true));
+    const loadedDetail = result.current.details.data;
+    const statusCountBeforeSubmit = observedDetailStatuses.length;
+
+    await act(async () => {
+      await result.current.submit.mutateAsync(collegePayload).catch(() => undefined);
+    });
+    await waitFor(() => expect(result.current.details.isFetching).toBe(false));
+
+    expect(result.current.submit.isError).toBe(true);
+    expect(result.current.details.data).toBe(loadedDetail);
+    expect(observedDetailStatuses.slice(statusCountBeforeSubmit)).not.toContain('pending');
+    expect(detailsRequests).toBe(2);
   });
 
   it('성공하면 만들어진 clubId 를 돌려준다', async () => {

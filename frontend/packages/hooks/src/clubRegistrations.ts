@@ -11,10 +11,12 @@ const retryUnlessNotFound = retryUnlessStatuses(404);
 // 서버 이름 확인과 같은 상한(strip 뒤 100자) — 넘으면 서버가 400 이라 묻지 않는다.
 const NAME_MAX_LENGTH = 100;
 
-// 제출·취소 뒤 — 명단을 복호화한 상세 캐시는 지우고(다시 받지 않는다, 개인정보 최소화), 나머지(요약·이름 확인)는 무효화한다.
-// 지우기를 먼저 해야 all 무효화가 상세를 다시 부르지 않는다.
-function refreshAfterChange(queryClient: QueryClient) {
-  queryClient.removeQueries({ queryKey: clubRegistrationQueryKeys.details });
+// 제출·취소 뒤 — 요약·이름 확인·상세를 모두 무효화한다(켜진 조회만 다시 받는다).
+// 성공했을 때만 명단을 복호화한 상세 캐시를 지운다(옛 신청의 명단을 다시 받지 않는다, 개인정보 최소화). 지우기를 먼저 해야
+// all 무효화가 상세를 다시 부르지 않는다. 실패 때 지우면 상세를 보고 있는 '고쳐서 다시 신청' 화면의 데이터가 pending 으로
+// 떨어져 적던 폼이 다시 그려지므로, 실패 때는 무효화만 한다(같은 데이터를 배경에서 다시 받는다).
+function refreshAfterChange(queryClient: QueryClient, succeeded: boolean) {
+  if (succeeded) queryClient.removeQueries({ queryKey: clubRegistrationQueryKeys.details });
   return queryClient.invalidateQueries({ queryKey: clubRegistrationQueryKeys.all });
 }
 
@@ -35,6 +37,8 @@ export function useMyClubRegistrationDetailsQuery(enabled: boolean) {
     queryFn: () => client.clubRegistrations.getMineDetails(),
     enabled,
     retry: retryUnlessNotFound,
+    // 결과가 명단 원본 개인정보라 기본값(5분)이면 화면을 떠나도 캐시에 상주한다 — 옵저버가 떨어지는 즉시 버린다(admin.ts useAdminUserPhoneMutation 전례).
+    gcTime: 0,
   });
 }
 
@@ -56,8 +60,8 @@ export function useSubmitClubRegistrationMutation() {
     mutationFn: (payload: SubmitClubRegistrationPayload) => client.clubRegistrations.submit(payload),
     // 성공·실패 모두 다시 받는다(시간 초과인데 서버는 커밋한 경우 대비). 재조회는 기다리지 않는다 —
     // 신청서는 성공 직후 완료 화면으로 바뀌어야 하는데, 기다리면 그 사이 요약이 '심사 중'으로 바뀌어 현황 화면이 먼저 스친다.
-    onSettled: () => {
-      refreshAfterChange(queryClient);
+    onSettled: (_created, submitError) => {
+      refreshAfterChange(queryClient, submitError === null);
     },
   });
 }
@@ -68,6 +72,6 @@ export function useCancelClubRegistrationMutation() {
   return useMutation({
     mutationFn: () => client.clubRegistrations.cancel(),
     // 요약 재조회까지 기다린다 — 확인 창이 '취소 중'으로 남아 있다가 요약이 비는 순간 화면이 신청서로 바뀐다.
-    onSettled: () => refreshAfterChange(queryClient),
+    onSettled: (_cancelled, cancelError) => refreshAfterChange(queryClient, cancelError === null),
   });
 }
