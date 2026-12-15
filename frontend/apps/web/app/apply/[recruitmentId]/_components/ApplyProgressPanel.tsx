@@ -8,7 +8,7 @@ import { cn } from '@/app/_lib/cn';
 import { Check, X } from '@/components/duing/Icon';
 import { ButtonSpinner } from '@/components/loading/Spinner';
 import { Sheet, SheetClose, SheetContent, SheetTitle } from '@/components/ui/sheet';
-import { runAfterOverlayTraversal } from '../_lib/afterOverlayTraversal';
+import { runAfterOverlayTraversal } from '@/app/_lib/afterOverlayTraversal';
 import { computeApplyProgress, progressGuidance } from '../_lib/applyAnswers';
 import type { ApplyProgress, ProgressGuidanceTone } from '../_lib/applyAnswers';
 import type { DraftAnswer, RecruitmentQuestionItem } from '@duing/types';

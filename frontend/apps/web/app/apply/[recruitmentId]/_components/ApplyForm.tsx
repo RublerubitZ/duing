@@ -30,7 +30,7 @@ import { ApplyGuideCard } from './ApplyGuideCard';
 import { ApplyProgressPanel } from './ApplyProgressPanel';
 import { toRoute } from '../../../_lib/route';
 import { captureEvent } from '../../../_lib/analytics';
-import { runAfterOverlayTraversal } from '../_lib/afterOverlayTraversal';
+import { runAfterOverlayTraversal } from '@/app/_lib/afterOverlayTraversal';
 import { collectAnswerViolations, fieldErrorSummary } from '../_lib/applyAnswers';
 
 type Props = {
