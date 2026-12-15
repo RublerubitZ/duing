@@ -236,3 +236,86 @@ describe('TermsPage 처리 위탁·국외 이전·분석 쿠키 고지', () => {
     ).toBeInTheDocument();
   });
 });
+
+// 동아리 등록 신청(설계 스펙 §9) — 총동연 공동 운영(결정 D6)과 신청 명단(신청자에게서 받는 제3자 정보)의 수집·목적·보유·출처 고지.
+describe('TermsPage 동아리 등록 신청·총동연 공동 운영 고지', () => {
+  it('처리방침 서문이 총동아리연합회와의 공동 운영과 총동연 담당자의 열람 범위를 밝힌다', () => {
+    render(<TermsPage />);
+
+    expect(
+      screen.getByText(
+        /두잉은 두잉 운영팀이 대구대학교 총동아리연합회와 협력하여 공동으로 운영합니다\. 총동아리연합회 담당자는 동아리 등록 심사와 동아리 관리에 필요한 범위에서 개인정보를 열람·처리합니다\./,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('이용약관 제1조의 운영자 표기도 공동 운영으로 맞추고, 예전 "학생들이 자율적으로 운영" 표기는 없다', () => {
+    render(<TermsPage />);
+    const purpose = within(articleOf('제1조 (목적)'));
+
+    expect(
+      purpose.getByText(/두잉은 두잉 운영팀이 대구대학교 총동아리연합회와 협력하여 공동으로 운영하는 서비스입니다\./),
+    ).toBeInTheDocument();
+    expect(purpose.queryByText(/학생들이 자율적으로 운영하는/)).not.toBeInTheDocument();
+  });
+
+  it('1조가 등록 신청으로 받는 항목과, 신청자가 아닌 분의 정보는 신청자에게서 받는다는 점을 적는다', () => {
+    render(<TermsPage />);
+    const collected = within(articleOf('1. 수집하는 개인정보 항목'));
+
+    expect(
+      collected.getByText(
+        /^동아리 등록 신청: 동아리 정보·회칙, 신청자가 적은 회원 명단\(이름·학번·학과·전화번호\)과 임원·지도교수 정보\(이름·소속\)\. 신청자가 아닌 분의 정보는 신청자에게서 받습니다\.$/,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('2조가 등록 신청 심사와 결과 안내를 목적으로 적는다', () => {
+    render(<TermsPage />);
+    const purposes = within(articleOf('2. 개인정보의 수집·이용 목적'));
+
+    expect(
+      purposes.getByText(/^동아리 등록 신청 심사\(회원·임원·지도교수 요건 확인\)와 결과 안내$/),
+    ).toBeInTheDocument();
+  });
+
+  it('3조가 명단·임원·지도교수 정보의 처리 후 45일 보관·파기, 남기는 동아리 기록, 백업 잔존을 한 줄로 적는다', () => {
+    render(<TermsPage />);
+    const retention = within(articleOf('3. 개인정보의 보유 및 이용 기간'));
+
+    expect(
+      retention.getByText(
+        /^동아리 등록 신청의 회원 명단·임원·지도교수 정보는 심사가 끝난 뒤\(승인·반려·취소\) 45일 동안 보관하고 파기합니다\. 동아리 정보·회칙·처리 결과·반려 사유·회원 수는 동아리 기록으로 계속 보관합니다\. 파기 전에 만들어진 데이터베이스 백업에는 백업 생성 후 30일 동안 암호화된 상태로 남을 수 있습니다\.$/,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('7조가 신청 명단에 든 분의 수집 출처·목적 확인과 처리정지 요구권을 알린다', () => {
+    render(<TermsPage />);
+    const rights = within(articleOf('7. 정보주체의 권리·의무 및 행사방법'));
+
+    expect(
+      rights.getByText(
+        /^신청자가 제출한 명단에 포함된 분은 수집 출처·목적 확인과 처리정지를 요구할 수 있습니다\.$/,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('11조가 총동아리연합회의 등록 신청 자료 열람 요청 접수 역할을 적는다', () => {
+    render(<TermsPage />);
+    const officer = within(articleOf('11. 개인정보 보호책임자 및 문의'));
+
+    expect(
+      officer.getByText(
+        /^동아리 등록 신청 자료의 열람·처리정지 요청은 대구대학교 총동아리연합회에서도 접수하며, 접수된 요청은 운영팀이 함께 처리합니다\.$/,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  // 회귀 가드 — 지금도 통과한다. 총동연 열람은 운영 내부 처리로 본다(결정 D6)라 4조(제3자 제공)에 총동연을 적지 않는다.
+  it('4조(제3자 제공)에는 총동아리연합회를 적지 않는다', () => {
+    render(<TermsPage />);
+
+    expect(within(articleOf('4. 개인정보의 제3자 제공')).queryByText(/총동아리연합회/)).not.toBeInTheDocument();
+  });
+});
