@@ -111,6 +111,15 @@ class OpsSlackMessageFormatterTest {
     }
 
     @Test
+    @DisplayName("Slack 메시지에 넣는 사용자 입력 값의 & < > 는 이스케이프돼 <!channel> 같은 제어 문자열로 해석되지 않는다")
+    void userInputFieldsAreEscapedForSlack() {
+        String message = formatter.clubCreated(new ClubCreatedEvent(7L, "<!channel> R&D <b>", 5L));
+
+        assertThat(message).contains("동아리: &lt;!channel&gt; R&amp;D &lt;b&gt;");
+        assertThat(message).doesNotContain("<!channel>");
+    }
+
+    @Test
     @DisplayName("자동승인 초대 발급 메시지는 동아리·id·정원·KST 만료·발급자만 싣고 코드 값은 싣지 않는다")
     void clubInviteAutoApproveIssuedMessage() {
         String message = formatter.clubInviteAutoApproveIssued(new ClubInviteAutoApproveIssuedEvent(

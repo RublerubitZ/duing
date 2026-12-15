@@ -333,6 +333,14 @@ public class OpsSlackMessageFormatter {
 
     /** 값이 없는 줄은 출력하지 않는다(스펙 §14) — null 을 돌려주고 compose 가 거른다. */
     private static String field(String label, Object value) {
-        return value == null ? null : label + ": " + value;
+        return value == null ? null : label + ": " + escapeForSlack(String.valueOf(value));
+    }
+
+    /**
+     * Slack mrkdwn 제어 문자 이스케이프 — 동아리 이름 같은 사용자 입력이 {@code <!channel>}·링크로 해석되지 않게 한다
+     * (Slack 이 요구하는 세 문자만, & 를 먼저 바꾼다 — 동아리 등록 신청 스펙 §7-4).
+     */
+    private static String escapeForSlack(String text) {
+        return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
     }
 }
