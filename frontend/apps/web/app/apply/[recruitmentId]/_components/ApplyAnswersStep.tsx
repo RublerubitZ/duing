@@ -1,8 +1,12 @@
 'use client';
 
 import { cn } from '@/app/_lib/cn';
+import { FOCUS_SCROLL_MARGIN_CLASS } from '@/components/progress/ProgressRail';
 import { TEXT_ANSWER_MAX_LENGTH } from '../_lib/applyAnswers';
 import type { DraftAnswer, RecruitmentQuestionChoice, RecruitmentQuestionItem } from '@duing/types';
+
+// 정의는 고정 바를 그리는 진행 레일(ProgressRail)로 옮겼다 — 지원서 컴포넌트(ApplyForm·ApplyGuideCard)는 지금처럼 여기서 가져간다.
+export { FOCUS_SCROLL_MARGIN_CLASS };
 
 type Props = {
   questions: RecruitmentQuestionItem[];
@@ -16,10 +20,6 @@ type Props = {
 // 고대비에서는 그 색도 같은 시스템 색이라 오류 카드에 굵은 외곽선을 더한다(카드는 포커스를 받지 않아 포커스 링과 겹치지 않고, 레이아웃도 밀리지 않는다).
 // 패딩은 이 div 에 둔다 — fieldset 에 주면 legend 가 윗변에 붙을 수 있다.
 const QUESTION_CARD_CLASS = 'rounded-lg border border-transparent bg-paper p-5 lg:px-7 lg:pb-7 lg:pt-[26px]';
-
-// 포커스 이동(첫 위반·레일·시트)과 Tab 이 모바일 sticky 상단 바(상태에 따라 53~98px)·fixed 하단 바에 가리지 않게 하는 여백 — scroll-margin 은 포커스되는 요소 자신의 값만 쓰인다.
-// 바가 흐름에 있는 짧은 화면(1024 미만이면서 높이 400 이하, ApplyForm 상단 바와 같은 조건)은 0 — 가릴 바가 없는데 112px 씩 비켜 스크롤하지 않게.
-export const FOCUS_SCROLL_MARGIN_CLASS = 'scroll-mb-28 scroll-mt-28 max-lg:[@media(max-height:400px)]:scroll-m-0';
 
 // 모바일 16px — iOS Safari 는 16px 미만 입력칸에 포커스하면 화면을 확대한다.
 const TEXTAREA_CLASS = cn(
