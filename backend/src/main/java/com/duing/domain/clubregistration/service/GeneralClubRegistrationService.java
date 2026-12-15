@@ -137,6 +137,12 @@ public class GeneralClubRegistrationService implements ClubRegistrationService {
         throw new ClubRegistrationException.NotFound();
     }
 
+    @Override
+    @Transactional
+    public void cancelOpenOnWithdrawal(Long userId) {
+        lockOpenRegistrationClub(userId).ifPresent(openClub -> cancelLocked(openClub, userId));
+    }
+
     private MyClubRegistrationDetail toDetail(ClubRegistration registration, Club club) {
         ClubRegistrationDetails details = clubRegistrationDetailsReader.read(registration);
         boolean purged = registration.getPiiPurgedAt() != null;

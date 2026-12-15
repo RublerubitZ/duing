@@ -21,4 +21,10 @@ public interface ClubRegistrationService {
 
     /** 내 열린 신청 취소 — 없고 최근 신청이 승인·운영 중단이면 409, 둘 다 없으면 404. */
     void cancelMine(Long userId);
+
+    /**
+     * 회원 탈퇴 때 열린 신청(승인 대기·반려)을 취소한다(스펙 §7-5). 호출자가 users 행을 먼저 잠근다.
+     * 잠근 뒤 승인됐거나 삭제된 건은 예외 없이 건너뛴다 — 이어지는 회장 검사가 탈퇴를 막는다.
+     */
+    void cancelOpenOnWithdrawal(Long userId);
 }
