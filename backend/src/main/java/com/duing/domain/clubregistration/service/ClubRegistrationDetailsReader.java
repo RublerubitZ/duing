@@ -21,8 +21,8 @@ public class ClubRegistrationDetailsReader {
 
     /**
      * null 이면 셋 중 하나다 — 남긴 자료가 없거나(단과대·지도교수 없음), 파기됐거나(pii_purged_at 이 있으면 암호문이 남아 있어도
-     * 풀지 않는다), 풀 수 없다. 500 을 내지 않는다. 호출 측은 파기되지 않았고 암호문이 있는데 null 이면 '불러오지 못함'
-     * (detailsUnavailable)으로 내린다. 모르는 JSON 키는 레코드의 @JsonIgnoreProperties 가 무시한다.
+     * 풀지 않는다), 풀 수 없다. 500 을 내지 않는다. '불러오지 못함'(detailsUnavailable) 판정은 호출 측이 이 결과로
+     * {@link #isUnavailable} 을 불러 정한다. 모르는 JSON 키는 레코드의 @JsonIgnoreProperties 가 무시한다.
      */
     public ClubRegistrationDetails read(ClubRegistration registration) {
         String encryptedDetails = registration.getEncryptedDetails();
@@ -50,13 +50,22 @@ public class ClubRegistrationDetailsReader {
      * '불러오지 못함'(detailsUnavailable) 판정 — 신청자 본인 상세와 총동연 신청 자료가 이 하나를 쓴다. 파기 표시가 있으면 아니다.
      * 암호문이 있는데 못 읽었으면 그렇다. 중앙 신청은 늘 명단이 있으므로 파기 표시 없이 명단이 없으면(암호문 없음·빈 명단) 자료
      * 손상이다 — 요건 점검의 UNAVAILABLE 과 같은 판정. 단과대가 지도교수를 안 적어 암호문이 없는 것은 '남긴 자료 없음'이라 아니다.
+     * 명단 손상은 {@link #read} 가 로그를 남기지 않는 경우라 여기서 ERROR 한 줄을 남긴다(복호화 실패는 read 가 이미 남겨 건너뛴다).
+     * 두 호출 측 모두 조회 한 번에 한 번만 부른다.
      */
     public static boolean isUnavailable(ClubRegistration registration, ClubRegistrationDetails details) {
         if (registration.getPiiPurgedAt() != null) {
             return false;
         }
         if (registration.isCentralClub()) {
-            return details == null || details.members() == null || details.members().isEmpty();
+            boolean readFailed = registration.getEncryptedDetails() != null && details == null;
+            boolean missingRoster = !readFailed
+                    && (details == null || details.members() == null || details.members().isEmpty());
+            if (missingRoster) {
+                log.error("[동아리 등록 신청] 신청 자료 명단 없음 - registrationId={}, cause=MissingRoster",
+                        registration.getId());
+            }
+            return readFailed || missingRoster;
         }
         return registration.getEncryptedDetails() != null && details == null;
     }
