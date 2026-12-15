@@ -133,7 +133,7 @@ UPDATE bank_matching_setting SET last_synced_at = NULL WHERE club_id = <club_id>
 할 일·손으로 다시 볼 명령은 [`UPTIME.md`](./UPTIME.md#배포-직후-확인) 의 '배포 직후 확인' 에 있다. 실패해도 워크플로는 되돌리지 않는다.
 
 main push·`BACKEND_IMAGE` 롤백·배포 재실행은 매일 잡 시각을 피한다 — 23:55\~00:03(00:01 `AdminPendingSnapshotJob`, 놓친 날은 처리 대기
-추이에 '기록 없음'), 00:35\~00:45(00:40 `RecruitmentAutoCloseJob`), 04:35\~04:45(04:40 `FederationInquiryPurgeJob`), 09:25\~09:35(09:30
+추이에 '기록 없음'), 00:35\~00:45(00:40 `RecruitmentAutoCloseJob`), 04:35\~04:50(04:40 `FederationInquiryPurgeJob`·04:45 `ClubRegistrationPurgeJob`), 09:25\~09:35(09:30
 `ApplicationPendingReminderJob`). 매일 잡 시각에 컨테이너가 내려가 있으면 그날 실행은 건너뛴다(기동할 때 따라잡지 않는다). 건너뛴 날은 예정 시각 2시간 뒤부터 다음
 실행까지 총동연 홈 '자동 작업' 카드에 '늦음'이 켜진다(판정은 마지막 기록 뒤 26시간) — 그래서 배포 직후 카드의 '정상'은 그날 잡이 돌았다는
 뜻이 아니다. 도는 중에 내려가면 정상 종료가 진행 중인 잡을 최대 30초 기다려 대개 끝까지 돌고, 그보다 길게 도는 실행은 '실패'로 남거나
