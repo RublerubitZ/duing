@@ -65,7 +65,7 @@ class ClubNameRaceGuardTest {
         doThrow(uniqueViolation("uk_club_name_active")).when(clubRepository).flush();
 
         CreateClubCommand createCommand = new CreateClubCommand(
-                "두잉", ClubCategory.ACADEMIC, null, "설명", null, 5L, false, null, null);
+                "두잉", ClubCategory.ACADEMIC, null, "설명", null, 5L, false, null, null, null);
 
         assertThatThrownBy(() -> clubService.create(createCommand))
                 .isInstanceOf(ClubException.DuplicateClubNameException.class);
@@ -81,7 +81,7 @@ class ClubNameRaceGuardTest {
         doThrow(foreignViolation).when(clubRepository).flush();
 
         CreateClubCommand createCommand = new CreateClubCommand(
-                "두잉", ClubCategory.ACADEMIC, null, "설명", null, 5L, false, null, null);
+                "두잉", ClubCategory.ACADEMIC, null, "설명", null, 5L, false, null, null, null);
 
         assertThatThrownBy(() -> clubService.create(createCommand)).isSameAs(foreignViolation);
     }

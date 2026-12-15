@@ -103,7 +103,8 @@ public class GeneralClubService implements ClubService {
                 createClubCommand.logoUrl(),
                 createClubCommand.centralClub(),
                 createClubCommand.college(),
-                createClubCommand.department()
+                createClubCommand.department(),
+                createClubCommand.tagline()
         );
         Club savedClub;
         try {

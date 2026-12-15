@@ -205,7 +205,7 @@ class OpsSlackMonitoringIntegrationTest extends IntegrationTestBase {
 
         Long clubId = clubService.create(new CreateClubCommand(
                 "두잉운영동아리", ClubCategory.ACADEMIC, null, "설명", null,
-                leader.getId(), false, null, null));
+                leader.getId(), false, null, null, null));
         ArgumentCaptor<String> createdCaptor = ArgumentCaptor.forClass(String.class);
         verify(slackNotifier, timeout(ASYNC_WAIT_MS)).send(createdCaptor.capture());
         assertThat(createdCaptor.getValue()).contains("이벤트: CLUB_CREATED", "동아리: 두잉운영동아리",

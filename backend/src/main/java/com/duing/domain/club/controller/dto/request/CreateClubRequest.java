@@ -46,6 +46,6 @@ public record CreateClubRequest(
 
     public CreateClubCommand toCommand() {
         return new CreateClubCommand(
-                name, category, division, description, logoUrl, leaderId, centralClub, college, department);
+                name, category, division, description, logoUrl, leaderId, centralClub, college, department, null);
     }
 }
