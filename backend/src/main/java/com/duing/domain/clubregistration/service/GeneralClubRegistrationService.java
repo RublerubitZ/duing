@@ -1,5 +1,9 @@
 package com.duing.domain.clubregistration.service;
 
+import com.duing.domain.club.entity.Club;
+import com.duing.domain.club.entity.ClubStatus;
+import com.duing.domain.club.repository.ClubRepository;
+import com.duing.domain.club.service.ClubClosureService;
 import com.duing.domain.club.service.ClubService;
 import com.duing.domain.club.service.dto.command.CreateClubCommand;
 import com.duing.domain.clubregistration.entity.ClubRegistration;
@@ -19,6 +23,7 @@ import com.duing.global.time.TimeMapper;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Clock;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -33,7 +38,9 @@ public class GeneralClubRegistrationService implements ClubRegistrationService {
 
     private final ClubRegistrationRepository clubRegistrationRepository;
     private final UserRepository userRepository;
+    private final ClubRepository clubRepository;
     private final ClubService clubService;
+    private final ClubClosureService clubClosureService;
     private final ClubRegistrationCipher clubRegistrationCipher;
     private final ObjectMapper objectMapper;
     private final FileStorageService fileStorageService;
@@ -48,12 +55,21 @@ public class GeneralClubRegistrationService implements ClubRegistrationService {
         Long requesterId = command.requesterUserId();
         // ① users 잠금 — 같은 학생의 제출·취소·탈퇴를 직렬화한다. 이 트랜잭션의 첫 조회다
         //    (잠금 순서 users → club → club_registration → club_member, 스펙 §4).
-        User requester = userRepository.findByIdForUpdate(requesterId)
-                .orElseThrow(UserException.UserNotFoundException::new);
+        userRepository.findByIdForUpdate(requesterId).orElseThrow(UserException.UserNotFoundException::new);
+        // ② 열린 신청 — 승인 대기면 409, 반려면 같은 트랜잭션에서 취소하고 새로 받는다(다시 신청).
+        //    뒤 단계가 실패하면 취소까지 함께 롤백된다.
+        lockOpenRegistrationClub(requesterId).ifPresent(openClub -> {
+            if (openClub.getStatus() == ClubStatus.PENDING_APPROVAL) {
+                throw new ClubRegistrationException.OpenRegistrationExists();
+            }
+            cancelLocked(openClub, requesterId);
+        });
+        // 취소의 연쇄 정리가 영속성 컨텍스트를 비웠을 수 있어 신청자를 다시 읽는다(행 잠금은 트랜잭션 끝까지 유지된다).
+        User requester = userRepository.findById(requesterId).orElseThrow(UserException.UserNotFoundException::new);
         // ③ 요건 — 회장 행 학번은 신청자 학번과 같아야 한다.
         ClubRegistrationRequirementPolicy.Validated validated =
                 ClubRegistrationRequirementPolicy.validate(command, requester.getStudentId());
-        // ④ 로고 — 본인이 올린 동아리 로고만
+        // ④ 로고 — 본인이 올린 동아리 로고만. 다시 신청에서 같은 로고를 쓰면 ②에서 해제된 것을 다시 활성화한다.
         String logoUrl = command.logoUrl() == null || command.logoUrl().isBlank() ? null : command.logoUrl().strip();
         activateOwnLogo(requesterId, logoUrl);
         // ⑤ 승인 대기 동아리 + 신청자 회장 등록(기존 Slack '동아리 생성' 알림도 여기서 나간다)
@@ -69,6 +85,27 @@ public class GeneralClubRegistrationService implements ClubRegistrationService {
         // ⑦ 접수 알림은 커밋 뒤 리스너가 보낸다 — 롤백되면 나가지 않는다.
         eventPublisher.publishEvent(new ClubRegistrationSubmittedEvent(registration.getId(), clubId, validated.name()));
         return clubId;
+    }
+
+    /**
+     * 열린 신청 찾기 규칙(스펙 §4) — 호출자가 users 행을 먼저 잠근다. 후보 동아리 id 를 투영으로만 찾고(Club 엔티티를 먼저
+     * 읽지 않는다), 그 동아리를 잠근 뒤 상태를 다시 본다. 잠금이 비었거나(그새 총동연이 폐쇄) 잠근 뒤 승인 대기·반려가 아니면
+     * (그새 승인) 열린 신청이 없다.
+     */
+    private Optional<Club> lockOpenRegistrationClub(Long requesterId) {
+        return clubRegistrationRepository.findOpenClubIdByRequester(requesterId)
+                .flatMap(clubRepository::findByIdForUpdate)
+                .filter(lockedClub -> lockedClub.getStatus() == ClubStatus.PENDING_APPROVAL
+                        || lockedClub.getStatus() == ClubStatus.REJECTED);
+    }
+
+    /** 잠근 열린 신청을 취소한다(스펙 §7-3). 이 뒤에는 영속성 컨텍스트가 비어 있으니 쓸 엔티티는 다시 읽는다. */
+    private void cancelLocked(Club lockedClub, Long requesterId) {
+        ClubRegistration registration = clubRegistrationRepository.findByClubIdForUpdate(lockedClub.getId())
+                .orElseThrow(ClubRegistrationException.NotFound::new);
+        // 연쇄 정리가 끝에서 flush·clear 하므로 취소 시각을 먼저 기록해 그 flush 로 함께 저장한다.
+        registration.markCancelled(TimeMapper.systemNow(clock));
+        clubClosureService.cancelRegistration(lockedClub.getId(), requesterId);
     }
 
     /**
