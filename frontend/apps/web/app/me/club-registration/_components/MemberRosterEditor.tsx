@@ -26,7 +26,7 @@ type RosterColumn = {
   label: string;
   placeholder: string;
   inputMode?: 'numeric' | 'tel';
-  /** 모바일 카드(6칸 격자)에서의 자리 — 1줄 번호·삭제(3+3), 2줄 이름·학번(4+2), 3줄 학과·전화(3+3). */
+  /** 모바일 카드(6칸 격자)에서의 자리 — 1줄 번호·삭제(3+3), 2줄 이름·학번(3+3 — 8자리 학번이 390 폭에서 잘리지 않게), 3줄 학과·전화(3+3). */
   mobileCellClass: string;
 };
 
@@ -47,13 +47,13 @@ type MemberRosterRowProps = {
 };
 
 const ROSTER_COLUMNS: ReadonlyArray<RosterColumn> = [
-  { field: 'name', label: '이름', placeholder: '홍길동', mobileCellClass: 'max-md:order-3 max-md:col-span-4' },
+  { field: 'name', label: '이름', placeholder: '홍길동', mobileCellClass: 'max-md:order-3 max-md:col-span-3' },
   {
     field: 'studentId',
     label: '학번',
     placeholder: '20260001',
     inputMode: 'numeric',
-    mobileCellClass: 'max-md:order-4 max-md:col-span-2',
+    mobileCellClass: 'max-md:order-4 max-md:col-span-3',
   },
   { field: 'department', label: '학과', placeholder: '컴퓨터공학과', mobileCellClass: 'max-md:order-5 max-md:col-span-3' },
   {

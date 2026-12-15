@@ -288,8 +288,10 @@ describe('MemberRosterEditor', () => {
     expect(screen.getByText('1명')).toBeInTheDocument();
   });
 
-  it('모바일 카드의 학과·전화번호 줄은 반반으로 나눈다', () => {
+  it('모바일 카드의 이름·학번 줄과 학과·전화번호 줄은 반반으로 나눈다 — 8자리 학번이 잘리지 않게', () => {
     render(<RosterHarness initialValues={valuesWithRows(1)} />);
+    expect(screen.getByLabelText('2번째 회원 이름').closest('td')).toHaveClass('max-md:col-span-3');
+    expect(screen.getByLabelText('2번째 회원 학번').closest('td')).toHaveClass('max-md:col-span-3');
     expect(screen.getByLabelText('2번째 회원 학과').closest('td')).toHaveClass('max-md:col-span-3');
     expect(screen.getByLabelText('2번째 회원 전화번호').closest('td')).toHaveClass('max-md:col-span-3');
     expect(screen.getByLabelText('2번째 회원 이름').closest('tr')).toHaveClass('max-md:grid-cols-6');
