@@ -189,6 +189,10 @@ SELECT version, description, installed_on, success
 FROM flyway_schema_history ORDER BY installed_rank DESC LIMIT 5;
 ```
 
+새 호스트로 복원하면 옛 서버 `.env` 의 `FEE_ACCOUNT_ENC_KEY`·`CLUB_REGISTRATION_ENC_KEY` 를 **같은 값으로** 옮긴다 —
+DB 에 든 암호문(회비 계좌번호·동아리 등록 신청 명단)을 푸는 키라, 새로 만들면 백엔드는 뜨지만 그 암호문을 읽지 못한다
+(등록 신청 명단은 화면에 '불러오지 못함'으로 나온다).
+
 그다음 백엔드를 올린다. 부팅 시 Flyway 가 스냅샷 버전 이후의 마이그레이션을 자동 적용하므로,
 **올리기 전에 부록 A 를 확인**한다.
 
