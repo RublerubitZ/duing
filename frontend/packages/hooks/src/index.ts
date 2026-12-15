@@ -163,6 +163,7 @@ export {
   useAdminClubsQuery,
   useAdminActiveClubsQuery,
   useAdminClubDetailQuery,
+  useAdminClubRegistrationQuery,
   shouldRunAdminUserSearch,
   useAdminUserSearchQuery,
   useAdminUserDetailQuery,

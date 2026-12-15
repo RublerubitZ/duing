@@ -114,6 +114,7 @@ import type {
   UpdateFacilityBookingOpenDatePayload,
   AdminProfileCheck,
   UpdateAdminProfileCheckPayload,
+  AdminClubRegistration,
 } from '@duing/types';
 import { REQUEST_TIMEOUT_MS, cleanParams } from '../http';
 
@@ -145,6 +146,11 @@ export type AdminApi = {
      * 운영 중단이 아니면 409, 없거나 폐쇄된 동아리는 404.
      */
     cleanupPending(clubId: number): Promise<AdminClubPendingCleanupResult>;
+    /**
+     * 학생 등록 신청 자료(명단 복호화 포함). 학생 신청이 아닌 동아리는 200 + null(서버가 Nullable 로 약속 — BE-3),
+     * 동아리가 없거나 삭제됐으면 404.
+     */
+    getRegistration(clubId: number): Promise<AdminClubRegistration | null>;
   };
   /**
    * 캘린더용 전 동아리 행사 일정. ACTIVE 동아리만, 카드 정보만 준다.
@@ -375,10 +381,11 @@ export type AdminApi = {
 export function createAdminApi(deps: {
   http: KyInstance;
   jsonOk: <T>(promise: ResponsePromise) => Promise<T>;
+  jsonOkNullable: <T>(promise: ResponsePromise) => Promise<T | null>;
   jsonVoid: (promise: ResponsePromise) => Promise<void>;
   blobOk: (promise: ResponsePromise) => Promise<Blob>;
 }): AdminApi {
-  const { http, jsonOk, jsonVoid, blobOk } = deps;
+  const { http, jsonOk, jsonOkNullable, jsonVoid, blobOk } = deps;
   return {
     pendingCounts: () => jsonOk<AdminPendingCounts>(http.get('admin/pending-counts')),
     pendingTrend: () => jsonOk<AdminPendingTrend>(http.get('admin/pending-trend')),
@@ -407,6 +414,8 @@ export function createAdminApi(deps: {
         jsonOk<ClubDetail>(http.patch(`admin/clubs/${clubId}`, { json: payload })),
       cleanupPending: (clubId) =>
         jsonOk<AdminClubPendingCleanupResult>(http.post(`admin/clubs/${clubId}/pending-cleanup`)),
+      getRegistration: (clubId) =>
+        jsonOkNullable<AdminClubRegistration>(http.get(`admin/clubs/${clubId}/registration`)),
     },
     clubEvents: {
       list: (params) =>

@@ -1354,7 +1354,7 @@ export function createApiClient(options: CreateApiClientOptions): DuingApiClient
       submit: (payload) =>
         jsonOk<number>(http.post('reports', { json: payload })),
     },
-    admin: createAdminApi({ http, jsonOk, jsonVoid, blobOk }),
+    admin: createAdminApi({ http, jsonOk, jsonOkNullable, jsonVoid, blobOk }),
     applicantInterview: {
       view: (applicationId) =>
         jsonOk<ApplicantInterviewView>(http.get(`applications/${applicationId}/interview`)),

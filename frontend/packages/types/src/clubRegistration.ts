@@ -1,4 +1,5 @@
 import type { ClubCategory, ClubStatus } from './club';
+import type { IsoInstantString } from './datetime';
 import type { College } from './user';
 
 /** 명단 행의 임원 표시 — 회장은 신청자 본인 행(서버 검사). */
@@ -80,4 +81,42 @@ export type MyClubRegistrationDetail = MyClubRegistrationSummary & {
   bylawsCoversMembership: boolean;
   bylawsCoversOfficers: boolean;
   bylawsCoversFinance: boolean;
+};
+
+/**
+ * 총동연 신청 자료의 요건 점검 한 줄 — 서버 정책 클래스(ClubRegistrationRequirementPolicy)가 낸다.
+ * PURGED = 파기돼 판단 불가, UNAVAILABLE = 복호화 실패로 판단 불가(중앙 OFFICERS·ADVISOR), NOT_REQUIRED = 단과대의 선택 항목.
+ */
+export type ClubRegistrationRequirementCheck = {
+  key: 'MEMBERS' | 'OFFICERS' | 'ADVISOR' | 'BYLAWS';
+  result: 'MET' | 'NOT_MET' | 'PURGED' | 'UNAVAILABLE' | 'NOT_REQUIRED';
+};
+
+/**
+ * GET /admin/clubs/{clubId}/registration — 총동연 동아리 상세의 '신청 자료'. 학생 신청이 아니면 200 + null, 동아리가 없거나 삭제됐으면 404.
+ * members·advisor 는 복호화 실패(detailsUnavailable)·파기(purged) 뒤 null. centralClub·minMembersRequired 는 제출 당시 값이다.
+ */
+export type AdminClubRegistration = {
+  registrationId: number;
+  clubId: number;
+  /** 신청자가 탈퇴하면 null — 화면은 '탈퇴한 회원'으로 그린다. */
+  requester: { id: number; name: string; studentId: string } | null;
+  centralClub: boolean;
+  memberCount: number;
+  minMembersRequired: number;
+  members: ClubRegistrationMemberInput[] | null;
+  advisor: ClubRegistrationAdvisor | null;
+  detailsUnavailable: boolean;
+  purged: boolean;
+  advisorConsentConfirmed: boolean;
+  bylawsText: string | null;
+  bylawsCoversMembership: boolean;
+  bylawsCoversOfficers: boolean;
+  bylawsCoversFinance: boolean;
+  requirementChecks: ClubRegistrationRequirementCheck[];
+  consentedAt: IsoInstantString;
+  reviewedAt: IsoInstantString | null;
+  purgedAt: IsoInstantString | null;
+  /** 파기 예정 실행 시각(처리일 + 45일 뒤 첫 04:45 KST). 처리 전·파기 뒤 null. */
+  purgeScheduledAt: IsoInstantString | null;
 };
