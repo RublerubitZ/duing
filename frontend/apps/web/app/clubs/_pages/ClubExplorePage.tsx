@@ -667,7 +667,7 @@ export function ClubExplorePage() {
                       <FavoriteEmptyState onBrowse={() => updateParams({ favorite: false, page: 1 })} />
                     )
                   ) : (
-                    <p className="text-sm text-charcoal-2">조건에 맞는 동아리가 없어요.</p>
+                    <NoMatchEmptyState showsRegistrationLink={params.keyword !== '' && !params.favorite} />
                   )
                 )}
 
@@ -832,7 +832,7 @@ export function ClubExplorePage() {
                     <FavoriteEmptyState onBrowse={() => updateParams({ favorite: false, page: 1 })} />
                   )
                 ) : (
-                  <p className="text-sm text-charcoal-2">조건에 맞는 동아리가 없어요.</p>
+                  <NoMatchEmptyState showsRegistrationLink={params.keyword !== '' && !params.favorite} />
                 )
               )}
               {visibleClubs.length > 0 && (
@@ -1044,6 +1044,29 @@ function FavoriteEmptyState({ onBrowse }: { onBrowse: () => void }) {
       <button type="button" onClick={onBrowse} className="btn btn-secondary btn-sm mt-4">
         동아리 둘러보기
       </button>
+    </div>
+  );
+}
+
+/**
+ * 조건 0건 — 검색어가 있을 때만 등록 신청으로 잇는다(호출부가 판정). 필터만으로 0건이면 '없는 동아리'가 아니라 조건 문제라,
+ * 찜 필터 안 검색 0건은 '찜한 것 중에 없다'는 뜻이라 띄우지 않는다(스펙 §8-2). 비로그인은 미들웨어가 로그인 뒤 신청 화면으로 돌려보낸다.
+ */
+function NoMatchEmptyState({ showsRegistrationLink }: { showsRegistrationLink: boolean }) {
+  return (
+    <div>
+      <p className="text-sm text-charcoal-2">조건에 맞는 동아리가 없어요.</p>
+      {showsRegistrationLink ? (
+        <p className="mt-1 text-[13px] text-charcoal-3">
+          찾는 동아리가 없나요?{' '}
+          <Link
+            href={toRoute('/me/club-registration')}
+            className="inline-flex min-h-11 items-center font-semibold text-ink underline underline-offset-2"
+          >
+            동아리 등록 신청
+          </Link>
+        </p>
+      ) : null}
     </div>
   );
 }
