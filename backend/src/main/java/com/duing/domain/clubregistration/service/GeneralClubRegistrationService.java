@@ -87,6 +87,21 @@ public class GeneralClubRegistrationService implements ClubRegistrationService {
         return clubId;
     }
 
+    @Override
+    public boolean isNameAvailable(Long userId, String name) {
+        String normalizedName = ClubRegistrationRequirementPolicy.normalizeName(name);
+        if (!clubRepository.existsByName(normalizedName)) {
+            return true;
+        }
+        // 이름이 왜 안 되는지는 알려 주지 않는다 — 본인의 열린 반려 신청 이름만 예외로 true(스펙 §7-1).
+        // 읽기 전용 확인이라 잠그지 않는다(최종 판정은 제출의 잠금·이름 유일 제약이 한다).
+        return clubRegistrationRepository.findOpenClubIdByRequester(userId)
+                .flatMap(clubRepository::findById)
+                .filter(openClub -> openClub.getStatus() == ClubStatus.REJECTED)
+                .filter(openClub -> openClub.getName().equals(normalizedName))
+                .isPresent();
+    }
+
     /**
      * 열린 신청 찾기 규칙(스펙 §4) — 호출자가 users 행을 먼저 잠근다. 후보 동아리 id 를 투영으로만 찾고(Club 엔티티를 먼저
      * 읽지 않는다), 그 동아리를 잠근 뒤 상태를 다시 본다. 잠금이 비었거나(그새 총동연이 폐쇄) 잠근 뒤 승인 대기·반려가 아니면
