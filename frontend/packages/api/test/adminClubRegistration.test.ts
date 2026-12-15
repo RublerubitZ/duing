@@ -34,7 +34,8 @@ const REGISTRATION: AdminClubRegistration = {
   bylawsCoversFinance: false,
   requirementChecks: [
     { key: 'MEMBERS', result: 'MET' },
-    { key: 'OFFICERS', result: 'MET' },
+    // 단과대(centralClub false) — 서버는 임원·지도교수·회칙을 늘 선택(NOT_REQUIRED)으로 낸다.
+    { key: 'OFFICERS', result: 'NOT_REQUIRED' },
     { key: 'ADVISOR', result: 'NOT_REQUIRED' },
     { key: 'BYLAWS', result: 'NOT_REQUIRED' },
   ],

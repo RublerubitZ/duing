@@ -73,6 +73,12 @@ export function AdminClubRegistrationSection({ club, registrationQuery }: Props)
     if (reviewedStatus !== null || handledElsewhere) headingRef.current?.focus();
   }, [reviewedStatus, handledElsewhere]);
 
+  // 실패한 승인·거절 뒤 — 그사이 다른 관리자가 처리했거나 학생이 취소했으면 동아리·신청 자료와 함께 사이드바 승인 대기 수도 낡았다.
+  function refreshAfterFailedReview() {
+    void queryClient.invalidateQueries({ queryKey: adminQueryKeys.clubsAll });
+    void queryClient.invalidateQueries({ queryKey: adminQueryKeys.pendingCounts() });
+  }
+
   function handleConfirm(rejectionReason?: string) {
     if (!pendingAction || isConfirmSubmittingRef.current) return;
     const nextStatus = pendingAction.nextStatus;
@@ -101,7 +107,7 @@ export function AdminClubRegistrationSection({ club, registrationQuery }: Props)
           if (mutationError instanceof ApiError && mutationError.status === 404) {
             setPendingAction(null);
             setStaleNotice(mutationError.message);
-            void queryClient.invalidateQueries({ queryKey: adminQueryKeys.clubsAll });
+            refreshAfterFailedReview();
             return;
           }
           setDialogError(mutationError instanceof ApiError ? mutationError.message : '상태 변경에 실패했습니다.');
@@ -109,7 +115,7 @@ export function AdminClubRegistrationSection({ club, registrationQuery }: Props)
           // 창과 서버 문구(거절이면 적던 사유도)는 그대로 두고 다시 받는다. 정말 이미 처리됐으면 다시 받은 상태가
           // 승인 대기가 아니라 섹션이 접히고, 아래 effect 가 '이미 처리된 신청입니다'로 바꿔 알린다.
           if (mutationError instanceof ApiError && (mutationError.status === 400 || mutationError.status === 409)) {
-            void queryClient.invalidateQueries({ queryKey: adminQueryKeys.clubsAll });
+            refreshAfterFailedReview();
           }
         },
         onSettled: () => {
@@ -234,6 +240,9 @@ export function AdminClubRegistrationSection({ club, registrationQuery }: Props)
                     setHandledElsewhere(false);
                     setPendingAction(statusAction);
                   }}
+                  // 내 승인·거절이 끝나 다시 받기를 기다리는 동안은 누를 수 없다 — 다시 열린 창이 '이미 처리된 신청입니다'로
+                  // 바뀌거나 두 번째 요청(400)이 나가지 않게. 재심사로 다시 승인 대기가 되면 effect 가 reviewedStatus 를 비워 풀린다.
+                  disabled={reviewedStatus !== null}
                   className={statusAction.tone === 'danger' ? 'btn btn-sm btn-danger' : 'btn btn-primary btn-sm'}
                 >
                   {statusAction.label}
@@ -503,7 +512,10 @@ function RegistrationRoster({
             {members.map((member, index) => (
               <tr key={`${index}-${member.studentId}`} className="border-t border-line">
                 <td className="px-3 py-2 text-charcoal-3">{index + 1}</td>
-                <td className="whitespace-nowrap px-3 py-2 text-ink-deep">{member.name}</td>
+                {/* 이름이 행 머리글이다 — 300행 표에서도 스크린리더가 칸마다 누구의 값인지 읽는다(보이는 모양은 다른 칸과 같다). */}
+                <th scope="row" className="whitespace-nowrap px-3 py-2 text-left font-normal text-ink-deep">
+                  {member.name}
+                </th>
                 <td className="whitespace-nowrap px-3 py-2 text-charcoal">{member.studentId}</td>
                 <td className="whitespace-nowrap px-3 py-2 text-charcoal">{member.department}</td>
                 <td className="whitespace-nowrap px-3 py-2 text-charcoal">{member.phone}</td>

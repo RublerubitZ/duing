@@ -1,12 +1,12 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { ReactNode } from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query';
 import { setupServer } from 'msw/node';
 import { http, HttpResponse } from 'msw';
 import { createApiClient } from '@duing/api';
-import { ApiClientProvider } from '@duing/hooks';
+import { ApiClientProvider, adminQueryKeys } from '@duing/hooks';
 import type { AdminClubMember, AdminClubRegistration, ClubDetail, ClubRegistrationMemberInput } from '@duing/types';
 
 import { AdminClubDetailPage } from '@/app/admin/clubs/[clubId]/_pages/AdminClubDetailPage';
@@ -167,6 +167,10 @@ describe('AdminClubDetailPage — 학생 등록 신청 자료(읽기)', () => {
     // 명단 표 — 머리글 1줄 + 25명.
     const roster = inSection.getByRole('table', { name: '신청 명단' });
     expect(within(roster).getAllByRole('row')).toHaveLength(26);
+    // 이름 칸이 행 머리글이다 — 스크린리더가 칸마다 누구의 값인지 읽는다.
+    const rowHeaders = within(roster).getAllByRole('rowheader');
+    expect(rowHeaders).toHaveLength(25);
+    expect(rowHeaders[0]).toHaveTextContent('이신청');
     // 표 상자는 세로로 스크롤된다 — 안에 포커스 받을 요소가 없으니 상자 자체가 키보드 포커스를 받고 이름을 가진다.
     const rosterScrollArea = inSection.getByRole('region', { name: '신청 명단 25명' });
     expect(rosterScrollArea).toHaveAttribute('tabindex', '0');
@@ -342,8 +346,9 @@ describe('AdminClubDetailPage — 학생 등록 신청 자료(읽기)', () => {
       members: null,
       advisor: null,
       requirementChecks: [
+        // 서버는 단과대 신청의 임원·지도교수·회칙을 늘 선택(NOT_REQUIRED)으로 낸다(ClubRegistrationRequirementPolicy).
         { key: 'MEMBERS', result: 'MET' },
-        { key: 'OFFICERS', result: 'MET' },
+        { key: 'OFFICERS', result: 'NOT_REQUIRED' },
         { key: 'ADVISOR', result: 'NOT_REQUIRED' },
         { key: 'BYLAWS', result: 'NOT_REQUIRED' },
       ],
@@ -361,7 +366,9 @@ describe('AdminClubDetailPage — 학생 등록 신청 자료(읽기)', () => {
     expect(within(section).getByText('단과대 동아리는 명단 없이 회원 수만 받습니다.')).toBeInTheDocument();
     // 단과대는 제목 줄·임원 요건·임원 칸이 회장(신청자) 기준이다.
     expect(within(section).getByText('단과대 동아리로 신청 · 2026.12.28 10:00 · 이신청(20240001)')).toBeInTheDocument();
-    expect(within(section).getByText('회장(신청자)')).toBeInTheDocument();
+    const collegeCheckRows = within(within(section).getByRole('list', { name: '요건 점검' })).getAllByRole('listitem');
+    expect(collegeCheckRows[1]).toHaveTextContent('회장(신청자)');
+    expect(collegeCheckRows[1]).toHaveTextContent(/선택$/);
     expect(within(within(section).getByRole('group', { name: '임원·지도교수' })).getByText('이신청(신청자)')).toBeInTheDocument();
     unmount();
 
@@ -757,5 +764,195 @@ describe('AdminClubDetailPage — 학생 등록 신청 승인·거절', () => {
     expect(within(section).getByText('승인되면 탐색 화면에 이렇게 보여요')).toBeInTheDocument();
     expect(within(section).queryByRole('button', { name: '승인' })).not.toBeInTheDocument();
     expect(within(section).queryByRole('button', { name: '거절' })).not.toBeInTheDocument();
+  });
+});
+
+describe('AdminClubDetailPage — 학생 등록 신청 승인·거절 경합과 경계', () => {
+  const REVIEWED_REGISTRATION: AdminClubRegistration = {
+    ...REGISTRATION,
+    reviewedAt: '2026-12-30T05:00:00Z',
+    purgeScheduledAt: '2027-02-13T19:45:00Z',
+  };
+  const okResponse = () => HttpResponse.json({ ok: true, data: null, message: null });
+
+  it('내 승인이 성공한 뒤 다시 받기가 닿기 전에는 승인·거절 버튼을 누를 수 없고, 닿은 뒤에도 "승인했습니다"가 남는다', async () => {
+    let approved = false;
+    let releaseClubRefetch: () => void = () => undefined;
+    const clubRefetchHeld = new Promise<void>((resolve) => {
+      releaseClubRefetch = resolve;
+    });
+    server.use(
+      // 승인 뒤 동아리 다시 받기를 붙잡아 둔다 — 그동안 화면은 아직 승인 대기다.
+      http.get('*/admin/clubs/1', async () => {
+        if (approved) await clubRefetchHeld;
+        return clubResponse({ ...PENDING_CLUB, status: approved ? 'ACTIVE' : 'PENDING_APPROVAL' });
+      }),
+      http.get('*/admin/clubs/1/registration', () =>
+        registrationResponse(approved ? REVIEWED_REGISTRATION : REGISTRATION),
+      ),
+      http.patch('*/admin/clubs/1/status', () => {
+        approved = true;
+        return okResponse();
+      }),
+    );
+    const user = userEvent.setup();
+    renderPage();
+    const section = await findSection();
+
+    await user.click(within(section).getByRole('button', { name: '승인' }));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '승인' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    const approveButton = screen.getByRole('button', { name: '승인' });
+    expect(approveButton).toBeDisabled();
+    expect(screen.getByRole('button', { name: '거절' })).toBeDisabled();
+    await user.click(approveButton);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    releaseClubRefetch();
+    expect(await screen.findByText('2026.12.30 승인 · 명단은 2027.02.14 파기 예정')).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: '신청 자료' })).getByRole('status')).toHaveTextContent('승인했습니다');
+    expect(screen.queryByText('이미 처리된 신청입니다')).not.toBeInTheDocument();
+  });
+
+  it('거절 뒤 재심사로 다시 승인 대기가 되면 승인·거절 버튼을 다시 누를 수 있다', async () => {
+    let clubStatus: ClubDetail['status'] = 'PENDING_APPROVAL';
+    server.use(
+      http.get('*/admin/clubs/1', () => clubResponse({ ...PENDING_CLUB, status: clubStatus })),
+      http.get('*/admin/clubs/1/registration', () =>
+        registrationResponse(clubStatus === 'REJECTED' ? REVIEWED_REGISTRATION : REGISTRATION),
+      ),
+      http.patch('*/admin/clubs/1/status', () => {
+        clubStatus = 'REJECTED';
+        return okResponse();
+      }),
+    );
+    const user = userEvent.setup();
+    const { queryClient } = renderPage();
+    const section = await findSection();
+
+    await user.click(within(section).getByRole('button', { name: '거절' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByLabelText('거절 사유'), '회칙에 재정 항목이 없습니다');
+    await user.click(within(dialog).getByRole('button', { name: '거절' }));
+    expect(await screen.findByText('2026.12.30 거절 · 명단은 2027.02.14 파기 예정')).toBeInTheDocument();
+
+    // 다른 관리자가 재심사 대기로 되돌렸고, 이 화면이 다시 받는다.
+    clubStatus = 'PENDING_APPROVAL';
+    void queryClient.invalidateQueries();
+
+    expect(await screen.findByRole('button', { name: '승인' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: '거절' })).toBeEnabled();
+  });
+
+  it.each([400, 409, 404])('상태 변경이 %i 로 실패하면 사이드바 승인 대기 수도 다시 받는다', async (failureStatus) => {
+    let pendingCountsRequestCount = 0;
+    server.use(
+      http.get('*/admin/pending-counts', () => {
+        pendingCountsRequestCount += 1;
+        return HttpResponse.json({ ok: true, data: {}, message: null });
+      }),
+      http.patch('*/admin/clubs/1/status', () =>
+        HttpResponse.json({ ok: false, data: null, message: '처리하지 못했습니다.' }, { status: failureStatus }),
+      ),
+    );
+    const user = userEvent.setup();
+    const { queryClient } = renderPage();
+    // 사이드바가 보고 있는 승인 대기 수 — 켜진 조회만 무효화 때 다시 받는다.
+    const pendingCountsObserver = new QueryObserver(queryClient, {
+      queryKey: adminQueryKeys.pendingCounts(),
+      queryFn: () => apiClient.admin.pendingCounts(),
+    });
+    onTestFinished(pendingCountsObserver.subscribe(() => undefined));
+    await waitFor(() => expect(pendingCountsRequestCount).toBe(1));
+    const section = await findSection();
+
+    await user.click(within(section).getByRole('button', { name: '승인' }));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '승인' }));
+
+    await waitFor(() => expect(pendingCountsRequestCount).toBe(2));
+  });
+
+  it('회칙이 정확히 600자면 자르지 않고 "전체 보기"도 없다', async () => {
+    const bylawsAtThreshold = '가'.repeat(600);
+    server.use(
+      http.get('*/admin/clubs/1/registration', () =>
+        registrationResponse({ ...REGISTRATION, bylawsText: bylawsAtThreshold, bylawsCoversFinance: true }),
+      ),
+    );
+    renderPage();
+    const section = await findSection();
+
+    expect(within(section).getByText(bylawsAtThreshold)).not.toHaveClass('line-clamp-5');
+    expect(within(section).queryByRole('button', { name: '회칙 전체 보기' })).not.toBeInTheDocument();
+  });
+
+  it('회칙이 601자면 앞부분만 보이고 "전체 보기"로 편다', async () => {
+    const bylawsOverThreshold = '가'.repeat(601);
+    server.use(
+      http.get('*/admin/clubs/1/registration', () =>
+        registrationResponse({ ...REGISTRATION, bylawsText: bylawsOverThreshold, bylawsCoversFinance: true }),
+      ),
+    );
+    renderPage();
+    const section = await findSection();
+
+    expect(within(section).getByText(bylawsOverThreshold)).toHaveClass('line-clamp-5');
+    expect(within(section).getByRole('button', { name: '회칙 전체 보기' })).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('창의 확정 버튼을 같은 순간 두 번 눌러도 상태 변경 요청은 한 번만 나간다', async () => {
+    let patchRequestCount = 0;
+    server.use(
+      http.patch('*/admin/clubs/1/status', () => {
+        patchRequestCount += 1;
+        return okResponse();
+      }),
+    );
+    const user = userEvent.setup();
+    renderPage();
+    const section = await findSection();
+
+    await user.click(within(section).getByRole('button', { name: '승인' }));
+    const confirmButton = within(await screen.findByRole('dialog')).getByRole('button', { name: '승인' });
+    fireEvent.click(confirmButton);
+    fireEvent.click(confirmButton);
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(patchRequestCount).toBe(1);
+  });
+
+  it('창을 연 채 다시 받은 신청 자료가 404 면 창과 섹션이 빠지고 섹션 밖 안내는 남으며, 신청 자료가 다시 와도 창이 저절로 뜨지 않는다', async () => {
+    let cancelledByStudent = false;
+    const notFound = () =>
+      HttpResponse.json({ ok: false, data: null, message: '동아리를 찾을 수 없습니다.' }, { status: 404 });
+    server.use(
+      http.get('*/admin/clubs/1', () => (cancelledByStudent ? notFound() : clubResponse(PENDING_CLUB))),
+      http.get('*/admin/clubs/1/registration', () =>
+        cancelledByStudent ? notFound() : registrationResponse(REGISTRATION),
+      ),
+    );
+    const user = userEvent.setup();
+    const { queryClient } = renderPage();
+    const section = await findSection();
+
+    await user.click(within(section).getByRole('button', { name: '승인' }));
+    await screen.findByRole('dialog');
+
+    // 창을 연 채 학생이 취소했고, 이 화면이 다시 받는다(승인·거절 요청은 보내지 않았다).
+    cancelledByStudent = true;
+    void queryClient.invalidateQueries();
+
+    // 창이 열린 동안 뒤 화면은 aria-hidden 이라 섹션을 역할로 찾지 못한다 — 창이 빠진 것을 먼저 기다린다.
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.queryByRole('region', { name: '신청 자료' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('table', { name: '신청 명단' })).not.toBeInTheDocument();
+    expect(await screen.findByText('동아리 정보를 불러오지 못했습니다.')).toBeInTheDocument();
+
+    // 다시 받은 신청 자료가 돌아와도 닫힌 창은 저절로 다시 뜨지 않는다.
+    cancelledByStudent = false;
+    void queryClient.invalidateQueries();
+    expect(await findSection()).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });
