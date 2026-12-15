@@ -32,7 +32,9 @@ public record AdminClubSummaryResponse(
         Long undecidedApplicationCount,
         Long pendingJoinRequestCount,
         // signal 을 보낸 요청만 객체, 아니면 null 키(동아리 신호 스펙 §6-1).
-        SignalDetailResponse signalDetail
+        SignalDetailResponse signalDetail,
+        // 학생 신청이면 { memberCount }(신청 당시 회원 수), 아니면 null 키(동아리 등록 신청 스펙 §7-2). 상태와 무관하게 싣고 배지 조건은 화면이 정한다.
+        RegistrationSummaryResponse registration
 ) {
     public static AdminClubSummaryResponse from(AdminClubSummaryQuery summaryQuery) {
         return new AdminClubSummaryResponse(
@@ -55,7 +57,9 @@ public record AdminClubSummaryResponse(
                 TimeMapper.systemWallClockToInstant(summaryQuery.pendingSince()),
                 summaryQuery.undecidedApplicationCount(),
                 summaryQuery.pendingJoinRequestCount(),
-                SignalDetailResponse.from(summaryQuery.signalDetail())
+                SignalDetailResponse.from(summaryQuery.signalDetail()),
+                summaryQuery.registrationMemberCount() == null ? null
+                        : new RegistrationSummaryResponse(summaryQuery.registrationMemberCount())
         );
     }
 
@@ -87,5 +91,9 @@ public record AdminClubSummaryResponse(
     }
 
     public record JoinRequestWaitingDetail(long requestCount, Instant oldestRequestedAt) {
+    }
+
+    /** 학생 신청 표시 — 명단은 싣지 않는다(목록은 복호화하지 않는다, 스펙 §6-2). */
+    public record RegistrationSummaryResponse(int memberCount) {
     }
 }
