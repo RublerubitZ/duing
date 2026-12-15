@@ -135,6 +135,20 @@ describe('MemberRosterEditor', () => {
     expect(studentIdInput).toHaveAccessibleDescription('명단 2번째 행의 학번 형식이 올바르지 않습니다.');
   });
 
+  it('1행(계정 값으로 잠긴 칸)에도 오류 문장을 보인다 — 다른 행이 내 학번을 적은 경우', () => {
+    const values = valuesWithRows(1);
+    render(
+      <RosterHarness
+        showAllErrors
+        initialValues={{
+          ...values,
+          members: values.members.map((member, index) => (index === 1 ? { ...member, studentId: APPLICANT.studentId } : member)),
+        }}
+      />,
+    );
+    expect(screen.getByText('본인 · 회장').closest('tr')).toHaveTextContent('명단 1번째 행의 학번이 다른 행과 겹칩니다.');
+  });
+
   it('학번이 겹치면 두 행 모두에 알린다', () => {
     const values = valuesWithRows(2);
     render(
@@ -188,6 +202,8 @@ describe('MemberRosterEditor', () => {
     expect(screen.getByLabelText('2번째 회원 이름')).toHaveValue('김부회');
     expect(screen.getByLabelText('3번째 회원 학번')).toHaveValue('2026004');
     expect(screen.getByLabelText('스프레드시트에서 붙여넣기')).toHaveValue('');
+    // 글이 비어 '명단에 추가'가 꺼진다 — 포커스는 붙여넣기 상자로 돌아온다(꺼진 버튼에서 빠지지 않게).
+    expect(screen.getByLabelText('스프레드시트에서 붙여넣기')).toHaveFocus();
   });
 
   it('이미 명단에 있는 학번 줄은 붙여넣기에서 건너뛴다', async () => {

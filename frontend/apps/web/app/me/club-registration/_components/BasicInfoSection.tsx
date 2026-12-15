@@ -33,8 +33,11 @@ const { NAME_MAX, DEPARTMENT_MAX } = CLUB_REGISTRATION_REQUIREMENTS;
 
 // 칩·세그먼트 공통 — 네이티브 라디오를 숨기고 label 이 모양을 맡는다. 포커스 링은 label 에 그린다(has-[:focus-visible]).
 // 기존 세그먼트(FormSegment·FeeCycleSegment)의 button role="radio" 는 화살표 키 이동·blur 검사·오류 연결이 없어 쓰지 않았다.
+// 고대비(강제 색)에서는 바탕색이 사라져 고른 칸이 안 보인다 — 지원서 선택 타일(ApplyAnswersStep)과 같이 시스템 강조색으로 가른다.
 const CHOICE_FOCUS_CLASS =
-  'relative cursor-pointer has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ink';
+  'relative cursor-pointer has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ink forced-colors:has-[:checked]:bg-[Highlight] forced-colors:has-[:checked]:text-[HighlightText] forced-colors:has-[:checked]:outline-[CanvasText]';
+// 강제 색이 글자 뒤에 까는 Canvas 받침이 HighlightText 글자를 가리지 않게, 고른 칸의 글자만 강제 색 조정을 뺀다(ApplyAnswersStep 의 CHOICE_TEXT_CLASS 와 같다).
+const CHOICE_TEXT_CLASS = 'forced-colors:[label:has(:checked)>&]:[forced-color-adjust:none]';
 // 시안의 카테고리 칩 — 고르면 ink 바탕. 높이 44px(터치 영역).
 const CATEGORY_CHIP_CLASS = cn(
   'inline-flex min-h-11 items-center rounded-full border border-field bg-paper px-4 text-sm font-semibold text-charcoal-2 transition-colors has-[:checked]:border-ink has-[:checked]:bg-ink has-[:checked]:text-paper',
@@ -59,7 +62,7 @@ function ChoiceRadio({ inputId, groupName, label, checked, errorId, className, o
         aria-describedby={errorId}
         className="sr-only"
       />
-      {label}
+      <span className={CHOICE_TEXT_CLASS}>{label}</span>
     </label>
   );
 }
@@ -108,6 +111,7 @@ export function BasicInfoSection({ values, errorOf, onChange, onTouch, nameCheck
           role="radiogroup"
           aria-labelledby={`${categoryId}-label`}
           aria-describedby={categoryErrorId}
+          aria-required="true"
           aria-invalid={categoryError !== undefined || undefined}
           className="flex flex-wrap gap-2"
         >
@@ -142,6 +146,7 @@ export function BasicInfoSection({ values, errorOf, onChange, onTouch, nameCheck
           role="radiogroup"
           aria-labelledby={`${typeId}-label`}
           aria-describedby={typeErrorId}
+          aria-required="true"
           aria-invalid={typeError !== undefined || undefined}
           className="grid grid-cols-2 gap-[3px] rounded-[11px] bg-graysoft p-[3px] md:inline-grid md:self-start"
         >

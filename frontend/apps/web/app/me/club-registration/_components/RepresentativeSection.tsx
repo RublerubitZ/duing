@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 
+import { formatPhone } from '@/app/_components/PhoneInput';
 import { CheckboxRow } from './CheckboxRow';
 import { RegistrationSection } from './RegistrationSection';
 import type { User } from '@duing/types';
@@ -43,7 +44,7 @@ export function RepresentativeSection({ values, errorOf, onChange, onTouch, appl
         </div>
         <div>
           <dt className="text-xs text-charcoal-3">연락처</dt>
-          <dd className="font-semibold tabular-nums text-ink-deep">{applicant.phone}</dd>
+          <dd className="font-semibold tabular-nums text-ink-deep">{formatPhone(applicant.phone)}</dd>
         </div>
       </dl>
       <div className="flex flex-col">

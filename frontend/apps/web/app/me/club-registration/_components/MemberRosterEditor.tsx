@@ -151,6 +151,12 @@ const MemberRosterRow = memo(function MemberRosterRow({
                   </span>
                 )}
               </span>
+              {/* 잠긴 칸도 오류는 보인다 — 다른 행이 내 학번을 적으면 1행 학번에도 겹침이 걸린다. */}
+              {cellError && (
+                <p id={`${inputId}-error`} className="mt-1 text-xs text-coral-deep">
+                  {cellError}
+                </p>
+              )}
             </td>
           );
         }
@@ -319,6 +325,8 @@ export function MemberRosterEditor({
     }
     setPasteSummary(rosterPasteSummary(result));
     setPasteText('');
+    // 글이 비면 '명단에 추가'가 꺼져 포커스가 빠진다 — 붙여넣기 상자로 돌려보낸다.
+    setPendingFocusId(pasteId);
   }
 
   function selectOfficer(field: OfficerField, rowKey: string) {

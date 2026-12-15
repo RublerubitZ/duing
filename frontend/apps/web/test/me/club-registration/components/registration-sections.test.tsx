@@ -92,7 +92,18 @@ describe('BasicInfoSection', () => {
         renderSection={(props) => <BasicInfoSection {...props} nameCheckState="idle" />}
       />,
     );
-    const categoryRadios = within(screen.getByRole('radiogroup', { name: /^카테고리/ })).getAllByRole('radio');
+    const categoryGroup = screen.getByRole('radiogroup', { name: /^카테고리/ });
+    expect(categoryGroup).toHaveAttribute('aria-required', 'true');
+    expect(screen.getByRole('radiogroup', { name: /^소속/ })).toHaveAttribute('aria-required', 'true');
+    const categoryRadios = within(categoryGroup).getAllByRole('radio');
+    // 고대비(강제 색)에서는 바탕색이 사라진다 — 고른 칩·칸을 시스템 강조색으로 가른다(지원서 선택 타일과 같은 규약).
+    for (const radio of [categoryRadios[0], screen.getByRole('radio', { name: /중앙동아리/ })]) {
+      expect(radio?.closest('label')).toHaveClass(
+        'forced-colors:has-[:checked]:bg-[Highlight]',
+        'forced-colors:has-[:checked]:text-[HighlightText]',
+        'forced-colors:has-[:checked]:outline-[CanvasText]',
+      );
+    }
     expect(categoryRadios.map((radio) => radio.closest('label')?.textContent)).toEqual([
       '학술',
       '창작',
@@ -289,6 +300,17 @@ describe('RepresentativeSection', () => {
       }),
     ).not.toBeChecked();
     expect(screen.getByRole('link', { name: '내용 보기' })).toHaveAttribute('href', '/terms#privacy');
+  });
+
+  it('계정 연락처는 명단 1행과 같이 하이픈 형식으로 보인다', () => {
+    const applicant = { ...APPLICANT, phone: '01012345678' };
+    render(
+      <SectionHarness
+        initialValues={emptyRegistrationValues(applicant)}
+        renderSection={(props) => <RepresentativeSection {...props} applicant={applicant} />}
+      />,
+    );
+    expect(screen.getByText('010-1234-5678')).toBeInTheDocument();
   });
 
   it('제출을 시도한 뒤 빠진 동의는 체크박스에 오류를 잇는다', () => {
