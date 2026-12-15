@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { setupServer } from 'msw/node';
@@ -332,6 +332,10 @@ describe('ClubRegistrationPage — 신청 현황', () => {
     expect(within(card).getByText('승인')).toBeInTheDocument();
     expect(within(card).getByText(/승인되어 동아리가 공개됐어요/)).toBeInTheDocument();
     expect(detailRequestCount).toBe(0);
+
+    // 돌아갈 '신청 취소' 버튼이 사라졌다 — 창을 닫으면 페이지 제목으로 간다(body 로 빠지지 않는다).
+    await user.click(within(dialog).getByRole('button', { name: '취소' }));
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: '동아리 등록 신청' })).toHaveFocus());
   });
 
   it('반려 현황의 상세 재조회가 실패해도 받아 둔 제출 내용을 그대로 둔다', async () => {
@@ -348,12 +352,139 @@ describe('ClubRegistrationPage — 신청 현황', () => {
     await act(async () => {
       await queryClient.refetchQueries({ queryKey: clubRegistrationQueryKeys.details });
     });
+    // 쿼리 알림은 한 태스크 뒤에 화면에 닿는다 — 실패를 반영해 다시 그린 뒤를 본다.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
 
     expect(queryClient.getQueryState(clubRegistrationQueryKeys.details)?.status).toBe('error');
     expect(within(card).getByText('25명 보관 중')).toBeInTheDocument();
     expect(within(card).queryByText(/제출한 내용을 불러오지 못했어요/)).toBeNull();
   });
+
+  it('제출한 내용을 다시 받는 동안 안내와 다시 시도 버튼을 그대로 두고 버튼만 잠근다', async () => {
+    const user = userEvent.setup();
+    showRegistration('REJECTED');
+    server.use(
+      http.get('*/me/club-registration/details', () =>
+        HttpResponse.json({ ok: false, data: null, message: '찾을 수 없습니다.' }, { status: 404 }),
+      ),
+    );
+    renderPage();
+    const card = await screen.findByRole('region', { name: '두잉 코딩' });
+    const retryButton = await within(card).findByRole('button', { name: '다시 시도' });
+
+    let releaseDetails: () => void = () => undefined;
+    const detailsHeld = new Promise<void>((resolve) => {
+      releaseDetails = resolve;
+    });
+    server.use(
+      http.get('*/me/club-registration/details', async () => {
+        await detailsHeld;
+        return HttpResponse.json({ ok: true, data: detailResponse, message: null });
+      }),
+    );
+    await user.click(retryButton);
+
+    // 받아 둔 데이터 없이 다시 받으면 쿼리가 pending 으로 돌아간다 — 그래도 누른 버튼이 사라지지 않는다.
+    await waitFor(() => expect(retryButton).toBeDisabled());
+    expect(retryButton).toBeInTheDocument();
+    expect(retryButton).toHaveTextContent('다시 불러오는 중…');
+
+    releaseDetails();
+    expect(await within(card).findByText('25명 보관 중')).toBeInTheDocument();
+  });
+
+  it('상세가 다른 신청을 가리킬 때 다시 시도하면 요약도 다시 받는다', async () => {
+    const user = userEvent.setup();
+    showRegistration('REJECTED', { registrationId: 6 });
+    let summaryRequestCount = 0;
+    server.use(
+      http.get('*/me/club-registration', () => {
+        summaryRequestCount += 1;
+        return HttpResponse.json({ ok: true, data: summaryResponse, message: null });
+      }),
+    );
+    renderPage();
+    const card = await screen.findByRole('region', { name: '두잉 코딩' });
+    await within(card).findByText(/제출한 내용을 불러오지 못했어요/);
+    expect(summaryRequestCount).toBe(1);
+
+    await user.click(within(card).getByRole('button', { name: '다시 시도' }));
+
+    await waitFor(() => expect(summaryRequestCount).toBe(2));
+  });
+
+  it('고쳐서 다시 신청은 같은 신청의 상세가 오기 전에는 잠겨 있다', async () => {
+    showRegistration('REJECTED');
+    let releaseDetails: () => void = () => undefined;
+    const detailsHeld = new Promise<void>((resolve) => {
+      releaseDetails = resolve;
+    });
+    server.use(
+      http.get('*/me/club-registration/details', async () => {
+        await detailsHeld;
+        return HttpResponse.json({ ok: true, data: detailResponse, message: null });
+      }),
+    );
+    renderPage();
+    const card = await screen.findByRole('region', { name: '두잉 코딩' });
+    const reapplyButton = within(card).getByRole('button', { name: '고쳐서 다시 신청' });
+    expect(reapplyButton).toBeDisabled();
+
+    releaseDetails();
+    await waitFor(() => expect(reapplyButton).toBeEnabled());
+  });
+
+  it('확인 창의 신청 취소를 같은 순간 두 번 눌러도 한 번만 취소를 보낸다', async () => {
+    const user = userEvent.setup();
+    showRegistration('PENDING_APPROVAL');
+    let deleteRequestCount = 0;
+    server.use(
+      http.delete('*/me/club-registration', () => {
+        deleteRequestCount += 1;
+        summaryResponse = null;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    renderPage();
+    const card = await screen.findByRole('region', { name: '두잉 코딩' });
+    await user.click(within(card).getByRole('button', { name: '신청 취소' }));
+    const dialog = await screen.findByRole('dialog', { name: '등록 신청을 취소할까요?' });
+    const confirmButton = within(dialog).getByRole('button', { name: '신청 취소' });
+
+    // 버튼의 disabled 는 다시 그린 뒤에 걸린다 — 그 전에 두 번 누른다.
+    fireEvent.click(confirmButton);
+    fireEvent.click(confirmButton);
+
+    expect(await screen.findByRole('heading', { name: '기본 정보' })).toBeInTheDocument();
+    expect(deleteRequestCount).toBe(1);
+  });
+
+  it('새 신청을 취소했는데 예전에 승인된 신청이 있으면, 그 승인 현황으로 바뀌고 제목으로 포커스가 간다', async () => {
+    const user = userEvent.setup();
+    showRegistration('PENDING_APPROVAL');
+    server.use(
+      http.delete('*/me/club-registration', () => {
+        // 최근 신청이 지워지면 요약은 그 앞의 승인된 신청을 가리킨다.
+        summaryResponse = summaryOf('ACTIVE', { registrationId: 4, clubId: 70, clubName: '옛 동아리' });
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    renderPage();
+    const card = await screen.findByRole('region', { name: '두잉 코딩' });
+    await user.click(within(card).getByRole('button', { name: '신청 취소' }));
+    const dialog = await screen.findByRole('dialog', { name: '등록 신청을 취소할까요?' });
+    await user.click(within(dialog).getByRole('button', { name: '신청 취소' }));
+
+    const approvedCard = await screen.findByRole('region', { name: '옛 동아리' });
+    expect(within(approvedCard).getByText('승인')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: '동아리 등록 신청' })).toHaveFocus());
+    expect(detailRequestCount).toBe(0);
+  });
 });
+
 describe('ClubRegistrationPage — 다시 신청·다른 동아리 신청', () => {
   // 제목 글은 화면(신청서/현황)에 따라 다르다 — 요소는 하나라 수준으로 찾는다.
   const pageHeading = () => screen.getByRole('heading', { level: 1 });
@@ -396,7 +527,8 @@ describe('ClubRegistrationPage — 다시 신청·다른 동아리 신청', () =
 
   it('명단이 파기된 반려 신청은 명단 없이(본인 행만) 열고 다시 적어 달라고 알린다', async () => {
     const user = userEvent.setup();
-    showRegistration('REJECTED', { members: null, advisor: null, advisorConsentConfirmed: false, purged: true });
+    // 서버는 파기 뒤에도 저장해 둔 승낙 값(true 일 수 있다)을 그대로 준다.
+    showRegistration('REJECTED', { members: null, advisor: null, advisorConsentConfirmed: true, purged: true });
     renderPage();
     // 불러올 명단이 없으면 '그대로 불러와요'라고 하지 않는다.
     expect(
@@ -409,6 +541,8 @@ describe('ClubRegistrationPage — 다시 신청·다른 동아리 신청', () =
     // 1행(본인)은 입력칸 없이 글자로 보인다.
     expect(screen.getByText('본인 · 회장')).toBeInTheDocument();
     expect(screen.queryByLabelText('2번째 회원 이름')).toBeNull();
+    // 지도교수가 파기돼 없으면 승낙 표시도 옮기지 않는다.
+    expect(screen.getByRole('checkbox', { name: /지도교수님께 지도를 맡아/ })).not.toBeChecked();
     expect(screen.getByRole('textbox', { name: /^성함/ })).toHaveValue('');
   }, 20_000);
 
@@ -515,4 +649,25 @@ describe('ClubRegistrationPage — 다시 신청·다른 동아리 신청', () =
     expect(pageHeading()).toHaveTextContent('동아리 등록 신청');
     expect(scrollToSpy).toHaveBeenCalledWith(0, 0);
   }, 30_000);
+
+  it('현황에서 연 신청서에 적던 값은 그 뒤에 여는 빈 신청서로 이어지지 않는다', async () => {
+    const user = userEvent.setup();
+    showRegistration('ACTIVE');
+    const queryClient = renderPage();
+    const card = await screen.findByRole('region', { name: '두잉 코딩' });
+    await user.click(within(card).getByRole('button', { name: '다른 동아리 신청' }));
+    await user.type(await screen.findByRole('textbox', { name: /^동아리 이름/ }), '새 동아리');
+
+    // 그 사이 요약이 비었다(예: 승인 건이 정리됨) — 현황으로 돌아가면 처음 신청서가 같은 자리에 그려진다.
+    summaryResponse = null;
+    await act(async () => {
+      await queryClient.invalidateQueries({ queryKey: clubRegistrationQueryKeys.mine });
+    });
+    await user.click(screen.getByRole('button', { name: '신청 현황으로' }));
+    const dialog = await screen.findByRole('dialog', { name: '적은 내용이 사라져요' });
+    await user.click(within(dialog).getByRole('button', { name: '돌아가기' }));
+
+    await waitFor(() => expect(screen.queryByRole('button', { name: '신청 현황으로' })).toBeNull());
+    expect(screen.getByRole('textbox', { name: /^동아리 이름/ })).toHaveValue('');
+  }, 20_000);
 });

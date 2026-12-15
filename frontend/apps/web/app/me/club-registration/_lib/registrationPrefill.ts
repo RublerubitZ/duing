@@ -64,3 +64,21 @@ export function prefillNotice(detail: MyClubRegistrationDetail): string | null {
   }
   return null;
 }
+
+/**
+ * 현황의 '고쳐서 다시 신청' 아래 안내 — 불러오지 못하는 정보가 있으면 무엇이 왜 빠지는지 적는다(prefillNotice 와 같은 구분).
+ * 단과대는 명단을 내지 않으므로 지도교수만 말하고, 적지 않았을 수도 있어 '남아 있지 않아요'로 쓴다.
+ */
+export function reapplyNote(detail: MyClubRegistrationDetail): string {
+  if (detail.purged) {
+    return detail.centralClub
+      ? '명단·지도교수 정보는 보관 기간이 지나 파기됐어요. 나머지 내용만 불러와요.'
+      : '지도교수 정보는 보관 기간이 지나 남아 있지 않아요. 나머지 내용만 불러와요.';
+  }
+  if (detail.detailsUnavailable) {
+    return detail.centralClub
+      ? '명단·지도교수 정보는 지금 불러올 수 없어요. 나머지 내용만 불러와요.'
+      : '지도교수 정보는 지금 불러올 수 없어요. 나머지 내용만 불러와요.';
+  }
+  return '적어 둔 내용은 그대로 불러와요.';
+}

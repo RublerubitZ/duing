@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { collectRegistrationIssues } from '@/app/me/club-registration/_lib/registrationForm';
-import { detailToRegistrationValues, prefillNotice } from '@/app/me/club-registration/_lib/registrationPrefill';
+import { detailToRegistrationValues, prefillNotice, reapplyNote } from '@/app/me/club-registration/_lib/registrationPrefill';
 import { APPLICANT, detailOf } from './club-registration.data';
 
 describe('detailToRegistrationValues', () => {
@@ -34,8 +34,9 @@ describe('detailToRegistrationValues', () => {
   });
 
   it('파기 뒤에는 명단 없이 1행(본인)만 남기고 임원·지도교수를 비운다', () => {
+    // 서버는 파기 뒤에도 저장해 둔 승낙 값(true 일 수 있다)을 그대로 준다 — 지도교수가 없으면 승낙도 옮기지 않는다.
     const values = detailToRegistrationValues(
-      detailOf('REJECTED', { members: null, advisor: null, advisorConsentConfirmed: false, purged: true }),
+      detailOf('REJECTED', { members: null, advisor: null, advisorConsentConfirmed: true, purged: true }),
       APPLICANT,
     );
     expect(values.members).toHaveLength(1);
@@ -82,5 +83,35 @@ describe('prefillNotice', () => {
     expect(prefillNotice(detailOf('REJECTED', { ...collegeDetail, detailsUnavailable: true }))).toBe(
       '지도교수 정보를 불러오지 못했어요. 적었다면 다시 적어 주세요.',
     );
+  });
+});
+
+describe('reapplyNote', () => {
+  const collegeDetail = { centralClub: false, division: null, college: 'IT_ENGINEERING', members: null, advisor: null } as const;
+
+  it.each([
+    ['중앙 · 그대로', detailOf(), '적어 둔 내용은 그대로 불러와요.'],
+    [
+      '중앙 · 파기',
+      detailOf('REJECTED', { purged: true, members: null, advisor: null }),
+      '명단·지도교수 정보는 보관 기간이 지나 파기됐어요. 나머지 내용만 불러와요.',
+    ],
+    [
+      '중앙 · 복호화 실패',
+      detailOf('REJECTED', { detailsUnavailable: true, members: null, advisor: null }),
+      '명단·지도교수 정보는 지금 불러올 수 없어요. 나머지 내용만 불러와요.',
+    ],
+    [
+      '단과대 · 파기',
+      detailOf('REJECTED', { ...collegeDetail, purged: true }),
+      '지도교수 정보는 보관 기간이 지나 남아 있지 않아요. 나머지 내용만 불러와요.',
+    ],
+    [
+      '단과대 · 복호화 실패',
+      detailOf('REJECTED', { ...collegeDetail, detailsUnavailable: true }),
+      '지도교수 정보는 지금 불러올 수 없어요. 나머지 내용만 불러와요.',
+    ],
+  ])('%s', (_label, detail, expected) => {
+    expect(reapplyNote(detail)).toBe(expected);
   });
 });

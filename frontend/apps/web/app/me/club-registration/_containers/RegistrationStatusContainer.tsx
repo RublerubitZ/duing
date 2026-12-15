@@ -2,15 +2,21 @@
 
 import { useRef, useState } from 'react';
 import Link from 'next/link';
+import { useQueryClient } from '@tanstack/react-query';
 
 import { ApiError, httpFallbackMessage } from '@duing/api';
-import { useCancelClubRegistrationMutation, useMyClubRegistrationDetailsQuery } from '@duing/hooks';
+import {
+  clubRegistrationQueryKeys,
+  useCancelClubRegistrationMutation,
+  useMyClubRegistrationDetailsQuery,
+} from '@duing/hooks';
 import { ConfirmDialog } from '@/app/_components/ConfirmDialog';
 import { useOptionalToast } from '@/app/_components/toast/ToastProvider';
 import { toRoute } from '@/app/_lib/route';
 import { clubCategoryLabel } from '@/app/clubs/[clubId]/_lib/clubCategoryLabel';
 import { RegistrationPreviewCard } from '../_components/RegistrationPreviewCard';
 import { RegistrationStatusCard } from '../_components/RegistrationStatusCard';
+import { reapplyNote } from '../_lib/registrationPrefill';
 import { detailToPreviewClub } from '../_lib/registrationPreview';
 import type { MyClubRegistrationDetail, MyClubRegistrationSummary } from '@duing/types';
 
@@ -59,6 +65,7 @@ export function RegistrationStatusContainer({ summary, onCancelled, onReapply, o
   // 취소를 누른 뒤로는 끈다 — 성공하면 훅이 상세 캐시를 지우는데, 현황이 사라지기 전 다시 그려질 때 켜진 조회가 그 캐시를 다시 받는다.
   // 실패해도 받아 둔 내용은 그대로 남아(꺼도 data 는 유지된다) 다시 복호화할 까닭이 없다.
   const detailsQuery = useMyClubRegistrationDetailsQuery(isRejected && cancel.isIdle);
+  const queryClient = useQueryClient();
   const addToast = useOptionalToast();
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
@@ -70,8 +77,17 @@ export function RegistrationStatusContainer({ summary, onCancelled, onReapply, o
   const fetchedDetail = detailsQuery.data ?? null;
   const detail =
     isRejected && fetchedDetail !== null && fetchedDetail.registrationId === summary.registrationId ? fetchedDetail : null;
-  const detailUnavailable = isRejected && !detailsQuery.isPending && detail === null;
+  // 한 번이라도 답(빈 값·다른 신청·오류)을 받은 뒤에만 알린다. 받아 둔 데이터 없이 다시 받으면 status 가 pending 으로 돌아가므로
+  // isPending 으로 가르면 '다시 시도'를 누르는 순간 안내가 통째로 사라져 포커스가 body 로 빠진다 — isFetched 는 다시 받는 동안에도 남는다.
+  const detailUnavailable = isRejected && detail === null && detailsQuery.isFetched;
   const canCancel = summary.status === 'PENDING_APPROVAL' || isRejected;
+
+  // 상세가 없거나 다른 신청을 가리키면 요약이 낡았을 수 있다 — 상세만 다시 받으면 낡은 요약이 그대로 남아,
+  // '신청 취소'가 화면에 보이는 것과 다른 신청을 취소할 수 있다. 요약도 함께 다시 받는다.
+  function retryDetails() {
+    void queryClient.invalidateQueries({ queryKey: clubRegistrationQueryKeys.mine });
+    void detailsQuery.refetch();
+  }
 
   function finishCancelled() {
     cancelledRef.current = true;
@@ -113,8 +129,14 @@ export function RegistrationStatusContainer({ summary, onCancelled, onReapply, o
         {detailUnavailable && (
           <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-charcoal-2">
             제출한 내용을 불러오지 못했어요.
-            <button type="button" onClick={() => detailsQuery.refetch()} className="btn btn-ghost btn-sm min-h-11">
-              다시 시도
+            {/* 연타가 진행 중 요청을 취소·재시작하지 않게 받는 동안 잠근다(다른 목록 화면과 같은 규칙). */}
+            <button
+              type="button"
+              onClick={retryDetails}
+              disabled={detailsQuery.isFetching}
+              className="btn btn-ghost btn-sm min-h-11"
+            >
+              {detailsQuery.isFetching ? '다시 불러오는 중…' : '다시 시도'}
             </button>
           </div>
         )}
@@ -160,16 +182,14 @@ export function RegistrationStatusContainer({ summary, onCancelled, onReapply, o
           )}
         </div>
         {isRejected && detail !== null && (
-          <p className="break-keep text-xs text-charcoal-3">
-            {detail.purged
-              ? '명단·지도교수 정보는 보관 기간이 지나 파기됐어요. 나머지 내용만 불러와요.'
-              : '적어 둔 내용은 그대로 불러와요.'}
-          </p>
+          <p className="break-keep text-xs text-charcoal-3">{reapplyNote(detail)}</p>
         )}
       </RegistrationStatusCard>
 
       {/* 확인 창은 닫히며(또는 현황이 통째로 사라지며) setTimeout 뒤에 '신청 취소' 버튼으로 포커스를 돌린다 — 그 버튼은 곧 없어지므로
-          취소가 끝났으면 기본 복귀를 막고 페이지 제목으로 보낸다(현황이 먼저 사라져도 이 콜백은 불린다). */}
+          취소가 끝났으면 기본 복귀를 막고 페이지 제목으로 보낸다(현황이 먼저 사라져도 이 콜백은 불린다).
+          취소가 거절됐어도(409) 다시 받은 요약이 승인으로 바뀌어 더는 취소할 수 없으면 그 버튼이 이미 없다 — 같은 길로 보낸다
+          (그때 요약 재조회는 성공했으므로 onCancelled 의 '실패한 요약 비우기'는 아무것도 하지 않는다). */}
       <ConfirmDialog
         open={cancelOpen}
         title="등록 신청을 취소할까요?"
@@ -179,7 +199,7 @@ export function RegistrationStatusContainer({ summary, onCancelled, onReapply, o
         busyLabel="등록 신청 취소 중"
         errorMessage={cancelError}
         onCloseAutoFocus={(event) => {
-          if (!cancelledRef.current) return;
+          if (!cancelledRef.current && canCancel) return;
           cancelledRef.current = false;
           event.preventDefault();
           onCancelled();
