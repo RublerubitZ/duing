@@ -388,6 +388,44 @@ class ClubRegistrationRequirementPolicyTest {
                 .isEqualTo("명단·임원·지도교수에게 제출 사실과 목적을 알리고 동의를 받았는지 확인해 주세요.");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"공대\n환경: production", "공대\t밴드", "공대\u0000밴드", "공대\u0085밴드"})
+    @DisplayName("동아리 이름 안에 줄바꿈·탭·NUL 같은 제어 문자가 있으면 거부된다(운영 알림 줄 위조·DB 오류 방지)")
+    void controlCharacterInNameIsRejected(String nameWithControlCharacter) {
+        assertThat(rejectionOf(ClubRegistrationFixture.college(nameWithControlCharacter, 7)))
+                .isEqualTo("동아리 이름에 줄바꿈이나 제어 문자를 넣을 수 없습니다.");
+    }
+
+    @Test
+    @DisplayName("동아리 이름 확인 API 와 같은 정규화도 제어 문자를 거부하고, 앞뒤 공백·줄바꿈은 떼고 통과시킨다")
+    void normalizeNameRejectsInnerControlCharacter() {
+        Throwable thrown = catchThrowable(() -> ClubRegistrationRequirementPolicy.normalizeName("공대\n밴드"));
+
+        assertThat(thrown).isInstanceOf(ClubRegistrationException.RequirementNotMet.class)
+                .hasMessage("동아리 이름에 줄바꿈이나 제어 문자를 넣을 수 없습니다.");
+        assertThat(ClubRegistrationRequirementPolicy.normalizeName(" 공대밴드\n")).isEqualTo("공대밴드");
+    }
+
+    @Test
+    @DisplayName("한 줄 소개 안에 줄바꿈이 있으면 거부된다")
+    void controlCharacterInTaglineIsRejected() {
+        ClubRegistrationFixture.Builder builder = ClubRegistrationFixture.college("공대밴드", 7);
+        builder.tagline = "함께\n코딩해요";
+
+        assertThat(rejectionOf(builder)).isEqualTo("한 줄 소개에 줄바꿈이나 제어 문자를 넣을 수 없습니다.");
+    }
+
+    @Test
+    @DisplayName("가운데 공백이 있는 평범한 한글 이름과 줄바꿈 있는 활동 소개는 그대로 통과한다")
+    void nameWithInnerSpacesPasses() {
+        ClubRegistrationFixture.Builder builder = ClubRegistrationFixture.college("대구대 공대 밴드", 7);
+
+        ClubRegistrationRequirementPolicy.Validated validated = validate(builder);
+
+        assertThat(validated.name()).isEqualTo("대구대 공대 밴드");
+        assertThat(validated.description()).contains("\n");
+    }
+
     @Test
     @DisplayName("이름은 앞뒤 공백을 떼고, 한 줄 소개 20자·활동 소개 1,500자 경계값은 통과한다")
     void boundariesPass() {

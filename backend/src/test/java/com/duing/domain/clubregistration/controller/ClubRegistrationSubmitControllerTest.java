@@ -186,6 +186,17 @@ class ClubRegistrationSubmitControllerTest extends IntegrationTestBase {
     }
 
     @Test
+    @DisplayName("동아리 이름에 줄바꿈이 있으면 400 이고 동아리·신청 자료는 만들어지지 않는다")
+    void nameWithNewlineIsBadRequest() {
+        submit(requester, ClubRegistrationFixture.college("공대밴드\n환경: production", 7).toRequestBody())
+                .statusCode(HttpStatus.BAD_REQUEST.value())
+                .body("message", equalTo("동아리 이름에 줄바꿈이나 제어 문자를 넣을 수 없습니다."));
+
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM club", Integer.class)).isZero();
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM club_registration", Integer.class)).isZero();
+    }
+
+    @Test
     @DisplayName("명단이 300명을 넘으면 요청 모양 검사에서 400 이 난다")
     void rosterOverThreeHundredIsBadRequest() {
         submit(requester, ClubRegistrationFixture.central("두잉개발회", REQUESTER_STUDENT_ID, 301).toRequestBody())

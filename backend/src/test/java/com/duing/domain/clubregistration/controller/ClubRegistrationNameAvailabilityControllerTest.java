@@ -101,6 +101,15 @@ class ClubRegistrationNameAvailabilityControllerTest extends IntegrationTestBase
     }
 
     @Test
+    @DisplayName("이름 안에 줄바꿈(%0A)이나 NUL(%00)이 있으면 500 이 아니라 400 이다")
+    void controlCharacterInNameIsBadRequest() {
+        check("공대\n밴드").statusCode(HttpStatus.BAD_REQUEST.value())
+                .body("message", equalTo("동아리 이름에 줄바꿈이나 제어 문자를 넣을 수 없습니다."));
+        check("공대\u0000밴드").statusCode(HttpStatus.BAD_REQUEST.value())
+                .body("message", equalTo("동아리 이름에 줄바꿈이나 제어 문자를 넣을 수 없습니다."));
+    }
+
+    @Test
     @DisplayName("폐쇄(삭제)된 동아리의 이름은 사용 가능하다")
     void closedClubNameIsAvailable() {
         Long rejectedClubId = clubRegistrationService.submit(

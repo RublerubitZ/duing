@@ -64,6 +64,7 @@ public final class ClubRegistrationRequirementPolicy {
         if (name.length() > NAME_MAX) {
             throw fail("동아리 이름은 100자 이하여야 합니다.");
         }
+        rejectControlCharacters(name, "동아리 이름에 줄바꿈이나 제어 문자를 넣을 수 없습니다.");
         return name;
     }
 
@@ -73,6 +74,7 @@ public final class ClubRegistrationRequirementPolicy {
             throw fail("카테고리를 선택해 주세요.");
         }
         String tagline = requireText(command.tagline(), TAGLINE_MAX, "한 줄 소개는 1~20자여야 합니다.");
+        rejectControlCharacters(tagline, "한 줄 소개에 줄바꿈이나 제어 문자를 넣을 수 없습니다.");
         String description = requireText(command.description(), DESCRIPTION_MAX, "활동 소개는 1~1,500자여야 합니다.");
         if (!command.privacyConsent()) {
             throw fail("개인정보 수집·이용에 동의해야 합니다.");
@@ -228,6 +230,13 @@ public final class ClubRegistrationRequirementPolicy {
             throw fail(message);
         }
         return stripped;
+    }
+
+    /** 이름·한 줄 소개는 한 줄 값이다 — 줄바꿈은 운영 Slack 알림의 줄을 위조하고 NUL 은 PostgreSQL 에서 500 이 된다. */
+    private static void rejectControlCharacters(String value, String message) {
+        if (value.codePoints().anyMatch(Character::isISOControl)) {
+            throw fail(message);
+        }
     }
 
     private static boolean isBlank(String value) {
