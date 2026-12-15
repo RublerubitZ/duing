@@ -10,9 +10,14 @@ import { RegistrationSkeleton } from '../_components/RegistrationSkeleton';
 import { RegistrationSubmitted } from '../_components/RegistrationSubmitted';
 import { RegistrationFormContainer } from '../_containers/RegistrationFormContainer';
 import { RegistrationStatusContainer } from '../_containers/RegistrationStatusContainer';
+import type { MyClubRegistrationDetail } from '@duing/types';
 
-// 완료 화면은 로컬 상태로 든다 — 제출 뒤 요약이 '심사 중'으로 바뀌어도 사용자가 '신청 현황 보기'를 누를 때까지 남는다.
-type PageView = { kind: 'auto' } | { kind: 'submitted'; clubName: string };
+// 'auto' = 요약 조회로 신청서/현황을 가른다. 'form' = 현황에서 연 신청서(다시 신청·다른 동아리), 'submitted' = 완료 화면.
+// 주소를 나누지 않고 화면 상태로 든다 — 제출 뒤 요약이 '심사 중'으로 바뀌어도 사용자가 '신청 현황 보기'를 누를 때까지 완료 화면이 남는다.
+type PageView =
+  | { kind: 'auto' }
+  | { kind: 'form'; prefill: MyClubRegistrationDetail | null }
+  | { kind: 'submitted'; clubName: string };
 
 // 시안의 단계 칩(장식용 정적 목록). 넷째는 시안의 '소개 채우고 공개' 대신 '소개 꾸미기' —
 // 승인되면 바로 공개된다(D3, 사용자 확인 대기).
@@ -23,8 +28,8 @@ export function ClubRegistrationPage() {
   const summaryQuery = useMyClubRegistrationQuery();
   const queryClient = useQueryClient();
   const pageHeadingRef = useRef<HTMLHeadingElement>(null);
-  // 신청서를 그리는 화면에서만 시안의 제목·부제·단계 칩을 둔다 — 현황·완료·불러오는 중에는 화면 이름만.
-  const isFormView = view.kind === 'auto' && summaryQuery.data === null;
+  // 신청서를 그리는 화면(처음 신청·다시 신청·다른 동아리)에서만 시안의 제목·부제·단계 칩을 둔다 — 현황·완료·불러오는 중에는 화면 이름만.
+  const isFormView = view.kind === 'form' || (view.kind === 'auto' && summaryQuery.data === null);
 
   // 화면 상태가 바뀌면 맨 위로 올리고 페이지 제목에 포커스를 둔다 — 누른 버튼이 사라져 포커스가 body 로 빠지지 않게.
   // 제목은 화면 상태와 무관하게 늘 그려져 있어, 바뀐 내용이 그려지기 전에 옮겨도 된다.
@@ -54,14 +59,25 @@ export function ClubRegistrationPage() {
     setView({ kind: 'submitted', clubName });
   }
 
-  function showStatus() {
-    setView({ kind: 'auto' });
+  function changeView(nextView: PageView) {
+    setView(nextView);
     moveToPageTop();
   }
 
   function renderContent() {
     if (view.kind === 'submitted') {
-      return <RegistrationSubmitted clubName={view.clubName} onViewStatus={showStatus} />;
+      return <RegistrationSubmitted clubName={view.clubName} onViewStatus={() => changeView({ kind: 'auto' })} />;
+    }
+    if (view.kind === 'form') {
+      // 처음 신청서와 같은 자리라 key 로 가른다 — 돌아간 뒤 요약이 비어 있어도 고치던 값·안내가 빈 신청서로 이어지지 않게.
+      return (
+        <RegistrationFormContainer
+          key="from-status"
+          prefill={view.prefill}
+          onBack={() => changeView({ kind: 'auto' })}
+          onSubmitted={showSubmitted}
+        />
+      );
     }
     // 받아 둔 요약이 없을 때만 오류·스켈레톤을 그린다 — 제출·취소 뒤 재조회가 실패하면 isError 가 되지만 data 는 남는다.
     // isError 를 먼저 보면 그 순간 적던 신청서(명단 포함)가 내려가 버린다.
@@ -89,6 +105,8 @@ export function ClubRegistrationPage() {
           dropSummaryIfRefetchFailed();
           moveToPageTop();
         }}
+        onReapply={(detail) => changeView({ kind: 'form', prefill: detail })}
+        onStartNew={() => changeView({ kind: 'form', prefill: null })}
       />
     );
   }

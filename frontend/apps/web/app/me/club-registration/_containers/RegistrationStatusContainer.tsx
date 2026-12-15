@@ -18,6 +18,10 @@ type Props = {
   summary: MyClubRegistrationSummary;
   /** 취소가 끝나 화면이 신청서로 바뀔 때 — 페이지가 맨 위로 올리고 제목에 포커스를 둔다. */
   onCancelled: () => void;
+  /** 반려 — 제출 내용으로 채운 신청서를 연다. */
+  onReapply: (detail: MyClubRegistrationDetail) => void;
+  /** 승인·운영 중단 — 다른 동아리를 빈 신청서로 연다. */
+  onStartNew: () => void;
 };
 
 const CANCEL_FAILED_MESSAGE = '신청을 취소하지 못했어요. 잠시 후 다시 시도해 주세요.';
@@ -48,7 +52,7 @@ function SubmittedOverview({ detail }: { detail: MyClubRegistrationDetail }) {
   );
 }
 
-export function RegistrationStatusContainer({ summary, onCancelled }: Props) {
+export function RegistrationStatusContainer({ summary, onCancelled, onReapply, onStartNew }: Props) {
   const isRejected = summary.status === 'REJECTED';
   const cancel = useCancelClubRegistrationMutation();
   // 명단을 복호화하는 상세 조회는 반려 현황('다시 신청')에서만 부른다 — 심사 중·승인·운영 중단은 요약만 쓴다(개인정보 최소화).
@@ -115,6 +119,23 @@ export function RegistrationStatusContainer({ summary, onCancelled }: Props) {
           </div>
         )}
         <div className="flex flex-wrap gap-2">
+          {isRejected && (
+            <button
+              type="button"
+              disabled={detail === null}
+              onClick={() => {
+                if (detail !== null) onReapply(detail);
+              }}
+              className="btn btn-primary min-h-11"
+            >
+              고쳐서 다시 신청
+            </button>
+          )}
+          {(summary.status === 'ACTIVE' || summary.status === 'INACTIVE') && (
+            <button type="button" onClick={onStartNew} className="btn btn-ghost min-h-11">
+              다른 동아리 신청
+            </button>
+          )}
           {summary.status === 'ACTIVE' && (
             <>
               <Link href={toRoute(`/clubs/${summary.clubId}`)} className="btn btn-primary min-h-11">
@@ -138,6 +159,13 @@ export function RegistrationStatusContainer({ summary, onCancelled }: Props) {
             </button>
           )}
         </div>
+        {isRejected && detail !== null && (
+          <p className="break-keep text-xs text-charcoal-3">
+            {detail.purged
+              ? '명단·지도교수 정보는 보관 기간이 지나 파기됐어요. 나머지 내용만 불러와요.'
+              : '적어 둔 내용은 그대로 불러와요.'}
+          </p>
+        )}
       </RegistrationStatusCard>
 
       {/* 확인 창은 닫히며(또는 현황이 통째로 사라지며) setTimeout 뒤에 '신청 취소' 버튼으로 포커스를 돌린다 — 그 버튼은 곧 없어지므로

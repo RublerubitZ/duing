@@ -354,3 +354,128 @@ describe('ClubRegistrationPage — 신청 현황', () => {
     expect(within(card).queryByText(/제출한 내용을 불러오지 못했어요/)).toBeNull();
   });
 });
+describe('ClubRegistrationPage — 다시 신청·다른 동아리 신청', () => {
+  // 제목 글은 화면(신청서/현황)에 따라 다르다 — 요소는 하나라 수준으로 찾는다.
+  const pageHeading = () => screen.getByRole('heading', { level: 1 });
+
+  async function openReapply(user: ReturnType<typeof userEvent.setup>) {
+    const card = await screen.findByRole('region', { name: '두잉 코딩' });
+    const reapplyButton = within(card).getByRole('button', { name: '고쳐서 다시 신청' });
+    await waitFor(() => expect(reapplyButton).toBeEnabled());
+    await user.click(reapplyButton);
+  }
+
+  it('반려된 신청을 불러오면 명단·임원까지 채운 신청서가 맨 위·제목 포커스로 열리고, 동의만 다시 하면 보낼 수 있다', async () => {
+    const user = userEvent.setup();
+    showRegistration('REJECTED');
+    renderPage();
+    const scrollToSpy = vi.spyOn(window, 'scrollTo');
+    expect(await screen.findByText('적어 둔 내용은 그대로 불러와요.')).toBeInTheDocument();
+    await openReapply(user);
+
+    expect(await screen.findByRole('textbox', { name: /^동아리 이름/ })).toHaveValue('두잉 코딩');
+    expect(pageHeading()).toHaveFocus();
+    expect(pageHeading()).toHaveTextContent('우리 동아리를 두잉에 올려 보세요');
+    expect(scrollToSpy).toHaveBeenCalledWith(0, 0);
+    expect(screen.getByText(/반려된 신청 내용을 불러왔어요/)).toBeInTheDocument();
+    expect(screen.getByLabelText('2번째 회원 이름')).toHaveValue('회원2');
+    expect(screen.getByRole('combobox', { name: /^부회장/ })).toHaveDisplayValue('2. 회원2 · 20260002');
+    expect(screen.getByRole('checkbox', { name: /개인정보 수집·이용에 동의해요/ })).not.toBeChecked();
+
+    await user.click(screen.getByRole('checkbox', { name: /개인정보 수집·이용에 동의해요/ }));
+    await user.click(screen.getByRole('checkbox', { name: /제출 사실과 목적을 알리고/ }));
+    await user.click(screen.getByRole('button', { name: '신청서 제출' }));
+    const dialog = await screen.findByRole('dialog', { name: '총동연에 신청서를 보낼까요?' });
+    await user.click(within(dialog).getByRole('button', { name: '보내기' }));
+
+    await screen.findByRole('heading', { name: '등록 신청을 보냈어요' });
+    expect(submittedBodies[0]).toMatchObject({ name: '두잉 코딩', centralClub: true, privacyConsent: true, noticeConsent: true });
+    expect(submittedBodies[0]).toHaveProperty('members.length', 25);
+    expect(submittedBodies[0]).toHaveProperty('members.1.officerRole', 'VICE_LEADER');
+  }, 30_000);
+
+  it('명단이 파기된 반려 신청은 명단 없이(본인 행만) 열고 다시 적어 달라고 알린다', async () => {
+    const user = userEvent.setup();
+    showRegistration('REJECTED', { members: null, advisor: null, advisorConsentConfirmed: false, purged: true });
+    renderPage();
+    // 불러올 명단이 없으면 '그대로 불러와요'라고 하지 않는다.
+    expect(
+      await screen.findByText('명단·지도교수 정보는 보관 기간이 지나 파기됐어요. 나머지 내용만 불러와요.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('적어 둔 내용은 그대로 불러와요.')).toBeNull();
+    await openReapply(user);
+
+    expect(await screen.findByText('보관 기간이 지나 명단·지도교수 정보는 파기됐어요. 다시 적어 주세요.')).toBeInTheDocument();
+    // 1행(본인)은 입력칸 없이 글자로 보인다.
+    expect(screen.getByText('본인 · 회장')).toBeInTheDocument();
+    expect(screen.queryByLabelText('2번째 회원 이름')).toBeNull();
+    expect(screen.getByRole('textbox', { name: /^성함/ })).toHaveValue('');
+  }, 20_000);
+
+  it('승인된 신청이 있어도 다른 동아리를 빈 신청서로 신청할 수 있고, 현황으로 돌아갈 때도 제목으로 포커스가 간다', async () => {
+    const user = userEvent.setup();
+    showRegistration('ACTIVE');
+    renderPage();
+    const card = await screen.findByRole('region', { name: '두잉 코딩' });
+
+    await user.click(within(card).getByRole('button', { name: '다른 동아리 신청' }));
+    expect(await screen.findByRole('textbox', { name: /^동아리 이름/ })).toHaveValue('');
+    expect(pageHeading()).toHaveFocus();
+    expect(screen.queryByText(/반려된 신청 내용을 불러왔어요/)).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: '신청 현황으로' }));
+    expect(await screen.findByRole('region', { name: '두잉 코딩' })).toBeInTheDocument();
+    expect(pageHeading()).toHaveFocus();
+    expect(pageHeading()).toHaveTextContent('동아리 등록 신청');
+  }, 20_000);
+
+  it('적은 내용이 있으면 현황으로 돌아가기 전에 한 번 묻는다', async () => {
+    const user = userEvent.setup();
+    showRegistration('INACTIVE');
+    renderPage();
+    const card = await screen.findByRole('region', { name: '두잉 코딩' });
+    await user.click(within(card).getByRole('button', { name: '다른 동아리 신청' }));
+    await user.type(await screen.findByRole('textbox', { name: /^동아리 이름/ }), '새 동아리');
+
+    await user.click(screen.getByRole('button', { name: '신청 현황으로' }));
+    const dialog = await screen.findByRole('dialog', { name: '적은 내용이 사라져요' });
+    await user.click(within(dialog).getByRole('button', { name: '돌아가기' }));
+
+    // 화면 전환은 확인 창이 닫힌 뒤(닫힘 포커스 복귀 시점, setTimeout)에 일어난다 — 창이 열린 채 바꾸면 포커스가 body 로 빠진다.
+    expect(await screen.findByRole('region', { name: '두잉 코딩' })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await waitFor(() => expect(pageHeading()).toHaveFocus());
+  }, 20_000);
+
+  it('다시 신청을 열면 명단을 복호화한 상세 캐시를 남기지 않는다', async () => {
+    const user = userEvent.setup();
+    showRegistration('REJECTED');
+    const queryClient = renderPage();
+    await openReapply(user);
+
+    expect(await screen.findByRole('textbox', { name: /^동아리 이름/ })).toHaveValue('두잉 코딩');
+    // 신청서는 연 순간의 내용으로 한 번만 채운다 — 상세 조회를 보는 화면(현황)이 사라지면 캐시도 바로 버린다(gcTime 0).
+    await waitFor(() => expect(queryClient.getQueryState(clubRegistrationQueryKeys.details)).toBeUndefined());
+    expect(detailRequestCount).toBe(1);
+  }, 20_000);
+
+  it('성공 뒤 상세 요청 수가 늘지 않는다 — 다시 신청을 보내고 현황으로 돌아와도 명단을 다시 복호화하지 않는다', async () => {
+    const user = userEvent.setup();
+    showRegistration('REJECTED');
+    renderPage();
+    await openReapply(user);
+    await screen.findByRole('textbox', { name: /^동아리 이름/ });
+
+    await user.click(screen.getByRole('checkbox', { name: /개인정보 수집·이용에 동의해요/ }));
+    await user.click(screen.getByRole('checkbox', { name: /제출 사실과 목적을 알리고/ }));
+    await user.click(screen.getByRole('button', { name: '신청서 제출' }));
+    const dialog = await screen.findByRole('dialog', { name: '총동연에 신청서를 보낼까요?' });
+    await user.click(within(dialog).getByRole('button', { name: '보내기' }));
+    await screen.findByRole('heading', { name: '등록 신청을 보냈어요' });
+    await user.click(screen.getByRole('button', { name: '신청 현황 보기' }));
+
+    const card = await screen.findByRole('region', { name: '두잉 코딩' });
+    expect(await within(card).findByText('심사 중')).toBeInTheDocument();
+    expect(detailRequestCount).toBe(1);
+  }, 30_000);
+});
