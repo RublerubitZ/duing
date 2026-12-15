@@ -23,6 +23,10 @@ import type {
   SubmitReportPayload,
   SubmitPromotionRequestPayload,
   LatestPromotionRequest,
+  ClubRegistrationNameAvailability,
+  MyClubRegistrationDetail,
+  MyClubRegistrationSummary,
+  SubmitClubRegistrationPayload,
   ApiResponse,
   PageResponse,
   ClubDetail,
@@ -477,6 +481,16 @@ export type DuingApiClient = {
     submit(clubId: number, payload: SubmitPromotionRequestPayload): Promise<number>;
     /** 이 동아리의 가장 최근 홍보 요청 1건. 요청한 적이 없으면 null (200 + data:null). */
     latest(clubId: number): Promise<LatestPromotionRequest | null>;
+  };
+  clubRegistrations: {
+    /** 제출과 같은 정규화(strip·100자)로 이름이 비어 있는지 본다. 왜 안 되는지는 알려 주지 않는다. */
+    checkName(name: string): Promise<ClubRegistrationNameAvailability>;
+    submit(payload: SubmitClubRegistrationPayload): Promise<{ clubId: number }>;
+    /** 최근 신청 1건 요약. 신청이 없으면 null (200 + data:null). */
+    getMine(): Promise<MyClubRegistrationSummary | null>;
+    /** 같은 1건의 제출 내용(명단 복호화). 신청이 없으면 null (200 + data:null). */
+    getMineDetails(): Promise<MyClubRegistrationDetail | null>;
+    cancel(): Promise<void>;
   };
   clubMembership: {
     /** 해당 동아리의 멤버가 아니면 null (200 + data:null). 접근 거부(비 ACTIVE 동아리 등)만 ApiError. */
@@ -1281,6 +1295,16 @@ export function createApiClient(options: CreateApiClientOptions): DuingApiClient
         ),
       latest: (clubId) =>
         jsonOkNullable<LatestPromotionRequest>(http.get(`clubs/${clubId}/promotion-requests/latest`)),
+    },
+    clubRegistrations: {
+      checkName: (name) =>
+        jsonOk<ClubRegistrationNameAvailability>(
+          http.get('club-registrations/name-availability', { searchParams: { name } }),
+        ),
+      submit: (payload) => jsonOk<{ clubId: number }>(http.post('club-registrations', { json: payload })),
+      getMine: () => jsonOkNullable<MyClubRegistrationSummary>(http.get('me/club-registration')),
+      getMineDetails: () => jsonOkNullable<MyClubRegistrationDetail>(http.get('me/club-registration/details')),
+      cancel: () => jsonVoid(http.delete('me/club-registration')),
     },
     clubMembership: {
       get: (clubId) =>
