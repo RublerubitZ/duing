@@ -312,7 +312,8 @@ export function ProgressRail({
         type="submit"
         form={formId}
         disabled={submitDisabled}
-        aria-disabled={submitAriaDisabled || undefined}
+        // disabled 와 함께 달지 않는다 — 보내는 중이면 disabled 하나로 알린다.
+        aria-disabled={(!submitDisabled && submitAriaDisabled) || undefined}
         className="btn btn-primary min-h-12 shrink-0 px-5 disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:opacity-50 lg:min-h-[50px] lg:w-full lg:text-[15px]"
       >
         {isSubmitting && <ButtonSpinner />}
