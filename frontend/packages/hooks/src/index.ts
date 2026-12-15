@@ -144,6 +144,14 @@ export {
   useUpdateFederationInquiryAnswerMutation,
 } from './federationInquiries';
 export { federationInquiryQueryKeys } from './federationInquiryQueryKeys';
+export {
+  useMyClubRegistrationQuery,
+  useMyClubRegistrationDetailsQuery,
+  useClubRegistrationNameCheckQuery,
+  useSubmitClubRegistrationMutation,
+  useCancelClubRegistrationMutation,
+} from './clubRegistrations';
+export { clubRegistrationQueryKeys } from './clubRegistrationQueryKeys';
 export { useFileUploadMutation } from './files';
 export {
   useAdminPendingCountsQuery,
