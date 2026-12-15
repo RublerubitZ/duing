@@ -1,16 +1,18 @@
 'use client';
 
-import { useState } from 'react';
-import type { UseQueryResult } from '@tanstack/react-query';
+import { useEffect, useRef, useState } from 'react';
+import { useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 
 import { ApiError } from '@duing/api';
-import { formatDateTimeKst } from '@duing/hooks';
+import { adminQueryKeys, formatDateTimeKst, useUpdateClubStatusMutation } from '@duing/hooks';
 import type { AdminClubRegistration, ClubDetail } from '@duing/types';
 
 import { CopyButton } from '@/app/_components/CopyButton';
 import { cn } from '@/app/_lib/cn';
 import { ClubCard } from '@/app/clubs/_components/ClubCard';
 import { summaryToClub } from '@/app/clubs/_lib/clubAdapter';
+import { AdminClubStatusChangeDialog } from '../../_components/AdminClubStatusChangeDialog';
+import { STATUS_ACTIONS, type StatusAction } from '../../_lib/clubStatus';
 import {
   BYLAWS_CHECK_LABELS,
   BYLAWS_FOLD_THRESHOLD,
@@ -35,16 +37,139 @@ type Props = {
 
 const HEADING_ID = 'admin-club-registration-heading';
 
+// 학생 신청용 창 설명 — STATUS_ACTIONS 의 기본 설명(거절: '동아리장은 정보를 보완해 재심사…')은 총동연이 만든 동아리 기준이라 덮는다.
+// 버튼 순서는 시안대로 거절 → 승인이다 — 공용 STATUS_ACTIONS(승인 → 거절, 목록 화면이 쓴다)는 그대로 두고
+// map 이 만든 사본만 뒤집는다.
+const REGISTRATION_REVIEW_ACTIONS: ReadonlyArray<StatusAction> = STATUS_ACTIONS.PENDING_APPROVAL.map((statusAction) => ({
+  ...statusAction,
+  description:
+    statusAction.nextStatus === 'REJECTED'
+      ? '거절 사유는 신청자에게 그대로 보입니다. 신청자는 내용을 고쳐 다시 신청할 수 있습니다.'
+      : '승인하면 바로 탐색 화면에 공개되고 신청자가 운영진 콘솔을 씁니다.',
+})).reverse();
+
 /** 총동연 동아리 상세 맨 위 '신청 자료'(스펙 §8-3). 학생 신청이 아니면(null·404) 아무것도 그리지 않는다. */
 export function AdminClubRegistrationSection({ club, registrationQuery }: Props) {
+  const queryClient = useQueryClient();
+  const statusMutation = useUpdateClubStatusMutation();
+  const [pendingAction, setPendingAction] = useState<StatusAction | null>(null);
+  const [dialogError, setDialogError] = useState<string | null>(null);
+  // 방금 끝낸 처리(승인 ACTIVE·거절 REJECTED) — 제목 포커스와 상태 알림에 쓴다.
+  const [reviewedStatus, setReviewedStatus] = useState<StatusAction['nextStatus'] | null>(null);
+  // 승인·거절이 404 로 끝났을 때(학생이 먼저 취소)의 서버 문구 — 창을 닫고, 섹션이 사라진 자리(섹션 밖)에 남긴다. 404 전용이다.
+  const [staleNotice, setStaleNotice] = useState<string | null>(null);
+  // 창을 연 채로 동아리가 승인 대기를 떠났다 = 다른 관리자가 먼저 처리했다. 상태 코드가 아니라 다시 받은 club.status 로 안다
+  // (그때 서버 응답은 400 '허용되지 않는 상태 전이'이고, 409 는 잠금·제약 실패라 처리된 것이 없다).
+  const [handledElsewhere, setHandledElsewhere] = useState(false);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  // 확정 연타 동기 가드 — isPending 은 렌더 값이라 같은 틱의 두 번째 클릭을 못 막는다(목록 화면과 같은 방식).
+  const isConfirmSubmittingRef = useRef(false);
   const registration = registrationQuery.data;
+
+  useEffect(() => {
+    // 창이 빠지는 커밋 뒤에 옮긴다 — 누른 승인·거절 버튼은 섹션이 접히며 사라진다. 창 래퍼의 포커스 되돌림은 닫는 순간
+    // 포커스가 이미 다른 요소에 있으면 그대로 둔다(app/_lib/overlayFocusReturn.ts).
+    // 다른 관리자가 먼저 처리해 섹션이 접힐 때도 같은 이유로 제목에 둔다. 404 는 섹션이 곧 사라져 제목에 두지 않는다.
+    if (reviewedStatus !== null || handledElsewhere) headingRef.current?.focus();
+  }, [reviewedStatus, handledElsewhere]);
+
+  function handleConfirm(rejectionReason?: string) {
+    if (!pendingAction || isConfirmSubmittingRef.current) return;
+    const nextStatus = pendingAction.nextStatus;
+    setDialogError(null);
+    isConfirmSubmittingRef.current = true;
+    statusMutation.mutate(
+      {
+        clubId: club.id,
+        payload: {
+          status: nextStatus,
+          ...(rejectionReason !== undefined && { rejectionReason }),
+        },
+      },
+      {
+        // 훅이 clubsAll 을 무효화한다 — 상세(상태)와 신청 자료가 함께 다시 와서 섹션이 접힌다.
+        onSuccess: () => {
+          setPendingAction(null);
+          setStaleNotice(null);
+          setHandledElsewhere(false);
+          setReviewedStatus(nextStatus);
+        },
+        onError: (mutationError) => {
+          // 상태 변경 훅은 성공에만 무효화한다 — 화면이 낡았을 수 있는 실패는 여기서 clubsAll 을 다시 받는다.
+          // 404 = 학생이 먼저 취소해 동아리가 사라졌다. 다시 받으면 섹션이 사라져 창도 함께 빠지므로,
+          // 창을 먼저 닫고 서버 문구를 섹션 밖에 남긴다.
+          if (mutationError instanceof ApiError && mutationError.status === 404) {
+            setPendingAction(null);
+            setStaleNotice(mutationError.message);
+            void queryClient.invalidateQueries({ queryKey: adminQueryKeys.clubsAll });
+            return;
+          }
+          setDialogError(mutationError instanceof ApiError ? mutationError.message : '상태 변경에 실패했습니다.');
+          // 400 = 전이 거절(다른 관리자가 먼저 처리 — InvalidClubStatusTransitionException), 409 = 잠금·제약 실패.
+          // 창과 서버 문구(거절이면 적던 사유도)는 그대로 두고 다시 받는다. 정말 이미 처리됐으면 다시 받은 상태가
+          // 승인 대기가 아니라 섹션이 접히고, 아래 effect 가 '이미 처리된 신청입니다'로 바꿔 알린다.
+          if (mutationError instanceof ApiError && (mutationError.status === 400 || mutationError.status === 409)) {
+            void queryClient.invalidateQueries({ queryKey: adminQueryKeys.clubsAll });
+          }
+        },
+        onSettled: () => {
+          isConfirmSubmittingRef.current = false;
+        },
+      },
+    );
+  }
+
+  function handleCancel() {
+    setPendingAction(null);
+    setDialogError(null);
+  }
+
   // 404 = 이 API 를 모르는 옛 백엔드이거나 그 사이 삭제된 동아리 — 섹션 없이 둔다(상세 조회가 따로 알린다).
   // data 보다 먼저 본다: 다시 받기가 404 로 실패해도 TanStack Query 는 직전 성공 data 를 남겨 둬서, data 만 보면
   // 학생이 취소한 신청의 낡은 명단이 화면에 남는다.
   const isGone = registrationQuery.error instanceof ApiError && registrationQuery.error.status === 404;
+  const clubStatus = club.status;
+  const isMutationPending = statusMutation.isPending;
+
+  useEffect(() => {
+    // 창은 심사 중 분기 안에 있어, 창을 연 채 그 분기가 사라지면(신청 자료 404·동아리가 승인 대기를 떠남) 닫힘 없이 함께 빠진다.
+    // pendingAction 을 남겨 두면 나중에 섹션이 돌아오거나 다시 승인 대기가 됐을 때 창이 저절로 다시 뜨므로 비운다.
+    // 내 승인·거절이 진행 중이면 판정을 미룬다 — 늦게 닿은 재조회가 내 요청의 결과(ACTIVE·REJECTED)를 먼저 보여 주면
+    // '이미 처리된 신청입니다'가 잠깐 켜졌다 '승인했습니다'로 바뀐다. 요청이 끝나면(isPending 이 풀리면) 이 effect 가 다시 돈다.
+    if (pendingAction === null || isMutationPending) return;
+    if (isGone) {
+      // 창을 연 채 신청 자료 재조회가 404 가 된 경우(409·400 뒤 다시 받기 포함) — 서버 문구 없이 섹션이 사라진다(알려진 한계 4).
+      setPendingAction(null);
+      setDialogError(null);
+      return;
+    }
+    if (clubStatus !== 'PENDING_APPROVAL') {
+      // 내 승인·거절이 성공했으면 onSuccess 가 pendingAction 을 먼저 비웠다 — 여기 닿는 것은 다른 관리자가 먼저 처리한 경우뿐이다.
+      setHandledElsewhere(true);
+      setPendingAction(null);
+      setDialogError(null);
+    }
+  }, [clubStatus, isGone, isMutationPending, pendingAction]);
+
+  useEffect(() => {
+    // 다시 승인 대기가 되면(반려 뒤 재심사) 지난 처리 안내를 지운다 — 가리기만 하면 다음에 승인 대기를 떠날 때
+    // (창을 열지 않았어도) '이미 처리된 신청입니다'가 되살아나고, 낡은 '거절했습니다'가 상태 알림에 남는다.
+    if (clubStatus === 'PENDING_APPROVAL') {
+      setHandledElsewhere(false);
+      setReviewedStatus(null);
+    }
+  }, [clubStatus]);
 
   // null = 학생 신청이 아닌 동아리(총동연이 직접 만든 동아리) — 지금 상세 그대로 둔다.
-  if (registration === null || isGone) return null;
+  if (registration === null || isGone) {
+    // 학생이 먼저 취소해 404 로 사라진 경우 — 섹션(명단·승인 버튼)은 접고, 서버 문구만 섹션 밖에 남긴다.
+    // staleNotice 는 여기서만 그린다(섹션 안 상태 알림에는 싣지 않는다 — 같은 문구가 두 자리를 거치며 두 번 읽힐 수 있다).
+    return staleNotice !== null ? (
+      <p role="status" className="rounded-lg bg-white p-5 text-[13px] text-charcoal-2 forced-colors:border">
+        {staleNotice}
+      </p>
+    ) : null;
+  }
   if (registration === undefined) {
     // 조회 중에도 자리를 잡지 않는다(대부분의 동아리는 학생 신청이 아니라 빈 자리가 깜빡인다).
     if (!registrationQuery.isError) return null;
@@ -65,15 +190,68 @@ export function AdminClubRegistrationSection({ club, registrationQuery }: Props)
   return (
     <section aria-labelledby={HEADING_ID} className="space-y-4 rounded-lg bg-white p-5 forced-colors:border">
       <div className="flex flex-wrap items-center gap-2">
-        <h2 id={HEADING_ID} className="text-[15px] font-semibold text-ink">신청 자료</h2>
+        {/* 승인·거절 뒤 포커스가 오는 자리 — 선례 WeeklyReviewSection 제목(tabIndex -1 + outline-none). */}
+        <h2 ref={headingRef} id={HEADING_ID} tabIndex={-1} className="text-[15px] font-semibold text-ink outline-none">
+          신청 자료
+        </h2>
         {/* 구분 · 신청 일시 · 신청자 한 줄(시안). PC 에서는 제목 줄 오른쪽 끝, 좁은 화면에서는 제목 아래로 내려간다. */}
         {/* '학생 신청' 배지는 페이지 제목 옆에 있다(AdminClubDetailPage). */}
         <p className="break-keep text-[12px] text-charcoal-2 [overflow-wrap:anywhere] sm:ml-auto">
           {registrationHeadlineText(registration)}
         </p>
+        {/* 승인·거절 결과는 접힌 요약이 눈에 보여 주므로 스크린리더에만 알린다. '이미 처리된 신청입니다'는 창이 말없이 빠진 이유라 눈에도 보인다. */}
+        {/* 다시 승인 대기가 되면(반려 뒤 재심사) 숨긴다 — 위 effect 가 지우기 전 한 렌더에도 승인·거절 버튼 옆에 지난 안내가 보이지 않게. */}
+        <p role="status" className={handledElsewhere && !isUnderReview ? 'w-full text-[13px] text-charcoal-2' : 'sr-only'}>
+          {handledElsewhere && !isUnderReview
+            ? '이미 처리된 신청입니다'
+            : reviewedStatus === 'ACTIVE'
+              ? '승인했습니다'
+              : reviewedStatus === 'REJECTED'
+                ? '거절했습니다'
+                : ''}
+        </p>
       </div>
       {isUnderReview ? (
-        <RegistrationBody club={club} registration={registration} />
+        <>
+          <RegistrationBody club={club} registration={registration} />
+          {/* 승인·거절 — 기존 상태 변경 창을 그대로 쓴다(거절 사유 필수, 설명만 학생 신청용). 복호화 실패·파기 뒤에도 보인다(스펙 §6-2). */}
+          {/* 구분선 아래 왼쪽에 안내, 오른쪽에 거절 → 승인(시안). 좁은 화면에서는 버튼이 안내 아래 오른쪽으로 내려간다. */}
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
+            <p className="break-keep text-[13px] text-charcoal-2">
+              {`승인하면 바로 탐색 화면에 공개되고, ${
+                registration.requester ? `${registration.requester.name} 님이` : '신청자가'
+              } 운영진 콘솔을 쓸 수 있어요.`}
+            </p>
+            <div className="ml-auto flex gap-2">
+              {REGISTRATION_REVIEW_ACTIONS.map((statusAction) => (
+                <button
+                  key={statusAction.nextStatus}
+                  type="button"
+                  onClick={() => {
+                    setDialogError(null);
+                    // 새 심사를 시작한다 — 지난 안내(404 문구·'이미 처리된 신청입니다')가 뒤에 다시 나오지 않게 지운다.
+                    setStaleNotice(null);
+                    setHandledElsewhere(false);
+                    setPendingAction(statusAction);
+                  }}
+                  className={statusAction.tone === 'danger' ? 'btn btn-sm btn-danger' : 'btn btn-primary btn-sm'}
+                >
+                  {statusAction.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          {pendingAction && (
+            <AdminClubStatusChangeDialog
+              club={club}
+              action={pendingAction}
+              isPending={statusMutation.isPending}
+              errorMessage={dialogError}
+              onConfirm={handleConfirm}
+              onCancel={handleCancel}
+            />
+          )}
+        </>
       ) : (
         // 승인·반려 뒤에는 접어 둔다 — 요약 줄에 처리일·결과와 파기 예정일(파기 뒤에는 파기 사실)을 보인다.
         <details>
