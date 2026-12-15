@@ -16,7 +16,7 @@ import { STORED_RICH_HTML_LEADING } from '@/app/manage/clubs/[clubId]/info/_lib/
 import { collegeDisplayName } from '@/app/_lib/college';
 import { clubMemberRoleLabel } from '@/app/_lib/clubMemberRoleLabel';
 import { tagLabel } from '@/app/_lib/tags';
-import { useDebouncedValue } from '@/app/admin/_hooks/useDebouncedValue';
+import { useDebouncedValue } from '@/app/_lib/useDebouncedValue';
 import { ClubInfoForm } from '@/app/manage/clubs/[clubId]/info/_components/ClubInfoForm';
 import { cn } from '../../../../_lib/cn';
 import { ClubLogo } from '../../../../_components/ClubLogo';

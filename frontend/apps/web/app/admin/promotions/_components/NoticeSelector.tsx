@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { useAdminNoticeListQuery } from '@duing/hooks';
 
 import { SearchCombobox, ComboboxSelectedValue } from '@/components/SearchCombobox';
-import { useDebouncedValue } from '../../_hooks/useDebouncedValue';
+import { useDebouncedValue } from '@/app/_lib/useDebouncedValue';
 
 type Props = {
   selectedNoticeId: number | null;
