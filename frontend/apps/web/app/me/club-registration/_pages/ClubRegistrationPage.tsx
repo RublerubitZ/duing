@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 
 import { clubRegistrationQueryKeys, useMyClubRegistrationQuery } from '@duing/hooks';
@@ -28,8 +28,22 @@ export function ClubRegistrationPage() {
   const summaryQuery = useMyClubRegistrationQuery();
   const queryClient = useQueryClient();
   const pageHeadingRef = useRef<HTMLHeadingElement>(null);
+  const showsAutoForm = view.kind === 'auto' && summaryQuery.data === null;
+  const showsAutoStatus = view.kind === 'auto' && summaryQuery.data !== null && summaryQuery.data !== undefined;
   // 신청서를 그리는 화면(처음 신청·다시 신청·다른 동아리)에서만 시안의 제목·부제·단계 칩을 둔다 — 현황·완료·불러오는 중에는 화면 이름만.
-  const isFormView = view.kind === 'form' || (view.kind === 'auto' && summaryQuery.data === null);
+  const isFormView = view.kind === 'form' || showsAutoForm;
+  // 직전에 그린 것이 처음 신청서였는가 — 완료 화면을 거치지 않고 현황으로 바뀌는 순간을 알아챈다.
+  const showedAutoFormRef = useRef(showsAutoForm);
+
+  // 처음 신청서가 완료 화면 없이 현황으로 바뀌면(보내기가 실패·시간 초과로 보였는데 서버는 받아 재조회가 현황을 준 경우 등)
+  // 다른 전환처럼 맨 위로 올리고 제목에 포커스를 둔다 — 누르던 버튼·확인 창이 신청서와 함께 사라져 포커스가 body 로 빠지지 않게.
+  useEffect(() => {
+    if (showedAutoFormRef.current && showsAutoStatus) {
+      window.scrollTo(0, 0);
+      pageHeadingRef.current?.focus();
+    }
+    showedAutoFormRef.current = showsAutoForm;
+  }, [showsAutoForm, showsAutoStatus]);
 
   // 화면 상태가 바뀌면 맨 위로 올리고 페이지 제목에 포커스를 둔다 — 누른 버튼이 사라져 포커스가 body 로 빠지지 않게.
   // 제목은 화면 상태와 무관하게 늘 그려져 있어, 바뀐 내용이 그려지기 전에 옮겨도 된다.

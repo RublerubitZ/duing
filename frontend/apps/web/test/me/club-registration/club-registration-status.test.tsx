@@ -478,4 +478,41 @@ describe('ClubRegistrationPage — 다시 신청·다른 동아리 신청', () =
     expect(await within(card).findByText('심사 중')).toBeInTheDocument();
     expect(detailRequestCount).toBe(1);
   }, 30_000);
+
+  it('처음 신청서를 보내다 실패했는데 서버는 받았으면(재조회가 심사 중), 현황으로 바뀌며 페이지 제목으로 포커스가 간다', async () => {
+    // 시간 초과처럼 응답은 실패했지만 서버는 커밋한 경우 — 제출 훅의 재조회가 '심사 중'을 받아 신청서가 완료 화면 없이 현황으로 바뀐다.
+    const user = userEvent.setup();
+    summaryResponse = null;
+    server.use(
+      http.post('*/club-registrations', () => {
+        summaryResponse = summaryOf('PENDING_APPROVAL');
+        return HttpResponse.json({ ok: false, data: null, message: '잠시 후 다시 시도해 주세요.' }, { status: 500 });
+      }),
+    );
+    renderPage();
+    await user.type(await screen.findByRole('textbox', { name: /^동아리 이름/ }), '두잉 코딩');
+    await user.click(screen.getByRole('radio', { name: '학술' }));
+    await user.type(screen.getByRole('textbox', { name: /^한 줄 소개/ }), '코드로 함께 자라요');
+    await user.type(screen.getByRole('textbox', { name: /^어떤 활동을 하나요/ }), '매주 모여 코드를 써요');
+    await user.click(screen.getByRole('checkbox', { name: /개인정보 수집·이용에 동의해요/ }));
+    await user.click(screen.getByRole('checkbox', { name: /제출 사실과 목적을 알리고/ }));
+    await user.click(screen.getByRole('radio', { name: /단과대 동아리/ }));
+    await user.selectOptions(screen.getByRole('combobox', { name: /^단과대학/ }), 'IT_ENGINEERING');
+    await user.type(screen.getByRole('textbox', { name: /^회원 수/ }), '12');
+    const scrollToSpy = vi.spyOn(window, 'scrollTo');
+
+    await user.click(screen.getByRole('button', { name: '신청서 제출' }));
+    const dialog = await screen.findByRole('dialog', { name: '총동연에 신청서를 보낼까요?' });
+    await user.click(within(dialog).getByRole('button', { name: '보내기' }));
+
+    expect(await screen.findByRole('region', { name: '두잉 코딩' })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    // 확인 창의 닫힘 포커스 복귀(setTimeout)가 지난 뒤에도 제목에 남아 있는지 본다.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    await waitFor(() => expect(pageHeading()).toHaveFocus());
+    expect(pageHeading()).toHaveTextContent('동아리 등록 신청');
+    expect(scrollToSpy).toHaveBeenCalledWith(0, 0);
+  }, 30_000);
 });
