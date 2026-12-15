@@ -9,13 +9,15 @@ import com.duing.domain.clubregistration.service.dto.query.AdminClubRegistration
 import com.duing.domain.user.repository.UserRepository;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 총동연 신청 자료 조회. 권한은 컨트롤러의 {@code @PreAuthorize} 와 URL 레이어 백스톱(/api/v1/admin/**)이 맡는다.
- * 열람 기록(접근 로그)은 범위 밖이다(스펙 §13).
+ * 신청 자료를 내줄 때마다 조회한 계정·동아리·신청 id 와 명단·지도교수를 실었는지만 info 로그로 남긴다(값은 남기지 않는다).
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -27,15 +29,20 @@ public class GeneralAdminClubRegistrationQueryService implements AdminClubRegist
     private final ClubRegistrationDetailsReader clubRegistrationDetailsReader;
 
     @Override
-    public Optional<AdminClubRegistrationQuery> findByClubId(Long clubId) {
+    public Optional<AdminClubRegistrationQuery> findByClubId(Long clubId, Long actorUserId) {
         // 삭제(폐쇄·신청 취소)된 동아리는 @SQLRestriction 으로 보이지 않는다 — 총동연 상세와 같은 동아리 없음 404(스펙 §7-2).
         if (!clubRepository.existsById(clubId)) {
             throw new ClubException.ClubNotFoundException();
         }
         // 학생 신청이 아닌 동아리는 정상적인 '없음'이다 — 예외(WARN 로그) 대신 empty → 200 + data null.
-        return clubRegistrationRepository.findByClubId(clubId)
+        Optional<AdminClubRegistrationQuery> registrationQuery = clubRegistrationRepository.findByClubId(clubId)
                 .filter(found -> found.getCancelledAt() == null)
                 .map(this::toQuery);
+        // 명단 개인정보 열람은 그 자체가 기록 대상이다. 이름·학번·전화번호 같은 값은 절대 남기지 않는다(PHONE_VIEW 로그와 같은 형식).
+        registrationQuery.ifPresent(query -> log.info(
+                "club registration view: actorUserId={}, clubId={}, registrationId={}, detailsDisclosed={}",
+                actorUserId, clubId, query.registrationId(), query.members() != null || query.advisor() != null));
+        return registrationQuery;
     }
 
     private AdminClubRegistrationQuery toQuery(ClubRegistration registration) {

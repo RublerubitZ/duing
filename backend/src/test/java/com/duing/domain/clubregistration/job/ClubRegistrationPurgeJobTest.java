@@ -57,6 +57,8 @@ class ClubRegistrationPurgeJobTest extends IntegrationTestBase {
     // 잡은 복호화하지 않는다 — 암호문 자리에 아무 문자열이나 둔다.
     private static final String SEED_CIPHERTEXT = "seed-ciphertext";
     private static final String BYLAWS = "제1조(목적) 이 동아리는 학술 활동을 목적으로 한다.";
+    /** 총동연 신청 자료 조회의 열람 로그에만 쓰이는 조회자 id — 결과에는 영향이 없다. */
+    private static final Long VIEWER_ADMIN_ID = 1L;
     /** 경계 테스트용 고정 시계 — 운영 Clock 빈처럼 Asia/Seoul 존이고, 잡은 순간만 쓴다(TimeMapper.systemNow). */
     private static final Clock FIXED_CLOCK = Clock.fixed(Instant.parse("2026-09-07T20:00:00Z"), ZoneId.of("Asia/Seoul"));
 
@@ -177,7 +179,7 @@ class ClubRegistrationPurgeJobTest extends IntegrationTestBase {
         job.run();
 
         assertThat(purgeRun().getLastResultCount()).isEqualTo(1);
-        AdminClubRegistrationQuery afterPurge = adminClubRegistrationQueryService.findByClubId(expired.getClubId()).orElseThrow();
+        AdminClubRegistrationQuery afterPurge = adminClubRegistrationQueryService.findByClubId(expired.getClubId(), VIEWER_ADMIN_ID).orElseThrow();
         assertThat(afterPurge.purged()).isTrue();
         assertThat(afterPurge.members()).isNull();
         assertThat(afterPurge.detailsUnavailable()).isFalse();
@@ -262,7 +264,7 @@ class ClubRegistrationPurgeJobTest extends IntegrationTestBase {
 
         assertThat(row(college.getId()).get("pii_purged_at")).isNotNull();
         assertThat(purgeRun().getLastResultCount()).isEqualTo(1);
-        AdminClubRegistrationQuery afterPurge = adminClubRegistrationQueryService.findByClubId(club.getId()).orElseThrow();
+        AdminClubRegistrationQuery afterPurge = adminClubRegistrationQueryService.findByClubId(club.getId(), VIEWER_ADMIN_ID).orElseThrow();
         assertThat(afterPurge.purged()).isTrue();
         assertThat(afterPurge.detailsUnavailable()).isFalse();
         assertThat(afterPurge.purgeScheduledAt()).isNull();

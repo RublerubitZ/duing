@@ -1,11 +1,14 @@
 package com.duing.domain.clubregistration.api;
 
 import com.duing.domain.clubregistration.controller.dto.response.AdminClubRegistrationResponse;
+import com.duing.global.auth.UserPrincipal;
 import com.duing.global.response.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 
@@ -25,7 +28,11 @@ public interface AdminClubRegistrationApi {
                     + "회원 수·회칙 점검은 파기·복호화 실패와 무관하게 계산하며, 요건 점검은 제출 당시의 중앙 여부 기준이다. "
                     + "requester 는 신청자가 탈퇴했으면 null 이다. purgeScheduledAt 은 심사 대기이거나 이미 파기됐으면 null 이다. "
                     + "data 가 null 이면 총동연이 직접 만든(학생 신청이 아닌) 동아리다(200). 없거나 삭제된(신청 취소·폐쇄) 동아리는 404. "
-                    + "명단 개인정보가 들어 응답은 캐시하지 않는다(Cache-Control: no-store).")
+                    + "명단 개인정보가 들어 응답은 캐시하지 않는다(Cache-Control: no-store). "
+                    + "신청 자료를 내줄 때마다 조회한 계정·신청 id 를 서버 로그에 남긴다(명단 값은 남기지 않는다).")
     @GetMapping("/admin/clubs/{clubId}/registration")
-    ResponseEntity<ApiResponse<AdminClubRegistrationResponse>> getClubRegistration(@PathVariable Long clubId);
+    ResponseEntity<ApiResponse<AdminClubRegistrationResponse>> getClubRegistration(
+            @PathVariable Long clubId,
+            @Parameter(hidden = true) @AuthenticationPrincipal UserPrincipal currentUser
+    );
 }
