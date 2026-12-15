@@ -43,7 +43,7 @@ export default function TermsPage() {
         <p className="mt-2 text-[13px] text-charcoal-3">최종 개정일: {REVISED_DATE} · 시행일: {EFFECTIVE_DATE}</p>
 
         <div className="mt-5 rounded-lg border border-warm/40 bg-warm/10 px-4 py-3 text-[13px] leading-relaxed text-charcoal-2">
-          두잉은 <strong className="font-semibold text-ink">대구대학교 학생들이 운영하는 서비스</strong>입니다.
+          두잉은 <strong className="font-semibold text-ink">두잉 운영팀과 대구대학교 총동아리연합회가 함께 운영하는 서비스</strong>입니다.
         </div>
 
         <nav className="mt-6 flex flex-wrap gap-2 text-[13px]">

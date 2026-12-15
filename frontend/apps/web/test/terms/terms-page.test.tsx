@@ -259,6 +259,18 @@ describe('TermsPage 동아리 등록 신청·총동연 공동 운영 고지', ()
     expect(purpose.queryByText(/학생들이 자율적으로 운영하는/)).not.toBeInTheDocument();
   });
 
+  it('상단 안내 배너도 공동 운영으로 맞추고, 예전 "대구대학교 학생들이 운영하는 서비스" 표기는 페이지 어디에도 없다', () => {
+    render(<TermsPage />);
+    const bannerEmphasis = screen.getByText('두잉 운영팀과 대구대학교 총동아리연합회가 함께 운영하는 서비스', {
+      selector: 'strong',
+    });
+
+    expect(bannerEmphasis.parentElement?.textContent).toBe(
+      '두잉은 두잉 운영팀과 대구대학교 총동아리연합회가 함께 운영하는 서비스입니다.',
+    );
+    expect(document.body.textContent).not.toContain('대구대학교 학생들이 운영하는 서비스');
+  });
+
   it('1조가 등록 신청으로 받는 항목과, 신청자가 아닌 분의 정보는 신청자에게서 받는다는 점을 적는다', () => {
     render(<TermsPage />);
     const collected = within(articleOf('1. 수집하는 개인정보 항목'));
