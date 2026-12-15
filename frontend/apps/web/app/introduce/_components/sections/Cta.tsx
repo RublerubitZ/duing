@@ -27,6 +27,13 @@ export function Cta() {
               동아리 둘러보기
             </Link>
           </div>
+          {/* 운영 쪽 제목과 맥락이 맞는 보조 동선 — 버튼보다 약하게 텍스트 링크로 둔다(스펙 §8-2). */}
+          <Link
+            href={toRoute('/me/club-registration')}
+            className="mt-5 inline-flex min-h-11 items-center text-[14px] font-semibold text-ink underline underline-offset-2"
+          >
+            우리 동아리 등록 신청
+          </Link>
         </div>
       </Reveal>
     </section>
