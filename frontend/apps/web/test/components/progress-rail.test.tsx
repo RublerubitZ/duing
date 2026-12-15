@@ -87,3 +87,36 @@ describe('FOCUS_SCROLL_MARGIN_CLASS', () => {
     expect(APPLY_FOCUS_SCROLL_MARGIN_CLASS).toBe(FOCUS_SCROLL_MARGIN_CLASS);
   });
 });
+
+describe('ProgressRail — 흐린 제출(submitAriaDisabled)', () => {
+  it('누를 수는 있게 두고 aria-disabled 로만 알린다 — 눌러도 폼 제출이 일어나 첫 빈 곳으로 보낼 수 있다', async () => {
+    const user = userEvent.setup();
+    const handleSubmit = vi.fn((event: React.FormEvent<HTMLFormElement>) => event.preventDefault());
+    render(
+      <>
+        <form id="registration-form" onSubmit={handleSubmit} />
+        <ProgressRail
+          items={ITEMS}
+          statusLabels={STATUS_LABELS}
+          doneCount={1}
+          countSuffix="완료"
+          progressLabel="완료한 섹션"
+          progressSpeech="2개 섹션 중 1개 완료"
+          guidance={{ long: '남은 섹션 1개를 채워 주세요', short: '1개 섹션 남음', tone: 'pending' }}
+          blockedMessage={null}
+          formId="registration-form"
+          submitLabel="신청서 제출"
+          submitDisabled={false}
+          submitAriaDisabled
+          isSubmitting={false}
+          onJumpToItem={vi.fn()}
+        />
+      </>,
+    );
+    const submit = screen.getByRole('button', { name: '신청서 제출' });
+    expect(submit).toHaveAttribute('aria-disabled', 'true');
+    expect(submit).not.toBeDisabled();
+    await user.click(submit);
+    expect(handleSubmit).toHaveBeenCalledTimes(1);
+  });
+});
