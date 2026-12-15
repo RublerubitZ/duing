@@ -19,7 +19,6 @@ vi.mock('next/link', () => ({
 vi.mock('@/components/duing/BrandMark', () => ({ BrandMark: () => <span>두잉</span> }));
 
 import { HomeFooter } from '../../app/_components/HomeFooter';
-import { ToastProvider } from '../../app/_components/toast/ToastProvider';
 
 describe('HomeFooter — 모바일 간소 푸터', () => {
   it('모바일(md:hidden) 푸터에 서비스 소개·이용약관 링크가 노출된다', () => {
@@ -82,11 +81,7 @@ describe('HomeFooter — 데스크탑 풀 푸터', () => {
   }
 
   it('서비스 컬럼은 상단바·하단 탭과 같은 목록(동아리·시설·일정·소식)을 갖는다', () => {
-    render(
-      <ToastProvider>
-        <HomeFooter />
-      </ToastProvider>,
-    );
+    render(<HomeFooter />);
     const footer = desktopFooter();
 
     expect(within(footer).getByRole('link', { name: '동아리 탐색' })).toHaveAttribute('href', '/clubs');
@@ -109,11 +104,7 @@ describe('HomeFooter — 데스크탑 풀 푸터', () => {
 
 describe('HomeFooter — 이용 가이드', () => {
   it('모바일·데스크탑 푸터 모두 이용 가이드 첫 글로 가는 링크가 있다', () => {
-    render(
-      <ToastProvider>
-        <HomeFooter />
-      </ToastProvider>,
-    );
+    render(<HomeFooter />);
 
     const footers = screen.getAllByRole('contentinfo');
     expect(footers).toHaveLength(2);

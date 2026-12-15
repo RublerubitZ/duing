@@ -667,7 +667,7 @@ export function ClubExplorePage() {
                       <FavoriteEmptyState onBrowse={() => updateParams({ favorite: false, page: 1 })} />
                     )
                   ) : (
-                    <NoMatchEmptyState showsRegistrationLink={params.keyword !== '' && !params.favorite} />
+                    <NoMatchEmptyState showsRegistrationLink={params.keyword !== '' && !params.favorite && !clubListQuery.isPlaceholderData} />
                   )
                 )}
 
@@ -832,7 +832,7 @@ export function ClubExplorePage() {
                     <FavoriteEmptyState onBrowse={() => updateParams({ favorite: false, page: 1 })} />
                   )
                 ) : (
-                  <NoMatchEmptyState showsRegistrationLink={params.keyword !== '' && !params.favorite} />
+                  <NoMatchEmptyState showsRegistrationLink={params.keyword !== '' && !params.favorite && !clubListQuery.isPlaceholderData} />
                 )
               )}
               {visibleClubs.length > 0 && (
@@ -1050,7 +1050,8 @@ function FavoriteEmptyState({ onBrowse }: { onBrowse: () => void }) {
 
 /**
  * 조건 0건 — 검색어가 있을 때만 등록 신청으로 잇는다(호출부가 판정). 필터만으로 0건이면 '없는 동아리'가 아니라 조건 문제라,
- * 찜 필터 안 검색 0건은 '찜한 것 중에 없다'는 뜻이라 띄우지 않는다(스펙 §8-2). 비로그인은 미들웨어가 로그인 뒤 신청 화면으로 돌려보낸다.
+ * 찜 필터 안 검색 0건은 '찜한 것 중에 없다'는 뜻이라 띄우지 않는다(스펙 §8-2). 새 검색어의 결과를 받는 동안(이전 0건 목록이
+ * 자리를 지키는 동안)도 띄우지 않는다 — 결과가 있을 검색어에 링크가 깜빡인다. 비로그인은 미들웨어가 로그인 뒤 신청 화면으로 돌려보낸다.
  */
 function NoMatchEmptyState({ showsRegistrationLink }: { showsRegistrationLink: boolean }) {
   return (

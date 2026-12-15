@@ -52,7 +52,7 @@ export function MyPage() {
   const myClubsQuery = useMyClubsQuery();
   const favoriteListQuery = useFavoriteListQuery(0, 20);
   const myInquiriesQuery = useMyFederationInquiriesQuery({ page: 0, size: 3 });
-  // 등록 신청 카드는 요약 조회만 쓴다(명단 복호화 없음, 스펙 §8-2). 실패하면 data 가 없어 카드를 그리지 않는다.
+  // 등록 신청 카드는 요약 조회만 쓴다(명단 복호화 없음, 스펙 §8-2). 받아 둔 요약 없이 실패하면 카드를 그리지 않는다.
   const myRegistrationQuery = useMyClubRegistrationQuery();
   const hydrated = useHydrated();
 

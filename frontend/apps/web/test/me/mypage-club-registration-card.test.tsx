@@ -5,7 +5,7 @@ import { http, HttpResponse } from 'msw';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createApiClient } from '@duing/api';
-import { ApiClientProvider } from '@duing/hooks';
+import { ApiClientProvider, clubRegistrationQueryKeys } from '@duing/hooks';
 import { useAuthStore } from '@duing/stores';
 import type { MyClubRegistrationSummary, MyClubSummary, User } from '@duing/types';
 
@@ -103,7 +103,8 @@ afterAll(() => {
 });
 
 function renderMyPage() {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  // 요약 훅은 자기 retry(5xx 1회 재시도)를 쓴다 — 기본 1초 대기 없이 바로 다시 묻게 해 실패가 끝난 상태까지 기다릴 수 있게 한다.
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, retryDelay: 0 } } });
   render(
     <QueryClientProvider client={queryClient}>
       <ApiClientProvider client={apiClient}>
@@ -113,6 +114,7 @@ function renderMyPage() {
       </ApiClientProvider>
     </QueryClientProvider>,
   );
+  return queryClient;
 }
 
 describe('MyPage — 동아리 등록 신청 카드', () => {
@@ -132,10 +134,14 @@ describe('MyPage — 동아리 등록 신청 카드', () => {
         HttpResponse.json({ ok: false, data: null, message: '일시적인 오류가 발생했습니다.' }, { status: 500 }),
       ),
     );
-    renderMyPage();
+    const queryClient = renderMyPage();
 
     expect(await screen.findByRole('link', { name: '가입동아리1 회비' })).toBeInTheDocument();
-    await waitFor(() => expect(requestedPaths).toContain(REGISTRATION_PATH));
+    // 재시도까지 끝나 조회가 실패로 굳은 뒤에 본다 — 대기 중(pending)에 보면 실패 때 카드를 그리는 회귀를 못 잡는다.
+    await waitFor(() =>
+      expect(queryClient.getQueryState(clubRegistrationQueryKeys.mine)?.status).toBe('error'),
+    );
+    expect(requestedPaths.filter((path) => path === REGISTRATION_PATH)).toHaveLength(2);
     expect(screen.queryByRole('link', { name: /동아리 등록 신청/ })).not.toBeInTheDocument();
     expect(requestedPaths).not.toContain(`${REGISTRATION_PATH}/details`);
   });
