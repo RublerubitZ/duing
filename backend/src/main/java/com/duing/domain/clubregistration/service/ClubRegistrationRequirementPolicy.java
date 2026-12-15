@@ -55,7 +55,7 @@ public final class ClubRegistrationRequirementPolicy {
                             ClubRegistrationDetails details, boolean advisorConsentConfirmed, String bylawsText) {
     }
 
-    /** 동아리 이름 정규화 — 제출과 이름 확인 API 가 같은 규칙(strip·1~100자)을 쓴다. */
+    /** 동아리 이름 정규화 — 제출과 이름 확인 API 가 같은 규칙(strip·1~100자·제어 문자 거부)을 쓴다. */
     public static String normalizeName(String rawName) {
         String name = rawName == null ? "" : rawName.strip();
         if (name.isEmpty()) {
@@ -232,7 +232,7 @@ public final class ClubRegistrationRequirementPolicy {
         return stripped;
     }
 
-    /** 이름·한 줄 소개는 한 줄 값이다 — 줄바꿈은 운영 Slack 알림의 줄을 위조하고 NUL 은 PostgreSQL 에서 500 이 된다. */
+    /** 이름·한 줄 소개는 한 줄 값이다 — 줄바꿈은 운영 Slack 알림의 줄을 위조하고, NUL 은 PostgreSQL 이 거부해 뜻 모를 오류로 돌아간다. */
     private static void rejectControlCharacters(String value, String message) {
         if (value.codePoints().anyMatch(Character::isISOControl)) {
             throw fail(message);

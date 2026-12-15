@@ -36,7 +36,8 @@ public interface ClubRegistrationApi {
     @Operation(summary = "동아리 이름 사용 가능 여부",
             description = "제출과 같은 정규화(앞뒤 공백 제거·100자)로 삭제되지 않은 동아리 이름과 겹치는지 본다. "
                     + "본인의 열린 반려 신청 이름은 다시 신청 때 그 건이 취소되므로 사용 가능으로 본다. "
-                    + "왜 안 되는지는 알려 주지 않는다. 빈 이름·100자 초과는 400.")
+                    + "왜 안 되는지는 알려 주지 않는다. 빈 이름·100자 초과·줄바꿈 등 제어 문자 포함은 400. "
+                    + "true 는 이름이 비어 있다는 뜻일 뿐 제출 가능을 보장하지 않는다(심사 중인 신청이 있으면 제출은 409).")
     @GetMapping("/club-registrations/name-availability")
     ResponseEntity<ApiResponse<ClubRegistrationNameAvailabilityResponse>> checkNameAvailability(
             @RequestParam String name,
