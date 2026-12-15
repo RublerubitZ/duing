@@ -41,9 +41,21 @@ public record SubmitClubRegistrationRequest(
 
     public record MemberRequest(String name, String studentId, String department, String phone,
                                 ClubRegistrationOfficerRole officerRole) {
+
+        /** 개인정보라 값을 싣지 않는다 — 검증 실패 메시지(거부 값의 toString)·로그에 평문이 새지 않게. */
+        @Override
+        public String toString() {
+            return "MemberRequest[masked]";
+        }
     }
 
     public record AdvisorRequest(String name, String department) {
+
+        /** 개인정보라 값을 싣지 않는다 — 검증 실패 메시지(거부 값의 toString)·로그에 평문이 새지 않게. */
+        @Override
+        public String toString() {
+            return "AdvisorRequest[masked]";
+        }
     }
 
     public SubmitClubRegistrationCommand toCommand(Long requesterUserId) {
