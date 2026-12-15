@@ -73,6 +73,18 @@ class ClubRegistrationRepositoryTest extends IntegrationTestBase {
     }
 
     @Test
+    @DisplayName("최소 회원 수가 1 미만이면 CHECK 에 걸린다")
+    void minMembersRequiredIsChecked() throws Exception {
+        User requester = userRepository.save(UserFixture.unique());
+        Club club = saveClub(ClubStatus.PENDING_APPROVAL);
+
+        assertThatThrownBy(() -> clubRegistrationRepository.save(ClubRegistration.submit(club.getId(),
+                requester.getId(), false, 10, 0, null, false, null, false, false, false, SUBMITTED_AT)))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .rootCause().hasMessageContaining("ck_club_registration_min_members_required");
+    }
+
+    @Test
     @DisplayName("열린 신청 찾기는 승인 대기·반려 동아리의 id 만 돌려주고 취소된 신청·삭제된 동아리·승인된 동아리는 건너뛴다")
     void findOpenClubIdSkipsClosedRegistrations() throws Exception {
         User requester = userRepository.save(UserFixture.unique());
