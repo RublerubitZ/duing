@@ -318,4 +318,39 @@ describe('useCancelClubRegistrationMutation', () => {
     expect(cachedAtResolve).toBeNull();
     expect(queryClient.getQueryState(clubRegistrationQueryKeys.details)).toBeUndefined();
   });
+
+  it.each([
+    ['실패(500)', 500, '잠시 후 다시 시도해 주세요.'],
+    ['거절(409 — 그 사이 승인됨)', 409, '이미 승인된 동아리 등록 신청은 취소할 수 없습니다.'],
+  ])('%s 하면 요약을 다시 받은 뒤에 실패를 돌려주고, 상세 캐시는 지우지 않고 무효로만 둔다', async (_label, status, message) => {
+    let mineRequests = 0;
+    server.use(
+      http.get(MINE_URL, () => {
+        mineRequests += 1;
+        return HttpResponse.json({ ok: true, data: pendingSummary, message: null });
+      }),
+      http.delete(MINE_URL, () => HttpResponse.json({ ok: false, data: null, message }, { status })),
+    );
+    const queryClient = newQueryClient();
+    queryClient.setQueryData(clubRegistrationQueryKeys.details, rejectedDetail);
+    const { result } = renderHook(
+      () => ({ mine: useMyClubRegistrationQuery(), cancel: useCancelClubRegistrationMutation() }),
+      { wrapper: makeWrapper(queryClient) },
+    );
+    await waitFor(() => expect(result.current.mine.data).toEqual(pendingSummary));
+
+    let mineRequestsAtReject = 0;
+    let rejectedMessage: string | null = null;
+    await act(async () => {
+      await result.current.cancel.mutateAsync().catch((cancelError: unknown) => {
+        mineRequestsAtReject = mineRequests;
+        rejectedMessage = cancelError instanceof Error ? cancelError.message : null;
+      });
+    });
+
+    expect(rejectedMessage).toBe(message);
+    expect(mineRequestsAtReject).toBe(2);
+    expect(queryClient.getQueryData(clubRegistrationQueryKeys.details)).toEqual(rejectedDetail);
+    expect(queryClient.getQueryState(clubRegistrationQueryKeys.details)?.isInvalidated).toBe(true);
+  });
 });
