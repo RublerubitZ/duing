@@ -1,6 +1,11 @@
 package com.duing.domain.clubregistration.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
 
 import com.duing.domain.clubregistration.entity.ClubRegistration;
 import com.duing.domain.clubregistration.entity.ClubRegistrationOfficerRole;
@@ -14,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.test.util.ReflectionTestUtils;
 
 /** 복호화·파싱 실패는 500 이 아니라 null(→ detailsUnavailable)이고, 실패 로그에 평문 조각·예외 메시지가 없어야 한다(스펙 §6-2). */
 @ExtendWith(OutputCaptureExtension.class)
@@ -82,6 +88,31 @@ class ClubRegistrationDetailsReaderTest {
 
         assertThat(output).contains(FAILURE_LOG)
                 .doesNotContain("홍길동").doesNotContain("PRESIDENT").doesNotContain("Cannot deserialize");
+    }
+
+    @Test
+    @DisplayName("파기 표시가 있으면 암호문이 남아 있어도 풀지 않고 null 이며 실패 로그를 남기지 않는다")
+    void returnsNullWithoutDecryptingWhenPurged(CapturedOutput output) {
+        ClubRegistrationCipher spiedCipher = spy(cipher);
+        ClubRegistrationDetailsReader purgeAwareReader = new ClubRegistrationDetailsReader(spiedCipher, new ObjectMapper());
+        ClubRegistration purgedRegistration = centralRegistration(10L, cipher.encrypt(DETAILS_JSON, 10L));
+        ReflectionTestUtils.setField(purgedRegistration, "piiPurgedAt", LocalDateTime.of(2027, 3, 15, 4, 0));
+
+        assertThat(purgeAwareReader.read(purgedRegistration)).isNull();
+
+        verify(spiedCipher, never()).decrypt(anyString(), anyLong());
+        assertThat(output).doesNotContain(FAILURE_LOG);
+    }
+
+    @Test
+    @DisplayName("명단에 빈 행(null)이 든 평문은 예외 없이 null 이고, 실패 로그에 명단 값이 없다")
+    void returnsNullForNullRosterRow(CapturedOutput output) {
+        String nullRowJson = DETAILS_JSON.replace("\"members\":[", "\"members\":[null,");
+
+        assertThat(reader.read(centralRegistration(10L, cipher.encrypt(nullRowJson, 10L)))).isNull();
+
+        assertThat(output).contains(FAILURE_LOG).contains("cause=")
+                .doesNotContain("홍길동").doesNotContain("010-1234-5678").doesNotContain("이교수");
     }
 
     private static ClubRegistration centralRegistration(Long clubId, String encryptedDetails) {

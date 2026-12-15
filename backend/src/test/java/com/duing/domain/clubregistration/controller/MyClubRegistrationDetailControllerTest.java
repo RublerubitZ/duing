@@ -1,6 +1,7 @@
 package com.duing.domain.clubregistration.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.nullValue;
 
@@ -198,6 +199,56 @@ class MyClubRegistrationDetailControllerTest extends IntegrationTestBase {
                 .body("data.members", nullValue())
                 .body("data.advisor", nullValue())
                 .body("data.memberCount", equalTo(25));
+    }
+
+    @Test
+    @DisplayName("파기 표시가 있으면 암호문이 남아 있어도 명단·지도교수를 돌려주지 않는다")
+    void purgedFlagWithRemainingCiphertextHidesDetails() {
+        Long clubId = clubRegistrationService.submit(
+                ClubRegistrationFixture.central("두잉개발회", REQUESTER_STUDENT_ID, 25).toCommand(requester.getId()));
+        jdbcTemplate.update("UPDATE club_registration SET pii_purged_at = NOW() WHERE club_id = ?", clubId);
+
+        getDetails().statusCode(HttpStatus.OK.value())
+                .body("data.purged", equalTo(true))
+                .body("data.detailsUnavailable", equalTo(false))
+                .body("data.members", nullValue())
+                .body("data.advisor", nullValue());
+    }
+
+    @Test
+    @DisplayName("명단이 든 상세 응답은 캐시에 남기지 않는다(no-store)")
+    void detailsResponseIsNotCached() {
+        clubRegistrationService.submit(
+                ClubRegistrationFixture.central("두잉개발회", REQUESTER_STUDENT_ID, 25).toCommand(requester.getId()));
+
+        getDetails().statusCode(HttpStatus.OK.value())
+                .header(HttpHeaders.CACHE_CONTROL, containsString("no-store"));
+    }
+
+    @Test
+    @DisplayName("다른 학생만 신청했으면 내 상세는 200 과 null 이다")
+    void otherStudentsRegistrationIsNotVisible() {
+        User otherStudent = userRepository.save(ClubRegistrationFixture.student("20261002"));
+        clubRegistrationService.submit(
+                ClubRegistrationFixture.central("다른동아리", "20261002", 25).toCommand(otherStudent.getId()));
+
+        getDetails().statusCode(HttpStatus.OK.value()).body("data", nullValue());
+    }
+
+    @Test
+    @DisplayName("두 학생이 모두 신청했으면 내 동아리·내 명단만 돌려준다")
+    void returnsOnlyOwnRegistrationWhenBothSubmitted() {
+        User otherStudent = userRepository.save(ClubRegistrationFixture.student("20261002"));
+        clubRegistrationService.submit(
+                ClubRegistrationFixture.central("다른동아리", "20261002", 25).toCommand(otherStudent.getId()));
+        Long clubId = clubRegistrationService.submit(
+                ClubRegistrationFixture.central("두잉개발회", REQUESTER_STUDENT_ID, 25).toCommand(requester.getId()));
+
+        JsonPath body = getDetails().statusCode(HttpStatus.OK.value()).extract().jsonPath();
+
+        assertThat(body.getLong("data.clubId")).isEqualTo(clubId);
+        assertThat(body.getList("data.members.studentId", String.class))
+                .contains(REQUESTER_STUDENT_ID).doesNotContain("20261002");
     }
 
     @Test

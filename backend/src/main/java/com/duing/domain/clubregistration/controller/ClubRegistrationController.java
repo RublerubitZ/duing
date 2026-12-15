@@ -11,6 +11,7 @@ import com.duing.global.auth.UserPrincipal;
 import com.duing.global.response.ApiResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -66,7 +67,10 @@ public class ClubRegistrationController implements ClubRegistrationApi {
         MyClubRegistrationDetailResponse response = clubRegistrationService.findMyDetail(currentUser.id())
                 .map(MyClubRegistrationDetailResponse::from)
                 .orElse(null);
-        return ResponseEntity.ok(ApiResponse.success(response));
+        // 명단(이름·학번·전화번호)·지도교수가 든다 — 캐시에 남기지 않는다(ClubMemberController 와 같은 규약).
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(ApiResponse.success(response));
     }
 
     @Override
