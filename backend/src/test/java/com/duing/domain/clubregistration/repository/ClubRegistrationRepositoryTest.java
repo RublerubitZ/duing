@@ -81,7 +81,7 @@ class ClubRegistrationRepositoryTest extends IntegrationTestBase {
         assertThatThrownBy(() -> clubRegistrationRepository.save(ClubRegistration.submit(club.getId(),
                 requester.getId(), false, 0, 1, null, false, null, false, false, false, SUBMITTED_AT)))
                 .isInstanceOf(DataIntegrityViolationException.class)
-                .rootCause().hasMessageContaining("ck_club_registration_member_count");
+                .rootCause().hasMessageContaining("chk_club_registration_member_count");
     }
 
     @Test
@@ -93,7 +93,7 @@ class ClubRegistrationRepositoryTest extends IntegrationTestBase {
         assertThatThrownBy(() -> clubRegistrationRepository.save(ClubRegistration.submit(club.getId(),
                 requester.getId(), true, 25, 25, null, false, "가".repeat(20_001), true, true, true, SUBMITTED_AT)))
                 .isInstanceOf(DataIntegrityViolationException.class)
-                .rootCause().hasMessageContaining("ck_club_registration_bylaws_length");
+                .rootCause().hasMessageContaining("chk_club_registration_bylaws_length");
     }
 
     @Test
@@ -105,7 +105,7 @@ class ClubRegistrationRepositoryTest extends IntegrationTestBase {
         assertThatThrownBy(() -> clubRegistrationRepository.save(ClubRegistration.submit(club.getId(),
                 requester.getId(), false, 10, 0, null, false, null, false, false, false, SUBMITTED_AT)))
                 .isInstanceOf(DataIntegrityViolationException.class)
-                .rootCause().hasMessageContaining("ck_club_registration_min_members_required");
+                .rootCause().hasMessageContaining("chk_club_registration_min_members_required");
     }
 
     @Test

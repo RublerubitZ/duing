@@ -24,9 +24,9 @@ CREATE TABLE IF NOT EXISTS club_registration (
     created_at                TIMESTAMP NOT NULL,
     updated_at                TIMESTAMP NOT NULL,
     CONSTRAINT uk_club_registration_club UNIQUE (club_id),
-    CONSTRAINT ck_club_registration_member_count CHECK (member_count BETWEEN 1 AND 999),
-    CONSTRAINT ck_club_registration_min_members_required CHECK (min_members_required >= 1),
-    CONSTRAINT ck_club_registration_bylaws_length CHECK (bylaws_text IS NULL OR char_length(bylaws_text) <= 20000)
+    CONSTRAINT chk_club_registration_member_count CHECK (member_count BETWEEN 1 AND 999),
+    CONSTRAINT chk_club_registration_min_members_required CHECK (min_members_required >= 1),
+    CONSTRAINT chk_club_registration_bylaws_length CHECK (bylaws_text IS NULL OR char_length(bylaws_text) <= 20000)
 );
 
 -- 내 신청('최근 신청')·열린 신청 찾기는 신청자 기준 최근순이다.
