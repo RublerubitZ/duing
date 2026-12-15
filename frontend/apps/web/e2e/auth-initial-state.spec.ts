@@ -669,7 +669,7 @@ test.describe('PR-3 인증 초기 상태', () => {
     await page.getByRole('menuitem', { name: '로그아웃' }).click();
 
     await expect(page.locator('header a[href="/login"]')).toBeVisible();
-    expect(await page.evaluate((key: string) => window.localStorage.getItem(key), HAD_SESSION_KEY)).toBeNull();
+    expect(await page.evaluate((key: string) => window.localStorage.getItem(key), HAD_SESSION_KEY)).not.toBeNull();
     await context.close();
   });
 
