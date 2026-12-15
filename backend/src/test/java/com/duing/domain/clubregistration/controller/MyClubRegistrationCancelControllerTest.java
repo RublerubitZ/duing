@@ -110,6 +110,28 @@ class MyClubRegistrationCancelControllerTest extends IntegrationTestBase {
     }
 
     @Test
+    @DisplayName("앞선 신청이 승인된 학생이 새 신청을 취소하면 204 이고 다시 취소하면 승인된 신청을 보고 409 이며 요약은 승인된 동아리다")
+    void cancellingNewRegistrationFallsBackToApprovedOne() {
+        Long approvedClubId = submitCollege("공대밴드");
+        changeStatus(approvedClubId, ClubStatus.ACTIVE);
+        Long newClubId = submitCollege("두번째밴드");
+
+        cancel().statusCode(HttpStatus.NO_CONTENT.value());
+        cancel().statusCode(HttpStatus.CONFLICT.value())
+                .body("message", equalTo("이미 승인된 동아리 등록 신청은 취소할 수 없습니다."));
+
+        getSummary().statusCode(HttpStatus.OK.value())
+                .body("data.clubId", equalTo(approvedClubId.intValue()))
+                .body("data.status", equalTo("ACTIVE"));
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT cancelled_at IS NOT NULL FROM club_registration WHERE club_id = ?", Boolean.class, newClubId))
+                .isTrue();
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT cancelled_at IS NULL FROM club_registration WHERE club_id = ?", Boolean.class, approvedClubId))
+                .isTrue();
+    }
+
+    @Test
     @DisplayName("신청이 없으면 404 이다")
     void noRegistrationIsNotFound() {
         cancel().statusCode(HttpStatus.NOT_FOUND.value())

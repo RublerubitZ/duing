@@ -22,6 +22,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -33,7 +34,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 학생 취소 × 총동연 승인(스펙 §4 경합 결과) — 같은 club 잠금에서 직렬화돼 학생이 뒤면 409, 총동연이 뒤면 404.
- * 같은 학생의 동시 취소는 users 잠금에서 직렬화돼 한 번만 취소되고 뒤쪽은 404 다.
+ * 같은 학생의 동시 취소는 한 번만 취소되고 뒤쪽은 404 다(users·club 잠금 둘 다에서 직렬화된다).
+ * 같은 학생의 다시 신청 × 취소는 users 잠금에서 직렬화돼 취소가 다시 신청으로 생긴 새 신청을 취소한다.
  */
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest
@@ -114,7 +116,7 @@ class ClubRegistrationCancelConcurrencyTest extends IntegrationTestBase {
     }
 
     @Test
-    @DisplayName("같은 학생의 첫 취소가 커밋 전일 때 두 번째 취소는 users 행 잠금에서 기다렸다가 취소된 신청을 보고 404 로 끝난다")
+    @DisplayName("같은 학생의 첫 취소가 커밋 전일 때 두 번째 취소는 잠금에서 기다렸다가 취소된 신청을 보고 404 로 끝난다")
     void doubleCancellationCancelsOnlyOnce() throws Exception {
         Long clubId = clubRegistrationService.submit(
                 ClubRegistrationFixture.college("공대밴드", 7).toCommand(requester.getId()));
@@ -143,6 +145,48 @@ class ClubRegistrationCancelConcurrencyTest extends IntegrationTestBase {
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM club_audit_event WHERE club_id = ? AND event_type = 'CLUB_CLOSED'",
                 Integer.class, clubId)).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("반려 뒤 다시 신청이 커밋 전일 때 같은 학생의 취소는 users 행 잠금에서 기다렸다가 새 신청을 취소한다")
+    void cancellationDuringResubmissionCancelsNewRegistration() throws Exception {
+        ClubRegistrationFixture.Builder builder = ClubRegistrationFixture.college("공대밴드", 7);
+        Long rejectedClubId = clubRegistrationService.submit(builder.toCommand(requester.getId()));
+        clubService.updateStatus(
+                new UpdateClubStatusCommand(rejectedClubId, ClubStatus.REJECTED, "회칙 보완 필요", admin.getId()));
+        AtomicReference<Long> newClubId = new AtomicReference<>();
+        CountDownLatch resubmitted = new CountDownLatch(1);
+        CountDownLatch cancelDone = new CountDownLatch(1);
+
+        List<Throwable> failures = runConcurrently(
+                () -> holdInTransaction(() -> newClubId.set(
+                        clubRegistrationService.submit(builder.toCommand(requester.getId()))),
+                        resubmitted, cancelDone),
+                () -> {
+                    awaitLatch(resubmitted);
+                    try {
+                        return attempt(() -> clubRegistrationService.cancelMine(requester.getId()));
+                    } finally {
+                        cancelDone.countDown();
+                    }
+                });
+
+        assertThat(otherFinishedWhileHeld).as("취소는 다시 신청이 커밋될 때까지 끝나지 못한다").isFalse();
+        assertThat(failures).isEmpty();
+        assertThat(newClubId.get()).isNotNull().isNotEqualTo(rejectedClubId);
+        for (Long clubId : List.of(rejectedClubId, newClubId.get())) {
+            assertThat(jdbcTemplate.queryForObject(
+                    "SELECT cancelled_at IS NOT NULL FROM club_registration WHERE club_id = ?", Boolean.class, clubId))
+                    .isTrue();
+            assertThat(jdbcTemplate.queryForObject("SELECT deleted_at IS NOT NULL FROM club WHERE id = ?",
+                    Boolean.class, clubId)).isTrue();
+            assertThat(jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM club_audit_event WHERE club_id = ? AND event_type = 'CLUB_CLOSED'",
+                    Integer.class, clubId)).isEqualTo(1);
+        }
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM club_registration WHERE requester_user_id = ?", Integer.class, requester.getId()))
+                .isEqualTo(2);
     }
 
     /** work 를 한 트랜잭션에서 실행하고, 잠금을 쥔 채 상대가 끝나기를 최대 3초 기다린 뒤 커밋한다. */
