@@ -272,6 +272,24 @@ describe('useSubmitClubRegistrationMutation — 내 신청 무효화', () => {
     });
     expect(created).toEqual({ clubId: 77 });
   });
+
+  it('보낸 신청서(명단 개인정보)는 신청 화면이 사라지면 뮤테이션 캐시에 남기지 않는다(gcTime 0)', async () => {
+    server.use(
+      http.post(SUBMIT_URL, () => HttpResponse.json({ ok: true, data: { clubId: 77 }, message: null }, { status: 201 })),
+    );
+    const queryClient = newQueryClient();
+    const { result, unmount } = renderHook(() => useSubmitClubRegistrationMutation(), {
+      wrapper: makeWrapper(queryClient),
+    });
+    await act(async () => {
+      await result.current.mutateAsync(collegePayload);
+    });
+    expect(queryClient.getMutationCache().getAll()).toHaveLength(1);
+
+    unmount();
+
+    await waitFor(() => expect(queryClient.getMutationCache().getAll()).toHaveLength(0));
+  });
 });
 
 describe('useCancelClubRegistrationMutation', () => {

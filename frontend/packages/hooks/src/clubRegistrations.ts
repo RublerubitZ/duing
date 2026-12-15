@@ -58,6 +58,8 @@ export function useSubmitClubRegistrationMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (payload: SubmitClubRegistrationPayload) => client.clubRegistrations.submit(payload),
+    // 보낸 값(명단 개인정보)이 뮤테이션 캐시에 남지 않게 — 신청 화면이 사라지면 바로 비운다(상세 조회의 gcTime 0 과 같은 뜻).
+    gcTime: 0,
     // 성공·실패 모두 다시 받는다(시간 초과인데 서버는 커밋한 경우 대비). 재조회는 기다리지 않는다 —
     // 신청서는 성공 직후 완료 화면으로 바뀌어야 하는데, 기다리면 그 사이 요약이 '심사 중'으로 바뀌어 현황 화면이 먼저 스친다.
     onSettled: (_created, submitError) => {
