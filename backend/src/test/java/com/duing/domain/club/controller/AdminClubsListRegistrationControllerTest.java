@@ -60,6 +60,8 @@ class AdminClubsListRegistrationControllerTest extends IntegrationTestBase {
                     .get("/api/v1/admin/clubs?size=100&keyword=목록표시")
                 .then()
                     .statusCode(HttpStatus.OK.value())
+                    .body("data.totalElements", equalTo(3))
+                    .body("data.content.size()", equalTo(3))
                     .body("data.content.find { it.name == '목록표시중앙' }.registration.memberCount", equalTo(25))
                     .body("data.content.find { it.name == '목록표시단과대' }.registration.memberCount", equalTo(12))
                     .body("data.content.find { it.name == '목록표시총동연' }", hasKey("registration"))
@@ -87,6 +89,31 @@ class AdminClubsListRegistrationControllerTest extends IntegrationTestBase {
                 .then()
                     .statusCode(HttpStatus.OK.value())
                     .body("data.content[0].registration.memberCount", equalTo(30));
+    }
+
+    @Test
+    @DisplayName("반려된 학생 신청 동아리도 registration 에 신청 당시 회원 수를 싣는다")
+    void rejectedStudentRowKeepsRegistration() {
+        User requester = userRepository.save(ClubRegistrationFixture.student("20260001"));
+        Long clubId = submit(requester, ClubRegistrationFixture.college("목록반려단과대", 17).toRequestBody());
+        RestAssured.given()
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                    .contentType(ContentType.JSON)
+                    .body(Map.of("status", "REJECTED", "rejectionReason", "회원 수를 다시 확인해 주세요"))
+                .when()
+                    .patch("/api/v1/admin/clubs/{clubId}/status", clubId)
+                .then()
+                    .statusCode(HttpStatus.NO_CONTENT.value());
+
+        RestAssured.given()
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                .when()
+                    .get("/api/v1/admin/clubs?size=100&status=REJECTED&keyword=목록반려단과대")
+                .then()
+                    .statusCode(HttpStatus.OK.value())
+                    .body("data.totalElements", equalTo(1))
+                    .body("data.content[0].status", equalTo("REJECTED"))
+                    .body("data.content[0].registration.memberCount", equalTo(17));
     }
 
     private Long submit(User requester, Map<String, Object> body) {
