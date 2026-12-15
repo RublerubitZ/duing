@@ -1,7 +1,6 @@
 package com.duing.domain.clubregistration.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.nullValue;
 
@@ -221,8 +220,10 @@ class MyClubRegistrationDetailControllerTest extends IntegrationTestBase {
         clubRegistrationService.submit(
                 ClubRegistrationFixture.central("두잉개발회", REQUESTER_STUDENT_ID, 25).toCommand(requester.getId()));
 
+        // 정확 일치로 단언한다 — containsString("no-store") 는 Spring Security 기본 헤더만으로도 통과해
+        // 컨트롤러의 .cacheControl(noStore()) 가 사라져도 GREEN 이 된다(ClubMemberPhoneControllerTest 와 같은 규약).
         getDetails().statusCode(HttpStatus.OK.value())
-                .header(HttpHeaders.CACHE_CONTROL, containsString("no-store"));
+                .header(HttpHeaders.CACHE_CONTROL, "no-store");
     }
 
     @Test
