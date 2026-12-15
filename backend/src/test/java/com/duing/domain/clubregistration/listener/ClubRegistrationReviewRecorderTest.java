@@ -1,9 +1,12 @@
 package com.duing.domain.clubregistration.listener;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.within;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doThrow;
 
 import com.duing.common.IntegrationTestBase;
 import com.duing.common.TestcontainersConfiguration;
@@ -19,6 +22,7 @@ import com.duing.domain.clubmember.entity.ClubMember;
 import com.duing.domain.clubmember.repository.ClubMemberRepository;
 import com.duing.domain.clubregistration.event.ClubRegistrationResult;
 import com.duing.domain.clubregistration.event.ClubRegistrationReviewedEvent;
+import com.duing.domain.clubregistration.repository.ClubRegistrationRepository;
 import com.duing.domain.user.entity.User;
 import com.duing.domain.user.repository.UserRepository;
 import com.duing.global.auth.JwtTokenProvider;
@@ -40,6 +44,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.context.event.RecordApplicationEvents;
 
 /**
@@ -60,6 +65,8 @@ class ClubRegistrationReviewRecorderTest extends IntegrationTestBase {
     @Autowired JwtTokenProvider jwtTokenProvider;
     @Autowired JdbcTemplate jdbcTemplate;
     @Autowired ApplicationEvents applicationEvents;
+    // 신청 자료 잠금 실패를 주입할 때만 스텁한다. 스텁하지 않으면 실제 저장소에 위임하고, 스텁은 테스트마다 초기화된다.
+    @MockitoSpyBean ClubRegistrationRepository clubRegistrationRepository;
 
     private User admin;
     private User requester;
@@ -122,11 +129,50 @@ class ClubRegistrationReviewRecorderTest extends IntegrationTestBase {
     }
 
     @Test
+    @DisplayName("반려 → 재심사 → 승인이면 처음 반려보다 늦은 새 심사 시각이 기록되고 승인 결과 이벤트가 다시 나간다")
+    void reapprovalAfterReReviewRecordsNewReviewedAt() {
+        Long clubId = submit(ClubRegistrationFixture.college("심사기록재승인", 12).toRequestBody());
+        changeStatus(clubId, ClubStatus.REJECTED, "회원 수를 다시 확인해 주세요");
+        LocalDateTime rejectedAt = reviewedAtOf(clubId);
+        assertThat(rejectedAt).isNotNull();
+        changeStatus(clubId, ClubStatus.PENDING_APPROVAL, null);
+        applicationEvents.clear();
+
+        changeStatus(clubId, ClubStatus.ACTIVE, null);
+
+        LocalDateTime approvedAt = reviewedAtOf(clubId);
+        assertThat(approvedAt).isNotNull().isAfter(rejectedAt);
+        assertThat(applicationEvents.stream(ClubRegistrationReviewedEvent.class))
+                .singleElement()
+                .satisfies(event -> {
+                    assertThat(event.result()).isEqualTo(ClubRegistrationResult.APPROVED);
+                    assertThat(event.reviewedAt()).isCloseTo(approvedAt, within(1, ChronoUnit.MILLIS));
+                });
+    }
+
+    @Test
+    @DisplayName("심사 시각 기록이 실패하면 상태 변경도 같은 트랜잭션에서 함께 롤백된다 — 승인 대기·심사 시각 없음이 그대로다")
+    void recorderFailureRollsBackStatusChange() {
+        Long clubId = submit(ClubRegistrationFixture.college("심사기록롤백", 12).toRequestBody());
+        doThrow(new IllegalStateException("주입된 신청 자료 잠금 실패"))
+                .when(clubRegistrationRepository).findByClubIdForUpdate(anyLong());
+
+        assertThatThrownBy(() -> changeStatus(clubId, ClubStatus.ACTIVE, null))
+                .isInstanceOf(IllegalStateException.class);
+
+        assertThat(jdbcTemplate.queryForObject("SELECT status FROM club WHERE id = ?", String.class, clubId))
+                .isEqualTo(ClubStatus.PENDING_APPROVAL.name());
+        assertThat(reviewedAtOf(clubId)).isNull();
+        assertThat(applicationEvents.stream(ClubRegistrationReviewedEvent.class)).isEmpty();
+    }
+
+    @Test
     @DisplayName("승인 뒤 운영 중단·재개는 심사 시각을 바꾸지 않고 결과 이벤트도 내지 않는다")
     void deactivationAndReactivationKeepReviewedAt() {
         Long clubId = submit(ClubRegistrationFixture.college("심사기록재개", 12).toRequestBody());
         changeStatus(clubId, ClubStatus.ACTIVE, null);
         LocalDateTime approvedAt = reviewedAtOf(clubId);
+        assertThat(approvedAt).isNotNull();
         applicationEvents.clear();
 
         changeStatus(clubId, ClubStatus.INACTIVE, null);

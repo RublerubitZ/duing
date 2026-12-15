@@ -344,6 +344,7 @@ public class GeneralClubService implements ClubService {
                 nextStatus == ClubStatus.REJECTED ? updateClubStatusCommand.rejectionReason() : null,
                 AuditDetailJson.of(Map.of("from", previousStatus.name(), "to", nextStatus.name()))));
         // 운영 Slack 알림 — 전이가 검증을 통과한 뒤에만(거절 사유는 싣지 않는다).
+        // 같은 발행을 신청 도메인의 동기 리스너(ClubRegistrationReviewRecorder)가 받아 심사 시각(명단 보관기간 기준)을 기록하므로 조건 없이, 이 트랜잭션 안에서 발행해야 한다.
         eventPublisher.publishEvent(new ClubStatusChangedEvent(
                 club.getId(), club.getName(), previousStatus, nextStatus,
                 updateClubStatusCommand.actorUserId()));
