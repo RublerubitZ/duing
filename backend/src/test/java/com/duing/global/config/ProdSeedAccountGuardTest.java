@@ -37,6 +37,7 @@ class ProdSeedAccountGuardTest {
             "duing-test-auth-hint-secret-key-that-is-different-from-jwt",
             "duing-test-phone-verification-secret",
             "ZHVpbmctdGVzdC1mZWUtYWNjb3VudC1hZXMyNTYta2U=",
+            "ZHVpbmctdGVzdC1jbHViLXJlZ2lzdHJhdGlvbi1rZXk=",
             "jwt-secret-that-is-at-least-thirty-two-bytes",
             "hint-secret-that-is-at-least-thirty-two-bytes",
             "unit-test-phone-verification-secret",
@@ -101,7 +102,7 @@ class ProdSeedAccountGuardTest {
     }
 
     @Test
-    @DisplayName("더미 시크릿 해시 목록은 공개된 더미 평문 11개와 정확히 대응한다")
+    @DisplayName("더미 시크릿 해시 목록은 공개된 더미 평문 12개와 정확히 대응한다")
     void dummyHashListMatchesPublicDummies() throws Exception {
         Set<String> recomputed = new HashSet<>();
         for (String dummySecret : PUBLIC_DUMMY_SECRETS) {
@@ -152,7 +153,8 @@ class ProdSeedAccountGuardTest {
     // 둘이라 소스 트리 파일을 직접 읽는다(ProdProfileConfigPolicyTest 관례). revalidate-secret 은 테스트 yml 에 없다.
     @ParameterizedTest
     @ValueSource(strings = {
-            "jwt.secret", "web-auth.hint-secret", "phone-verification.secret", "security.fee-account.encryption-key"})
+            "jwt.secret", "web-auth.hint-secret", "phone-verification.secret", "security.fee-account.encryption-key",
+            "security.club-registration.encryption-key"})
     @DisplayName("테스트 설정 yml 의 더미 시크릿은 모두 운영 가드에 걸린다")
     void testYmlDummySecretsAreBlocked(String propertyKey) throws Exception {
         Path testYml = Path.of("src/test/resources/application.yml");
