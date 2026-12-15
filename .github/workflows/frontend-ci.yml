@@ -86,7 +86,7 @@ jobs:
     name: E2E (auth-initial)
     runs-on: ubuntu-latest
     continue-on-error: true
-    timeout-minutes: 50
+    timeout-minutes: 160
     defaults:
       run:
         working-directory: frontend
@@ -149,7 +149,7 @@ jobs:
       - name: E2E — auth initial state
         id: e2e
         # 17개가 모두 기본 30초 제한까지 가는 큰 회귀(8.5분) + 서버 대기(1분)도 단계 시간 초과 전에 요약까지 찍히게 둔다.
-        timeout-minutes: 15
+        timeout-minutes: 120
         working-directory: frontend/apps/web
         # shell: bash 는 pipefail 로 돈다 — 단계 결과는 tee 가 아니라 Playwright 종료 코드다.
         # 출력 파일은 보고 단계가 '테스트 전에 끝났는지'를 가리는 데 쓴다(Running 줄은 서버 기동·스펙 로드 뒤에 찍힌다).
@@ -157,7 +157,7 @@ jobs:
         env:
           # 색이 켜지면 'Running N tests' 문구 한가운데 색 코드가 끼어 보고 단계·집계의 grep 이 빗나간다.
           NO_COLOR: '1'
-        run: pnpm exec playwright test -c playwright.auth-initial.config.ts 2>&1 | tee "$RUNNER_TEMP/auth-initial-e2e.log"
+        run: pnpm exec playwright test -c playwright.auth-initial.config.ts --repeat-each=10 2>&1 | tee "$RUNNER_TEMP/auth-initial-e2e.log"
 
       - name: Report observation failure
         id: report
