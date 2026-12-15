@@ -189,9 +189,9 @@ SELECT version, description, installed_on, success
 FROM flyway_schema_history ORDER BY installed_rank DESC LIMIT 5;
 ```
 
-새 호스트로 복원하면 옛 서버 `.env` 의 `FEE_ACCOUNT_ENC_KEY`·`CLUB_REGISTRATION_ENC_KEY` 를 **같은 값으로** 옮긴다 —
-DB 에 든 암호문(회비 계좌번호·동아리 등록 신청 명단)을 푸는 키라, 새로 만들면 백엔드는 뜨지만 그 암호문을 읽지 못한다
-(등록 신청 명단은 화면에 '불러오지 못함'으로 나온다).
+백엔드 서버를 새로 만들어 `.env` 를 다시 쓰는 복원이면 `FEE_ACCOUNT_ENC_KEY`·`CLUB_REGISTRATION_ENC_KEY` 를 옛 값과 **같은 값으로** 넣는다(옛 서버 `.env` 나 서버 밖에 둔 사본에서) —
+DB 에 든 암호문(회비 계좌번호·동아리 등록 신청 명단)을 푸는 키라, 새로 만들면 백엔드는 정상으로 뜨고 헬스도 통과하지만 그 암호문을 읽는 기능만 실패한다
+(회비 계좌 조회·은행 동기화가 오류로 끝난다). 새 키로 이미 띄웠다면 그 사이 저장된 값은 옛 키로 풀리지 않으니, 옛 값을 찾기 전에는 새 키를 버리지 않는다.
 
 그다음 백엔드를 올린다. 부팅 시 Flyway 가 스냅샷 버전 이후의 마이그레이션을 자동 적용하므로,
 **올리기 전에 부록 A 를 확인**한다.
