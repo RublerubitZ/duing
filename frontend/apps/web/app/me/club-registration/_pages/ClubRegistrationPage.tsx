@@ -1,0 +1,122 @@
+'use client';
+
+import { useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+
+import { clubRegistrationQueryKeys, useMyClubRegistrationQuery } from '@duing/hooks';
+import { HomeNav } from '@/app/_components/HomeNav';
+import { cn } from '@/app/_lib/cn';
+import { RegistrationSkeleton } from '../_components/RegistrationSkeleton';
+import { RegistrationStatusCard } from '../_components/RegistrationStatusCard';
+import { RegistrationSubmitted } from '../_components/RegistrationSubmitted';
+import { RegistrationFormContainer } from '../_containers/RegistrationFormContainer';
+
+// 완료 화면은 로컬 상태로 든다 — 제출 뒤 요약이 '심사 중'으로 바뀌어도 사용자가 '신청 현황 보기'를 누를 때까지 남는다.
+type PageView = { kind: 'auto' } | { kind: 'submitted'; clubName: string };
+
+// 시안의 단계 칩(장식용 정적 목록). 넷째는 시안의 '소개 채우고 공개' 대신 '소개 꾸미기' —
+// 승인되면 바로 공개된다(D3, 사용자 확인 대기).
+const REGISTRATION_STEPS = ['신청서 제출', '총동연 심사', '승인 · 회장 등록', '소개 꾸미기'] as const;
+
+export function ClubRegistrationPage() {
+  const [view, setView] = useState<PageView>({ kind: 'auto' });
+  const summaryQuery = useMyClubRegistrationQuery();
+  const queryClient = useQueryClient();
+  const pageHeadingRef = useRef<HTMLHeadingElement>(null);
+  // 신청서를 그리는 화면에서만 시안의 제목·부제·단계 칩을 둔다 — 현황·완료·불러오는 중에는 화면 이름만.
+  const isFormView = view.kind === 'auto' && summaryQuery.data === null;
+
+  // 화면 상태가 바뀌면 맨 위로 올리고 페이지 제목에 포커스를 둔다 — 누른 버튼이 사라져 포커스가 body 로 빠지지 않게.
+  // 제목은 화면 상태와 무관하게 늘 그려져 있어, 바뀐 내용이 그려지기 전에 옮겨도 된다.
+  function moveToPageTop() {
+    window.scrollTo(0, 0);
+    pageHeadingRef.current?.focus();
+  }
+
+  function showSubmitted(clubName: string) {
+    // 제출이 성공한 순간 캐시의 요약은 성공 전 값이다(신청 없음·옛 현황) — 바로 비우고 다시 받는다.
+    // 재조회가 실패한 뒤에만 비우면, 재조회가 도는 동안(재시도 대기 1초·탭 가림) '신청 현황 보기'를 누른 사용자에게
+    // 낡은 요약이 그려지고 실패 뒤에도 남는다. 받는 동안 스켈레톤, 실패하면 '신청 현황을 불러오지 못했어요' + 다시 시도.
+    // 제출이 실패한 경로에서는 불리지 않는다 — 그때 캐시의 요약은 여전히 맞고, 적던 신청서를 남겨야 한다.
+    void queryClient.resetQueries({ queryKey: clubRegistrationQueryKeys.mine });
+    // 완료 화면은 자기 제목에 포커스를 둔다(RegistrationSubmitted) — 여기서는 맨 위로만 올린다.
+    window.scrollTo(0, 0);
+    setView({ kind: 'submitted', clubName });
+  }
+
+  function showStatus() {
+    setView({ kind: 'auto' });
+    moveToPageTop();
+  }
+
+  function renderContent() {
+    if (view.kind === 'submitted') {
+      return <RegistrationSubmitted clubName={view.clubName} onViewStatus={showStatus} />;
+    }
+    // 받아 둔 요약이 없을 때만 오류·스켈레톤을 그린다 — 제출·취소 뒤 재조회가 실패하면 isError 가 되지만 data 는 남는다.
+    // isError 를 먼저 보면 그 순간 적던 신청서(명단 포함)가 내려가 버린다.
+    if (summaryQuery.data === undefined) {
+      if (summaryQuery.isError) {
+        return (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center gap-3 rounded-lg bg-paper p-6 text-sm text-charcoal-2 forced-colors:border"
+          >
+            신청 현황을 불러오지 못했어요.
+            <button type="button" onClick={() => summaryQuery.refetch()} className="btn btn-secondary btn-sm min-h-11">
+              다시 시도
+            </button>
+          </div>
+        );
+      }
+      return <RegistrationSkeleton label="신청 현황을 불러오는 중" />;
+    }
+    if (summaryQuery.data === null) return <RegistrationFormContainer onSubmitted={showSubmitted} />;
+    return <RegistrationStatusCard summary={summaryQuery.data} />;
+  }
+
+  // 문의 작성 화면처럼 페이지가 상단바를 품는다. 아래 여백은 모바일 고정 진행 바(약 4.5rem)와 데스크톱 레일 최대 높이(ProgressRail, lg:pb-24)에 맞춘다.
+  return (
+    <div className="duing min-h-dvh bg-cream">
+      <HomeNav slimOnMobile />
+      <main className="mx-auto max-w-layout px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-6 max-lg:[@media(max-height:400px)]:pb-0 sm:px-6 md:px-10 lg:pb-24">
+        <header className="mb-6">
+          {/* 제목 요소는 하나다(화면 상태가 바뀌어도 포커스 대상이 유지된다) — 글만 화면에 맞춘다. */}
+          <h1 ref={pageHeadingRef} tabIndex={-1} className="break-keep text-2xl font-bold text-ink-deep outline-none">
+            {isFormView ? '우리 동아리를 두잉에 올려 보세요' : '동아리 등록 신청'}
+          </h1>
+          {isFormView && (
+            <>
+              <p className="mt-1 break-keep text-sm text-charcoal-3">
+                총동연 심사를 거쳐 승인되면, 신청한 분이 회장이 되어 동아리를 직접 운영해요.
+              </p>
+              <ol aria-label="등록 절차" className="mt-4 flex flex-wrap gap-2">
+                {REGISTRATION_STEPS.map((stepLabel, stepIndex) => (
+                  <li
+                    key={stepLabel}
+                    aria-current={stepIndex === 0 ? 'step' : undefined}
+                    className={cn(
+                      'inline-flex items-center gap-1.5 rounded-full py-1 pl-1 pr-3 text-[13px] font-semibold',
+                      stepIndex === 0 ? 'bg-ink text-paper' : 'bg-paper text-charcoal-2',
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        'grid size-5 place-items-center rounded-full text-[11px] tabular-nums',
+                        stepIndex === 0 ? 'bg-paper text-ink' : 'bg-graysoft text-charcoal-2',
+                      )}
+                    >
+                      {stepIndex + 1}
+                    </span>
+                    {stepLabel}
+                  </li>
+                ))}
+              </ol>
+            </>
+          )}
+        </header>
+        {renderContent()}
+      </main>
+    </div>
+  );
+}
