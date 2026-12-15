@@ -103,6 +103,12 @@ describe('BottomNav', () => {
     expect(container.firstChild).toBeNull();
   });
 
+  it('동아리 등록 신청(/me/club-registration)에는 탭바를 두지 않는다 — 아래 고정 진행 바와 겹친다', () => {
+    mockUsePathname.mockReturnValue('/me/club-registration');
+    const { container } = render(<BottomNav />);
+    expect(container.firstChild).toBeNull();
+  });
+
   it('서비스 소개(/introduce)는 정보 섹션이라 탭바가 노출되고 정보 탭이 활성이다', () => {
     mockUsePathname.mockReturnValue('/introduce');
     render(<BottomNav />);
