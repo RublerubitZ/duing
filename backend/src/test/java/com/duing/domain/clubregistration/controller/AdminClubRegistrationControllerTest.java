@@ -242,7 +242,9 @@ class AdminClubRegistrationControllerTest extends IntegrationTestBase {
         getRegistration(clubId)
                 .statusCode(HttpStatus.OK.value())
                 .body("data.detailsUnavailable", equalTo(true))
+                .body("data.purged", equalTo(false))
                 .body("data.members", nullValue())
+                .body("data.advisor", nullValue())
                 .body("data.requirementChecks.result", contains("MET", "UNAVAILABLE", "UNAVAILABLE", "MET"));
     }
 
@@ -266,6 +268,43 @@ class AdminClubRegistrationControllerTest extends IntegrationTestBase {
                 .body("data.bylawsText", startsWith("제1조"))
                 .body("data.requirementChecks.result", contains("MET", "PURGED", "PURGED", "MET"))
                 .body("data.purgeScheduledAt", nullValue());
+    }
+
+    @Test
+    @DisplayName("파기 표시만 있고 암호문이 남아 있어도 풀지 않고 purged 로 오며 임원·지도교수 점검은 PURGED 다")
+    void purgeMarkWithRemainingCiphertextIsPurged() {
+        User requester = userRepository.save(ClubRegistrationFixture.student("20260001"));
+        Long clubId = submit(requester, ClubRegistrationFixture.central("파기표시만", requester.getStudentId(), 25).toRequestBody());
+        changeStatus(clubId, "ACTIVE");
+        jdbcTemplate.update("UPDATE club_registration SET pii_purged_at = ? WHERE club_id = ?",
+                Timestamp.valueOf(LocalDateTime.now()), clubId);
+
+        getRegistration(clubId)
+                .statusCode(HttpStatus.OK.value())
+                .body("data.purged", equalTo(true))
+                .body("data.detailsUnavailable", equalTo(false))
+                .body("data.members", nullValue())
+                .body("data.advisor", nullValue())
+                .body("data.requirementChecks.result", contains("MET", "PURGED", "PURGED", "MET"))
+                .body("data.purgeScheduledAt", nullValue());
+    }
+
+    @Test
+    @DisplayName("반려된 신청도 심사 시각이 채워지고 파기 예정 시각은 심사 시각 뒤다")
+    void rejectionFillsReviewedAtAndPurgeSchedule() {
+        User requester = userRepository.save(ClubRegistrationFixture.student("20260001"));
+        Long clubId = submit(requester, ClubRegistrationFixture.central("자료조회반려", requester.getStudentId(), 25).toRequestBody());
+        changeStatus(clubId, Map.of("status", "REJECTED", "rejectionReason", "회칙을 보완해 주세요"));
+
+        ValidatableResponse response = getRegistration(clubId)
+                .statusCode(HttpStatus.OK.value())
+                .body("data.purged", equalTo(false))
+                .body("data.reviewedAt", notNullValue())
+                .body("data.purgeScheduledAt", notNullValue());
+
+        Instant reviewedAt = Instant.parse(response.extract().path("data.reviewedAt"));
+        Instant purgeScheduledAt = Instant.parse(response.extract().path("data.purgeScheduledAt"));
+        assertThat(purgeScheduledAt).isAfter(reviewedAt);
     }
 
     @Test
