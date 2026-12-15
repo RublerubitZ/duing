@@ -30,7 +30,33 @@ describe('parseRosterPaste', () => {
       skippedSelfCount: 0,
       skippedDuplicateCount: 0,
       skippedOverflowCount: 0,
+      headerUnmapped: false,
     });
+  });
+
+  it('머리글 칸의 공백·끝 괄호를 떼고, 휴대폰·핸드폰·휴대전화도 전화번호 머리글로 읽는다 — 순서가 달라도 자리를 맞춘다', () => {
+    const reordered = parseRosterPaste('학과\t학번\t이름\t휴대폰\n경영학과\t20260002\t김부회\t010-2222-3333', optionsOf());
+    expect(reordered.rows).toEqual([{ name: '김부회', studentId: '20260002', department: '경영학과', phone: '010-2222-3333' }]);
+    expect(reordered.headerUnmapped).toBe(false);
+
+    const decorated = parseRosterPaste(
+      '학 번\t이름(한글)\t 학과 \t핸드폰\n20260002\t김부회\t경영학과\t010-2222-3333',
+      optionsOf(),
+    );
+    expect(decorated.rows).toEqual([{ name: '김부회', studentId: '20260002', department: '경영학과', phone: '010-2222-3333' }]);
+    expect(decorated.headerUnmapped).toBe(false);
+
+    const mobileWord = parseRosterPaste('휴대전화\t이름\t학번\t전공\n010-2222-3333\t김부회\t20260002\t경영학과', optionsOf());
+    expect(mobileWord.rows[0]).toEqual({ name: '김부회', studentId: '20260002', department: '경영학과', phone: '010-2222-3333' });
+  });
+
+  it('머리글 줄로 알아봤지만 네 칸을 다 맞추지 못하면 표 순서로 읽고 그 사실을 표시한다', () => {
+    const result = parseRosterPaste('이름\t학번\t소속학과\t연락처\n김부회\t20260002\t경영학과\t010-2222-3333', optionsOf());
+    expect(result.headerUnmapped).toBe(true);
+    expect(result.rows).toEqual([{ name: '김부회', studentId: '20260002', department: '경영학과', phone: '010-2222-3333' }]);
+    expect(rosterPasteSummary(result)).toBe('1명 추가, 머리글을 다 알아보지 못해 표 순서로 읽었어요');
+
+    expect(parseRosterPaste('김부회\t20260002\t경영학과\t010-2222-3333', optionsOf()).headerUnmapped).toBe(false);
   });
 
   it('탭이 없으면 쉼표로 나누고, 하이픈 없는 전화번호를 가입 형식으로 맞춘다', () => {
@@ -155,10 +181,18 @@ describe('rosterPasteSummary', () => {
         skippedSelfCount: 1,
         skippedDuplicateCount: 3,
         skippedOverflowCount: 4,
+        headerUnmapped: false,
       }),
     ).toBe('12명 추가, 2줄 확인 필요, 본인 줄 1개 건너뜀, 이미 있는 학번 3줄 건너뜀, 명단 상한(300명)을 넘는 4줄 건너뜀');
     expect(
-      rosterPasteSummary({ rows: [], needsReviewCount: 0, skippedSelfCount: 0, skippedDuplicateCount: 0, skippedOverflowCount: 0 }),
+      rosterPasteSummary({
+        rows: [],
+        needsReviewCount: 0,
+        skippedSelfCount: 0,
+        skippedDuplicateCount: 0,
+        skippedOverflowCount: 0,
+        headerUnmapped: false,
+      }),
     ).toBe('0명 추가');
   });
 });

@@ -21,13 +21,16 @@ export type RosterPasteResult = {
   skippedDuplicateCount: number;
   /** 명단 상한을 넘어 건너뛴 줄 수. */
   skippedOverflowCount: number;
+  /** 첫 줄을 머리글로 알아봤지만 네 칸의 자리를 다 맞추지 못해 표 순서로 읽었는가. */
+  headerUnmapped: boolean;
 };
 
 const STUDENT_ID_PATTERN = /^\d{8}$/;
 const PHONE_PATTERN = /^010-\d{4}-\d{4}$/;
 const LINE_BREAK = /\r\n|\r|\n/;
-// 칸 전체가 머리글 단어일 때만 — '경영학과'처럼 단어를 품은 값은 머리글이 아니다.
-const HEADER_CELL = /^(이름|성명|학번|학과|전공|전화|전화번호|연락처)$/;
+// 칸 전체가 머리글 단어일 때만 — '경영학과'처럼 단어를 품은 값은 머리글이 아니다(칸은 headerWordOf 로 다듬어 본다).
+const HEADER_CELL = /^(이름|성명|학번|학과|전공|전화|전화번호|연락처|휴대폰|핸드폰|휴대전화)$/;
+const TRAILING_PARENTHETICAL = /\([^()]*\)$/;
 const PHONE_DIGIT_COUNT = 11;
 
 type RosterPasteColumn = keyof RosterPasteRow;
@@ -39,8 +42,13 @@ const HEADER_WORD_OF_COLUMN: Record<RosterPasteColumn, RegExp> = {
   name: /^(이름|성명)$/,
   studentId: /^학번$/,
   department: /^(학과|전공)$/,
-  phone: /^(전화|전화번호|연락처)$/,
+  phone: /^(전화|전화번호|연락처|휴대폰|핸드폰|휴대전화)$/,
 };
+
+/** 머리글 칸 다듬기 — 공백을 모두 떼고 끝의 괄호 설명('이름(한글)')을 뗀다. */
+function headerWordOf(cell: string): string {
+  return cell.replace(/\s+/g, '').replace(TRAILING_PARENTHETICAL, '');
+}
 
 /**
  * 엑셀은 '010…' 을 숫자로 바꿔 앞의 0 을 떼어 낸다 — 10자리 '10…' 은 0 을 되살린다.
@@ -62,8 +70,8 @@ function unquoteCell(rawCell: string): string {
 }
 
 /** 머리글 줄에서 네 칸의 자리를 찾는다 — 하나라도 없으면 null(표 순서로 읽는다). */
-function columnIndexesFromHeader(headerCells: string[]): RosterPasteColumnIndexes | null {
-  const indexOf = (column: RosterPasteColumn) => headerCells.findIndex((cell) => HEADER_WORD_OF_COLUMN[column].test(cell));
+function columnIndexesFromHeader(headerWords: string[]): RosterPasteColumnIndexes | null {
+  const indexOf = (column: RosterPasteColumn) => headerWords.findIndex((word) => HEADER_WORD_OF_COLUMN[column].test(word));
   const columnIndexes: RosterPasteColumnIndexes = {
     name: indexOf('name'),
     studentId: indexOf('studentId'),
@@ -76,9 +84,11 @@ function columnIndexesFromHeader(headerCells: string[]): RosterPasteColumnIndexe
 /**
  * 스프레드시트에서 복사한 글 → 명단 행. 칸 순서는 표와 같은 이름·학번·학과·전화번호다.
  * 글에 탭이 하나라도 있으면 탭으로, 없으면 쉼표로 나눈다. 빈 줄은 버리고, 첫 줄의 어느 칸이 머리글 단어 그 자체일 때만 머리글로 본다.
- * 머리글 줄에 네 칸(이름·학번·학과·전화번호)이 모두 있으면 그 자리로 읽는다 — 순서가 다르거나 번호 열이 낀 시트도 맞게 읽힌다.
+ * 머리글 칸은 공백과 끝 괄호를 떼고 본다. 머리글 줄에 네 칸(이름·학번·학과·전화번호)이 모두 있으면 그 자리로 읽는다 — 순서가 다르거나
+ * 번호 열이 낀 시트도 맞게 읽힌다. 머리글로 알아봤지만 네 칸을 다 맞추지 못하면 표 순서로 읽고 headerUnmapped 로 알린다(요약 문장에 나온다).
  * shortcut: 줄·칸을 먼저 나눈 뒤 따옴표를 풀어서 칸 안의 줄바꿈·따옴표 안 쉼표는 행·칸이 갈린다. 머리글이 없는 시트는 표 순서로 읽어
  * 번호 열이 끼면 칸이 한 칸씩 밀린다 — 밀린 학번·전화번호는 스키마가 형식 오류로 잡지만, 머리글 없이 이름·학과 자리만 바뀐 시트는 잡지 못한다.
+ * 알아보는 머리글 단어는 HEADER_WORD_OF_COLUMN 의 목록뿐이다('소속학과' 같은 다른 이름은 표 순서 + 안내).
  * 그런 시트가 잦으면 CSV 파서(따옴표 상태 기계)·값 모양으로 열 맞추기로 바꾼다.
  */
 export function parseRosterPaste(text: string, options: RosterPasteOptions): RosterPasteResult {
@@ -91,11 +101,15 @@ export function parseRosterPaste(text: string, options: RosterPasteOptions): Ros
   let skippedDuplicateCount = 0;
   let skippedOverflowCount = 0;
   let columnIndexes = POSITIONAL_COLUMN_INDEXES;
+  let headerUnmapped = false;
   lines.forEach((line, lineIndex) => {
     // 줄 전체를 trim 하지 않는다 — 앞 칸이 빈 줄(맨 앞 탭)의 칸이 밀리지 않게 칸마다 다듬는다.
     const cells = line.split(delimiter).map(unquoteCell);
-    if (lineIndex === 0 && cells.some((cell) => HEADER_CELL.test(cell))) {
-      columnIndexes = columnIndexesFromHeader(cells) ?? POSITIONAL_COLUMN_INDEXES;
+    const headerWords = lineIndex === 0 ? cells.map(headerWordOf) : [];
+    if (headerWords.some((word) => HEADER_CELL.test(word))) {
+      const headerColumnIndexes = columnIndexesFromHeader(headerWords);
+      headerUnmapped = headerColumnIndexes === null;
+      columnIndexes = headerColumnIndexes ?? POSITIONAL_COLUMN_INDEXES;
       return;
     }
     const name = cells[columnIndexes.name] ?? '';
@@ -121,7 +135,7 @@ export function parseRosterPaste(text: string, options: RosterPasteOptions): Ros
     if (STUDENT_ID_PATTERN.test(studentId)) seenStudentIds.add(studentId);
     rows.push({ name, studentId, department, phone });
   });
-  return { rows, needsReviewCount, skippedSelfCount, skippedDuplicateCount, skippedOverflowCount };
+  return { rows, needsReviewCount, skippedSelfCount, skippedDuplicateCount, skippedOverflowCount, headerUnmapped };
 }
 
 export function rosterPasteSummary(result: RosterPasteResult): string {
@@ -132,5 +146,6 @@ export function rosterPasteSummary(result: RosterPasteResult): string {
   if (result.skippedOverflowCount > 0) {
     parts.push(`명단 상한(${CLUB_REGISTRATION_REQUIREMENTS.MAX_ROSTER_SIZE}명)을 넘는 ${result.skippedOverflowCount}줄 건너뜀`);
   }
+  if (result.headerUnmapped) parts.push('머리글을 다 알아보지 못해 표 순서로 읽었어요');
   return parts.join(', ');
 }
