@@ -343,7 +343,7 @@ class AdminClubRegistrationControllerTest extends IntegrationTestBase {
 
     @Test
     @DisplayName("삭제(신청 취소·폐쇄)된 동아리의 신청 자료는 동아리 없음 404 다")
-    void deletedClubIsNotFound() {
+    void deletedClubIsNotFound(CapturedOutput output) {
         User requester = userRepository.save(ClubRegistrationFixture.student("20260001"));
         Long clubId = submit(requester, ClubRegistrationFixture.college("자료조회삭제", 12).toRequestBody());
         jdbcTemplate.update("UPDATE club SET deleted_at = NOW() WHERE id = ?", clubId);
@@ -351,6 +351,9 @@ class AdminClubRegistrationControllerTest extends IntegrationTestBase {
         getRegistration(clubId)
                 .statusCode(HttpStatus.NOT_FOUND.value())
                 .body("message", equalTo("동아리를 찾을 수 없습니다."));
+
+        // 내준 신청 자료가 없으니 열람 로그도 없다.
+        assertThat(viewLogLines(output)).isEmpty();
     }
 
     @Test

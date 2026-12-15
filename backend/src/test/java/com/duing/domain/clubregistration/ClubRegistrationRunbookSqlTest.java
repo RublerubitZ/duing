@@ -131,23 +131,40 @@ class ClubRegistrationRunbookSqlTest extends IntegrationTestBase {
 
         assertThat(updated).isEqualTo(1);
         assertThat(encryptedDetailsOf(target)).isNull();
+        // 파기 표시가 없으면 화면·리더가 '명단 없음(깨짐)'으로 본다 — 암호문과 함께 찍혀야 한다.
+        assertThat(piiPurgedAtOf(target)).isNotNull();
         assertThat(encryptedDetailsOf(other)).isEqualTo("seed-ciphertext");
+        assertThat(piiPurgedAtOf(other)).isNull();
     }
 
     @Test
-    @DisplayName("롤백 때 수동 파기 SQL 은 심사 뒤 46일 지난 건만 지우고 44일 지난 건과 심사 대기 건은 남긴다")
+    @DisplayName("롤백 때 수동 파기 SQL 은 심사·취소 뒤 46일 지난 건만 지우고 파기 표시를 남기며, 44일 지난 건·심사 대기 건·이미 파기된 건은 그대로 둔다")
     void purgeExpiredMatchesJobCondition() {
         Long expired = saveRegistration("수동파기46일");
         Long recent = saveRegistration("수동파기44일");
         Long pending = saveRegistration("수동파기대기");
+        Long cancelledExpired = saveRegistration("수동파기취소46일");
+        Long alreadyPurged = saveRegistration("수동파기이미파기");
         setReviewedAt(expired, LocalDateTime.now(ZoneOffset.UTC).minusDays(46));
         setReviewedAt(recent, LocalDateTime.now(ZoneOffset.UTC).minusDays(44));
+        jdbcTemplate.update("UPDATE club_registration SET cancelled_at = ? WHERE id = ?",
+                Timestamp.valueOf(LocalDateTime.now(ZoneOffset.UTC).minusDays(46)), cancelledExpired);
+        LocalDateTime originalPurgedAt = LocalDateTime.of(2026, 3, 1, 4, 45);
+        setReviewedAt(alreadyPurged, LocalDateTime.now(ZoneOffset.UTC).minusDays(100));
+        jdbcTemplate.update("UPDATE club_registration SET encrypted_details = NULL, pii_purged_at = ? WHERE id = ?",
+                Timestamp.valueOf(originalPurgedAt), alreadyPurged);
 
         jdbcTemplate.update(PURGE_EXPIRED_SQL);
 
         assertThat(encryptedDetailsOf(expired)).isNull();
+        assertThat(piiPurgedAtOf(expired)).isNotNull();
+        assertThat(encryptedDetailsOf(cancelledExpired)).isNull();
+        assertThat(piiPurgedAtOf(cancelledExpired)).isNotNull();
         assertThat(encryptedDetailsOf(recent)).isEqualTo("seed-ciphertext");
+        assertThat(piiPurgedAtOf(recent)).isNull();
         assertThat(encryptedDetailsOf(pending)).isEqualTo("seed-ciphertext");
+        assertThat(piiPurgedAtOf(pending)).isNull();
+        assertThat(piiPurgedAtOf(alreadyPurged)).isEqualTo(originalPurgedAt);
     }
 
     @Test
@@ -181,19 +198,28 @@ class ClubRegistrationRunbookSqlTest extends IntegrationTestBase {
     }
 
     @Test
-    @DisplayName("다시 올린 직후 심사 시각 채우기 SQL 은 대기를 떠난 신청에만 동아리의 마지막 상태 변경 시각을 넣는다")
+    @DisplayName("다시 올린 직후 심사 시각 채우기 SQL 은 심사 시각이 빈 채 대기를 떠난 신청에만 동아리의 마지막 상태 변경 시각을 넣고, 이미 있는 심사 시각과 취소된 신청은 건드리지 않는다")
     void backfillFillsOnlyReviewedClubs() {
         Long approvedDuringRollback = saveRegistration("롤백중승인");
         Long stillPending = saveRegistration("롤백중대기");
+        Long alreadyReviewed = saveRegistration("이미심사시각있음");
+        Long cancelled = saveRegistration("취소된신청");
         LocalDateTime approvedAt = LocalDateTime.of(2027, 1, 10, 3, 0);
-        jdbcTemplate.update("UPDATE club SET status = 'ACTIVE', status_changed_at = ? "
-                + "WHERE id = (SELECT club_id FROM club_registration WHERE id = ?)",
-                Timestamp.valueOf(approvedAt), approvedDuringRollback);
+        LocalDateTime laterStatusChange = LocalDateTime.of(2027, 1, 20, 3, 0);
+        LocalDateTime originalReviewedAt = LocalDateTime.of(2027, 1, 5, 3, 0);
+        setClubActiveSince(approvedDuringRollback, approvedAt);
+        setClubActiveSince(alreadyReviewed, laterStatusChange);
+        setReviewedAt(alreadyReviewed, originalReviewedAt);
+        setClubActiveSince(cancelled, laterStatusChange);
+        jdbcTemplate.update("UPDATE club_registration SET cancelled_at = ? WHERE id = ?",
+                Timestamp.valueOf(LocalDateTime.of(2027, 1, 15, 3, 0)), cancelled);
 
         jdbcTemplate.update(BACKFILL_REVIEWED_AT_SQL);
 
         assertThat(reviewedAtOf(approvedDuringRollback)).isEqualTo(approvedAt);
         assertThat(reviewedAtOf(stillPending)).isNull();
+        assertThat(reviewedAtOf(alreadyReviewed)).isEqualTo(originalReviewedAt);
+        assertThat(reviewedAtOf(cancelled)).isNull();
     }
 
     private Long saveRegistration(String clubName) {
@@ -211,6 +237,12 @@ class ClubRegistrationRunbookSqlTest extends IntegrationTestBase {
                 clubStatus, registrationId);
     }
 
+    private void setClubActiveSince(Long registrationId, LocalDateTime statusChangedAt) {
+        jdbcTemplate.update("UPDATE club SET status = 'ACTIVE', status_changed_at = ? "
+                + "WHERE id = (SELECT club_id FROM club_registration WHERE id = ?)",
+                Timestamp.valueOf(statusChangedAt), registrationId);
+    }
+
     private void setReviewedAt(Long registrationId, LocalDateTime reviewedAt) {
         jdbcTemplate.update("UPDATE club_registration SET reviewed_at = ? WHERE id = ?",
                 Timestamp.valueOf(reviewedAt), registrationId);
@@ -219,6 +251,12 @@ class ClubRegistrationRunbookSqlTest extends IntegrationTestBase {
     private String encryptedDetailsOf(Long registrationId) {
         return jdbcTemplate.queryForObject(
                 "SELECT encrypted_details FROM club_registration WHERE id = ?", String.class, registrationId);
+    }
+
+    private LocalDateTime piiPurgedAtOf(Long registrationId) {
+        Timestamp piiPurgedAt = jdbcTemplate.queryForObject(
+                "SELECT pii_purged_at FROM club_registration WHERE id = ?", Timestamp.class, registrationId);
+        return piiPurgedAt == null ? null : piiPurgedAt.toLocalDateTime();
     }
 
     private LocalDateTime reviewedAtOf(Long registrationId) {
