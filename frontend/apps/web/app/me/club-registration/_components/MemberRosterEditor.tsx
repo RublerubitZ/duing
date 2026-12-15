@@ -318,10 +318,12 @@ export function MemberRosterEditor({
     });
     if (result.rows.length > 0) {
       onChange({ members: [...members, ...result.rows.map((row) => ({ rowKey: newRowKey(), ...row }))] });
-      // 붙여 넣은 행은 칸을 하나씩 떠나지 않으므로 바로 건드린 칸으로 본다 — 모양이 어긋난 줄의 오류가 곧바로 보이게.
-      result.rows.forEach((_, pastedIndex) => {
-        ROSTER_COLUMNS.forEach((column) => onTouch(`members.${members.length + pastedIndex}.${column.field}`));
-      });
+      // 붙여 넣은 행은 칸을 하나씩 떠나지 않으므로 바로 건드린 칸으로 본다 — 모양이 어긋난 줄의 오류가 곧바로 보이게. 한 번에 넘긴다.
+      onTouch(
+        result.rows.flatMap((_, pastedIndex) =>
+          ROSTER_COLUMNS.map((column) => `members.${members.length + pastedIndex}.${column.field}`),
+        ),
+      );
     }
     setPasteSummary(rosterPasteSummary(result));
     setPasteText('');

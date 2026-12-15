@@ -13,7 +13,8 @@ export type RegistrationSectionProps = {
   values: ClubRegistrationFormValues;
   errorOf: (fieldKey: string) => string | undefined;
   onChange: (patch: RegistrationPatch) => void;
-  onTouch: (fieldKey: string) => void;
+  /** 칸을 건드림으로 적는다 — 붙여넣기처럼 한꺼번에 생긴 칸은 배열로 한 번에 넘긴다(상태 갱신 한 번). */
+  onTouch: (fieldKeys: string | readonly string[]) => void;
 };
 
 type Props = { sectionId: RegistrationSectionId; description?: ReactNode; children: ReactNode };

@@ -45,7 +45,8 @@ function SectionHarness({
         issues,
         errorOf: (fieldKey) => (showAllErrors || touchedKeys.has(fieldKey) ? issues[fieldKey] : undefined),
         onChange: (patch) => setValues((current) => applyRegistrationPatch(current, patch)),
-        onTouch: (fieldKey) => setTouchedKeys((current) => new Set([...current, fieldKey])),
+        onTouch: (fieldKeys) =>
+          setTouchedKeys((current) => new Set([...current, ...(typeof fieldKeys === 'string' ? [fieldKeys] : fieldKeys)])),
       })}
     </>
   );

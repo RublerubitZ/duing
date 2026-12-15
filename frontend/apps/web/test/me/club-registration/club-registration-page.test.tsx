@@ -18,7 +18,14 @@ vi.mock('next/navigation', () => ({
 // 페이지가 공통 상단바를 품는다 — 상단바는 세션·알림 훅을 쓰므로 이 파일에서는 자리만 둔다(문의 작성 테스트와 같다).
 vi.mock('@/app/_components/HomeNav', () => ({ HomeNav: () => <nav data-testid="home-nav" /> }));
 
+// 명단 행이 다시 그려졌는지 세는 자리 — 행은 그릴 때마다 칸 id 를 만든다. 동작은 원래 함수 그대로다.
+vi.mock('@/app/me/club-registration/_lib/registrationForm', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/app/me/club-registration/_lib/registrationForm')>();
+  return { ...actual, registrationFieldId: vi.fn(actual.registrationFieldId) };
+});
+
 import { ClubRegistrationPage } from '@/app/me/club-registration/_pages/ClubRegistrationPage';
+import { registrationFieldId } from '@/app/me/club-registration/_lib/registrationForm';
 
 type UserEventInstance = ReturnType<typeof userEvent.setup>;
 
@@ -459,6 +466,26 @@ describe('ClubRegistrationPage — 신청서', () => {
     // 건드리지 않은 옛 3번째 행의 학번이 2번째 자리로 올라와도 오류를 띄우지 않는다.
     await waitFor(() => expect(screen.queryByLabelText('3번째 회원 학번')).toBeNull());
     expect(screen.getByLabelText('2번째 회원 학번')).not.toHaveAttribute('aria-invalid');
+  }, 20_000);
+
+  it('명단의 한 행에 글을 쳐도 다른 행은 다시 그리지 않는다 — 컨테이너가 넘기는 값·콜백이 안정적이다', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole('radio', { name: /중앙동아리/ }));
+    await user.click(screen.getByRole('button', { name: '행 추가' }));
+    await user.click(screen.getByRole('button', { name: '행 추가' }));
+    const secondRowName = screen.getByLabelText('2번째 회원 이름');
+    await user.click(secondRowName);
+    const fieldIdCalls = vi.mocked(registrationFieldId);
+    fieldIdCalls.mockClear();
+
+    await user.type(secondRowName, '김');
+    await waitFor(() => expect(secondRowName).toHaveValue('김'));
+
+    const renderedKeys = fieldIdCalls.mock.calls.map(([fieldKey]) => fieldKey);
+    // 친 행은 다시 그려지고(시험대가 제대로 세는지), 3번째 행은 그려지지 않는다.
+    expect(renderedKeys).toContain('members.1.name');
+    expect(renderedKeys).not.toContain('members.2.name');
   }, 20_000);
 
   // Review Focus 4

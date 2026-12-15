@@ -136,9 +136,13 @@ function RegistrationForm({ applicant, onSubmitted }: RegistrationFormProps) {
     setIsDirty(true);
   }, []);
 
-  const handleTouch = useCallback((fieldKey: string) => {
-    const touchKey = touchKeyOf(fieldKey, valuesRef.current.members);
-    setTouchedKeys((current) => (current.has(touchKey) ? current : new Set([...current, touchKey])));
+  const handleTouch = useCallback((fieldKeys: string | readonly string[]) => {
+    const touchKeys = (typeof fieldKeys === 'string' ? [fieldKeys] : fieldKeys).map((fieldKey) =>
+      touchKeyOf(fieldKey, valuesRef.current.members),
+    );
+    setTouchedKeys((current) =>
+      touchKeys.every((touchKey) => current.has(touchKey)) ? current : new Set([...current, ...touchKeys]),
+    );
   }, []);
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {

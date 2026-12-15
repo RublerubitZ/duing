@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ClubRegistrationFormValues } from '@duing/schemas';
@@ -34,7 +34,9 @@ function RosterHarness({ applicant = APPLICANT, initialValues, showAllErrors = f
       values={values}
       errorOf={(fieldKey) => (showAllErrors || touchedKeys.has(fieldKey) ? issues[fieldKey] : undefined)}
       onChange={(patch) => setValues((current) => applyRegistrationPatch(current, patch))}
-      onTouch={(fieldKey) => setTouchedKeys((current) => new Set([...current, fieldKey]))}
+      onTouch={(fieldKeys) =>
+        setTouchedKeys((current) => new Set([...current, ...(typeof fieldKeys === 'string' ? [fieldKeys] : fieldKeys)]))
+      }
       lockedApplicantFields={lockedApplicantFields}
       errorFilterAvailable={errorFilterAvailable}
     />
@@ -229,6 +231,43 @@ describe('MemberRosterEditor', () => {
     expect(screen.getByLabelText('3번째 회원 학번')).toHaveAccessibleDescription('명단 3번째 행의 학번 형식이 올바르지 않습니다.');
     expect(screen.getByLabelText('3번째 회원 전화번호')).toHaveAttribute('aria-invalid', 'true');
     expect(screen.getByLabelText('2번째 회원 학번')).not.toHaveAttribute('aria-invalid');
+  });
+
+  it('붙여 넣은 행의 칸은 한 번의 호출로 모아 건드림으로 적고, 행 추가로 만든 행은 적지 않는다', async () => {
+    const user = userEvent.setup();
+    const handleTouch = vi.fn();
+    const values = { ...emptyRegistrationValues(APPLICANT), centralClub: true };
+    render(
+      <MemberRosterEditor
+        values={values}
+        errorOf={() => undefined}
+        onChange={() => {}}
+        onTouch={handleTouch}
+        lockedApplicantFields={lockedApplicantFieldsOf(APPLICANT)}
+        errorFilterAvailable={false}
+      />,
+    );
+    await user.click(screen.getByRole('button', { name: '행 추가' }));
+    expect(handleTouch).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: '스프레드시트에서 붙여넣기' }));
+    await user.click(screen.getByLabelText('스프레드시트에서 붙여넣기'));
+    await user.paste('김부회\t20260002\t경영학과\t010-2222-3333\n박총무\t20260003\t회계학과\t010-3333-4444');
+    handleTouch.mockClear();
+    await user.click(screen.getByRole('button', { name: '명단에 추가' }));
+
+    // 값이 그대로인 시험대라 새 행은 지금 명단(1행) 뒤 자리 — 인덱스 키로 넘기고 행 키로 바꾸는 일은 컨테이너가 한다.
+    expect(handleTouch).toHaveBeenCalledTimes(1);
+    expect(handleTouch).toHaveBeenCalledWith([
+      'members.1.name',
+      'members.1.studentId',
+      'members.1.department',
+      'members.1.phone',
+      'members.2.name',
+      'members.2.studentId',
+      'members.2.department',
+      'members.2.phone',
+    ]);
   });
 
   it('명단 인원 오류의 이동 대상 — 명단 묶음이 칸 id 를 갖고 프로그램으로 포커스를 받는다', () => {
