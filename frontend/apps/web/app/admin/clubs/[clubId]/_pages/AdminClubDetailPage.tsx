@@ -5,8 +5,10 @@ import Link from 'next/link';
 import {
   useAdminClubDetailQuery,
   useAdminClubMembersQuery,
+  useAdminClubRegistrationQuery,
   useAdminUpdateClubMutation,
 } from '@duing/hooks';
+import { ApiError } from '@duing/api';
 import type { AdminClubMember } from '@duing/types';
 import { LoadingGate } from '@/components/loading/LoadingGate';
 import { Pagination } from '@/components/Pagination';
@@ -22,6 +24,7 @@ import { cn } from '../../../../_lib/cn';
 import { ClubLogo } from '../../../../_components/ClubLogo';
 import { STATUS_BADGE_CLASS, STATUS_LABEL } from '../../_lib/clubStatus';
 import { AdminAssignLeaderCard } from '../_components/AdminAssignLeaderCard';
+import { AdminClubRegistrationSection } from '../_components/AdminClubRegistrationSection';
 import { ArrowLeft } from '@/components/duing/Icon';
 
 type Props = {
@@ -77,6 +80,10 @@ function MemberRow({ member }: { member: AdminClubMember }) {
 export function AdminClubDetailPage({ clubId }: Props) {
   const detailQuery = useAdminClubDetailQuery(clubId);
   const membersQuery = useAdminClubMembersQuery(clubId);
+  // 상세·회원과 함께 받는다(섹션이 상세 뒤에 부르면 왕복이 하나 늘어난다). 학생 신청이 아니면 null 이다.
+  const registrationQuery = useAdminClubRegistrationQuery(clubId);
+  // 섹션의 isGone 과 같은 조건 — 다시 받기가 404 로 실패해도 쿼리에 직전 data 가 남아, data 만 보면 제목 옆 배지가 남는다.
+  const isRegistrationGone = registrationQuery.error instanceof ApiError && registrationQuery.error.status === 404;
   const updateMutation = useAdminUpdateClubMutation(clubId);
 
   const [editing, setEditing] = useState(false);
@@ -129,6 +136,12 @@ export function AdminClubDetailPage({ clubId }: Props) {
                   중앙
                 </span>
               )}
+              {/* 학생 등록 신청이면 제목 옆에 알린다(시안) — 목록과 같이 심사 중·거절 상태에서만(스펙 §8-3). */}
+              {registrationQuery.data && !isRegistrationGone && (club.status === 'PENDING_APPROVAL' || club.status === 'REJECTED') && (
+                <span className="whitespace-nowrap rounded-full bg-sky/10 px-1.5 py-0.5 text-[11px] font-semibold text-sky-deep">
+                  학생 신청
+                </span>
+              )}
             </div>
             <div className="ml-auto flex items-center gap-3">
               <Link
@@ -170,6 +183,9 @@ export function AdminClubDetailPage({ clubId }: Props) {
           />
         ) : (
           <div className="space-y-8">
+            {/* 학생 등록 신청이면 맨 위에 신청 자료(스펙 §8-3) — 아니면 아무것도 그리지 않는다. */}
+            <AdminClubRegistrationSection club={club} registrationQuery={registrationQuery} />
+
             {/* 기본 정보 */}
             <section className="rounded-lg bg-white p-5 space-y-3 forced-colors:border">
               <div className="flex items-center justify-between">
