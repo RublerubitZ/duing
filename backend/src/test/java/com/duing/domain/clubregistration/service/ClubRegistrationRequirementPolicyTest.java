@@ -290,6 +290,31 @@ class ClubRegistrationRequirementPolicyTest {
     }
 
     @Test
+    @DisplayName("단과대 지도교수의 이름·소속이 모두 비면 지도교수를 적지 않은 것으로 처리한다")
+    void collegeBlankAdvisorIsTreatedAsAbsent() {
+        for (ClubRegistrationAdvisor blankAdvisor : new ClubRegistrationAdvisor[] {
+                new ClubRegistrationAdvisor("", ""), new ClubRegistrationAdvisor("  ", null)}) {
+            ClubRegistrationFixture.Builder builder = ClubRegistrationFixture.college("공대밴드", 7);
+            builder.advisor = blankAdvisor;
+            builder.advisorConsentConfirmed = true;
+
+            ClubRegistrationRequirementPolicy.Validated validated = validate(builder);
+
+            assertThat(validated.details()).isNull();
+            assertThat(validated.advisorConsentConfirmed()).isFalse();
+        }
+    }
+
+    @Test
+    @DisplayName("중앙동아리는 지도교수의 이름·소속이 모두 비어도 지금처럼 거부된다")
+    void centralBlankAdvisorIsStillRejected() {
+        ClubRegistrationFixture.Builder builder = central(25);
+        builder.advisor = new ClubRegistrationAdvisor("", "");
+
+        assertThat(rejectionOf(builder)).isEqualTo("지도교수 이름은 1~50자여야 합니다.");
+    }
+
+    @Test
     @DisplayName("단과대 지도교수를 적으면 명단 없이 지도교수만 암호화 대상이 된다")
     void collegeAdvisorBecomesDetails() {
         ClubRegistrationFixture.Builder builder = ClubRegistrationFixture.college("공대밴드", 7);

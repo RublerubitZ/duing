@@ -161,8 +161,12 @@ public final class ClubRegistrationRequirementPolicy {
             throw fail("단과대 동아리는 명단을 내지 않습니다.");
         }
         // 지도교수는 선택 — 적었으면 이름·소속·승낙 확인이 모두 있어야 하고, 안 적었으면 승낙 체크를 저장하지 않는다.
-        ClubRegistrationAdvisor advisor = command.advisor() == null
-                ? null : requireAdvisor(command.advisor(), command.advisorConsentConfirmed());
+        // 폼이 보내는 이름·소속이 모두 빈 지도교수는 안 적은 것으로 본다.
+        ClubRegistrationAdvisor submittedAdvisor = command.advisor() != null
+                && isBlank(command.advisor().name()) && isBlank(command.advisor().department())
+                ? null : command.advisor();
+        ClubRegistrationAdvisor advisor = submittedAdvisor == null
+                ? null : requireAdvisor(submittedAdvisor, command.advisorConsentConfirmed());
         ClubRegistrationDetails details = advisor == null ? null : new ClubRegistrationDetails(List.of(), advisor);
         return new Validated(name, null, command.college(), department, tagline, description, memberCount,
                 COLLEGE_MIN_MEMBERS, details, advisor != null, bylawsText);
@@ -224,6 +228,10 @@ public final class ClubRegistrationRequirementPolicy {
             throw fail(message);
         }
         return stripped;
+    }
+
+    private static boolean isBlank(String value) {
+        return value == null || value.isBlank();
     }
 
     private static String officerCountMessage(ClubRegistrationOfficerRole officerRole) {

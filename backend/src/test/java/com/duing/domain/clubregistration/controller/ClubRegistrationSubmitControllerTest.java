@@ -14,6 +14,7 @@ import com.duing.domain.club.repository.ClubRepository;
 import com.duing.domain.clubregistration.entity.ClubRegistrationOfficerRole;
 import com.duing.domain.clubregistration.event.ClubRegistrationSubmittedEvent;
 import com.duing.domain.clubregistration.service.ClubRegistrationService;
+import com.duing.domain.clubregistration.service.dto.ClubRegistrationAdvisor;
 import com.duing.domain.clubregistration.service.dto.ClubRegistrationMember;
 import com.duing.domain.user.entity.User;
 import com.duing.domain.user.repository.UserRepository;
@@ -144,6 +145,25 @@ class ClubRegistrationSubmitControllerTest extends IntegrationTestBase {
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT advisor_consent_confirmed FROM club_registration WHERE club_id = ?", Boolean.class, clubId))
                 .isFalse();
+    }
+
+    @Test
+    @DisplayName("단과대 신청이 이름·소속이 모두 빈 지도교수를 보내면 지도교수 없이 접수된다")
+    void collegeBlankAdvisorIsStoredAsAbsent() {
+        ClubRegistrationFixture.Builder builder = ClubRegistrationFixture.college("공대밴드", 7);
+        builder.advisor = new ClubRegistrationAdvisor("", "");
+        builder.advisorConsentConfirmed = true;
+
+        Long clubId = submit(requester, builder.toRequestBody())
+                .statusCode(HttpStatus.CREATED.value())
+                .extract().jsonPath().getLong("data.clubId");
+
+        Map<String, Object> registration = jdbcTemplate.queryForMap(
+                "SELECT advisor_consent_confirmed, encrypted_details FROM club_registration WHERE club_id = ?",
+                clubId);
+        assertThat(registration.get("advisor_consent_confirmed")).isEqualTo(false);
+        // 지도교수가 없는 단과대는 암호화할 자료가 없어 암호문 칸이 빈다(지도교수 미입력과 같은 저장 결과).
+        assertThat(registration.get("encrypted_details")).isNull();
     }
 
     @Test
