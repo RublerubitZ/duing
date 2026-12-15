@@ -1,18 +1,27 @@
 package com.duing.domain.clubregistration.service;
 
+import com.duing.domain.clubregistration.entity.ClubRegistration;
 import com.duing.domain.clubregistration.entity.ClubRegistrationOfficerRole;
 import com.duing.domain.clubregistration.exception.ClubRegistrationException;
 import com.duing.domain.clubregistration.service.dto.ClubRegistrationAdvisor;
 import com.duing.domain.clubregistration.service.dto.ClubRegistrationDetails;
 import com.duing.domain.clubregistration.service.dto.ClubRegistrationMember;
 import com.duing.domain.clubregistration.service.dto.command.SubmitClubRegistrationCommand;
+import com.duing.domain.clubregistration.service.dto.query.ClubRegistrationRequirementCheck;
+import com.duing.domain.clubregistration.service.dto.query.ClubRegistrationRequirementCheck.Outcome;
+import com.duing.domain.clubregistration.service.dto.query.ClubRegistrationRequirementCheck.Requirement;
 import com.duing.domain.user.entity.College;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.function.Function;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import org.springframework.util.StringUtils;
 
 /**
  * 동아리 등록 신청 요건의 정본(스펙 §5). 프론트 {@code packages/schemas/src/clubRegistration.ts} 가 같은 값·같은 메시지를
@@ -254,5 +263,58 @@ public final class ClubRegistrationRequirementPolicy {
 
     private static ClubRegistrationException.RequirementNotMet fail(String message) {
         return new ClubRegistrationException.RequirementNotMet(message);
+    }
+
+    /**
+     * 총동연 신청 자료의 요건 점검(스펙 §7-2) — 제출 검사와 같은 숫자를 쓰되 제출 때 저장한 중앙 여부·최소 인원으로 판정한다
+     * (총동연이 나중에 '중앙 지정/해제'를 해도 결과가 바뀌지 않는다). 순서는 회원·임원·지도교수·회칙.
+     * 단과대는 임원·지도교수·회칙이 선택이라 NOT_REQUIRED. 중앙의 명단·지도교수(details)가 없으면 파기된 신청은 PURGED,
+     * 아니면(복호화 실패) 판정할 수 없어 UNAVAILABLE 이다(미충족과 구분). 회원 수(member_count 칸)·회칙은 파기·복호화 실패와
+     * 무관하게 계속 계산한다.
+     */
+    public static List<ClubRegistrationRequirementCheck> evaluate(ClubRegistration registration,
+                                                                  ClubRegistrationDetails details) {
+        Outcome members = registration.getMemberCount() >= registration.getMinMembersRequired()
+                ? Outcome.MET : Outcome.NOT_MET;
+        if (!registration.isCentralClub()) {
+            return List.of(
+                    new ClubRegistrationRequirementCheck(Requirement.MEMBERS, members),
+                    new ClubRegistrationRequirementCheck(Requirement.OFFICERS, Outcome.NOT_REQUIRED),
+                    new ClubRegistrationRequirementCheck(Requirement.ADVISOR, Outcome.NOT_REQUIRED),
+                    new ClubRegistrationRequirementCheck(Requirement.BYLAWS, Outcome.NOT_REQUIRED));
+        }
+        Outcome withoutDetails = registration.getPiiPurgedAt() != null ? Outcome.PURGED : Outcome.UNAVAILABLE;
+        Outcome officers = details == null ? withoutDetails
+                : hasExactlyOneOfEachOfficer(details.members()) ? Outcome.MET : Outcome.NOT_MET;
+        Outcome advisor = details == null ? withoutDetails
+                : details.advisor() != null && registration.isAdvisorConsentConfirmed() ? Outcome.MET : Outcome.NOT_MET;
+        Outcome bylaws = isBylawsComplete(registration.getBylawsText(), registration.isBylawsCoversMembership(),
+                registration.isBylawsCoversOfficers(), registration.isBylawsCoversFinance()) ? Outcome.MET : Outcome.NOT_MET;
+        return List.of(
+                new ClubRegistrationRequirementCheck(Requirement.MEMBERS, members),
+                new ClubRegistrationRequirementCheck(Requirement.OFFICERS, officers),
+                new ClubRegistrationRequirementCheck(Requirement.ADVISOR, advisor),
+                new ClubRegistrationRequirementCheck(Requirement.BYLAWS, bylaws));
+    }
+
+    // 회장·부회장·총무가 각 정확히 1명 — 한 행은 역할을 하나만 가지므로 겸임은 구조적으로 없다.
+    private static boolean hasExactlyOneOfEachOfficer(List<ClubRegistrationMember> rosterMembers) {
+        if (rosterMembers == null) {
+            return false;
+        }
+        Map<ClubRegistrationOfficerRole, Long> officerCounts = rosterMembers.stream()
+                .map(ClubRegistrationMember::officerRole)
+                .filter(Objects::nonNull)
+                .collect(Collectors.groupingBy(Function.identity(),
+                        () -> new EnumMap<>(ClubRegistrationOfficerRole.class), Collectors.counting()));
+        return Arrays.stream(ClubRegistrationOfficerRole.values())
+                .allMatch(role -> officerCounts.getOrDefault(role, 0L) == 1L);
+    }
+
+    // 회칙 본문(1~BYLAWS_MAX자)과 3항목 체크 모두.
+    private static boolean isBylawsComplete(String bylawsText, boolean coversMembership, boolean coversOfficers,
+                                            boolean coversFinance) {
+        return StringUtils.hasText(bylawsText) && bylawsText.length() <= BYLAWS_MAX
+                && coversMembership && coversOfficers && coversFinance;
     }
 }
