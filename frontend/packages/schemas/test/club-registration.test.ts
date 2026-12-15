@@ -275,6 +275,19 @@ describe('clubRegistrationFormSchema — 공통', () => {
     expect(issuesOf(centralValues({ name: '두잉 코딩\n', tagline: '코드로 자라요\n' }))).toEqual({});
   });
 
+  it('길이 경계 — 이름 100자는 받고, 지도교수 이름 51자·소속 101자·명단 이름 51자는 거부한다', () => {
+    expect(issuesOf(centralValues({ name: '가'.repeat(100) })).name).toBeUndefined();
+    const members = rosterOf(25);
+    members[1] = memberRow(2, { name: '가'.repeat(51) });
+    const issues = issuesOf(
+      centralValues({ advisorName: '가'.repeat(51), advisorDepartment: '가'.repeat(101), members }),
+    );
+    expect(issues.advisorName).toBe('지도교수 이름은 1~50자여야 합니다.');
+    expect(issues.advisorDepartment).toBe('지도교수 소속은 1~100자여야 합니다.');
+    expect(issues['members.1.name']).toBe('명단 2번째 행의 이름은 1~50자여야 합니다.');
+    expect(issuesOf(centralValues({ advisorName: '가'.repeat(50), advisorDepartment: '가'.repeat(100) }))).toEqual({});
+  });
+
   it('활동 소개는 1,500자까지 받는다', () => {
     expect(issuesOf(centralValues({ description: '가'.repeat(1500) })).description).toBeUndefined();
     expect(issuesOf(centralValues({ description: '가'.repeat(1501) })).description).toBe('활동 소개는 1~1,500자여야 합니다.');

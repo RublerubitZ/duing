@@ -55,6 +55,23 @@ describe('parseRosterPaste', () => {
     expect(result.rows.map((row) => row.name)).toEqual(['김부회']);
   });
 
+  it('머리글에 네 칸이 모두 있으면 칸 순서를 머리글에서 읽는다 — 학과·이름 자리가 바뀐 시트도 이름·학과가 뒤바뀌지 않는다', () => {
+    const pasted = '학과\t학번\t이름\t연락처\n경영학과\t20260002\t김부회\t010-2222-3333';
+    expect(parseRosterPaste(pasted, optionsOf()).rows).toEqual([
+      { name: '김부회', studentId: '20260002', department: '경영학과', phone: '010-2222-3333' },
+    ]);
+  });
+
+  it('머리글이 있으면 맨 앞 번호 열이 끼어도 칸이 밀리지 않는다', () => {
+    const pasted = '번호,성명,학번,전공,전화번호\n1,김부회,20260002,경영학과,01022223333\n2,박총무,20260003,회계학과,010-3333-4444';
+    const result = parseRosterPaste(pasted, optionsOf());
+    expect(result.rows).toEqual([
+      { name: '김부회', studentId: '20260002', department: '경영학과', phone: '010-2222-3333' },
+      { name: '박총무', studentId: '20260003', department: '회계학과', phone: '010-3333-4444' },
+    ]);
+    expect(result.needsReviewCount).toBe(0);
+  });
+
   it('신청자 본인 학번 줄은 이미 1행에 있어 건너뛰고 센다', () => {
     const pasted = '김두잉\t20260001\t컴퓨터공학과\t010-1234-5678\n김부회\t20260002\t경영학과\t010-2222-3333';
     const result = parseRosterPaste(pasted, optionsOf());
