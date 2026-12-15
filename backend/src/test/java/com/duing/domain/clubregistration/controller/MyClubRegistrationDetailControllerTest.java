@@ -201,6 +201,20 @@ class MyClubRegistrationDetailControllerTest extends IntegrationTestBase {
     }
 
     @Test
+    @DisplayName("중앙 신청의 암호문이 파기 표시 없이 비어 있으면 '자료 없음'이 아니라 detailsUnavailable 로 안내한다")
+    void centralWithoutCiphertextOrPurgeMarkIsUnavailable() {
+        Long clubId = clubRegistrationService.submit(
+                ClubRegistrationFixture.central("두잉개발회", REQUESTER_STUDENT_ID, 25).toCommand(requester.getId()));
+        jdbcTemplate.update("UPDATE club_registration SET encrypted_details = NULL WHERE club_id = ?", clubId);
+
+        getDetails().statusCode(HttpStatus.OK.value())
+                .body("data.detailsUnavailable", equalTo(true))
+                .body("data.purged", equalTo(false))
+                .body("data.members", nullValue())
+                .body("data.advisor", nullValue());
+    }
+
+    @Test
     @DisplayName("파기 표시가 있으면 암호문이 남아 있어도 명단·지도교수를 돌려주지 않는다")
     void purgedFlagWithRemainingCiphertextHidesDetails() {
         Long clubId = clubRegistrationService.submit(

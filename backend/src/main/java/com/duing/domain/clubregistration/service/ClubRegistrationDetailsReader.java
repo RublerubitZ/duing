@@ -45,4 +45,19 @@ public class ClubRegistrationDetailsReader {
             return null;
         }
     }
+
+    /**
+     * '불러오지 못함'(detailsUnavailable) 판정 — 신청자 본인 상세와 총동연 신청 자료가 이 하나를 쓴다. 파기 표시가 있으면 아니다.
+     * 암호문이 있는데 못 읽었으면 그렇다. 중앙 신청은 늘 명단이 있으므로 파기 표시 없이 명단이 없으면(암호문 없음·빈 명단) 자료
+     * 손상이다 — 요건 점검의 UNAVAILABLE 과 같은 판정. 단과대가 지도교수를 안 적어 암호문이 없는 것은 '남긴 자료 없음'이라 아니다.
+     */
+    public static boolean isUnavailable(ClubRegistration registration, ClubRegistrationDetails details) {
+        if (registration.getPiiPurgedAt() != null) {
+            return false;
+        }
+        if (registration.isCentralClub()) {
+            return details == null || details.members() == null || details.members().isEmpty();
+        }
+        return registration.getEncryptedDetails() != null && details == null;
+    }
 }
