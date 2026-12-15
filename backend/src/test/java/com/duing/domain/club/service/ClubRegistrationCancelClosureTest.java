@@ -101,6 +101,31 @@ class ClubRegistrationCancelClosureTest extends IntegrationTestBase {
     }
 
     @Test
+    @DisplayName("운영 중단된 동아리도 승인된 동아리처럼 등록 신청 취소로 닫히지 않는다")
+    void inactiveClubIsNotCancelled() throws Exception {
+        User requester = userRepository.save(UserFixture.unique());
+        Club club = saveClubWithLeader(ClubStatus.INACTIVE, null, requester);
+
+        assertThatThrownBy(() -> clubClosureService.cancelRegistration(club.getId(), requester.getId()))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(clubRepository.findById(club.getId())).isPresent();
+    }
+
+    @Test
+    @DisplayName("이미 취소돼 지워진 동아리를 다시 취소하면 동아리를 찾지 못한다")
+    void cancelledClubCannotBeCancelledAgain() throws Exception {
+        User requester = userRepository.save(UserFixture.unique());
+        Club club = saveClubWithLeader(ClubStatus.PENDING_APPROVAL, null, requester);
+        clubClosureService.cancelRegistration(club.getId(), requester.getId());
+
+        assertThatThrownBy(() -> clubClosureService.cancelRegistration(club.getId(), requester.getId()))
+                .isInstanceOf(ClubException.ClubNotFoundException.class);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM club_audit_event WHERE club_id = ? AND event_type = 'CLUB_CLOSED'",
+                Integer.class, club.getId())).isEqualTo(1);
+    }
+
+    @Test
     @DisplayName("총동연 폐쇄는 여전히 승인 대기 동아리를 닫지 못하고, Slack 폐쇄 알림은 총동연 폐쇄에서만 나간다")
     void adminCloseStillRejectsPendingClub() throws Exception {
         User admin = userRepository.save(UserFixture.admin());

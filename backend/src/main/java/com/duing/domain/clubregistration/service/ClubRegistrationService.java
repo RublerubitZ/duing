@@ -18,4 +18,7 @@ public interface ClubRegistrationService {
 
     /** 내 '최근 신청' 상세 — 명단·지도교수를 복호화한다. 없으면 빈 값. */
     Optional<MyClubRegistrationDetail> findMyDetail(Long userId);
+
+    /** 내 열린 신청 취소 — 없고 최근 신청이 승인·운영 중단이면 409, 둘 다 없으면 404. */
+    void cancelMine(Long userId);
 }

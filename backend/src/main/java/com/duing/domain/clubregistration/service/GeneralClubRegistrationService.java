@@ -120,6 +120,23 @@ public class GeneralClubRegistrationService implements ClubRegistrationService {
                         .map(club -> toDetail(registration, club)));
     }
 
+    @Override
+    @Transactional
+    public void cancelMine(Long userId) {
+        // users → club → club_registration → club_member 잠금 순서(스펙 §4)
+        userRepository.findByIdForUpdate(userId).orElseThrow(UserException.UserNotFoundException::new);
+        Optional<Club> openClub = lockOpenRegistrationClub(userId);
+        if (openClub.isPresent()) {
+            cancelLocked(openClub.get(), userId);
+            return;
+        }
+        // 열린 신청이 없는데 '최근 신청'이 남아 있으면 승인된 건(운영·운영 중단)이다 — 승인 대기·반려로 되돌아가는 전이는 없다.
+        if (clubRegistrationRepository.findLatestByRequester(userId).isPresent()) {
+            throw new ClubRegistrationException.AlreadyApproved();
+        }
+        throw new ClubRegistrationException.NotFound();
+    }
+
     private MyClubRegistrationDetail toDetail(ClubRegistration registration, Club club) {
         ClubRegistrationDetails details = clubRegistrationDetailsReader.read(registration);
         // 암호문이 있는데 읽지 못했으면 '불러오지 못함'이다(리더가 ERROR 로그를 남긴다). 암호문이 없으면 파기·단과대 지도교수 없음.

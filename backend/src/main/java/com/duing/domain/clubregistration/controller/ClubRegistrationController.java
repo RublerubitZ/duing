@@ -68,4 +68,10 @@ public class ClubRegistrationController implements ClubRegistrationApi {
                 .orElse(null);
         return ResponseEntity.ok(ApiResponse.success(response));
     }
+
+    @Override
+    public ResponseEntity<Void> cancelMyRegistration(@AuthenticationPrincipal UserPrincipal currentUser) {
+        clubRegistrationService.cancelMine(currentUser.id());
+        return ResponseEntity.noContent().build();
+    }
 }

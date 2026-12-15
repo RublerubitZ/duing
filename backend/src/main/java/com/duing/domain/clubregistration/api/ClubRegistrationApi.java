@@ -14,6 +14,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -60,6 +61,14 @@ public interface ClubRegistrationApi {
                     + "단과대는 명단이 null. 없으면 200 + null.")
     @GetMapping("/me/club-registration/details")
     ResponseEntity<ApiResponse<MyClubRegistrationDetailResponse>> getMyRegistrationDetails(
+            @Parameter(hidden = true) @AuthenticationPrincipal UserPrincipal currentUser
+    );
+
+    @Operation(summary = "내 동아리 등록 신청 취소",
+            description = "승인 대기·반려 신청을 취소한다 — 동아리와 회원 행을 지우고 로고를 해제한다. "
+                    + "열린 신청이 없고 최근 신청이 승인(운영·운영 중단)됐으면 409, 신청이 없으면 404.")
+    @DeleteMapping("/me/club-registration")
+    ResponseEntity<Void> cancelMyRegistration(
             @Parameter(hidden = true) @AuthenticationPrincipal UserPrincipal currentUser
     );
 }
