@@ -70,6 +70,17 @@ class ClubRegistrationCipherTest {
     }
 
     @Test
+    @DisplayName("키가 유효한 base64 가 아니면 빈 생성에 실패하고 메시지에 키 값을 싣지 않는다")
+    void invalidBase64KeyFailsFast() {
+        String invalidKey = "not-base64-key!!";
+
+        assertThatThrownBy(() -> new ClubRegistrationCipher(invalidKey))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("base64")
+                .hasMessageNotContaining(invalidKey);
+    }
+
+    @Test
     @DisplayName("키가 32바이트가 아니면 빈 생성에 실패한다")
     void shortKeyFailsFast() {
         String shortKey = Base64.getEncoder().encodeToString(new byte[16]);

@@ -73,6 +73,30 @@ class ClubRegistrationRepositoryTest extends IntegrationTestBase {
     }
 
     @Test
+    @DisplayName("회원 수가 0 이면 회원 수 CHECK 에 걸린다")
+    void memberCountLowerBoundIsChecked() throws Exception {
+        User requester = userRepository.save(UserFixture.unique());
+        Club club = saveClub(ClubStatus.PENDING_APPROVAL);
+
+        assertThatThrownBy(() -> clubRegistrationRepository.save(ClubRegistration.submit(club.getId(),
+                requester.getId(), false, 0, 1, null, false, null, false, false, false, SUBMITTED_AT)))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .rootCause().hasMessageContaining("ck_club_registration_member_count");
+    }
+
+    @Test
+    @DisplayName("회칙이 20,000자를 넘으면 회칙 길이 CHECK 에 걸린다")
+    void bylawsLengthIsChecked() throws Exception {
+        User requester = userRepository.save(UserFixture.unique());
+        Club club = saveClub(ClubStatus.PENDING_APPROVAL);
+
+        assertThatThrownBy(() -> clubRegistrationRepository.save(ClubRegistration.submit(club.getId(),
+                requester.getId(), true, 25, 25, null, false, "가".repeat(20_001), true, true, true, SUBMITTED_AT)))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .rootCause().hasMessageContaining("ck_club_registration_bylaws_length");
+    }
+
+    @Test
     @DisplayName("최소 회원 수가 1 미만이면 CHECK 에 걸린다")
     void minMembersRequiredIsChecked() throws Exception {
         User requester = userRepository.save(UserFixture.unique());

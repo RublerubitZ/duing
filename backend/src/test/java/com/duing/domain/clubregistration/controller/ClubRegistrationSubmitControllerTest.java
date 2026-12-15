@@ -15,6 +15,7 @@ import com.duing.domain.clubregistration.entity.ClubRegistrationOfficerRole;
 import com.duing.domain.clubregistration.event.ClubRegistrationSubmittedEvent;
 import com.duing.domain.clubregistration.service.ClubRegistrationService;
 import com.duing.domain.clubregistration.service.dto.ClubRegistrationAdvisor;
+import com.duing.domain.clubregistration.service.dto.ClubRegistrationDetails;
 import com.duing.domain.clubregistration.service.dto.ClubRegistrationMember;
 import com.duing.domain.user.entity.User;
 import com.duing.domain.user.repository.UserRepository;
@@ -24,10 +25,13 @@ import com.duing.global.file.FilePurpose;
 import com.duing.global.file.entity.UploadedObject;
 import com.duing.global.file.entity.UploadedObjectStatus;
 import com.duing.global.file.repository.UploadedObjectRepository;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.restassured.RestAssured;
 import io.restassured.http.ContentType;
 import io.restassured.response.ValidatableResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -61,6 +65,7 @@ class ClubRegistrationSubmitControllerTest extends IntegrationTestBase {
     @Autowired JwtTokenProvider jwtTokenProvider;
     @Autowired JdbcTemplate jdbcTemplate;
     @Autowired ApplicationEvents applicationEvents;
+    @Autowired ObjectMapper objectMapper;
 
     private User requester;
 
@@ -102,6 +107,12 @@ class ClubRegistrationSubmitControllerTest extends IntegrationTestBase {
         String encryptedDetails = (String) registration.get("encrypted_details");
         assertThat(encryptedDetails).as("DB 에는 평문 명단이 없다")
                 .doesNotContain("회원2").doesNotContain("20250001").doesNotContain("010-1000-").doesNotContain("김지도");
+        // 토큰을 풀어 원시 바이트에도 명단 값의 UTF-8 바이트가 없어야 한다 — base64 인코딩만 한 '암호화'는 여기서 걸린다.
+        String rawTokenBytes = new String(Base64.getDecoder().decode(encryptedDetails), StandardCharsets.ISO_8859_1);
+        for (String rosterValue : List.of("회원2", "20250001", "010-1000-", "김지도")) {
+            assertThat(rawTokenBytes).as("암호문 바이트에 평문 명단 값이 없다")
+                    .doesNotContain(new String(rosterValue.getBytes(StandardCharsets.UTF_8), StandardCharsets.ISO_8859_1));
+        }
         assertThat(clubRegistrationCipher.decrypt(encryptedDetails, clubId))
                 .contains("\"studentId\":\"20250001\"").contains("\"officerRole\":\"LEADER\"").contains("김지도");
     }
@@ -167,6 +178,52 @@ class ClubRegistrationSubmitControllerTest extends IntegrationTestBase {
     }
 
     @Test
+    @DisplayName("단과대 신청에 지도교수를 적으면 빈 명단과 지도교수만 암호문으로 저장된다")
+    void collegeAdvisorIsStoredEncrypted() throws Exception {
+        ClubRegistrationFixture.Builder builder = ClubRegistrationFixture.college("공대밴드", 7);
+        builder.advisor = new ClubRegistrationAdvisor("박지도", "전자공학과");
+        builder.advisorConsentConfirmed = true;
+
+        Long clubId = submit(requester, builder.toRequestBody())
+                .statusCode(HttpStatus.CREATED.value())
+                .extract().jsonPath().getLong("data.clubId");
+
+        String encryptedDetails = jdbcTemplate.queryForObject(
+                "SELECT encrypted_details FROM club_registration WHERE club_id = ?", String.class, clubId);
+        assertThat(encryptedDetails).isNotNull().doesNotContain("박지도").doesNotContain("전자공학과");
+        ClubRegistrationDetails details = objectMapper.readValue(
+                clubRegistrationCipher.decrypt(encryptedDetails, clubId), ClubRegistrationDetails.class);
+        assertThat(details.members()).isEmpty();
+        assertThat(details.advisor()).isEqualTo(new ClubRegistrationAdvisor("박지도", "전자공학과"));
+    }
+
+    @Test
+    @DisplayName("중앙동아리 회칙이 정확히 20,000자면 접수되고 그대로 저장된다")
+    void bylawsAtMaxLengthIsStored() {
+        ClubRegistrationFixture.Builder builder =
+                ClubRegistrationFixture.central("두잉개발회", REQUESTER_STUDENT_ID, 25);
+        builder.bylawsText = "가".repeat(20_000);
+
+        Long clubId = submit(requester, builder.toRequestBody())
+                .statusCode(HttpStatus.CREATED.value())
+                .extract().jsonPath().getLong("data.clubId");
+
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT char_length(bylaws_text) FROM club_registration WHERE club_id = ?", Integer.class, clubId))
+                .isEqualTo(20_000);
+    }
+
+    @Test
+    @DisplayName("중앙동아리 명단의 회장 행 학번이 로그인한 신청자 학번과 다르면 400 이다")
+    void leaderRowOfAnotherStudentIsBadRequest() {
+        submit(requester, ClubRegistrationFixture.central("두잉개발회", "20269999", 25).toRequestBody())
+                .statusCode(HttpStatus.BAD_REQUEST.value())
+                .body("message", equalTo("명단의 회장 행 학번은 신청자 본인의 학번이어야 합니다."));
+
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM club", Integer.class)).isZero();
+    }
+
+    @Test
     @DisplayName("요건 미달이면 400 과 행 번호·항목 이름만 담은 메시지를 받고 아무것도 만들어지지 않는다")
     void requirementViolationIsBadRequestWithoutValues() {
         ClubRegistrationFixture.Builder builder =
@@ -213,7 +270,23 @@ class ClubRegistrationSubmitControllerTest extends IntegrationTestBase {
         List<Map<String, Object>> members = (List<Map<String, Object>>) body.get("members");
         members.get(3).put("officerRole", "PRESIDENT");
 
-        submit(requester, body).statusCode(HttpStatus.BAD_REQUEST.value());
+        submit(requester, body).statusCode(HttpStatus.BAD_REQUEST.value())
+                .body("message", equalTo("요청 본문을 해석할 수 없습니다."));
+    }
+
+    @Test
+    @DisplayName("임원이 아닌 행의 임원 표시가 빈 문자열이면 임원 없음으로 보지 않고 본문 해석 실패 400 이며 아무것도 만들어지지 않는다")
+    void emptyOfficerRoleIsBadRequest() {
+        Map<String, Object> body =
+                ClubRegistrationFixture.central("두잉개발회", REQUESTER_STUDENT_ID, 25).toRequestBody();
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> members = (List<Map<String, Object>>) body.get("members");
+        members.get(5).put("officerRole", "");
+
+        submit(requester, body).statusCode(HttpStatus.BAD_REQUEST.value())
+                .body("message", equalTo("요청 본문을 해석할 수 없습니다."));
+
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM club", Integer.class)).isZero();
     }
 
     @Test

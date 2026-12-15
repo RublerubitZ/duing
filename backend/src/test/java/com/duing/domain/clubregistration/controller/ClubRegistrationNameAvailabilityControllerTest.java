@@ -1,6 +1,5 @@
 package com.duing.domain.clubregistration.controller;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 
 import com.duing.common.IntegrationTestBase;
@@ -81,6 +80,10 @@ class ClubRegistrationNameAvailabilityControllerTest extends IntegrationTestBase
 
         check("공대밴드").body("data.available", equalTo(true));
         check("다른이름").body("data.available", equalTo(true));
+
+        // 내 반려 신청이 있어도 그 이름이 아닌, 남이 쓰는 이름은 풀리지 않는다(이름 같음 필터).
+        clubRegistrationService.submit(ClubRegistrationFixture.college("대기밴드", 7).toCommand(otherStudent.getId()));
+        check("대기밴드").body("data.available", equalTo(false));
     }
 
     @Test

@@ -426,6 +426,69 @@ class ClubRegistrationRequirementPolicyTest {
         assertThat(validated.description()).contains("\n");
     }
 
+    @ParameterizedTest
+    @ValueSource(ints = {1, 999})
+    @DisplayName("단과대 회원 수 경계값 1명·999명은 통과한다")
+    void collegeMemberCountBoundariesPass(int memberCount) {
+        assertThat(validate(ClubRegistrationFixture.college("공대밴드", memberCount)).memberCount())
+                .isEqualTo(memberCount);
+    }
+
+    @Test
+    @DisplayName("동아리 이름 100자·명단 이름 50자·회칙 20,000자 경계값은 통과한다")
+    void maxLengthBoundariesPass() {
+        ClubRegistrationFixture.Builder builder =
+                ClubRegistrationFixture.central("가".repeat(100), REQUESTER_STUDENT_ID, 25);
+        builder.members.set(1, row("나".repeat(50), "20250001", "컴퓨터공학과", "010-1000-0001",
+                ClubRegistrationOfficerRole.VICE_LEADER));
+        builder.bylawsText = "다".repeat(20_000);
+
+        ClubRegistrationRequirementPolicy.Validated validated = validate(builder);
+
+        assertThat(validated.name()).hasSize(100);
+        assertThat(validated.details().members().get(1).name()).hasSize(50);
+        assertThat(validated.bylawsText()).hasSize(20_000);
+    }
+
+    @Test
+    @DisplayName("회장이 없으면 거부된다")
+    void missingLeaderIsRejected() {
+        ClubRegistrationFixture.Builder builder = central(25);
+        builder.members.set(0, row("회원1", REQUESTER_STUDENT_ID, "컴퓨터공학과", "010-1000-0000", null));
+
+        assertThat(rejectionOf(builder)).isEqualTo("명단의 회장 지정은 정확히 1명이어야 합니다.");
+    }
+
+    @Test
+    @DisplayName("총무가 없으면 거부된다")
+    void missingTreasurerIsRejected() {
+        ClubRegistrationFixture.Builder builder = central(25);
+        builder.members.set(2, row("회원3", "20250002", "컴퓨터공학과", "010-1000-0002", null));
+
+        assertThat(rejectionOf(builder)).isEqualTo("명단의 총무 지정은 정확히 1명이어야 합니다.");
+    }
+
+    @Test
+    @DisplayName("명단 행의 학번이나 전화번호가 null 이면 500 이 아니라 형식 오류로 거부된다")
+    void nullStudentIdOrPhoneIsRejected() {
+        ClubRegistrationFixture.Builder withoutStudentId = central(25);
+        withoutStudentId.members.set(4, row("회원5", null, "컴퓨터공학과", "010-1000-0004", null));
+        assertThat(rejectionOf(withoutStudentId)).isEqualTo("명단 5번째 행의 학번 형식이 올바르지 않습니다.");
+
+        ClubRegistrationFixture.Builder withoutPhone = central(25);
+        withoutPhone.members.set(4, row("회원5", "20250004", "컴퓨터공학과", null, null));
+        assertThat(rejectionOf(withoutPhone)).isEqualTo("명단 5번째 행의 전화번호 형식이 올바르지 않습니다.");
+    }
+
+    @Test
+    @DisplayName("지도교수 이름이 50자를 넘으면 거부된다")
+    void tooLongAdvisorNameIsRejected() {
+        ClubRegistrationFixture.Builder builder = central(25);
+        builder.advisor = new ClubRegistrationAdvisor("가".repeat(51), "컴퓨터공학과");
+
+        assertThat(rejectionOf(builder)).isEqualTo("지도교수 이름은 1~50자여야 합니다.");
+    }
+
     @Test
     @DisplayName("이름은 앞뒤 공백을 떼고, 한 줄 소개 20자·활동 소개 1,500자 경계값은 통과한다")
     void boundariesPass() {
