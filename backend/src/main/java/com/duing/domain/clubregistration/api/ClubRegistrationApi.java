@@ -2,6 +2,7 @@ package com.duing.domain.clubregistration.api;
 
 import com.duing.domain.clubregistration.controller.dto.request.SubmitClubRegistrationRequest;
 import com.duing.domain.clubregistration.controller.dto.response.ClubRegistrationNameAvailabilityResponse;
+import com.duing.domain.clubregistration.controller.dto.response.MyClubRegistrationDetailResponse;
 import com.duing.domain.clubregistration.controller.dto.response.MyClubRegistrationSummaryResponse;
 import com.duing.domain.clubregistration.controller.dto.response.SubmitClubRegistrationResponse;
 import com.duing.global.auth.UserPrincipal;
@@ -50,6 +51,15 @@ public interface ClubRegistrationApi {
                     + "명단은 싣지 않는다. 없으면 200 + null.")
     @GetMapping("/me/club-registration")
     ResponseEntity<ApiResponse<MyClubRegistrationSummaryResponse>> getMyRegistration(
+            @Parameter(hidden = true) @AuthenticationPrincipal UserPrincipal currentUser
+    );
+
+    @Operation(summary = "내 동아리 등록 신청 상세",
+            description = "요약과 같은 1건의 제출 내용 전부 — 동아리 기본 정보, 명단·지도교수(복호화), 체크 결과, 회칙. "
+                    + "명단이 파기됐으면 purged=true·명단 null, 풀지 못하면 detailsUnavailable=true·명단 null(200). "
+                    + "단과대는 명단이 null. 없으면 200 + null.")
+    @GetMapping("/me/club-registration/details")
+    ResponseEntity<ApiResponse<MyClubRegistrationDetailResponse>> getMyRegistrationDetails(
             @Parameter(hidden = true) @AuthenticationPrincipal UserPrincipal currentUser
     );
 }

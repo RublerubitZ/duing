@@ -3,6 +3,7 @@ package com.duing.domain.clubregistration.controller;
 import com.duing.domain.clubregistration.api.ClubRegistrationApi;
 import com.duing.domain.clubregistration.controller.dto.request.SubmitClubRegistrationRequest;
 import com.duing.domain.clubregistration.controller.dto.response.ClubRegistrationNameAvailabilityResponse;
+import com.duing.domain.clubregistration.controller.dto.response.MyClubRegistrationDetailResponse;
 import com.duing.domain.clubregistration.controller.dto.response.MyClubRegistrationSummaryResponse;
 import com.duing.domain.clubregistration.controller.dto.response.SubmitClubRegistrationResponse;
 import com.duing.domain.clubregistration.service.ClubRegistrationService;
@@ -53,6 +54,17 @@ public class ClubRegistrationController implements ClubRegistrationApi {
         // 신청이 없으면 data null — FE jsonOkNullable 규약과 정합(Nullable API 계약).
         MyClubRegistrationSummaryResponse response = clubRegistrationService.findMySummary(currentUser.id())
                 .map(MyClubRegistrationSummaryResponse::from)
+                .orElse(null);
+        return ResponseEntity.ok(ApiResponse.success(response));
+    }
+
+    @Override
+    public ResponseEntity<ApiResponse<MyClubRegistrationDetailResponse>> getMyRegistrationDetails(
+            @AuthenticationPrincipal UserPrincipal currentUser
+    ) {
+        // 신청이 없으면 data null — FE jsonOkNullable 규약과 정합(Nullable API 계약).
+        MyClubRegistrationDetailResponse response = clubRegistrationService.findMyDetail(currentUser.id())
+                .map(MyClubRegistrationDetailResponse::from)
                 .orElse(null);
         return ResponseEntity.ok(ApiResponse.success(response));
     }

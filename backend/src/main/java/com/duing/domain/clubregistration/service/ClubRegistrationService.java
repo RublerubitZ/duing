@@ -1,6 +1,7 @@
 package com.duing.domain.clubregistration.service;
 
 import com.duing.domain.clubregistration.service.dto.command.SubmitClubRegistrationCommand;
+import com.duing.domain.clubregistration.service.dto.query.MyClubRegistrationDetail;
 import com.duing.domain.clubregistration.service.dto.query.MyClubRegistrationSummary;
 import java.util.Optional;
 
@@ -14,4 +15,7 @@ public interface ClubRegistrationService {
 
     /** 내 '최근 신청' 요약 — 없으면 빈 값. */
     Optional<MyClubRegistrationSummary> findMySummary(Long userId);
+
+    /** 내 '최근 신청' 상세 — 명단·지도교수를 복호화한다. 없으면 빈 값. */
+    Optional<MyClubRegistrationDetail> findMyDetail(Long userId);
 }

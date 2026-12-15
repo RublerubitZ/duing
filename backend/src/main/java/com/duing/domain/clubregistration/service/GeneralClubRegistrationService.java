@@ -12,6 +12,7 @@ import com.duing.domain.clubregistration.exception.ClubRegistrationException;
 import com.duing.domain.clubregistration.repository.ClubRegistrationRepository;
 import com.duing.domain.clubregistration.service.dto.ClubRegistrationDetails;
 import com.duing.domain.clubregistration.service.dto.command.SubmitClubRegistrationCommand;
+import com.duing.domain.clubregistration.service.dto.query.MyClubRegistrationDetail;
 import com.duing.domain.clubregistration.service.dto.query.MyClubRegistrationSummary;
 import com.duing.domain.user.entity.User;
 import com.duing.domain.user.exception.UserException;
@@ -43,6 +44,7 @@ public class GeneralClubRegistrationService implements ClubRegistrationService {
     private final ClubService clubService;
     private final ClubClosureService clubClosureService;
     private final ClubRegistrationCipher clubRegistrationCipher;
+    private final ClubRegistrationDetailsReader clubRegistrationDetailsReader;
     private final ObjectMapper objectMapper;
     private final FileStorageService fileStorageService;
     private final UploadedObjectService uploadedObjectService;
@@ -109,6 +111,28 @@ public class GeneralClubRegistrationService implements ClubRegistrationService {
         return clubRegistrationRepository.findLatestByRequester(userId)
                 .flatMap(registration -> clubRepository.findById(registration.getClubId())
                         .map(club -> toSummary(registration, club)));
+    }
+
+    @Override
+    public Optional<MyClubRegistrationDetail> findMyDetail(Long userId) {
+        return clubRegistrationRepository.findLatestByRequester(userId)
+                .flatMap(registration -> clubRepository.findById(registration.getClubId())
+                        .map(club -> toDetail(registration, club)));
+    }
+
+    private MyClubRegistrationDetail toDetail(ClubRegistration registration, Club club) {
+        ClubRegistrationDetails details = clubRegistrationDetailsReader.read(registration);
+        // 암호문이 있는데 읽지 못했으면 '불러오지 못함'이다(리더가 ERROR 로그를 남긴다). 암호문이 없으면 파기·단과대 지도교수 없음.
+        boolean detailsUnavailable = registration.getEncryptedDetails() != null && details == null;
+        return new MyClubRegistrationDetail(toSummary(registration, club), club.getCategory(), club.getDivision(),
+                club.getCollege(), club.getDepartment(), club.getTagline(), club.getDescription(), club.getLogoUrl(),
+                registration.getMemberCount(), registration.getMinMembersRequired(),
+                details == null || !registration.isCentralClub() ? null : details.members(),
+                details == null ? null : details.advisor(),
+                detailsUnavailable, registration.getPiiPurgedAt() != null,
+                registration.isAdvisorConsentConfirmed(), registration.getBylawsText(),
+                registration.isBylawsCoversMembership(), registration.isBylawsCoversOfficers(),
+                registration.isBylawsCoversFinance());
     }
 
     private MyClubRegistrationSummary toSummary(ClubRegistration registration, Club club) {

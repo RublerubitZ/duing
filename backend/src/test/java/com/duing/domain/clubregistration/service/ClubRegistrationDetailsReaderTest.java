@@ -1,0 +1,91 @@
+package com.duing.domain.clubregistration.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.duing.domain.clubregistration.entity.ClubRegistration;
+import com.duing.domain.clubregistration.entity.ClubRegistrationOfficerRole;
+import com.duing.domain.clubregistration.service.dto.ClubRegistrationDetails;
+import com.duing.domain.clubregistration.service.dto.ClubRegistrationMember;
+import com.duing.global.crypto.ClubRegistrationCipher;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.LocalDateTime;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+
+/** 복호화·파싱 실패는 500 이 아니라 null(→ detailsUnavailable)이고, 실패 로그에 평문 조각·예외 메시지가 없어야 한다(스펙 §6-2). */
+@ExtendWith(OutputCaptureExtension.class)
+class ClubRegistrationDetailsReaderTest {
+
+    // 테스트 전용 더미 키 — base64("duing-test-club-registration-key") = 32바이트. 실 시크릿 아님.
+    private static final String TEST_KEY = "ZHVpbmctdGVzdC1jbHViLXJlZ2lzdHJhdGlvbi1rZXk=";
+    private static final String DETAILS_JSON = "{\"members\":["
+            + "{\"name\":\"홍길동\",\"studentId\":\"20260001\",\"department\":\"컴퓨터공학과\",\"phone\":\"010-1234-5678\",\"officerRole\":\"LEADER\"},"
+            + "{\"name\":\"김회원\",\"studentId\":\"20260002\",\"department\":\"경영학과\",\"phone\":\"010-2222-3333\",\"officerRole\":null}],"
+            + "\"advisor\":{\"name\":\"이교수\",\"department\":\"컴퓨터공학과\"},"
+            + "\"futureField\":\"새 버전이 더한 칸\"}";
+    private static final String FAILURE_LOG = "신청 자료 복호화 실패";
+
+    private final ClubRegistrationCipher cipher = new ClubRegistrationCipher(TEST_KEY);
+    private final ClubRegistrationDetailsReader reader = new ClubRegistrationDetailsReader(cipher, new ObjectMapper());
+
+    @Test
+    @DisplayName("같은 동아리 id 로 암호화한 신청 자료는 명단·지도교수로 읽히고, 모르는 칸은 무시한다")
+    void readsDetailsEncryptedForSameClub(CapturedOutput output) {
+        ClubRegistrationDetails details = reader.read(centralRegistration(10L, cipher.encrypt(DETAILS_JSON, 10L)));
+
+        assertThat(details).isNotNull();
+        assertThat(details.members()).extracting(ClubRegistrationMember::name).containsExactly("홍길동", "김회원");
+        assertThat(details.members().get(0).officerRole()).isEqualTo(ClubRegistrationOfficerRole.LEADER);
+        assertThat(details.members().get(1).officerRole()).isNull();
+        assertThat(details.advisor().name()).isEqualTo("이교수");
+        assertThat(output).doesNotContain(FAILURE_LOG);
+    }
+
+    @Test
+    @DisplayName("암호문이 없는 신청 자료(단과대·지도교수 없음, 또는 파기됨)는 null 이고 실패 로그를 남기지 않는다")
+    void returnsNullWithoutLogWhenNoCiphertext(CapturedOutput output) {
+        ClubRegistration collegeWithoutAdvisor = ClubRegistration.submit(10L, 1L, false, 12, 1, null, false,
+                null, false, false, false, LocalDateTime.of(2026, 12, 15, 10, 0));
+
+        assertThat(reader.read(collegeWithoutAdvisor)).isNull();
+        assertThat(output).doesNotContain(FAILURE_LOG);
+    }
+
+    @Test
+    @DisplayName("다른 동아리 id 로 만든 암호문(AAD 치환)은 예외 없이 null 이고, 실패 로그에 명단 값·예외 메시지가 없다")
+    void returnsNullForCiphertextOfAnotherClub(CapturedOutput output) {
+        assertThat(reader.read(centralRegistration(11L, cipher.encrypt(DETAILS_JSON, 10L)))).isNull();
+
+        assertThat(output).contains(FAILURE_LOG).contains("cause=IllegalStateException")
+                .doesNotContain("홍길동").doesNotContain("010-1234-5678")
+                .doesNotContain("토큰 변조");
+    }
+
+    @Test
+    @DisplayName("깨진 암호문은 예외 없이 null 이고, 실패 로그에 예외 메시지가 없다")
+    void returnsNullForBrokenToken(CapturedOutput output) {
+        assertThat(reader.read(centralRegistration(10L, "not-a-valid-token"))).isNull();
+
+        assertThat(output).contains(FAILURE_LOG).contains("cause=IllegalArgumentException")
+                .doesNotContain("유효한 base64").doesNotContain("not-a-valid-token");
+    }
+
+    @Test
+    @DisplayName("모르는 임원 값(PRESIDENT)이 든 평문은 예외 없이 null 이고, 실패 로그에 평문 조각·Jackson 메시지가 없다")
+    void returnsNullForUnknownOfficerRole(CapturedOutput output) {
+        String unknownRoleJson = DETAILS_JSON.replace("\"LEADER\"", "\"PRESIDENT\"");
+
+        assertThat(reader.read(centralRegistration(10L, cipher.encrypt(unknownRoleJson, 10L)))).isNull();
+
+        assertThat(output).contains(FAILURE_LOG)
+                .doesNotContain("홍길동").doesNotContain("PRESIDENT").doesNotContain("Cannot deserialize");
+    }
+
+    private static ClubRegistration centralRegistration(Long clubId, String encryptedDetails) {
+        return ClubRegistration.submit(clubId, 1L, true, 25, 25, encryptedDetails, true,
+                "제1조(목적) 이 동아리는 학술 활동을 목적으로 한다.", true, true, true, LocalDateTime.of(2026, 12, 15, 10, 0));
+    }
+}
