@@ -64,6 +64,8 @@ Du-ing 전체(backend/frontend/DB)의 날짜·시간 처리 정책. 2026-07 타�
 | DraftResponse.updatedAt | application_drafts.updated_at | system | ApplicationDraft#create·#replace 무클럭 now() |
 | AdminClubSummaryResponse.statusChangedAt | clubs.status_changed_at | system | Club#changeStatus 무클럭 now() |
 | AdminClubSummaryResponse.pendingSince | (파생 — 저장 컬럼 없음) clubs.status_changed_at ?? clubs.created_at | system | Club#approvalPendingSince — 승인 대기(PENDING_APPROVAL)일 때만, 아니면 null. Club#changeStatus 무클럭 now() / BaseEntity @CreatedDate |
+| AdminClubRegistrationResponse.consentedAt·reviewedAt·purgedAt | club_registration.consented_at·reviewed_at·pii_purged_at | system | GeneralClubRegistrationService#submit 의 TimeMapper.systemNow(clock)(동의 시각) / ClubRegistrationReviewRecorder#onClubStatusChanged 의 TimeMapper.systemNow(clock) / ClubRegistrationRepository#purgeExpired(파기 잡이 TimeMapper.systemNow(clock) 로 넘긴다) |
+| AdminClubRegistrationResponse.purgeScheduledAt | (파생 — 저장 컬럼 없음) club_registration.reviewed_at + 45일 뒤 첫 04:45 KST | system → Instant | ClubRegistrationRetentionPolicy#purgeScheduledAt — 잡 조건(reviewed_at < systemNow − 45일, strict)과 같은 경계 |
 | ClubEventDetailResponse.createdAt/updatedAt | club_events.* | system | BaseEntity (startAt/endAt은 Schedule 유지) |
 | ClubMember{Export,History,…}Response.joinedAt/createdAt | club_members·club_member_histories.created_at | system | BaseEntity (joinedAt = created_at 알리아스) |
 | SuccessionRequest{Detail,Summary}Response.createdAt/handledAt | leader_succession_requests.* | system | BaseEntity / LeaderSuccessionRequest#process 무클럭 now() (승인·거절 공용) |
