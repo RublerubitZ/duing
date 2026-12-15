@@ -199,6 +199,28 @@ describe('MemberRosterEditor', () => {
     expect(screen.getByLabelText('3번째 회원 이름')).toHaveValue('박총무');
   });
 
+  it('붙여 넣은 행은 바로 건드린 칸으로 보아, 칸을 떠나지 않아도 오류를 보인다', async () => {
+    const user = userEvent.setup();
+    render(<RosterHarness />);
+    await user.click(screen.getByRole('button', { name: '스프레드시트에서 붙여넣기' }));
+    await user.click(screen.getByLabelText('스프레드시트에서 붙여넣기'));
+    await user.paste('김부회\t20260002\t경영학과\t010-2222-3333\n이빠짐\t2026004');
+    await user.click(screen.getByRole('button', { name: '명단에 추가' }));
+
+    expect(screen.getByLabelText('3번째 회원 학번')).toHaveAccessibleDescription('명단 3번째 행의 학번 형식이 올바르지 않습니다.');
+    expect(screen.getByLabelText('3번째 회원 전화번호')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByLabelText('2번째 회원 학번')).not.toHaveAttribute('aria-invalid');
+  });
+
+  it('명단 인원 오류의 이동 대상 — 명단 묶음이 칸 id 를 갖고 프로그램으로 포커스를 받는다', () => {
+    render(<RosterHarness showAllErrors />);
+    const rosterGroup = screen.getByRole('group', { name: '회원 명단' });
+    expect(rosterGroup).toHaveAttribute('id', 'club-registration-members');
+    expect(rosterGroup).toHaveAttribute('tabindex', '-1');
+    rosterGroup.focus();
+    expect(rosterGroup).toHaveFocus();
+  });
+
   it('명단 인원이 모자라면 명단 영역의 설명으로 잇고 머리에 보인다', () => {
     render(<RosterHarness showAllErrors />);
     expect(screen.getByRole('group', { name: '회원 명단' })).toHaveAccessibleDescription(

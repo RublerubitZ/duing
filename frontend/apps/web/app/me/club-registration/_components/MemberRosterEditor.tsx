@@ -298,6 +298,10 @@ export function MemberRosterEditor({
     });
     if (result.rows.length > 0) {
       onChange({ members: [...members, ...result.rows.map((row) => ({ rowKey: newRowKey(), ...row }))] });
+      // 붙여 넣은 행은 칸을 하나씩 떠나지 않으므로 바로 건드린 칸으로 본다 — 모양이 어긋난 줄의 오류가 곧바로 보이게.
+      result.rows.forEach((_, pastedIndex) => {
+        ROSTER_COLUMNS.forEach((column) => onTouch(`members.${members.length + pastedIndex}.${column.field}`));
+      });
     }
     setPasteSummary(rosterPasteSummary(result));
     setPasteText('');
@@ -322,11 +326,17 @@ export function MemberRosterEditor({
 
   return (
     <div className="flex flex-col gap-4">
+      {/* 명단 인원 오류('members')의 이동 대상 — 입력칸이 없는 오류라 묶음이 칸 id 를 갖고 프로그램 포커스를 받는다. */}
       <div
+        id={registrationFieldId('members')}
+        tabIndex={-1}
         role="group"
         aria-labelledby={rosterHeadingId}
         aria-describedby={rosterError ? rosterErrorId : undefined}
-        className="flex flex-col gap-4"
+        className={cn(
+          'flex flex-col gap-4 rounded-sm outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink',
+          FOCUS_SCROLL_MARGIN_CLASS,
+        )}
       >
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div>

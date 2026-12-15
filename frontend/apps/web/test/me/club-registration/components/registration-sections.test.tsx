@@ -122,7 +122,11 @@ describe('BasicInfoSection', () => {
       />,
     );
     const academicRadio = screen.getByRole('radio', { name: '학술' });
-    expect(academicRadio).toHaveAttribute('aria-invalid', 'true');
+    // aria-invalid 는 라디오가 아니라 묶음(radiogroup)이 받는다(ARIA — radio 는 aria-invalid 를 지원하지 않는다).
+    const categoryGroup = screen.getByRole('radiogroup', { name: /^카테고리/ });
+    expect(categoryGroup).toHaveAttribute('aria-invalid', 'true');
+    expect(categoryGroup).toHaveAccessibleDescription(collectRegistrationIssues(emptyRegistrationValues(APPLICANT)).category);
+    expect(academicRadio).not.toHaveAttribute('aria-invalid');
     expect(academicRadio).toHaveAccessibleDescription(collectRegistrationIssues(emptyRegistrationValues(APPLICANT)).category);
   });
 
@@ -146,8 +150,10 @@ describe('BasicInfoSection', () => {
     );
     const centralRadio = screen.getByRole('radio', { name: /중앙동아리/ });
     expect(centralRadio).toHaveAccessibleDescription('중앙동아리인지 단과대 동아리인지 골라 주세요.');
-    expect(centralRadio).toHaveAttribute('aria-invalid', 'true');
-    expect(screen.getByRole('radio', { name: /단과대 동아리/ })).toHaveAttribute('aria-invalid', 'true');
+    const typeGroup = screen.getByRole('radiogroup', { name: /^소속/ });
+    expect(typeGroup).toHaveAttribute('aria-invalid', 'true');
+    expect(typeGroup).toHaveAccessibleDescription('중앙동아리인지 단과대 동아리인지 골라 주세요.');
+    expect(centralRadio).not.toHaveAttribute('aria-invalid');
   });
 });
 

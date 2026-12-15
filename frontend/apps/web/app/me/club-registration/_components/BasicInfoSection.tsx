@@ -23,7 +23,6 @@ type ChoiceRadioProps = {
   label: string;
   checked: boolean;
   errorId: string | undefined;
-  invalid: boolean;
   /** 겉모양(칩·세그먼트 칸) — 라디오 자체는 숨기고 감싼 label 이 모양을 맡는다. */
   className: string;
   onSelect: () => void;
@@ -47,7 +46,7 @@ const TYPE_SEGMENT_CLASS = cn(
   CHOICE_FOCUS_CLASS,
 );
 
-function ChoiceRadio({ inputId, groupName, label, checked, errorId, invalid, className, onSelect, onBlur }: ChoiceRadioProps) {
+function ChoiceRadio({ inputId, groupName, label, checked, errorId, className, onSelect, onBlur }: ChoiceRadioProps) {
   return (
     <label htmlFor={inputId} className={className}>
       <input
@@ -58,7 +57,6 @@ function ChoiceRadio({ inputId, groupName, label, checked, errorId, invalid, cla
         onChange={onSelect}
         onBlur={onBlur}
         aria-describedby={errorId}
-        aria-invalid={invalid || undefined}
         className="sr-only"
       />
       {label}
@@ -105,7 +103,14 @@ export function BasicInfoSection({ values, errorOf, onChange, onTouch, nameCheck
         <p id={`${categoryId}-label`} className="text-sm font-semibold text-ink">
           카테고리 <span className="text-coral-deep">*</span>
         </p>
-        <div role="radiogroup" aria-labelledby={`${categoryId}-label`} className="flex flex-wrap gap-2">
+        {/* aria-invalid 는 묶음에 단다 — radio 역할은 aria-invalid 를 지원하지 않는다(ARIA). 오류 문구는 묶음과 각 라디오 모두에 잇는다. */}
+        <div
+          role="radiogroup"
+          aria-labelledby={`${categoryId}-label`}
+          aria-describedby={categoryErrorId}
+          aria-invalid={categoryError !== undefined || undefined}
+          className="flex flex-wrap gap-2"
+        >
           {CLUB_CATEGORY_OPTIONS.map((category, optionIndex) => (
             <ChoiceRadio
               key={category}
@@ -115,7 +120,6 @@ export function BasicInfoSection({ values, errorOf, onChange, onTouch, nameCheck
               label={clubCategoryLabel(category)}
               checked={values.category === category}
               errorId={categoryErrorId}
-              invalid={categoryError !== undefined}
               className={CATEGORY_CHIP_CLASS}
               onSelect={() => onChange({ category })}
               onBlur={() => onTouch('category')}
@@ -137,6 +141,8 @@ export function BasicInfoSection({ values, errorOf, onChange, onTouch, nameCheck
         <div
           role="radiogroup"
           aria-labelledby={`${typeId}-label`}
+          aria-describedby={typeErrorId}
+          aria-invalid={typeError !== undefined || undefined}
           className="grid grid-cols-2 gap-[3px] rounded-[11px] bg-graysoft p-[3px] md:inline-grid md:self-start"
         >
           <ChoiceRadio
@@ -145,7 +151,6 @@ export function BasicInfoSection({ values, errorOf, onChange, onTouch, nameCheck
             label="중앙동아리"
             checked={values.centralClub === true}
             errorId={typeErrorId}
-            invalid={typeError !== undefined}
             className={TYPE_SEGMENT_CLASS}
             onSelect={() => onChange({ centralClub: true })}
             onBlur={() => onTouch('centralClub')}
@@ -156,7 +161,6 @@ export function BasicInfoSection({ values, errorOf, onChange, onTouch, nameCheck
             label="단과대 동아리"
             checked={values.centralClub === false}
             errorId={typeErrorId}
-            invalid={typeError !== undefined}
             className={TYPE_SEGMENT_CLASS}
             onSelect={() => onChange({ centralClub: false })}
             onBlur={() => onTouch('centralClub')}
