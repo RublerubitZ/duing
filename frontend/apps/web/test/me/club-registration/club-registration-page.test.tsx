@@ -488,6 +488,37 @@ describe('ClubRegistrationPage — 신청서', () => {
     expect(renderedKeys).not.toContain('members.2.name');
   }, 20_000);
 
+  it('한 글자라도 적은 뒤 화면 안 링크(④ 설정)를 누르면 이탈 확인 창을 띄운다', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.type(await screen.findByRole('textbox', { name: /^동아리 이름/ }), '두');
+
+    await user.click(screen.getByRole('link', { name: '설정' }));
+
+    expect(await screen.findByRole('dialog', { name: '저장하지 않은 변경이 있어요' })).toBeInTheDocument();
+  });
+
+  it('아무것도 적지 않았으면 같은 링크를 눌러도 이탈 확인 창이 없다', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    const settingsLink = await screen.findByRole('link', { name: '설정' });
+    // 이동 자체는 시험 밖이다 — 가드가 막지 않았는지(defaultPrevented)만 본다.
+    let navigationBlocked: boolean | null = null;
+    const recordClick = (clickEvent: MouseEvent) => {
+      navigationBlocked = clickEvent.defaultPrevented;
+      clickEvent.preventDefault();
+    };
+    document.addEventListener('click', recordClick);
+    try {
+      await user.click(settingsLink);
+    } finally {
+      document.removeEventListener('click', recordClick);
+    }
+
+    expect(navigationBlocked).toBe(false);
+    expect(screen.queryByRole('dialog', { name: '저장하지 않은 변경이 있어요' })).toBeNull();
+  });
+
   // Review Focus 4
   it('확인 창의 보내기를 빠르게 두 번 눌러도 한 번만 보낸다', async () => {
     const user = userEvent.setup();
@@ -496,7 +527,11 @@ describe('ClubRegistrationPage — 신청서', () => {
     await fillCollegeFields(user);
 
     const dialog = await openConfirmDialog(user);
-    await user.dblClick(within(dialog).getByRole('button', { name: '보내기' }));
+    const sendButton = within(dialog).getByRole('button', { name: '보내기' });
+    // 같은 태스크 안의 두 번 누름 — 확인 버튼의 disabled(isPending)는 RQ 알림이 한 태스크 뒤에 걸려 아직 없다.
+    // userEvent.dblClick 은 누름 사이에 렌더를 기다려 disabled 만으로도 막혀 버리므로, 동기 이벤트 두 번으로 막는 자리(ref)를 시험한다.
+    fireEvent.click(sendButton);
+    fireEvent.click(sendButton);
     await screen.findByRole('heading', { name: '등록 신청을 보냈어요' });
 
     expect(submittedBodies).toHaveLength(1);
