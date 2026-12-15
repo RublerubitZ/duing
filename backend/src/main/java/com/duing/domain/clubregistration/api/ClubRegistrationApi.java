@@ -49,7 +49,9 @@ public interface ClubRegistrationApi {
 
     @Operation(summary = "내 동아리 등록 신청 요약",
             description = "취소되지 않았고 동아리가 삭제되지 않은 내 신청 중 가장 최근 1건의 상태·반려 사유·제출/심사 시각. "
-                    + "명단은 싣지 않는다. 없으면 200 + null.")
+                    + "명단은 싣지 않는다. status 는 승인 대기·반려 외에 운영(ACTIVE)·운영 중단(INACTIVE)일 수 있다 — 승인된 신청은 "
+                    + "동아리가 폐쇄되거나 새 신청을 낼 때까지 계속 보인다. 새 신청을 취소하면 그 전에 승인된 신청이 다시 보일 수 있다. "
+                    + "없으면 200 + null.")
     @GetMapping("/me/club-registration")
     ResponseEntity<ApiResponse<MyClubRegistrationSummaryResponse>> getMyRegistration(
             @Parameter(hidden = true) @AuthenticationPrincipal UserPrincipal currentUser
@@ -58,7 +60,8 @@ public interface ClubRegistrationApi {
     @Operation(summary = "내 동아리 등록 신청 상세",
             description = "요약과 같은 1건의 제출 내용 전부 — 동아리 기본 정보, 명단·지도교수(복호화), 체크 결과, 회칙. "
                     + "명단이 파기됐으면 purged=true·명단 null, 풀지 못하면 detailsUnavailable=true·명단 null(200). "
-                    + "단과대는 명단이 null. 없으면 200 + null.")
+                    + "purged·detailsUnavailable 이 true 면 명단(members)·지도교수(advisor)가 모두 null 이다. "
+                    + "단과대는 명단이 null 이고, 지도교수를 적지 않았으면 advisor 도 null(두 플래그는 false). 없으면 200 + null.")
     @GetMapping("/me/club-registration/details")
     ResponseEntity<ApiResponse<MyClubRegistrationDetailResponse>> getMyRegistrationDetails(
             @Parameter(hidden = true) @AuthenticationPrincipal UserPrincipal currentUser
@@ -66,7 +69,7 @@ public interface ClubRegistrationApi {
 
     @Operation(summary = "내 동아리 등록 신청 취소",
             description = "승인 대기·반려 신청을 취소한다 — 동아리와 회원 행을 지우고 로고를 해제한다. "
-                    + "열린 신청이 없고 최근 신청이 승인(운영·운영 중단)됐으면 409, 신청이 없으면 404.")
+                    + "성공은 본문 없는 204. 열린 신청이 없고 최근 신청이 승인(운영·운영 중단)됐으면 409, 신청이 없으면 404.")
     @DeleteMapping("/me/club-registration")
     ResponseEntity<Void> cancelMyRegistration(
             @Parameter(hidden = true) @AuthenticationPrincipal UserPrincipal currentUser
