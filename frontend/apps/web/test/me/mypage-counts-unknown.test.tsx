@@ -141,6 +141,8 @@ const server = setupServer(
   http.get(MY_CLUBS_URL, () => ok([club(1), club(2)])),
   http.get(FAVORITES_URL, () => ok(favoritePage(1))),
   http.get(INQUIRIES_URL, () => ok(inquiryPage)),
+  // 등록 신청 카드(요약 조회) — 이 스위트는 숫자·섹션만 보므로 신청 없음으로 둔다.
+  http.get(`${BASE}/me/club-registration`, () => ok(null)),
 );
 const apiClient = createApiClient({ baseUrl: BASE, authTransport: 'cookie' });
 

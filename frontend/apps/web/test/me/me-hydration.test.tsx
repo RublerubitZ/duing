@@ -37,6 +37,7 @@ vi.mock('@duing/hooks', () => ({
   useProfileCheckQuery: () => ({ data: { pending: false }, isFetching: false, isError: false }),
   useMyClubsQuery: () => ({ data: [] }),
   useMyFederationInquiriesQuery: () => ({ data: { content: [], totalElements: 0 } }),
+  useMyClubRegistrationQuery: () => ({ data: undefined }),
 }) satisfies Partial<Record<keyof typeof import('@duing/hooks'), unknown>>);
 vi.mock('@/app/_components/HomeNav', () => ({ HomeNav: () => null }));
 vi.mock('@/app/_components/ProfileCheckPrompt', () => ({ ProfileCheckPrompt: () => null }));
