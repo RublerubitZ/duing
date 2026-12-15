@@ -123,7 +123,8 @@ const MemberRosterRow = memo(function MemberRosterRow({
     <tr
       className={cn(
         'max-md:grid max-md:grid-cols-6 max-md:gap-2 max-md:rounded-lg max-md:border max-md:border-line max-md:p-3',
-        hiddenOnMobile && 'max-md:hidden',
+        // 포커스가 행 안에 있으면 숨기지 않는다 — 마지막 오류를 고친 순간 치던 카드가 사라지지 않게.
+        hiddenOnMobile && 'max-md:[&:not(:focus-within)]:hidden',
       )}
     >
       <td className="border-b border-line px-2 py-2 align-top text-sm tabular-nums text-charcoal-2 max-md:order-1 max-md:col-span-3 max-md:border-0 max-md:p-0">
@@ -237,6 +238,18 @@ export function MemberRosterEditor({
   const applicantStudentId = members[0]?.studentId ?? '';
   const rosterError = errorOf('members');
   const filterToErrors = errorFilterAvailable && showErrorsOnly;
+  const rosterFull = members.length >= MAX_ROSTER_SIZE;
+  const addLimitId = `${addButtonId}-limit`;
+  const rowErrors = members.map((_, rowIndex) => ({
+    nameError: errorOf(`members.${rowIndex}.name`),
+    studentIdError: errorOf(`members.${rowIndex}.studentId`),
+    departmentError: errorOf(`members.${rowIndex}.department`),
+    phoneError: errorOf(`members.${rowIndex}.phone`),
+  }));
+  const noRowHasError = rowErrors.every(
+    ({ nameError, studentIdError, departmentError, phoneError }) =>
+      !nameError && !studentIdError && !departmentError && !phoneError,
+  );
 
   useEffect(() => {
     if (pendingFocusId === null) return;
@@ -280,6 +293,7 @@ export function MemberRosterEditor({
   );
 
   function addMember() {
+    if (rosterFull) return;
     onChange({ members: [...members, { rowKey: newRowKey(), name: '', studentId: '', department: '', phone: '' }] });
     setPendingFocusId(registrationFieldId(`members.${members.length}.name`));
   }
@@ -384,10 +398,7 @@ export function MemberRosterEditor({
             </thead>
             <tbody className="max-md:flex max-md:flex-col max-md:gap-3">
               {members.map((member, rowIndex) => {
-                const nameError = errorOf(`members.${rowIndex}.name`);
-                const studentIdError = errorOf(`members.${rowIndex}.studentId`);
-                const departmentError = errorOf(`members.${rowIndex}.department`);
-                const phoneError = errorOf(`members.${rowIndex}.phone`);
+                const { nameError, studentIdError, departmentError, phoneError } = rowErrors[rowIndex] ?? {};
                 const rowHasError = Boolean(nameError || studentIdError || departmentError || phoneError);
                 return (
                   <MemberRosterRow
@@ -409,6 +420,7 @@ export function MemberRosterEditor({
             </tbody>
           </table>
         </div>
+        {filterToErrors && noRowHasError && <p className="text-sm text-charcoal-2 md:hidden">오류가 있는 행이 없어요</p>}
 
         {/* 시안: 표 아래 버튼 2개 + 안내 한 줄. 붙여넣기 상자는 버튼을 눌러야 그 자리에 펼쳐진다. */}
         <div className="flex flex-wrap gap-2">
@@ -416,7 +428,12 @@ export function MemberRosterEditor({
             id={addButtonId}
             type="button"
             onClick={addMember}
-            className={cn('btn btn-secondary min-h-11', FOCUS_SCROLL_MARGIN_CLASS)}
+            aria-disabled={rosterFull || undefined}
+            aria-describedby={rosterFull ? addLimitId : undefined}
+            className={cn(
+              'btn btn-secondary min-h-11 aria-disabled:cursor-not-allowed aria-disabled:opacity-50',
+              FOCUS_SCROLL_MARGIN_CLASS,
+            )}
           >
             행 추가
           </button>
@@ -430,6 +447,11 @@ export function MemberRosterEditor({
             스프레드시트에서 붙여넣기
           </button>
         </div>
+        {rosterFull && (
+          <p id={addLimitId} className="text-xs text-charcoal-2">
+            명단은 {MAX_ROSTER_SIZE}명까지 올릴 수 있어요.
+          </p>
+        )}
         <p id={`${pasteId}-hint`} className="break-keep text-xs text-charcoal-3">
           엑셀·구글 시트에서 네 칸을 그대로 복사해 붙여 넣으면 한 번에 채워져요. 첫 줄의 머리글과 내 학번 줄은 건너뛰어요.
         </p>

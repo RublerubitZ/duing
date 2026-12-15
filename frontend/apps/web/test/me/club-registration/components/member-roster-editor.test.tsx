@@ -54,6 +54,9 @@ function valuesWithRows(rowCount: number, overrides: Partial<ClubRegistrationFor
   };
 }
 
+// 모바일 '오류만 보기'의 숨김 — 행 안에 포커스가 있으면 숨기지 않는다.
+const HIDDEN_WHEN_ERRORS_ONLY = 'max-md:[&:not(:focus-within)]:hidden';
+
 describe('MemberRosterEditor', () => {
   it('1행은 신청자 본인 — 계정 값은 입력칸 없이 글자로 보이고, 삭제 버튼 대신 본인 · 회장 표시와 자물쇠를 단다', () => {
     render(<RosterHarness />);
@@ -261,8 +264,66 @@ describe('MemberRosterEditor', () => {
     await user.click(toggle);
 
     expect(toggle).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByText('본인 · 회장').closest('tr')).toHaveClass('max-md:hidden');
-    expect(screen.getByLabelText('2번째 회원 이름').closest('tr')).not.toHaveClass('max-md:hidden');
-    expect(screen.getByLabelText('3번째 회원 이름').closest('tr')).toHaveClass('max-md:hidden');
+    expect(screen.getByText('본인 · 회장').closest('tr')).toHaveClass(HIDDEN_WHEN_ERRORS_ONLY);
+    expect(screen.getByLabelText('2번째 회원 이름').closest('tr')).not.toHaveClass(HIDDEN_WHEN_ERRORS_ONLY);
+    expect(screen.getByLabelText('3번째 회원 이름').closest('tr')).toHaveClass(HIDDEN_WHEN_ERRORS_ONLY);
+    expect(screen.queryByText('오류가 있는 행이 없어요')).toBeNull();
   });
+
+  it('오류만 보기에서 고치던 행은 마지막 오류를 고쳐도 포커스가 있는 동안 숨기지 않고, 오류 행이 없으면 한 줄로 알린다', async () => {
+    const user = userEvent.setup();
+    const values = valuesWithRows(2);
+    render(
+      <RosterHarness
+        showAllErrors
+        errorFilterAvailable
+        initialValues={{
+          ...values,
+          members: values.members.map((member, index) => (index === 1 ? { ...member, phone: '010-1' } : member)),
+        }}
+      />,
+    );
+    await user.click(screen.getByRole('button', { name: '오류만 보기' }));
+    const phoneInput = screen.getByLabelText('2번째 회원 전화번호');
+    await user.click(phoneInput);
+    await user.type(phoneInput, '23456789');
+
+    expect(phoneInput).toHaveValue('010-1234-5678');
+    expect(phoneInput).not.toHaveAttribute('aria-invalid');
+    // 모바일 숨김은 행 안에 포커스가 없을 때만 걸린다 — 치던 카드가 사라지지 않는다.
+    const editingRow = phoneInput.closest('tr');
+    expect(editingRow).toHaveClass(HIDDEN_WHEN_ERRORS_ONLY);
+    expect(editingRow).not.toHaveClass('max-md:hidden');
+    expect(phoneInput).toHaveFocus();
+    expect(screen.getByText('오류가 있는 행이 없어요')).toBeInTheDocument();
+  });
+
+  it('명단이 300명이면 붙여넣기는 남은 자리만 더하고, 행 추가는 흐리게 두고 상한을 알린다', async () => {
+    const user = userEvent.setup();
+    const base = emptyRegistrationValues(APPLICANT);
+    const filledRows = Array.from({ length: 298 }, (_, rowOffset) => ({
+      rowKey: `row-${rowOffset + 2}`,
+      name: `회원${rowOffset + 2}`,
+      studentId: `2025${String(rowOffset).padStart(4, '0')}`,
+      department: '경영학과',
+      phone: '010-2000-0000',
+    }));
+    render(<RosterHarness initialValues={{ ...base, centralClub: true, members: [...base.members, ...filledRows] }} />);
+    expect(screen.getByText('299명')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '스프레드시트에서 붙여넣기' }));
+    await user.click(screen.getByLabelText('스프레드시트에서 붙여넣기'));
+    await user.paste('가회원\t20270001\t경영학과\t010-3000-0001\n나회원\t20270002\t경영학과\t010-3000-0002\n다회원\t20270003\t경영학과\t010-3000-0003');
+    await user.click(screen.getByRole('button', { name: '명단에 추가' }));
+
+    expect(screen.getByRole('status')).toHaveTextContent('1명 추가, 명단 상한(300명)을 넘는 2줄 건너뜀');
+    expect(screen.getByText('300명')).toBeInTheDocument();
+    const addButton = screen.getByRole('button', { name: '행 추가' });
+    expect(addButton).toHaveAttribute('aria-disabled', 'true');
+    expect(addButton).toHaveAccessibleDescription('명단은 300명까지 올릴 수 있어요.');
+
+    await user.click(addButton);
+    expect(screen.getByText('300명')).toBeInTheDocument();
+    expect(screen.queryByLabelText('301번째 회원 이름')).toBeNull();
+  }, 30_000);
 });
