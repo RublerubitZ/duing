@@ -42,7 +42,7 @@ export default function TermsPage() {
         <h1 className="text-2xl font-bold text-ink-deep sm:text-3xl">이용약관 · 개인정보 처리방침</h1>
         <p className="mt-2 text-[13px] text-charcoal-3">최종 개정일: {REVISED_DATE} · 시행일: {EFFECTIVE_DATE}</p>
 
-        <div className="mt-5 rounded-lg border border-warm/40 bg-warm/10 px-4 py-3 text-[13px] leading-relaxed text-charcoal-2">
+        <div className="mt-5 break-keep rounded-lg border border-warm/40 bg-warm/10 px-4 py-3 text-[13px] leading-relaxed text-charcoal-2">
           두잉은 <strong className="font-semibold text-ink">두잉 운영팀과 대구대학교 총동아리연합회가 함께 운영하는 서비스</strong>입니다.
         </div>
 
