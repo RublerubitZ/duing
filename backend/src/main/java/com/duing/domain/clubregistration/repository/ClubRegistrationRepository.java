@@ -1,0 +1,38 @@
+package com.duing.domain.clubregistration.repository;
+
+import com.duing.domain.clubregistration.entity.ClubRegistration;
+import jakarta.persistence.LockModeType;
+import java.util.Optional;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+public interface ClubRegistrationRepository extends JpaRepository<ClubRegistration, Long> {
+
+    Optional<ClubRegistration> findByClubId(Long clubId);
+
+    /** 동아리 잠금 뒤에 잡는다 — 잠금 순서 users → club → club_registration → club_member(스펙 §4). */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT registration FROM ClubRegistration registration WHERE registration.clubId = :clubId")
+    Optional<ClubRegistration> findByClubIdForUpdate(@Param("clubId") Long clubId);
+
+    /**
+     * 열린 신청(취소 안 됨·동아리 미삭제·승인 대기 또는 반려)의 동아리 id — 엔티티가 아니라 id 만 읽는다(스펙 §4 ②).
+     * 이 트랜잭션에서 Club 엔티티를 먼저 읽으면 뒤의 잠금 조회가 1차 캐시의 옛 상태를 돌려주므로, 호출자는 이 id 로
+     * ClubRepository#findByIdForUpdate 를 불러 상태를 다시 확인한다.
+     * 엔티티 조인에는 삭제 필터를 직접 건다(ClubEventRepository 선례). 열린 신청은 최대 1건이지만 최근 1건으로 결정적으로 고른다.
+     */
+    @Query("""
+            SELECT registration.clubId FROM ClubRegistration registration
+            JOIN Club club ON club.id = registration.clubId
+            WHERE registration.requesterUserId = :userId
+              AND registration.cancelledAt IS NULL
+              AND club.deletedAt IS NULL
+              AND club.status IN (com.duing.domain.club.entity.ClubStatus.PENDING_APPROVAL,
+                                  com.duing.domain.club.entity.ClubStatus.REJECTED)
+            ORDER BY registration.createdAt DESC, registration.id DESC
+            LIMIT 1
+            """)
+    Optional<Long> findOpenClubIdByRequester(@Param("userId") Long userId);
+}
