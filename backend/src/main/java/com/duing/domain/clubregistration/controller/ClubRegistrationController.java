@@ -3,6 +3,7 @@ package com.duing.domain.clubregistration.controller;
 import com.duing.domain.clubregistration.api.ClubRegistrationApi;
 import com.duing.domain.clubregistration.controller.dto.request.SubmitClubRegistrationRequest;
 import com.duing.domain.clubregistration.controller.dto.response.ClubRegistrationNameAvailabilityResponse;
+import com.duing.domain.clubregistration.controller.dto.response.MyClubRegistrationSummaryResponse;
 import com.duing.domain.clubregistration.controller.dto.response.SubmitClubRegistrationResponse;
 import com.duing.domain.clubregistration.service.ClubRegistrationService;
 import com.duing.global.auth.UserPrincipal;
@@ -43,5 +44,16 @@ public class ClubRegistrationController implements ClubRegistrationApi {
     ) {
         boolean available = clubRegistrationService.isNameAvailable(currentUser.id(), name);
         return ResponseEntity.ok(ApiResponse.success(new ClubRegistrationNameAvailabilityResponse(available)));
+    }
+
+    @Override
+    public ResponseEntity<ApiResponse<MyClubRegistrationSummaryResponse>> getMyRegistration(
+            @AuthenticationPrincipal UserPrincipal currentUser
+    ) {
+        // 신청이 없으면 data null — FE jsonOkNullable 규약과 정합(Nullable API 계약).
+        MyClubRegistrationSummaryResponse response = clubRegistrationService.findMySummary(currentUser.id())
+                .map(MyClubRegistrationSummaryResponse::from)
+                .orElse(null);
+        return ResponseEntity.ok(ApiResponse.success(response));
     }
 }

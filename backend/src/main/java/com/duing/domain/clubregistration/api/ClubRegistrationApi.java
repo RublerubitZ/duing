@@ -2,6 +2,7 @@ package com.duing.domain.clubregistration.api;
 
 import com.duing.domain.clubregistration.controller.dto.request.SubmitClubRegistrationRequest;
 import com.duing.domain.clubregistration.controller.dto.response.ClubRegistrationNameAvailabilityResponse;
+import com.duing.domain.clubregistration.controller.dto.response.MyClubRegistrationSummaryResponse;
 import com.duing.domain.clubregistration.controller.dto.response.SubmitClubRegistrationResponse;
 import com.duing.global.auth.UserPrincipal;
 import com.duing.global.response.ApiResponse;
@@ -41,6 +42,14 @@ public interface ClubRegistrationApi {
     @GetMapping("/club-registrations/name-availability")
     ResponseEntity<ApiResponse<ClubRegistrationNameAvailabilityResponse>> checkNameAvailability(
             @RequestParam String name,
+            @Parameter(hidden = true) @AuthenticationPrincipal UserPrincipal currentUser
+    );
+
+    @Operation(summary = "내 동아리 등록 신청 요약",
+            description = "취소되지 않았고 동아리가 삭제되지 않은 내 신청 중 가장 최근 1건의 상태·반려 사유·제출/심사 시각. "
+                    + "명단은 싣지 않는다. 없으면 200 + null.")
+    @GetMapping("/me/club-registration")
+    ResponseEntity<ApiResponse<MyClubRegistrationSummaryResponse>> getMyRegistration(
             @Parameter(hidden = true) @AuthenticationPrincipal UserPrincipal currentUser
     );
 }

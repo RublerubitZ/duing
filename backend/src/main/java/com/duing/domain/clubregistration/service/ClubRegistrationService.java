@@ -1,6 +1,8 @@
 package com.duing.domain.clubregistration.service;
 
 import com.duing.domain.clubregistration.service.dto.command.SubmitClubRegistrationCommand;
+import com.duing.domain.clubregistration.service.dto.query.MyClubRegistrationSummary;
+import java.util.Optional;
 
 public interface ClubRegistrationService {
 
@@ -9,4 +11,7 @@ public interface ClubRegistrationService {
 
     /** 이름 확인 — 제출과 같은 정규화(strip·1~100자·제어 문자 거부). 본인의 열린 반려 신청 이름은 다시 신청 때 풀리므로 쓸 수 있다고 본다. */
     boolean isNameAvailable(Long userId, String name);
+
+    /** 내 '최근 신청' 요약 — 없으면 빈 값. */
+    Optional<MyClubRegistrationSummary> findMySummary(Long userId);
 }

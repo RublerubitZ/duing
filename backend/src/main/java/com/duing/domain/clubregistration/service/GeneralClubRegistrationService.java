@@ -12,6 +12,7 @@ import com.duing.domain.clubregistration.exception.ClubRegistrationException;
 import com.duing.domain.clubregistration.repository.ClubRegistrationRepository;
 import com.duing.domain.clubregistration.service.dto.ClubRegistrationDetails;
 import com.duing.domain.clubregistration.service.dto.command.SubmitClubRegistrationCommand;
+import com.duing.domain.clubregistration.service.dto.query.MyClubRegistrationSummary;
 import com.duing.domain.user.entity.User;
 import com.duing.domain.user.exception.UserException;
 import com.duing.domain.user.repository.UserRepository;
@@ -100,6 +101,20 @@ public class GeneralClubRegistrationService implements ClubRegistrationService {
                 .filter(openClub -> openClub.getStatus() == ClubStatus.REJECTED)
                 .filter(openClub -> openClub.getName().equals(normalizedName))
                 .isPresent();
+    }
+
+    @Override
+    public Optional<MyClubRegistrationSummary> findMySummary(Long userId) {
+        // 신청과 동아리 조회 사이에 동아리가 폐쇄되면 없는 것으로 본다(읽기 전용, 잠그지 않는다).
+        return clubRegistrationRepository.findLatestByRequester(userId)
+                .flatMap(registration -> clubRepository.findById(registration.getClubId())
+                        .map(club -> toSummary(registration, club)));
+    }
+
+    private MyClubRegistrationSummary toSummary(ClubRegistration registration, Club club) {
+        return new MyClubRegistrationSummary(registration.getId(), club.getId(), club.getName(),
+                registration.isCentralClub(), club.getStatus(), club.getRejectionReason(),
+                registration.getCreatedAt(), registration.getReviewedAt());
     }
 
     /**
