@@ -1,0 +1,356 @@
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ReactNode } from 'react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { setupServer } from 'msw/node';
+import { http, HttpResponse } from 'msw';
+import { createApiClient } from '@duing/api';
+import { ApiClientProvider, clubRegistrationQueryKeys } from '@duing/hooks';
+import { useAuthStore } from '@duing/stores';
+import type { MyClubRegistrationDetail, MyClubRegistrationSummary } from '@duing/types';
+
+import { APPLICANT, detailOf, summaryOf } from './club-registration.data';
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }),
+}));
+vi.mock('@/app/_components/HomeNav', () => ({ HomeNav: () => <nav data-testid="home-nav" /> }));
+
+import { ClubRegistrationPage } from '@/app/me/club-registration/_pages/ClubRegistrationPage';
+
+const apiClient = createApiClient({ baseUrl: 'http://localhost:8080/api/v1' });
+let summaryResponse: MyClubRegistrationSummary | null = null;
+let detailResponse: MyClubRegistrationDetail | null = null;
+let detailRequestCount = 0;
+const submittedBodies: unknown[] = [];
+
+const server = setupServer(
+  http.get('*/users/me', () => HttpResponse.json({ ok: true, data: APPLICANT, message: null })),
+  http.get('*/me/club-registration', () => HttpResponse.json({ ok: true, data: summaryResponse, message: null })),
+  http.get('*/me/club-registration/details', () => {
+    detailRequestCount += 1;
+    return HttpResponse.json({ ok: true, data: detailResponse, message: null });
+  }),
+  http.get('*/club-registrations/name-availability', () =>
+    HttpResponse.json({ ok: true, data: { available: true }, message: null }),
+  ),
+  http.delete('*/me/club-registration', () => {
+    summaryResponse = null;
+    detailResponse = null;
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.post('*/club-registrations', async ({ request }) => {
+    submittedBodies.push(await request.json());
+    summaryResponse = summaryOf('PENDING_APPROVAL');
+    detailResponse = detailOf('PENDING_APPROVAL');
+    return HttpResponse.json({ ok: true, data: { clubId: 78 }, message: null }, { status: 201 });
+  }),
+);
+
+beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
+beforeEach(() => {
+  submittedBodies.length = 0;
+  detailRequestCount = 0;
+  act(() => useAuthStore.setState({ status: 'authenticated', user: null }));
+});
+afterEach(() => {
+  server.resetHandlers();
+  vi.restoreAllMocks();
+  act(() => useAuthStore.setState(useAuthStore.getInitialState(), true));
+});
+afterAll(() => server.close());
+
+function showRegistration(status: MyClubRegistrationSummary['status'], detailOverrides: Partial<MyClubRegistrationDetail> = {}) {
+  summaryResponse = summaryOf(status);
+  detailResponse = detailOf(status, detailOverrides);
+}
+
+function renderPage() {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false }, mutations: { retry: false } },
+  });
+  function Wrapper({ children }: { children: ReactNode }) {
+    return (
+      <ApiClientProvider client={apiClient}>
+        <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+      </ApiClientProvider>
+    );
+  }
+  render(<ClubRegistrationPage />, { wrapper: Wrapper });
+  return queryClient;
+}
+
+describe('ClubRegistrationPage — 신청 현황', () => {
+  it('심사 중이면 요약과 신청 취소만 보이고, 명단을 복호화하는 상세는 부르지 않는다', async () => {
+    showRegistration('PENDING_APPROVAL');
+    renderPage();
+    const card = await screen.findByRole('region', { name: '두잉 코딩' });
+    expect(within(card).getByText('심사 중')).toBeInTheDocument();
+    expect(within(card).getByRole('button', { name: '신청 취소' })).toBeInTheDocument();
+    expect(within(card).queryByText(/보관 중/)).toBeNull();
+    expect(within(card).queryByText('승인되면 동아리 목록에 이렇게 보여요')).toBeNull();
+    expect(within(card).queryByRole('link', { name: '운영진 콘솔' })).toBeNull();
+    expect(detailRequestCount).toBe(0);
+  });
+
+  it('반려면 사유·신청 취소와 함께 제출한 내용(명단 보관 상태·카드 미리보기)을 보인다', async () => {
+    showRegistration('REJECTED');
+    renderPage();
+    const card = await screen.findByRole('region', { name: '두잉 코딩' });
+    expect(within(card).getByText('회칙에 회계 조항이 없습니다.')).toBeInTheDocument();
+    expect(await within(card).findByText('25명 보관 중')).toBeInTheDocument();
+    expect(within(card).getByText('승인되면 동아리 목록에 이렇게 보여요')).toBeInTheDocument();
+    expect(within(card).getByRole('button', { name: '신청 취소' })).toBeInTheDocument();
+    expect(detailRequestCount).toBe(1);
+  });
+
+  it('승인이면 동아리 페이지·운영진 콘솔 링크를 주고 취소는 없으며, 상세는 부르지 않는다', async () => {
+    showRegistration('ACTIVE');
+    renderPage();
+    const card = await screen.findByRole('region', { name: '두잉 코딩' });
+    expect(within(card).getByRole('link', { name: '동아리 페이지' })).toHaveAttribute('href', '/clubs/77');
+    expect(within(card).getByRole('link', { name: '운영진 콘솔' })).toHaveAttribute('href', '/manage/clubs/77');
+    expect(within(card).queryByRole('button', { name: '신청 취소' })).toBeNull();
+    expect(detailRequestCount).toBe(0);
+  });
+
+  it('운영 중단이면 승인됨·운영 중단을 알리고 콘솔 링크·취소를 두지 않으며, 상세는 부르지 않는다', async () => {
+    showRegistration('INACTIVE');
+    renderPage();
+    const card = await screen.findByRole('region', { name: '두잉 코딩' });
+    expect(within(card).getByText(/승인됨 · 지금은 운영 중단/)).toBeInTheDocument();
+    expect(within(card).queryByRole('link', { name: '운영진 콘솔' })).toBeNull();
+    expect(within(card).queryByRole('button', { name: '신청 취소' })).toBeNull();
+    expect(detailRequestCount).toBe(0);
+  });
+
+  it('파기된 반려 신청은 명단이 파기됐다고 보인다', async () => {
+    showRegistration('REJECTED', { members: null, advisor: null, purged: true });
+    renderPage();
+    const card = await screen.findByRole('region', { name: '두잉 코딩' });
+    expect(await within(card).findByText('보관 기간이 지나 파기됐어요')).toBeInTheDocument();
+  });
+
+  it('반려 신청의 제출 내용을 불러오지 못하면 현황은 그대로 두고 다시 시도를 준다', async () => {
+    showRegistration('REJECTED');
+    // 404 는 다시 묻지 않아(FE 선배포 대비 재시도 정책) 안내가 바로 뜬다.
+    server.use(
+      http.get('*/me/club-registration/details', () =>
+        HttpResponse.json({ ok: false, data: null, message: '찾을 수 없습니다.' }, { status: 404 }),
+      ),
+    );
+    renderPage();
+    const card = await screen.findByRole('region', { name: '두잉 코딩' });
+    expect(await within(card).findByText(/제출한 내용을 불러오지 못했어요/)).toBeInTheDocument();
+    expect(within(card).getByRole('button', { name: '다시 시도' })).toBeInTheDocument();
+    expect(within(card).getByRole('button', { name: '신청 취소' })).toBeInTheDocument();
+  });
+
+  it('상세가 다른 신청(registrationId 불일치)을 가리키면 쓰지 않고 다시 시도를 준다', async () => {
+    showRegistration('REJECTED', { registrationId: 6 });
+    renderPage();
+    const card = await screen.findByRole('region', { name: '두잉 코딩' });
+    expect(await within(card).findByText(/제출한 내용을 불러오지 못했어요/)).toBeInTheDocument();
+    expect(within(card).queryByText('25명 보관 중')).toBeNull();
+    expect(within(card).getByRole('button', { name: '다시 시도' })).toBeInTheDocument();
+  });
+
+  it('신청을 취소하면 확인 창을 거쳐 취소하고, 빈 신청서로 바뀐 뒤 맨 위·페이지 제목으로 간다', async () => {
+    const user = userEvent.setup();
+    showRegistration('PENDING_APPROVAL');
+    renderPage();
+    const card = await screen.findByRole('region', { name: '두잉 코딩' });
+    const scrollToSpy = vi.spyOn(window, 'scrollTo');
+
+    await user.click(within(card).getByRole('button', { name: '신청 취소' }));
+    const dialog = await screen.findByRole('dialog', { name: '등록 신청을 취소할까요?' });
+    await user.click(within(dialog).getByRole('button', { name: '신청 취소' }));
+
+    expect(await screen.findByRole('heading', { name: '기본 정보' })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    // 확인 창의 닫힘 포커스 복귀(setTimeout)를 가로채 페이지 제목으로 보낸다 — 그 타이머가 지난 뒤를 본다.
+    // 취소하면 신청서로 돌아온다 — 제목 글은 신청서용으로 바뀌지만 같은 h1 이 포커스를 받는다.
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: '우리 동아리를 두잉에 올려 보세요' })).toHaveFocus());
+    expect(scrollToSpy).toHaveBeenCalledWith(0, 0);
+  });
+
+  it('취소가 거절되면(409) 확인 창 안에 서버 사유를 보인다', async () => {
+    const user = userEvent.setup();
+    showRegistration('PENDING_APPROVAL');
+    server.use(
+      http.delete('*/me/club-registration', () =>
+        HttpResponse.json({ ok: false, data: null, message: '이미 승인된 신청은 취소할 수 없습니다.' }, { status: 409 }),
+      ),
+    );
+    renderPage();
+    const card = await screen.findByRole('region', { name: '두잉 코딩' });
+
+    await user.click(within(card).getByRole('button', { name: '신청 취소' }));
+    const dialog = await screen.findByRole('dialog', { name: '등록 신청을 취소할까요?' });
+    await user.click(within(dialog).getByRole('button', { name: '신청 취소' }));
+
+    expect(await within(dialog).findByText('이미 승인된 신청은 취소할 수 없습니다.')).toBeInTheDocument();
+  });
+
+  it('서버가 사유 없이 취소에 실패하면(본문 없는 500) 클라이언트 기본 문장 대신 다시 시도 안내를 확인 창에 보인다', async () => {
+    // 본문이 없으면 API 클라이언트가 '요청 실패 (500)' 을 합성한다 — 사용자에게는 사유가 아니라 폴백 문구로 바꿔 보인다.
+    const user = userEvent.setup();
+    showRegistration('PENDING_APPROVAL');
+    server.use(http.delete('*/me/club-registration', () => new HttpResponse(null, { status: 500 })));
+    renderPage();
+    const card = await screen.findByRole('region', { name: '두잉 코딩' });
+
+    await user.click(within(card).getByRole('button', { name: '신청 취소' }));
+    const dialog = await screen.findByRole('dialog', { name: '등록 신청을 취소할까요?' });
+    await user.click(within(dialog).getByRole('button', { name: '신청 취소' }));
+
+    expect(await within(dialog).findByText('신청을 취소하지 못했어요. 잠시 후 다시 시도해 주세요.')).toBeInTheDocument();
+    expect(within(dialog).queryByText('요청 실패 (500)')).toBeNull();
+  });
+
+  it('취소도, 이어지는 요약 재조회도 실패하면(500) 현황 카드와 확인 창의 오류를 그대로 둔다', async () => {
+    const user = userEvent.setup();
+    showRegistration('PENDING_APPROVAL');
+    let serverDown = false;
+    server.use(
+      http.get('*/me/club-registration', () =>
+        serverDown
+          ? HttpResponse.json({ ok: false, data: null, message: '서버 오류' }, { status: 500 })
+          : HttpResponse.json({ ok: true, data: summaryResponse, message: null }),
+      ),
+      http.delete('*/me/club-registration', () => {
+        serverDown = true;
+        return HttpResponse.json({ ok: false, data: null, message: '잠시 후 다시 시도해 주세요.' }, { status: 500 });
+      }),
+    );
+    renderPage();
+    const card = await screen.findByRole('region', { name: '두잉 코딩' });
+
+    await user.click(within(card).getByRole('button', { name: '신청 취소' }));
+    const dialog = await screen.findByRole('dialog', { name: '등록 신청을 취소할까요?' });
+    await user.click(within(dialog).getByRole('button', { name: '신청 취소' }));
+
+    // 취소 훅은 요약 재조회(1회 재시도 포함)가 끝난 뒤에 실패를 돌려준다 — 오류 문구가 보이면 재조회 실패도 끝난 것이다.
+    expect(await within(dialog).findByText('잠시 후 다시 시도해 주세요.', {}, { timeout: 5_000 })).toBeInTheDocument();
+    // 확인 창이 열려 있어 창 밖은 Radix hideOthers 의 aria-hidden 아래다 — 역할 조회로는 안 잡혀, 처음 잡은 카드가 그대로 남았는지 본다.
+    expect(card).toBeInTheDocument();
+    expect(screen.queryByText(/신청 현황을 불러오지 못했어요/)).toBeNull();
+  }, 20_000);
+
+  it('취소는 됐는데 이어지는 요약 재조회가 실패하면(500), 옛 현황 카드 대신 불러오기 실패를 알린다', async () => {
+    // 캐시에 남은 요약은 취소 전 값('심사 중')이다 — 그대로 그리면 취소했다는 토스트 옆에 현황 카드와 '신청 취소'가 남는다.
+    const user = userEvent.setup();
+    showRegistration('PENDING_APPROVAL');
+    let cancelled = false;
+    server.use(
+      http.get('*/me/club-registration', () =>
+        cancelled
+          ? HttpResponse.json({ ok: false, data: null, message: '서버 오류' }, { status: 500 })
+          : HttpResponse.json({ ok: true, data: summaryResponse, message: null }),
+      ),
+      http.delete('*/me/club-registration', () => {
+        cancelled = true;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    renderPage();
+    const card = await screen.findByRole('region', { name: '두잉 코딩' });
+
+    await user.click(within(card).getByRole('button', { name: '신청 취소' }));
+    const dialog = await screen.findByRole('dialog', { name: '등록 신청을 취소할까요?' });
+    await user.click(within(dialog).getByRole('button', { name: '신청 취소' }));
+
+    // 취소 훅의 재조회(1회 재시도 포함)가 실패로 끝나고, 낡은 요약을 비운 뒤의 재조회(1회 재시도 포함)도 실패한 뒤를 본다.
+    expect(await screen.findByText(/신청 현황을 불러오지 못했어요/, {}, { timeout: 10_000 })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: '두잉 코딩' })).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  }, 20_000);
+
+  it('취소가 404 면(이미 취소·정리된 신청) 취소된 것으로 보고 빈 신청서·페이지 제목으로 간다', async () => {
+    const user = userEvent.setup();
+    showRegistration('PENDING_APPROVAL');
+    server.use(
+      http.delete('*/me/club-registration', () => {
+        summaryResponse = null;
+        detailResponse = null;
+        return HttpResponse.json({ ok: false, data: null, message: '동아리 등록 신청을 찾을 수 없습니다.' }, { status: 404 });
+      }),
+    );
+    renderPage();
+    const card = await screen.findByRole('region', { name: '두잉 코딩' });
+
+    await user.click(within(card).getByRole('button', { name: '신청 취소' }));
+    const dialog = await screen.findByRole('dialog', { name: '등록 신청을 취소할까요?' });
+    await user.click(within(dialog).getByRole('button', { name: '신청 취소' }));
+
+    expect(await screen.findByRole('heading', { name: '기본 정보' })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    // 취소하면 신청서로 돌아온다 — 제목 글은 신청서용으로 바뀌지만 같은 h1 이 포커스를 받는다.
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: '우리 동아리를 두잉에 올려 보세요' })).toHaveFocus());
+  });
+
+  it('반려 신청을 취소하면 빈 신청서로 바뀌는 동안 명단 상세를 다시 부르지 않는다', async () => {
+    // 취소 훅은 성공하면 상세 캐시를 지운다 — 현황이 사라지기 전 다시 그려질 때 켜진 상세 조회가 지워진 캐시를 다시 채우면 명단을 또 복호화한다.
+    const user = userEvent.setup();
+    showRegistration('REJECTED');
+    const queryClient = renderPage();
+    const card = await screen.findByRole('region', { name: '두잉 코딩' });
+    await within(card).findByText('25명 보관 중');
+
+    await user.click(within(card).getByRole('button', { name: '신청 취소' }));
+    const dialog = await screen.findByRole('dialog', { name: '등록 신청을 취소할까요?' });
+    await user.click(within(dialog).getByRole('button', { name: '신청 취소' }));
+
+    expect(await screen.findByRole('heading', { name: '기본 정보' })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveFocus());
+    expect(detailRequestCount).toBe(1);
+    expect(queryClient.getQueryState(clubRegistrationQueryKeys.details)).toBeUndefined();
+  });
+
+  it('취소가 거절되면(409 — 그 사이 승인됨) 확인 창에 서버 사유를 두고, 요약을 다시 받아 승인 현황으로 바꾼다', async () => {
+    const user = userEvent.setup();
+    showRegistration('PENDING_APPROVAL');
+    server.use(
+      http.delete('*/me/club-registration', () => {
+        summaryResponse = summaryOf('ACTIVE');
+        return HttpResponse.json(
+          { ok: false, data: null, message: '이미 승인된 동아리 등록 신청은 취소할 수 없습니다.' },
+          { status: 409 },
+        );
+      }),
+    );
+    renderPage();
+    const card = await screen.findByRole('region', { name: '두잉 코딩' });
+
+    await user.click(within(card).getByRole('button', { name: '신청 취소' }));
+    const dialog = await screen.findByRole('dialog', { name: '등록 신청을 취소할까요?' });
+    await user.click(within(dialog).getByRole('button', { name: '신청 취소' }));
+
+    expect(await within(dialog).findByText('이미 승인된 동아리 등록 신청은 취소할 수 없습니다.')).toBeInTheDocument();
+    // 확인 창 밖은 aria-hidden 아래라 글자로 본다 — 요약이 승인으로 바뀌어 배지와 승인 안내가 보인다.
+    expect(within(card).getByText('승인')).toBeInTheDocument();
+    expect(within(card).getByText(/승인되어 동아리가 공개됐어요/)).toBeInTheDocument();
+    expect(detailRequestCount).toBe(0);
+  });
+
+  it('반려 현황의 상세 재조회가 실패해도 받아 둔 제출 내용을 그대로 둔다', async () => {
+    showRegistration('REJECTED');
+    const queryClient = renderPage();
+    const card = await screen.findByRole('region', { name: '두잉 코딩' });
+    await within(card).findByText('25명 보관 중');
+
+    server.use(
+      http.get('*/me/club-registration/details', () =>
+        HttpResponse.json({ ok: false, data: null, message: '서버 오류' }, { status: 500 }),
+      ),
+    );
+    await act(async () => {
+      await queryClient.refetchQueries({ queryKey: clubRegistrationQueryKeys.details });
+    });
+
+    expect(queryClient.getQueryState(clubRegistrationQueryKeys.details)?.status).toBe('error');
+    expect(within(card).getByText('25명 보관 중')).toBeInTheDocument();
+    expect(within(card).queryByText(/제출한 내용을 불러오지 못했어요/)).toBeNull();
+  });
+});

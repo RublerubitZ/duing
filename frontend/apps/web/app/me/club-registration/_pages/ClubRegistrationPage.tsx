@@ -7,9 +7,9 @@ import { clubRegistrationQueryKeys, useMyClubRegistrationQuery } from '@duing/ho
 import { HomeNav } from '@/app/_components/HomeNav';
 import { cn } from '@/app/_lib/cn';
 import { RegistrationSkeleton } from '../_components/RegistrationSkeleton';
-import { RegistrationStatusCard } from '../_components/RegistrationStatusCard';
 import { RegistrationSubmitted } from '../_components/RegistrationSubmitted';
 import { RegistrationFormContainer } from '../_containers/RegistrationFormContainer';
+import { RegistrationStatusContainer } from '../_containers/RegistrationStatusContainer';
 
 // 완료 화면은 로컬 상태로 든다 — 제출 뒤 요약이 '심사 중'으로 바뀌어도 사용자가 '신청 현황 보기'를 누를 때까지 남는다.
 type PageView = { kind: 'auto' } | { kind: 'submitted'; clubName: string };
@@ -31,6 +31,16 @@ export function ClubRegistrationPage() {
   function moveToPageTop() {
     window.scrollTo(0, 0);
     pageHeadingRef.current?.focus();
+  }
+
+  // 취소가 성공한 뒤 요약 재조회가 실패했으면 캐시의 요약은 취소 전 값이다(옛 현황) — 그대로 그리면 틀린 화면이 된다.
+  // 비우고 다시 받는다: 받는 동안 스켈레톤, 또 실패하면 '신청 현황을 불러오지 못했어요' + 다시 시도.
+  // 취소 훅은 재조회가 끝난 뒤에 돌아오므로 이 시점의 상태는 확정값이다(제출은 기다리지 않아 showSubmitted 에서 바로 비운다).
+  // 취소가 실패한 경로에서는 부르지 않는다 — 그때 캐시의 요약은 여전히 맞고, 현황 카드를 남겨야 한다.
+  function dropSummaryIfRefetchFailed() {
+    if (queryClient.getQueryState(clubRegistrationQueryKeys.mine)?.status === 'error') {
+      void queryClient.resetQueries({ queryKey: clubRegistrationQueryKeys.mine });
+    }
   }
 
   function showSubmitted(clubName: string) {
@@ -72,7 +82,15 @@ export function ClubRegistrationPage() {
       return <RegistrationSkeleton label="신청 현황을 불러오는 중" />;
     }
     if (summaryQuery.data === null) return <RegistrationFormContainer onSubmitted={showSubmitted} />;
-    return <RegistrationStatusCard summary={summaryQuery.data} />;
+    return (
+      <RegistrationStatusContainer
+        summary={summaryQuery.data}
+        onCancelled={() => {
+          dropSummaryIfRefetchFailed();
+          moveToPageTop();
+        }}
+      />
+    );
   }
 
   // 문의 작성 화면처럼 페이지가 상단바를 품는다. 아래 여백은 모바일 고정 진행 바(약 4.5rem)와 데스크톱 레일 최대 높이(ProgressRail, lg:pb-24)에 맞춘다.
