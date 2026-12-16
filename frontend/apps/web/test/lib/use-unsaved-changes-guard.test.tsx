@@ -147,6 +147,12 @@ async function pressBack() {
   await settle();
 }
 
+function isUnloadBlocked(): boolean {
+  const unloadEvent = new Event('beforeunload', { cancelable: true });
+  window.dispatchEvent(unloadEvent);
+  return unloadEvent.defaultPrevented;
+}
+
 function hasOverlayMarker(): boolean {
   const state: unknown = window.history.state;
   return typeof state === 'object' && state !== null && '__overlayId' in state;
@@ -378,7 +384,7 @@ describe('useUnsavedChangesGuard — guardBack 을 켠 신청서 화면(제목·
     expect(window.history.state).toEqual({ marker: 'prev' });
   });
 
-  it('나가기를 골랐는데 돌아갈 곳이 없어 화면에 남으면(탭의 첫 페이지) 다시 묻는다 — 새로고침 경고·링크·뒤로가기 모두', async () => {
+  it('나가기를 골랐는데 돌아갈 곳이 없어 화면에 남으면(탭의 첫 페이지) 새로고침·링크는 다시 묻는다 — 뒤로가기는 다시 잡지 않아 탭을 닫을 수 있다', async () => {
     const user = userEvent.setup();
     render(<FormProbe />);
     await pressBack();
@@ -393,16 +399,29 @@ describe('useUnsavedChangesGuard — guardBack 을 켠 신청서 화면(제목·
     await user.click(screen.getByRole('button', { name: '나가기' }));
     await vi.waitFor(() => expect(backSpy).toHaveBeenCalledTimes(2));
 
-    await vi.waitFor(() => expect(hasOverlayMarker()).toBe(true), { timeout: 3000 });
-    const unloadEvent = new Event('beforeunload', { cancelable: true });
-    window.dispatchEvent(unloadEvent);
-    expect(unloadEvent.defaultPrevented).toBe(true);
+    await vi.waitFor(() => expect(isUnloadBlocked()).toBe(true), { timeout: 3000 });
     await user.click(screen.getByRole('link', { name: '대시보드' }));
     expect(screen.getByRole('dialog', { name: '저장하지 않은 변경이 있어요' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '취소' }));
     await settle();
+    expect(window.history.state).toEqual({ marker: 'page' });
+    expect(isUnloadBlocked()).toBe(true);
+  });
+
+  it('나가기로 이미 이전 주소에 닿았으면 로딩이 길어져 폼이 남아 있어도 다시 켜지 않는다', async () => {
+    window.history.replaceState({ marker: 'prev' }, '', '/other-page');
+    window.history.pushState({ marker: 'page' }, '', '/test-page');
+    const user = userEvent.setup();
+    render(<FormProbe />);
     await pressBack();
-    expect(await screen.findByRole('dialog', { name: '저장하지 않은 변경이 있어요' })).toBeInTheDocument();
+    await screen.findByRole('dialog', { name: '저장하지 않은 변경이 있어요' });
+    await user.click(screen.getByRole('button', { name: '나가기' }));
+    await vi.waitFor(() => expect(window.location.pathname).toBe('/other-page'));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+    });
+    expect(window.history.state).toEqual({ marker: 'prev' });
+    expect(isUnloadBlocked()).toBe(false);
   });
 
   it('뒤로가기로 연 창을 취소·Escape 로 닫으면 그때 포커스가 있던 입력칸으로, 그 자리가 없으면 페이지 제목으로 되돌린다', async () => {

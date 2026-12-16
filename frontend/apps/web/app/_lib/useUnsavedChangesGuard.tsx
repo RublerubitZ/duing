@@ -24,10 +24,12 @@ type GuardOptions = {
 };
 
 type PendingLeave = { kind: 'href'; href: Route } | { kind: 'back' };
-// 뒤로가기로 연 확인 창의 결과 — stay·leave 는 창 엔트리 회수 뒤 할 일(아래 effect), away 는 히스토리로 이미 다른 주소에 닿아 묻지 않고 보낸 것.
-type BackOutcome = 'stay' | 'leave' | 'away';
+// 뒤로가기로 연 확인 창의 결과 — stay·leave 는 창 엔트리 회수 뒤 할 일(아래 effect), away 는 히스토리로 이미 다른 주소에 닿아 묻지 않고 보낸 것,
+// stranded 는 나가기로 했지만 돌아갈 곳이 없어 남은 것(탭의 첫 페이지) — 새로고침·링크는 다시 묻고 뒤로가기는 묻지 않는다.
+// 거기서 뒤로가기는 탭·앱을 닫는 일뿐이라 다시 물으면 나가기를 골라도 같은 창만 되풀이된다.
+type BackOutcome = 'stay' | 'leave' | 'away' | 'stranded';
 
-// 나가기로 한 뒤로가기가 이만큼 지나도 같은 주소면 돌아갈 곳이 없던 것(탭의 첫 페이지)으로 보고 다시 묻는다.
+// 나가기로 한 뒤로가기가 이만큼 지나도 같은 주소면 돌아갈 곳이 없던 것으로 본다(stranded).
 const BACK_LEAVE_GRACE_MS = 1000;
 
 // 지금 더러운 가드들의 이탈 확인 열기 — 앵커 클릭처럼 먼저 등록된 가드가 묻는다(같은 클릭의 다음 가드는 defaultPrevented 로 건너뛴다).
@@ -136,7 +138,7 @@ export function useUnsavedChangesGuard(
   }, [backGuardArmed]);
 
   useEffect(() => {
-    if (backOutcome === null || backOutcome === 'away') return;
+    if (backOutcome !== 'stay' && backOutcome !== 'leave') return;
     let cancelled = false;
     let cancelWait = () => {};
     let stayedTimer = 0;
@@ -151,9 +153,10 @@ export function useUnsavedChangesGuard(
           // popstate 가 그리로 돌려 놓았으니 떠나는 traversal 이 끝날 때까지 폼 맨 위가 보이지 않게 머문 자리로 먼저 돌린다.
           window.scrollTo(window.scrollX, backScrollYRef.current);
           window.history.back();
-          // 돌아갈 곳이 없으면 back() 은 아무 일도 하지 않는다 — 꺼 둔 가드를 되살린다. 주소가 이미 바뀌었으면(이전 화면 로딩 중) 두고 떠난다.
+          // 돌아갈 곳이 없으면 back() 은 아무 일도 하지 않는다 — 꺼 둔 새로고침·링크 확인을 되살린다. 주소가 이미 바뀌었으면(앱 안 이전 화면
+          // 로딩 중) 두고 떠난다. 다른 사이트가 느리게 로딩 중이면 주소가 그대로라 되살아나지만 그 이동은 취소되지 않는다.
           stayedTimer = window.setTimeout(() => {
-            if (window.location.pathname + window.location.search === armedHrefRef.current) setBackOutcome(null);
+            if (window.location.pathname + window.location.search === armedHrefRef.current) setBackOutcome('stranded');
           }, BACK_LEAVE_GRACE_MS);
           return;
         }
