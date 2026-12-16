@@ -378,6 +378,33 @@ describe('useUnsavedChangesGuard — guardBack 을 켠 신청서 화면(제목·
     expect(window.history.state).toEqual({ marker: 'prev' });
   });
 
+  it('나가기를 골랐는데 돌아갈 곳이 없어 화면에 남으면(탭의 첫 페이지) 다시 묻는다 — 새로고침 경고·링크·뒤로가기 모두', async () => {
+    const user = userEvent.setup();
+    render(<FormProbe />);
+    await pressBack();
+    await screen.findByRole('dialog', { name: '저장하지 않은 변경이 있어요' });
+    // 첫 back() 은 창 엔트리 회수, 그다음 떠나는 back() 은 탭의 첫 페이지처럼 아무 일도 하지 않는다.
+    // 앞 시험의 spy 가 인스턴스에 남아 있을 수 있어 원래 함수는 프로토타입에서 가져온다.
+    const originalBack = History.prototype.back.bind(window.history);
+    const backSpy = vi.spyOn(window.history, 'back');
+    backSpy.mockClear();
+    backSpy.mockImplementationOnce(originalBack).mockImplementationOnce(() => {});
+    onTestFinished(() => backSpy.mockRestore());
+    await user.click(screen.getByRole('button', { name: '나가기' }));
+    await vi.waitFor(() => expect(backSpy).toHaveBeenCalledTimes(2));
+
+    await vi.waitFor(() => expect(hasOverlayMarker()).toBe(true), { timeout: 3000 });
+    const unloadEvent = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(unloadEvent);
+    expect(unloadEvent.defaultPrevented).toBe(true);
+    await user.click(screen.getByRole('link', { name: '대시보드' }));
+    expect(screen.getByRole('dialog', { name: '저장하지 않은 변경이 있어요' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '취소' }));
+    await settle();
+    await pressBack();
+    expect(await screen.findByRole('dialog', { name: '저장하지 않은 변경이 있어요' })).toBeInTheDocument();
+  });
+
   it('뒤로가기로 연 창을 취소·Escape 로 닫으면 그때 포커스가 있던 입력칸으로, 그 자리가 없으면 페이지 제목으로 되돌린다', async () => {
     const user = userEvent.setup();
     render(<FormProbe />);
