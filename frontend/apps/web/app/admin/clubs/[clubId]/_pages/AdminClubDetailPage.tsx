@@ -43,7 +43,7 @@ const ClubDescription = memo(function ClubDescription({ description }: { descrip
       <div
         className={PROSE_CLASS}
         // eslint-disable-next-line react/no-danger -- sanitizeNoticeHtml 로 정화한 HTML 만 주입
-        dangerouslySetInnerHTML={{ __html: sanitizeNoticeHtml(description) }}
+        dangerouslySetInnerHTML={{ __html: sanitizeNoticeHtml(description, { images: false }) }}
       />
     );
   }
