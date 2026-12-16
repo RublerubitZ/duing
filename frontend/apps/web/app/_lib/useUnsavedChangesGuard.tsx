@@ -75,6 +75,9 @@ export function useUnsavedChangesGuard(
   // 뒤로가기가 창을 연 순간의 스크롤 자리(머무르기 때 되돌린다)·포커스 자리(창이 닫히면 되돌린다).
   const backScrollYRef = useRef(0);
   const backFocusRef = useRef<{ target: Element | null } | null>(null);
+  // 링크 이탈 확인에서 나가기를 골라 이동이 나간 뒤 — 그 이동이 끝나기 전에 누른 다른 링크는 막지 않는다(아래 onClick).
+  // shortcut: 그 이동이 끝내 화면을 바꾸지 못해도 다시 켜지 않는다(링크만 통과, beforeunload 는 그대로) — 그런 경로가 생기면 이동 결과로 되돌린다.
+  const leavingRef = useRef(false);
 
   useBackDismiss(backGuardArmed, () => {
     // 히스토리 메뉴·빠른 연타로 이미 다른 주소에 닿았으면 묻지 않고 보낸다 — 창을 열면 떠나는 이전 페이지 위에 창 엔트리가 쌓인다.
@@ -146,6 +149,9 @@ export function useUnsavedChangesGuard(
     };
     const onClick = (clickEvent: MouseEvent) => {
       if (clickEvent.defaultPrevented) return;
+      // 나가기로 보낸 이동이 아직 로딩 중이다 — 막고 예약을 풀면 다시 연 창을 취소할 때 회수 back() 이 그 이동을 버린다(#1139 와 같은 삼킴).
+      // 새 링크가 이동을 이어받게 그대로 통과시킨다.
+      if (leavingRef.current) return;
       // 수정자 키 클릭(새 탭 등)은 브라우저 기본 동작에 맡긴다.
       if (clickEvent.metaKey || clickEvent.ctrlKey || clickEvent.shiftKey || clickEvent.altKey) return;
       const target = clickEvent.target;
@@ -211,7 +217,10 @@ export function useUnsavedChangesGuard(
         const leave = pendingLeave;
         setPendingLeave(null);
         if (leave?.kind === 'back') setBackOutcome('leave');
-        else if (leave) router.push(leave.href);
+        else if (leave) {
+          leavingRef.current = true;
+          router.push(leave.href);
+        }
       }}
     />
   );

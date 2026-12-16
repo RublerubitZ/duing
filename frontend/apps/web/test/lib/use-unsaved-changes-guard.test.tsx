@@ -9,7 +9,7 @@ vi.mock('@/app/_lib/useGuardedRouter', () => ({
 
 import { OfflineNavigationGuard } from '@/app/_components/OfflineNavigationGuard';
 import { ToastProvider } from '@/app/_components/toast/ToastProvider';
-import { clearNavigationPending, isNavigationPending } from '@/app/_lib/backDismiss';
+import { clearNavigationPending, isNavigationPending, markNavigationPending } from '@/app/_lib/backDismiss';
 import { toRoute } from '@/app/_lib/route';
 import { requestGuardedNavigation, useUnsavedChangesGuard } from '@/app/_lib/useUnsavedChangesGuard';
 
@@ -59,6 +59,27 @@ describe('useUnsavedChangesGuard', () => {
     await user.click(screen.getByRole('link', { name: '현재 탭' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(push).not.toHaveBeenCalled();
+  });
+
+  it('나가기로 보낸 이동이 로딩 중일 때 누른 다른 링크는 막지 않는다 — 막고 예약을 풀면 다시 연 창의 취소가 그 이동을 버린다', async () => {
+    onTestFinished(() => clearNavigationPending());
+    // useGuardedRouter 처럼 push 가 이동 예약을 세운다.
+    push.mockImplementation(() => markNavigationPending());
+    const user = userEvent.setup();
+    render(
+      <ToastProvider>
+        <OfflineNavigationGuard />
+        <Probe dirty />
+      </ToastProvider>,
+    );
+    await user.click(screen.getByRole('link', { name: '대시보드' }));
+    await user.click(screen.getByRole('button', { name: '나가기' }));
+    expect(push).toHaveBeenCalledTimes(1);
+
+    // 이동이 끝나기 전(폼이 아직 더러운 채 마운트) 링크를 또 누른다 — 창을 다시 열지 않고, 예약도 남는다.
+    await user.click(screen.getByRole('link', { name: '대시보드' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(isNavigationPending()).toBe(true);
   });
 
   it('dirty 면 beforeunload 를 막는다', () => {
