@@ -297,6 +297,27 @@ describe('ClubRegistrationPage — 신청서', () => {
     expect(screen.getByRole('dialog', { name: '총동연에 신청서를 보낼까요?' })).toBeInTheDocument();
   }, 20_000);
 
+  it('신청 한도를 넘으면(429) 확인 창 안에 서버 사유를 그대로 보이고, 다시 보내지 않는다', async () => {
+    let submitRequests = 0;
+    const rateLimitMessage = '동아리 등록 신청은 24시간 동안 5번까지 할 수 있습니다. 24시간 뒤에 다시 시도해 주세요.';
+    server.use(
+      http.post('*/club-registrations', () => {
+        submitRequests += 1;
+        return HttpResponse.json({ ok: false, data: null, message: rateLimitMessage }, { status: 429 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderPage();
+    await fillCommonFields(user);
+    await fillCollegeFields(user);
+
+    const dialog = await openConfirmDialog(user);
+    await user.click(within(dialog).getByRole('button', { name: '보내기' }));
+
+    expect(await within(dialog).findByText(rateLimitMessage)).toBeInTheDocument();
+    expect(submitRequests).toBe(1);
+  }, 20_000);
+
   it('창 포커스로 요약을 다시 받아도(여전히 신청 없음) 적던 신청서를 그대로 둔다', async () => {
     onTestFinished(() => focusManager.setFocused(undefined));
     let summaryRequests = 0;
