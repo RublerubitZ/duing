@@ -19,7 +19,6 @@ import com.duing.domain.user.exception.UserException;
 import com.duing.domain.user.repository.UserRepository;
 import com.duing.global.crypto.ClubRegistrationCipher;
 import com.duing.global.file.FilePurpose;
-import com.duing.global.file.FileStorageService;
 import com.duing.global.file.UploadedObjectService;
 import com.duing.global.time.TimeMapper;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -36,8 +35,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class GeneralClubRegistrationService implements ClubRegistrationService {
 
-    private static final String LOGO_KEY_PREFIX = FilePurpose.LOGO.directory() + "/";
-
     private final ClubRegistrationRepository clubRegistrationRepository;
     private final UserRepository userRepository;
     private final ClubRepository clubRepository;
@@ -46,7 +43,6 @@ public class GeneralClubRegistrationService implements ClubRegistrationService {
     private final ClubRegistrationCipher clubRegistrationCipher;
     private final ClubRegistrationDetailsReader clubRegistrationDetailsReader;
     private final ObjectMapper objectMapper;
-    private final FileStorageService fileStorageService;
     private final UploadedObjectService uploadedObjectService;
     // club_registration 시각 칸은 system regime — TimeMapper.systemNow 로 바꿔 쓴다.
     private final Clock clock;
@@ -195,18 +191,13 @@ public class GeneralClubRegistrationService implements ClubRegistrationService {
 
     /**
      * 학생 경로의 로고는 본인이 올린 두잉 스토리지의 동아리 로고만 받는다(스펙 §6-3). activateOwnedBy 는 외부·빈 URL 을 조용히
-     * 건너뛰고 목적을 보지 않으므로 접두사 검사가 먼저다 — 비공개 federation/inquiry/ 첨부를 로고로 공개하는 길을 막는다.
+     * 건너뛰고 목적을 보지 않으므로 목적 검사(isUploadFor)가 먼저다 — 비공개 federation/inquiry/ 첨부를 로고로 공개하는 길을 막는다.
      */
     private void activateOwnLogo(Long requesterId, String logoUrl) {
         if (logoUrl == null) {
             return;
         }
-        // NUL 은 PostgreSQL 이 거부한다 — 업로드 조회 쿼리에 닿기 전에 로고 오류(400)로 막는다.
-        if (logoUrl.indexOf('\u0000') >= 0) {
-            throw new ClubRegistrationException.InvalidLogo();
-        }
-        String storageKey = fileStorageService.toStorageKey(logoUrl);
-        if (storageKey == null || !storageKey.startsWith(LOGO_KEY_PREFIX) || storageKey.contains("..")) {
+        if (!uploadedObjectService.isUploadFor(FilePurpose.LOGO, logoUrl)) {
             throw new ClubRegistrationException.InvalidLogo();
         }
         uploadedObjectService.activateOwnedBy(requesterId, logoUrl);
