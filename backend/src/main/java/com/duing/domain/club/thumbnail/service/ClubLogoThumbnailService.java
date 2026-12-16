@@ -85,6 +85,10 @@ public class ClubLogoThumbnailService {
         if (!storageKey.startsWith(LOGO_DIRECTORY_PREFIX) || storageKey.indexOf('/', LOGO_DIRECTORY_PREFIX.length()) >= 0) {
             return skipped(clubId, "NOT_LOGO_OBJECT");
         }
+        // 로고를 번갈아 바꾸면 낡은 작업이 단일 스레드 큐에 쌓인다 — 내려받아 디코딩하기 전에 거른다(반영은 여전히 조건부 갱신이 지킨다).
+        if (!clubRepository.needsLogoThumbnail(clubId, logoUrl)) {
+            return skipped(clubId, "NOT_NEEDED");
+        }
         byte[] source = download(storageKey);
         if (source == null) {
             return skipped(clubId, "NOT_FOUND");
