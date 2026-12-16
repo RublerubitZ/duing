@@ -5,7 +5,9 @@ import {
   parseRosterPaste,
   rosterPasteSummary,
 } from '@/app/me/club-registration/_lib/rosterPaste';
+import { rosterClipboardText } from '@/app/admin/clubs/[clubId]/_lib/clubRegistration';
 import type { RosterPasteOptions } from '@/app/me/club-registration/_lib/rosterPaste';
+import { detailOf } from './club-registration.data';
 
 const APPLICANT_STUDENT_ID = '20260001';
 
@@ -194,5 +196,26 @@ describe('rosterPasteSummary', () => {
         headerUnmapped: false,
       }),
     ).toBe('0명 추가');
+  });
+});
+
+// 총동연의 '명단 복사'(번호·임원 열이 낀 탭 구분)를 학생 신청서에 그대로 붙여도 같은 명단이 된다 — 반려 뒤 다시 적어 달라고 돌려줄 때의 길.
+describe('총동연 명단 복사 → 신청서 붙여넣기', () => {
+  it('머리글로 칸 자리를 맞춰 같은 회원을 읽고, 신청자 본인 행은 건너뛴다(임원은 신청서에서 다시 고른다)', () => {
+    const members = detailOf('REJECTED').members ?? [];
+    expect(members[0]).toMatchObject({ studentId: APPLICANT_STUDENT_ID, officerRole: 'LEADER' });
+
+    const result = parseRosterPaste(rosterClipboardText(members), optionsOf());
+
+    expect(result.rows).toEqual(
+      members.slice(1).map(({ name, studentId, department, phone }) => ({ name, studentId, department, phone })),
+    );
+    expect(result).toMatchObject({
+      needsReviewCount: 0,
+      skippedSelfCount: 1,
+      skippedDuplicateCount: 0,
+      skippedOverflowCount: 0,
+      headerUnmapped: false,
+    });
   });
 });

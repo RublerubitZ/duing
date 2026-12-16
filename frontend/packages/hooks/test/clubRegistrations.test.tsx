@@ -369,8 +369,9 @@ describe('useNotificationSourceAwareReadMutation — 등록 신청 결과 알림
   // 결과 알림은 같은 주소로 보내 띄워 둔 현황이 다시 마운트되지 않는다 — 누를 때 요약을 다시 받아야 현황이 바뀐다.
   it.each([
     { notificationType: 'CLUB_REGISTRATION_APPROVED', expectedMineRequests: 2, outcome: '요약을 다시 받는다' },
+    { notificationType: 'CLUB_REGISTRATION_REJECTED', expectedMineRequests: 2, outcome: '요약을 다시 받는다' },
     { notificationType: 'RECRUITMENT_OPENED', expectedMineRequests: 1, outcome: '요약을 다시 받지 않는다' },
-  ] as const)('$notificationType 알림을 읽으면 $outcome — 명단 상세는 어느 쪽도 부르지 않는다', async ({ notificationType, expectedMineRequests }) => {
+  ] as const)('$notificationType 알림을 읽으면 $outcome — 켜 둔 명단 상세는 어느 쪽도 다시 부르지 않는다', async ({ notificationType, expectedMineRequests }) => {
     let mineRequests = 0;
     let detailsRequests = 0;
     let readRequests = 0;
@@ -388,16 +389,22 @@ describe('useNotificationSourceAwareReadMutation — 등록 신청 결과 알림
         return HttpResponse.json({ ok: true, data: null, message: null });
       }),
     );
+    // 상세 조회도 켜 둔다 — 무효화 키가 all 로 넓어지면 켜진 상세가 다시 나가 아래 단언이 깨진다(꺼 두면 넓어져도 0 이라 못 잡는다).
     const { result } = renderHook(
-      () => ({ mine: useMyClubRegistrationQuery(), read: useNotificationSourceAwareReadMutation() }),
+      () => ({
+        mine: useMyClubRegistrationQuery(),
+        details: useMyClubRegistrationDetailsQuery(true),
+        read: useNotificationSourceAwareReadMutation(),
+      }),
       { wrapper: makeWrapper(newQueryClient()) },
     );
     await waitFor(() => expect(result.current.mine.isSuccess).toBe(true));
+    await waitFor(() => expect(result.current.details.isSuccess).toBe(true));
 
     await act(() => result.current.read.mutateAsync({ source: 'PERSONAL', id: 9, type: notificationType }));
 
     await waitFor(() => expect(mineRequests).toBe(expectedMineRequests));
     expect(readRequests).toBe(1);
-    expect(detailsRequests).toBe(0);
+    expect(detailsRequests).toBe(1);
   });
 });
