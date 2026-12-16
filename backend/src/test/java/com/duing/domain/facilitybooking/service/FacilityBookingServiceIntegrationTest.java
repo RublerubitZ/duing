@@ -296,8 +296,9 @@ class FacilityBookingServiceIntegrationTest extends IntegrationTestBase {
         securedClub.changeFacilitySecuredTimeTarget(true);
         clubRepository.save(securedClub);
         // 끝 괄호 그룹은 정규화로 제거된다 — 두 동아리가 같은 키로 붕괴(P5 매칭 포기 → CRAWLED 폴백).
-        clubRepository.save(Club.create(securedClub.getName() + "(2)",
-                ClubCategory.OTHER, "분과", "설명", null));
+        Club collidingClub = Club.create(securedClub.getName() + "(2)", ClubCategory.OTHER, "분과", "설명", null);
+        collidingClub.changeStatus(ClubStatus.ACTIVE, null, null);
+        clubRepository.save(collidingClub);
         facilityReservationRepository.save(FacilityReservation.create(
                 fixture.facility().getId(), sequence.getAndIncrement(), YearMonth.from(date), date,
                 LocalTime.of(9, 0), LocalTime.of(22, 0), securedClub.getName(), true, LocalDateTime.now()));

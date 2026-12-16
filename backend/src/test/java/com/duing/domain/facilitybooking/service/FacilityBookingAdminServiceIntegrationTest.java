@@ -318,9 +318,10 @@ class FacilityBookingAdminServiceIntegrationTest extends IntegrationTestBase {
                                 .containsExactly("문화팀"));
     }
 
-    @Test
-    @DisplayName("정규화 키 충돌 — 같은 키를 쓰는 동아리가 둘이면 자기 이름 행도 타 단체 행일 수 있어 승인은 409 로 유지된다")
-    void approveKeepsSchoolConflictWhenClubKeyCollides() throws Exception {
+    @ParameterizedTest
+    @EnumSource(value = ClubStatus.class, names = {"ACTIVE", "INACTIVE"})
+    @DisplayName("정규화 키 충돌 — 같은 키를 쓰는 동아리가 둘이면(운영 중단 포함) 자기 이름 행도 타 단체 행일 수 있어 승인은 409 로 유지된다")
+    void approveKeepsSchoolConflictWhenClubKeyCollides(ClubStatus collidingStatus) throws Exception {
         Fixture fixture = fixture();
         User admin = saveUser("총동연");
         LocalDate date = bookableDate();
@@ -329,7 +330,7 @@ class FacilityBookingAdminServiceIntegrationTest extends IntegrationTestBase {
         Club collidingClub = Club.create(ownName.replace("-", " -"), ClubCategory.OTHER, "분과", "설명", null);
         Field statusField = Club.class.getDeclaredField("status");
         statusField.setAccessible(true);
-        statusField.set(collidingClub, ClubStatus.ACTIVE);
+        statusField.set(collidingClub, collidingStatus);
         clubRepository.save(collidingClub);
 
         Long blocked = pendingBooking(fixture, date, 18, 20);
