@@ -50,6 +50,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -287,9 +289,10 @@ class FacilityBookingServiceIntegrationTest extends IntegrationTestBase {
         assertThat(allowed.bookingId()).isNotNull();
     }
 
-    @Test
-    @DisplayName("확보 대상 동아리의 정규화 이름이 다른 동아리와 충돌하면 매칭을 포기해 해당 크롤 행의 차단이 유지된다")
-    void collidingSecuredClubNameKeepsBlocking() throws Exception {
+    @ParameterizedTest
+    @EnumSource(value = ClubStatus.class, names = {"ACTIVE", "INACTIVE"})
+    @DisplayName("확보 대상 동아리의 정규화 이름이 다른 동아리(운영 중단 포함)와 충돌하면 매칭을 포기해 해당 크롤 행의 차단이 유지된다")
+    void collidingSecuredClubNameKeepsBlocking(ClubStatus collidingStatus) throws Exception {
         Fixture fixture = fixture();
         LocalDate date = bookableDate();
         Club securedClub = saveActiveClub("충돌확보");
@@ -298,6 +301,9 @@ class FacilityBookingServiceIntegrationTest extends IntegrationTestBase {
         // 끝 괄호 그룹은 정규화로 제거된다 — 두 동아리가 같은 키로 붕괴(P5 매칭 포기 → CRAWLED 폴백).
         Club collidingClub = Club.create(securedClub.getName() + "(2)", ClubCategory.OTHER, "분과", "설명", null);
         collidingClub.changeStatus(ClubStatus.ACTIVE, null, null);
+        if (collidingStatus == ClubStatus.INACTIVE) {
+            collidingClub.changeStatus(ClubStatus.INACTIVE, null, null);
+        }
         clubRepository.save(collidingClub);
         facilityReservationRepository.save(FacilityReservation.create(
                 fixture.facility().getId(), sequence.getAndIncrement(), YearMonth.from(date), date,
