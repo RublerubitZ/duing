@@ -13,8 +13,9 @@ const NAME_MAX_LENGTH = 100;
 
 // 제출·취소 뒤 — 요약·이름 확인·상세를 모두 무효화한다(켜진 조회만 다시 받는다).
 // 성공했을 때만 명단을 복호화한 상세 캐시를 지운다(옛 신청의 명단을 다시 받지 않는다, 개인정보 최소화). 지우기를 먼저 해야
-// all 무효화가 상세를 다시 부르지 않는다. 실패 때 지우면 상세를 보고 있는 '고쳐서 다시 신청' 화면의 데이터가 pending 으로
-// 떨어져 적던 폼이 다시 그려지므로, 실패 때는 무효화만 한다(같은 데이터를 배경에서 다시 받는다).
+// all 무효화가 상세를 다시 부르지 않는다. 상세를 보는 곳은 현황 화면뿐이고(다시 신청 화면은 받아 둔 상세를 넘겨받아 쓰며,
+// 현황이 내려가면 gcTime 0 으로 상세 캐시도 비워진다), 취소가 실패하면 그 현황이 남는다 — 취소를 누른 뒤로는 상세 조회가 꺼져
+// 있어 지우면 다시 받지 못하고 제출 내용과 '고쳐서 다시 신청'을 잃는다. 그래서 실패 때는 무효화만 한다.
 function refreshAfterChange(queryClient: QueryClient, succeeded: boolean) {
   if (succeeded) queryClient.removeQueries({ queryKey: clubRegistrationQueryKeys.details });
   return queryClient.invalidateQueries({ queryKey: clubRegistrationQueryKeys.all });

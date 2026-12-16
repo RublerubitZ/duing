@@ -20,7 +20,7 @@ type PageView =
   | { kind: 'submitted'; clubName: string };
 
 // 시안의 단계 칩(장식용 정적 목록). 넷째는 시안의 '소개 채우고 공개' 대신 '소개 꾸미기' —
-// 승인되면 바로 공개된다(D3, 사용자 확인 대기).
+// 승인되면 바로 공개된다(D3, 현행 확정).
 const REGISTRATION_STEPS = ['신청서 제출', '총동연 심사', '승인 · 회장 등록', '소개 꾸미기'] as const;
 
 export function ClubRegistrationPage() {
