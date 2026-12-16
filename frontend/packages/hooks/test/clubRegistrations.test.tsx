@@ -390,13 +390,14 @@ describe('useNotificationSourceAwareReadMutation — 등록 신청 결과 알림
       }),
     );
     // 상세 조회도 켜 둔다 — 무효화 키가 all 로 넓어지면 켜진 상세가 다시 나가 아래 단언이 깨진다(꺼 두면 넓어져도 0 이라 못 잡는다).
+    const queryClient = newQueryClient();
     const { result } = renderHook(
       () => ({
         mine: useMyClubRegistrationQuery(),
         details: useMyClubRegistrationDetailsQuery(true),
         read: useNotificationSourceAwareReadMutation(),
       }),
-      { wrapper: makeWrapper(newQueryClient()) },
+      { wrapper: makeWrapper(queryClient) },
     );
     await waitFor(() => expect(result.current.mine.isSuccess).toBe(true));
     await waitFor(() => expect(result.current.details.isSuccess).toBe(true));
@@ -404,6 +405,8 @@ describe('useNotificationSourceAwareReadMutation — 등록 신청 결과 알림
     await act(() => result.current.read.mutateAsync({ source: 'PERSONAL', id: 9, type: notificationType }));
 
     await waitFor(() => expect(mineRequests).toBe(expectedMineRequests));
+    // 무효화가 띄운 조회가 모두 끝난 뒤에 센다 — 넓어진 무효화의 상세 재조회가 아직 도착하지 않아 통과하는 일이 없게.
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
     expect(readRequests).toBe(1);
     expect(detailsRequests).toBe(1);
   });
