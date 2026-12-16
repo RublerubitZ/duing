@@ -92,6 +92,7 @@ public final class ClubRegistrationRequirementPolicy {
         String tagline = requireText(command.tagline(), TAGLINE_MAX, "한 줄 소개는 1~20자여야 합니다.");
         rejectControlCharacters(tagline, "한 줄 소개에 줄바꿈이나 제어 문자를 넣을 수 없습니다.");
         String description = requireText(command.description(), DESCRIPTION_MAX, "활동 소개는 1~1,500자여야 합니다.");
+        rejectNul(description, "활동 소개에 쓸 수 없는 문자가 들어 있습니다.");
         if (!command.privacyConsent()) {
             throw fail("개인정보 수집·이용에 동의해야 합니다.");
         }
@@ -171,6 +172,9 @@ public final class ClubRegistrationRequirementPolicy {
         if (department != null && department.length() > COLLEGE_DEPARTMENT_MAX) {
             throw fail("학과는 50자 이하여야 합니다.");
         }
+        if (department != null) {
+            rejectNul(department, "학과에 쓸 수 없는 문자가 들어 있습니다.");
+        }
         Integer memberCount = command.memberCount();
         if (memberCount == null || memberCount < COLLEGE_MIN_MEMBERS || memberCount > COLLEGE_MAX_MEMBER_COUNT) {
             throw fail("회원 수는 1~999명이어야 합니다.");
@@ -199,6 +203,9 @@ public final class ClubRegistrationRequirementPolicy {
                 ? null : command.bylawsText().strip();
         if (bylawsText != null && bylawsText.length() > BYLAWS_MAX) {
             throw fail("회칙은 20,000자 이하여야 합니다.");
+        }
+        if (bylawsText != null) {
+            rejectNul(bylawsText, "회칙에 쓸 수 없는 문자가 들어 있습니다.");
         }
         if (!command.centralClub()) {
             return bylawsText;
@@ -237,6 +244,8 @@ public final class ClubRegistrationRequirementPolicy {
             throw fail(String.format("명단 %d번째 행의 %s = + - @ 로 시작하거나 탭·줄바꿈을 포함할 수 없습니다.",
                     row, itemWithTopicMarker));
         }
+        rejectNul(stripped, String.format("명단 %d번째 행의 %s 보이지 않는 제어 문자를 포함할 수 없습니다.",
+                row, itemWithTopicMarker));
         return stripped;
     }
 
@@ -251,6 +260,13 @@ public final class ClubRegistrationRequirementPolicy {
     /** 이름·한 줄 소개는 한 줄 값이다 — 줄바꿈은 운영 Slack 알림의 줄을 위조하고, NUL 은 PostgreSQL 이 거부해 뜻 모를 오류로 돌아간다. */
     private static void rejectControlCharacters(String value, String message) {
         if (value.codePoints().anyMatch(Character::isISOControl)) {
+            throw fail(message);
+        }
+    }
+
+    /** 여러 줄 값(활동 소개·회칙)은 줄바꿈·탭을 받으므로 NUL 만 막는다 — PostgreSQL text 는 NUL 을 거부해 500 이 된다. */
+    private static void rejectNul(String value, String message) {
+        if (value.indexOf('\u0000') >= 0) {
             throw fail(message);
         }
     }
