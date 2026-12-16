@@ -564,6 +564,30 @@ describe('ClubRegistrationPage — 신청서', () => {
     expect(screen.queryByRole('dialog', { name: '저장하지 않은 변경이 있어요' })).toBeNull();
   });
 
+  it('적는 동안 뒤로가기를 받는 엔트리는 보내기가 끝나 완료 화면으로 바뀌면 회수된다 — 한 번 더 뒤로 가면 이전 페이지다', async () => {
+    window.history.replaceState({ marker: 'prev' }, '', '/me/club-registration');
+    window.history.pushState({ marker: 'page' }, '', '/me/club-registration');
+    const user = userEvent.setup();
+    renderPage();
+    await fillCommonFields(user);
+    await fillCollegeFields(user);
+    expect(window.history.state).toMatchObject({ marker: 'page', __overlayId: expect.any(Number) });
+
+    const dialog = await openConfirmDialog(user);
+    await user.click(within(dialog).getByRole('button', { name: '보내기' }));
+    const submittedHeading = await screen.findByRole('heading', { name: '등록 신청을 보냈어요' });
+
+    // 확인 창 엔트리 회수 → 그 아래 가드 엔트리(죽음) 건너뛰기까지 끝나면 페이지 엔트리에 앉는다.
+    await waitFor(() => expect(window.history.state).toEqual({ marker: 'page' }));
+    await waitFor(() => expect(submittedHeading).toHaveFocus());
+    const popped = new Promise<void>((resolve) => window.addEventListener('popstate', () => resolve(), { once: true }));
+    await act(async () => {
+      window.history.back();
+      await popped;
+    });
+    expect(window.history.state).toEqual({ marker: 'prev' });
+  }, 20_000);
+
   // Review Focus 4
   it('확인 창의 보내기를 빠르게 두 번 눌러도 한 번만 보낸다', async () => {
     const user = userEvent.setup();

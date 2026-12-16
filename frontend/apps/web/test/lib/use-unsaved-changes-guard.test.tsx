@@ -1,16 +1,18 @@
-import { render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 const push = vi.fn();
 vi.mock('@/app/_lib/useGuardedRouter', () => ({
   useGuardedRouter: () => ({ push, replace: vi.fn(), refresh: vi.fn() }),
 }));
 
-import { useUnsavedChangesGuard } from '@/app/_lib/useUnsavedChangesGuard';
+import { clearNavigationPending } from '@/app/_lib/backDismiss';
+import { toRoute } from '@/app/_lib/route';
+import { requestGuardedNavigation, useUnsavedChangesGuard } from '@/app/_lib/useUnsavedChangesGuard';
 
-function Probe({ dirty }: { dirty: boolean }) {
-  const { leaveDialog } = useUnsavedChangesGuard(dirty);
+function Probe({ dirty, guardBack = false }: { dirty: boolean; guardBack?: boolean }) {
+  const { leaveDialog } = useUnsavedChangesGuard(dirty, { guardBack });
   return (
     <div>
       <a href="/manage/clubs/1">대시보드</a>
@@ -62,5 +64,171 @@ describe('useUnsavedChangesGuard', () => {
     const event = new Event('beforeunload', { cancelable: true });
     window.dispatchEvent(event);
     expect(event.defaultPrevented).toBe(true);
+  });
+});
+
+// jsdom 의 traversal 은 태스크 큐에 실린다 — popstate 발화 자체를 기다린다(back-dismiss.test.tsx 와 같은 시험대).
+function nextPopState(): Promise<void> {
+  return new Promise((resolve) => {
+    window.addEventListener('popstate', () => resolve(), { once: true });
+  });
+}
+
+// 닫기 콜백·죽은 엔트리 건너뛰기·다음 프레임(창 열기·가드 다시 쌓기)까지 흘려보낸다.
+async function settle() {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 80));
+  });
+}
+
+async function pressBack() {
+  const popped = nextPopState();
+  await act(async () => {
+    window.history.back();
+    await popped;
+  });
+  await settle();
+}
+
+function hasOverlayMarker(): boolean {
+  const state: unknown = window.history.state;
+  return typeof state === 'object' && state !== null && '__overlayId' in state;
+}
+
+describe('requestGuardedNavigation — 링크가 아닌 이동(알림 시트 항목 등)', () => {
+  beforeEach(() => {
+    push.mockReset();
+    window.history.replaceState(null, '', '/me/club-registration');
+  });
+  afterEach(async () => {
+    cleanup();
+    clearNavigationPending();
+    await settle();
+  });
+
+  it('더러운 가드가 있으면 true 를 돌려주고 이탈 확인 창을 연다 — 나가기를 고르면 가드가 그 주소로 이동한다', async () => {
+    const user = userEvent.setup();
+    render(<Probe dirty />);
+
+    let intercepted = false;
+    act(() => {
+      intercepted = requestGuardedNavigation(toRoute('/manage/clubs/1'));
+    });
+
+    expect(intercepted).toBe(true);
+    expect(push).not.toHaveBeenCalled();
+    const dialog = await screen.findByRole('dialog', { name: '저장하지 않은 변경이 있어요' });
+    await user.click(screen.getByRole('button', { name: '나가기' }));
+    expect(push).toHaveBeenCalledTimes(1);
+    expect(push).toHaveBeenCalledWith('/manage/clubs/1');
+    expect(dialog).not.toBeInTheDocument();
+  });
+
+  it('더러운 가드가 없거나(깨끗함·언마운트) 지금 주소와 같으면 false — 부른 곳이 그대로 이동한다', async () => {
+    const { rerender, unmount } = render(<Probe dirty={false} />);
+    expect(requestGuardedNavigation(toRoute('/manage/clubs/1'))).toBe(false);
+
+    rerender(<Probe dirty />);
+    // 지금 보고 있는 주소(경로+쿼리)는 이탈이 아니다 — 앵커 판별과 같다.
+    expect(requestGuardedNavigation(toRoute('/me/club-registration'))).toBe(false);
+    window.history.replaceState(null, '', '/me/club-registration?tab=1');
+    expect(requestGuardedNavigation(toRoute('/me/club-registration?tab=1'))).toBe(false);
+
+    unmount();
+    expect(requestGuardedNavigation(toRoute('/manage/clubs/1'))).toBe(false);
+    await settle();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+});
+
+describe('useUnsavedChangesGuard — guardBack(뒤로가기)', () => {
+  beforeEach(() => {
+    push.mockReset();
+    // 이전 페이지 아래에 센티넬을 하나 더 깐다 — 나가기가 두 칸을 가면 'prev' 가 아니라 'older' 에 닿는다.
+    window.history.replaceState({ marker: 'older' }, '', '/test-page');
+    window.history.pushState({ marker: 'prev' }, '', '/test-page');
+    window.history.pushState({ marker: 'page' }, '', '/test-page');
+  });
+  afterEach(async () => {
+    cleanup();
+    clearNavigationPending();
+    await settle();
+  });
+
+  it('켜지 않은 가드는 뒤로가기 엔트리를 쌓지 않는다(모집·동아리 정보 폼은 그대로)', () => {
+    render(<Probe dirty />);
+    expect(window.history.state).toEqual({ marker: 'page' });
+  });
+
+  it('더러운 동안 뒤로가기를 받아 확인 창을 연다 — 취소하면 다시 받고, 나가기면 이전 페이지로 정확히 한 칸 간다', async () => {
+    const user = userEvent.setup();
+    render(<Probe dirty guardBack />);
+    expect(hasOverlayMarker()).toBe(true);
+
+    await pressBack();
+    expect(await screen.findByRole('dialog', { name: '저장하지 않은 변경이 있어요' })).toBeInTheDocument();
+
+    // 취소 — 창 엔트리가 회수된 뒤 가드 엔트리를 다시 쌓아 다음 뒤로가기도 받는다.
+    await user.click(screen.getByRole('button', { name: '취소' }));
+    await settle();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(hasOverlayMarker()).toBe(true);
+
+    // 다시 쌓은 가드 바로 아래가 페이지 엔트리다 — 죽은 창 엔트리가 끼었으면 건너뛰기로 popstate 가 두 번 온다.
+    let popCount = 0;
+    const countPop = () => {
+      popCount += 1;
+    };
+    window.addEventListener('popstate', countPop);
+    await pressBack();
+    window.removeEventListener('popstate', countPop);
+    expect(await screen.findByRole('dialog', { name: '저장하지 않은 변경이 있어요' })).toBeInTheDocument();
+    expect(popCount).toBe(1);
+    expect(window.history.state).toMatchObject({ marker: 'page' });
+
+    // 나가기 — 창 엔트리 회수 뒤 원래 뒤로가기를 한 번 한다.
+    const backSpy = vi.spyOn(window.history, 'back');
+    const reclaimed = nextPopState();
+    await user.click(screen.getByRole('button', { name: '나가기' }));
+    await act(async () => {
+      await reclaimed;
+    });
+    const leftPage = nextPopState();
+    await act(async () => {
+      await leftPage;
+    });
+    await settle();
+
+    expect(window.history.state).toEqual({ marker: 'prev' });
+    expect(backSpy).toHaveBeenCalledTimes(2);
+    expect(push).not.toHaveBeenCalled();
+    // 떠나는 중에는 브라우저 경고도 걷는다 — 다른 사이트로 돌아가도 두 번 묻지 않는다.
+    const unloadEvent = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(unloadEvent);
+    expect(unloadEvent.defaultPrevented).toBe(false);
+  });
+
+  it('더러운 채로 화면이 바뀌면(언마운트) 가드 엔트리를 회수하고, 회수 popstate 뒤 그 순간의 스크롤 자리를 되돌린다', async () => {
+    const { unmount } = render(<Probe dirty guardBack />);
+    expect(hasOverlayMarker()).toBe(true);
+    const scrollToSpy = vi.spyOn(window, 'scrollTo');
+    // 화면이 바뀌며 페이지가 올려 둔 자리 — jsdom 은 스크롤하지 않아 값만 흉내 낸다.
+    const scrollYDescriptor = Object.getOwnPropertyDescriptor(window, 'scrollY');
+    Object.defineProperty(window, 'scrollY', { configurable: true, value: 120 });
+    onTestFinished(() => {
+      if (scrollYDescriptor) Object.defineProperty(window, 'scrollY', scrollYDescriptor);
+    });
+
+    const reclaimed = nextPopState();
+    unmount();
+    await act(async () => {
+      await reclaimed;
+    });
+    // 회수 popstate 전에는 건드리지 않는다 — 브라우저의 스크롤 복원이 그 뒤에 온다.
+    expect(scrollToSpy).not.toHaveBeenCalled();
+    await settle();
+
+    expect(window.history.state).toEqual({ marker: 'page' });
+    expect(scrollToSpy).toHaveBeenCalledWith(window.scrollX, 120);
   });
 });

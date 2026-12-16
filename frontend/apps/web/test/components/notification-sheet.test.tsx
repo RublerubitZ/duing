@@ -1,5 +1,6 @@
-import { render, screen, fireEvent } from '@testing-library/react';
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { act, cleanup, render, screen, fireEvent, within } from '@testing-library/react';
+import { useState } from 'react';
+import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
 import type { Notification } from '@duing/types';
 
 const mockListQuery = vi.fn();
@@ -42,6 +43,8 @@ vi.stubGlobal(
 );
 
 import { NotificationSheet } from '../../app/_components/NotificationSheet';
+import { clearNavigationPending } from '../../app/_lib/backDismiss';
+import { useUnsavedChangesGuard } from '../../app/_lib/useUnsavedChangesGuard';
 
 function makeNotification(overrides: Partial<Notification> = {}): Notification {
   return {
@@ -143,5 +146,74 @@ describe('NotificationSheet — 데스크탑 우측 알림 패널', () => {
     render(<NotificationSheet open={false} onOpenChange={vi.fn()} unreadCount={1} />);
     expect(screen.queryByRole('heading', { name: '알림' })).not.toBeInTheDocument();
     expect(screen.queryByText('전체 알림 보기')).not.toBeInTheDocument();
+  });
+});
+
+describe('NotificationSheet — 적던 내용이 있는 화면(이탈 가드)', () => {
+  // 시트를 실제로 여닫는 상단바 자리 + 더러운 신청서. 시트·창의 히스토리 엔트리는 실제 backDismiss 가 쌓고 회수한다.
+  function DirtyPageWithSheet() {
+    const [open, setOpen] = useState(true);
+    const { leaveDialog } = useUnsavedChangesGuard(true);
+    return (
+      <>
+        <NotificationSheet open={open} onOpenChange={setOpen} unreadCount={1} />
+        {leaveDialog}
+      </>
+    );
+  }
+
+  async function settle() {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 80));
+    });
+  }
+
+  beforeEach(() => {
+    mockReadMutate.mockClear();
+    mockPush.mockClear();
+    setList([makeNotification()]);
+    // 위 묶음의 항목 클릭이 남긴 이동 예약(실 8s 타이머)이 시트 엔트리 회수를 건너뛰게 하지 않도록 비운다.
+    clearNavigationPending();
+    window.history.replaceState({ marker: 'page' }, '', '/me/club-registration');
+  });
+  afterEach(async () => {
+    cleanup();
+    clearNavigationPending();
+    await settle();
+  });
+
+  it('항목을 누르면 이동하지 않고, 읽음 처리·시트 닫기(엔트리 회수) 뒤 이탈 확인을 연다 — 나가기를 고르면 그때 이동한다', async () => {
+    let popCount = 0;
+    const countPop = () => {
+      popCount += 1;
+    };
+    window.addEventListener('popstate', countPop);
+    const backSpy = vi.spyOn(window.history, 'back');
+    render(<DirtyPageWithSheet />);
+
+    fireEvent.click(screen.getByRole('button', { name: /가입 신청 도착/ }));
+    expect(mockReadMutate).toHaveBeenCalledWith({ source: 'PERSONAL', id: 1, type: 'RECRUITMENT_OPENED' });
+    expect(mockPush).not.toHaveBeenCalled();
+
+    const dialog = await screen.findByRole('dialog', { name: '저장하지 않은 변경이 있어요' });
+    window.removeEventListener('popstate', countPop);
+    // 시트 엔트리는 회수됐다(이동이 없으니 회수를 건너뛰지 않는다) — 창은 그 뒤 페이지 엔트리 위에 쌓였다.
+    expect(screen.queryByRole('dialog', { name: '알림' })).not.toBeInTheDocument();
+    expect(backSpy).toHaveBeenCalledTimes(1);
+    expect(popCount).toBe(1);
+    expect(window.history.state).toMatchObject({ marker: 'page', __overlayId: expect.any(Number) });
+
+    fireEvent.click(within(dialog).getByRole('button', { name: '나가기' }));
+    expect(mockPush).toHaveBeenCalledTimes(1);
+    expect(mockPush).toHaveBeenCalledWith('/manage/clubs/1/applicants');
+  });
+
+  it('지금 보고 있는 주소로 가는 알림은 묻지 않고 그대로 이동한다', () => {
+    setList([makeNotification({ id: 3, type: 'CLUB_REGISTRATION_APPROVED', title: '동아리 등록이 승인됐어요', linkUrl: '/me/club-registration' })]);
+    render(<DirtyPageWithSheet />);
+
+    fireEvent.click(screen.getByRole('button', { name: /동아리 등록이 승인됐어요/ }));
+
+    expect(mockPush).toHaveBeenCalledWith('/me/club-registration');
   });
 });
