@@ -28,18 +28,19 @@ type PendingLeave = { kind: 'href'; href: Route } | { kind: 'back' };
 type BackOutcome = 'stay' | 'leave' | 'away';
 
 // 지금 더러운 가드들의 이탈 확인 열기 — 앵커 클릭처럼 먼저 등록된 가드가 묻는다(같은 클릭의 다음 가드는 defaultPrevented 로 건너뛴다).
-const leaveRequesters = new Set<(href: Route) => void>();
+// 창을 열면 true, 이미 나가기로 보낸 이동이 로딩 중이라 묻지 않으면 false.
+const leaveRequesters = new Set<(href: Route) => boolean>();
 
 /**
  * 링크가 아닌 프로그램 이동(알림 시트 항목의 router.push 등) 전에 부른다. 더러운 가드가 있고 href 가 지금 주소와 다르면
- * 그 가드의 이탈 확인 창을 열고(나가기를 고르면 가드가 href 로 이동한다) true — 부른 곳은 이동하지 않는다. 아니면 false.
+ * 그 가드의 이탈 확인 창을 열고(나가기를 고르면 가드가 href 로 이동한다) true — 부른 곳은 이동하지 않는다. 아니면 false —
+ * 나가기로 보낸 이동이 아직 로딩 중일 때도 false 라 부른 곳이 그대로 이동해 그 이동을 이어받는다(링크 클릭과 같다).
  */
 export function requestGuardedNavigation(href: Route): boolean {
   const [requestLeave] = leaveRequesters;
   if (requestLeave === undefined) return false;
   if (href === window.location.pathname + window.location.search) return false;
-  requestLeave(href);
-  return true;
+  return requestLeave(href);
 }
 
 // 회수 back()·죽은 엔트리 건너뛰기가 이어지면 popstate 가 여러 번 온다 — 다 끝난 뒤(마지막 스크롤 복원 뒤) 자리를 되돌린다.
@@ -81,7 +82,7 @@ export function useUnsavedChangesGuard(
   // 뒤로가기가 창을 연 순간의 스크롤 자리(머무르기 때 되돌린다)·포커스 자리(창이 닫히면 되돌린다).
   const backScrollYRef = useRef(0);
   const backFocusRef = useRef<{ target: Element | null } | null>(null);
-  // 링크 이탈 확인에서 나가기로 보낸 이동이 로딩 중이다 — 그동안 누른 다른 링크는 막지 않는다(아래 onClick).
+  // 링크 이탈 확인에서 나가기로 보낸 이동이 로딩 중이다 — 그동안 누른 다른 링크·시트 항목은 막지 않는다(아래 onClick·requestLeave).
   // 이동 예약의 수명을 따른다: 오프라인이라 이동이 안 나갔으면 켜지 않고, 예약이 풀리면(커밋·popstate·failsafe) 끈다 — 이동이 버려지거나
   // 실패해 더러운 폼에 남아도 다시 묻는다. 예약 판정을 클릭 때 하면 안 된다 — OfflineNavigationGuard 가 같은 클릭에 예약을 먼저 세운다.
   const leavingRef = useRef(false);
@@ -190,11 +191,13 @@ export function useUnsavedChangesGuard(
       setPendingLeave({ kind: 'href', href: route });
     };
     const requestLeave = (href: Route) => {
+      if (leavingRef.current) return false;
       // 부르는 곳(알림 시트 항목)은 같은 클릭에서 시트를 닫는다 — 시트 엔트리 회수(back)가 끝난 뒤에 연다. 먼저 열면 창 엔트리가
       // 시트 엔트리 위에 쌓여 시트 엔트리가 회수되지 못하고 죽은 엔트리로 남는다. 그 커밋과 회수 back() 은 이 타이머보다 먼저 끝난다.
       window.setTimeout(() => {
         runAfterOverlayTraversal(() => setPendingLeave({ kind: 'href', href }), !hasPendingSelfTraversal());
       }, 0);
+      return true;
     };
     window.addEventListener('beforeunload', onBeforeUnload);
     document.addEventListener('click', onClick, true);

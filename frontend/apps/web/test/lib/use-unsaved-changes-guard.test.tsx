@@ -96,6 +96,7 @@ describe('useUnsavedChangesGuard', () => {
 
     await user.click(screen.getByRole('link', { name: '대시보드' }));
     expect(screen.getByRole('dialog', { name: '저장하지 않은 변경이 있어요' })).toBeInTheDocument();
+    expect(requestGuardedNavigation(toRoute('/manage/clubs/2'))).toBe(true);
   });
 
   it('나가기로 보낸 이동의 예약이 풀리면(커밋·popstate·failsafe) 다시 묻는다 — 이동이 버려져 더러운 폼에 남은 경우', async () => {
@@ -105,6 +106,9 @@ describe('useUnsavedChangesGuard', () => {
     render(<Probe dirty />);
     await user.click(screen.getByRole('link', { name: '대시보드' }));
     await user.click(screen.getByRole('button', { name: '나가기' }));
+
+    // 예약이 살아 있는 동안 시트 항목은 묻지 않는다 — 부른 곳이 그대로 이동해 로딩 중인 이동을 이어받는다.
+    expect(requestGuardedNavigation(toRoute('/manage/clubs/2'))).toBe(false);
 
     // 브라우저 뒤로가기가 로딩 중인 이동을 버리는 등으로 예약이 풀렸다(popstate·커밋·failsafe 모두 이 함수로 푼다).
     act(() => clearNavigationPending());
