@@ -28,6 +28,16 @@ describe('detailToRegistrationValues', () => {
     expect(Object.keys(collectRegistrationIssues(values)).sort()).toEqual(['noticeConsent', 'privacyConsent']);
   });
 
+  it('총동연이 에디터로 고쳐 HTML 로 저장된 소개는 태그 없이 줄바꿈을 살려 옮긴다', () => {
+    const descriptionOf = (description: string) =>
+      detailToRegistrationValues(detailOf('REJECTED', { description }), APPLICANT).description;
+    expect(descriptionOf('<p>매주 <strong>모여</strong> 코드를 써요</p><ul><li><p>A &amp; B</p></li><li><p>스터디</p></li></ul>')).toBe(
+      '매주 모여 코드를 써요\n\nA & B\n스터디',
+    );
+    // 학생이 적은 글은 꺾쇠로 시작해도 그대로 둔다.
+    expect(descriptionOf('<AI 스터디> 1 < 2\n\n\n 둘째 줄')).toBe('<AI 스터디> 1 < 2\n\n\n 둘째 줄');
+  });
+
   it('1행은 지금 계정 값으로 다시 채운다 — 제출 뒤 계정 전화번호가 바뀌었을 수 있다', () => {
     const values = detailToRegistrationValues(detailOf(), { ...APPLICANT, phone: '010-5555-6666' });
     expect(values.members[0]).toMatchObject({ name: '김두잉', studentId: '20260001', phone: '010-5555-6666' });

@@ -1,3 +1,4 @@
+import { descriptionToPlainText } from '@/app/clubs/[clubId]/_lib/descriptionText';
 import { applicantRow, newRowKey } from './registrationForm';
 import type { ClubRegistrationFormValues } from '@duing/schemas';
 import type { ClubRegistrationOfficerRole, MyClubRegistrationDetail, User } from '@duing/types';
@@ -20,7 +21,8 @@ export function detailToRegistrationValues(detail: MyClubRegistrationDetail, app
     college: detail.college ?? '',
     department: detail.department ?? '',
     tagline: detail.tagline ?? '',
-    description: detail.description ?? '',
+    // 총동연이 콘솔 에디터로 소개를 고치면 HTML 로 저장된다 — 여러 줄 입력칸에는 태그가 글자로 보인다.
+    description: descriptionToPlainText(detail.description ?? ''),
     logoUrl: detail.logoUrl ?? '',
     memberCount: detail.centralClub ? '' : String(detail.memberCount),
     members: [
