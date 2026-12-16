@@ -1,8 +1,8 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { ReactNode } from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { setupServer } from 'msw/node';
 import { http, HttpResponse } from 'msw';
 import { createApiClient } from '@duing/api';
@@ -297,6 +297,29 @@ describe('ClubRegistrationPage — 신청서', () => {
     expect(screen.getByRole('dialog', { name: '총동연에 신청서를 보낼까요?' })).toBeInTheDocument();
   }, 20_000);
 
+  it('창 포커스로 요약을 다시 받아도(여전히 신청 없음) 적던 신청서를 그대로 둔다', async () => {
+    onTestFinished(() => focusManager.setFocused(undefined));
+    let summaryRequests = 0;
+    server.use(
+      http.get('*/me/club-registration', () => {
+        summaryRequests += 1;
+        return HttpResponse.json({ ok: true, data: null, message: null });
+      }),
+    );
+    const user = userEvent.setup();
+    renderPage();
+    const nameInput = await screen.findByRole('textbox', { name: /^동아리 이름/ });
+    await user.type(nameInput, '두잉 코딩');
+    const requestsBeforeFocus = summaryRequests;
+
+    act(() => focusManager.setFocused(false));
+    act(() => focusManager.setFocused(true));
+
+    await waitFor(() => expect(summaryRequests).toBe(requestsBeforeFocus + 1));
+    expect(screen.getByRole('textbox', { name: /^동아리 이름/ })).toBe(nameInput);
+    expect(nameInput).toHaveValue('두잉 코딩');
+  }, 20_000);
+
   it('신청도, 이어지는 요약 재조회도 실패하면(500) 적던 신청서와 확인 창의 오류를 그대로 둔다', async () => {
     // 제출 훅은 실패해도 요약을 다시 받는다 — 같은 장애로 그 재조회까지 실패해도(isError, data 는 남는다) 신청서를 내리지 않는다.
     let serverDown = false;
@@ -554,6 +577,21 @@ describe('ClubRegistrationPage — 최근 신청이 있으면 현황', () => {
     // 현황에서는 화면 이름만 둔다 — 신청서용 제목·단계 칩은 없다.
     expect(screen.getByRole('heading', { level: 1, name: '동아리 등록 신청' })).toBeInTheDocument();
     expect(screen.queryByRole('list', { name: '등록 절차' })).toBeNull();
+  });
+
+  // 결과 알림은 같은 주소로 보내 화면이 다시 마운트되지 않는다 — 탭으로 돌아온 포커스가 요약을 다시 받아야 현황이 바뀐다.
+  it('띄워 둔 심사 중 현황은 창 포커스 때 요약을 다시 받아 결과(반려)로 바뀐다', async () => {
+    onTestFinished(() => focusManager.setFocused(undefined));
+    summaryResponse = summaryOf('PENDING_APPROVAL');
+    renderPage();
+    const card = await screen.findByRole('region', { name: '두잉 코딩' });
+    expect(within(card).getByText('심사 중')).toBeInTheDocument();
+
+    summaryResponse = summaryOf('REJECTED');
+    act(() => focusManager.setFocused(false));
+    act(() => focusManager.setFocused(true));
+
+    expect(await within(card).findByText('반려')).toBeInTheDocument();
   });
 
   it('심사 중이면 세로 단계 3개를 보이고 총동연 검토 중이 지금 단계다', async () => {

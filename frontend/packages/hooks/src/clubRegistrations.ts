@@ -27,6 +27,8 @@ export function useMyClubRegistrationQuery() {
     queryKey: clubRegistrationQueryKeys.mine,
     queryFn: () => client.clubRegistrations.getMine(),
     retry: retryUnlessNotFound,
+    // 앱 기본값(끔)을 덮는다 — 같은 주소로 가는 결과 알림을 눌러도 화면이 다시 마운트되지 않아, 띄워 둔 현황이 심사 중에 머물지 않게.
+    refetchOnWindowFocus: true,
   });
 }
 

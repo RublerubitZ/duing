@@ -121,6 +121,15 @@ describe('useMyClubRegistrationQuery / useMyClubRegistrationDetailsQuery', () =>
     expect(result.current.details.data).toBeNull();
   });
 
+  it('요약은 앱 기본값(포커스 때 안 받음)을 덮어 창 포커스 때 다시 받는다 — 띄워 둔 현황이 심사 중에 머물지 않게', async () => {
+    server.use(http.get(MINE_URL, () => HttpResponse.json({ ok: true, data: pendingSummary, message: null })));
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } });
+    const { result } = renderHook(() => useMyClubRegistrationQuery(), { wrapper: makeWrapper(queryClient) });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    const observerOptions = queryClient.getQueryCache().find({ queryKey: clubRegistrationQueryKeys.mine })?.observers[0]?.options;
+    expect(observerOptions?.refetchOnWindowFocus).toBe(true);
+  });
+
   it('상세는 켜지 않으면 요청하지 않는다 — 명단 복호화 조회를 필요한 화면에서만 부른다', () => {
     const { result } = renderHook(() => useMyClubRegistrationDetailsQuery(false), {
       wrapper: makeWrapper(newQueryClient()),
