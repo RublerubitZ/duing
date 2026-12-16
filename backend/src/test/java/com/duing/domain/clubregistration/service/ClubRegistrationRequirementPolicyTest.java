@@ -416,7 +416,7 @@ class ClubRegistrationRequirementPolicyTest {
     }
 
     @Test
-    @DisplayName("활동 소개·회칙·단과대 학과·명단 학과에 NUL 문자가 있으면 DB 오류(500) 대신 400 으로 거부된다")
+    @DisplayName("활동 소개·회칙·단과대 학과·명단 이름·명단 학과에 NUL 문자가 있으면 DB 오류(500) 대신 400 으로 거부된다")
     void nulCharacterInFreeTextIsRejected() {
         ClubRegistrationFixture.Builder nulDescription = ClubRegistrationFixture.college("공대밴드", 7);
         nulDescription.description = "매주 모여\u0000프로젝트를 합니다.";
@@ -429,6 +429,10 @@ class ClubRegistrationRequirementPolicyTest {
         ClubRegistrationFixture.Builder nulCollegeDepartment = ClubRegistrationFixture.college("공대밴드", 7);
         nulCollegeDepartment.department = "컴퓨터\u0000공학과";
         assertThat(rejectionOf(nulCollegeDepartment)).isEqualTo("학과에 쓸 수 없는 문자가 들어 있습니다.");
+
+        ClubRegistrationFixture.Builder nulMemberName = central(25);
+        nulMemberName.members.set(6, row("회원\u00007", "20250006", "컴퓨터공학과", "010-1000-0006", null));
+        assertThat(rejectionOf(nulMemberName)).isEqualTo("명단 7번째 행의 이름은 보이지 않는 제어 문자를 포함할 수 없습니다.");
 
         ClubRegistrationFixture.Builder nulMemberDepartment = central(25);
         nulMemberDepartment.members.set(6, row("회원7", "20250006", "컴퓨터\u0000공학과", "010-1000-0006", null));
