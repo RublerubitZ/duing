@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { setupServer } from 'msw/node';
 import { http, HttpResponse } from 'msw';
@@ -29,6 +29,7 @@ import { MyPage } from '@/app/me/_pages/MyPage';
 
 const BASE = 'http://localhost:8080/api/v1';
 const REGISTRATION_PATH = '/api/v1/me/club-registration';
+const PLACEHOLDER_TEST_ID = 'club-registration-card-placeholder';
 
 const me: User = {
   id: 1,
@@ -143,6 +144,35 @@ describe('MyPage — 동아리 등록 신청 카드', () => {
     );
     expect(requestedPaths.filter((path) => path === REGISTRATION_PATH)).toHaveLength(2);
     expect(screen.queryByRole('link', { name: /동아리 등록 신청/ })).not.toBeInTheDocument();
+    // 첫 조회 실패면 자리 잡기도 지운다 — 빈 회색 상자가 남지 않는다.
+    expect(screen.queryByTestId(PLACEHOLDER_TEST_ID)).not.toBeInTheDocument();
+    expect(requestedPaths).not.toContain(`${REGISTRATION_PATH}/details`);
+  });
+
+  it('요약을 받는 동안에는 보조기기에 숨긴 빈 자리를 두고, 받으면 그 자리를 카드로 바꾼다', async () => {
+    let releaseSummary: () => void = () => {};
+    const summaryReleased = new Promise<void>((resolve) => {
+      releaseSummary = resolve;
+    });
+    server.use(
+      http.get(`${BASE}/me/club-registration`, async () => {
+        await summaryReleased;
+        return ok(makeSummary());
+      }),
+    );
+    renderMyPage();
+
+    // 다른 목록이 다 그려진 뒤에도 요약은 아직 오지 않았다.
+    expect(await screen.findByRole('link', { name: '가입동아리1 회비' })).toBeInTheDocument();
+    const placeholder = screen.getByTestId(PLACEHOLDER_TEST_ID);
+    expect(placeholder).toHaveAttribute('aria-hidden', 'true');
+    expect(placeholder).toHaveTextContent(/^\s*$/);
+    expect(within(placeholder).queryAllByRole('link', { hidden: true })).toHaveLength(0);
+    expect(screen.queryByRole('link', { name: /동아리 등록 신청/ })).not.toBeInTheDocument();
+
+    releaseSummary();
+    expect(await screen.findByText('새싹코딩 · 심사 중')).toBeInTheDocument();
+    expect(screen.queryByTestId(PLACEHOLDER_TEST_ID)).not.toBeInTheDocument();
     expect(requestedPaths).not.toContain(`${REGISTRATION_PATH}/details`);
   });
 });

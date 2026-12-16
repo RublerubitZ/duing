@@ -25,7 +25,7 @@ import {
 } from '../_lib/sectionOrder';
 
 import { AcceptanceBanner } from '../_components/AcceptanceBanner';
-import { ClubRegistrationCard } from '../_components/ClubRegistrationCard';
+import { ClubRegistrationCard, ClubRegistrationCardPlaceholder } from '../_components/ClubRegistrationCard';
 import { MyPageHeader } from '../_components/MyPageHeader';
 import { MyPageTabs } from '../_components/MyPageTabs';
 import { SectionApply } from '../_components/SectionApply';
@@ -272,8 +272,12 @@ export function MyPage() {
 
         <AcceptanceBanner myClubs={myClubsPending ? NO_CLUBS : myClubs} />
 
-        {/* 하이드레이션 프레임은 서버처럼 비운다(이 화면의 다른 목록과 같은 규칙). */}
-        <ClubRegistrationCard summary={hydrated ? myRegistrationQuery.data : undefined} />
+        {/* 요약을 받기 전(하이드레이션 프레임 포함 — 이 화면의 다른 목록과 같은 규칙)에는 카드 자리를 잡아 둬 아래 탭이 밀리지 않게 한다. */}
+        {!hydrated || myRegistrationQuery.isPending ? (
+          <ClubRegistrationCardPlaceholder />
+        ) : (
+          <ClubRegistrationCard summary={myRegistrationQuery.data} />
+        )}
 
         <MyPageTabs
           sections={sectionsWithCount}
