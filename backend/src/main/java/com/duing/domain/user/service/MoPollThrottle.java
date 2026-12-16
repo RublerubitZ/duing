@@ -30,7 +30,8 @@ import org.springframework.util.StringUtils;
  * 인증을 막을 수 있었다. 한 IP(IPv6 는 /64 — {@link ClientIpKeys})가 몫을 다 써도 나머지는 다른 사용자에게 남는다. 몫을
  * 넘기면 QR 발급은 텍스트 안내로 강등되고 상태조회는 503({@code SMS_POLL_NETWORK_QUOTA_EXCEEDED}, 다른 네트워크로 바꿔
  * 달라는 안내)이다 — 전역 소진을 먼저 판정하므로 전역이 다 차면 기존 503 이 앞선다. 몫 거절은 어떤 카운트도 올리지 않는다.
- * 키가 몫에 닿는 순간 로그를 한 번 남긴다(그날 첫 키는 ERROR→Sentry, 이후 키는 WARN, IP 는 대역만). IP 별 카운트의 합은
+ * 키가 몫에 닿는 순간 로그를 한 번 남긴다(그날 첫 키는 ERROR→Sentry, 이후 키는 WARN, IP 는 대역만) — 벤더 실패로 반환된 뒤
+ * 다시 몫에 닿으면 WARN 이 다시 남을 수 있다(벤더 장애 중의 드문 경우라 수용한다). IP 별 카운트의 합은
  * 늘 전역 카운트와 같아 하루 키 수는 전역 상한 이하로 묶인다. 대가는 공유 IP(교내 NAT 등)의 하루 인증 인원 상한이다 — 그
  * 네트워크 사용자는 모바일 데이터 등으로 넘어가야 한다. <b>api 에 AAAA 레코드를 더하거나 IPv6 로 443 을 열면</b> /48 을 가진
  * 요청자가 /64 마다 몫을 얻으므로 상위 접두 창을 먼저 검토한다(지금은 IPv4 만 받는다).
@@ -162,6 +163,7 @@ public class MoPollThrottle {
         }
         if (ipCallCount + 1 == perIpDailyCallLimit) {
             // ERROR(Sentry 이벤트)는 그날 첫 키만, 이후 키는 WARN. WARN 도 Sentry 브레드크럼이 되므로 IP 는 대역만 싣는다.
+            // 반환으로 내려갔다가 다시 닿으면 한 번 더 남는다 — 벤더 장애 중의 드문 경우라 수용한다.
             if (!ipShareErrorLogged) {
                 ipShareErrorLogged = true;
                 log.error(IP_SHARE_REACHED_LOG, ClientIpKeys.maskForLog(ipKey), perIpDailyCallLimit);
@@ -175,7 +177,7 @@ public class MoPollThrottle {
      * 예약한 쿼터 1건을 반환한다 — 벤더 호출 실패 시 호출부가 보상한다. 장애가 반복돼도 하루 예산이
      * 소진되지 않아, 벤더 복구 후 정상 인증이 그날 내내 503 으로 막히는 자기 소진을 방지한다
      * (구 이메일 인증 리미터의 releaseGlobalQuota 에서 온 패턴). 예약과 같은 날짜이고 그 IP 에 예약이 남아 있을 때만
-     * 전역과 그 IP 몫을 함께 1 내린다 — 예약한 clientIp 로 반환해야 하고, 다른 IP 로 반환하면 아무것도 내려가지 않는다.
+     * 전역과 그 IP 몫을 함께 1 내린다 — 예약한 clientIp 로 반환해야 하고, 예약이 없는 IP 로 반환하면 아무것도 내려가지 않는다.
      * 그래서 IP 별 카운트의 합은 늘 전역 카운트와 같다.
      */
     public synchronized void releaseDailyQuota(String clientIp, LocalDateTime now) {

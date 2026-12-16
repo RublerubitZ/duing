@@ -44,6 +44,7 @@ Better Stack 이 이미 보내는 운영 채널이 따로 있으면 새 채널�
 Octomo(octoverse.kr) 는 **잔여 쿼터 조회 API 를 제공하지 않는다**(공개 엔드포인트는 `message/exists`·`qr-code` 둘뿐, 한도 초과는 429 로만 드러남).
 메시지의 `Octomo 호출(자체 집계, 오늘): n / 1,000` 은 앱 인메모리 카운터(`MoPollThrottle`, KST 자정 리셋, 재기동 시 0, 단일 인스턴스)의
 **우리 쪽 측정값**이다. 벤더 월 쿼터(Free 10,000/월)·잔여량은 Octomo 마이페이지 > 사용량에서만 확인한다.
+`n / 1,000` 이 낮아도 한 IP(한 네트워크)는 하루 몫(상한의 1/5)에서 막힐 수 있다(그 네트워크의 상태조회가 503 `SMS_POLL_NETWORK_QUOTA_EXCEEDED`). 그날 첫 몫 도달은 Sentry ERROR 로, 이후 네트워크는 WARN 로그로 알 수 있다.
 
 ### 동작 방식·장애 격리
 - 발행은 서비스 트랜잭션 안, 수신은 `@TransactionalEventListener(AFTER_COMMIT)` + `@Async("monitoringTaskExecutor")`.

@@ -356,6 +356,14 @@ class MoPollThrottleTest {
         assertThatCode(() -> pollThrottle.reserveDailyQuota(CLIENT_IP, NOW)).doesNotThrowAnyException();
         assertThatThrownBy(() -> pollThrottle.reserveDailyQuota(CLIENT_IP, NOW))
                 .isExactlyInstanceOf(PhoneVerificationException.SmsPollNetworkQuotaExceededException.class);
+
+        // 0 이 된 키는 지워진다 — 같은 IP 로 한 번 더 반환해도 다른 IP 의 예약까지 내려가지 않는다(IP 합 = 전역).
+        MoPollThrottle twoIpThrottle = new MoPollThrottle(DAILY_CALL_LIMIT);
+        twoIpThrottle.reserveDailyQuota(CLIENT_IP, NOW);
+        twoIpThrottle.reserveDailyQuota(OTHER_CLIENT_IP, NOW);
+        twoIpThrottle.releaseDailyQuota(CLIENT_IP, NOW);
+        twoIpThrottle.releaseDailyQuota(CLIENT_IP, NOW);
+        assertThat(twoIpThrottle.dailyUsage(NOW).usedCalls()).isEqualTo(1);
     }
 
     @Test
