@@ -9,6 +9,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import com.duing.common.IntegrationTestBase;
@@ -374,20 +375,23 @@ class ClubLogoThumbnailServiceTest extends IntegrationTestBase {
     }
 
     @Test
-    @DisplayName("작업 순서가 왔을 때 로고가 이미 바뀌었거나 썸네일이 있으면 내려받지 않고 건너뛴다 — 로고를 번갈아 바꿔도 변환은 한 번이다")
+    @DisplayName("작업 순서가 왔을 때 로고가 이미 바뀌었거나 썸네일이 있으면 내려받지 않고 건너뛴다")
     void staleJobsAreSkippedBeforeDownload() throws Exception {
         String currentLogoUrl = seedLogo(ImageFixture.png(800, 600, true), "png");
         String replacedLogoUrl = seedLogo(ImageFixture.png(900, 600, true), "png");
+        FileStorageService observedStorage = spy(fileStorageService);
+        ClubLogoThumbnailService observedService = new ClubLogoThumbnailService(
+                clubRepository, observedStorage, uploadedObjectService, eventPublisher, platformTransactionManager);
         Club club = saveClub(ClubStatus.ACTIVE, currentLogoUrl);
 
-        assertThat(clubLogoThumbnailService.generateAfterLogoChange(club.getId(), replacedLogoUrl, 42L))
+        assertThat(observedService.generateAfterLogoChange(club.getId(), replacedLogoUrl, 42L))
                 .isEqualTo(LogoThumbnailOutcome.SKIPPED);
-        assertThat(clubLogoThumbnailService.generateAfterLogoChange(club.getId(), currentLogoUrl, 42L))
+        assertThat(observedService.generateAfterLogoChange(club.getId(), currentLogoUrl, 42L))
                 .isEqualTo(LogoThumbnailOutcome.STORED);
-        assertThat(clubLogoThumbnailService.generateAfterLogoChange(club.getId(), currentLogoUrl, 42L))
+        assertThat(observedService.generateAfterLogoChange(club.getId(), currentLogoUrl, 42L))
                 .isEqualTo(LogoThumbnailOutcome.SKIPPED);
 
-        // 변환했다가 버린 작업은 RELEASED 추적 행을 남긴다 — 한 줄뿐이면 건너뛴 두 작업은 변환하지 않은 것이다.
+        verify(observedStorage, times(1)).download(any());
         assertThat(thumbnailTrackingRowCount()).isEqualTo(1);
     }
 
