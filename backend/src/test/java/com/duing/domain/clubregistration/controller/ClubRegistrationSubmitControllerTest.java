@@ -373,6 +373,19 @@ class ClubRegistrationSubmitControllerTest extends IntegrationTestBase {
     }
 
     @Test
+    @DisplayName("로고 주소에 NUL 문자가 있으면 업로드 조회·저장 전에 500 이 아니라 400 이고 동아리는 만들어지지 않는다")
+    void logoUrlWithNulIsBadRequest() {
+        ClubRegistrationFixture.Builder builder = ClubRegistrationFixture.college("공대밴드", 7);
+        builder.logoUrl = STUB_PREFIX + FilePurpose.LOGO.directory() + "/" + UUID.randomUUID() + "\u0000.png";
+
+        submit(requester, builder.toRequestBody())
+                .statusCode(HttpStatus.BAD_REQUEST.value())
+                .body("message", equalTo("로고는 두잉에 올린 동아리 로고 이미지만 쓸 수 있습니다."));
+
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM club", Integer.class)).isZero();
+    }
+
+    @Test
     @DisplayName("제출 트랜잭션은 접수 이벤트를 신청 id·동아리 id·이름과 함께 발행한다")
     void submissionPublishesSubmittedEvent() {
         Long clubId = clubRegistrationService.submit(

@@ -201,6 +201,10 @@ public class GeneralClubRegistrationService implements ClubRegistrationService {
         if (logoUrl == null) {
             return;
         }
+        // NUL 은 PostgreSQL 이 거부한다 — 업로드 조회 쿼리에 닿기 전에 로고 오류(400)로 막는다.
+        if (logoUrl.indexOf('\u0000') >= 0) {
+            throw new ClubRegistrationException.InvalidLogo();
+        }
         String storageKey = fileStorageService.toStorageKey(logoUrl);
         if (storageKey == null || !storageKey.startsWith(LOGO_KEY_PREFIX) || storageKey.contains("..")) {
             throw new ClubRegistrationException.InvalidLogo();
