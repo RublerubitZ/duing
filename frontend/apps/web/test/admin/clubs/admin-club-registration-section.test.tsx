@@ -165,14 +165,14 @@ describe('AdminClubDetailPage — 학생 등록 신청 자료(읽기)', () => {
     expect(inSection.getByText('승인되면 탐색 화면에 이렇게 보여요')).toBeInTheDocument();
     expect(section.querySelector('a[href="/clubs/1"]')).toBeNull();
     // 명단 표 — 머리글 1줄 + 25명.
-    const roster = inSection.getByRole('table', { name: '신청 명단' });
+    const roster = inSection.getByRole('table', { name: '회원 명단' });
     expect(within(roster).getAllByRole('row')).toHaveLength(26);
     // 이름 칸이 행 머리글이다 — 스크린리더가 칸마다 누구의 값인지 읽는다.
     const rowHeaders = within(roster).getAllByRole('rowheader');
     expect(rowHeaders).toHaveLength(25);
     expect(rowHeaders[0]).toHaveTextContent('이신청');
     // 표 상자는 세로로 스크롤된다 — 안에 포커스 받을 요소가 없으니 상자 자체가 키보드 포커스를 받고 이름을 가진다.
-    const rosterScrollArea = inSection.getByRole('region', { name: '신청 명단 25명' });
+    const rosterScrollArea = inSection.getByRole('region', { name: '회원 명단 25명' });
     expect(rosterScrollArea).toHaveAttribute('tabindex', '0');
     expect(rosterScrollArea).toContainElement(roster);
     expect(within(roster).getByText('부회장')).toBeInTheDocument();
@@ -261,7 +261,7 @@ describe('AdminClubDetailPage — 학생 등록 신청 자료(읽기)', () => {
     expect(within(section).getByRole('alert')).toHaveTextContent(
       '명단을 불러오지 못했습니다. 요건 점검·회칙과 승인·거절 버튼은 그대로 씁니다. 운영팀에 알려 주세요.',
     );
-    expect(within(section).queryByRole('table', { name: '신청 명단' })).not.toBeInTheDocument();
+    expect(within(section).queryByRole('table', { name: '회원 명단' })).not.toBeInTheDocument();
     const checks = within(section).getByRole('list', { name: '요건 점검' });
     // 임원·지도교수 두 행이 확인 불가다 — 미충족 색(coral)이 아니라 파기됨과 같은 중립 톤이다.
     const unavailableResults = within(checks).getAllByText('확인 불가');
@@ -308,7 +308,7 @@ describe('AdminClubDetailPage — 학생 등록 신청 자료(읽기)', () => {
 
     expect(within(section).getByText('중앙동아리로 신청 · 2026.12.28 10:00 · 탈퇴한 회원')).toBeInTheDocument();
     expect(within(section).queryByText(/이신청\(20240001\)/)).not.toBeInTheDocument();
-    expect(within(section).getByRole('table', { name: '신청 명단' })).toBeInTheDocument();
+    expect(within(section).getByRole('table', { name: '회원 명단' })).toBeInTheDocument();
   });
 
   it('파기된 신청이 재심사로 다시 승인 대기면 명단 자리에 파기 안내를, 요건 점검에 "파기됨"을 보인다', async () => {
@@ -719,7 +719,7 @@ describe('AdminClubDetailPage — 학생 등록 신청 승인·거절', () => {
     // 다시 받기가 404 로 실패해도 쿼리에는 직전 성공 data 가 남는다 — 섹션은 404 를 먼저 보고 접혀야 한다.
     // 취소된 신청의 명단과 승인·거절 버튼이 화면에 남으면 안 된다.
     await waitFor(() => expect(screen.queryByRole('region', { name: '신청 자료' })).not.toBeInTheDocument());
-    expect(screen.queryByRole('table', { name: '신청 명단' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('table', { name: '회원 명단' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '승인' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '거절' })).not.toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -946,7 +946,7 @@ describe('AdminClubDetailPage — 학생 등록 신청 승인·거절 경합과 
     // 창이 열린 동안 뒤 화면은 aria-hidden 이라 섹션을 역할로 찾지 못한다 — 창이 빠진 것을 먼저 기다린다.
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(screen.queryByRole('region', { name: '신청 자료' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('table', { name: '신청 명단' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('table', { name: '회원 명단' })).not.toBeInTheDocument();
     expect(await screen.findByText('동아리 정보를 불러오지 못했습니다.')).toBeInTheDocument();
 
     // 다시 받은 신청 자료가 돌아와도 닫힌 창은 저절로 다시 뜨지 않는다.

@@ -475,8 +475,8 @@ function RegistrationRoster({
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-2">
         <div className="flex flex-wrap items-baseline gap-x-1.5">
-          {/* '신청 명단' — 아래 '회원 n명'(실제 가입 회원) 섹션과 구분한다. 신청자가 적어 낸 명단이다(시안은 '회원 명단'). */}
-          <h3 id={ROSTER_HEADING_ID} className="text-[13px] font-semibold text-ink">{`신청 명단 ${members.length}명`}</h3>
+          {/* 제목은 시안대로 '회원 명단'이다 — 아래 실제 가입 회원 섹션의 제목은 '회원 n명'이다. */}
+          <h3 id={ROSTER_HEADING_ID} className="text-[13px] font-semibold text-ink">{`회원 명단 ${members.length}명`}</h3>
           <span className="text-[12px] text-charcoal-3">{`· 최소 ${registration.minMembersRequired}명`}</span>
         </div>
         <CopyButton label="명단 복사" value={rosterClipboardText(members)} />
@@ -492,7 +492,7 @@ function RegistrationRoster({
         className="max-h-[min(480px,70dvh)] overflow-auto rounded-md border border-line focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink"
       >
         <table className="w-full text-[13px]">
-          <caption className="sr-only">신청 명단</caption>
+          <caption className="sr-only">회원 명단</caption>
           <thead className="text-[12px] text-charcoal-3">
             <tr>
               {ROSTER_COLUMNS.map((column) => (
