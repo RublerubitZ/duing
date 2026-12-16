@@ -22,7 +22,8 @@
 
 - **신뢰 블록 없이 프록시를 켜면**: 모든 요청의 연결 상대가 Cloudflare 엣지가 되어, 같은 거점(PoP)을 쓰는 사용자 전원이
   IP 레이트리밋 버킷을 나눠 쓴다. 로그인 실패·휴대폰 인증 발송 등이 무더기로 막힌다(#1112 이전 상태).
-  휴대폰 인증 확인은 Octomo 일일 몫도 엣지 IP 단위(상한의 1/5)로 나눠 써 가장 먼저 막힌다(503 `SMS_POLL_NETWORK_QUOTA_EXCEEDED`, 자정까지).
+  휴대폰 인증 확인도 Octomo 일일 몫(상한의 1/5)을 엣지 IP 단위로 나눠 써, 한 엣지 IP 가 몫에 닿으면 그 엣지를 타는 사용자의 확인이
+  503 `SMS_POLL_NETWORK_QUOTA_EXCEEDED` 가 될 수 있다 — 신뢰 블록을 복원하면 키가 실제 IP 로 바뀌어 바로 풀린다(그동안 쓴 전역 집계는 자정까지 남는다).
   조회 요청 제한(한 IP 분당 GET·HEAD, 기본 1000)도 엣지 IP 단위로 세게 되어, 공격 트래픽이 섞이면 조회 전체가 429 가 될 수 있다 —
   이미 그렇게 됐으면 서버 `.env` 에 `DUING_RATE_LIMIT_API_READ_PER_MINUTE=0` 을 넣고 `docker compose up -d` 로 먼저 끈다.
   꺼졌는지는 `docker compose ps backend` 의 healthy 와 함께 `docker compose logs backend | grep '조회 요청 제한'` 의 시작 줄이

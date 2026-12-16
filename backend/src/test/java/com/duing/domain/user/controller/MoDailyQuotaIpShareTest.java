@@ -32,7 +32,8 @@ import org.springframework.http.HttpStatus;
  *
  * <p>요청마다 IP 를 바꿔야 해서 {@code X-Forwarded-For} 를 반영하는 설정({@code forward-headers-strategy=native})이
  * 필요하다 — 그 설정이 없는 {@link AuthPhoneVerificationTest} 와 나누고, 같은 설정의 {@code ForwardedClientIpTest} 와
- * 어노테이션을 똑같이 둬 컨텍스트를 함께 쓴다. XFF 값은 문서용 공인 대역이다(사설 대역은 톰캣 밸브가 신뢰 프록시로 보고 건너뛴다).
+ * 어노테이션을 똑같이 둬 컨텍스트를 함께 쓴다. XFF 값은 {@code ForwardedClientIpTest} 와 같은 문서용 공인 대역을 쓴다 —
+ * 값이 여러 개면 사설 대역은 톰캣 밸브가 신뢰 프록시로 보고 건너뛴다.
  */
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(
@@ -145,5 +146,13 @@ class MoDailyQuotaIpShareTest extends IntegrationTestBase {
                 .when().post("/api/v1/auth/phone-verifications?qr=true")
                 .then().statusCode(HttpStatus.CREATED.value())
                 .body("data.qrCode", nullValue());
+
+        // 대조군 — 몫이 남은 다른 IP 는 QR 을 그대로 받는다(번호별 쿨다운을 피하려 다른 번호).
+        given().contentType(ContentType.JSON)
+                .header("X-Forwarded-For", OTHER_CLIENT_IP)
+                .body(Map.of("phone", OTHER_PHONE))
+                .when().post("/api/v1/auth/phone-verifications?qr=true")
+                .then().statusCode(HttpStatus.CREATED.value())
+                .body("data.qrCode", equalTo(StubMoVerificationClient.STUB_QR_DATA_URL));
     }
 }
