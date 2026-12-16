@@ -55,15 +55,22 @@ public interface ClubRegistrationRepository extends JpaRepository<ClubRegistrati
 
     /**
      * 심사(승인·반려) 또는 취소 뒤 보관기간이 지난 신청 자료의 명단·지도교수 암호문을 지운다(스펙 §7-6). 회칙·회원 수·체크는 남긴다.
-     * 반려 뒤 재심사로 다시 대기가 된 건은 reviewed_at 이 지워져 대상이 아니다. 이미 파기된 행은 건드리지 않는다(멱등).
+     * 반려 뒤 재심사로 다시 대기가 된 건은 reviewed_at 이 지워져 대상이 아니다. 롤백한 옛 이미지가 지우지 않은 낡은 reviewed_at 이
+     * 남아도 동아리가 승인 대기(취소 안 됨·삭제 안 됨)면 건너뛴다 — 심사 중인 명단을 지우지 않게. 학생 취소는 동아리를 승인 대기 그대로
+     * soft delete 하므로(네이티브라 @SQLRestriction 이 안 걸린다) 삭제·취소 조건을 함께 걸어 그 건은 지금처럼 지운다.
+     * 이미 파기된 행은 건드리지 않는다(멱등). 런북(deploy/PRIVACY-REQUESTS.md)의 수동 파기 SQL 과 같은 조건이다.
      * 시각은 모두 system regime 벽시계다. 정렬·페이지가 없는 벌크 UPDATE 다(NativeQuerySortGuardTest).
      */
     @Modifying(clearAutomatically = true)
     @Query(value = """
-            UPDATE club_registration
+            UPDATE club_registration r
                SET encrypted_details = NULL, pii_purged_at = :purgedAt, updated_at = :purgedAt
-             WHERE pii_purged_at IS NULL
-               AND COALESCE(reviewed_at, cancelled_at) < :cutoff
+             WHERE r.pii_purged_at IS NULL
+               AND COALESCE(r.reviewed_at, r.cancelled_at) < :cutoff
+               AND NOT EXISTS (SELECT 1 FROM club c
+                                WHERE c.id = r.club_id
+                                  AND c.status = 'PENDING_APPROVAL' AND c.deleted_at IS NULL
+                                  AND r.cancelled_at IS NULL)
             """, nativeQuery = true)
     int purgeExpired(@Param("cutoff") LocalDateTime cutoff, @Param("purgedAt") LocalDateTime purgedAt);
 }
