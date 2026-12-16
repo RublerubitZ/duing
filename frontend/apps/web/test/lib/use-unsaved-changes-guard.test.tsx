@@ -7,7 +7,9 @@ vi.mock('@/app/_lib/useGuardedRouter', () => ({
   useGuardedRouter: () => ({ push, replace: vi.fn(), refresh: vi.fn() }),
 }));
 
-import { clearNavigationPending } from '@/app/_lib/backDismiss';
+import { OfflineNavigationGuard } from '@/app/_components/OfflineNavigationGuard';
+import { ToastProvider } from '@/app/_components/toast/ToastProvider';
+import { clearNavigationPending, isNavigationPending } from '@/app/_lib/backDismiss';
 import { toRoute } from '@/app/_lib/route';
 import { requestGuardedNavigation, useUnsavedChangesGuard } from '@/app/_lib/useUnsavedChangesGuard';
 
@@ -230,5 +232,54 @@ describe('useUnsavedChangesGuard — guardBack(뒤로가기)', () => {
 
     expect(window.history.state).toEqual({ marker: 'page' });
     expect(scrollToSpy).toHaveBeenCalledWith(window.scrollX, 120);
+  });
+});
+
+describe('useUnsavedChangesGuard — guardBack 을 켠 신청서 화면(제목·입력칸·링크)', () => {
+  // 신청서처럼 제목(tabindex)·입력칸·링크가 있는 화면.
+  function FormProbe() {
+    const { leaveDialog } = useUnsavedChangesGuard(true, { guardBack: true });
+    return (
+      <div>
+        <h1 tabIndex={-1}>동아리 등록 신청</h1>
+        <input aria-label="동아리 이름" />
+        <a href="/manage/clubs/1">대시보드</a>
+        {leaveDialog}
+      </div>
+    );
+  }
+
+  beforeEach(() => {
+    push.mockReset();
+    window.history.replaceState({ marker: 'older' }, '', '/test-page');
+    window.history.pushState({ marker: 'prev' }, '', '/test-page');
+    window.history.pushState({ marker: 'page' }, '', '/test-page');
+  });
+  afterEach(async () => {
+    cleanup();
+    clearNavigationPending();
+    await settle();
+  });
+
+  it('링크로 연 창을 취소하면 다음 뒤로가기 한 번에 다시 묻는다 — 먼저 등록된 OfflineNavigationGuard 의 이동 예약을 풀어 창 엔트리가 회수된다', async () => {
+    const user = userEvent.setup();
+    // providers 처럼 OfflineNavigationGuard 의 capture 리스너가 먼저 등록된다.
+    render(
+      <ToastProvider>
+        <OfflineNavigationGuard />
+        <FormProbe />
+      </ToastProvider>,
+    );
+
+    await user.click(screen.getByRole('link', { name: '대시보드' }));
+    expect(await screen.findByRole('dialog', { name: '저장하지 않은 변경이 있어요' })).toBeInTheDocument();
+    expect(isNavigationPending()).toBe(false);
+    await user.click(screen.getByRole('button', { name: '취소' }));
+    await settle();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    await pressBack();
+    expect(await screen.findByRole('dialog', { name: '저장하지 않은 변경이 있어요' })).toBeInTheDocument();
+    expect(push).not.toHaveBeenCalled();
   });
 });

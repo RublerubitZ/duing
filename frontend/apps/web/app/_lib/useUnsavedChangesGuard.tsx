@@ -5,7 +5,7 @@ import type { Route } from 'next';
 
 import { ConfirmDialog } from '@/app/_components/ConfirmDialog';
 import { runAfterOverlayTraversal } from '@/app/_lib/afterOverlayTraversal';
-import { hasPendingSelfTraversal, useBackDismiss } from '@/app/_lib/backDismiss';
+import { clearNavigationPending, hasPendingSelfTraversal, useBackDismiss } from '@/app/_lib/backDismiss';
 import { toLinkRoute } from '@/app/_lib/route';
 import { useGuardedRouter } from '@/app/_lib/useGuardedRouter';
 
@@ -127,6 +127,9 @@ export function useUnsavedChangesGuard(
       if (anchor.hasAttribute('download')) return;
       clickEvent.preventDefault();
       clickEvent.stopPropagation();
+      // 먼저 등록된 OfflineNavigationGuard 가 이 클릭에 이동 예약을 세웠다 — 막은 이동이라 풀어 둔다. 남기면(최대 8초) 확인 창을
+      // 취소할 때 창 엔트리 회수가 건너뛰어져 죽은 엔트리가 가드 위에 남고, 다음 뒤로가기가 아무 일도 하지 않는다.
+      clearNavigationPending();
       setPendingLeave({ kind: 'href', href: route });
     };
     const requestLeave = (href: Route) => {
