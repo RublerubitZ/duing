@@ -5,7 +5,13 @@ import type { Route } from 'next';
 
 import { ConfirmDialog } from '@/app/_components/ConfirmDialog';
 import { runAfterOverlayTraversal } from '@/app/_lib/afterOverlayTraversal';
-import { clearNavigationPending, hasPendingSelfTraversal, useBackDismiss } from '@/app/_lib/backDismiss';
+import {
+  clearNavigationPending,
+  hasPendingSelfTraversal,
+  isNavigationPending,
+  subscribeNavigationPending,
+  useBackDismiss,
+} from '@/app/_lib/backDismiss';
 import { toLinkRoute } from '@/app/_lib/route';
 import { useGuardedRouter } from '@/app/_lib/useGuardedRouter';
 
@@ -75,9 +81,17 @@ export function useUnsavedChangesGuard(
   // 뒤로가기가 창을 연 순간의 스크롤 자리(머무르기 때 되돌린다)·포커스 자리(창이 닫히면 되돌린다).
   const backScrollYRef = useRef(0);
   const backFocusRef = useRef<{ target: Element | null } | null>(null);
-  // 링크 이탈 확인에서 나가기를 골라 이동이 나간 뒤 — 그 이동이 끝나기 전에 누른 다른 링크는 막지 않는다(아래 onClick).
-  // shortcut: 그 이동이 끝내 화면을 바꾸지 못해도 다시 켜지 않는다(링크만 통과, beforeunload 는 그대로) — 그런 경로가 생기면 이동 결과로 되돌린다.
+  // 링크 이탈 확인에서 나가기로 보낸 이동이 로딩 중이다 — 그동안 누른 다른 링크는 막지 않는다(아래 onClick).
+  // 이동 예약의 수명을 따른다: 오프라인이라 이동이 안 나갔으면 켜지 않고, 예약이 풀리면(커밋·popstate·failsafe) 끈다 — 이동이 버려지거나
+  // 실패해 더러운 폼에 남아도 다시 묻는다. 예약 판정을 클릭 때 하면 안 된다 — OfflineNavigationGuard 가 같은 클릭에 예약을 먼저 세운다.
   const leavingRef = useRef(false);
+  useEffect(
+    () =>
+      subscribeNavigationPending(() => {
+        if (!isNavigationPending()) leavingRef.current = false;
+      }),
+    [],
+  );
 
   useBackDismiss(backGuardArmed, () => {
     // 히스토리 메뉴·빠른 연타로 이미 다른 주소에 닿았으면 묻지 않고 보낸다 — 창을 열면 떠나는 이전 페이지 위에 창 엔트리가 쌓인다.
@@ -221,8 +235,9 @@ export function useUnsavedChangesGuard(
         setPendingLeave(null);
         if (leave?.kind === 'back') setBackOutcome('leave');
         else if (leave) {
-          leavingRef.current = true;
           router.push(leave.href);
+          // 오프라인이면 push 가 막혀(토스트만) 예약이 서지 않는다 — 그때는 계속 묻는다.
+          leavingRef.current = isNavigationPending();
         }
       }}
     />

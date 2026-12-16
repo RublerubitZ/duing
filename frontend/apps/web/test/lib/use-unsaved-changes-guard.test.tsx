@@ -82,6 +82,36 @@ describe('useUnsavedChangesGuard', () => {
     expect(isNavigationPending()).toBe(true);
   });
 
+  it('오프라인이라 나가기가 이동하지 못했으면 계속 묻는다 — 다시 온라인이 된 뒤 링크를 눌러도 확인 창이 열린다', async () => {
+    onTestFinished(() => clearNavigationPending());
+    push.mockImplementation(() => markNavigationPending());
+    const user = userEvent.setup();
+    render(<Probe dirty />);
+    await user.click(screen.getByRole('link', { name: '대시보드' }));
+    // 창을 연 뒤 연결이 끊겼다 — useGuardedRouter 의 push 는 토스트만 내고 예약을 세우지 않는다(markNavigationPending 도 오프라인이면 무시).
+    const onLineSpy = vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false);
+    await user.click(screen.getByRole('button', { name: '나가기' }));
+    onLineSpy.mockRestore();
+    expect(isNavigationPending()).toBe(false);
+
+    await user.click(screen.getByRole('link', { name: '대시보드' }));
+    expect(screen.getByRole('dialog', { name: '저장하지 않은 변경이 있어요' })).toBeInTheDocument();
+  });
+
+  it('나가기로 보낸 이동의 예약이 풀리면(커밋·popstate·failsafe) 다시 묻는다 — 이동이 버려져 더러운 폼에 남은 경우', async () => {
+    onTestFinished(() => clearNavigationPending());
+    push.mockImplementation(() => markNavigationPending());
+    const user = userEvent.setup();
+    render(<Probe dirty />);
+    await user.click(screen.getByRole('link', { name: '대시보드' }));
+    await user.click(screen.getByRole('button', { name: '나가기' }));
+
+    // 브라우저 뒤로가기가 로딩 중인 이동을 버리는 등으로 예약이 풀렸다(popstate·커밋·failsafe 모두 이 함수로 푼다).
+    act(() => clearNavigationPending());
+    await user.click(screen.getByRole('link', { name: '대시보드' }));
+    expect(screen.getByRole('dialog', { name: '저장하지 않은 변경이 있어요' })).toBeInTheDocument();
+  });
+
   it('dirty 면 beforeunload 를 막는다', () => {
     render(<Probe dirty />);
     const event = new Event('beforeunload', { cancelable: true });
