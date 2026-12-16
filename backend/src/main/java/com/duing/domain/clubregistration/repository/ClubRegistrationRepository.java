@@ -14,6 +14,12 @@ public interface ClubRegistrationRepository extends JpaRepository<ClubRegistrati
 
     Optional<ClubRegistration> findByClubId(Long clubId);
 
+    /**
+     * 신청자가 since 뒤에 만든 신청 행 수 — 하루 제출 상한(ClubRegistrationRequirementPolicy.SUBMISSION_LIMIT)에 쓴다.
+     * 취소·반려·승인·파기 여부를 보지 않고 모두 센다. idx_club_registration_requester_created 를 탄다(system regime 벽시계).
+     */
+    long countByRequesterUserIdAndCreatedAtAfter(Long requesterUserId, LocalDateTime since);
+
     /** 동아리 잠금 뒤에 잡는다 — 잠금 순서 users → club → club_registration → club_member(스펙 §4). */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT registration FROM ClubRegistration registration WHERE registration.clubId = :clubId")

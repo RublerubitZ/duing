@@ -1,8 +1,10 @@
 package com.duing.domain.clubregistration.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.nullValue;
 
 import com.duing.common.IntegrationTestBase;
 import com.duing.common.TestcontainersConfiguration;
@@ -13,6 +15,7 @@ import com.duing.domain.club.entity.ClubCategory;
 import com.duing.domain.club.repository.ClubRepository;
 import com.duing.domain.clubregistration.entity.ClubRegistrationOfficerRole;
 import com.duing.domain.clubregistration.event.ClubRegistrationSubmittedEvent;
+import com.duing.domain.clubregistration.exception.ClubRegistrationException;
 import com.duing.domain.clubregistration.service.ClubRegistrationService;
 import com.duing.domain.clubregistration.service.dto.ClubRegistrationAdvisor;
 import com.duing.domain.clubregistration.service.dto.ClubRegistrationDetails;
@@ -25,11 +28,14 @@ import com.duing.global.file.FilePurpose;
 import com.duing.global.file.entity.UploadedObject;
 import com.duing.global.file.entity.UploadedObjectStatus;
 import com.duing.global.file.repository.UploadedObjectRepository;
+import com.duing.global.monitoring.event.ClubCreatedEvent;
+import com.duing.global.time.TimeMapper;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.restassured.RestAssured;
 import io.restassured.http.ContentType;
 import io.restassured.response.ValidatableResponse;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.List;
@@ -66,6 +72,7 @@ class ClubRegistrationSubmitControllerTest extends IntegrationTestBase {
     @Autowired JdbcTemplate jdbcTemplate;
     @Autowired ApplicationEvents applicationEvents;
     @Autowired ObjectMapper objectMapper;
+    @Autowired Clock clock;
 
     private User requester;
 
@@ -378,6 +385,52 @@ class ClubRegistrationSubmitControllerTest extends IntegrationTestBase {
                     assertThat(event.clubName()).isEqualTo("공대밴드");
                     assertThat(event.registrationId()).isNotNull();
                 });
+    }
+
+    @Test
+    @DisplayName("24시간 안에 5번 신청한 학생의 6번째 신청은 429 이고 동아리·신청 자료·알림 이벤트가 생기지 않는다")
+    void sixthSubmissionWithinTwentyFourHoursIsTooManyRequests() {
+        submitAndCancelFiveTimes(requester);
+        int clubsBefore = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM club", Integer.class);
+
+        Throwable thrown = catchThrowable(() -> clubRegistrationService.submit(
+                ClubRegistrationFixture.college("여섯번째밴드", 7).toCommand(requester.getId())));
+        submit(requester, ClubRegistrationFixture.college("일곱번째밴드", 7).toRequestBody())
+                .statusCode(HttpStatus.TOO_MANY_REQUESTS.value())
+                .body("ok", equalTo(false))
+                .body("message", equalTo("동아리 등록 신청은 24시간 동안 5번까지 할 수 있습니다. 24시간 뒤에 다시 시도해 주세요."))
+                .body("code", nullValue());
+
+        assertThat(thrown).isInstanceOf(ClubRegistrationException.SubmissionLimitExceeded.class);
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM club", Integer.class)).isEqualTo(clubsBefore);
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM club_registration WHERE requester_user_id = ?",
+                Integer.class, requester.getId())).isEqualTo(5);
+        assertThat(applicationEvents.stream(ClubRegistrationSubmittedEvent.class)).hasSize(5);
+        assertThat(applicationEvents.stream(ClubCreatedEvent.class)).hasSize(5);
+    }
+
+    @Test
+    @DisplayName("24시간이 지난 신청은 횟수에 들지 않고, 다른 학생의 신청 횟수는 서로 영향을 주지 않는다")
+    void submissionsOlderThanTwentyFourHoursAndOtherStudentsDoNotCount() {
+        submitAndCancelFiveTimes(requester);
+        Long oldestRegistrationId = jdbcTemplate.queryForObject(
+                "SELECT MIN(id) FROM club_registration WHERE requester_user_id = ?", Long.class, requester.getId());
+        jdbcTemplate.update("UPDATE club_registration SET created_at = ? WHERE id = ?",
+                TimeMapper.systemNow(clock).minusHours(24).minusMinutes(1), oldestRegistrationId);
+        User anotherStudent = userRepository.save(ClubRegistrationFixture.student("20261002"));
+
+        submit(requester, ClubRegistrationFixture.college("여섯번째밴드", 7).toRequestBody())
+                .statusCode(HttpStatus.CREATED.value());
+        submit(anotherStudent, ClubRegistrationFixture.college("다른학생밴드", 7).toRequestBody())
+                .statusCode(HttpStatus.CREATED.value());
+    }
+
+    private void submitAndCancelFiveTimes(User student) {
+        for (int attempt = 1; attempt <= 5; attempt++) {
+            clubRegistrationService.submit(
+                    ClubRegistrationFixture.college("밴드" + attempt, 7).toCommand(student.getId()));
+            clubRegistrationService.cancelMine(student.getId());
+        }
     }
 
     private ValidatableResponse submit(User user, Map<String, Object> body) {

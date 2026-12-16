@@ -59,6 +59,12 @@ public class GeneralClubRegistrationService implements ClubRegistrationService {
         // ① users 잠금 — 같은 학생의 제출·취소·탈퇴를 직렬화한다. 이 트랜잭션의 첫 조회다
         //    (잠금 순서 users → club → club_registration → club_member, 스펙 §4).
         userRepository.findByIdForUpdate(requesterId).orElseThrow(UserException.UserNotFoundException::new);
+        // ①-1 제출 상한 — 잠금 뒤에 세야 동시 제출이 상한을 함께 넘지 못한다. 어떤 쓰기(②의 취소 포함)보다 먼저다.
+        if (clubRegistrationRepository.countByRequesterUserIdAndCreatedAtAfter(requesterId,
+                TimeMapper.systemNow(clock).minus(ClubRegistrationRequirementPolicy.SUBMISSION_LIMIT_WINDOW))
+                >= ClubRegistrationRequirementPolicy.SUBMISSION_LIMIT) {
+            throw new ClubRegistrationException.SubmissionLimitExceeded();
+        }
         // ② 열린 신청 — 승인 대기면 409, 반려면 같은 트랜잭션에서 취소하고 새로 받는다(다시 신청).
         //    뒤 단계가 실패하면 취소까지 함께 롤백된다.
         lockOpenRegistrationClub(requesterId).ifPresent(openClub -> {

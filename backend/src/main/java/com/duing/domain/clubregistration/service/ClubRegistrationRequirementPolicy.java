@@ -11,6 +11,7 @@ import com.duing.domain.clubregistration.service.dto.query.ClubRegistrationRequi
 import com.duing.domain.clubregistration.service.dto.query.ClubRegistrationRequirementCheck.Outcome;
 import com.duing.domain.clubregistration.service.dto.query.ClubRegistrationRequirementCheck.Requirement;
 import com.duing.domain.user.entity.College;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumMap;
@@ -47,6 +48,12 @@ public final class ClubRegistrationRequirementPolicy {
     public static final int ADVISOR_DEPARTMENT_MAX = 100;
     /** 중앙동아리 분과 — 프론트 {@code apps/web/app/clubs/_lib/clubs.ts} 의 DIVISIONS 와 같다(바꾸면 둘 다). */
     public static final List<String> DIVISIONS = List.of("문화예술", "사회", "스포츠레저", "전시창작", "종교", "학술");
+    /**
+     * 신청자별 제출 상한 — 직전 24시간(굴러가는 창) 안에 만든 신청 행 수로 센다. 취소·반려 뒤 다시 신청·승인·파기 여부와
+     * 무관하게 모든 행이 든다. 서버 전용 값이다(프론트는 옮겨 두지 않고 429 메시지를 그대로 보여 준다).
+     */
+    public static final int SUBMISSION_LIMIT = 5;
+    public static final Duration SUBMISSION_LIMIT_WINDOW = Duration.ofHours(24);
 
     private static final Pattern STUDENT_ID = Pattern.compile("\\d{8}");
     // 가입 화면의 휴대전화 규칙과 같다(IssuePhoneVerificationRequest).
