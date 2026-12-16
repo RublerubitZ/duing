@@ -128,6 +128,9 @@ export function useUnsavedChangesGuard(
         // 나가기 — 가드가 받아 둔 원래 뒤로가기를 한 번 한다. 머무르기 — 창 엔트리 회수의 스크롤 복원을 되돌리고 가드 엔트리를 다시
         // 쌓는다(그 push 가 지금 자리를 페이지 엔트리에 적어 다음 뒤로가기의 복원도 이 자리가 된다).
         if (backOutcome === 'leave') {
+          // 창 엔트리는 창을 연 커밋(다음 프레임의 자리 되돌리기 전)에 쌓여 페이지 엔트리에 옛 자리가 적혔을 수 있다 — 방금 회수
+          // popstate 가 그리로 돌려 놓았으니 떠나는 traversal 이 끝날 때까지 폼 맨 위가 보이지 않게 머문 자리로 먼저 돌린다.
+          window.scrollTo(window.scrollX, backScrollYRef.current);
           window.history.back();
           return;
         }

@@ -311,6 +311,39 @@ describe('useUnsavedChangesGuard — guardBack 을 켠 신청서 화면(제목·
     expect(hasOverlayMarker()).toBe(true);
   });
 
+  it('뒤로가기로 연 창에서 나가기를 고르면 떠나는 뒤로가기 전에 머문 스크롤 자리로 돌려 둔다 — 창 엔트리 회수가 옛 자리로 돌려 놓아도', async () => {
+    const user = userEvent.setup();
+    render(<FormProbe />);
+    setScrollY(900);
+    window.dispatchEvent(new Event('scroll'));
+    setScrollY(0);
+
+    await pressBack();
+    await screen.findByRole('dialog', { name: '저장하지 않은 변경이 있어요' });
+    // 앞 시험의 spy 가 남아 있으면 같은 spy 가 돌아온다 — 이 시험의 호출만 센다.
+    const scrollToSpy = vi.spyOn(window, 'scrollTo');
+    scrollToSpy.mockClear();
+    const backSpy = vi.spyOn(window.history, 'back');
+    backSpy.mockClear();
+    const reclaimed = nextPopState();
+    await user.click(screen.getByRole('button', { name: '나가기' }));
+    await act(async () => {
+      await reclaimed;
+    });
+    const leftPage = nextPopState();
+    await act(async () => {
+      await leftPage;
+    });
+
+    // 첫 back() 은 창 엔트리 회수, 마지막 back() 이 떠나는 뒤로가기다 — 그 바로 앞에 자리를 돌린다.
+    expect(backSpy).toHaveBeenCalledTimes(2);
+    expect(scrollToSpy).toHaveBeenCalledWith(window.scrollX, 900);
+    const lastScrollOrder = scrollToSpy.mock.invocationCallOrder.at(-1) ?? 0;
+    expect(lastScrollOrder).toBeGreaterThan(backSpy.mock.invocationCallOrder[0] ?? Infinity);
+    expect(lastScrollOrder).toBeLessThan(backSpy.mock.invocationCallOrder[1] ?? 0);
+    expect(window.history.state).toEqual({ marker: 'prev' });
+  });
+
   it('뒤로가기로 연 창을 취소·Escape 로 닫으면 그때 포커스가 있던 입력칸으로, 그 자리가 없으면 페이지 제목으로 되돌린다', async () => {
     const user = userEvent.setup();
     render(<FormProbe />);
