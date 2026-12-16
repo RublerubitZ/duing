@@ -83,6 +83,7 @@ describe('buildJobStatusRows — 결과 한 줄', () => {
     const partial = { health: 'PARTIAL', lastOutcome: 'PARTIAL', failedCount: 1 };
     expect(onlyRow(statusOf({ job: 'RECRUITMENT_AUTO_CLOSE', ...partial })).resultText).toBe('오늘 00:40 · 2건 마감 · 1건 실패');
     expect(onlyRow(statusOf({ job: 'FEDERATION_INQUIRY_PURGE', ...partial })).resultText).toBe('오늘 00:40 · 2건 파기 · 첨부 1건 삭제 못 함');
+    expect(onlyRow(statusOf({ job: 'CLUB_REGISTRATION_PURGE', ...partial })).resultText).toBe('오늘 00:40 · 2건 파기 · 1건 실패');
     const crawlAt = '2026-10-30T02:52:00Z';
     expect(onlyRow(statusOf({ job: 'FACILITY_RESERVATION_CRAWL', ...partial, lastFinishedAt: crawlAt, failedCount: 2 })).resultText).toBe(
       '8분 전 · 시설 2곳 수집 실패',
@@ -103,6 +104,7 @@ describe('buildJobStatusRows — 결과 한 줄', () => {
       '오늘 00:40 · 운영진 알림 3건 실패',
     );
     expect(onlyRow(statusOf({ job: 'FEDERATION_INQUIRY_PURGE', ...partialNothingDone, failedCount: 1 })).resultText).toBe('오늘 00:40 · 첨부 1건 삭제 못 함');
+    expect(onlyRow(statusOf({ job: 'CLUB_REGISTRATION_PURGE', ...partialNothingDone, failedCount: 1 })).resultText).toBe('오늘 00:40 · 1건 파기 실패');
     expect(
       onlyRow(statusOf({ job: 'FACILITY_BOOKING_MATCHING', ...partialNothingDone, failedCount: 2, lastFinishedAt: '2026-10-30T02:52:00Z' })).resultText,
     ).toBe('8분 전 · 일부 확인 못 함');

@@ -1,16 +1,17 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { useAuthStore } from '@duing/stores';
 
 const mockReplace = vi.fn();
+const mockPush = vi.fn();
 const mockListQuery = vi.fn();
 
 // 페이지가 공통 상단바를 품는다 — 상단바는 hooks 를 쓰므로 이 파일의 hooks mock 과 함께 걸어야 한다.
 vi.mock('@/app/_components/HomeNav', () => ({ HomeNav: () => <nav data-testid="home-nav" /> }));
 
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: vi.fn(), replace: mockReplace }),
+  useRouter: () => ({ push: mockPush, replace: mockReplace }),
 }));
 vi.mock('@duing/hooks', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@duing/hooks')>()),
@@ -35,6 +36,7 @@ import NotificationsPage from '@/app/notifications/page';
 beforeEach(() => {
   useAuthStore.setState(useAuthStore.getInitialState(), true);
   mockReplace.mockClear();
+  mockPush.mockClear();
   mockListQuery.mockReset();
   mockListQuery.mockReturnValue({
     data: { pages: [{ content: [] }] },
@@ -122,6 +124,43 @@ describe('NotificationsPage — 렌더는 status, 이동은 확정 신호', () =
     expect(errorText).not.toContain('same key');
     expect(screen.getByRole('button', { name: /개인 알림/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /전체 공지 알림/ })).toBeInTheDocument();
+  });
+
+  // 새 백엔드가 이 화면이 모르는 종류를 보내도(옛 프론트) 줄을 숨기거나 깨지지 않고 기본 '알림' 배지로 그린다.
+  it('모르는 알림 종류는 기본 "알림" 배지로 그리고, 눌러서 링크로 이동한다', () => {
+    useAuthStore.getState().seedSession('authenticated');
+    mockListQuery.mockReturnValue({
+      data: {
+        pages: [
+          {
+            content: [
+              {
+                source: 'PERSONAL',
+                id: 11,
+                type: 'FUTURE_TYPE',
+                title: '앞으로 생길 알림',
+                body: '본문',
+                linkUrl: '/me/club-registration',
+                isRead: false,
+                readAt: null,
+                createdAt: new Date().toISOString(),
+              },
+            ],
+          },
+        ],
+      },
+      isLoading: false,
+      hasNextPage: false,
+      isFetchingNextPage: false,
+      fetchNextPage: vi.fn(),
+    });
+
+    render(<NotificationsPage />);
+
+    const futureRow = screen.getByRole('button', { name: /앞으로 생길 알림/ });
+    expect(within(futureRow).getByText('알림')).toHaveClass('bg-sage-mist', 'text-ink-deep');
+    fireEvent.click(futureRow);
+    expect(mockPush).toHaveBeenCalledWith('/me/club-registration');
   });
 
   it('로그인 여부와 무관하게 공통 상단바를 렌더한다', () => {
