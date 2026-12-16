@@ -93,9 +93,20 @@ describe('NotificationSheet — 데스크탑 우측 알림 패널', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /가입 신청 도착/ }));
 
-    expect(mockReadMutate).toHaveBeenCalledWith({ source: 'PERSONAL', id: 1 });
+    expect(mockReadMutate).toHaveBeenCalledWith({ source: 'PERSONAL', id: 1, type: 'RECRUITMENT_OPENED' });
     expect(onOpenChange).toHaveBeenCalledWith(false);
     expect(mockPush).toHaveBeenCalledWith('/manage/clubs/1/applicants');
+  });
+
+  // 읽음 처리 훅이 종류를 보고 등록 신청 요약을 다시 받게 한다(같은 주소의 현황은 다시 마운트되지 않는다).
+  it('등록 신청 결과 알림을 누르면 종류를 함께 넘겨 읽음 처리한다', () => {
+    setList([makeNotification({ id: 3, type: 'CLUB_REGISTRATION_APPROVED', title: '동아리 등록이 승인됐어요', linkUrl: '/me/club-registration' })]);
+    render(<NotificationSheet open onOpenChange={vi.fn()} unreadCount={1} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /동아리 등록이 승인됐어요/ }));
+
+    expect(mockReadMutate).toHaveBeenCalledWith({ source: 'PERSONAL', id: 3, type: 'CLUB_REGISTRATION_APPROVED' });
+    expect(mockPush).toHaveBeenCalledWith('/me/club-registration');
   });
 
   it('모두 읽음 버튼이 readAll 뮤테이션을 호출한다', () => {

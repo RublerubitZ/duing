@@ -19,6 +19,7 @@ import {
   useMyClubRegistrationQuery,
   useSubmitClubRegistrationMutation,
 } from '../src/clubRegistrations';
+import { useNotificationSourceAwareReadMutation } from '../src/notifications';
 import { shouldRetryQuery } from '../src/retry';
 
 const BASE = 'http://localhost:8080/api/v1';
@@ -361,5 +362,42 @@ describe('useCancelClubRegistrationMutation', () => {
     expect(mineRequestsAtReject).toBe(2);
     expect(queryClient.getQueryData(clubRegistrationQueryKeys.details)).toEqual(rejectedDetail);
     expect(queryClient.getQueryState(clubRegistrationQueryKeys.details)?.isInvalidated).toBe(true);
+  });
+});
+
+describe('useNotificationSourceAwareReadMutation — 등록 신청 결과 알림', () => {
+  // 결과 알림은 같은 주소로 보내 띄워 둔 현황이 다시 마운트되지 않는다 — 누를 때 요약을 다시 받아야 현황이 바뀐다.
+  it.each([
+    { notificationType: 'CLUB_REGISTRATION_APPROVED', expectedMineRequests: 2, outcome: '요약을 다시 받는다' },
+    { notificationType: 'RECRUITMENT_OPENED', expectedMineRequests: 1, outcome: '요약을 다시 받지 않는다' },
+  ] as const)('$notificationType 알림을 읽으면 $outcome — 명단 상세는 어느 쪽도 부르지 않는다', async ({ notificationType, expectedMineRequests }) => {
+    let mineRequests = 0;
+    let detailsRequests = 0;
+    let readRequests = 0;
+    server.use(
+      http.get(MINE_URL, () => {
+        mineRequests += 1;
+        return HttpResponse.json({ ok: true, data: pendingSummary, message: null });
+      }),
+      http.get(DETAILS_URL, () => {
+        detailsRequests += 1;
+        return HttpResponse.json({ ok: true, data: null, message: null });
+      }),
+      http.patch(`${BASE}/me/notifications/:notificationId/read`, () => {
+        readRequests += 1;
+        return HttpResponse.json({ ok: true, data: null, message: null });
+      }),
+    );
+    const { result } = renderHook(
+      () => ({ mine: useMyClubRegistrationQuery(), read: useNotificationSourceAwareReadMutation() }),
+      { wrapper: makeWrapper(newQueryClient()) },
+    );
+    await waitFor(() => expect(result.current.mine.isSuccess).toBe(true));
+
+    await act(() => result.current.read.mutateAsync({ source: 'PERSONAL', id: 9, type: notificationType }));
+
+    await waitFor(() => expect(mineRequests).toBe(expectedMineRequests));
+    expect(readRequests).toBe(1);
+    expect(detailsRequests).toBe(0);
   });
 });

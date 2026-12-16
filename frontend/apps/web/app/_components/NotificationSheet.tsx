@@ -58,7 +58,7 @@ export function NotificationSheet({ open, onOpenChange, unreadCount }: Props) {
   const notifications = listQuery.data?.pages.flatMap((page) => page.content) ?? [];
 
   const handleItemClick = (notification: Notification) => {
-    readMutation.mutate({ source: notification.source, id: notification.id });
+    readMutation.mutate({ source: notification.source, id: notification.id, type: notification.type });
     const destination = toLinkRoute(notification.linkUrl);
     // 시트 닫기와 겹치는 이동 — 뒤로가기 흡수 엔트리 회수가 router.push 를 되돌려 삼키지 않게 한다.
     if (destination) skipNextOverlayReclaim();

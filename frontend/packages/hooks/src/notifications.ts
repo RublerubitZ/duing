@@ -7,8 +7,9 @@ import {
   type QueryClient,
   type QueryKey,
 } from '@tanstack/react-query';
-import type { Notification, NotificationSource, PageResponse } from '@duing/types';
+import type { Notification, NotificationSource, NotificationType, PageResponse } from '@duing/types';
 import { useApiClient } from './api-context';
+import { clubRegistrationQueryKeys } from './clubRegistrationQueryKeys';
 import { notificationQueryKeys } from './notificationQueryKeys';
 
 const NOTIFICATION_PAGE_SIZE = 20;
@@ -109,13 +110,17 @@ export function useNotificationSourceAwareReadMutation() {
   const client = useApiClient();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ source, id }: { source: NotificationSource; id: number }) => {
+    mutationFn: ({ source, id }: { source: NotificationSource; id: number; type: NotificationType | null }) => {
       if (source === 'BROADCAST') {
         return client.notifications.markBroadcastRead(id);
       }
       return client.notifications.markRead(id);
     },
     onMutate: async (target) => {
+      // 등록 신청 결과 알림은 같은 주소(/me/club-registration)로 보내 띄워 둔 현황이 다시 마운트되지 않는다 — 요약만 다시 받게 한다.
+      if (target.type?.startsWith('CLUB_REGISTRATION_')) {
+        void queryClient.invalidateQueries({ queryKey: clubRegistrationQueryKeys.mine });
+      }
       const context = await snapshotForRollback(queryClient);
       applyOptimisticRead(queryClient, target);
       return context;
