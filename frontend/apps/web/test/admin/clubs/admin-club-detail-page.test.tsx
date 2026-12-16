@@ -213,6 +213,7 @@ describe('AdminClubDetailPage', () => {
     await screen.findByText('홍길동');
     // <strong> 로 파싱돼 렌더된다 — 원시 <p>/<strong> 문자열은 노출되지 않는다.
     expect(screen.getByText('리치').tagName).toBe('STRONG');
+    expect(screen.queryByText(/소개에 이미지가 있어/)).toBeNull();
     expect(screen.queryByText((content) => content.includes('<strong>'))).toBeNull();
   });
 
@@ -229,6 +230,7 @@ describe('AdminClubDetailPage', () => {
     renderPage();
     expect(await screen.findByText('이미지 앞뒤')).toBeInTheDocument();
     expect(document.querySelector('img[src*="evil.example.com"]')).toBeNull();
+    expect(screen.getByText(/소개에 이미지가 있어/)).toBeInTheDocument();
   });
 
   it('예전에 # 를 붙여 저장한 태그도 # 하나로 보여준다', async () => {

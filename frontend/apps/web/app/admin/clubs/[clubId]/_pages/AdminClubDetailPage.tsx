@@ -40,11 +40,19 @@ const MEMBER_PAGE_SIZE = 20;
 const ClubDescription = memo(function ClubDescription({ description }: { description: string }) {
   if (STORED_RICH_HTML_LEADING.test(description)) {
     return (
-      <div
-        className={PROSE_CLASS}
-        // eslint-disable-next-line react/no-danger -- sanitizeNoticeHtml 로 정화한 HTML 만 주입
-        dangerouslySetInnerHTML={{ __html: sanitizeNoticeHtml(description, { images: false }) }}
-      />
+      <>
+        <div
+          className={PROSE_CLASS}
+          // eslint-disable-next-line react/no-danger -- sanitizeNoticeHtml 로 정화한 HTML 만 주입
+          dangerouslySetInnerHTML={{ __html: sanitizeNoticeHtml(description, { images: false }) }}
+        />
+        {/* 공개 상세에는 이미지가 나온다 — 숨긴 채로 승인하지 않게 알린다. */}
+        {/<img\b/i.test(description) && (
+          <p className="mt-1 text-xs text-danger">
+            소개에 이미지가 있어 여기에는 표시하지 않았습니다. 공개 화면에는 보입니다.
+          </p>
+        )}
+      </>
     );
   }
   return <div className="whitespace-pre-wrap text-charcoal text-[13px]">{description}</div>;
