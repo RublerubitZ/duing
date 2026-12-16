@@ -48,6 +48,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -337,6 +339,41 @@ class FacilityBookingAdminServiceIntegrationTest extends IntegrationTestBase {
 
         assertThatThrownBy(() -> adminService.approve(admin.getId(), blocked))
                 .isInstanceOf(FacilityBookingException.SchoolConflictException.class);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ClubStatus.class, names = {"PENDING_APPROVAL", "REJECTED"})
+    @DisplayName("승인 전 동아리(승인 대기·반려)가 같은 정규화 키를 써도 운영 중인 동아리의 확보 행·자기 반영 행 판정은 그대로다 — 학생 등록 신청만으로 예약이 막히지 않는다")
+    void approveIgnoresNameCollisionWithUnapprovedClub(ClubStatus unapprovedStatus) throws Exception {
+        Fixture fixture = fixture();
+        User admin = saveUser("총동연");
+        LocalDate date = bookableDate();
+        String ownName = fixture.club().getName();
+        Club securedClub = saveActiveClub("확보동아리");
+        securedClub.changeFacilitySecuredTimeTarget(true);
+        clubRepository.save(securedClub);
+        Field statusField = Club.class.getDeclaredField("status");
+        statusField.setAccessible(true);
+        for (String collidingName : List.of(ownName + "(공대)", securedClub.getName() + "(공대)")) {
+            Club unapprovedClub = Club.create(collidingName, ClubCategory.OTHER, null, "설명", null);
+            statusField.set(unapprovedClub, unapprovedStatus);
+            clubRepository.save(unapprovedClub);
+        }
+        facilityReservationRepository.save(FacilityReservation.create(
+                fixture.facility().getId(), sequence.getAndIncrement(), YearMonth.from(date), date,
+                LocalTime.of(9, 0), LocalTime.of(22, 0), securedClub.getName(), true, LocalDateTime.now()));
+
+        Long overSecuredRow = pendingBooking(fixture, date, 13, 15);
+        Long overOwnReflection = pendingBooking(fixture, date, 18, 20);
+        facilityReservationRepository.save(FacilityReservation.create(
+                fixture.facility().getId(), sequence.getAndIncrement(), YearMonth.from(date), date,
+                LocalTime.of(18, 0), LocalTime.of(20, 0), ownName, false, LocalDateTime.now()));
+
+        for (Long bookingId : List.of(overSecuredRow, overOwnReflection)) {
+            adminService.approve(admin.getId(), bookingId);
+            assertThat(bookingRepository.findById(bookingId).orElseThrow().getStatus())
+                    .isEqualTo(BookingStatus.APPROVED);
+        }
     }
 
     @Test

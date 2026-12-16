@@ -30,8 +30,12 @@ public interface ClubRepository extends JpaRepository<Club, Long>, ClubRepositor
 
     // 매칭 스케줄러가 10분마다 전 동아리를 읽는다 — 엔티티(TEXT·jsonb 포함 35컬럼) 대신
     // 필요한 컬럼만 뽑아 DB egress 를 줄인다. JPQL 도 @SQLRestriction 이 적용되어 soft delete 는 제외된다.
-    @Query("SELECT club.name FROM Club club")
-    List<String> findAllNames();
+    // 승인 전(승인 대기·반려) 동아리는 뺀다 — 등록 신청은 학생 누구나 낼 수 있어, 심사 전 이름이 시설의 정규화 키 충돌에 끼면
+    // 운영 중인 동아리의 확정·승인이 막힌다. 승인 전 동아리는 시설을 예약할 수 없어 빼도 남의 행을 자기 행으로 오인하지 않는다.
+    @Query("SELECT club.name FROM Club club WHERE club.status NOT IN ("
+            + "com.duing.domain.club.entity.ClubStatus.PENDING_APPROVAL, "
+            + "com.duing.domain.club.entity.ClubStatus.REJECTED)")
+    List<String> findApprovedNames();
 
     @Query("SELECT club.id AS id, club.name AS name FROM Club club WHERE club.id IN :clubIds")
     List<ClubNameProjection> findNameRowsByIdIn(@Param("clubIds") Collection<Long> clubIds);
@@ -42,9 +46,12 @@ public interface ClubRepository extends JpaRepository<Club, Long>, ClubRepositor
     Optional<ClubStatus> findStatusById(@Param("clubId") Long clubId);
 
     // 시설 크롤 분류(기본 확보 시간 대상)·어드민 크롤 현황 매칭이 호출한다 — 정규화 키 충돌 판정에 전체
-    // 동아리 이름이 필요해 플래그 필터 없이 뽑되, 엔티티 대신 필요한 컬럼만 프로젝션한다(findAllNames 전례).
+    // 동아리 이름이 필요해 플래그 필터 없이 뽑되, 엔티티 대신 필요한 컬럼만 프로젝션한다(findApprovedNames 전례).
+    // 승인 전 동아리는 findApprovedNames 와 같은 이유로 뺀다 — 확보 대상으로 미리 켜 두었으면 승인 뒤부터 적용된다.
     @Query("SELECT club.id AS id, club.name AS name, "
-            + "club.facilitySecuredTimeTarget AS facilitySecuredTimeTarget FROM Club club")
+            + "club.facilitySecuredTimeTarget AS facilitySecuredTimeTarget FROM Club club "
+            + "WHERE club.status NOT IN (com.duing.domain.club.entity.ClubStatus.PENDING_APPROVAL, "
+            + "com.duing.domain.club.entity.ClubStatus.REJECTED)")
     List<ClubSecuredNameProjection> findSecuredTargetNameRows();
 
     /**
