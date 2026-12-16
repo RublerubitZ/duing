@@ -249,6 +249,12 @@ describe('useUnsavedChangesGuard — guardBack 을 켠 신청서 화면(제목·
     );
   }
 
+  const scrollYDescriptor = Object.getOwnPropertyDescriptor(window, 'scrollY');
+  // jsdom 은 스크롤하지 않는다 — 브라우저가 가진 값만 흉내 낸다.
+  function setScrollY(value: number) {
+    Object.defineProperty(window, 'scrollY', { configurable: true, value });
+  }
+
   beforeEach(() => {
     push.mockReset();
     window.history.replaceState({ marker: 'older' }, '', '/test-page');
@@ -259,6 +265,57 @@ describe('useUnsavedChangesGuard — guardBack 을 켠 신청서 화면(제목·
     cleanup();
     clearNavigationPending();
     await settle();
+    if (scrollYDescriptor) Object.defineProperty(window, 'scrollY', scrollYDescriptor);
+  });
+
+  it('뒤로가기로 창이 열릴 때와 취소 뒤에, 그동안 머문 스크롤 자리로 되돌린다 — 복원이 popstate 전에 끝나 scrollY 가 이미 옛 자리여도', async () => {
+    const user = userEvent.setup();
+    render(<FormProbe />);
+    // 첫 입력(0) 뒤 아래로 내려왔다 — 스크롤 이벤트로 따라간다.
+    setScrollY(900);
+    window.dispatchEvent(new Event('scroll'));
+    // Chromium 처럼 뒤로가기의 스크롤 복원이 popstate 전에 첫 입력 때 자리(0)로 돌려 둔 상황 — 그 scroll 이벤트는 다음 프레임이라 아직 없다.
+    setScrollY(0);
+    const scrollToSpy = vi.spyOn(window, 'scrollTo');
+
+    await pressBack();
+    expect(await screen.findByRole('dialog', { name: '저장하지 않은 변경이 있어요' })).toBeInTheDocument();
+    expect(scrollToSpy).toHaveBeenCalledWith(window.scrollX, 900);
+
+    // 취소 — 창 엔트리 회수의 복원(창을 쌓던 때 자리)도 되돌린다.
+    scrollToSpy.mockClear();
+    await user.click(screen.getByRole('button', { name: '취소' }));
+    await settle();
+    expect(scrollToSpy).toHaveBeenCalledWith(window.scrollX, 900);
+    expect(hasOverlayMarker()).toBe(true);
+  });
+
+  it('뒤로가기로 연 창을 취소·Escape 로 닫으면 그때 포커스가 있던 입력칸으로, 그 자리가 없으면 페이지 제목으로 되돌린다', async () => {
+    const user = userEvent.setup();
+    render(<FormProbe />);
+    const nameInput = screen.getByRole('textbox', { name: '동아리 이름' });
+    nameInput.focus();
+
+    await pressBack();
+    await screen.findByRole('dialog', { name: '저장하지 않은 변경이 있어요' });
+    await user.click(screen.getByRole('button', { name: '취소' }));
+    await settle();
+    expect(nameInput).toHaveFocus();
+
+    await pressBack();
+    await screen.findByRole('dialog', { name: '저장하지 않은 변경이 있어요' });
+    await user.keyboard('{Escape}');
+    await settle();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(nameInput).toHaveFocus();
+
+    // 뒤로가기 때 포커스가 없었으면(body) 페이지 제목으로 간다.
+    nameInput.blur();
+    await pressBack();
+    await screen.findByRole('dialog', { name: '저장하지 않은 변경이 있어요' });
+    await user.click(screen.getByRole('button', { name: '취소' }));
+    await settle();
+    expect(screen.getByRole('heading', { name: '동아리 등록 신청' })).toHaveFocus();
   });
 
   it('링크로 연 창을 취소하면 다음 뒤로가기 한 번에 다시 묻는다 — 먼저 등록된 OfflineNavigationGuard 의 이동 예약을 풀어 창 엔트리가 회수된다', async () => {
@@ -281,5 +338,23 @@ describe('useUnsavedChangesGuard — guardBack 을 켠 신청서 화면(제목·
     await pressBack();
     expect(await screen.findByRole('dialog', { name: '저장하지 않은 변경이 있어요' })).toBeInTheDocument();
     expect(push).not.toHaveBeenCalled();
+  });
+
+  it('히스토리 메뉴로 여러 칸을 건너 이미 다른 주소에 닿았으면 묻지 않고 보낸다 — 창도 가드 엔트리도 쌓지 않는다', async () => {
+    window.history.pushState({ marker: 'other' }, '', '/other-page');
+    window.history.pushState({ marker: 'page' }, '', '/test-page');
+    render(<FormProbe />);
+    expect(hasOverlayMarker()).toBe(true);
+
+    const popped = nextPopState();
+    await act(async () => {
+      window.history.go(-2);
+      await popped;
+    });
+    await settle();
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(window.location.pathname).toBe('/other-page');
+    expect(window.history.state).toEqual({ marker: 'other' });
   });
 });

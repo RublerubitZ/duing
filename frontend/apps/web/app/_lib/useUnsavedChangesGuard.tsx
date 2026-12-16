@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Route } from 'next';
 
 import { ConfirmDialog } from '@/app/_components/ConfirmDialog';
@@ -18,6 +18,8 @@ type GuardOptions = {
 };
 
 type PendingLeave = { kind: 'href'; href: Route } | { kind: 'back' };
+// 뒤로가기로 연 확인 창의 결과 — stay·leave 는 창 엔트리 회수 뒤 할 일(아래 effect), away 는 히스토리로 이미 다른 주소에 닿아 묻지 않고 보낸 것.
+type BackOutcome = 'stay' | 'leave' | 'away';
 
 // 지금 더러운 가드들의 이탈 확인 열기 — 앵커 클릭처럼 먼저 등록된 가드가 묻는다(같은 클릭의 다음 가드는 defaultPrevented 로 건너뛴다).
 const leaveRequesters = new Set<(href: Route) => void>();
@@ -63,18 +65,45 @@ export function useUnsavedChangesGuard(
   const router = useGuardedRouter();
   const [pendingLeave, setPendingLeave] = useState<PendingLeave | null>(null);
   // 뒤로가기로 연 확인 창이 닫힌 뒤 할 일 — 창 엔트리 회수(back)가 끝난 다음에 한다(아래 effect).
-  const [backOutcome, setBackOutcome] = useState<'stay' | 'leave' | null>(null);
-  const guarding = isDirty && backOutcome !== 'leave';
+  const [backOutcome, setBackOutcome] = useState<BackOutcome | null>(null);
+  const guarding = isDirty && backOutcome !== 'leave' && backOutcome !== 'away';
   // 뒤로가기를 받아 연 창이 있는 동안·닫힌 직후에는 가드 엔트리를 쌓지 않는다 — 창 엔트리 위에 쌓이면 다음 뒤로가기가 창 대신 가드를 집는다.
   const backGuardArmed = guardBack && guarding && pendingLeave?.kind !== 'back' && backOutcome === null;
-  useBackDismiss(backGuardArmed, () => setPendingLeave({ kind: 'back' }));
+  // 가드를 쌓은 주소와, 그동안 사용자가 머문 스크롤 자리(스크롤 이벤트로 따라간다 — 아래 effect).
+  const armedHrefRef = useRef<string | null>(null);
+  const lastScrollYRef = useRef(0);
+  // 뒤로가기가 창을 연 순간의 스크롤 자리(머무르기 때 되돌린다)·포커스 자리(창이 닫히면 되돌린다).
+  const backScrollYRef = useRef(0);
+  const backFocusRef = useRef<{ target: Element | null } | null>(null);
+
+  useBackDismiss(backGuardArmed, () => {
+    // 히스토리 메뉴·빠른 연타로 이미 다른 주소에 닿았으면 묻지 않고 보낸다 — 창을 열면 떠나는 이전 페이지 위에 창 엔트리가 쌓인다.
+    if (window.location.pathname + window.location.search !== armedHrefRef.current) {
+      setBackOutcome('away');
+      return;
+    }
+    // 이 popstate 의 스크롤 복원(가드를 쌓던 첫 입력 때 자리)을 되돌린다. Chromium 은 popstate 전에 복원해 지금 scrollY 가 이미 옛 자리라,
+    // 복원이 낸 scroll 이벤트가 오기 전(다음 프레임)에 따라 둔 값을 쓴다. 되돌리기는 복원 뒤 그리기 전(다음 프레임 rAF)에 한다.
+    const keptScrollY = lastScrollYRef.current;
+    backScrollYRef.current = keptScrollY;
+    backFocusRef.current = { target: document.activeElement };
+    runAfterOverlayTraversal(() => window.scrollTo(window.scrollX, keptScrollY), true);
+    setPendingLeave({ kind: 'back' });
+  });
 
   // 가드 엔트리를 화면 전환과 함께 거두면(제출 완료·현황으로 — 언마운트) 회수 popstate 의 스크롤 복원이 엔트리를 쌓던 때(첫 입력) 자리로
   // 되돌려 페이지가 올려 둔 맨 위를 덮는다(afterOverlayTraversal 주석). 이 커밋 뒤 자리를 적어 두었다가 회수가 다 끝나면 되돌린다.
   // 회수할 것이 없으면(뒤로가기가 이미 가져갔거나 다른 페이지로 이동) 아무것도 하지 않는다.
   useEffect(() => {
     if (!backGuardArmed) return;
+    armedHrefRef.current = window.location.pathname + window.location.search;
+    lastScrollYRef.current = window.scrollY;
+    const trackScroll = () => {
+      lastScrollYRef.current = window.scrollY;
+    };
+    window.addEventListener('scroll', trackScroll, { passive: true });
     return () => {
+      window.removeEventListener('scroll', trackScroll);
       // 커밋의 effect(페이지의 맨 위 올리기)가 끝난 뒤 자리를 읽고, 같은 커밋에서 닫힌 확인 창의 회수 back() 까지 나간 다음 판단한다.
       queueMicrotask(() => {
         const keptScrollY = window.scrollY;
@@ -86,16 +115,21 @@ export function useUnsavedChangesGuard(
   }, [backGuardArmed]);
 
   useEffect(() => {
-    if (backOutcome === null) return;
+    if (backOutcome === null || backOutcome === 'away') return;
     let cancelled = false;
     let cancelWait = () => {};
     // 창 닫힘 커밋의 회수 back() 은 이 effect 뒤 마이크로태스크에서 나간다 — 그다음에 기다릴지 정한다. 함께 내보내면 두 traversal 이 겹친다.
     queueMicrotask(() => {
       if (cancelled) return;
       cancelWait = runAfterOverlayTraversal(() => {
-        // 나가기 — 가드가 받아 둔 원래 뒤로가기를 한 번 한다. 머무르기 — 가드 엔트리를 다시 쌓는다.
-        if (backOutcome === 'leave') window.history.back();
-        else setBackOutcome(null);
+        // 나가기 — 가드가 받아 둔 원래 뒤로가기를 한 번 한다. 머무르기 — 창 엔트리 회수의 스크롤 복원을 되돌리고 가드 엔트리를 다시
+        // 쌓는다(그 push 가 지금 자리를 페이지 엔트리에 적어 다음 뒤로가기의 복원도 이 자리가 된다).
+        if (backOutcome === 'leave') {
+          window.history.back();
+          return;
+        }
+        window.scrollTo(window.scrollX, backScrollYRef.current);
+        setBackOutcome(null);
       }, !hasPendingSelfTraversal());
     });
     return () => {
@@ -155,6 +189,20 @@ export function useUnsavedChangesGuard(
       title="저장하지 않은 변경이 있어요"
       description="지금 나가면 입력한 내용이 사라져요."
       confirmLabel="나가기"
+      onCloseAutoFocus={(event) => {
+        // 뒤로가기로 연 창은 되돌아갈 열기 버튼이 없고, 열기 직전 자리가 입력칸이면 공용 복귀가 건너뛰어 body 로 빠진다 —
+        // 뒤로가기 때 포커스가 있던 자리로(사라졌으면 페이지 제목으로) 되돌린다. 링크·시트로 연 창은 공용 복귀(누른 링크)에 맡긴다.
+        const backFocus = backFocusRef.current;
+        if (backFocus === null) return;
+        backFocusRef.current = null;
+        event.preventDefault();
+        if (backOutcome === 'leave') return;
+        const target =
+          backFocus.target instanceof HTMLElement && backFocus.target.isConnected && backFocus.target !== document.body
+            ? backFocus.target
+            : document.querySelector<HTMLElement>('h1[tabindex]');
+        target?.focus({ preventScroll: true });
+      }}
       onCancel={() => {
         if (pendingLeave?.kind === 'back') setBackOutcome('stay');
         setPendingLeave(null);
