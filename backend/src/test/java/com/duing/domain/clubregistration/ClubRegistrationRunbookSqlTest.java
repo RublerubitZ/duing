@@ -20,6 +20,7 @@ import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -39,6 +40,13 @@ import org.springframework.transaction.support.TransactionTemplate;
 class ClubRegistrationRunbookSqlTest extends IntegrationTestBase {
 
     private static final Path RUNBOOK = Path.of("../deploy/PRIVACY-REQUESTS.md");
+
+    static final String FIND_BY_CLUB_NAME_SQL = """
+            SELECT r.id, r.club_id, c.name, c.status, c.deleted_at, r.reviewed_at, r.cancelled_at, r.pii_purged_at,
+                   r.sensitive_consent, r.consented_at, r.central_club, c.category, c.division
+              FROM club_registration r JOIN club c ON c.id = r.club_id
+             WHERE c.name = '<동아리 이름>';
+            """;
 
     static final String SAME_REQUESTER_UNPURGED_SQL = """
             SELECT id, club_id, reviewed_at, cancelled_at
@@ -106,10 +114,27 @@ class ClubRegistrationRunbookSqlTest extends IntegrationTestBase {
     }
 
     @Test
-    @DisplayName("런북의 SQL 다섯 개가 이 테스트가 실행해 보는 문장과 글자까지 같다")
+    @DisplayName("런북의 SQL 여섯 개가 이 테스트가 실행해 보는 문장과 글자까지 같다")
     void runbookContainsExactSql() throws IOException {
-        assertThat(Files.readString(RUNBOOK)).contains(SAME_REQUESTER_UNPURGED_SQL, PURGE_ONE_SQL,
-                CLEAR_STALE_REVIEWED_AT_SQL, PURGE_EXPIRED_SQL, BACKFILL_REVIEWED_AT_SQL);
+        assertThat(Files.readString(RUNBOOK)).contains(FIND_BY_CLUB_NAME_SQL, SAME_REQUESTER_UNPURGED_SQL,
+                PURGE_ONE_SQL, CLEAR_STALE_REVIEWED_AT_SQL, PURGE_EXPIRED_SQL, BACKFILL_REVIEWED_AT_SQL);
+    }
+
+    @Test
+    @DisplayName("이름 검색 SQL 은 화면에 없는 삭제된 동아리의 신청까지 찾고 별도 동의 여부와 지금 분과를 함께 보여 준다")
+    void findByClubNameShowsDeletedClubAndSensitiveConsent() {
+        Long cancelled = saveRegistration("이름으로찾기");
+        saveRegistration("다른이름");
+        softDeleteClub(cancelled);
+        jdbcTemplate.update("UPDATE club_registration SET sensitive_consent = TRUE WHERE id = ?", cancelled);
+
+        List<Map<String, Object>> foundRows = jdbcTemplate.queryForList(
+                FIND_BY_CLUB_NAME_SQL.replace("<동아리 이름>", "이름으로찾기"));
+
+        assertThat(foundRows).singleElement().satisfies(row -> assertThat(row)
+                .containsEntry("id", cancelled)
+                .containsEntry("sensitive_consent", true)
+                .containsKeys("category", "division", "consented_at"));
     }
 
     @Test
