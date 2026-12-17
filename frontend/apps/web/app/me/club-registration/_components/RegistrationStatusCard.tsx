@@ -1,9 +1,14 @@
 import { formatDateKst, formatDateTimeKst } from '@duing/hooks';
 import { cn } from '@/app/_lib/cn';
 import { Check } from '@/components/duing/Icon';
+import type { ReactNode } from 'react';
 import type { ClubStatus, MyClubRegistrationSummary } from '@duing/types';
 
-type Props = { summary: MyClubRegistrationSummary };
+type Props = {
+  summary: MyClubRegistrationSummary;
+  /** 현황 화면이 붙이는 제출 내용·동작 버튼 자리. */
+  children?: ReactNode;
+};
 
 /** message 가 null 이면 안내 문장을 두지 않는다 — 심사 중은 심사 단계(ReviewSteps), 반려는 배지와 '총동연 메모' 상자가 같은 내용을 보여 준다. */
 type StatusPresentation = { label: string; badgeClass: string; message: string | null };
@@ -65,7 +70,7 @@ function ReviewSteps({ submittedAt }: { submittedAt: string }) {
   );
 }
 
-export function RegistrationStatusCard({ summary }: Props) {
+export function RegistrationStatusCard({ summary, children }: Props) {
   // 백엔드가 먼저 배포한 새 상태가 와도 화면이 깨지지 않게 심사 중으로 본다.
   const presentation = STATUS_PRESENTATION[summary.status] ?? STATUS_PRESENTATION.PENDING_APPROVAL;
   // 단계 표시도 같은 폴백을 따른다 — 모르는 상태는 심사 중으로 그린다.
@@ -108,6 +113,7 @@ export function RegistrationStatusCard({ summary }: Props) {
           <p className="mt-1 whitespace-pre-wrap break-words text-sm text-charcoal">{summary.rejectionReason}</p>
         </div>
       )}
+      {children}
     </section>
   );
 }

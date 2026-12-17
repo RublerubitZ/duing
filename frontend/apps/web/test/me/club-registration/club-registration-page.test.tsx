@@ -36,6 +36,7 @@ const submittedBodies: unknown[] = [];
 const server = setupServer(
   http.get('*/users/me', () => HttpResponse.json({ ok: true, data: APPLICANT, message: null })),
   http.get('*/me/club-registration', () => HttpResponse.json({ ok: true, data: summaryResponse, message: null })),
+  http.get('*/me/club-registration/details', () => HttpResponse.json({ ok: true, data: null, message: null })),
   http.get('*/club-registrations/name-availability', () =>
     HttpResponse.json({ ok: true, data: { available: true }, message: null }),
   ),

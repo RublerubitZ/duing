@@ -10,6 +10,7 @@ import { preventEnterSubmit } from '@/app/_lib/preventEnterSubmit';
 import { useDebouncedValue } from '@/app/_lib/useDebouncedValue';
 import { useHydrated } from '@/app/_lib/useHydrated';
 import { useUnsavedChangesGuard } from '@/app/_lib/useUnsavedChangesGuard';
+import { ArrowLeft } from '@/components/duing/Icon';
 import { ProgressRail } from '@/components/progress/ProgressRail';
 import { BasicInfoSection } from '../_components/BasicInfoSection';
 import { IntroSection } from '../_components/IntroSection';
@@ -27,16 +28,28 @@ import {
   registrationSectionHeadingId,
   toSubmitPayload,
 } from '../_lib/registrationForm';
+import { detailToRegistrationValues, prefillNotice } from '../_lib/registrationPrefill';
 import { REGISTRATION_STATUS_LABELS, computeRegistrationProgress } from '../_lib/registrationProgress';
 import { toPreviewClub } from '../_lib/registrationPreview';
 import type { ClubRegistrationFormValues } from '@duing/schemas';
-import type { User } from '@duing/types';
+import type { MyClubRegistrationDetail, User } from '@duing/types';
 import type { NameCheckState } from '../_components/BasicInfoSection';
 import type { RegistrationIssues, RegistrationPatch } from '../_lib/registrationForm';
 
-type Props = { onSubmitted: (clubName: string) => void };
+type Props = {
+  onSubmitted: (clubName: string) => void;
+  /** '다시 신청' — 반려된 신청의 제출 내용으로 채운다. 없으면 빈 신청서. */
+  prefill?: MyClubRegistrationDetail | null;
+  /** 현황에서 열었을 때만 — '신청 현황으로' 버튼을 보인다. */
+  onBack?: () => void;
+};
 
-type RegistrationFormProps = Props & { applicant: User };
+type RegistrationFormProps = {
+  applicant: User;
+  onSubmitted: (clubName: string) => void;
+  prefill: MyClubRegistrationDetail | null;
+  onBack: (() => void) | undefined;
+};
 
 const NAME_CHECK_DEBOUNCE_MS = 400;
 const SUBMIT_FAILED_MESSAGE = '신청서를 보내지 못했어요. 잠시 후 다시 시도해 주세요.';
@@ -58,7 +71,7 @@ function focusSection(sectionId: string) {
   document.getElementById(registrationSectionHeadingId(sectionId))?.focus();
 }
 
-export function RegistrationFormContainer({ onSubmitted }: Props) {
+export function RegistrationFormContainer({ onSubmitted, prefill = null, onBack }: Props) {
   // 명단 1행·④ 대표자는 me 로 그린다 — 서버 HTML 은 me 없이 그려지므로 하이드레이션 뒤에만 분기한다(AGENTS.md 하이드레이션).
   const hydrated = useHydrated();
   const meQuery = useMeQuery();
@@ -79,13 +92,16 @@ export function RegistrationFormContainer({ onSubmitted }: Props) {
     }
     return <RegistrationSkeleton label="신청서를 준비하는 중" />;
   }
-  return <RegistrationForm applicant={meQuery.data} onSubmitted={onSubmitted} />;
+  return <RegistrationForm applicant={meQuery.data} onSubmitted={onSubmitted} prefill={prefill} onBack={onBack} />;
 }
 
-function RegistrationForm({ applicant, onSubmitted }: RegistrationFormProps) {
+function RegistrationForm({ applicant, onSubmitted, prefill, onBack }: RegistrationFormProps) {
   const submit = useSubmitClubRegistrationMutation();
   const formId = useId();
-  const [values, setValues] = useState<ClubRegistrationFormValues>(() => emptyRegistrationValues(applicant));
+  // 불러온 내용은 처음 그릴 때 한 번만 채운다 — 그 뒤로는 사용자가 고친 값이 기준이다.
+  const [values, setValues] = useState<ClubRegistrationFormValues>(() =>
+    prefill === null ? emptyRegistrationValues(applicant) : detailToRegistrationValues(prefill, applicant),
+  );
   // 붙여넣기는 행을 더한 같은 이벤트에서 새 행을 건드림으로 적는다 — 다시 그리기 전이라 지금 값을 ref 로 따라간다.
   const valuesRef = useRef(values);
   const [lockedApplicantFields] = useState(() => lockedApplicantFieldsOf(applicant));
@@ -98,7 +114,11 @@ function RegistrationForm({ applicant, onSubmitted }: RegistrationFormProps) {
   const [submitError, setSubmitError] = useState<string | null>(null);
   // 확인 버튼의 disabled 는 RQ 알림이 한 태스크 뒤에 전파돼 걸린다 — 같은 틱의 두 번째 누름을 동기적으로 막는다.
   const submittingRef = useRef(false);
+  const [leaveToStatusOpen, setLeaveToStatusOpen] = useState(false);
+  // 이탈 확인에서 '돌아가기'를 골랐는가 — 화면 전환은 확인 창이 닫힌 뒤(onCloseAutoFocus)에 한다.
+  const leavingRef = useRef(false);
   const { leaveDialog } = useUnsavedChangesGuard(isDirty);
+  const prefillMessage = prefill === null ? null : prefillNotice(prefill);
 
   // 300행 명단에서 칸을 칠 때마다 전체 검사·미리보기를 다시 하지 않게 — 입력은 바로, 검사·진행·미리보기는 한 박자 늦게 따라온다.
   const deferredValues = useDeferredValue(values);
@@ -145,6 +165,16 @@ function RegistrationForm({ applicant, onSubmitted }: RegistrationFormProps) {
     );
   }, []);
 
+  // '신청 현황으로' 는 링크가 아니라 화면 상태 전환이라 이탈 경고(앵커 클릭 가로채기)가 잡지 못한다 — 여기서 묻는다.
+  function handleBack() {
+    if (onBack === undefined) return;
+    if (isDirty) {
+      setLeaveToStatusOpen(true);
+      return;
+    }
+    onBack();
+  }
+
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSubmitAttempted(true);
@@ -190,6 +220,23 @@ function RegistrationForm({ applicant, onSubmitted }: RegistrationFormProps) {
 
   return (
     <>
+      {(onBack !== undefined || prefill !== null) && (
+        <div className="mb-5 flex flex-col gap-3">
+          {onBack !== undefined && (
+            <button type="button" onClick={handleBack} className="btn btn-ghost btn-sm min-h-11 self-start">
+              <ArrowLeft size={14} />
+              신청 현황으로
+            </button>
+          )}
+          {prefill !== null && (
+            <div className="rounded-md border border-warm/60 bg-warm/10 px-4 py-3 text-sm text-warm-deep">
+              <p>반려된 신청 내용을 불러왔어요. 고쳐서 다시 보내면 반려된 신청은 취소돼요.</p>
+              {prefillMessage !== null && <p className="mt-1">{prefillMessage}</p>}
+            </div>
+          )}
+        </div>
+      )}
+
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-8">
         {/* 입력(macOS 계열은 select 도)의 Enter 로 제출되지 않게 한다 — 신청은 버튼으로만(ClubInfoForm 과 같다). */}
         <form
@@ -246,6 +293,25 @@ function RegistrationForm({ applicant, onSubmitted }: RegistrationFormProps) {
         onCancel={() => {
           setConfirmedValues(null);
           setSubmitError(null);
+        }}
+      />
+      {/* 창이 열려 있는 동안(포커스 트랩) 화면을 바꾸면 페이지 제목으로 옮긴 포커스가 창 안으로 되돌아갔다가, 폼이 사라지며 body 로 빠진다 —
+          창만 먼저 닫고, 닫힘 포커스 복귀 시점에 기본 복귀를 막고 전환한다(현황의 신청 취소 확인 창과 같은 방식). */}
+      <ConfirmDialog
+        open={leaveToStatusOpen}
+        title="적은 내용이 사라져요"
+        description="신청 현황으로 돌아가면 지금 적은 내용은 저장되지 않아요."
+        confirmLabel="돌아가기"
+        onConfirm={() => {
+          leavingRef.current = true;
+          setLeaveToStatusOpen(false);
+        }}
+        onCancel={() => setLeaveToStatusOpen(false)}
+        onCloseAutoFocus={(event) => {
+          if (!leavingRef.current) return;
+          leavingRef.current = false;
+          event.preventDefault();
+          onBack?.();
         }}
       />
       {leaveDialog}

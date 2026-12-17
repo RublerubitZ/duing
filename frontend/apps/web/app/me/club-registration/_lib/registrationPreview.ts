@@ -1,6 +1,7 @@
 import { isClubCategory, isCollege } from '@duing/types';
 import { summaryToClub } from '@/app/clubs/_lib/clubAdapter';
 import type { ClubRegistrationFormValues } from '@duing/schemas';
+import type { MyClubRegistrationDetail } from '@duing/types';
 import type { Club } from '@/app/clubs/_lib/clubs';
 
 const PLACEHOLDER_NAME = '동아리 이름';
@@ -19,6 +20,24 @@ export function toPreviewClub(values: ClubRegistrationFormValues): Club {
     tags: [],
     tagline: values.tagline.trim() || null,
     centralClub: values.centralClub !== false,
+    activeRecruitment: null,
+  });
+}
+
+/** 제출 내용 → 탐색 카드 모양(현황 화면). */
+export function detailToPreviewClub(detail: MyClubRegistrationDetail): Club {
+  return summaryToClub({
+    id: 0,
+    name: detail.clubName,
+    category: detail.category,
+    division: detail.division,
+    college: detail.college,
+    department: detail.department,
+    logoUrl: detail.logoUrl,
+    status: detail.status,
+    tags: [],
+    tagline: detail.tagline,
+    centralClub: detail.centralClub,
     activeRecruitment: null,
   });
 }
