@@ -21,13 +21,18 @@ import type { BrowserContext, Page } from '@playwright/test';
  * "그 사이 한 프레임이라도 X 가 보였는가"를 되짚는다. 사후 스냅샷으로는 첫 프레임의 깜빡임
  * (로그인 버튼·권한 거부·자리표시)을 잡을 수 없다.
  *
- * 주의: 홈(/)의 서버 컴포넌트는 빌드/ISR 재생성 시점에 Node 프로세스에서 백엔드를 호출한다 —
- * context.route 는 브라우저 요청만 가로채므로 그 호출은 실제로 나간다(공개 조회 엔드포인트,
- * 쿠키 미동봉). 백엔드가 없어도 home-data 가 빈 결과로 폴백하므로 관측 대상(헤더·가드)에는
- * 영향이 없다.
+ * 주의: 홈(/)·동아리(/clubs)의 서버 컴포넌트는 빌드/ISR 재생성 시점에 Node 프로세스에서 백엔드를 호출한다 —
+ * context.route 는 브라우저 요청만 가로채므로 그 호출은 실제로 나간다. 그래서 빌드도 가짜 주소(api.ci.invalid)로 한다:
+ * 빌드 국면은 빈 결과로 폴백하고, 런타임 재생성은 실패해 직전 캐시본을 유지한다(app/_lib/fail-soft.ts).
+ * 운영 주소로 빌드하면 /clubs 가 실제 동아리 목록을 HTML 에 심어 트레이스에 남는다.
+ *
+ * 브라우저 요청은 앱 출처(baseURL)로 가는 것만 실제로 나간다 — API 는 목이 답하고, 그 밖(AdSense 등)은 routeApi 가 막는다.
  */
 
-const API_HOST = 'https://api.duings.com';
+// 빌드에 쓴 NEXT_PUBLIC_API_BASE_URL 과 같아야 한다 — 다르면 앱의 API 호출이 목에 걸리지 않고 외부 차단에 막혀 실패한다.
+// 전용 설정(playwright.auth-initial.config.ts)으로만 돌린다 — 기본 설정은 e2e 폴더 전체를 집어, 다른 스펙용
+// E2E_API_BASE_URL(로컬 백엔드 주소)을 이 스펙이 목 대상으로 잡는다.
+const API_HOST = new URL(process.env.E2E_API_BASE_URL?.trim() || 'https://api.ci.invalid/api/v1').origin;
 
 const TEST_USER = {
   id: 9001,
@@ -164,6 +169,27 @@ type ApiHarness = {
   setScenario(next: ApiScenario): void;
 };
 
+/** 설정의 use.baseURL 출처 — 외부 차단과 CORS 응답이 같은 값을 쓴다(설정과 같은 상수를 다시 적지 않는다). */
+function appOrigin(): string {
+  const { baseURL } = test.info().project.use;
+  if (!baseURL) {
+    throw new Error(
+      'playwright.auth-initial.config.ts 의 use.baseURL 이 필요합니다 — 외부 요청 차단의 기준 출처입니다.',
+    );
+  }
+  return new URL(baseURL).origin;
+}
+
+/**
+ * 앱 출처가 아닌 http(s) 요청. 함수가 아니라 정규식이어야 한다 — Playwright 는 정규식·glob 에 맞지 않는 요청을
+ * 서버에서 바로 내보내 앱 요청(HTML·청크)이 테스트 프로세스를 거치지 않는다. 함수 매처는 모든 요청을 거치게 해
+ * 하이드레이션 시점이 달라질 수 있다. 출처 경계를 고정해 localhost:3106.example 같은 주소는 앱으로 보지 않는다.
+ */
+function nonAppRequestPattern(allowedOrigin: string): RegExp {
+  const escapedHost = new URL(allowedOrigin).host.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`^https?://(?!${escapedHost}(?:[/?#]|$))`);
+}
+
 async function routeApi(
   context: BrowserContext,
   initialScenario: ApiScenario,
@@ -175,8 +201,13 @@ async function routeApi(
   let meCalls = 0;
   let refreshCalls = 0;
 
+  const allowedOrigin = appOrigin();
+  // 외부 차단을 API 목보다 먼저 등록한다 — 나중에 등록한 핸들러가 먼저 돌므로 API 호스트는 아래 목이 받고,
+  // 나머지(AdSense 등)만 여기까지 내려와 막힌다.
+  await context.route(nonAppRequestPattern(allowedOrigin), (route) => route.abort('blockedbyclient'));
+
   const cors = {
-    'access-control-allow-origin': 'http://localhost:3106',
+    'access-control-allow-origin': allowedOrigin,
     'access-control-allow-credentials': 'true',
   };
   const ok = (data: unknown) => JSON.stringify({ ok: true, data, message: null });

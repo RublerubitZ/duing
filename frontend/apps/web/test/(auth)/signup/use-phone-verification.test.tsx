@@ -3,9 +3,9 @@ import type { ReactNode } from 'react';
 import { act, renderHook } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { setupServer } from 'msw/node';
-import { http, HttpResponse } from 'msw';
+import { delay, http, HttpResponse } from 'msw';
 import { createApiClient } from '@duing/api';
-import { ApiClientProvider } from '@duing/hooks';
+import { ApiClientProvider, shouldRetryQuery } from '@duing/hooks';
 import {
   usePhoneChangeVerification,
   usePasswordResetVerification,
@@ -422,10 +422,12 @@ describe('usePhoneVerification', () => {
     server.use(
       http.post('*/auth/phone-verifications/status', () => {
         pollCount += 1;
-        // 첫 폴링만 앱 레벨 실패(HTTP 200 + ok:false). 5xx 면 ky 가 백오프 타이머로 자동 재시도해
-        // 한 폴링에 핸들러가 여러 번 불려 pollCount 가 어긋나므로, 재시도 없는 200 으로 결정적으로 1회 실패시킨다.
+        // 첫 폴링만 실패 — 상태 조회는 503 을 재시도하지 않으므로 한 폴링에 핸들러가 한 번만 불린다.
         if (pollCount === 1) {
-          return HttpResponse.json({ ok: false, data: null, message: '일시적 확인 오류' });
+          return HttpResponse.json(
+            { ok: false, data: null, message: '일시적 확인 오류', code: 'SMS_POLL_QUOTA_EXCEEDED' },
+            { status: 503 },
+          );
         }
         return HttpResponse.json({
           ok: true,
@@ -459,6 +461,100 @@ describe('usePhoneVerification', () => {
     });
     expect(result.current.status).toBe('verified');
     expect(result.current.errorMessage).toBeNull();
+  });
+
+  it('하루 몫 초과 503 은 운영 재시도 정책에서도 안내가 뜨고, 재조회 중에도 사라지지 않는다', async () => {
+    mockIssue();
+    const quotaMessage = '이 네트워크에서 오늘 인증 확인이 많아 제한되었습니다.';
+    // 2.5초 안의 재조회에 200 PENDING 을 주는 서버(거절도 세션 간격을 쓰던 이전 버전)에서도 안내가 떠야 한다.
+    let lastCheckedAt = -Infinity;
+    server.use(
+      http.post('*/auth/phone-verifications/status', async () => {
+        await delay(100);
+        if (Date.now() - lastCheckedAt < 2_500) {
+          return HttpResponse.json({
+            ok: true,
+            data: { status: 'PENDING', expiresInSeconds: 290, maskedPhone: '010-****-5678' },
+            message: null,
+          });
+        }
+        lastCheckedAt = Date.now();
+        return HttpResponse.json(
+          { ok: false, data: null, message: quotaMessage, code: 'SMS_POLL_NETWORK_QUOTA_EXCEEDED' },
+          { status: 503 },
+        );
+      }),
+    );
+    const { result } = renderHook(() => usePhoneVerification(VALID_PHONE), {
+      wrapper: makeWrapper(
+        new QueryClient({ defaultOptions: { queries: { retry: shouldRetryQuery } } }),
+      ),
+    });
+    await act(async () => {
+      await result.current.issue(false);
+    });
+    act(() => {
+      result.current.markSent();
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500);
+    });
+    expect(result.current.errorMessage).toBe(quotaMessage);
+
+    // 50ms 간격으로 10초 — 재조회가 세 번 도는 동안 한 번이라도 비면 배너가 깜빡인 것이다.
+    const seenMessages = new Set<string | null>();
+    for (let step = 0; step < 200; step += 1) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(50);
+      });
+      seenMessages.add(result.current.errorMessage);
+    }
+    expect([...seenMessages]).toEqual([quotaMessage]);
+  });
+
+  it('재발급 실패 안내는 대기로 넘어가면 지워지고, 첫 조회 중에 실패한 안내는 조회 성공에 지워지지 않는다', async () => {
+    mockIssue();
+    server.use(
+      http.post('*/auth/phone-verifications/status', async () => {
+        await delay(500);
+        return HttpResponse.json({
+          ok: true,
+          data: { status: 'PENDING', expiresInSeconds: 290, maskedPhone: '010-****-5678' },
+          message: null,
+        });
+      }),
+    );
+    const { result } = renderHook(() => usePhoneVerification(VALID_PHONE), {
+      wrapper: makeWrapper(newQueryClient()),
+    });
+    await act(async () => {
+      await result.current.issue(false);
+    });
+    server.use(
+      http.post('*/auth/phone-verifications', () =>
+        HttpResponse.json({ ok: false, data: null, message: '재발급 실패' }, { status: 500 }),
+      ),
+    );
+
+    await act(async () => {
+      await result.current.issue(false);
+    });
+    expect(result.current.errorMessage).not.toBeNull();
+    act(() => {
+      result.current.markSent();
+    });
+    expect(result.current.errorMessage).toBeNull();
+
+    // 첫 조회(500ms)가 끝나기 전에 재발급이 실패한다.
+    await act(async () => {
+      await result.current.issue(false);
+    });
+    const reissueError = result.current.errorMessage;
+    expect(reissueError).not.toBeNull();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000);
+    });
+    expect(result.current.errorMessage).toBe(reissueError);
   });
 
   it('remainingSeconds 가 0 이 되면 expired 로 전이한다', async () => {

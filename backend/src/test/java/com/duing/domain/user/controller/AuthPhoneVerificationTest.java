@@ -378,9 +378,13 @@ class AuthPhoneVerificationTest extends IntegrationTestBase {
 
     private void exhaustDailyQuota() {
         LocalDateTime now = LocalDateTime.now(clock);
+        // 예약마다 다른 IP 를 써 IP 몫이 아니라 전역 상한에 닿게 한다.
+        int reservationIndex = 0;
         try {
             while (true) {
-                moPollThrottle.reserveDailyQuota(now);
+                moPollThrottle.reserveDailyQuota(
+                        "198.18." + (reservationIndex / 256) + "." + (reservationIndex % 256), now);
+                reservationIndex++;
             }
         } catch (PhoneVerificationException.SmsPollQuotaExceededException quotaExhausted) {
             // 한도 도달 — 의도된 종료.
