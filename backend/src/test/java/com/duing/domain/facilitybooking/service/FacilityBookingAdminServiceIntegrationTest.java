@@ -48,6 +48,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -316,9 +318,10 @@ class FacilityBookingAdminServiceIntegrationTest extends IntegrationTestBase {
                                 .containsExactly("문화팀"));
     }
 
-    @Test
-    @DisplayName("정규화 키 충돌 — 같은 키를 쓰는 동아리가 둘이면 자기 이름 행도 타 단체 행일 수 있어 승인은 409 로 유지된다")
-    void approveKeepsSchoolConflictWhenClubKeyCollides() throws Exception {
+    @ParameterizedTest
+    @EnumSource(value = ClubStatus.class, names = {"ACTIVE", "INACTIVE"})
+    @DisplayName("정규화 키 충돌 — 같은 키를 쓰는 동아리가 둘이면(운영 중단 포함) 자기 이름 행도 타 단체 행일 수 있어 승인은 409 로 유지된다")
+    void approveKeepsSchoolConflictWhenClubKeyCollides(ClubStatus collidingStatus) throws Exception {
         Fixture fixture = fixture();
         User admin = saveUser("총동연");
         LocalDate date = bookableDate();
@@ -327,7 +330,7 @@ class FacilityBookingAdminServiceIntegrationTest extends IntegrationTestBase {
         Club collidingClub = Club.create(ownName.replace("-", " -"), ClubCategory.OTHER, "분과", "설명", null);
         Field statusField = Club.class.getDeclaredField("status");
         statusField.setAccessible(true);
-        statusField.set(collidingClub, ClubStatus.ACTIVE);
+        statusField.set(collidingClub, collidingStatus);
         clubRepository.save(collidingClub);
 
         Long blocked = pendingBooking(fixture, date, 18, 20);
@@ -337,6 +340,41 @@ class FacilityBookingAdminServiceIntegrationTest extends IntegrationTestBase {
 
         assertThatThrownBy(() -> adminService.approve(admin.getId(), blocked))
                 .isInstanceOf(FacilityBookingException.SchoolConflictException.class);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ClubStatus.class, names = {"PENDING_APPROVAL", "REJECTED"})
+    @DisplayName("승인 전 동아리(승인 대기·반려)가 같은 정규화 키를 써도 운영 중인 동아리의 확보 행·자기 반영 행 판정은 그대로다 — 학생 등록 신청만으로 예약이 막히지 않는다")
+    void approveIgnoresNameCollisionWithUnapprovedClub(ClubStatus unapprovedStatus) throws Exception {
+        Fixture fixture = fixture();
+        User admin = saveUser("총동연");
+        LocalDate date = bookableDate();
+        String ownName = fixture.club().getName();
+        Club securedClub = saveActiveClub("확보동아리");
+        securedClub.changeFacilitySecuredTimeTarget(true);
+        clubRepository.save(securedClub);
+        Field statusField = Club.class.getDeclaredField("status");
+        statusField.setAccessible(true);
+        for (String collidingName : List.of(ownName + "(공대)", securedClub.getName() + "(공대)")) {
+            Club unapprovedClub = Club.create(collidingName, ClubCategory.OTHER, null, "설명", null);
+            statusField.set(unapprovedClub, unapprovedStatus);
+            clubRepository.save(unapprovedClub);
+        }
+        facilityReservationRepository.save(FacilityReservation.create(
+                fixture.facility().getId(), sequence.getAndIncrement(), YearMonth.from(date), date,
+                LocalTime.of(9, 0), LocalTime.of(22, 0), securedClub.getName(), true, LocalDateTime.now()));
+
+        Long overSecuredRow = pendingBooking(fixture, date, 13, 15);
+        Long overOwnReflection = pendingBooking(fixture, date, 18, 20);
+        facilityReservationRepository.save(FacilityReservation.create(
+                fixture.facility().getId(), sequence.getAndIncrement(), YearMonth.from(date), date,
+                LocalTime.of(18, 0), LocalTime.of(20, 0), ownName, false, LocalDateTime.now()));
+
+        for (Long bookingId : List.of(overSecuredRow, overOwnReflection)) {
+            adminService.approve(admin.getId(), bookingId);
+            assertThat(bookingRepository.findById(bookingId).orElseThrow().getStatus())
+                    .isEqualTo(BookingStatus.APPROVED);
+        }
     }
 
     @Test
