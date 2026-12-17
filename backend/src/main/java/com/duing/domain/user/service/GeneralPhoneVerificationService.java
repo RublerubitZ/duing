@@ -110,7 +110,7 @@ public class GeneralPhoneVerificationService implements PhoneVerificationService
         rateLimiter.recordIssuePhoneRequest(issueCommand.phone(), clientIp, now);
         String code = codeDeriver.deriveCode(token);
         // QR 발급(외부 콜)은 upsert 트랜잭션 커밋 이후 — 행잠금을 쥔 채 외부 지연을 기다리지 않는다.
-        String qrCode = issueCommand.includeQr() ? createQrCodeWithinQuota(code, now) : null;
+        String qrCode = issueCommand.includeQr() ? createQrCodeWithinQuota(code, clientIp, now) : null;
         return new PhoneVerificationIssueResult(
                 phoneVerification.getToken(), code, moInboundNumber, qrCode,
                 phoneVerification.getExpiresAt(), phoneVerification.remainingSeconds(now));
@@ -166,9 +166,15 @@ public class GeneralPhoneVerificationService implements PhoneVerificationService
 
         if (phoneVerification.status(now) == PhoneVerificationStatus.PENDING
                 && moPollThrottle.tryAcquire(verificationToken, now)) {
-            moPollThrottle.reserveDailyQuota(now);
+            try {
+                moPollThrottle.reserveDailyQuota(clientIp, now);
+            } catch (PhoneVerificationException.SmsPollQuotaExceededException quotaExceeded) {
+                // 실호출이 없었으니 세션 간격도 쓰지 않은 것으로 되돌린다.
+                moPollThrottle.forgetPoll(verificationToken);
+                throw quotaExceeded;
+            }
             // 외부 콜은 트랜잭션·커넥션 미점유 상태에서 수행한다.
-            if (inboundMessageArrived(phoneVerification, now)) {
+            if (inboundMessageArrived(phoneVerification, clientIp, now)) {
                 // 확정은 신선한 영속성 컨텍스트의 행잠금 트랜잭션에서 — 멱등 가드가 stale 없이 동작한다.
                 return sessionManager.confirmIfPending(verificationToken, clientIp, userAgent);
             }
@@ -184,22 +190,23 @@ public class GeneralPhoneVerificationService implements PhoneVerificationService
      * permitAll 이라 계상 없이는 qr=true 반복으로 내부 카운터가 0 인 채 벤더 쿼터만 소진된다.
      * 쿼터 소진·벤더 실패 어느 쪽도 발급 자체는 막지 않는다 — QR 은 부가 기능이라 텍스트 안내로 폴백한다.
      */
-    private String createQrCodeWithinQuota(String code, LocalDateTime now) {
+    private String createQrCodeWithinQuota(String code, String clientIp, LocalDateTime now) {
         try {
-            moPollThrottle.reserveDailyQuota(now);
+            moPollThrottle.reserveDailyQuota(clientIp, now);
         } catch (PhoneVerificationException.SmsPollQuotaExceededException quotaExhausted) {
-            // 소진 경보는 reserveDailyQuota 가 하루 1회 ERROR 로 남긴다 — 여기서는 조용히 강등만.
+            // 전역 소진·IP 몫 초과(하위 예외) 모두 조용히 강등만 한다 — 경보는 reserveDailyQuota 가 남긴다
+            // (전역 소진은 하루 1회 ERROR, IP 몫은 키가 몫에 닿는 순간 1회).
             return null;
         }
         Optional<String> qrCode = moVerificationClient.createSmsQrCode(code);
         if (qrCode.isEmpty()) {
             // 벤더 호출 실패 — 실패 콜의 쿼터는 반환한다 (exists 경로와 동일 정책).
-            moPollThrottle.releaseDailyQuota(now);
+            moPollThrottle.releaseDailyQuota(clientIp, now);
         }
         return qrCode.orElse(null);
     }
 
-    private boolean inboundMessageArrived(PhoneVerification phoneVerification, LocalDateTime now) {
+    private boolean inboundMessageArrived(PhoneVerification phoneVerification, String clientIp, LocalDateTime now) {
         // Octomo 는 하이픈 없는 숫자 형식(공식 샘플 예시 기준) — 저장 형식(010-XXXX-XXXX)에서 정규화한다.
         String mobileNum = phoneVerification.getPhone().replace("-", "");
         String code = codeDeriver.deriveCode(phoneVerification.getToken());
@@ -209,7 +216,7 @@ public class GeneralPhoneVerificationService implements PhoneVerificationService
             // 조회는 부작용이 없어 다음 폴링이 자연 재시도한다 — PENDING 유지. 실패 콜의 쿼터는 반환해
             // 벤더 장애가 하루 예산을 소진(복구 후에도 종일 503)하지 않게 한다. ERROR 는 Sentry 이벤트가
             // 되므로 벤더 응답 바디가 섞일 수 있는 예외 체인은 싣지 않는다(어댑터 로깅 정책과 동일).
-            moPollThrottle.releaseDailyQuota(now);
+            moPollThrottle.releaseDailyQuota(clientIp, now);
             log.error("Octomo 수신 조회 실패 — PENDING 을 유지한다. reason={}", providerFailure.getMessage());
             return false;
         }
