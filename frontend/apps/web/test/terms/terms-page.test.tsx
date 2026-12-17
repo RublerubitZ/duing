@@ -20,18 +20,18 @@ function articleOf(title: string): HTMLElement {
 // 개정일은 상수 하나로 두고 시행일은 개정일 + 7일(개정 고지 유예)로 산출한다 — 헤더·약관 부칙·처리방침 13조가
 // 같은 값을 쓰므로, 상수를 바꾸면 세 곳이 함께 움직여야 한다.
 describe('TermsPage 개정일·시행일', () => {
-  it('최종 개정일 2026-12-14 과 시행일 2026-12-21(개정일 + 7일)를 헤더에 나란히 보여준다', () => {
+  it('최종 개정일 2026-12-24 과 시행일 2026-12-31(개정일 + 7일)를 헤더에 나란히 보여준다', () => {
     render(<TermsPage />);
 
-    expect(screen.getByText(/최종 개정일: 2026-12-14/)).toBeInTheDocument();
-    expect(screen.getByText(/시행일: 2026-12-21/)).toBeInTheDocument();
+    expect(screen.getByText(/최종 개정일: 2026-12-24/)).toBeInTheDocument();
+    expect(screen.getByText(/시행일: 2026-12-31/)).toBeInTheDocument();
   });
 
   it('약관 부칙과 처리방침 13조가 같은 시행일로 "부터 시행합니다" 를 말한다', () => {
     render(<TermsPage />);
 
-    expect(screen.getAllByText(/2026-12-21부터 시행합니다/)).toHaveLength(2);
-    expect(screen.queryByText(/2026-12-10/)).not.toBeInTheDocument();
+    expect(screen.getAllByText(/2026-12-31부터 시행합니다/)).toHaveLength(2);
+    expect(screen.queryByText(/2026-12-21/)).not.toBeInTheDocument();
   });
 });
 
@@ -297,7 +297,7 @@ describe('TermsPage 동아리 등록 신청·총동연 공동 운영 고지', ()
 
     expect(
       retention.getByText(
-        /^동아리 등록 신청의 회원 명단·임원·지도교수 정보는 심사가 끝난 뒤\(승인·반려·취소\) 45일 동안 보관하고 파기합니다\. 동아리 정보·회칙·처리 결과·반려 사유·회원 수와 신청 기록\(신청자의 회원 식별번호, 신청 일시\)은 동아리 기록으로 계속 보관합니다\. 신청자의 이름·학번은 회원 탈퇴 시 첫 항목의 기간에 따라 파기합니다\. 파기 전에 만들어진 데이터베이스 백업에는 백업 생성 후 30일 동안 암호화된 상태로 남을 수 있습니다\.$/,
+        /^동아리 등록 신청의 회원 명단·임원·지도교수 정보는 심사가 끝난 뒤\(승인·반려·취소\) 45일 동안 보관하고 파기합니다\. 동아리 정보·회칙·처리 결과·반려 사유·회원 수와 신청 기록\(신청자의 회원 식별번호, 신청 일시, 종교 동아리의 별도 동의 여부\)은 동아리 기록으로 계속 보관합니다\. 신청자의 이름·학번은 회원 탈퇴 시 첫 항목의 기간에 따라 파기합니다\. 파기 전에 만들어진 데이터베이스 백업에는 백업 생성 후 30일 동안 암호화된 상태로 남을 수 있습니다\.$/,
       ),
     ).toBeInTheDocument();
   });
