@@ -385,7 +385,18 @@ class ClubRegistrationRequirementPolicyTest {
         ClubRegistrationFixture.Builder noNoticeConsent = ClubRegistrationFixture.college("공대밴드", 7);
         noNoticeConsent.noticeConsent = false;
         assertThat(rejectionOf(noNoticeConsent))
-                .isEqualTo("명단·임원·지도교수에게 제출 사실과 목적을 알리고 동의를 받았는지 확인해 주세요.");
+                .isEqualTo("정보를 적은 분들에게 제출 사실과 목적을 미리 알렸는지 확인해 주세요.");
+    }
+
+    @Test
+    @DisplayName("종교 분과만 민감정보(종교) 별도 동의를 요구한다")
+    void religionDivisionRequiresSensitiveConsent() {
+        ClubRegistrationFixture.Builder religion = ClubRegistrationFixture.central("기독학생회", REQUESTER_STUDENT_ID, 25);
+        religion.division = "종교";
+        assertThat(rejectionOf(religion)).isEqualTo("종교 분과는 민감정보(종교) 처리에 명단의 모든 분에게 따로 동의를 받아야 합니다.");
+
+        religion.sensitiveConsent = true;
+        assertThat(validate(religion).division()).isEqualTo("종교");
     }
 
     @ParameterizedTest

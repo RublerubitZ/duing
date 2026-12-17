@@ -46,6 +46,7 @@ export function detailToRegistrationValues(detail: MyClubRegistrationDetail, app
     bylawsCoversFinance: detail.bylawsCoversFinance,
     privacyConsent: false,
     noticeConsent: false,
+    sensitiveConsent: false,
   };
 }
 

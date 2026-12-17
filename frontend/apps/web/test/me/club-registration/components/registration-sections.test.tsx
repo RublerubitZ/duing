@@ -222,7 +222,7 @@ describe('ReviewMaterialsSection', () => {
     expect(screen.getByText('① 기본 정보에서 소속을 먼저 골라 주세요.')).toBeInTheDocument();
     expect(
       screen.getByText(
-        '심사하는 총동아리연합회(총동연)와 두잉 운영팀만 봐요. 승인 뒤에도 학생들에게 공개되지 않아요. 명단과 지도교수 정보는 심사가 끝나고 45일 뒤 지우고, 회칙은 동아리 기록으로 계속 보관해요.',
+        '심사하는 총동아리연합회(총동연)와 두잉 운영팀이 봐요. 총동연은 회원 명단을 학교에 제출할 수 있어요. 승인되면 회장 이름·전화번호만 동아리 페이지에 공개되고, 나머지는 학생들에게 공개되지 않아요. 명단과 지도교수 정보는 심사가 끝나고 45일 뒤 지우고, 회칙은 동아리 기록으로 계속 보관해요.',
       ),
     ).toBeInTheDocument();
     expect(screen.queryByRole('group', { name: '회원 명단' })).toBeNull();
@@ -303,7 +303,7 @@ describe('RepresentativeSection', () => {
     expect(screen.getByRole('checkbox', { name: '(필수) 개인정보 수집·이용에 동의해요' })).not.toBeChecked();
     expect(
       screen.getByRole('checkbox', {
-        name: '(필수) 명단에 적은 회원·임원·지도교수에게 제출 사실과 목적을 알리고 동의를 받았어요',
+        name: '(필수) 명단에 적은 회원·임원·지도교수에게 위 내용을 미리 알렸고, 원하지 않는 분은 뺐어요',
       }),
     ).not.toBeChecked();
     expect(screen.getByRole('link', { name: '내용 보기' })).toHaveAttribute('href', '/terms#privacy');
@@ -311,7 +311,9 @@ describe('RepresentativeSection', () => {
 
   it.each([
     [true, '이름, 학번, 학과, 전화번호', /심사가 끝난 뒤\(승인·반려·취소\) 45일, 신청자 이름·학번은 회원 탈퇴 후 45일/],
-    [false, '이름, 학번', /^회원 탈퇴 후 45일$/],
+    // 소속을 고르기 전에는 더 넓은 중앙동아리 기준으로 알린다.
+    [null, '이름, 학번, 학과, 전화번호', /심사가 끝난 뒤\(승인·반려·취소\) 45일/],
+    [false, '이름, 학번', /^신청자 이름·학번은 회원 탈퇴 후 45일$/],
   ])('동의 칸 앞에서 목적·항목·보유 기간·거부권을 알린다(중앙동아리 %s)', (centralClub, items, retention) => {
     render(
       <SectionHarness
@@ -323,9 +325,37 @@ describe('RepresentativeSection', () => {
     expect(screen.getByText('동아리 등록 신청 접수·심사와 결과 안내')).toBeInTheDocument();
     expect(screen.getByText(items)).toBeInTheDocument();
     expect(screen.getByText(retention)).toBeInTheDocument();
+    expect(screen.getByText(/회장\(신청자\) 이름과 전화번호가 누구에게나 공개돼요/)).toBeInTheDocument();
     expect(screen.getByText(/동의하지 않으면 등록 신청을 할 수 없어요/)).toBeInTheDocument();
     const consent = screen.getByRole('checkbox', { name: /개인정보 수집·이용에 동의해요/ });
     expect(heading.compareDocumentPosition(consent) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('종교 분과에서만 민감정보(종교) 동의를 따로 받고, 단과대에는 명단 안내를 보이지 않는다', () => {
+    const renderWith = (patch: Partial<ClubRegistrationFormValues>) =>
+      render(
+        <SectionHarness
+          showAllErrors
+          initialValues={{ ...emptyRegistrationValues(APPLICANT), ...patch }}
+          renderSection={(props) => <RepresentativeSection {...props} applicant={APPLICANT} />}
+        />,
+      );
+    const memberNotice = { name: '명단에 적은 분들에게 이렇게 알려 주세요' };
+
+    const religion = renderWith({ centralClub: true, division: '종교' });
+    expect(screen.getByRole('checkbox', { name: /민감정보\(종교\) 처리에 나도 동의하고/ })).toHaveAccessibleDescription(
+      '종교 분과는 민감정보(종교) 처리에 명단의 모든 분에게 따로 동의를 받아야 합니다.',
+    );
+    religion.unmount();
+
+    const academic = renderWith({ centralClub: true, division: '학술' });
+    expect(screen.queryByRole('checkbox', { name: /민감정보/ })).toBeNull();
+    expect(screen.getByRole('heading', memberNotice)).toBeInTheDocument();
+    academic.unmount();
+
+    renderWith({ centralClub: false });
+    expect(screen.queryByRole('heading', memberNotice)).toBeNull();
+    expect(screen.getByRole('checkbox', { name: /다른 사람의 정보를 적었다면/ })).toBeInTheDocument();
   });
 
   it('계정 연락처는 명단 1행과 같이 하이픈 형식으로 보인다', () => {

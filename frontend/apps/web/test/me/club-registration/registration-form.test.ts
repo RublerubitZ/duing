@@ -34,6 +34,7 @@ function filledCentralValues(): ClubRegistrationFormValues {
     bylawsCoversFinance: true,
     privacyConsent: true,
     noticeConsent: true,
+    sensitiveConsent: true,
   };
 }
 
@@ -107,6 +108,14 @@ describe('collectRegistrationIssues', () => {
   });
 });
 
+describe('applyRegistrationPatch', () => {
+  it('소속(중앙/단과대)을 바꾸면 안내가 달라지므로 앞서 한 동의를 지우고, 다른 칸을 고치면 그대로 둔다', () => {
+    const values = filledCentralValues();
+    expect(applyRegistrationPatch(values, { centralClub: false })).toMatchObject({ privacyConsent: false, noticeConsent: false });
+    expect(applyRegistrationPatch(values, { centralClub: true, name: '새 이름' })).toMatchObject({ privacyConsent: true, noticeConsent: true });
+  });
+});
+
 describe('isNameTaken', () => {
   // Review Focus 3 — 입력을 바꾼 뒤 늦게 온 옛 이름의 응답이 지금 이름에 붙지 않게 한다.
   it('확인한 이름이 지금 이름과 같고 available:false 일 때만 참이다', () => {
@@ -140,7 +149,10 @@ describe('toSubmitPayload', () => {
       bylawsCoversFinance: true,
       privacyConsent: true,
       noticeConsent: true,
+      // 종교 분과가 아니면 체크가 남아 있어도 보내지 않는다.
+      sensitiveConsent: false,
     });
+    expect(toSubmitPayload({ ...filledCentralValues(), division: '종교' }).sensitiveConsent).toBe(true);
     expect(payload.members).toHaveLength(25);
     expect(payload.members.slice(0, 4).map((member) => member.officerRole)).toEqual([
       'LEADER',

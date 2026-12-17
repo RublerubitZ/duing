@@ -178,7 +178,7 @@ describe('AdminClubDetailPage — 학생 등록 신청 자료(읽기)', () => {
     expect(within(roster).getByText('부회장')).toBeInTheDocument();
     expect(inSection.getByText('· 최소 25명')).toBeInTheDocument();
     expect(
-      inSection.getByText('명단 복사는 탭으로 나눠 복사해요. 복사한 명단은 심사에만 쓰고, 심사가 끝나면 저장한 파일까지 바로 지워 주세요.'),
+      inSection.getByText('명단 복사는 탭으로 나눠 복사해요. 복사한 명단은 심사와 학교 제출에만 쓰고, 끝나면 저장한 파일까지 바로 지워 주세요.'),
     ).toBeInTheDocument();
     // 맨 위 — 기본 정보 섹션보다 앞에 있다.
     const basicInfoHeading = screen.getByRole('heading', { name: '기본 정보' });
@@ -506,7 +506,7 @@ describe('AdminClubDetailPage — 학생 등록 신청 승인·거절', () => {
     await user.click(within(section).getByRole('button', { name: '거절' }));
     const dialog = await screen.findByRole('dialog');
     expect(
-      within(dialog).getByText('거절 사유는 신청자에게 그대로 보이고 계속 보관됩니다. 명단에 든 분은 이름·학번 대신 명단 번호로 적어 주세요. 신청자는 내용을 고쳐 다시 신청할 수 있습니다.'),
+      within(dialog).getByText('거절 사유는 신청자에게 그대로 보이고 계속 보관됩니다. 사람 이름은 적지 말고, 명단에 든 분은 명단 번호로 적어 주세요. 신청자는 내용을 고쳐 다시 신청할 수 있습니다.'),
     ).toBeInTheDocument();
     expect(within(dialog).queryByText(/동아리장은 정보를 보완해/)).not.toBeInTheDocument();
     const confirmButton = within(dialog).getByRole('button', { name: '거절' });

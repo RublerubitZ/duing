@@ -85,6 +85,7 @@ const collegePayload: SubmitClubRegistrationPayload = {
   bylawsCoversFinance: false,
   privacyConsent: true,
   noticeConsent: true,
+  sensitiveConsent: false,
 };
 
 function newQueryClient() {

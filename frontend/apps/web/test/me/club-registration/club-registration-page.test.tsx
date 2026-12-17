@@ -82,7 +82,7 @@ async function fillCommonFields(user: UserEventInstance) {
   await user.type(screen.getByRole('textbox', { name: /^한 줄 소개/ }), '코드로 함께 자라요');
   await user.type(screen.getByRole('textbox', { name: /^어떤 활동을 하나요/ }), '매주 모여 코드를 써요');
   await user.click(screen.getByRole('checkbox', { name: /개인정보 수집·이용에 동의해요/ }));
-  await user.click(screen.getByRole('checkbox', { name: /제출 사실과 목적을 알리고/ }));
+  await user.click(screen.getByRole('checkbox', { name: /미리 알렸/ }));
 }
 
 async function fillCollegeFields(user: UserEventInstance) {
@@ -199,6 +199,7 @@ describe('ClubRegistrationPage — 신청서', () => {
         bylawsCoversFinance: false,
         privacyConsent: true,
         noticeConsent: true,
+        sensitiveConsent: false,
       },
     ]);
 
@@ -699,7 +700,7 @@ describe('ClubRegistrationPage — 현황에서 연 신청서를 보낸 뒤', ()
     const user = userEvent.setup();
     await openReapplyForm(user);
     await user.click(screen.getByRole('checkbox', { name: /개인정보 수집·이용에 동의해요/ }));
-    await user.click(screen.getByRole('checkbox', { name: /제출 사실과 목적을 알리고/ }));
+    await user.click(screen.getByRole('checkbox', { name: /미리 알렸/ }));
     const scrollToSpy = vi.spyOn(window, 'scrollTo');
 
     const dialog = await openConfirmDialog(user);

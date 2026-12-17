@@ -48,6 +48,7 @@ const SECTION_OF_FIELD: Record<keyof ClubRegistrationFormValues, RegistrationSec
   bylawsCoversFinance: 'review',
   privacyConsent: 'representative',
   noticeConsent: 'representative',
+  sensitiveConsent: 'representative',
 };
 
 function isFormField(fieldKey: string): fieldKey is keyof ClubRegistrationFormValues {

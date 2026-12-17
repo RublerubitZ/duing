@@ -42,6 +42,8 @@ export type SubmitClubRegistrationPayload = {
   bylawsCoversFinance: boolean;
   privacyConsent: boolean;
   noticeConsent: boolean;
+  /** 종교 분과만 필수 — 민감정보(종교) 별도 동의. 다른 신청은 false. */
+  sensitiveConsent: boolean;
 };
 
 export type ClubRegistrationNameAvailability = {

@@ -52,7 +52,7 @@ class ClubRegistrationToStringTest {
                 List.of(new SubmitClubRegistrationRequest.MemberRequest(MEMBER_NAME, STUDENT_ID, MEMBER_DEPARTMENT,
                         PHONE, ClubRegistrationOfficerRole.LEADER)),
                 new SubmitClubRegistrationRequest.AdvisorRequest(ADVISOR_NAME, ADVISOR_DEPARTMENT),
-                true, "회칙", true, true, true, true, true);
+                true, "회칙", true, true, true, true, true, false);
         ClubRegistrationDetails details = new ClubRegistrationDetails(List.of(MEMBER), ADVISOR);
 
         assertThat(String.valueOf(request)).doesNotContain(PERSONAL_VALUES);
