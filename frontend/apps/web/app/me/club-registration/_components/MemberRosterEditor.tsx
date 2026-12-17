@@ -11,6 +11,7 @@ import { FOCUS_SCROLL_MARGIN_CLASS } from '@/components/progress/ProgressRail';
 import { REGISTRATION_INPUT_CLASS } from './fieldStyles';
 import { newRowKey, registrationFieldId } from '../_lib/registrationForm';
 import { parseRosterPaste, rosterPasteSummary } from '../_lib/rosterPaste';
+import type { MouseEvent } from 'react';
 import type { ClubRegistrationFormValues, ClubRegistrationMemberRow } from '@duing/schemas';
 import type { RegistrationSectionProps } from './RegistrationSection';
 import type { ApplicantField } from '../_lib/registrationForm';
@@ -78,6 +79,11 @@ const { CENTRAL_MIN_MEMBERS, MAX_ROSTER_SIZE } = CLUB_REGISTRATION_REQUIREMENTS;
 
 function officerPatch(field: OfficerField, rowKey: string): Partial<ClubRegistrationFormValues> {
   return field === 'viceLeaderRowKey' ? { viceLeaderRowKey: rowKey } : { treasurerRowKey: rowKey };
+}
+
+/** 누르는 순간 치던 칸이 blur 되면 오류 글이 생겨 버튼이 밀리고 클릭이 빗나간다 — 포커스는 클릭 처리에서 옮긴다. */
+function keepFocusWhilePressing(event: MouseEvent) {
+  event.preventDefault();
 }
 
 /** 고칠 행 안내 — '고칠 행 7개: 3번, 8번, 12번, 20번, 31번 외 2개'. */
@@ -212,6 +218,7 @@ const MemberRosterRow = memo(function MemberRosterRow({
             id={registrationFieldId(`members.${rowIndex}.remove`)}
             type="button"
             aria-label={`${rowNumber}번째 회원 삭제`}
+            onMouseDown={keepFocusWhilePressing}
             onClick={() => onRemove(rowIndex)}
             className={cn(
               'inline-grid size-11 place-items-center rounded-md text-charcoal-3 transition-colors hover:bg-danger/5 hover:text-danger focus-visible:outline focus-visible:outline-2 focus-visible:outline-ink',
@@ -331,9 +338,10 @@ export function MemberRosterEditor({
     setPendingFocusId(registrationFieldId(`members.${members.length}.name`));
   }
 
-  function togglePasteBox() {
-    // 펼칠 때만 상자의 입력칸으로 포커스를 보낸다(접을 때는 버튼에 그대로 남는다).
-    if (!pasteOpen) setPendingFocusId(pasteId);
+  function togglePasteBox(event: MouseEvent<HTMLButtonElement>) {
+    // 펼치면 상자의 입력칸으로, 접으면 버튼으로 보낸다 — 누르는 동안 포커스를 안 옮기므로 접을 때 사라지는 입력칸에 남지 않게.
+    if (pasteOpen) event.currentTarget.focus();
+    else setPendingFocusId(pasteId);
     setPasteOpen((current) => !current);
   }
 
@@ -475,7 +483,7 @@ export function MemberRosterEditor({
         {filterToErrors && noRowHasError && <p className="text-sm text-charcoal-2 md:hidden">오류가 있는 행이 없어요</p>}
 
         {/* 시안: 표 아래 버튼 2개 + 안내 한 줄. 붙여넣기 상자는 버튼을 눌러야 그 자리에 펼쳐진다. */}
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2" onMouseDown={keepFocusWhilePressing}>
           <button
             id={addButtonId}
             type="button"
@@ -530,6 +538,7 @@ export function MemberRosterEditor({
               </p>
               <button
                 type="button"
+                onMouseDown={keepFocusWhilePressing}
                 onClick={addPastedRows}
                 disabled={pasteText.trim() === ''}
                 className={cn('btn btn-secondary btn-sm min-h-11', FOCUS_SCROLL_MARGIN_CLASS)}

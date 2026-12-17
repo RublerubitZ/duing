@@ -191,6 +191,12 @@ describe('MemberRosterEditor', () => {
     expect(
       screen.getByRole('table').compareDocumentPosition(pasteToggle) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
+
+    await user.click(pasteToggle);
+
+    // 접으면 입력칸이 사라진다 — 포커스가 함께 사라지지 않게 버튼으로 돌아온다.
+    expect(pasteToggle).toHaveAttribute('aria-expanded', 'false');
+    expect(pasteToggle).toHaveFocus();
   });
 
   it('붙여넣기 상자의 줄을 행으로 더하고 결과를 한 문장으로 알린다', async () => {
@@ -307,6 +313,29 @@ describe('MemberRosterEditor', () => {
   it('제출을 시도하기 전에는 오류만 보기를 두지 않는다', () => {
     render(<RosterHarness showAllErrors errorFilterAvailable={false} />);
     expect(screen.queryByRole('button', { name: '오류만 보기' })).toBeNull();
+  });
+
+  it('명단 버튼을 누르는 동안에는 치던 칸의 포커스를 지킨다 — 오류 글이 생겨 버튼이 밀리면 클릭이 빗나간다', async () => {
+    const user = userEvent.setup();
+    render(<RosterHarness />);
+    const addButton = screen.getByRole('button', { name: '행 추가' });
+    await user.click(addButton);
+    const nameInput = screen.getByLabelText('2번째 회원 이름');
+
+    for (const pressedButton of [
+      addButton,
+      screen.getByRole('button', { name: '스프레드시트에서 붙여넣기' }),
+      screen.getByRole('button', { name: '2번째 회원 삭제' }),
+    ]) {
+      await user.pointer({ keys: '[MouseLeft>]', target: pressedButton });
+      expect(nameInput).toHaveFocus();
+      expect(nameInput).not.toHaveAttribute('aria-invalid');
+      await user.pointer({ keys: '[/MouseLeft]', target: document.body });
+    }
+
+    await user.click(addButton);
+    expect(screen.getByLabelText('3번째 회원 이름')).toHaveFocus();
+    expect(nameInput).toHaveAttribute('aria-invalid', 'true');
   });
 
   it('틀린 행이 있으면 행 번호를 알리고, 버튼이 고칠 첫 칸으로 포커스를 옮긴다', async () => {
