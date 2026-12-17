@@ -91,6 +91,21 @@ duing/
   - 판정: 우리 버전이 영향 범위인가 → fix 열에서 그 범위 자리에 oss 수정판이 있으면 BOM 오버라이드로 올린다(위 Dependabot 항목의 전이 의존성 대응과 같다) → oss 수정판이 없으면 권고의 전제 조건이 코드에 있는가 → 도달할 수 있으면 이슈를 연다. 권고 원문은 `https://spring.io/security/<slug>`
   - 프로젝트 목록은 운영 의존성의 Spring 계열이다 — 새 Spring 프로젝트를 들이면 목록과 위 버전 줄에 넣는다
   - 네이티브 쿼리 메서드가 `Sort`·`Pageable` 을 받는 조합(CVE-2026-47834)은 `NativeQuerySortGuardTest` 가 막는다
+- **같은 게이트에서 OpenFeign QueryDSL 저장소의 권고도 대조한다** — 우리는 원본 `com.querydsl` 이 아니라 OpenFeign 포크(`io.github.openfeign.querydsl`)를 쓴다
+  - 왜: 저장소에만 공개되고 GitHub 전역 권고 DB·OSV 에는 안 올라 Dependabot 알림이 오지 않는 권고가 있다(2026-11-26 정렬 HQL 인젝션 — 월간 묶음 #1819 를 리뷰하다 알았다)
+  - 목록(전체 기간, 최신 먼저) — 행 = 날짜·심각도·권고 ID·우리가 쓰는 모듈(jpa·core·apt)의 영향 범위와 수정판:
+
+    ```sh
+    gh api 'repos/OpenFeign/querydsl/security-advisories?per_page=100' --jq 'sort_by(.published_at) | reverse | .[]
+      | [.vulnerabilities[] | select(.package.name | test("^io\\.github\\.openfeign\\.querydsl:querydsl-(jpa|core|apt)$"))
+          | "\(.package.name | split("-") | last) \(.vulnerable_version_range) fix=\(.patched_versions // "-")"] as $ranges
+      | select($ranges != [])
+      | "\(.published_at[:10])\t\(.severity)\t\(.ghsa_id)\t\($ranges | join("; "))"'
+    ```
+
+  - `GHSA-3rx4-26mp-6828` 줄이 기준 행이다 — 이 줄에 `core >= 6.0, < 6.12.2 fix=6.12.2` 가 없으면 결과를 믿지 않고 https://github.com/OpenFeign/querydsl/security/advisories 를 직접 연다
+  - 판정: jpa·apt 는 `build.gradle.kts` 의 버전, core 는 jpa 가 끌어오는 버전(`./gradlew dependencyInsight --dependency querydsl-core --configuration runtimeClasspath`)이 영향 범위인지 본다 → 6.x 수정판이 있으면 올리고, 없으면 전제 조건이 코드에 있는지 보고 도달할 수 있으면 이슈를 연다(7.x 로는 올리지 않는다 — 위 Dependabot 항목)
+  - 6.x 는 고친 모듈만 새 버전이 나오기도 해(jpa 6.12.3·core 6.12.2·apt 6.12) jpa 와 apt 의 버전 변수를 나눠 뒀다. apt 는 Dependabot 이 올리지 못하니(분류자 `:jpa` 가 붙은 선언은 읽지 못한다) 새 버전이 있으면 직접 올린다
 - 백엔드 의존성은 `dependency-submission.yml` 이 develop 의 빌드 파일 변경 때 dependency graph 에 제출한다(운영 runtimeClasspath 만)
 - **squash 머지 때 제목을 한국어 Conventional Commits 로 고친다** — 예: `chore(backend): 의존성 월간 업데이트 — jsoup 1.23.3 외 2건 (#N)`. 봇 PR 본문은 그대로 둔다
 - **Dependabot PR 은 90일 안에 머지하거나 닫는다** — 무반응이 90일을 넘으면 Dependabot 이 버전·보안 업데이트를 모두 멈춘다
