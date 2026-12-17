@@ -628,11 +628,11 @@ describe('ClubRegistrationPage — 다시 신청·다른 동아리 신청', () =
     await user.click(screen.getByRole('radio', { name: '학술' }));
     await user.type(screen.getByRole('textbox', { name: /^한 줄 소개/ }), '코드로 함께 자라요');
     await user.type(screen.getByRole('textbox', { name: /^어떤 활동을 하나요/ }), '매주 모여 코드를 써요');
-    await user.click(screen.getByRole('checkbox', { name: /개인정보 수집·이용에 동의해요/ }));
-    await user.click(screen.getByRole('checkbox', { name: /미리 알렸/ }));
     await user.click(screen.getByRole('radio', { name: /단과대 동아리/ }));
     await user.selectOptions(screen.getByRole('combobox', { name: /^단과대학/ }), 'IT_ENGINEERING');
     await user.type(screen.getByRole('textbox', { name: /^회원 수/ }), '12');
+    await user.click(screen.getByRole('checkbox', { name: /개인정보 수집·이용에 동의해요/ }));
+    await user.click(screen.getByRole('checkbox', { name: /미리 알렸/ }));
     const scrollToSpy = vi.spyOn(window, 'scrollTo');
 
     await user.click(screen.getByRole('button', { name: '신청서 제출' }));
