@@ -19,13 +19,14 @@ describe('detailToRegistrationValues', () => {
       advisorConsentConfirmed: true,
       bylawsText: '제1조 목적',
       privacyConsent: false,
+      provisionConsent: false,
       noticeConsent: false,
     });
     expect(values.members).toHaveLength(25);
     expect(values.members[1]).toMatchObject({ name: '회원2', studentId: '20260002' });
     expect(values.viceLeaderRowKey).toBe(values.members[1]?.rowKey);
     expect(values.treasurerRowKey).toBe(values.members[2]?.rowKey);
-    expect(Object.keys(collectRegistrationIssues(values)).sort()).toEqual(['noticeConsent', 'privacyConsent']);
+    expect(Object.keys(collectRegistrationIssues(values)).sort()).toEqual(['noticeConsent', 'privacyConsent', 'provisionConsent']);
   });
 
   it('총동연이 에디터로 고쳐 HTML 로 저장된 소개는 태그 없이 줄바꿈을 살려 옮긴다', () => {

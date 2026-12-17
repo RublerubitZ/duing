@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 
 import com.duing.common.fixture.ClubRegistrationFixture;
+import com.duing.domain.club.entity.ClubCategory;
 import com.duing.domain.clubregistration.entity.ClubRegistrationOfficerRole;
 import com.duing.domain.clubregistration.exception.ClubRegistrationException;
 import com.duing.domain.clubregistration.service.dto.ClubRegistrationAdvisor;
@@ -382,6 +383,10 @@ class ClubRegistrationRequirementPolicyTest {
         noPrivacyConsent.privacyConsent = false;
         assertThat(rejectionOf(noPrivacyConsent)).isEqualTo("개인정보 수집·이용에 동의해야 합니다.");
 
+        ClubRegistrationFixture.Builder noProvisionConsent = ClubRegistrationFixture.college("공대밴드", 7);
+        noProvisionConsent.provisionConsent = false;
+        assertThat(rejectionOf(noProvisionConsent)).isEqualTo("개인정보 제3자 제공에 동의해야 합니다.");
+
         ClubRegistrationFixture.Builder noNoticeConsent = ClubRegistrationFixture.college("공대밴드", 7);
         noNoticeConsent.noticeConsent = false;
         assertThat(rejectionOf(noNoticeConsent))
@@ -389,11 +394,15 @@ class ClubRegistrationRequirementPolicyTest {
     }
 
     @Test
-    @DisplayName("종교 분과만 민감정보(종교) 별도 동의를 요구한다")
+    @DisplayName("분과나 카테고리가 종교면 민감정보(종교) 별도 동의를 요구한다")
     void religionDivisionRequiresSensitiveConsent() {
         ClubRegistrationFixture.Builder religion = ClubRegistrationFixture.central("기독학생회", REQUESTER_STUDENT_ID, 25);
         religion.division = "종교";
-        assertThat(rejectionOf(religion)).isEqualTo("종교 분과는 민감정보(종교) 처리에 명단의 모든 분에게 따로 동의를 받아야 합니다.");
+        assertThat(rejectionOf(religion)).isEqualTo("종교 동아리는 민감정보(종교) 처리에 명단의 모든 분에게 따로 동의를 받아야 합니다.");
+
+        ClubRegistrationFixture.Builder religionCategory = ClubRegistrationFixture.central("기독봉사회", REQUESTER_STUDENT_ID, 25);
+        religionCategory.category = ClubCategory.RELIGION;
+        assertThat(rejectionOf(religionCategory)).isEqualTo(rejectionOf(religion));
 
         religion.sensitiveConsent = true;
         assertThat(validate(religion).division()).isEqualTo("종교");

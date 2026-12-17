@@ -287,7 +287,7 @@ describe('ReviewMaterialsSection', () => {
 });
 
 describe('RepresentativeSection', () => {
-  it('신청자 계정 정보를 보이고, 설정 링크·동의 2개·처리방침 링크를 둔다', () => {
+  it('신청자 계정 정보를 보이고, 설정 링크·동의 3개·처리방침 링크를 둔다', () => {
     render(
       <SectionHarness
         initialValues={emptyRegistrationValues(APPLICANT)}
@@ -306,6 +306,7 @@ describe('RepresentativeSection', () => {
         name: '(필수) 명단에 적은 회원·임원·지도교수에게 위 내용을 미리 알렸고, 원하지 않는 분은 뺐어요',
       }),
     ).not.toBeChecked();
+    expect(screen.getByRole('checkbox', { name: '(필수) 총동아리연합회와 학교에 제공하는 데 동의해요' })).not.toBeChecked();
     expect(screen.getByRole('link', { name: '내용 보기' })).toHaveAttribute('href', '/terms#privacy');
   });
 
@@ -322,16 +323,18 @@ describe('RepresentativeSection', () => {
       />,
     );
     const heading = screen.getByRole('heading', { name: '개인정보 수집·이용 안내' });
-    expect(screen.getByText('동아리 등록 신청 접수·심사와 결과 안내')).toBeInTheDocument();
-    expect(screen.getByText(items)).toBeInTheDocument();
-    expect(screen.getByText(retention)).toBeInTheDocument();
-    expect(screen.getByText(/회장\(신청자\) 이름과 전화번호가 누구에게나 공개돼요/)).toBeInTheDocument();
-    expect(screen.getByText(/동의하지 않으면 등록 신청을 할 수 없어요/)).toBeInTheDocument();
+    const collection = within(heading.parentElement as HTMLElement);
+    expect(collection.getByText(/^동아리 등록 신청 접수·심사와 결과 안내/)).toBeInTheDocument();
+    expect(collection.getByText(items)).toBeInTheDocument();
+    expect(collection.getByText(retention)).toBeInTheDocument();
+    expect(screen.getByText(/회장\(신청자\) 이름과 계정에 등록된 전화번호가 누구에게나 공개돼요/)).toBeInTheDocument();
+    expect(collection.getByText(/동의하지 않으면 등록 신청을 할 수 없어요/)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '개인정보 제3자 제공 안내' })).toBeInTheDocument();
     const consent = screen.getByRole('checkbox', { name: /개인정보 수집·이용에 동의해요/ });
     expect(heading.compareDocumentPosition(consent) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('종교 분과에서만 민감정보(종교) 동의를 따로 받고, 단과대에는 명단 안내를 보이지 않는다', () => {
+  it('종교 동아리에서만 민감정보(종교) 동의와 동의 요청 글을 두고, 단과대에는 지도교수 안내만 둔다', () => {
     const renderWith = (patch: Partial<ClubRegistrationFormValues>) =>
       render(
         <SectionHarness
@@ -343,9 +346,10 @@ describe('RepresentativeSection', () => {
     const memberNotice = { name: '명단에 적은 분들에게 이렇게 알려 주세요' };
 
     const religion = renderWith({ centralClub: true, division: '종교' });
-    expect(screen.getByRole('checkbox', { name: /민감정보\(종교\) 처리에 나도 동의하고/ })).toHaveAccessibleDescription(
-      '종교 분과는 민감정보(종교) 처리에 명단의 모든 분에게 따로 동의를 받아야 합니다.',
+    expect(screen.getByRole('checkbox', { name: /민감정보\(종교\) 처리와 제공에 나도 동의하고/ })).toHaveAccessibleDescription(
+      '종교 동아리는 민감정보(종교) 처리에 명단의 모든 분에게 따로 동의를 받아야 합니다.',
     );
+    expect(screen.getByText(/동의하시면 “동의합니다”라고 답해 주세요/)).toBeInTheDocument();
     religion.unmount();
 
     const academic = renderWith({ centralClub: true, division: '학술' });
@@ -355,6 +359,8 @@ describe('RepresentativeSection', () => {
 
     renderWith({ centralClub: false });
     expect(screen.queryByRole('heading', memberNotice)).toBeNull();
+    expect(screen.getByText(/신청서에 지도교수의 이름·소속을 적어/)).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: '(필수) 총동아리연합회에 제공하는 데 동의해요' })).not.toBeChecked();
     expect(screen.getByRole('checkbox', { name: /다른 사람의 정보를 적었다면/ })).toBeInTheDocument();
   });
 

@@ -78,6 +78,7 @@ function renderPage() {
 // 카드 미리보기(aria-hidden)의 로고 aria-label 과 겹치지 않게 입력은 역할·접근 이름으로 찾는다.
 async function agree(user: UserEventInstance) {
   await user.click(screen.getByRole('checkbox', { name: /개인정보 수집·이용에 동의해요/ }));
+  await user.click(screen.getByRole('checkbox', { name: /제공하는 데 동의해요/ }));
   await user.click(screen.getByRole('checkbox', { name: /미리 알렸/ }));
 }
 
@@ -204,6 +205,7 @@ describe('ClubRegistrationPage — 신청서', () => {
         bylawsCoversOfficers: false,
         bylawsCoversFinance: false,
         privacyConsent: true,
+        provisionConsent: true,
         noticeConsent: true,
         sensitiveConsent: false,
       },
@@ -706,6 +708,7 @@ describe('ClubRegistrationPage — 현황에서 연 신청서를 보낸 뒤', ()
     const user = userEvent.setup();
     await openReapplyForm(user);
     await user.click(screen.getByRole('checkbox', { name: /개인정보 수집·이용에 동의해요/ }));
+    await user.click(screen.getByRole('checkbox', { name: /제공하는 데 동의해요/ }));
     await user.click(screen.getByRole('checkbox', { name: /미리 알렸/ }));
     const scrollToSpy = vi.spyOn(window, 'scrollTo');
 

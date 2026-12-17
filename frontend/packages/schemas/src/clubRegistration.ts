@@ -71,6 +71,7 @@ const clubRegistrationFormShape = z.object({
   bylawsCoversOfficers: z.boolean(),
   bylawsCoversFinance: z.boolean(),
   privacyConsent: z.boolean(),
+  provisionConsent: z.boolean(),
   noticeConsent: z.boolean(),
   sensitiveConsent: z.boolean(),
 });
@@ -78,9 +79,9 @@ const clubRegistrationFormShape = z.object({
 export type ClubRegistrationMemberRow = z.infer<typeof memberRowSchema>;
 export type ClubRegistrationFormValues = z.infer<typeof clubRegistrationFormShape>;
 
-/** 종교 분과 명단은 종교를 드러내는 민감정보로 볼 수 있어 다른 동의와 따로 받는다(개인정보 보호법 제23조). */
-export function isReligionRegistration(values: Pick<ClubRegistrationFormValues, 'centralClub' | 'division'>): boolean {
-  return values.centralClub === true && values.division.trim() === '종교';
+/** 종교 동아리 명단은 종교를 드러내는 민감정보로 볼 수 있어 다른 동의와 따로 받는다(개인정보 보호법 제23조). */
+export function isReligionRegistration(values: Pick<ClubRegistrationFormValues, 'centralClub' | 'category' | 'division'>): boolean {
+  return values.centralClub === true && (values.division.trim() === '종교' || values.category === 'RELIGION');
 }
 
 type AddIssue = (path: Array<string | number>, message: string) => void;
@@ -223,6 +224,7 @@ export const clubRegistrationFormSchema = clubRegistrationFormShape.superRefine(
   }
   report(addIssue, ['description'], lengthIssue(values.description, requirements.DESCRIPTION_MAX, '활동 소개는 1~1,500자여야 합니다.'));
   if (!values.privacyConsent) addIssue(['privacyConsent'], '개인정보 수집·이용에 동의해야 합니다.');
+  if (!values.provisionConsent) addIssue(['provisionConsent'], '개인정보 제3자 제공에 동의해야 합니다.');
   if (!values.noticeConsent) {
     addIssue(['noticeConsent'], '정보를 적은 분들에게 제출 사실과 목적을 미리 알렸는지 확인해 주세요.');
   }
@@ -235,7 +237,7 @@ export const clubRegistrationFormSchema = clubRegistrationFormShape.superRefine(
   if (values.centralClub) {
     if (!isDivision(values.division.trim())) addIssue(['division'], '중앙동아리는 분과를 선택해야 합니다.');
     if (isReligionRegistration(values) && !values.sensitiveConsent) {
-      addIssue(['sensitiveConsent'], '종교 분과는 민감정보(종교) 처리에 명단의 모든 분에게 따로 동의를 받아야 합니다.');
+      addIssue(['sensitiveConsent'], '종교 동아리는 민감정보(종교) 처리에 명단의 모든 분에게 따로 동의를 받아야 합니다.');
     }
     checkRoster(values, addIssue);
     checkOfficers(values, addIssue);

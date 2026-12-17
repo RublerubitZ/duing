@@ -89,6 +89,7 @@ public final class ClubRegistrationFixture {
         public boolean bylawsCoversOfficers;
         public boolean bylawsCoversFinance;
         public boolean privacyConsent = true;
+        public boolean provisionConsent = true;
         public boolean noticeConsent = true;
         public boolean sensitiveConsent;
 
@@ -96,7 +97,7 @@ public final class ClubRegistrationFixture {
             return new SubmitClubRegistrationCommand(requesterUserId, name, category, centralClub, division, college,
                     department, tagline, description, logoUrl, memberCount, members, advisor,
                     advisorConsentConfirmed, bylawsText, bylawsCoversMembership, bylawsCoversOfficers,
-                    bylawsCoversFinance, privacyConsent, noticeConsent, sensitiveConsent);
+                    bylawsCoversFinance, privacyConsent, provisionConsent, noticeConsent, sensitiveConsent);
         }
 
         /** HTTP 요청 본문 — null 값도 키로 싣는다(HashMap). */
@@ -140,6 +141,7 @@ public final class ClubRegistrationFixture {
             body.put("bylawsCoversOfficers", bylawsCoversOfficers);
             body.put("bylawsCoversFinance", bylawsCoversFinance);
             body.put("privacyConsent", privacyConsent);
+            body.put("provisionConsent", provisionConsent);
             body.put("noticeConsent", noticeConsent);
             body.put("sensitiveConsent", sensitiveConsent);
             return body;

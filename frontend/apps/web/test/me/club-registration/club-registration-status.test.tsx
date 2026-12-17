@@ -514,13 +514,14 @@ describe('ClubRegistrationPage — 다시 신청·다른 동아리 신청', () =
     expect(screen.getByRole('checkbox', { name: /개인정보 수집·이용에 동의해요/ })).not.toBeChecked();
 
     await user.click(screen.getByRole('checkbox', { name: /개인정보 수집·이용에 동의해요/ }));
+    await user.click(screen.getByRole('checkbox', { name: /제공하는 데 동의해요/ }));
     await user.click(screen.getByRole('checkbox', { name: /미리 알렸/ }));
     await user.click(screen.getByRole('button', { name: '신청서 제출' }));
     const dialog = await screen.findByRole('dialog', { name: '총동연에 신청서를 보낼까요?' });
     await user.click(within(dialog).getByRole('button', { name: '보내기' }));
 
     await screen.findByRole('heading', { name: '등록 신청을 보냈어요' });
-    expect(submittedBodies[0]).toMatchObject({ name: '두잉 코딩', centralClub: true, privacyConsent: true, noticeConsent: true });
+    expect(submittedBodies[0]).toMatchObject({ name: '두잉 코딩', centralClub: true, privacyConsent: true, provisionConsent: true, noticeConsent: true });
     expect(submittedBodies[0]).toHaveProperty('members.length', 25);
     expect(submittedBodies[0]).toHaveProperty('members.1.officerRole', 'VICE_LEADER');
   }, 30_000);
@@ -601,6 +602,7 @@ describe('ClubRegistrationPage — 다시 신청·다른 동아리 신청', () =
     await screen.findByRole('textbox', { name: /^동아리 이름/ });
 
     await user.click(screen.getByRole('checkbox', { name: /개인정보 수집·이용에 동의해요/ }));
+    await user.click(screen.getByRole('checkbox', { name: /제공하는 데 동의해요/ }));
     await user.click(screen.getByRole('checkbox', { name: /미리 알렸/ }));
     await user.click(screen.getByRole('button', { name: '신청서 제출' }));
     const dialog = await screen.findByRole('dialog', { name: '총동연에 신청서를 보낼까요?' });
@@ -632,6 +634,7 @@ describe('ClubRegistrationPage — 다시 신청·다른 동아리 신청', () =
     await user.selectOptions(screen.getByRole('combobox', { name: /^단과대학/ }), 'IT_ENGINEERING');
     await user.type(screen.getByRole('textbox', { name: /^회원 수/ }), '12');
     await user.click(screen.getByRole('checkbox', { name: /개인정보 수집·이용에 동의해요/ }));
+    await user.click(screen.getByRole('checkbox', { name: /제공하는 데 동의해요/ }));
     await user.click(screen.getByRole('checkbox', { name: /미리 알렸/ }));
     const scrollToSpy = vi.spyOn(window, 'scrollTo');
 

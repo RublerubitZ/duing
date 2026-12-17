@@ -36,6 +36,7 @@ public record SubmitClubRegistrationRequest(
         boolean bylawsCoversOfficers,
         boolean bylawsCoversFinance,
         boolean privacyConsent,
+        boolean provisionConsent,
         boolean noticeConsent,
         boolean sensitiveConsent
 ) {
@@ -70,6 +71,6 @@ public record SubmitClubRegistrationRequest(
         return new SubmitClubRegistrationCommand(requesterUserId, name, category, centralClub, division, college,
                 department, tagline, description, logoUrl, memberCount, commandMembers, commandAdvisor,
                 advisorConsentConfirmed, bylawsText, bylawsCoversMembership, bylawsCoversOfficers,
-                bylawsCoversFinance, privacyConsent, noticeConsent, sensitiveConsent);
+                bylawsCoversFinance, privacyConsent, provisionConsent, noticeConsent, sensitiveConsent);
     }
 }

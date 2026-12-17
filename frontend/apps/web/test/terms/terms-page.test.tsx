@@ -287,7 +287,7 @@ describe('TermsPage 동아리 등록 신청·총동연 공동 운영 고지', ()
     const purposes = within(articleOf('2. 개인정보의 수집·이용 목적'));
 
     expect(
-      purposes.getByText(/^동아리 등록 신청 심사\(회원·임원·지도교수 요건 확인\)와 결과 안내$/),
+      purposes.getByText(/^동아리 등록 신청 심사\(회원·임원·지도교수 요건 확인\)와 결과 안내, 동아리 등록·현황 확인을 위한 회원 명단의 학교 제출$/),
     ).toBeInTheDocument();
   });
 
@@ -336,9 +336,17 @@ describe('TermsPage 동아리 등록 신청·총동연 공동 운영 고지', ()
       '대구대학교',
       '대구대학교',
     ]);
+    // 총동연·학교가 실제로 보는 항목이 빠지지 않는지 — 관리자 응답·시설 제출 CSV 열과 맞춘 값이다.
+    const requiredItems = [
+      ['전화번호와 임원 직책', '지도교수의 이름·소속'],
+      ['휴대전화번호', '마지막 로그인', '지원서 답변', '입금자명', '예금주명', '시설 예약', '문의·신고'],
+      ['대표 연락처', '사용 시설·일시'],
+      ['학년', '직책', '등록 신청 명단에 적힌 분의 이름·학번·학과·전화번호'],
+    ];
+    requiredItems.forEach((items, index) => items.forEach((item) => expect(recipients[index]).toContain(item)));
     for (const text of recipients) {
       expect(text).toMatch(/이용 목적: .+ \/ 제공 항목: .+ \/ 보유·이용 기간: .+/);
     }
-    expect(provision.getByText(/종교 분과의 회원 명단은 명단에 적힌 분의 별도 동의를 받아 제공합니다/)).toBeInTheDocument();
+    expect(provision.getByText(/종교 동아리의 등록 신청 명단은 신청자가 명단에 적힌 분마다 받은 별도 동의를 근거로 제공합니다/)).toBeInTheDocument();
   });
 });

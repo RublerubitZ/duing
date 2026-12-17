@@ -42,6 +42,7 @@ function centralValues(overrides: Partial<ClubRegistrationFormValues> = {}): Clu
     bylawsCoversOfficers: true,
     bylawsCoversFinance: true,
     privacyConsent: true,
+    provisionConsent: true,
     noticeConsent: true,
     sensitiveConsent: false,
     ...overrides,
@@ -246,14 +247,14 @@ describe('clubRegistrationFormSchema — 공통', () => {
     expect(issues.division).toBeUndefined();
   });
 
-  it('종교 분과만 민감정보(종교) 별도 동의를 백엔드와 같은 문장으로 요구한다', () => {
-    expect(issuesOf(centralValues({ division: '종교' }))).toEqual({
-      sensitiveConsent: '종교 분과는 민감정보(종교) 처리에 명단의 모든 분에게 따로 동의를 받아야 합니다.',
-    });
+  it('종교 동아리(분과·카테고리)만 민감정보(종교) 별도 동의를 백엔드와 같은 문장으로 요구한다', () => {
+    const expectedIssue = { sensitiveConsent: '종교 동아리는 민감정보(종교) 처리에 명단의 모든 분에게 따로 동의를 받아야 합니다.' };
+    expect(issuesOf(centralValues({ division: '종교' }))).toEqual(expectedIssue);
+    expect(issuesOf(centralValues({ category: 'RELIGION' }))).toEqual(expectedIssue);
     expect(issuesOf(centralValues({ division: '종교', sensitiveConsent: true }))).toEqual({});
   });
 
-  it('이름·카테고리·한 줄 소개·활동 소개·동의 2개를 백엔드와 같은 문장으로 검사한다', () => {
+  it('이름·카테고리·한 줄 소개·활동 소개·동의 3개를 백엔드와 같은 문장으로 검사한다', () => {
     const issues = issuesOf(
       centralValues({
         name: '가'.repeat(101),
@@ -261,6 +262,7 @@ describe('clubRegistrationFormSchema — 공통', () => {
         tagline: '가'.repeat(21),
         description: '   ',
         privacyConsent: false,
+        provisionConsent: false,
         noticeConsent: false,
       }),
     );
@@ -270,6 +272,7 @@ describe('clubRegistrationFormSchema — 공통', () => {
       tagline: '한 줄 소개는 1~20자여야 합니다.',
       description: '활동 소개는 1~1,500자여야 합니다.',
       privacyConsent: '개인정보 수집·이용에 동의해야 합니다.',
+      provisionConsent: '개인정보 제3자 제공에 동의해야 합니다.',
       noticeConsent: '정보를 적은 분들에게 제출 사실과 목적을 미리 알렸는지 확인해 주세요.',
     });
     expect(issuesOf(centralValues({ name: '  ' })).name).toBe('동아리 이름을 입력해 주세요.');
