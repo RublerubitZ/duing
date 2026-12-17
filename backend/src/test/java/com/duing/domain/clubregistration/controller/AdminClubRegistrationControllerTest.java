@@ -293,7 +293,7 @@ class AdminClubRegistrationControllerTest extends IntegrationTestBase {
         assertThat(viewLogLines(output)).singleElement().asString()
                 .startsWith(VIEW_LOG_PREFIX + "actorUserId=" + admin.getId() + ", clubId=" + clubId + ", registrationId=")
                 .endsWith(", detailsDisclosed=false");
-        // 개인정보를 싣지 않은 조회는 열람 기록을 남기지 않는다.
+        // 명단·지도교수를 싣지 않은 조회는 열람 기록을 남기지 않는다.
         assertThat(viewAuditRows(clubId)).isEmpty();
     }
 
