@@ -84,11 +84,15 @@ public class GeneralClubRegistrationService implements ClubRegistrationService {
                 validated.division(), validated.description(), logoUrl, requesterId, command.centralClub(),
                 validated.college(), validated.department(), validated.tagline()));
         // ⑥ 신청 자료 — 명단·지도교수는 암호문으로만 남긴다
-        ClubRegistration registration = clubRegistrationRepository.save(ClubRegistration.submit(clubId, requesterId,
+        ClubRegistration registration = ClubRegistration.submit(clubId, requesterId,
                 command.centralClub(), validated.memberCount(), validated.minMembersRequired(),
                 encryptDetails(validated.details(), clubId), validated.advisorConsentConfirmed(),
                 validated.bylawsText(), command.bylawsCoversMembership(), command.bylawsCoversOfficers(),
-                command.bylawsCoversFinance(), TimeMapper.systemNow(clock)));
+                command.bylawsCoversFinance(), TimeMapper.systemNow(clock));
+        if (validated.sensitiveConsent()) {
+            registration.recordSensitiveConsent();
+        }
+        clubRegistrationRepository.save(registration);
         // ⑦ 접수 알림은 커밋 뒤 리스너가 보낸다 — 롤백되면 나가지 않는다.
         eventPublisher.publishEvent(new ClubRegistrationSubmittedEvent(registration.getId(), clubId, validated.name()));
         return clubId;

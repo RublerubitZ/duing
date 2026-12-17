@@ -83,6 +83,31 @@ class ClubRegistrationSubmitControllerTest extends IntegrationTestBase {
     }
 
     @Test
+    @DisplayName("종교 동아리의 민감정보 별도 동의는 신청 자료에 남고, 대상이 아닌 신청은 보내도 남기지 않는다")
+    void storesSensitiveConsentOnlyForReligionClub() {
+        ClubRegistrationFixture.Builder religion =
+                ClubRegistrationFixture.central("두잉선교회", REQUESTER_STUDENT_ID, 25);
+        religion.division = "종교";
+        religion.sensitiveConsent = true;
+        User otherRequester = userRepository.save(ClubRegistrationFixture.student("20261002"));
+        ClubRegistrationFixture.Builder academic = ClubRegistrationFixture.central("두잉개발회", "20261002", 25);
+        academic.sensitiveConsent = true;
+
+        Long religionClubId = submit(requester, religion.toRequestBody())
+                .statusCode(HttpStatus.CREATED.value()).extract().jsonPath().getLong("data.clubId");
+        Long academicClubId = submit(otherRequester, academic.toRequestBody())
+                .statusCode(HttpStatus.CREATED.value()).extract().jsonPath().getLong("data.clubId");
+
+        assertThat(storedSensitiveConsent(religionClubId)).isTrue();
+        assertThat(storedSensitiveConsent(academicClubId)).isFalse();
+    }
+
+    private Boolean storedSensitiveConsent(Long clubId) {
+        return jdbcTemplate.queryForObject(
+                "SELECT sensitive_consent FROM club_registration WHERE club_id = ?", Boolean.class, clubId);
+    }
+
+    @Test
     @DisplayName("중앙동아리 신청을 내면 201 과 동아리 id 를 받고 승인 대기 동아리·회장 회원·암호화된 신청 자료가 생긴다")
     void centralSubmissionCreatesPendingClubAndEncryptedDetails() {
         Long clubId = submit(requester,

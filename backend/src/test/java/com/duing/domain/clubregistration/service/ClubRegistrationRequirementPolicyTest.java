@@ -406,6 +406,8 @@ class ClubRegistrationRequirementPolicyTest {
 
         religion.sensitiveConsent = true;
         assertThat(validate(religion).division()).isEqualTo("종교");
+        religionCategory.sensitiveConsent = true;
+        assertThat(validate(religionCategory).sensitiveConsent()).as("카테고리만 종교여도 동의를 남긴다").isTrue();
     }
 
     @ParameterizedTest

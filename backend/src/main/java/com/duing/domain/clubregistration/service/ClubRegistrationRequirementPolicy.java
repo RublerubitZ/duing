@@ -67,11 +67,13 @@ public final class ClubRegistrationRequirementPolicy {
 
     /**
      * 검사를 통과한 신청서 — 앞뒤 공백을 뗀 값과 서버가 정한 회원 수·최소 인원, 암호화할 명단·지도교수(없으면 null).
+     * 민감정보 동의는 별도 동의 대상(종교 동아리)일 때만 true 다 — 대상이 아닌데 클라이언트가 보낸 true 는 버린다.
      * 소속은 종류에 맞게 정규화한다: 중앙은 division 만, 단과대는 college·department 만(반대쪽 값은 클라이언트가 보내도 null).
      */
     public record Validated(String name, String division, College college, String department, String tagline,
                             String description, int memberCount, int minMembersRequired,
-                            ClubRegistrationDetails details, boolean advisorConsentConfirmed, String bylawsText) {
+                            ClubRegistrationDetails details, boolean advisorConsentConfirmed, String bylawsText,
+                            boolean sensitiveConsent) {
     }
 
     /** 동아리 이름 정규화 — 제출과 이름 확인 API 가 같은 규칙(strip·1~100자·제어 문자 거부)을 쓴다. */
@@ -170,7 +172,8 @@ public final class ClubRegistrationRequirementPolicy {
         ClubRegistrationAdvisor advisor = requireAdvisor(command.advisor(), command.advisorConsentConfirmed());
         // 중앙동아리는 단과대 소속이 없다 — 클라이언트가 college·department 를 보내도 버린다.
         return new Validated(name, division, null, null, tagline, description, normalizedMembers.size(),
-                CENTRAL_MIN_MEMBERS, new ClubRegistrationDetails(normalizedMembers, advisor), true, bylawsText);
+                CENTRAL_MIN_MEMBERS, new ClubRegistrationDetails(normalizedMembers, advisor), true, bylawsText,
+                religionClub);
     }
 
     private static Validated validateCollege(SubmitClubRegistrationCommand command, String name, String tagline,
@@ -202,7 +205,7 @@ public final class ClubRegistrationRequirementPolicy {
                 ? null : requireAdvisor(submittedAdvisor, command.advisorConsentConfirmed());
         ClubRegistrationDetails details = advisor == null ? null : new ClubRegistrationDetails(List.of(), advisor);
         return new Validated(name, null, command.college(), department, tagline, description, memberCount,
-                COLLEGE_MIN_MEMBERS, details, advisor != null, bylawsText);
+                COLLEGE_MIN_MEMBERS, details, advisor != null, bylawsText, false);
     }
 
     /**

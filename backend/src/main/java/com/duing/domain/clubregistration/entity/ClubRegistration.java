@@ -66,6 +66,10 @@ public class ClubRegistration {
     @Column(name = "consented_at", nullable = false)
     private LocalDateTime consentedAt;
 
+    // 종교 동아리만 받는 민감정보(종교) 별도 동의. 분과·카테고리는 나중에 바뀔 수 있어 제출 때의 값으로 남긴다.
+    @Column(name = "sensitive_consent", nullable = false)
+    private boolean sensitiveConsent;
+
     @Column(name = "reviewed_at")
     private LocalDateTime reviewedAt;
 
@@ -81,7 +85,7 @@ public class ClubRegistration {
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
 
-    /** 제출 — 동의는 모두 필수라 동의 시각이 곧 제출 시각이다. */
+    /** 제출 — 동의는 제출과 함께 받으므로 동의 시각이 곧 제출 시각이다. 종교 동아리는 {@link #recordSensitiveConsent()} 도 부른다. */
     public static ClubRegistration submit(Long clubId, Long requesterUserId, boolean centralClub, int memberCount,
                                           int minMembersRequired, String encryptedDetails,
                                           boolean advisorConsentConfirmed, String bylawsText,
@@ -103,6 +107,11 @@ public class ClubRegistration {
         registration.createdAt = consentedAt;
         registration.updatedAt = consentedAt;
         return registration;
+    }
+
+    /** 종교 동아리의 민감정보(종교) 별도 동의 — 신청자의 동의와 '명단 전원에게 받았다'는 확인이다. 시각은 consentedAt 과 같다. */
+    public void recordSensitiveConsent() {
+        this.sensitiveConsent = true;
     }
 
     /** 승인 대기를 떠난 시각(승인·반려) — 쓰는 곳은 총동연 상태 변경 리스너(BE-3). */
