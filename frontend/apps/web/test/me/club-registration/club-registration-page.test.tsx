@@ -503,6 +503,7 @@ describe('ClubRegistrationPage — 신청서', () => {
     expect(await screen.findByText('명단 3번째 행의 학번 형식이 올바르지 않습니다.')).toBeInTheDocument();
     expect(screen.getByLabelText('3번째 회원 학번')).toHaveAttribute('aria-invalid', 'true');
     expect(screen.getByLabelText('2번째 회원 학번')).not.toHaveAttribute('aria-invalid');
+    expect(screen.getByText('고칠 행 1개: 3번')).toBeInTheDocument();
   }, 20_000);
 
   it('명단 행을 지워도 건드린 표시가 아래 행으로 옮겨 가지 않는다(행 키 기준)', async () => {
@@ -514,6 +515,8 @@ describe('ClubRegistrationPage — 신청서', () => {
     // 2번째 행의 학번 칸만 건드린다(포커스 이동 없이 blur 만 — 다른 칸의 blur 가 섞이지 않게). 빈 칸이라 오류가 보인다.
     fireEvent.blur(screen.getByLabelText('2번째 회원 학번'));
     await waitFor(() => expect(screen.getByLabelText('2번째 회원 학번')).toHaveAttribute('aria-invalid', 'true'));
+    // 제출 전에는 건드린 행만 센다 — 똑같이 빈 3번째 행은 아직 아니다.
+    expect(screen.getByText('고칠 행 1개: 2번')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: '2번째 회원 삭제' }));
 

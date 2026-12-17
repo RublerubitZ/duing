@@ -56,10 +56,12 @@ function hasIssueUnder(issues: RegistrationIssues, fieldKeys: ReadonlyArray<stri
 
 function requirementsOf(values: ClubRegistrationFormValues, issues: RegistrationIssues): Requirement[] {
   if (values.centralClub === true) {
+    // 인원은 찼는데 덜 채웠거나 틀린 칸이 있는 경우 — '25명 이상'이 미충족인 까닭이 인원으로 읽히지 않게 덧붙인다.
+    const onlyRowsNeedCheck = issues.members === undefined && hasIssueUnder(issues, ['members']);
     return [
       {
         id: 'members',
-        label: `회원 ${CENTRAL_MIN_MEMBERS}명 이상 (지금 ${values.members.length}명)`,
+        label: `회원 ${CENTRAL_MIN_MEMBERS}명 이상 (지금 ${values.members.length}명${onlyRowsNeedCheck ? ', 확인할 행 있음' : ''})`,
         met: !hasIssueUnder(issues, ['members']),
       },
       { id: 'officers', label: '회장 · 부회장 · 총무', met: !hasIssueUnder(issues, ['viceLeaderRowKey', 'treasurerRowKey']) },

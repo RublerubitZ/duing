@@ -256,6 +256,19 @@ describe('ReviewMaterialsSection', () => {
     expect(screen.getByRole('checkbox', { name: '동아리 재정 및 회계 관리' })).toBeInTheDocument();
   });
 
+  it('인원은 찼는데 틀린 행이 있으면 요건에 확인할 행이 있다고 덧붙인다', () => {
+    const base = emptyRegistrationValues(APPLICANT);
+    const rows = Array.from({ length: 25 }, (_, index) => ({
+      rowKey: `row-${index}`,
+      name: `회원${index}`,
+      studentId: String(20990001 + index),
+      department: '경영학과',
+      phone: index === 19 ? '010-1' : '010-2000-0000',
+    }));
+    renderReview({ ...base, centralClub: true, members: [...base.members, ...rows] });
+    expect(screen.getByText('회원 25명 이상 (지금 26명, 확인할 행 있음)')).toBeInTheDocument();
+  });
+
   it('지도교수 성함·소속 칸은 브라우저 자동 완성을 끈다 — 함께 쓰는 PC 에 남이 적은 값이 남지 않게(명단 칸과 같다)', () => {
     renderReview({ ...emptyRegistrationValues(APPLICANT), centralClub: true });
     expect(screen.getByRole('textbox', { name: /^성함/ })).toHaveAttribute('autocomplete', 'off');

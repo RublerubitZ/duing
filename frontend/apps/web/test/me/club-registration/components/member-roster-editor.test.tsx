@@ -191,6 +191,12 @@ describe('MemberRosterEditor', () => {
     expect(
       screen.getByRole('table').compareDocumentPosition(pasteToggle) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
+
+    await user.click(pasteToggle);
+
+    // 접으면 입력칸이 사라진다 — 포커스가 함께 사라지지 않게 버튼으로 돌아온다.
+    expect(pasteToggle).toHaveAttribute('aria-expanded', 'false');
+    expect(pasteToggle).toHaveFocus();
   });
 
   it('붙여넣기 상자의 줄을 행으로 더하고 결과를 한 문장으로 알린다', async () => {
@@ -307,6 +313,91 @@ describe('MemberRosterEditor', () => {
   it('제출을 시도하기 전에는 오류만 보기를 두지 않는다', () => {
     render(<RosterHarness showAllErrors errorFilterAvailable={false} />);
     expect(screen.queryByRole('button', { name: '오류만 보기' })).toBeNull();
+  });
+
+  it('명단 버튼을 누르는 동안에는 치던 칸의 포커스를 지킨다 — 오류 글이 생겨 버튼이 밀리면 클릭이 빗나간다', async () => {
+    const user = userEvent.setup();
+    render(<RosterHarness />);
+    const addButton = screen.getByRole('button', { name: '행 추가' });
+    await user.click(addButton);
+    const nameInput = screen.getByLabelText('2번째 회원 이름');
+
+    for (const pressedButton of [
+      addButton,
+      screen.getByRole('button', { name: '스프레드시트에서 붙여넣기' }),
+      screen.getByRole('button', { name: '2번째 회원 삭제' }),
+    ]) {
+      await user.pointer({ keys: '[MouseLeft>]', target: pressedButton });
+      expect(nameInput).toHaveFocus();
+      expect(nameInput).not.toHaveAttribute('aria-invalid');
+      await user.pointer({ keys: '[/MouseLeft]', target: document.body });
+    }
+
+    await user.click(addButton);
+    expect(screen.getByLabelText('3번째 회원 이름')).toHaveFocus();
+    expect(nameInput).toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('틀린 행이 있으면 행 번호를 알리고, 버튼이 고칠 첫 칸으로 포커스를 옮긴다', async () => {
+    const user = userEvent.setup();
+    const values = valuesWithRows(3);
+    render(
+      <RosterHarness
+        showAllErrors
+        initialValues={{
+          ...values,
+          members: values.members.map((member, index) => (index >= 2 ? { ...member, phone: '010-1' } : member)),
+        }}
+      />,
+    );
+    expect(screen.getByText('고칠 행 2개: 3번, 4번')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '고칠 칸으로 이동' }));
+
+    expect(screen.getByLabelText('3번째 회원 전화번호')).toHaveFocus();
+  });
+
+  it('본인 학번과 겹치면 고칠 수 없는 1행은 세지 않고 고칠 수 있는 행으로 간다', async () => {
+    const user = userEvent.setup();
+    const values = valuesWithRows(1);
+    render(
+      <RosterHarness
+        showAllErrors
+        initialValues={{
+          ...values,
+          members: values.members.map((member, index) =>
+            index === 1 ? { ...member, studentId: APPLICANT.studentId } : member,
+          ),
+        }}
+      />,
+    );
+    expect(screen.getByText('고칠 행 1개: 2번')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '고칠 칸으로 이동' }));
+
+    expect(screen.getByLabelText('2번째 회원 학번')).toHaveFocus();
+  });
+
+  it('고칠 행이 많으면 앞의 5개만 적고, 틀린 행이 없으면 안내를 두지 않는다', () => {
+    const values = emptyRegistrationValues(APPLICANT);
+    const blankRows = Array.from({ length: 7 }, (_, index) => ({
+      rowKey: `blank-${index}`,
+      name: '',
+      studentId: '',
+      department: '',
+      phone: '',
+    }));
+    const { unmount } = render(
+      <RosterHarness
+        showAllErrors
+        initialValues={{ ...values, centralClub: true, members: [...values.members, ...blankRows] }}
+      />,
+    );
+    expect(screen.getByText('고칠 행 7개: 2번, 3번, 4번, 5번, 6번 외 2개')).toBeInTheDocument();
+    unmount();
+
+    render(<RosterHarness showAllErrors initialValues={valuesWithRows(2)} />);
+    expect(screen.queryByRole('button', { name: '고칠 칸으로 이동' })).toBeNull();
   });
 
   it('모바일 오류만 보기를 켜면 오류 없는 행에 모바일 숨김을 건다', async () => {
