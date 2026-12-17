@@ -5,7 +5,7 @@ import { renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('next/navigation', () => ({
-  // InfoTabs(useRoutePathname)·HomeFooter(FooterClubApplyCta 의 useGuardedRouter)가 부른다.
+  // InfoTabs(useRoutePathname)가 부른다. useRouter 는 fallback 트리의 공용 컴포넌트가 부를 때를 대비해 둔다.
   usePathname: () => '/faq',
   useSelectedLayoutSegment: () => null,
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }),

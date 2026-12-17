@@ -6,6 +6,7 @@ import {
   useFavoriteListQuery,
   useMeQuery,
   useMyApplicationsQuery,
+  useMyClubRegistrationQuery,
   useMyClubsQuery,
   useMyFederationInquiriesQuery,
 } from '@duing/hooks';
@@ -24,6 +25,7 @@ import {
 } from '../_lib/sectionOrder';
 
 import { AcceptanceBanner } from '../_components/AcceptanceBanner';
+import { ClubRegistrationCard, ClubRegistrationCardPlaceholder } from '../_components/ClubRegistrationCard';
 import { MyPageHeader } from '../_components/MyPageHeader';
 import { MyPageTabs } from '../_components/MyPageTabs';
 import { SectionApply } from '../_components/SectionApply';
@@ -50,6 +52,8 @@ export function MyPage() {
   const myClubsQuery = useMyClubsQuery();
   const favoriteListQuery = useFavoriteListQuery(0, 20);
   const myInquiriesQuery = useMyFederationInquiriesQuery({ page: 0, size: 3 });
+  // 등록 신청 카드는 요약 조회만 쓴다(명단 복호화 없음, 스펙 §8-2). 받아 둔 요약 없이 실패하면 카드를 그리지 않는다.
+  const myRegistrationQuery = useMyClubRegistrationQuery();
   const hydrated = useHydrated();
 
   // 하이드레이션 프레임은 서버처럼 비운다 — 부팅 세션 복원(me 선요청)이 본문보다 먼저 끝나면 첫 렌더가 서버 HTML("—")과 어긋난다.
@@ -267,6 +271,13 @@ export function MyPage() {
         />
 
         <AcceptanceBanner myClubs={myClubsPending ? NO_CLUBS : myClubs} />
+
+        {/* 요약을 받기 전(하이드레이션 프레임 포함 — 이 화면의 다른 목록과 같은 규칙)에는 카드 자리를 잡아 둬 아래 탭이 밀리지 않게 한다. */}
+        {!hydrated || myRegistrationQuery.isPending ? (
+          <ClubRegistrationCardPlaceholder />
+        ) : (
+          <ClubRegistrationCard summary={myRegistrationQuery.data} />
+        )}
 
         <MyPageTabs
           sections={sectionsWithCount}

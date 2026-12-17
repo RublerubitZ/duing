@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { DUING_CONTACT_EMAIL, DUING_KAKAO_CHAT_URL } from '@/app/_constants/duingContact';
+import { toRoute } from '@/app/_lib/route';
 import { BrandMark } from '@/components/duing/BrandMark';
-import { FooterClubApplyCta } from './FooterClubApplyCta';
 
 const linkClass = 'hover:text-ink';
 
@@ -126,11 +126,13 @@ export function HomeFooter() {
             </li>
           </ul>
 
-          {/* 동아리 신청 — 등록 플로우가 아니라 총동연 안내(토스트)라 링크가 아닌 버튼. 문의 컬럼의 2단 구조와 같은 모양. */}
+          {/* 동아리 신청 — 학생이 두잉에서 등록을 신청하고 총동연이 심사한다(비로그인은 미들웨어가 로그인 뒤 돌려보낸다). 문의 컬럼의 2단 구조와 같은 모양. */}
           <div className="mt-6 text-xs font-bold tracking-wide06 text-ink-deep">동아리 신청</div>
           <ul className="mt-4 flex flex-col gap-2.5 text-sm text-charcoal-2">
             <li>
-              <FooterClubApplyCta className={linkClass} />
+              <Link href={toRoute('/me/club-registration')} className={linkClass}>
+                우리 동아리도 신청하고 싶어요
+              </Link>
             </li>
           </ul>
         </div>
