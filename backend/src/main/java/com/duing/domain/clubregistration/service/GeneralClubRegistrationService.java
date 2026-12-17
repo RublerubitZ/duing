@@ -144,11 +144,11 @@ public class GeneralClubRegistrationService implements ClubRegistrationService {
     }
 
     private MyClubRegistrationDetail toDetail(ClubRegistration registration, Club club) {
-        ClubRegistrationDetails details = clubRegistrationDetailsReader.read(registration);
         boolean purged = registration.getPiiPurgedAt() != null;
-        // 파기되지 않았고 암호문이 있는데 읽지 못했으면 '불러오지 못함'이다(리더가 ERROR 로그를 남긴다).
-        // 암호문이 없으면 단과대 지도교수 없음, 파기 표시가 있으면 암호문이 남아 있어도 파기로 본다.
-        boolean detailsUnavailable = !purged && registration.getEncryptedDetails() != null && details == null;
+        // '불러오지 못함' 판정은 총동연 신청 자료와 같은 리더 판정을 쓴다 — 그때는 명단·지도교수를 모두 내리지 않는다.
+        ClubRegistrationDetails readDetails = clubRegistrationDetailsReader.read(registration);
+        boolean detailsUnavailable = ClubRegistrationDetailsReader.isUnavailable(registration, readDetails);
+        ClubRegistrationDetails details = detailsUnavailable ? null : readDetails;
         return new MyClubRegistrationDetail(toSummary(registration, club), club.getCategory(), club.getDivision(),
                 club.getCollege(), club.getDepartment(), club.getTagline(), club.getDescription(), club.getLogoUrl(),
                 registration.getMemberCount(), registration.getMinMembersRequired(),

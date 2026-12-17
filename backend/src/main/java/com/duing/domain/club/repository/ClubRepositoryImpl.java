@@ -4,6 +4,7 @@ import static com.duing.domain.application.entity.QApplication.application;
 import static com.duing.domain.club.entity.QClub.club;
 import static com.duing.domain.club.metric.entity.QClubMetric.clubMetric;
 import static com.duing.domain.clubmember.entity.QClubMember.clubMember;
+import static com.duing.domain.clubregistration.entity.QClubRegistration.clubRegistration;
 import static com.duing.domain.favorite.entity.QClubFavorite.clubFavorite;
 import static com.duing.domain.joincode.entity.QClubJoinRequest.clubJoinRequest;
 import static com.duing.domain.recruitment.entity.QRecruitment.recruitment;
@@ -212,12 +213,14 @@ public class ClubRepositoryImpl implements ClubRepositoryCustom {
         QUser actor = new QUser("actor");
 
         List<Tuple> rows = queryFactory
-                .select(club, user.id, user.name, user.studentId, actor.name)
+                .select(club, user.id, user.name, user.studentId, actor.name, clubRegistration.memberCount)
                 .from(club)
                 .leftJoin(clubMember)
                 .on(clubMember.club.eq(club).and(clubMember.role.eq(ClubMemberRole.LEADER)))
                 .leftJoin(user).on(user.eq(clubMember.user))
                 .leftJoin(actor).on(actor.id.eq(club.statusChangedBy))
+                // 학생 신청 자료는 동아리당 0~1행(club_id UNIQUE)이라 행이 늘지 않는다 — 신청 당시 회원 수를 같은 문장에서 읽는다(N+1 없음).
+                .leftJoin(clubRegistration).on(clubRegistration.clubId.eq(club.id))
                 .where(predicates)
                 .orderBy(club.name.asc())
                 .offset(pageable.getOffset())
@@ -283,7 +286,9 @@ public class ClubRepositoryImpl implements ClubRepositoryCustom {
                 inactive ? undecidedApplicationCounts.getOrDefault(source.getId(), 0L) : null,
                 inactive ? pendingJoinRequestCounts.getOrDefault(source.getId(), 0L) : null,
                 // 신호를 보낸 요청은 모든 행이 객체(재료가 없으면 하위 레코드가 모두 null), 아니면 null.
-                signalDetails == null ? null : signalDetails.getOrDefault(source.getId(), NO_SIGNAL_MATERIAL)
+                signalDetails == null ? null : signalDetails.getOrDefault(source.getId(), NO_SIGNAL_MATERIAL),
+                // 학생 신청 자료가 없는 동아리(총동연 생성)는 왼쪽 조인이 null 을 준다.
+                row.get(clubRegistration.memberCount)
         );
     }
 

@@ -9,11 +9,13 @@ import static org.mockito.Mockito.verify;
 
 import com.duing.domain.clubregistration.entity.ClubRegistration;
 import com.duing.domain.clubregistration.entity.ClubRegistrationOfficerRole;
+import com.duing.domain.clubregistration.service.dto.ClubRegistrationAdvisor;
 import com.duing.domain.clubregistration.service.dto.ClubRegistrationDetails;
 import com.duing.domain.clubregistration.service.dto.ClubRegistrationMember;
 import com.duing.global.crypto.ClubRegistrationCipher;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.LocalDateTime;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -113,6 +115,77 @@ class ClubRegistrationDetailsReaderTest {
 
         assertThat(output).contains(FAILURE_LOG).contains("cause=")
                 .doesNotContain("홍길동").doesNotContain("010-1234-5678").doesNotContain("이교수");
+    }
+
+    @Test
+    @DisplayName("파기 표시가 있으면 암호문·명단 유무와 관계없이 '불러오지 못함'이 아니다")
+    void purgedIsNeverUnavailable() {
+        ClubRegistration purgedWithCiphertext = centralRegistration(10L, "not-a-valid-token");
+        ReflectionTestUtils.setField(purgedWithCiphertext, "piiPurgedAt", LocalDateTime.of(2027, 3, 15, 4, 0));
+        ClubRegistration purgedWithoutCiphertext = centralRegistration(10L, null);
+        ReflectionTestUtils.setField(purgedWithoutCiphertext, "piiPurgedAt", LocalDateTime.of(2027, 3, 15, 4, 0));
+
+        assertThat(ClubRegistrationDetailsReader.isUnavailable(purgedWithCiphertext, null)).isFalse();
+        assertThat(ClubRegistrationDetailsReader.isUnavailable(purgedWithoutCiphertext, null)).isFalse();
+    }
+
+    @Test
+    @DisplayName("중앙 신청은 파기되지 않았는데 명단이 없으면(암호문 없음·못 풂·빈 명단) '불러오지 못함'이고, 명단이 있으면 아니다")
+    void centralWithoutUsableRosterIsUnavailable() {
+        ClubRegistrationDetails emptyRoster = new ClubRegistrationDetails(List.of(), ADVISOR);
+        ClubRegistrationDetails nullRoster = new ClubRegistrationDetails(null, ADVISOR);
+        ClubRegistrationDetails roster = new ClubRegistrationDetails(List.of(LEADER_ROW), ADVISOR);
+
+        assertThat(ClubRegistrationDetailsReader.isUnavailable(centralRegistration(10L, null), null)).isTrue();
+        assertThat(ClubRegistrationDetailsReader.isUnavailable(centralRegistration(10L, "token"), null)).isTrue();
+        assertThat(ClubRegistrationDetailsReader.isUnavailable(centralRegistration(10L, "token"), emptyRoster)).isTrue();
+        assertThat(ClubRegistrationDetailsReader.isUnavailable(centralRegistration(10L, "token"), nullRoster)).isTrue();
+        assertThat(ClubRegistrationDetailsReader.isUnavailable(centralRegistration(10L, "token"), roster)).isFalse();
+    }
+
+    @Test
+    @DisplayName("단과대 신청은 암호문이 있는데 못 풀었을 때만 '불러오지 못함'이다 — 지도교수를 안 적어 암호문이 없으면 아니다")
+    void collegeIsUnavailableOnlyWhenCiphertextUnreadable() {
+        ClubRegistrationDetails advisorOnly = new ClubRegistrationDetails(List.of(), ADVISOR);
+
+        assertThat(ClubRegistrationDetailsReader.isUnavailable(collegeRegistration(null), null)).isFalse();
+        assertThat(ClubRegistrationDetailsReader.isUnavailable(collegeRegistration("token"), null)).isTrue();
+        assertThat(ClubRegistrationDetailsReader.isUnavailable(collegeRegistration("token"), advisorOnly)).isFalse();
+    }
+
+    @Test
+    @DisplayName("파기 표시 없이 명단이 없는 중앙 신청은 ERROR 한 줄(신청 id·MissingRoster)을 남기고, 지도교수 없는 단과대는 남기지 않는다")
+    void missingCentralRosterLogsOnceWithoutValues(CapturedOutput output) {
+        ClubRegistration collegeWithoutAdvisor = collegeRegistration(null);
+        ReflectionTestUtils.setField(collegeWithoutAdvisor, "id", 7L);
+        ClubRegistrationDetailsReader.isUnavailable(collegeWithoutAdvisor, null);
+        assertThat(output).doesNotContain("MissingRoster");
+
+        ClubRegistration corruptedCentral = centralRegistration(10L, null);
+        ReflectionTestUtils.setField(corruptedCentral, "id", 42L);
+        assertThat(ClubRegistrationDetailsReader.isUnavailable(corruptedCentral, null)).isTrue();
+
+        assertThat(output).contains("registrationId=42, cause=MissingRoster");
+        assertThat(output.toString().split("cause=MissingRoster", -1)).hasSize(2);
+    }
+
+    @Test
+    @DisplayName("복호화 실패는 read 가 이미 로그를 남기므로 '불러오지 못함' 판정이 MissingRoster 로그를 더하지 않는다")
+    void decryptFailureIsNotLoggedTwice(CapturedOutput output) {
+        ClubRegistration brokenCentral = centralRegistration(10L, "not-a-valid-token");
+
+        assertThat(ClubRegistrationDetailsReader.isUnavailable(brokenCentral, reader.read(brokenCentral))).isTrue();
+
+        assertThat(output).contains(FAILURE_LOG).doesNotContain("MissingRoster");
+    }
+
+    private static final ClubRegistrationAdvisor ADVISOR = new ClubRegistrationAdvisor("이교수", "컴퓨터공학과");
+    private static final ClubRegistrationMember LEADER_ROW = new ClubRegistrationMember("홍길동", "20260001",
+            "컴퓨터공학과", "010-1234-5678", ClubRegistrationOfficerRole.LEADER);
+
+    private static ClubRegistration collegeRegistration(String encryptedDetails) {
+        return ClubRegistration.submit(10L, 1L, false, 12, 1, encryptedDetails, encryptedDetails != null,
+                null, false, false, false, LocalDateTime.of(2026, 12, 15, 10, 0));
     }
 
     private static ClubRegistration centralRegistration(Long clubId, String encryptedDetails) {

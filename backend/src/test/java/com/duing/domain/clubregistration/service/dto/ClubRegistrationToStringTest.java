@@ -4,8 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.duing.domain.club.entity.ClubCategory;
 import com.duing.domain.clubregistration.controller.dto.request.SubmitClubRegistrationRequest;
+import com.duing.domain.clubregistration.controller.dto.response.AdminClubRegistrationResponse;
 import com.duing.domain.clubregistration.controller.dto.response.MyClubRegistrationDetailResponse;
 import com.duing.domain.clubregistration.entity.ClubRegistrationOfficerRole;
+import com.duing.domain.clubregistration.service.dto.query.AdminClubRegistrationQuery;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -68,6 +70,35 @@ class ClubRegistrationToStringTest {
         assertThat(memberResponse.toString()).isEqualTo("MemberResponse[masked]");
         assertThat(advisorResponse.toString()).isEqualTo("AdvisorResponse[masked]");
         assertThat(String.valueOf(List.of(memberResponse, advisorResponse))).doesNotContain(PERSONAL_VALUES);
+    }
+
+    @Test
+    @DisplayName("총동연 신청 자료의 신청자·명단 행·지도교수 레코드 toString 에는 개인정보가 없다")
+    void adminRegistrationRecordsMaskToString() {
+        AdminClubRegistrationQuery.Requester requester = new AdminClubRegistrationQuery.Requester(1L, MEMBER_NAME, STUDENT_ID);
+        AdminClubRegistrationResponse.RequesterResponse requesterResponse =
+                new AdminClubRegistrationResponse.RequesterResponse(1L, MEMBER_NAME, STUDENT_ID);
+        AdminClubRegistrationResponse.MemberResponse memberResponse = new AdminClubRegistrationResponse
+                .MemberResponse(MEMBER_NAME, STUDENT_ID, MEMBER_DEPARTMENT, PHONE, ClubRegistrationOfficerRole.LEADER);
+        AdminClubRegistrationResponse.AdvisorResponse advisorResponse =
+                new AdminClubRegistrationResponse.AdvisorResponse(ADVISOR_NAME, ADVISOR_DEPARTMENT);
+
+        assertThat(requester.toString()).isEqualTo("Requester[masked]");
+        assertThat(requesterResponse.toString()).isEqualTo("RequesterResponse[masked]");
+        assertThat(memberResponse.toString()).isEqualTo("MemberResponse[masked]");
+        assertThat(advisorResponse.toString()).isEqualTo("AdvisorResponse[masked]");
+    }
+
+    @Test
+    @DisplayName("총동연 신청 자료 조회 결과·응답 전체를 문자열로 바꿔도 개인정보가 없다")
+    void adminRegistrationContainersDoNotLeakPersonalValues() {
+        AdminClubRegistrationQuery registrationQuery = new AdminClubRegistrationQuery(1L, 2L,
+                new AdminClubRegistrationQuery.Requester(3L, MEMBER_NAME, STUDENT_ID), true, 25, 25,
+                List.of(MEMBER), ADVISOR, false, false, true, "회칙", true, true, true, List.of(),
+                null, null, null, null);
+
+        assertThat(String.valueOf(registrationQuery)).doesNotContain(PERSONAL_VALUES);
+        assertThat(String.valueOf(AdminClubRegistrationResponse.from(registrationQuery))).doesNotContain(PERSONAL_VALUES);
     }
 
     @Test
