@@ -76,6 +76,14 @@ export function AdminClubsTable({
                 : '—';
             const isRejected = club.status === 'REJECTED' && club.rejectionReason;
             const cleanupCounts = pendingCleanupCounts(club);
+            // 학생 등록 신청 표시는 심사 중·반려 행에만 — 승인 뒤에는 일반 동아리와 같다(스펙 §8-3).
+            // registration 키가 없는 옛 백엔드·총동연이 직접 만든 동아리(null)는 지금처럼 그린다.
+            const studentRegistration =
+              club.registration && (club.status === 'PENDING_APPROVAL' || club.status === 'REJECTED')
+                ? club.registration
+                : null;
+            // 심사 중 학생 신청은 상세에서 신청 자료를 본 뒤에만 승인·거절한다 — 목록의 바로 승인 길을 없앤다.
+            const opensRegistrationReview = studentRegistration !== null && club.status === 'PENDING_APPROVAL';
             return (
               <React.Fragment key={club.id}>
                 <tr className="border-line border-b last:border-b-0">
@@ -103,8 +111,18 @@ export function AdminClubsTable({
                           확보 대상
                         </span>
                       )}
+                      {studentRegistration && (
+                        <span className="whitespace-nowrap rounded-full bg-sky/10 px-1.5 py-0.5 text-[11px] font-semibold text-sky-deep">
+                          학생 신청
+                        </span>
+                      )}
                     </div>
-                    <div className="text-xs text-charcoal-3">{clubCategoryLabel(club.category)}</div>
+                    {/* 학생 신청 행은 분류 줄에 신청 당시 회원 수를 잇는다(시안: '예술 · 신청 시 26명'). */}
+                    <div className="text-xs text-charcoal-3">
+                      {studentRegistration
+                        ? `${clubCategoryLabel(club.category)} · 신청 시 ${studentRegistration.memberCount}명`
+                        : clubCategoryLabel(club.category)}
+                    </div>
                     {signal && club.signalDetail ? (
                       <SignalWatchPoints clubName={club.name} signal={signal} signalDetail={club.signalDetail} now={now} />
                     ) : null}
@@ -165,21 +183,32 @@ export function AdminClubsTable({
                               {PENDING_CLEANUP_ACTION_LABEL}
                             </button>
                           )}
-                          {actions.map((action) => (
-                            <button
-                              key={action.nextStatus}
-                              type="button"
-                              onClick={() => onActionClick(club, action)}
-                              className={cn(
-                                'whitespace-nowrap rounded-md border px-2.5 py-1 text-xs font-semibold',
-                                action.tone === 'danger'
-                                  ? 'border-danger/30 text-danger hover:bg-danger/5'
-                                  : 'border-sage-soft text-ink hover:bg-sage-mist',
-                              )}
+                          {opensRegistrationReview ? (
+                            <Link
+                              href={`/admin/clubs/${club.id}`}
+                              // 줄마다 같은 글자라 접근 이름에 동아리 이름을 붙인다(보이는 글자는 그대로).
+                              aria-label={`${club.name} 신청서 보기`}
+                              className="whitespace-nowrap rounded-md border border-sage-soft px-2.5 py-1 text-xs font-semibold text-ink hover:bg-sage-mist"
                             >
-                              {action.label}
-                            </button>
-                          ))}
+                              신청서 보기
+                            </Link>
+                          ) : (
+                            actions.map((action) => (
+                              <button
+                                key={action.nextStatus}
+                                type="button"
+                                onClick={() => onActionClick(club, action)}
+                                className={cn(
+                                  'whitespace-nowrap rounded-md border px-2.5 py-1 text-xs font-semibold',
+                                  action.tone === 'danger'
+                                    ? 'border-danger/30 text-danger hover:bg-danger/5'
+                                    : 'border-sage-soft text-ink hover:bg-sage-mist',
+                                )}
+                              >
+                                {action.label}
+                              </button>
+                            ))
+                          )}
                           {(club.status === 'INACTIVE' || club.status === 'REJECTED') && (
                             <button
                               type="button"

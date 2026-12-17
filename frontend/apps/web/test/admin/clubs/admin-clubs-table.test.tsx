@@ -115,3 +115,56 @@ describe('AdminClubsTable 남은 미결 정리', () => {
     expect(onPendingCleanupClick).toHaveBeenCalledWith(club, { applications: 3, joinRequests: 1 });
   });
 });
+
+describe('AdminClubsTable 학생 등록 신청 표시', () => {
+  it('승인 대기 학생 신청 행은 배지·신청 당시 회원 수를 달고, 승인·거절 대신 상세로 가는 "신청서 보기"만 둔다', () => {
+    renderTable(makeClub({ id: 9, name: '새싹코딩', status: 'PENDING_APPROVAL', registration: { memberCount: 27 } }));
+
+    expect(screen.getByText('학생 신청')).toBeInTheDocument();
+    // 분류 줄에 잇는다(시안: '예술 · 신청 시 26명') — 분류 글자는 픽스처에 달려 있어 뒷부분만 본다.
+    expect(screen.getByText(/ · 신청 시 27명$/)).toBeInTheDocument();
+    // 접근 이름에 동아리 이름을 붙인다 — 같은 표에 '신청서 보기'가 여러 줄 있어도 스크린리더 링크 목록에서 구분된다. 보이는 글자는 그대로.
+    const reviewLink = screen.getByRole('link', { name: '새싹코딩 신청서 보기' });
+    expect(reviewLink).toHaveAttribute('href', '/admin/clubs/9');
+    expect(reviewLink).toHaveTextContent(/^신청서 보기$/);
+    expect(screen.queryByRole('button', { name: '승인' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '거절' })).not.toBeInTheDocument();
+    // 중앙·확보 지정은 지금 그대로다.
+    expect(screen.getByRole('button', { name: '중앙 지정' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '확보 지정' })).toBeInTheDocument();
+  });
+
+  it('반려된 학생 신청 행은 배지·회원 수를 달고 재심사·삭제 버튼은 그대로다', () => {
+    renderTable(makeClub({ status: 'REJECTED', rejectionReason: '회칙 보완 필요', registration: { memberCount: 3 } }));
+
+    expect(screen.getByText('학생 신청')).toBeInTheDocument();
+    expect(screen.getByText(/ · 신청 시 3명$/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '재심사 대기로 전환' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '삭제' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /신청서 보기/ })).not.toBeInTheDocument();
+  });
+
+  it.each(['ACTIVE', 'INACTIVE'] as const)('승인 뒤(%s) 학생 신청 행은 일반 동아리처럼 배지·회원 수 없이 그린다', (status) => {
+    renderTable(makeClub({ status, registration: { memberCount: 30 } }));
+
+    expect(screen.queryByText('학생 신청')).not.toBeInTheDocument();
+    expect(screen.queryByText(/신청 시 30명/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /신청서 보기/ })).not.toBeInTheDocument();
+  });
+
+  it('registration 이 null 인 승인 대기 행(총동연이 직접 만든 동아리)은 지금처럼 승인·거절 버튼을 둔다', () => {
+    renderTable(makeClub({ status: 'PENDING_APPROVAL', registration: null }));
+
+    expect(screen.queryByText('학생 신청')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '승인' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '거절' })).toBeInTheDocument();
+  });
+
+  it('registration 키가 없는 옛 백엔드 응답도 지금처럼 승인·거절 버튼을 둔다', () => {
+    renderTable(makeClub({ status: 'PENDING_APPROVAL' }));
+
+    expect(screen.queryByText('학생 신청')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '승인' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /신청서 보기/ })).not.toBeInTheDocument();
+  });
+});

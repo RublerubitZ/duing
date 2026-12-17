@@ -50,6 +50,9 @@ export const adminQueryKeys = {
     [...adminQueryKeys.clubsAll, 'detail', clubId] as const,
   clubMembers: (clubId: number) =>
     [...adminQueryKeys.clubsAll, 'members', clubId] as const,
+  // 총동연 상세 '신청 자료' — clubsAll 아래라 승인·거절(useUpdateClubStatusMutation 의 clubsAll 무효화)이 이 쿼리도 다시 받는다(스펙 §8-4).
+  clubRegistration: (clubId: number) =>
+    [...adminQueryKeys.clubsAll, 'registration', clubId] as const,
   // 총동연 홈 동아리 현황 — clubsAll 아래라 동아리 상태 변경·폐쇄·생성 등의 clubsAll 무효화가 카드도 다시 부른다
   // (정보 수정처럼 신호와 무관한 무효화도 덮지만 165행 규모라 받아들인다 — 동아리 신호 스펙 §8-1).
   clubSignals: () => [...adminQueryKeys.clubsAll, 'signals'] as const,

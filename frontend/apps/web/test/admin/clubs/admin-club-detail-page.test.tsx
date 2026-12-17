@@ -63,6 +63,8 @@ const MEMBERS: AdminClubMember[] = Array.from({ length: 25 }, (_, index) => ({
   role: index === 0 ? 'LEADER' : index < 3 ? 'OFFICER' : 'MEMBER',
 }));
 
+// 신청 자료 요청 수 — null·404 를 다시 묻지 않는지 본다.
+let registrationRequestCount = 0;
 const server = setupServer(
   http.get('*/admin/clubs/1', () =>
     HttpResponse.json({ ok: true, data: CLUB_DETAIL, message: null }),
@@ -70,6 +72,11 @@ const server = setupServer(
   http.get('*/admin/clubs/1/members', () =>
     HttpResponse.json({ ok: true, data: MEMBERS, message: null }),
   ),
+  // 총동연이 직접 만든 동아리 — 학생 신청이 아니라 200 + null 이다(섹션을 그리지 않는다).
+  http.get('*/admin/clubs/1/registration', () => {
+    registrationRequestCount += 1;
+    return HttpResponse.json({ ok: true, data: null, message: null });
+  }),
 );
 const apiClient = createApiClient({ baseUrl: 'http://localhost:8080/api/v1' });
 
@@ -78,8 +85,10 @@ afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
 
 function renderPage() {
+  // retryDelay 0 — 신청 자료 훅은 자체 재시도 정책(404 제외 1회)을 쓴다. 기다림 없이 재시도 여부만 보게 한다.
+  // (전역 retry: false 는 쿼리별 retry 가 덮는다.)
   const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    defaultOptions: { queries: { retry: false, retryDelay: 0 }, mutations: { retry: false } },
   });
   function Wrapper({ children }: { children: ReactNode }) {
     return (
@@ -253,5 +262,33 @@ describe('AdminClubDetailPage', () => {
     await waitFor(() =>
       expect(screen.getByRole('button', { name: '수정' })).toBeInTheDocument(),
     );
+  });
+
+  it('학생 신청이 아니면(신청 자료 200 + null) 신청 자료 섹션 없이 지금 상세 그대로다', async () => {
+    registrationRequestCount = 0;
+    renderPage();
+    await screen.findByText('홍길동');
+    await waitFor(() => expect(registrationRequestCount).toBe(1));
+
+    expect(screen.getByRole('heading', { name: '기본 정보' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: '신청 자료' })).not.toBeInTheDocument();
+    expect(screen.queryByText('신청 자료를 불러오지 못했습니다.')).not.toBeInTheDocument();
+  });
+
+  it('신청 자료가 404(옛 백엔드·삭제된 동아리)여도 섹션·오류 문구 없이 지금 상세 그대로이고, 다시 묻지 않는다', async () => {
+    registrationRequestCount = 0;
+    server.use(
+      http.get('*/admin/clubs/1/registration', () => {
+        registrationRequestCount += 1;
+        return HttpResponse.json({ ok: false, data: null, message: '동아리를 찾을 수 없습니다.' }, { status: 404 });
+      }),
+    );
+    renderPage();
+    await screen.findByText('홍길동');
+    await waitFor(() => expect(registrationRequestCount).toBe(1));
+
+    expect(screen.queryByRole('heading', { name: '신청 자료' })).not.toBeInTheDocument();
+    expect(screen.queryByText('신청 자료를 불러오지 못했습니다.')).not.toBeInTheDocument();
+    expect(registrationRequestCount).toBe(1);
   });
 });

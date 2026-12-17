@@ -135,6 +135,21 @@ export function useAdminClubDetailQuery(clubId: number | undefined) {
 }
 
 /**
+ * 총동연 동아리 상세의 학생 등록 신청 자료. 학생 신청이 아니면 null(정상 응답). 삭제된 동아리·이 API 를 모르는 옛 백엔드는
+ * 404 — 다시 물어도 같아 재시도하지 않는다. 화면은 null·404 모두 섹션을 그리지 않는다. 키가 clubsAll 아래라 승인·거절 뒤 함께 다시 받는다.
+ */
+export function useAdminClubRegistrationQuery(clubId: number) {
+  const client = useApiClient();
+  return useQuery({
+    queryKey: adminQueryKeys.clubRegistration(clubId),
+    queryFn: () => client.admin.clubs.getRegistration(clubId),
+    retry: retryUnlessNotFound,
+    // 명단 원본 개인정보 — 상세를 떠나면 캐시에 남기지 않는다(학생 쪽 useMyClubRegistrationDetailsQuery 와 같은 뜻).
+    gcTime: 0,
+  });
+}
+
+/**
  * 학교 제출용 동아리원 명단(총동연). clubId 가 있을 때만 조회한다 — 전사 콕핏에서 현재 예약의
  * 동아리 명단을 펼칠 때 쓴다. 명단은 자주 바뀌지 않으므로 전역 staleTime(30초)을 그대로 쓴다.
  */
