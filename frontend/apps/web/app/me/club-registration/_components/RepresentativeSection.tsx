@@ -10,6 +10,40 @@ import type { RegistrationSectionProps } from './RegistrationSection';
 
 type Props = RegistrationSectionProps & { applicant: User };
 
+/**
+ * 동의를 받기 전에 알려야 하는 4가지(개인정보 보호법 제15조 제2항 — 목적·항목·보유 기간·거부권과 불이익).
+ * 단과대는 명단을 받지 않아 신청자 정보가 계정의 이름·학번으로만 남는다. 기간은 서버 파기 기준
+ * (명단 = ClubRegistrationRetentionPolicy 45일, 신청자 = 탈퇴 45일 뒤 비식별)과 같은 값이다.
+ */
+function PrivacyNotice({ centralClub }: { centralClub: boolean }) {
+  const rows = [
+    { term: '목적', detail: '동아리 등록 신청 접수·심사와 결과 안내' },
+    { term: '항목', detail: centralClub ? '이름, 학번, 학과, 전화번호' : '이름, 학번' },
+    {
+      term: '보유 기간',
+      detail: centralClub
+        ? '명단에 적힌 정보는 심사가 끝난 뒤(승인·반려·취소) 45일, 신청자 이름·학번은 회원 탈퇴 후 45일'
+        : '회원 탈퇴 후 45일',
+      emphasized: true,
+    },
+    { term: '거부할 권리', detail: '동의하지 않을 수 있어요. 다만 동의하지 않으면 등록 신청을 할 수 없어요.' },
+  ];
+  return (
+    <div className="break-keep rounded-md border border-line px-4 py-3 text-sm text-charcoal">
+      <h3 className="font-semibold text-ink-deep">개인정보 수집·이용 안내</h3>
+      <dl className="mt-2 flex flex-col gap-1.5">
+        {rows.map(({ term, detail, emphasized }) => (
+          <div key={term} className="flex gap-3">
+            <dt className="w-[76px] shrink-0 text-charcoal-3">{term}</dt>
+            <dd className={emphasized ? 'font-bold text-ink-deep' : undefined}>{detail}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="mt-2">신청서는 대구대학교 총동아리연합회(총동연)가 두잉에서 보고 심사해요.</p>
+    </div>
+  );
+}
+
 export function RepresentativeSection({ values, errorOf, onChange, onTouch, applicant }: Props) {
   return (
     <RegistrationSection
@@ -47,6 +81,7 @@ export function RepresentativeSection({ values, errorOf, onChange, onTouch, appl
           <dd className="font-semibold tabular-nums text-ink-deep">{formatPhone(applicant.phone)}</dd>
         </div>
       </dl>
+      <PrivacyNotice centralClub={values.centralClub !== false} />
       <div className="flex flex-col">
         <CheckboxRow
           fieldKey="privacyConsent"

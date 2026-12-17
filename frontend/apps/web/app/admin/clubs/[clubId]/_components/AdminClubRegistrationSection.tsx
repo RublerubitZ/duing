@@ -44,7 +44,7 @@ const REGISTRATION_REVIEW_ACTIONS: ReadonlyArray<StatusAction> = STATUS_ACTIONS.
   ...statusAction,
   description:
     statusAction.nextStatus === 'REJECTED'
-      ? '거절 사유는 신청자에게 그대로 보입니다. 신청자는 내용을 고쳐 다시 신청할 수 있습니다.'
+      ? '거절 사유는 신청자에게 그대로 보이고 계속 보관됩니다. 명단에 든 분은 이름·학번 대신 명단 번호로 적어 주세요. 신청자는 내용을 고쳐 다시 신청할 수 있습니다.'
       : '승인하면 바로 탐색 화면에 공개되고 신청자가 운영진 콘솔을 씁니다.',
 })).reverse();
 
@@ -528,7 +528,7 @@ function RegistrationRoster({
         </table>
       </div>
       {/* 복사는 실제로 탭 구분이다(rosterClipboardText). */}
-      <p className="text-[12px] text-charcoal-3">명단 복사는 탭으로 나눠 복사해요 — 스프레드시트에 바로 붙일 수 있어요.</p>
+      <p className="text-[12px] text-charcoal-3">명단 복사는 탭으로 나눠 복사해요. 복사한 명단은 심사에만 쓰고, 심사가 끝나면 저장한 파일까지 바로 지워 주세요.</p>
     </div>
   );
 }

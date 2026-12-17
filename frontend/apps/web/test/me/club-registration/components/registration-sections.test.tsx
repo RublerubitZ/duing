@@ -217,12 +217,12 @@ describe('ReviewMaterialsSection', () => {
     );
   }
 
-  it('소속을 고르기 전에는 먼저 고르라고만 안내하고, 총동연만 본다고 알린다', () => {
+  it('소속을 고르기 전에는 먼저 고르라고만 안내하고, 누가 보고 언제 지우는지 알린다', () => {
     renderReview(emptyRegistrationValues(APPLICANT));
     expect(screen.getByText('① 기본 정보에서 소속을 먼저 골라 주세요.')).toBeInTheDocument();
     expect(
       screen.getByText(
-        '총동연만 봐요. 승인 뒤에도 학생들에게 공개되지 않고, 명단과 지도교수 정보는 심사가 끝나고 45일 뒤 지워요.',
+        '심사하는 총동아리연합회(총동연)와 두잉 운영팀만 봐요. 승인 뒤에도 학생들에게 공개되지 않아요. 명단과 지도교수 정보는 심사가 끝나고 45일 뒤 지우고, 회칙은 동아리 기록으로 계속 보관해요.',
       ),
     ).toBeInTheDocument();
     expect(screen.queryByRole('group', { name: '회원 명단' })).toBeNull();
@@ -250,7 +250,7 @@ describe('ReviewMaterialsSection', () => {
       screen.getByRole('checkbox', { name: '지도교수님께 지도를 맡아 주시겠다는 승낙을 받았어요' }),
     ).toBeChecked();
     expect(screen.getByRole('textbox', { name: /^회칙/ })).toBeInTheDocument();
-    expect(screen.getByText('한글·워드 파일의 내용을 그대로 붙여 넣어 주세요.')).toBeInTheDocument();
+    expect(screen.getByText('한글·워드 파일의 내용을 붙여 넣되, 사람 이름·연락처와 서명란은 빼 주세요.')).toBeInTheDocument();
     expect(screen.getByText('0 / 20,000')).toBeInTheDocument();
     expect(screen.getByText('회칙에 아래 내용이 들어 있나요?')).toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: '동아리 재정 및 회계 관리' })).toBeInTheDocument();
@@ -307,6 +307,25 @@ describe('RepresentativeSection', () => {
       }),
     ).not.toBeChecked();
     expect(screen.getByRole('link', { name: '내용 보기' })).toHaveAttribute('href', '/terms#privacy');
+  });
+
+  it.each([
+    [true, '이름, 학번, 학과, 전화번호', /심사가 끝난 뒤\(승인·반려·취소\) 45일, 신청자 이름·학번은 회원 탈퇴 후 45일/],
+    [false, '이름, 학번', /^회원 탈퇴 후 45일$/],
+  ])('동의 칸 앞에서 목적·항목·보유 기간·거부권을 알린다(중앙동아리 %s)', (centralClub, items, retention) => {
+    render(
+      <SectionHarness
+        initialValues={{ ...emptyRegistrationValues(APPLICANT), centralClub }}
+        renderSection={(props) => <RepresentativeSection {...props} applicant={APPLICANT} />}
+      />,
+    );
+    const heading = screen.getByRole('heading', { name: '개인정보 수집·이용 안내' });
+    expect(screen.getByText('동아리 등록 신청 접수·심사와 결과 안내')).toBeInTheDocument();
+    expect(screen.getByText(items)).toBeInTheDocument();
+    expect(screen.getByText(retention)).toBeInTheDocument();
+    expect(screen.getByText(/동의하지 않으면 등록 신청을 할 수 없어요/)).toBeInTheDocument();
+    const consent = screen.getByRole('checkbox', { name: /개인정보 수집·이용에 동의해요/ });
+    expect(heading.compareDocumentPosition(consent) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('계정 연락처는 명단 1행과 같이 하이픈 형식으로 보인다', () => {
