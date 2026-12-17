@@ -106,6 +106,15 @@ public class MoPollThrottle {
         return acquired[0];
     }
 
+    /**
+     * {@link #tryAcquire} 로 남긴 간격 기록을 지운다 — 쿼터 거절로 실호출이 없었던 폴링용이다. 남겨 두면 바로 다음
+     * 조회가 간격에 걸려 503 대신 200 PENDING 을 받아, 화면의 네트워크 변경 안내가 사라진다. 사다리도 처음부터 다시
+     * 시작하지만 실호출 수는 {@link #reserveDailyQuota} 가 계속 막는다.
+     */
+    public void forgetPoll(String token) {
+        pollWindowByToken.remove(token);
+    }
+
     private static Duration minIntervalFor(int grantedCallCount) {
         if (grantedCallCount < FAST_TIER_CALL_LIMIT) {
             return MIN_POLL_INTERVAL;

@@ -166,7 +166,13 @@ public class GeneralPhoneVerificationService implements PhoneVerificationService
 
         if (phoneVerification.status(now) == PhoneVerificationStatus.PENDING
                 && moPollThrottle.tryAcquire(verificationToken, now)) {
-            moPollThrottle.reserveDailyQuota(clientIp, now);
+            try {
+                moPollThrottle.reserveDailyQuota(clientIp, now);
+            } catch (PhoneVerificationException.SmsPollQuotaExceededException quotaExceeded) {
+                // 실호출이 없었으니 세션 간격도 쓰지 않은 것으로 되돌린다.
+                moPollThrottle.forgetPoll(verificationToken);
+                throw quotaExceeded;
+            }
             // 외부 콜은 트랜잭션·커넥션 미점유 상태에서 수행한다.
             if (inboundMessageArrived(phoneVerification, clientIp, now)) {
                 // 확정은 신선한 영속성 컨텍스트의 행잠금 트랜잭션에서 — 멱등 가드가 stale 없이 동작한다.

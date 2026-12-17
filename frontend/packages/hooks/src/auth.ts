@@ -216,7 +216,7 @@ export function usePhoneVerificationStatusQuery(
       return phoneVerificationPollIntervalMs(query.state.dataUpdateCount + query.state.errorUpdateCount);
     },
     refetchIntervalInBackground: false,
-    // 503(호출 상한·네트워크 몫 초과)을 바로 재시도하면 서버의 세션 간격에 걸려 200 PENDING 이 오고 안내가 묻힌다 — 다음 폴링에 맡긴다.
+    // 503(호출 상한·네트워크 몫 초과)은 1초 뒤 다시 불러도 결과가 같다 — 안내를 바로 띄우고 다음 폴링에 맡긴다.
     retry: retryUnlessStatuses(503),
     staleTime: 0,
     gcTime: 0,

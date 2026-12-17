@@ -121,7 +121,6 @@ class MoDailyQuotaIpShareTest extends IntegrationTestBase {
                 .then().statusCode(HttpStatus.SERVICE_UNAVAILABLE.value())
                 .body("code", equalTo("SMS_POLL_NETWORK_QUOTA_EXCEEDED"));
 
-        // 같은 토큰을 다시 조회하면 세션 간격(2.5초)에 걸려 예약 없이 200 이 나오므로, 다른 번호로 새로 발급한 토큰을 쓴다.
         IssuedSession otherSession = issue(OTHER_PHONE, OTHER_CLIENT_IP);
         registerInbound(OTHER_PHONE, otherSession.code());
         int consumedBeforeOtherStatus = moPollThrottle.consumedDailyCalls();
@@ -133,6 +132,25 @@ class MoDailyQuotaIpShareTest extends IntegrationTestBase {
         assertThat(otherStatus).isEqualTo("VERIFIED");
         // 실호출 1건이 예약됐다 — 몫 검사를 건너뛴 응답이 아니다.
         assertThat(moPollThrottle.consumedDailyCalls()).isEqualTo(consumedBeforeOtherStatus + 1);
+    }
+
+    @Test
+    @DisplayName("몫 초과로 거절된 조회는 세션 간격을 쓰지 않는다 — 곧바로 다시 조회해도 안내가 유지되고, 네트워크를 바꾸면 바로 인증된다")
+    void rejectedStatusDoesNotConsumeSessionInterval() {
+        IssuedSession session = issue(SHARE_SPENT_PHONE, SHARE_SPENT_CLIENT_IP);
+        registerInbound(SHARE_SPENT_PHONE, session.code());
+        spendIpShare(SHARE_SPENT_CLIENT_IP);
+
+        // 거절이 간격을 쓰면 두 번째 조회가 200 PENDING 이 되어 안내가 화면에서 사라진다.
+        for (int attempt = 0; attempt < 2; attempt++) {
+            requestStatus(session.token(), SHARE_SPENT_CLIENT_IP)
+                    .then().statusCode(HttpStatus.SERVICE_UNAVAILABLE.value())
+                    .body("code", equalTo("SMS_POLL_NETWORK_QUOTA_EXCEEDED"));
+        }
+
+        requestStatus(session.token(), OTHER_CLIENT_IP)
+                .then().statusCode(HttpStatus.OK.value())
+                .body("data.status", equalTo("VERIFIED"));
     }
 
     @Test

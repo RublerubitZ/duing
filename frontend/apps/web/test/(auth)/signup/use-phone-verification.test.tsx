@@ -466,7 +466,7 @@ describe('usePhoneVerification', () => {
   it('하루 몫 초과 503 은 운영 재시도 정책에서도 안내가 뜨고, 재조회 중에도 사라지지 않는다', async () => {
     mockIssue();
     const quotaMessage = '이 네트워크에서 오늘 인증 확인이 많아 제한되었습니다.';
-    // 서버처럼 흉내 낸다 — 2.5초 안의 재조회는 몫을 보지 않고 200 PENDING 을 준다(자동 재시도가 503 을 덮던 원인).
+    // 2.5초 안의 재조회에 200 PENDING 을 주는 서버(거절도 세션 간격을 쓰던 이전 버전)에서도 안내가 떠야 한다.
     let lastCheckedAt = -Infinity;
     server.use(
       http.post('*/auth/phone-verifications/status', async () => {
@@ -510,6 +510,51 @@ describe('usePhoneVerification', () => {
       seenMessages.add(result.current.errorMessage);
     }
     expect([...seenMessages]).toEqual([quotaMessage]);
+  });
+
+  it('재발급 실패 안내는 대기로 넘어가면 지워지고, 첫 조회 중에 실패한 안내는 조회 성공에 지워지지 않는다', async () => {
+    mockIssue();
+    server.use(
+      http.post('*/auth/phone-verifications/status', async () => {
+        await delay(500);
+        return HttpResponse.json({
+          ok: true,
+          data: { status: 'PENDING', expiresInSeconds: 290, maskedPhone: '010-****-5678' },
+          message: null,
+        });
+      }),
+    );
+    const { result } = renderHook(() => usePhoneVerification(VALID_PHONE), {
+      wrapper: makeWrapper(newQueryClient()),
+    });
+    await act(async () => {
+      await result.current.issue(false);
+    });
+    server.use(
+      http.post('*/auth/phone-verifications', () =>
+        HttpResponse.json({ ok: false, data: null, message: '재발급 실패' }, { status: 500 }),
+      ),
+    );
+
+    await act(async () => {
+      await result.current.issue(false);
+    });
+    expect(result.current.errorMessage).not.toBeNull();
+    act(() => {
+      result.current.markSent();
+    });
+    expect(result.current.errorMessage).toBeNull();
+
+    // 첫 조회(500ms)가 끝나기 전에 재발급이 실패한다.
+    await act(async () => {
+      await result.current.issue(false);
+    });
+    const reissueError = result.current.errorMessage;
+    expect(reissueError).not.toBeNull();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000);
+    });
+    expect(result.current.errorMessage).toBe(reissueError);
   });
 
   it('remainingSeconds 가 0 이 되면 expired 로 전이한다', async () => {
