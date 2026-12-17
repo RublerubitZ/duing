@@ -114,6 +114,12 @@ class AdminClubRegistrationControllerTest extends IntegrationTestBase {
         assertThat(viewLogLines(output)).containsExactly(VIEW_LOG_PREFIX + "actorUserId=" + admin.getId()
                 + ", clubId=" + clubId + ", registrationId=" + registrationId + ", detailsDisclosed=true");
         assertThat(output.getOut()).doesNotContain("회원4", "010-1000-0003", "20250003", "김지도", requester.getName());
+        // 로그는 배포로 사라지므로 감사 행도 조회마다 남는다 — detail 은 신청 id 뿐이다.
+        getRegistration(clubId).statusCode(HttpStatus.OK.value());
+        assertThat(viewAuditRows(clubId)).hasSize(2).allSatisfy(row -> {
+            assertThat(row.get("actor_user_id")).isEqualTo(admin.getId());
+            assertThat(row.get("detail")).hasToString("{\"registrationId\": " + registrationId + "}");
+        });
     }
 
     @Test
@@ -287,6 +293,8 @@ class AdminClubRegistrationControllerTest extends IntegrationTestBase {
         assertThat(viewLogLines(output)).singleElement().asString()
                 .startsWith(VIEW_LOG_PREFIX + "actorUserId=" + admin.getId() + ", clubId=" + clubId + ", registrationId=")
                 .endsWith(", detailsDisclosed=false");
+        // 개인정보를 싣지 않은 조회는 열람 기록을 남기지 않는다.
+        assertThat(viewAuditRows(clubId)).isEmpty();
     }
 
     @Test
@@ -418,6 +426,11 @@ class AdminClubRegistrationControllerTest extends IntegrationTestBase {
                 .statusCode(HttpStatus.OK.value())
                 .body("data.requester", nullValue())
                 .body("data.memberCount", equalTo(12));
+    }
+
+    private List<Map<String, Object>> viewAuditRows(Long clubId) {
+        return jdbcTemplate.queryForList("SELECT actor_user_id, detail::text AS detail FROM club_audit_event"
+                + " WHERE club_id = ? AND event_type = 'CLUB_REGISTRATION_VIEWED' ORDER BY id", clubId);
     }
 
     /** 이 테스트가 만든 열람 로그 줄 — 로그 접두(시각·스레드)는 떼고 메시지만 남긴다. */

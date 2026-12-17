@@ -4,11 +4,16 @@ import com.duing.domain.club.entity.Club;
 import com.duing.domain.club.entity.ClubStatus;
 import com.duing.domain.club.exception.ClubException;
 import com.duing.domain.club.repository.ClubRepository;
+import com.duing.domain.clubaudit.entity.ClubAuditEvent;
+import com.duing.domain.clubaudit.entity.ClubAuditEventType;
+import com.duing.domain.clubaudit.repository.ClubAuditEventRepository;
+import com.duing.domain.clubaudit.support.AuditDetailJson;
 import com.duing.domain.clubregistration.entity.ClubRegistration;
 import com.duing.domain.clubregistration.repository.ClubRegistrationRepository;
 import com.duing.domain.clubregistration.service.dto.ClubRegistrationDetails;
 import com.duing.domain.clubregistration.service.dto.query.AdminClubRegistrationQuery;
 import com.duing.domain.user.repository.UserRepository;
+import java.util.Map;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -18,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * 총동연 신청 자료 조회. 권한은 컨트롤러의 {@code @PreAuthorize} 와 URL 레이어 백스톱(/api/v1/admin/**)이 맡는다.
  * 신청 자료를 내줄 때마다 조회한 계정·동아리·신청 id 와 명단·지도교수를 실었는지만 info 로그로 남긴다(값은 남기지 않는다).
+ * 로그는 배포(컨테이너 교체)로 사라지므로, 명단·지도교수를 실은 조회는 감사 행(CLUB_REGISTRATION_VIEWED)으로도 남긴다.
  */
 @Slf4j
 @Service
@@ -29,8 +35,10 @@ public class GeneralAdminClubRegistrationQueryService implements AdminClubRegist
     private final ClubRegistrationRepository clubRegistrationRepository;
     private final UserRepository userRepository;
     private final ClubRegistrationDetailsReader clubRegistrationDetailsReader;
+    private final ClubAuditEventRepository clubAuditEventRepository;
 
     @Override
+    @Transactional // 열람 감사 행을 쓴다 — 클래스 기본(readOnly)으로는 저장되지 않는다.
     public Optional<AdminClubRegistrationQuery> findByClubId(Long clubId, Long actorUserId) {
         // 삭제(폐쇄·신청 취소)된 동아리는 @SQLRestriction 으로 보이지 않는다 — 총동연 상세와 같은 동아리 없음 404(스펙 §7-2).
         Club club = clubRepository.findById(clubId).orElseThrow(ClubException.ClubNotFoundException::new);
@@ -39,9 +47,16 @@ public class GeneralAdminClubRegistrationQueryService implements AdminClubRegist
                 .filter(found -> found.getCancelledAt() == null)
                 .map(registration -> toQuery(registration, club.getStatus()));
         // 명단 개인정보 열람은 그 자체가 기록 대상이다. 이름·학번·전화번호 같은 값은 절대 남기지 않는다(PHONE_VIEW 로그와 같은 형식).
-        registrationQuery.ifPresent(query -> log.info(
-                "club registration view: actorUserId={}, clubId={}, registrationId={}, detailsDisclosed={}",
-                actorUserId, clubId, query.registrationId(), query.members() != null || query.advisor() != null));
+        registrationQuery.ifPresent(query -> {
+            boolean detailsDisclosed = query.members() != null || query.advisor() != null;
+            log.info("club registration view: actorUserId={}, clubId={}, registrationId={}, detailsDisclosed={}",
+                    actorUserId, clubId, query.registrationId(), detailsDisclosed);
+            if (detailsDisclosed) {
+                clubAuditEventRepository.save(ClubAuditEvent.memberPiiAccess(
+                        ClubAuditEventType.CLUB_REGISTRATION_VIEWED, clubId, actorUserId,
+                        AuditDetailJson.of(Map.of("registrationId", query.registrationId()))));
+            }
+        });
         return registrationQuery;
     }
 
