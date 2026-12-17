@@ -40,6 +40,16 @@ public class ClubRegistrationException extends ApplicationException {
         }
     }
 
+    /** 신청자별 24시간 제출 상한 — 창이 이어 굴러가므로(rolling) '내일'이 아니라 '24시간 뒤'를 안내한다. */
+    public static class SubmissionLimitExceeded extends ClubRegistrationException {
+        private static final String MESSAGE =
+                "동아리 등록 신청은 24시간 동안 5번까지 할 수 있습니다. 24시간 뒤에 다시 시도해 주세요.";
+
+        public SubmissionLimitExceeded() {
+            super(MESSAGE, HttpStatus.TOO_MANY_REQUESTS);
+        }
+    }
+
     public static class InvalidLogo extends ClubRegistrationException {
         private static final String MESSAGE = "로고는 두잉에 올린 동아리 로고 이미지만 쓸 수 있습니다.";
 

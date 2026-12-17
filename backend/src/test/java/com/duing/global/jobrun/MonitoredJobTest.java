@@ -2,6 +2,7 @@ package com.duing.global.jobrun;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.duing.domain.clubregistration.job.ClubRegistrationPurgeJob;
 import com.duing.domain.facility.scheduler.FacilityCrawlScheduler;
 import com.duing.domain.facilitybooking.scheduler.FacilityBookingMatchingScheduler;
 import com.duing.domain.federation.config.FederationInquiryPurgeJobConfig;
@@ -28,7 +29,8 @@ class MonitoredJobTest {
             MonitoredJob.APPLICATION_PENDING_REMINDER, ApplicationPendingReminderJob.class,
             MonitoredJob.FACILITY_RESERVATION_CRAWL, FacilityCrawlScheduler.class,
             MonitoredJob.FACILITY_BOOKING_MATCHING, FacilityBookingMatchingScheduler.class,
-            MonitoredJob.FEDERATION_INQUIRY_PURGE, FederationInquiryPurgeJobConfig.class);
+            MonitoredJob.FEDERATION_INQUIRY_PURGE, FederationInquiryPurgeJobConfig.class,
+            MonitoredJob.CLUB_REGISTRATION_PURGE, ClubRegistrationPurgeJob.class);
 
     /** 작업마다 기록하는 @Scheduled 메서드. */
     private static final Map<MonitoredJob, Method> SCHEDULED_METHODS = Map.of(
@@ -36,7 +38,8 @@ class MonitoredJobTest {
             MonitoredJob.APPLICATION_PENDING_REMINDER, scheduledMethod(ApplicationPendingReminderJob.class, "run"),
             MonitoredJob.FACILITY_RESERVATION_CRAWL, scheduledMethod(FacilityCrawlScheduler.class, "runReservationCrawl"),
             MonitoredJob.FACILITY_BOOKING_MATCHING, scheduledMethod(FacilityBookingMatchingScheduler.class, "runScheduled"),
-            MonitoredJob.FEDERATION_INQUIRY_PURGE, scheduledMethod(FederationInquiryPurgeJob.class, "run"));
+            MonitoredJob.FEDERATION_INQUIRY_PURGE, scheduledMethod(FederationInquiryPurgeJob.class, "run"),
+            MonitoredJob.CLUB_REGISTRATION_PURGE, scheduledMethod(ClubRegistrationPurgeJob.class, "run"));
 
     private static Method scheduledMethod(Class<?> jobClass, String methodName) {
         try {

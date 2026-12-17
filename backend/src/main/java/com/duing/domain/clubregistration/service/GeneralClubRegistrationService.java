@@ -19,7 +19,6 @@ import com.duing.domain.user.exception.UserException;
 import com.duing.domain.user.repository.UserRepository;
 import com.duing.global.crypto.ClubRegistrationCipher;
 import com.duing.global.file.FilePurpose;
-import com.duing.global.file.FileStorageService;
 import com.duing.global.file.UploadedObjectService;
 import com.duing.global.time.TimeMapper;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -36,8 +35,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class GeneralClubRegistrationService implements ClubRegistrationService {
 
-    private static final String LOGO_KEY_PREFIX = FilePurpose.LOGO.directory() + "/";
-
     private final ClubRegistrationRepository clubRegistrationRepository;
     private final UserRepository userRepository;
     private final ClubRepository clubRepository;
@@ -46,7 +43,6 @@ public class GeneralClubRegistrationService implements ClubRegistrationService {
     private final ClubRegistrationCipher clubRegistrationCipher;
     private final ClubRegistrationDetailsReader clubRegistrationDetailsReader;
     private final ObjectMapper objectMapper;
-    private final FileStorageService fileStorageService;
     private final UploadedObjectService uploadedObjectService;
     // club_registration 시각 칸은 system regime — TimeMapper.systemNow 로 바꿔 쓴다.
     private final Clock clock;
@@ -59,22 +55,30 @@ public class GeneralClubRegistrationService implements ClubRegistrationService {
         // ① users 잠금 — 같은 학생의 제출·취소·탈퇴를 직렬화한다. 이 트랜잭션의 첫 조회다
         //    (잠금 순서 users → club → club_registration → club_member, 스펙 §4).
         userRepository.findByIdForUpdate(requesterId).orElseThrow(UserException.UserNotFoundException::new);
+        // ①-1 제출 상한 — 잠금 뒤에 세야 동시 제출이 상한을 함께 넘지 못한다. 어떤 쓰기(②의 취소 포함)보다 먼저다.
+        if (clubRegistrationRepository.countByRequesterUserIdAndCreatedAtAfter(requesterId,
+                TimeMapper.systemNow(clock).minus(ClubRegistrationRequirementPolicy.SUBMISSION_LIMIT_WINDOW))
+                >= ClubRegistrationRequirementPolicy.SUBMISSION_LIMIT) {
+            throw new ClubRegistrationException.SubmissionLimitExceeded();
+        }
         // ② 열린 신청 — 승인 대기면 409, 반려면 같은 트랜잭션에서 취소하고 새로 받는다(다시 신청).
         //    뒤 단계가 실패하면 취소까지 함께 롤백된다.
-        lockOpenRegistrationClub(requesterId).ifPresent(openClub -> {
-            if (openClub.getStatus() == ClubStatus.PENDING_APPROVAL) {
+        Optional<Club> openClub = lockOpenRegistrationClub(requesterId);
+        String rejectedLogoUrl = openClub.map(Club::getLogoUrl).orElse(null);
+        if (openClub.isPresent()) {
+            if (openClub.get().getStatus() == ClubStatus.PENDING_APPROVAL) {
                 throw new ClubRegistrationException.OpenRegistrationExists();
             }
-            cancelLocked(openClub, requesterId);
-        });
+            cancelLocked(openClub.get(), requesterId);
+        }
         // 취소의 연쇄 정리가 영속성 컨텍스트를 비웠을 수 있어 신청자를 다시 읽는다(행 잠금은 트랜잭션 끝까지 유지된다).
         User requester = userRepository.findById(requesterId).orElseThrow(UserException.UserNotFoundException::new);
         // ③ 요건 — 회장 행 학번은 신청자 학번과 같아야 한다.
         ClubRegistrationRequirementPolicy.Validated validated =
                 ClubRegistrationRequirementPolicy.validate(command, requester.getStudentId());
-        // ④ 로고 — 본인이 올린 동아리 로고만. 다시 신청에서 같은 로고를 쓰면 ②에서 해제된 것을 다시 활성화한다.
+        // ④ 로고 — 본인이 올린 동아리 로고(또는 반려 건의 로고)만. 같은 로고를 쓰면 ②에서 해제된 것을 다시 활성화한다.
         String logoUrl = command.logoUrl() == null || command.logoUrl().isBlank() ? null : command.logoUrl().strip();
-        activateOwnLogo(requesterId, logoUrl);
+        activateLogo(requesterId, logoUrl, rejectedLogoUrl);
         // ⑤ 승인 대기 동아리 + 신청자 회장 등록(기존 Slack '동아리 생성' 알림도 여기서 나간다)
         Long clubId = clubService.create(new CreateClubCommand(validated.name(), command.category(),
                 validated.division(), validated.description(), logoUrl, requesterId, command.centralClub(),
@@ -189,17 +193,21 @@ public class GeneralClubRegistrationService implements ClubRegistrationService {
 
     /**
      * 학생 경로의 로고는 본인이 올린 두잉 스토리지의 동아리 로고만 받는다(스펙 §6-3). activateOwnedBy 는 외부·빈 URL 을 조용히
-     * 건너뛰고 목적을 보지 않으므로 접두사 검사가 먼저다 — 비공개 federation/inquiry/ 첨부를 로고로 공개하는 길을 막는다.
+     * 건너뛰고 목적을 보지 않으므로 목적 검사(isUploadFor)가 먼저다 — 비공개 federation/inquiry/ 첨부를 로고로 공개하는 길을 막는다.
+     * 반려 건의 로고와 같으면 업로더를 보지 않는다 — 심사 중 총동연이 바꾼 로고가 다시 신청 화면에 그대로 채워진다.
      */
-    private void activateOwnLogo(Long requesterId, String logoUrl) {
+    private void activateLogo(Long requesterId, String logoUrl, String rejectedLogoUrl) {
         if (logoUrl == null) {
             return;
         }
-        String storageKey = fileStorageService.toStorageKey(logoUrl);
-        if (storageKey == null || !storageKey.startsWith(LOGO_KEY_PREFIX) || storageKey.contains("..")) {
+        if (!uploadedObjectService.isUploadFor(FilePurpose.LOGO, logoUrl)) {
             throw new ClubRegistrationException.InvalidLogo();
         }
-        uploadedObjectService.activateOwnedBy(requesterId, logoUrl);
+        if (logoUrl.equals(rejectedLogoUrl)) {
+            uploadedObjectService.activate(logoUrl);
+        } else {
+            uploadedObjectService.activateOwnedBy(requesterId, logoUrl);
+        }
     }
 
     private String encryptDetails(ClubRegistrationDetails details, Long clubId) {

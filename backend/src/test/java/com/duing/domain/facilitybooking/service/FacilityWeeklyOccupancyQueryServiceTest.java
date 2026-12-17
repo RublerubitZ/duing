@@ -7,6 +7,7 @@ import com.duing.common.TestcontainersConfiguration;
 import com.duing.common.fixture.ClubFixture;
 import com.duing.common.fixture.UserFixture;
 import com.duing.domain.club.entity.Club;
+import com.duing.domain.club.entity.ClubStatus;
 import com.duing.domain.club.repository.ClubRepository;
 import com.duing.domain.facility.entity.CrawlSource;
 import com.duing.domain.facility.entity.Facility;
@@ -79,6 +80,7 @@ class FacilityWeeklyOccupancyQueryServiceTest extends IntegrationTestBase {
         crawl(hall, wednesday, LocalTime.of(11, 0), LocalTime.of(12, 0), "학교 행사", false); // 내부 예약과 겹침 — 한 번
         crawl(hall, wednesday, LocalTime.of(19, 0), LocalTime.of(20, 0), "학교 강연", false); // 19시
         Club securedClub = ClubFixture.academic("확보동아리");
+        securedClub.changeStatus(ClubStatus.ACTIVE, null, null);
         securedClub.changeFacilitySecuredTimeTarget(true);
         clubRepository.save(securedClub);
         crawl(hall, wednesday, LocalTime.of(20, 0), LocalTime.of(21, 0), "확보동아리", true); // 기본 확보 시간 — 빠진다

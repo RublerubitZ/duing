@@ -416,6 +416,43 @@ class ClubRegistrationRequirementPolicyTest {
     }
 
     @Test
+    @DisplayName("활동 소개·회칙·단과대 학과·명단 이름·명단 학과에 NUL 문자가 있으면 DB 오류(500) 대신 400 으로 거부된다")
+    void nulCharacterInFreeTextIsRejected() {
+        ClubRegistrationFixture.Builder nulDescription = ClubRegistrationFixture.college("공대밴드", 7);
+        nulDescription.description = "매주 모여\u0000프로젝트를 합니다.";
+        assertThat(rejectionOf(nulDescription)).isEqualTo("활동 소개에 쓸 수 없는 문자가 들어 있습니다.");
+
+        ClubRegistrationFixture.Builder nulBylaws = central(25);
+        nulBylaws.bylawsText = "제1조 목적\u0000";
+        assertThat(rejectionOf(nulBylaws)).isEqualTo("회칙에 쓸 수 없는 문자가 들어 있습니다.");
+
+        ClubRegistrationFixture.Builder nulCollegeDepartment = ClubRegistrationFixture.college("공대밴드", 7);
+        nulCollegeDepartment.department = "컴퓨터\u0000공학과";
+        assertThat(rejectionOf(nulCollegeDepartment)).isEqualTo("학과에 쓸 수 없는 문자가 들어 있습니다.");
+
+        ClubRegistrationFixture.Builder nulMemberName = central(25);
+        nulMemberName.members.set(6, row("회원\u00007", "20250006", "컴퓨터공학과", "010-1000-0006", null));
+        assertThat(rejectionOf(nulMemberName)).isEqualTo("명단 7번째 행의 이름은 보이지 않는 제어 문자를 포함할 수 없습니다.");
+
+        ClubRegistrationFixture.Builder nulMemberDepartment = central(25);
+        nulMemberDepartment.members.set(6, row("회원7", "20250006", "컴퓨터\u0000공학과", "010-1000-0006", null));
+        assertThat(rejectionOf(nulMemberDepartment)).isEqualTo("명단 7번째 행의 학과는 보이지 않는 제어 문자를 포함할 수 없습니다.");
+    }
+
+    @Test
+    @DisplayName("활동 소개·회칙의 줄바꿈과 탭은 NUL 검사 뒤에도 그대로 통과한다")
+    void newlineAndTabInDescriptionAndBylawsPass() {
+        ClubRegistrationFixture.Builder builder = central(25);
+        builder.description = "매주 모여\t프로젝트를 합니다.\n누구나 환영합니다.";
+        builder.bylawsText = "제1조 목적\n\t제2조 회원";
+
+        ClubRegistrationRequirementPolicy.Validated validated = validate(builder);
+
+        assertThat(validated.description()).contains("\n").contains("\t");
+        assertThat(validated.bylawsText()).contains("\n").contains("\t");
+    }
+
+    @Test
     @DisplayName("가운데 공백이 있는 평범한 한글 이름과 줄바꿈 있는 활동 소개는 그대로 통과한다")
     void nameWithInnerSpacesPasses() {
         ClubRegistrationFixture.Builder builder = ClubRegistrationFixture.college("대구대 공대 밴드", 7);

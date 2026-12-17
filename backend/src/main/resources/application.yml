@@ -222,6 +222,12 @@ duing:
       # 운영에서 DUING_FEDERATION_INQUIRY_PURGE_ENABLED=true 주입 시 활성화한다.
       enabled: ${DUING_FEDERATION_INQUIRY_PURGE_ENABLED:false}
       window: ${DUING_FEDERATION_INQUIRY_PURGE_WINDOW:P45D}
+  club-registration:
+    purge:
+      # 동아리 등록 신청 명단·지도교수 암호문 파기 잡(매일 04:45 Asia/Seoul). 보관기간 45일은 코드 상수
+      # (ClubRegistrationRetentionPolicy.RETENTION_PERIOD — 총동연 화면의 파기 예정일과 같은 값)라 설정이 없다.
+      # 기본 비활성 — 운영은 application-prod.yml 이 켠다(DUING_CLUB_REGISTRATION_PURGE_ENABLED=false 로 끌 수 있다).
+      enabled: ${DUING_CLUB_REGISTRATION_PURGE_ENABLED:false}
   upload:
     purge:
       # 업로드 고아 객체 정리 잡(매시 :20 Asia/Seoul, #791). 업로드 후 24시간(PT24H) 넘게 어떤 엔티티에도 연결되지

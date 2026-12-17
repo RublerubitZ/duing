@@ -6,7 +6,7 @@ import java.util.List;
 
 @Schema(description = "총동연 홈 자동 작업 상태")
 public record AdminJobStatusesResponse(
-        @Schema(description = "자동 작업 5개 — 기록이 없어도 작업마다 한 줄, 선언 순서")
+        @Schema(description = "자동 작업 6개 — 기록이 없어도 작업마다 한 줄, 선언 순서")
         List<JobStatusResponse> jobs
 ) {
     public static AdminJobStatusesResponse from(AdminJobStatusQuery query) {

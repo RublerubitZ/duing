@@ -146,6 +146,9 @@ duing:
     purge:
       enabled: false
       window: P45D
+  club-registration:
+    purge:
+      enabled: false
   upload:
     purge:
       enabled: false

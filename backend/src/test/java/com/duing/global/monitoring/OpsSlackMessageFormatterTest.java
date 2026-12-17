@@ -259,7 +259,7 @@ class OpsSlackMessageFormatterTest {
                 "서비스: Duing",
                 "이벤트: TRAFFIC_DAILY_SUMMARY",
                 TRAFFIC_LINES,
-                "자동 작업: 정상 5",
+                "자동 작업: 정상 6",
                 "마지막 백업 성공: 2026-08-22 10:17 KST",
                 "환경: production",
                 "시간: 2026-08-22 23:41 KST"));
@@ -283,7 +283,7 @@ class OpsSlackMessageFormatterTest {
                 "한 IP 분당 최대 조회: 제한 비활성",
                 "이상 감지: 0회",
                 "기준: 분당 요청 3,000 · 분당 429 300",
-                "자동 작업: 정상 5",
+                "자동 작업: 정상 6",
                 "마지막 백업 성공: 2026-08-22 10:17 KST",
                 "환경: production",
                 "시간: 2026-08-22 23:41 KST"));
@@ -368,7 +368,7 @@ class OpsSlackMessageFormatterTest {
                 .endsWith("\n" + RUNBOOK_LINE);
         assertThat(formatter.trafficDailySummary(dailySummary(ALL_OK, null)))
                 .startsWith(WARNING_HEADER + "\n")
-                .contains("\n자동 작업: 정상 5\n⚠️ 마지막 백업 성공: 기록 없음\n환경: production\n");
+                .contains("\n자동 작업: 정상 6\n⚠️ 마지막 백업 성공: 기록 없음\n환경: production\n");
     }
 
     @Test

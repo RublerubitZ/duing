@@ -29,12 +29,16 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.ZoneId;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
@@ -44,6 +48,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 /** 총동연 신청 자료 조회(스펙 §7-2). 신청은 실제 제출 API 로 만들어 BE-1 이 쓴 암호문을 이 API 가 읽는지까지 본다. */
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@ExtendWith(OutputCaptureExtension.class)
 class AdminClubRegistrationControllerTest extends IntegrationTestBase {
 
     @LocalServerPort int port;
@@ -53,21 +58,25 @@ class AdminClubRegistrationControllerTest extends IntegrationTestBase {
     @Autowired JwtTokenProvider jwtTokenProvider;
     @Autowired JdbcTemplate jdbcTemplate;
 
+    private static final String VIEW_LOG_PREFIX = "club registration view: ";
+
+    private User admin;
     private String adminToken;
 
     @BeforeEach
     void setUp() {
         RestAssured.port = port;
-        adminToken = tokenOf(userRepository.save(UserFixture.admin()));
+        admin = userRepository.save(UserFixture.admin());
+        adminToken = tokenOf(admin);
     }
 
     @Test
     @DisplayName("중앙 학생 신청의 신청 자료에는 복호화한 명단·임원·지도교수와 회칙, 모두 충족인 요건 점검이 실리고 캐시하지 않는다")
-    void centralRegistrationShowsDecryptedDetailsAndMetChecks() {
+    void centralRegistrationShowsDecryptedDetailsAndMetChecks(CapturedOutput output) {
         User requester = userRepository.save(ClubRegistrationFixture.student("20260001"));
         Long clubId = submit(requester, ClubRegistrationFixture.central("자료조회중앙", requester.getStudentId(), 25).toRequestBody());
 
-        getRegistration(clubId)
+        ValidatableResponse response = getRegistration(clubId)
                 .statusCode(HttpStatus.OK.value())
                 // 정확 일치 — containsString 은 Spring Security 기본 헤더만으로도 통과한다(MyClubRegistrationDetailControllerTest 와 같은 규약).
                 .header(HttpHeaders.CACHE_CONTROL, "no-store")
@@ -99,6 +108,12 @@ class AdminClubRegistrationControllerTest extends IntegrationTestBase {
                 .body("data.reviewedAt", nullValue())
                 .body("data.purgedAt", nullValue())
                 .body("data.purgeScheduledAt", nullValue());
+
+        // 열람 로그는 한 줄 — 조회한 계정·동아리·신청 id 와 실었는지만 남고, 명단·지도교수·신청자 값은 남지 않는다.
+        Number registrationId = response.extract().path("data.registrationId");
+        assertThat(viewLogLines(output)).containsExactly(VIEW_LOG_PREFIX + "actorUserId=" + admin.getId()
+                + ", clubId=" + clubId + ", registrationId=" + registrationId + ", detailsDisclosed=true");
+        assertThat(output.getOut()).doesNotContain("회원4", "010-1000-0003", "20250003", "김지도", requester.getName());
     }
 
     @Test
@@ -250,7 +265,7 @@ class AdminClubRegistrationControllerTest extends IntegrationTestBase {
 
     @Test
     @DisplayName("파기된 신청 자료는 명단·지도교수 없이 purged 로 오고 임원·지도교수 점검은 PURGED, 회원 수·회칙 점검은 계속 계산된다")
-    void purgedRegistrationShowsPurgedChecks() {
+    void purgedRegistrationShowsPurgedChecks(CapturedOutput output) {
         User requester = userRepository.save(ClubRegistrationFixture.student("20260001"));
         Long clubId = submit(requester, ClubRegistrationFixture.central("자료조회파기", requester.getStudentId(), 25).toRequestBody());
         changeStatus(clubId, "ACTIVE");
@@ -268,6 +283,10 @@ class AdminClubRegistrationControllerTest extends IntegrationTestBase {
                 .body("data.bylawsText", startsWith("제1조"))
                 .body("data.requirementChecks.result", contains("MET", "PURGED", "PURGED", "MET"))
                 .body("data.purgeScheduledAt", nullValue());
+
+        assertThat(viewLogLines(output)).singleElement().asString()
+                .startsWith(VIEW_LOG_PREFIX + "actorUserId=" + admin.getId() + ", clubId=" + clubId + ", registrationId=")
+                .endsWith(", detailsDisclosed=false");
     }
 
     @Test
@@ -309,7 +328,7 @@ class AdminClubRegistrationControllerTest extends IntegrationTestBase {
 
     @Test
     @DisplayName("총동연이 직접 만든(학생 신청이 아닌) 동아리는 404 가 아니라 200 과 data null 이다 — 상세를 열 때마다 경고 로그가 쌓이지 않는다")
-    void adminCreatedClubReturnsNullData() {
+    void adminCreatedClubReturnsNullData(CapturedOutput output) {
         Club club = clubRepository.save(ClubFixture.academic("총동연생성자료없음"));
 
         getRegistration(club.getId())
@@ -317,11 +336,14 @@ class AdminClubRegistrationControllerTest extends IntegrationTestBase {
                 .body("ok", equalTo(true))
                 .body("$", hasKey("data"))
                 .body("data", nullValue());
+
+        // 학생 신청이 아니면 내준 신청 자료가 없어 열람 로그도 없다.
+        assertThat(viewLogLines(output)).isEmpty();
     }
 
     @Test
     @DisplayName("삭제(신청 취소·폐쇄)된 동아리의 신청 자료는 동아리 없음 404 다")
-    void deletedClubIsNotFound() {
+    void deletedClubIsNotFound(CapturedOutput output) {
         User requester = userRepository.save(ClubRegistrationFixture.student("20260001"));
         Long clubId = submit(requester, ClubRegistrationFixture.college("자료조회삭제", 12).toRequestBody());
         jdbcTemplate.update("UPDATE club SET deleted_at = NOW() WHERE id = ?", clubId);
@@ -329,6 +351,9 @@ class AdminClubRegistrationControllerTest extends IntegrationTestBase {
         getRegistration(clubId)
                 .statusCode(HttpStatus.NOT_FOUND.value())
                 .body("message", equalTo("동아리를 찾을 수 없습니다."));
+
+        // 내준 신청 자료가 없으니 열람 로그도 없다.
+        assertThat(viewLogLines(output)).isEmpty();
     }
 
     @Test
@@ -393,6 +418,14 @@ class AdminClubRegistrationControllerTest extends IntegrationTestBase {
                 .statusCode(HttpStatus.OK.value())
                 .body("data.requester", nullValue())
                 .body("data.memberCount", equalTo(12));
+    }
+
+    /** 이 테스트가 만든 열람 로그 줄 — 로그 접두(시각·스레드)는 떼고 메시지만 남긴다. */
+    private List<String> viewLogLines(CapturedOutput output) {
+        return output.getOut().lines()
+                .filter(line -> line.contains(VIEW_LOG_PREFIX))
+                .map(line -> line.substring(line.indexOf(VIEW_LOG_PREFIX)))
+                .toList();
     }
 
     private ValidatableResponse getRegistration(Long clubId) {

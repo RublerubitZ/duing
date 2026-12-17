@@ -18,10 +18,19 @@ import com.duing.domain.user.entity.Grade;
 import com.duing.domain.user.entity.UserRole;
 import com.duing.domain.user.repository.UserRepository;
 import com.duing.common.TestcontainersConfiguration;
+import com.duing.global.file.FilePurpose;
+import com.duing.global.file.entity.UploadedObject;
+import com.duing.global.file.entity.UploadedObjectStatus;
+import com.duing.global.file.exception.FileException;
+import com.duing.global.file.repository.UploadedObjectRepository;
 import java.lang.reflect.Field;
+import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.security.access.AccessDeniedException;
@@ -37,6 +46,9 @@ class ClubUpdateServiceTest {
     @Autowired ClubRepository clubRepository;
     @Autowired ClubMemberRepository clubMemberRepository;
     @Autowired UserRepository userRepository;
+    @Autowired UploadedObjectRepository uploadedObjectRepository;
+
+    private static final String STUB_PREFIX = "/files/stub/";
 
     @Test
     @DisplayName("LEADER 가 호출하면 name 과 tags 만 부분 갱신된다")
@@ -109,6 +121,53 @@ class ClubUpdateServiceTest {
 
         assertThat(clubRepository.findById(club.getId()).orElseThrow().getDescription())
                 .isEqualTo("보완된 설명");
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ClubStatus.class, names = {"PENDING_APPROVAL", "REJECTED"})
+    @DisplayName("승인 전 동아리의 리더는 로고·커버를 본인이 그 목적으로 올린 이미지로만 바꿀 수 있다")
+    void unapprovedClubLeaderCanOnlyUseOwnImages(ClubStatus unapprovedStatus) throws Exception {
+        User leader = saveUser("승인전리더");
+        Club club = saveClubWithStatus("두잉승인전", unapprovedStatus);
+        clubMemberRepository.save(ClubMember.asLeader(club, leader));
+        String ownLogo = seedUpload(FilePurpose.LOGO, leader.getId());
+        String ownCover = seedUpload(FilePurpose.COVER, leader.getId());
+
+        // 그대로 다시 보낸 로고("https://logo" — 총동연이 등록한 값)는 막지 않는다.
+        clubService.update(imageUpdate(club, leader, "https://logo", ownCover));
+        clubService.update(imageUpdate(club, leader, ownLogo, null));
+
+        Club reloaded = clubRepository.findById(club.getId()).orElseThrow();
+        assertThat(reloaded.getLogoUrl()).isEqualTo(ownLogo);
+        assertThat(reloaded.getCoverUrl()).isEqualTo(ownCover);
+        assertThat(uploadedObjectRepository.findByStorageKey(ownLogo.substring(STUB_PREFIX.length())).orElseThrow()
+                .getStatus()).isEqualTo(UploadedObjectStatus.ACTIVE);
+        String othersLogo = seedUpload(FilePurpose.LOGO, saveUser("다른사람").getId());
+        for (String rejectedLogo : List.of("https://evil.example.com/logo.png", othersLogo,
+                seedUpload(FilePurpose.FEDERATION_INQUIRY, leader.getId()))) {
+            assertThatThrownBy(() -> clubService.update(imageUpdate(club, leader, rejectedLogo, null)))
+                    .isInstanceOf(FileException.UploadNotOwnedException.class);
+        }
+        assertThatThrownBy(() -> clubService.update(
+                imageUpdate(club, leader, null, "https://evil.example.com/cover.png")))
+                .isInstanceOf(FileException.UploadNotOwnedException.class);
+    }
+
+    @Test
+    @DisplayName("승인된 동아리의 리더와 총동연 수정은 이미지 주소 규칙이 그대로다")
+    void approvedClubAndAdminKeepExistingImageRule() throws Exception {
+        User leader = saveUser("승인리더");
+        Club activeClub = saveActiveClub("두잉승인됨");
+        Club pendingClub = saveClubWithStatus("두잉총동연수정", ClubStatus.PENDING_APPROVAL);
+        clubMemberRepository.save(ClubMember.asLeader(activeClub, leader));
+
+        clubService.update(imageUpdate(activeClub, leader, "https://example.com/logo.png", null));
+        clubService.updateAsAdmin(imageUpdate(pendingClub, leader, "https://example.com/logo.png", null));
+
+        assertThat(clubRepository.findById(activeClub.getId()).orElseThrow().getLogoUrl())
+                .isEqualTo("https://example.com/logo.png");
+        assertThat(clubRepository.findById(pendingClub.getId()).orElseThrow().getLogoUrl())
+                .isEqualTo("https://example.com/logo.png");
     }
 
     @Test
@@ -190,6 +249,23 @@ class ClubUpdateServiceTest {
                 null, null, null, null, null, null, null
         ));
         assertThat(clubRepository.findById(club.getId()).orElseThrow().isUseGeneration()).isTrue();
+    }
+
+    private static UpdateClubCommand imageUpdate(Club club, User requester, String logoUrl, String coverUrl) {
+        return new UpdateClubCommand(
+                club.getId(), requester.getId(),
+                null, null, null, null, logoUrl, coverUrl,
+                null, null, null,
+                null, null, null, null, null, null, null,
+                null, null, null, null,
+                null, null, null, null, null, null, null
+        );
+    }
+
+    private String seedUpload(FilePurpose purpose, Long uploaderId) {
+        String storageKey = purpose.directory() + "/" + UUID.randomUUID() + ".png";
+        uploadedObjectRepository.save(UploadedObject.pending(storageKey, purpose, uploaderId, Instant.now()));
+        return STUB_PREFIX + storageKey;
     }
 
     private User saveUser(String name) {
