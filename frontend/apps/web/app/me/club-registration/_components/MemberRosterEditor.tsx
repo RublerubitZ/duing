@@ -73,10 +73,18 @@ const OFFICER_FIELDS: ReadonlyArray<{ field: OfficerField; label: string }> = [
 const STUDENT_ID_PATTERN = /^\d{8}$/;
 const RESELECT_MESSAGE = '삭제한 회원이 맡던 자리예요. 다시 골라 주세요.';
 const NO_LOCKED_FIELDS: ReadonlySet<ApplicantField> = new Set();
+const MAX_LISTED_ERROR_ROWS = 5;
 const { CENTRAL_MIN_MEMBERS, MAX_ROSTER_SIZE } = CLUB_REGISTRATION_REQUIREMENTS;
 
 function officerPatch(field: OfficerField, rowKey: string): Partial<ClubRegistrationFormValues> {
   return field === 'viceLeaderRowKey' ? { viceLeaderRowKey: rowKey } : { treasurerRowKey: rowKey };
+}
+
+/** 고칠 행 안내 — '고칠 행 7개: 3번, 8번, 12번, 20번, 31번 외 2개'. */
+function errorRowsText(rowNumbers: readonly number[]): string {
+  const listedRows = rowNumbers.slice(0, MAX_LISTED_ERROR_ROWS).map((rowNumber) => `${rowNumber}번`).join(', ');
+  const unlistedCount = rowNumbers.length - MAX_LISTED_ERROR_ROWS;
+  return `고칠 행 ${rowNumbers.length}개: ${listedRows}${unlistedCount > 0 ? ` 외 ${unlistedCount}개` : ''}`;
 }
 
 /** 임원 선택지 — 명단 번호를 앞에 붙여 같은 이름을 가른다('2. 박서연 · 20231100'). */
@@ -253,6 +261,15 @@ export function MemberRosterEditor({
     departmentError: errorOf(`members.${rowIndex}.department`),
     phoneError: errorOf(`members.${rowIndex}.phone`),
   }));
+  // 잠긴 본인 칸(학번 겹침 등)은 여기서 고칠 수 없어 세지 않는다 — 오류 글은 그 칸 아래에 그대로 보인다.
+  const errorFieldKeys = members
+    .flatMap((_, rowIndex) =>
+      ROSTER_COLUMNS.filter((column) => rowIndex > 0 || !lockedApplicantFields.has(column.field)).map(
+        (column) => `members.${rowIndex}.${column.field}`,
+      ),
+    )
+    .filter((fieldKey) => errorOf(fieldKey) !== undefined);
+  const errorRowNumbers = [...new Set(errorFieldKeys.map((fieldKey) => Number(fieldKey.split('.')[1]) + 1))];
   const noRowHasError = rowErrors.every(
     ({ nameError, studentIdError, departmentError, phoneError }) =>
       !nameError && !studentIdError && !departmentError && !phoneError,
@@ -298,6 +315,15 @@ export function MemberRosterEditor({
     },
     [onChange],
   );
+
+  function focusFirstErrorCell() {
+    const firstErrorKey = errorFieldKeys[0];
+    if (firstErrorKey === undefined) return;
+    const errorInput = document.getElementById(registrationFieldId(firstErrorKey));
+    // 기본 포커스 스크롤은 칸을 명단 상자의 고정 머리글 밑에 둘 수 있어 가운데로 직접 옮긴다.
+    errorInput?.focus({ preventScroll: true });
+    errorInput?.scrollIntoView?.({ block: 'center' }); // jsdom 에는 scrollIntoView 가 없다
+  }
 
   function addMember() {
     if (rosterFull) return;
@@ -363,14 +389,29 @@ export function MemberRosterEditor({
           FOCUS_SCROLL_MARGIN_CLASS,
         )}
       >
-        <div className="flex flex-wrap items-end justify-between gap-2">
-          <div>
+        {/* 고칠 행 안내는 이 줄 안에 둔다(PC 는 안내 두 줄까지 높이가 그대로) — 칸을 떠나는 순간 표가 밀리면 누르던 버튼을 놓친다. */}
+        <div className="flex min-h-11 flex-wrap items-end justify-between gap-2 md:flex-nowrap">
+          <div className="md:shrink-0">
             <h3 id={rosterHeadingId} className="text-[15px] font-semibold text-ink-deep">
               회원 명단
             </h3>
             <p className="mt-0.5 text-xs text-charcoal-3">이름 · 학번 · 학과 · 전화번호 · {CENTRAL_MIN_MEMBERS}명 이상</p>
           </div>
-          <p className="text-sm font-semibold tabular-nums text-sage-deep">{members.length}명</p>
+          <div className="flex items-center gap-3 md:min-w-0">
+            {errorRowNumbers.length > 0 && (
+              <>
+                <p className="break-keep text-sm leading-tight text-coral-deep">{errorRowsText(errorRowNumbers)}</p>
+                <button
+                  type="button"
+                  onClick={focusFirstErrorCell}
+                  className={cn('btn btn-secondary btn-sm min-h-11 shrink-0', FOCUS_SCROLL_MARGIN_CLASS)}
+                >
+                  고칠 칸으로 이동
+                </button>
+              </>
+            )}
+            <p className="shrink-0 text-sm font-semibold tabular-nums text-sage-deep">{members.length}명</p>
+          </div>
         </div>
         {rosterError && (
           <p id={rosterErrorId} className="text-xs text-coral-deep">

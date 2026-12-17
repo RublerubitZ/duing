@@ -309,6 +309,68 @@ describe('MemberRosterEditor', () => {
     expect(screen.queryByRole('button', { name: '오류만 보기' })).toBeNull();
   });
 
+  it('틀린 행이 있으면 행 번호를 알리고, 버튼이 고칠 첫 칸으로 포커스를 옮긴다', async () => {
+    const user = userEvent.setup();
+    const values = valuesWithRows(3);
+    render(
+      <RosterHarness
+        showAllErrors
+        initialValues={{
+          ...values,
+          members: values.members.map((member, index) => (index >= 2 ? { ...member, phone: '010-1' } : member)),
+        }}
+      />,
+    );
+    expect(screen.getByText('고칠 행 2개: 3번, 4번')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '고칠 칸으로 이동' }));
+
+    expect(screen.getByLabelText('3번째 회원 전화번호')).toHaveFocus();
+  });
+
+  it('본인 학번과 겹치면 고칠 수 없는 1행은 세지 않고 고칠 수 있는 행으로 간다', async () => {
+    const user = userEvent.setup();
+    const values = valuesWithRows(1);
+    render(
+      <RosterHarness
+        showAllErrors
+        initialValues={{
+          ...values,
+          members: values.members.map((member, index) =>
+            index === 1 ? { ...member, studentId: APPLICANT.studentId } : member,
+          ),
+        }}
+      />,
+    );
+    expect(screen.getByText('고칠 행 1개: 2번')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '고칠 칸으로 이동' }));
+
+    expect(screen.getByLabelText('2번째 회원 학번')).toHaveFocus();
+  });
+
+  it('고칠 행이 많으면 앞의 5개만 적고, 틀린 행이 없으면 안내를 두지 않는다', () => {
+    const values = emptyRegistrationValues(APPLICANT);
+    const blankRows = Array.from({ length: 7 }, (_, index) => ({
+      rowKey: `blank-${index}`,
+      name: '',
+      studentId: '',
+      department: '',
+      phone: '',
+    }));
+    const { unmount } = render(
+      <RosterHarness
+        showAllErrors
+        initialValues={{ ...values, centralClub: true, members: [...values.members, ...blankRows] }}
+      />,
+    );
+    expect(screen.getByText('고칠 행 7개: 2번, 3번, 4번, 5번, 6번 외 2개')).toBeInTheDocument();
+    unmount();
+
+    render(<RosterHarness showAllErrors initialValues={valuesWithRows(2)} />);
+    expect(screen.queryByRole('button', { name: '고칠 칸으로 이동' })).toBeNull();
+  });
+
   it('모바일 오류만 보기를 켜면 오류 없는 행에 모바일 숨김을 건다', async () => {
     const user = userEvent.setup();
     const values = valuesWithRows(2);
