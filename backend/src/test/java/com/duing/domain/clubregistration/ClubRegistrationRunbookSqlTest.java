@@ -10,6 +10,7 @@ import com.duing.domain.club.entity.Club;
 import com.duing.domain.club.repository.ClubRepository;
 import com.duing.domain.clubregistration.entity.ClubRegistration;
 import com.duing.domain.clubregistration.repository.ClubRegistrationRepository;
+import com.duing.domain.clubregistration.service.ClubRegistrationRetentionPolicy;
 import com.duing.domain.user.entity.User;
 import com.duing.domain.user.repository.UserRepository;
 import java.io.IOException;
@@ -26,6 +27,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * deploy/PRIVACY-REQUESTS.md 의 SQL 을 그대로 실행해 본다 — 비상 때 처음 돌려 보는 SQL 이 틀리지 않게. 런북은 운영(JVM=UTC)
@@ -49,7 +52,8 @@ class ClubRegistrationRunbookSqlTest extends IntegrationTestBase {
                SET encrypted_details = NULL,
                    pii_purged_at = (now() AT TIME ZONE 'UTC'),
                    updated_at = (now() AT TIME ZONE 'UTC')
-             WHERE id = <신청 id> AND pii_purged_at IS NULL;
+             WHERE id = <신청 id> AND pii_purged_at IS NULL
+            RETURNING id;
             """;
 
     static final String CLEAR_STALE_REVIEWED_AT_SQL = """
@@ -59,16 +63,22 @@ class ClubRegistrationRunbookSqlTest extends IntegrationTestBase {
               FROM club c
              WHERE c.id = r.club_id
                AND c.status = 'PENDING_APPROVAL' AND c.deleted_at IS NULL
-               AND r.reviewed_at IS NOT NULL AND r.cancelled_at IS NULL;
+               AND r.reviewed_at IS NOT NULL AND r.cancelled_at IS NULL
+            RETURNING r.id;
             """;
 
     static final String PURGE_EXPIRED_SQL = """
-            UPDATE club_registration
+            UPDATE club_registration r
                SET encrypted_details = NULL,
                    pii_purged_at = (now() AT TIME ZONE 'UTC'),
                    updated_at = (now() AT TIME ZONE 'UTC')
-             WHERE pii_purged_at IS NULL
-               AND COALESCE(reviewed_at, cancelled_at) < (now() AT TIME ZONE 'UTC') - INTERVAL '45 days';
+             WHERE r.pii_purged_at IS NULL
+               AND COALESCE(r.reviewed_at, r.cancelled_at) < (now() AT TIME ZONE 'UTC') - INTERVAL '45 days'
+               AND NOT EXISTS (SELECT 1 FROM club c
+                                WHERE c.id = r.club_id
+                                  AND c.status = 'PENDING_APPROVAL' AND c.deleted_at IS NULL
+                                  AND r.cancelled_at IS NULL)
+            RETURNING r.id;
             """;
 
     static final String BACKFILL_REVIEWED_AT_SQL = """
@@ -78,13 +88,15 @@ class ClubRegistrationRunbookSqlTest extends IntegrationTestBase {
               FROM club c
              WHERE c.id = r.club_id
                AND r.reviewed_at IS NULL AND r.cancelled_at IS NULL
-               AND c.status <> 'PENDING_APPROVAL' AND c.status_changed_at IS NOT NULL;
+               AND c.status <> 'PENDING_APPROVAL' AND c.status_changed_at IS NOT NULL
+            RETURNING r.id;
             """;
 
     @Autowired ClubRegistrationRepository clubRegistrationRepository;
     @Autowired ClubRepository clubRepository;
     @Autowired UserRepository userRepository;
     @Autowired JdbcTemplate jdbcTemplate;
+    @Autowired PlatformTransactionManager transactionManager;
 
     private User requester;
 
@@ -122,14 +134,18 @@ class ClubRegistrationRunbookSqlTest extends IntegrationTestBase {
     }
 
     @Test
-    @DisplayName("처리정지 요청의 앞당겨 파기 SQL 은 그 신청 자료 한 건만 지운다")
+    @DisplayName("처리정지 요청의 앞당겨 파기 SQL 은 심사 중(승인 대기)인 신청이라도 그 신청 자료 한 건만 지우고 그 id 를 돌려주며, 다시 돌리면 아무 id 도 돌려주지 않는다")
     void purgeOneTouchesOnlyTarget() {
+        // 픽스처 동아리는 승인 대기다 — 정보주체의 처리정지는 심사 중이어도 지운다(파기 잡·수동 파기의 심사 대기 예외와 다르다).
         Long target = saveRegistration("처리정지대상");
         Long other = saveRegistration("처리정지이웃");
+        setReviewedAt(target, LocalDateTime.now(ZoneOffset.UTC).minusDays(46));
 
-        int updated = jdbcTemplate.update(PURGE_ONE_SQL.replace("<신청 id>", String.valueOf(target)));
+        List<Long> purgedIds = runReturningIds(PURGE_ONE_SQL.replace("<신청 id>", String.valueOf(target)));
+        List<Long> rerunIds = runReturningIds(PURGE_ONE_SQL.replace("<신청 id>", String.valueOf(target)));
 
-        assertThat(updated).isEqualTo(1);
+        assertThat(purgedIds).containsExactly(target);
+        assertThat(rerunIds).isEmpty();
         assertThat(encryptedDetailsOf(target)).isNull();
         // 파기 표시가 없으면 화면·리더가 '명단 없음(깨짐)'으로 본다 — 암호문과 함께 찍혀야 한다.
         assertThat(piiPurgedAtOf(target)).isNotNull();
@@ -138,9 +154,10 @@ class ClubRegistrationRunbookSqlTest extends IntegrationTestBase {
     }
 
     @Test
-    @DisplayName("롤백 때 수동 파기 SQL 은 심사·취소 뒤 46일 지난 건만 지우고 파기 표시를 남기며, 44일 지난 건·심사 대기 건·이미 파기된 건은 그대로 둔다")
+    @DisplayName("롤백 때 수동 파기 SQL 은 심사·취소 뒤 46일 지난 건만 지우고 파기 표시를 남기며 그 id 를 돌려주고, 44일 지난 건·심사 대기 건·이미 파기된 건은 그대로 둔다")
     void purgeExpiredMatchesJobCondition() {
         Long expired = saveRegistration("수동파기46일");
+        setClubStatus(expired, "REJECTED");
         Long recent = saveRegistration("수동파기44일");
         Long pending = saveRegistration("수동파기대기");
         Long cancelledExpired = saveRegistration("수동파기취소46일");
@@ -154,8 +171,9 @@ class ClubRegistrationRunbookSqlTest extends IntegrationTestBase {
         jdbcTemplate.update("UPDATE club_registration SET encrypted_details = NULL, pii_purged_at = ? WHERE id = ?",
                 Timestamp.valueOf(originalPurgedAt), alreadyPurged);
 
-        jdbcTemplate.update(PURGE_EXPIRED_SQL);
+        List<Long> purgedIds = runReturningIds(PURGE_EXPIRED_SQL);
 
+        assertThat(purgedIds).containsExactlyInAnyOrder(expired, cancelledExpired);
         assertThat(encryptedDetailsOf(expired)).isNull();
         assertThat(piiPurgedAtOf(expired)).isNotNull();
         assertThat(encryptedDetailsOf(cancelledExpired)).isNull();
@@ -186,9 +204,10 @@ class ClubRegistrationRunbookSqlTest extends IntegrationTestBase {
         jdbcTemplate.update("UPDATE club SET deleted_at = (now() AT TIME ZONE 'UTC') "
                 + "WHERE id = (SELECT club_id FROM club_registration WHERE id = ?)", deletedWhilePending);
 
-        jdbcTemplate.update(CLEAR_STALE_REVIEWED_AT_SQL);
-        jdbcTemplate.update(PURGE_EXPIRED_SQL);
+        List<Long> clearedIds = runReturningIds(CLEAR_STALE_REVIEWED_AT_SQL);
+        runReturningIds(PURGE_EXPIRED_SQL);
 
+        assertThat(clearedIds).containsExactly(returnedToPending);
         assertThat(reviewedAtOf(returnedToPending)).isNull();
         assertThat(encryptedDetailsOf(returnedToPending)).isEqualTo("seed-ciphertext");
         assertThat(encryptedDetailsOf(stillRejected)).isNull();
@@ -214,12 +233,83 @@ class ClubRegistrationRunbookSqlTest extends IntegrationTestBase {
         jdbcTemplate.update("UPDATE club_registration SET cancelled_at = ? WHERE id = ?",
                 Timestamp.valueOf(LocalDateTime.of(2027, 1, 15, 3, 0)), cancelled);
 
-        jdbcTemplate.update(BACKFILL_REVIEWED_AT_SQL);
+        List<Long> filledIds = runReturningIds(BACKFILL_REVIEWED_AT_SQL);
 
+        assertThat(filledIds).containsExactly(approvedDuringRollback);
         assertThat(reviewedAtOf(approvedDuringRollback)).isEqualTo(approvedAt);
         assertThat(reviewedAtOf(stillPending)).isNull();
         assertThat(reviewedAtOf(alreadyReviewed)).isEqualTo(originalReviewedAt);
         assertThat(reviewedAtOf(cancelled)).isNull();
+    }
+
+    @Test
+    @DisplayName("낡은 심사 시각 비우기를 빠뜨려도 수동 파기 SQL 은 승인 대기 동아리의 신청을 건너뛰고, 승인 대기인 채 삭제된 동아리의 신청은 지금처럼 지운다")
+    void purgeExpiredSkipsClubAwaitingReviewWithoutClearStep() {
+        LocalDateTime reviewedLongAgo = LocalDateTime.now(ZoneOffset.UTC).minusDays(46);
+        Long underReview = saveRegistration("비우기빠뜨린재심사");
+        setReviewedAt(underReview, reviewedLongAgo);
+        Long rejected = saveRegistration("비우기빠뜨린반려");
+        setReviewedAt(rejected, reviewedLongAgo);
+        setClubStatus(rejected, "REJECTED");
+        // 학생 취소는 동아리를 승인 대기 상태 그대로 soft delete 한다.
+        Long cancelledWhilePending = saveRegistration("대기중취소");
+        jdbcTemplate.update("UPDATE club_registration SET cancelled_at = ? WHERE id = ?",
+                Timestamp.valueOf(reviewedLongAgo), cancelledWhilePending);
+        softDeleteClub(cancelledWhilePending);
+        Long staleReviewedThenDeleted = saveRegistration("낡은심사시각삭제");
+        setReviewedAt(staleReviewedThenDeleted, reviewedLongAgo);
+        softDeleteClub(staleReviewedThenDeleted);
+
+        List<Long> purgedIds = runReturningIds(PURGE_EXPIRED_SQL);
+
+        assertThat(purgedIds).containsExactlyInAnyOrder(rejected, cancelledWhilePending, staleReviewedThenDeleted);
+        assertThat(encryptedDetailsOf(underReview)).isEqualTo("seed-ciphertext");
+        assertThat(piiPurgedAtOf(underReview)).isNull();
+    }
+
+    @Test
+    @DisplayName("수동 파기 SQL 과 파기 잡의 쿼리는 같은 자료에서 같은 신청을 지운다")
+    void purgeExpiredSqlAndJobQueryPurgeSameRows() {
+        LocalDateTime longAgo = LocalDateTime.now(ZoneOffset.UTC).minusDays(46);
+        LocalDateTime recently = LocalDateTime.now(ZoneOffset.UTC).minusDays(44);
+        Long rejectedLongAgo = saveRegistration("일치반려46일");
+        setReviewedAt(rejectedLongAgo, longAgo);
+        setClubStatus(rejectedLongAgo, "REJECTED");
+        Long approvedRecently = saveRegistration("일치승인44일");
+        setReviewedAt(approvedRecently, recently);
+        setClubStatus(approvedRecently, "ACTIVE");
+        Long underReview = saveRegistration("일치재심사대기");
+        setReviewedAt(underReview, longAgo);
+        Long neverReviewed = saveRegistration("일치심사대기");
+        Long cancelledWhilePending = saveRegistration("일치대기중취소");
+        jdbcTemplate.update("UPDATE club_registration SET cancelled_at = ? WHERE id = ?",
+                Timestamp.valueOf(longAgo), cancelledWhilePending);
+        softDeleteClub(cancelledWhilePending);
+        Long staleReviewedThenDeleted = saveRegistration("일치낡은심사시각삭제");
+        setReviewedAt(staleReviewedThenDeleted, longAgo);
+        softDeleteClub(staleReviewedThenDeleted);
+        List<Long> seeded = List.of(rejectedLongAgo, approvedRecently, underReview, neverReviewed,
+                cancelledWhilePending, staleReviewedThenDeleted);
+
+        List<Long> purgedBySql = runReturningIds(PURGE_EXPIRED_SQL);
+        jdbcTemplate.update("UPDATE club_registration SET encrypted_details = 'seed-ciphertext', pii_purged_at = NULL");
+        LocalDateTime systemNow = LocalDateTime.now(ZoneOffset.UTC);
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> clubRegistrationRepository
+                .purgeExpired(systemNow.minus(ClubRegistrationRetentionPolicy.RETENTION_PERIOD), systemNow));
+        List<Long> purgedByJobQuery = seeded.stream().filter(id -> piiPurgedAtOf(id) != null).toList();
+
+        assertThat(purgedBySql).containsExactlyInAnyOrder(rejectedLongAgo, cancelledWhilePending, staleReviewedThenDeleted);
+        assertThat(purgedByJobQuery).containsExactlyInAnyOrderElementsOf(purgedBySql);
+    }
+
+    private List<Long> runReturningIds(String runbookSql) {
+        // 런북의 UPDATE 는 모두 RETURNING 으로 바뀐 행의 id 를 돌려준다 — update() 로 돌리면 결과 행 때문에 실패한다.
+        return jdbcTemplate.queryForList(runbookSql, Long.class);
+    }
+
+    private void softDeleteClub(Long registrationId) {
+        jdbcTemplate.update("UPDATE club SET deleted_at = (now() AT TIME ZONE 'UTC') "
+                + "WHERE id = (SELECT club_id FROM club_registration WHERE id = ?)", registrationId);
     }
 
     private Long saveRegistration(String clubName) {

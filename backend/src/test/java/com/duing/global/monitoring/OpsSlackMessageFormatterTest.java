@@ -47,8 +47,8 @@ class OpsSlackMessageFormatterTest {
     @Test
     @DisplayName("회원가입 메시지는 이름·학번·UserId·환경·KST 가입시간·Octomo 자체 집계 줄을 명시 필드로만 조립한다")
     void userRegisteredMessageContainsExplicitFieldsOnly() {
-        moPollThrottle.reserveDailyQuota(NOW);
-        moPollThrottle.reserveDailyQuota(NOW);
+        moPollThrottle.reserveDailyQuota("203.0.113.7", NOW);
+        moPollThrottle.reserveDailyQuota("203.0.113.7", NOW);
 
         String message = formatter.userRegistered(new UserRegisteredEvent(812L, "20231234", "홍길동", NOW));
 

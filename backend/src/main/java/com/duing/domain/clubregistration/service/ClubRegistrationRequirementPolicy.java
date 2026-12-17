@@ -11,6 +11,7 @@ import com.duing.domain.clubregistration.service.dto.query.ClubRegistrationRequi
 import com.duing.domain.clubregistration.service.dto.query.ClubRegistrationRequirementCheck.Outcome;
 import com.duing.domain.clubregistration.service.dto.query.ClubRegistrationRequirementCheck.Requirement;
 import com.duing.domain.user.entity.College;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumMap;
@@ -47,6 +48,12 @@ public final class ClubRegistrationRequirementPolicy {
     public static final int ADVISOR_DEPARTMENT_MAX = 100;
     /** 중앙동아리 분과 — 프론트 {@code apps/web/app/clubs/_lib/clubs.ts} 의 DIVISIONS 와 같다(바꾸면 둘 다). */
     public static final List<String> DIVISIONS = List.of("문화예술", "사회", "스포츠레저", "전시창작", "종교", "학술");
+    /**
+     * 신청자별 제출 상한 — 직전 24시간(굴러가는 창) 안에 만든 신청 행 수로 센다. 취소·반려 뒤 다시 신청·승인·파기 여부와
+     * 무관하게 모든 행이 든다. 서버 전용 값이다(프론트는 옮겨 두지 않고 429 메시지를 그대로 보여 준다).
+     */
+    public static final int SUBMISSION_LIMIT = 5;
+    public static final Duration SUBMISSION_LIMIT_WINDOW = Duration.ofHours(24);
 
     private static final Pattern STUDENT_ID = Pattern.compile("\\d{8}");
     // 가입 화면의 휴대전화 규칙과 같다(IssuePhoneVerificationRequest).
@@ -85,6 +92,7 @@ public final class ClubRegistrationRequirementPolicy {
         String tagline = requireText(command.tagline(), TAGLINE_MAX, "한 줄 소개는 1~20자여야 합니다.");
         rejectControlCharacters(tagline, "한 줄 소개에 줄바꿈이나 제어 문자를 넣을 수 없습니다.");
         String description = requireText(command.description(), DESCRIPTION_MAX, "활동 소개는 1~1,500자여야 합니다.");
+        rejectNul(description, "활동 소개에 쓸 수 없는 문자가 들어 있습니다.");
         if (!command.privacyConsent()) {
             throw fail("개인정보 수집·이용에 동의해야 합니다.");
         }
@@ -164,6 +172,9 @@ public final class ClubRegistrationRequirementPolicy {
         if (department != null && department.length() > COLLEGE_DEPARTMENT_MAX) {
             throw fail("학과는 50자 이하여야 합니다.");
         }
+        if (department != null) {
+            rejectNul(department, "학과에 쓸 수 없는 문자가 들어 있습니다.");
+        }
         Integer memberCount = command.memberCount();
         if (memberCount == null || memberCount < COLLEGE_MIN_MEMBERS || memberCount > COLLEGE_MAX_MEMBER_COUNT) {
             throw fail("회원 수는 1~999명이어야 합니다.");
@@ -192,6 +203,9 @@ public final class ClubRegistrationRequirementPolicy {
                 ? null : command.bylawsText().strip();
         if (bylawsText != null && bylawsText.length() > BYLAWS_MAX) {
             throw fail("회칙은 20,000자 이하여야 합니다.");
+        }
+        if (bylawsText != null) {
+            rejectNul(bylawsText, "회칙에 쓸 수 없는 문자가 들어 있습니다.");
         }
         if (!command.centralClub()) {
             return bylawsText;
@@ -230,6 +244,8 @@ public final class ClubRegistrationRequirementPolicy {
             throw fail(String.format("명단 %d번째 행의 %s = + - @ 로 시작하거나 탭·줄바꿈을 포함할 수 없습니다.",
                     row, itemWithTopicMarker));
         }
+        rejectNul(stripped, String.format("명단 %d번째 행의 %s 보이지 않는 제어 문자를 포함할 수 없습니다.",
+                row, itemWithTopicMarker));
         return stripped;
     }
 
@@ -244,6 +260,13 @@ public final class ClubRegistrationRequirementPolicy {
     /** 이름·한 줄 소개는 한 줄 값이다 — 줄바꿈은 운영 Slack 알림의 줄을 위조하고, NUL 은 PostgreSQL 이 거부해 뜻 모를 오류로 돌아간다. */
     private static void rejectControlCharacters(String value, String message) {
         if (value.codePoints().anyMatch(Character::isISOControl)) {
+            throw fail(message);
+        }
+    }
+
+    /** 여러 줄 값(활동 소개·회칙)은 줄바꿈·탭을 받으므로 NUL 만 막는다 — PostgreSQL text 는 NUL 을 거부해 500 이 된다. */
+    private static void rejectNul(String value, String message) {
+        if (value.indexOf('\u0000') >= 0) {
             throw fail(message);
         }
     }

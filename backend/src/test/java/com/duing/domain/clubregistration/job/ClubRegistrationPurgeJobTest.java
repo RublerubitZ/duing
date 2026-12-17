@@ -92,12 +92,8 @@ class ClubRegistrationPurgeJobTest extends IntegrationTestBase {
     @Test
     @DisplayName("심사가 끝난 지 46일 지난 신청은 명단 암호문이 지워지고 파기 시각이 남으며 회칙·회원 수는 그대로고, 44일 지난 신청은 그대로다")
     void purgesReviewedOver45DaysAndKeepsRecent() {
-        ClubRegistration expired = saveCentralRegistration("파기대상46일");
-        expired.markReviewed(LocalDateTime.now().minusDays(46));
-        clubRegistrationRepository.save(expired);
-        ClubRegistration recent = saveCentralRegistration("파기안함44일");
-        recent.markReviewed(LocalDateTime.now().minusDays(44));
-        clubRegistrationRepository.save(recent);
+        ClubRegistration expired = saveReviewed("파기대상46일", LocalDateTime.now().minusDays(46));
+        ClubRegistration recent = saveReviewed("파기안함44일", LocalDateTime.now().minusDays(44));
 
         job.run();
 
@@ -153,9 +149,7 @@ class ClubRegistrationPurgeJobTest extends IntegrationTestBase {
     @Test
     @DisplayName("두 번 실행해도 이미 파기된 행의 파기 시각은 바뀌지 않고, 두 번째 실행은 0건 성공으로 기록된다")
     void isIdempotentAcrossRuns() {
-        ClubRegistration expired = saveCentralRegistration("멱등파기");
-        expired.markReviewed(LocalDateTime.now().minusDays(46));
-        clubRegistrationRepository.save(expired);
+        ClubRegistration expired = saveReviewed("멱등파기", LocalDateTime.now().minusDays(46));
 
         job.run();
         ScheduledJobRun firstRun = purgeRun();
@@ -172,9 +166,7 @@ class ClubRegistrationPurgeJobTest extends IntegrationTestBase {
     @Test
     @DisplayName("파기를 마치면 성공과 파기한 신청 수를 기록하고, 총동연 신청 자료의 임원·지도교수 점검은 PURGED 가 된다")
     void recordsCountAndAdminViewShowsPurged() {
-        ClubRegistration expired = saveCentralRegistration("파기후점검");
-        expired.markReviewed(LocalDateTime.now().minusDays(46));
-        clubRegistrationRepository.save(expired);
+        ClubRegistration expired = saveReviewed("파기후점검", LocalDateTime.now().minusDays(46));
 
         job.run();
 
@@ -259,6 +251,7 @@ class ClubRegistrationPurgeJobTest extends IntegrationTestBase {
                 false, 10, 5, null, false, null, false, false, false, LocalDateTime.now()));
         college.markReviewed(LocalDateTime.now().minusDays(46));
         clubRegistrationRepository.save(college);
+        setClubStatus(club.getId(), "ACTIVE");
 
         job.run();
 
@@ -275,6 +268,58 @@ class ClubRegistrationPurgeJobTest extends IntegrationTestBase {
                         ClubRegistrationRequirementCheck.Outcome.NOT_REQUIRED);
     }
 
+    @Test
+    @DisplayName("반려 뒤 다시 승인 대기가 된 동아리의 신청은 낡은 반려 시각이 46일 지났어도 파기되지 않고, 같은 신청이라도 동아리가 반려 상태면 파기된다")
+    void skipsStaleReviewedAtWhileClubAwaitsReview() {
+        // 롤백한 옛 이미지에서 재심사로 대기가 되면 심사 시각이 비워지지 않는다 — 심사 시각은 남고 동아리만 승인 대기다.
+        ClubRegistration underReview = saveReviewed("낡은심사시각대기", LocalDateTime.now().minusDays(46));
+        setClubStatus(underReview.getClubId(), "PENDING_APPROVAL");
+        ClubRegistration stillRejected = saveReviewed("낡은심사시각반려", LocalDateTime.now().minusDays(46));
+
+        job.run();
+
+        assertThat(row(underReview.getId()).get("encrypted_details")).isEqualTo(SEED_CIPHERTEXT);
+        assertThat(row(underReview.getId()).get("pii_purged_at")).isNull();
+        assertThat(row(stillRejected.getId()).get("encrypted_details")).isNull();
+        assertThat(purgeRun().getLastResultCount()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("승인 대기인 채 삭제된 동아리(학생 취소·폐쇄)의 신청은 심사 대기 예외에 들지 않아 지금처럼 취소·심사 시각 기준으로 파기된다")
+    void deletedPendingClubIsNotExemptFromPurge() {
+        // 학생 취소는 동아리를 승인 대기 상태 그대로 soft delete 한다 — @SQLRestriction 은 네이티브 UPDATE 에 걸리지 않는다.
+        ClubRegistration cancelledWhilePending = saveCentralRegistration("대기중취소46일");
+        cancelledWhilePending.markCancelled(LocalDateTime.now().minusDays(46));
+        clubRegistrationRepository.save(cancelledWhilePending);
+        softDeleteClub(cancelledWhilePending.getClubId());
+        ClubRegistration staleReviewedThenDeleted = saveReviewed("낡은심사시각삭제", LocalDateTime.now().minusDays(46));
+        setClubStatus(staleReviewedThenDeleted.getClubId(), "PENDING_APPROVAL");
+        softDeleteClub(staleReviewedThenDeleted.getClubId());
+        ClubRegistration cancelledRecently = saveCentralRegistration("대기중취소44일");
+        cancelledRecently.markCancelled(LocalDateTime.now().minusDays(44));
+        clubRegistrationRepository.save(cancelledRecently);
+        softDeleteClub(cancelledRecently.getClubId());
+
+        job.run();
+
+        assertThat(row(cancelledWhilePending.getId()).get("encrypted_details")).isNull();
+        assertThat(row(staleReviewedThenDeleted.getId()).get("encrypted_details")).isNull();
+        assertThat(row(cancelledRecently.getId()).get("encrypted_details")).isEqualTo(SEED_CIPHERTEXT);
+    }
+
+    @Test
+    @DisplayName("동아리가 승인 대기면 낡은 심사 시각이 남아 있어도 총동연 신청 자료의 파기 예정 시각은 없다")
+    void adminViewHasNoPurgeScheduleWhileClubAwaitsReview() {
+        ClubRegistration underReview = saveReviewed("예정일대기", LocalDateTime.now().minusDays(10));
+        setClubStatus(underReview.getClubId(), "PENDING_APPROVAL");
+
+        AdminClubRegistrationQuery query =
+                adminClubRegistrationQueryService.findByClubId(underReview.getClubId(), VIEWER_ADMIN_ID).orElseThrow();
+
+        assertThat(query.reviewedAt()).isNotNull();
+        assertThat(query.purgeScheduledAt()).isNull();
+    }
+
     private ClubRegistrationPurgeJob fixedClockJob(Clock clock) {
         return new ClubRegistrationPurgeJob(clock, clubRegistrationRepository, platformTransactionManager, jobRunRecorder);
     }
@@ -282,7 +327,18 @@ class ClubRegistrationPurgeJobTest extends IntegrationTestBase {
     private ClubRegistration saveReviewed(String clubName, LocalDateTime reviewedAt) {
         ClubRegistration registration = saveCentralRegistration(clubName);
         registration.markReviewed(reviewedAt);
-        return clubRegistrationRepository.save(registration);
+        ClubRegistration saved = clubRegistrationRepository.save(registration);
+        // 심사가 끝난 신청의 동아리는 승인 대기가 아니다 — 픽스처 동아리는 승인 대기로 만들어진다.
+        setClubStatus(saved.getClubId(), "REJECTED");
+        return saved;
+    }
+
+    private void setClubStatus(Long clubId, String clubStatus) {
+        jdbcTemplate.update("UPDATE club SET status = ? WHERE id = ?", clubStatus, clubId);
+    }
+
+    private void softDeleteClub(Long clubId) {
+        jdbcTemplate.update("UPDATE club SET deleted_at = ? WHERE id = ?", Timestamp.valueOf(LocalDateTime.now()), clubId);
     }
 
     private ClubRegistration saveCentralRegistration(String clubName) {

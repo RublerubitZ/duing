@@ -17,7 +17,8 @@ import java.util.regex.Pattern;
  * 검사하고, 대괄호로 감싼 리터럴만 {@link InetAddress#getByName} 에 넘긴다(JDK 는 대괄호 입력을 IPv6
  * 리터럴로만 해석하고, 아니면 조회 없이 예외를 던진다).
  *
- * <p>리미터 키에만 쓴다. 로그·감사에 남기는 IP 는 원본 그대로다.
+ * <p>리미터 키와 그 키를 로그에 대역으로 줄여 싣는 표기({@link #maskForLog})에만 쓴다. 감사 기록처럼 IP 를 그대로
+ * 남기는 곳은 이 클래스를 거치지 않은 원본을 쓴다.
  */
 public final class ClientIpKeys {
 
@@ -48,5 +49,23 @@ public final class ClientIpKeys {
         } catch (UnknownHostException invalidLiteral) {
             return clientIp;
         }
+    }
+
+    /**
+     * 로그용 대역 표기 — IPv4 는 앞 세 옥텟({@code 203.0.113.x}), IPv6 는 앞 세 그룹({@code 2001:db8:1::/48}).
+     * 학교 망인지 가릴 수 있을 만큼만 남긴다(통신사 대역 안의 작은 블록일 수 있어 /16 으로는 부족하다).
+     * 입력은 {@link #normalize} 결과(리미터 키)여야 한다 — 정규화하지 않은 압축 IPv6 는 표기가 깨진다.
+     */
+    public static String maskForLog(String windowKey) {
+        boolean ipv6 = windowKey.indexOf(':') >= 0;
+        char separator = ipv6 ? ':' : '.';
+        int thirdSeparator = -1;
+        for (int separatorCount = 0; separatorCount < 3; separatorCount++) {
+            thirdSeparator = windowKey.indexOf(separator, thirdSeparator + 1);
+            if (thirdSeparator < 0) {
+                return "unknown";
+            }
+        }
+        return windowKey.substring(0, thirdSeparator) + (ipv6 ? "::/48" : ".x");
     }
 }

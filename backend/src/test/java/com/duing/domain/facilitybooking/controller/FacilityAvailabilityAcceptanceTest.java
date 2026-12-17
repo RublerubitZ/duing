@@ -15,6 +15,7 @@ import com.duing.common.fixture.BookingWindowFixture;
 import com.duing.common.fixture.FacilityBookingFixture;
 import com.duing.domain.club.entity.Club;
 import com.duing.domain.club.entity.ClubCategory;
+import com.duing.domain.club.entity.ClubStatus;
 import com.duing.domain.club.repository.ClubRepository;
 import com.duing.domain.facility.entity.DataSource;
 import com.duing.domain.facility.entity.Facility;
@@ -253,9 +254,12 @@ class FacilityAvailabilityAcceptanceTest extends IntegrationTestBase {
     void securedTargetRowsDoNotBlockWhileCrawledRowsDo() {
         Facility facility = facilityRepository.save(Facility.create(90006, "커뮤니티룸(T6)", null, 0));
         Club securedClub = clubRepository.save(Club.create("고정관념", ClubCategory.OTHER, "분과", "설명", null));
+        securedClub.changeStatus(ClubStatus.ACTIVE, null, null);
         securedClub.changeFacilitySecuredTimeTarget(true);
         clubRepository.save(securedClub);
-        clubRepository.save(Club.create("ABC동아리", ClubCategory.OTHER, "분과", "설명", null)); // 플래그 OFF 등록 동아리
+        Club plainClub = Club.create("ABC동아리", ClubCategory.OTHER, "분과", "설명", null); // 플래그 OFF 등록 동아리
+        plainClub.changeStatus(ClubStatus.ACTIVE, null, null);
+        clubRepository.save(plainClub);
         // AVAILABLE 을 단언하므로 미래 날짜(D+2) — 오늘은 실행 시각에 따라 지난 칸(PAST)이 생겨 시각 의존 실패가 난다.
         LocalDate crawlDate = LocalDate.now(clock).plusDays(2);
         LocalDateTime crawledAt = LocalDateTime.now(clock);
@@ -313,6 +317,7 @@ class FacilityAvailabilityAcceptanceTest extends IntegrationTestBase {
     void securedClubRealReservationRowBlocksSlots() {
         Facility facility = facilityRepository.save(Facility.create(90007, "커뮤니티룸(T7)", null, 0));
         Club securedClub = clubRepository.save(Club.create("확보정밀", ClubCategory.OTHER, "분과", "설명", null));
+        securedClub.changeStatus(ClubStatus.ACTIVE, null, null);
         securedClub.changeFacilitySecuredTimeTarget(true);
         clubRepository.save(securedClub);
         // AVAILABLE 을 단언하므로 미래 날짜(D+2) — 오늘은 실행 시각에 따라 지난 칸(PAST)이 생겨 시각 의존 실패가 난다.
