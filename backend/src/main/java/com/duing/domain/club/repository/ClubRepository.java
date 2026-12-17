@@ -62,6 +62,12 @@ public interface ClubRepository extends JpaRepository<Club, Long>, ClubRepositor
     int setLogoThumbnailUrlIfLogoUnchanged(@Param("clubId") Long clubId, @Param("logoUrl") String logoUrl,
                                            @Param("thumbnailUrl") String thumbnailUrl);
 
+    /** 이 로고의 썸네일이 아직 필요한지 — setLogoThumbnailUrlIfLogoUnchanged 와 같은 조건. 로고를 내려받기 전에 낡은 작업을 거른다. */
+    @Query(value = "SELECT EXISTS (SELECT 1 FROM club "
+            + "WHERE id = :clubId AND logo_url = :logoUrl AND logo_thumbnail_url IS NULL AND deleted_at IS NULL)",
+            nativeQuery = true)
+    boolean needsLogoThumbnail(@Param("clubId") Long clubId, @Param("logoUrl") String logoUrl);
+
     /**
      * 로고가 바뀐 쓰기 경로가 같은 tx 에서 부른다(스펙 §4.3 1) — 엔티티 저장은 이 컬럼을 쓰지 않으므로(updatable=false) SQL 로 비운다.
      * 호출자 트랜잭션에 합류하므로 쓰기 트랜잭션에서만 부른다(읽기 전용 트랜잭션 안에서는 UPDATE 가 거부된다).
