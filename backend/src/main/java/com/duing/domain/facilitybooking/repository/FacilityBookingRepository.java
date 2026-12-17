@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -102,4 +103,21 @@ public interface FacilityBookingRepository
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT b FROM FacilityBooking b WHERE b.id IN :bookingIds ORDER BY b.id ASC")
     List<FacilityBooking> findAllByIdInForUpdate(@Param("bookingIds") Collection<Long> bookingIds);
+
+    /**
+     * 탈퇴 후 보관기간(cutoff)을 넘긴 신청자의 대표 연락처를 비운다 — 예약 이력은 남긴다. soft-delete 된 예약도 대상이라
+     * nativeQuery 를 쓴다. 빈 문자열은 V85 이전 신청과 같은 '없음' 표현이라 조회가 그대로 처리한다.
+     * version+1 은 동시에 진행 중인 상태 변경(전 컬럼 UPDATE)이 지운 번호를 되살리지 못하게 한다.
+     */
+    @Modifying(clearAutomatically = true)
+    @Query(value = """
+            UPDATE facility_booking booking
+               SET contact_phone = '',
+                   version = version + 1
+              FROM users applicant
+             WHERE applicant.id = booking.applicant_id
+               AND applicant.deleted_at < :withdrawnCutoff
+               AND booking.contact_phone <> ''
+            """, nativeQuery = true)
+    int clearContactPhonesOfWithdrawnApplicants(@Param("withdrawnCutoff") LocalDateTime withdrawnCutoff);
 }

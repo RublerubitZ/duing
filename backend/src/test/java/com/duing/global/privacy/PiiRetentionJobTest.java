@@ -11,6 +11,7 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.duing.common.IntegrationTestBase;
 import com.duing.common.TestcontainersConfiguration;
+import com.duing.common.fixture.FacilityBookingFixture;
 import com.duing.domain.application.entity.Application;
 import com.duing.domain.application.entity.ApplicationAnswer;
 import com.duing.domain.application.repository.ApplicationRepository;
@@ -20,6 +21,10 @@ import com.duing.domain.club.entity.ClubStatus;
 import com.duing.domain.club.repository.ClubRepository;
 import com.duing.domain.draft.entity.ApplicationDraft;
 import com.duing.domain.draft.repository.ApplicationDraftRepository;
+import com.duing.domain.facility.entity.Facility;
+import com.duing.domain.facility.repository.FacilityRepository;
+import com.duing.domain.facilitybooking.entity.FacilityBooking;
+import com.duing.domain.facilitybooking.repository.FacilityBookingRepository;
 import com.duing.domain.recruitment.entity.QuestionChoice;
 import com.duing.domain.recruitment.entity.QuestionType;
 import com.duing.domain.recruitment.entity.Recruitment;
@@ -42,6 +47,7 @@ import java.lang.reflect.Field;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.Period;
 import java.util.List;
 import java.util.Map;
@@ -72,6 +78,8 @@ class PiiRetentionJobTest extends IntegrationTestBase {
     @MockitoSpyBean ApplicationDraftRepository applicationDraftRepository;
     @Autowired ClubRepository clubRepository;
     @Autowired RecruitmentRepository recruitmentRepository;
+    @Autowired FacilityRepository facilityRepository;
+    @Autowired FacilityBookingRepository facilityBookingRepository;
     @Autowired Clock clock;
     @Autowired JdbcTemplate jdbcTemplate;
     @Autowired PlatformTransactionManager platformTransactionManager;
@@ -156,7 +164,7 @@ class PiiRetentionJobTest extends IntegrationTestBase {
                 new RetentionProperties(false, Period.ofYears(1), Period.ofMonths(6)),
                 clock, userRepository, applicationRepository,
                 phoneVerificationRepository, phoneVerificationEventRepository, applicationDraftRepository,
-                platformTransactionManager);
+                facilityBookingRepository, platformTransactionManager);
         disabledJob.run();
 
         assertThat(userAnonymizedAt(user.getId())).isNull();
@@ -172,7 +180,7 @@ class PiiRetentionJobTest extends IntegrationTestBase {
                 new RetentionProperties(true, Period.ZERO, Period.ofMonths(6)),
                 clock, userRepository, applicationRepository,
                 phoneVerificationRepository, phoneVerificationEventRepository, applicationDraftRepository,
-                platformTransactionManager);
+                facilityBookingRepository, platformTransactionManager);
         zeroWindowJob.run();
 
         assertThat(userAnonymizedAt(user.getId())).isNull();
@@ -505,6 +513,33 @@ class PiiRetentionJobTest extends IntegrationTestBase {
     }
 
     @Test
+    @DisplayName("탈퇴 후 보관기간을 넘긴 신청자의 시설 예약 연락처만 비우고 예약 내용은 남긴다 (삭제된 예약 포함·멱등)")
+    void clearsFacilityBookingContactOfExpiredWithdrawnApplicant() throws Exception {
+        User expiredApplicant = saveUser();
+        User recentlyWithdrawnApplicant = saveUser();
+        FacilityBooking expiredBooking = saveBooking(expiredApplicant);
+        FacilityBooking deletedExpiredBooking = saveBooking(expiredApplicant);
+        FacilityBooking recentlyWithdrawnBooking = saveBooking(recentlyWithdrawnApplicant);
+        FacilityBooking activeBooking = saveBooking(saveUser());
+        softDeleteDaysAgo("facility_booking", deletedExpiredBooking.getId(), 1);
+        softDeleteDaysAgo("users", expiredApplicant.getId(), 400);
+        softDeleteDaysAgo("users", recentlyWithdrawnApplicant.getId(), 10);
+
+        job.run();
+        job.run();
+
+        assertThat(bookingContactPhone(expiredBooking)).isEmpty();
+        assertThat(bookingContactPhone(deletedExpiredBooking)).isEmpty();
+        assertThat(bookingContactPhone(recentlyWithdrawnBooking)).isEqualTo(FacilityBookingFixture.VALID_CONTACT_PHONE);
+        assertThat(bookingContactPhone(activeBooking)).isEqualTo(FacilityBookingFixture.VALID_CONTACT_PHONE);
+        FacilityBooking clearedBooking = facilityBookingRepository.findById(expiredBooking.getId()).orElseThrow();
+        assertThat(clearedBooking.getPurpose()).isEqualTo(expiredBooking.getPurpose());
+        assertThat(clearedBooking.getStatus()).isEqualTo(expiredBooking.getStatus());
+        // 파기 전에 읽어 둔 예약의 저장이 번호를 되살리지 못하게 version 이 한 번만 오른다(두 번째 실행은 건드리지 않는다).
+        assertThat(clearedBooking.getVersion()).isEqualTo(expiredBooking.getVersion() + 1);
+    }
+
+    @Test
     @DisplayName("한 단계가 실패해도 나머지 단계의 파기는 커밋되고 실패한 단계 이름이 WARN 로그에 남는다")
     void keepsOtherStepsCommittedWhenOneStepFails() throws Exception {
         User withdrawnUser = saveUser();
@@ -566,6 +601,20 @@ class PiiRetentionJobTest extends IntegrationTestBase {
         statusField.setAccessible(true);
         statusField.set(club, ClubStatus.ACTIVE);
         return clubRepository.save(club);
+    }
+
+    private FacilityBooking saveBooking(User applicant) throws Exception {
+        Facility facility = facilityRepository.save(Facility.create(
+                (int) (sequence.incrementAndGet() % 1_000_000_000L), "커뮤니티룸", "1503호", 0));
+        return facilityBookingRepository.save(FacilityBooking.request(
+                facility.getId(), saveActiveClub("예약동아리").getId(), applicant.getId(), LocalDate.now(),
+                LocalTime.of(10, 0), LocalTime.of(11, 0), "정기 회의", 10,
+                FacilityBookingFixture.VALID_CONTACT_PHONE));
+    }
+
+    private String bookingContactPhone(FacilityBooking booking) {
+        return jdbcTemplate.queryForObject(
+                "SELECT contact_phone FROM facility_booking WHERE id = ?", String.class, booking.getId());
     }
 
     private void softDeleteDaysAgo(String table, Long id, int days) {
