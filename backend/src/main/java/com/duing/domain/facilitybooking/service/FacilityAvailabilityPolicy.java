@@ -87,12 +87,12 @@ public class FacilityAvailabilityPolicy {
     }
 
     /**
-     * 전체 동아리명 정규화 키 중 2개 이상 동아리가 공유하는 키 집합. "밴드부"·"밴드부(중앙)"이 정규화 후 같은
+     * 승인 전(승인 대기·반려)을 뺀 동아리명 정규화 키 중 2개 이상 동아리가 공유하는 키 집합. "밴드부"·"밴드부(중앙)"이 정규화 후 같은
      * 키로 붕괴하면 다른 단체 행을 자기 행으로 오인할 수 있어, 이런 키의 예약은 자동 확정(스케줄러)과
      * 자기 반영 판정({@link #isOwnReflectionRow}) 모두 포기한다(fail-closed).
      */
     public Set<String> collidingClubKeys() {
-        Map<String, Long> keyCounts = clubRepository.findAllNames().stream()
+        Map<String, Long> keyCounts = clubRepository.findApprovedNames().stream()
                 .map(normalizer::normalize)
                 .filter(key -> !key.isEmpty())
                 .collect(Collectors.groupingBy(key -> key, Collectors.counting()));

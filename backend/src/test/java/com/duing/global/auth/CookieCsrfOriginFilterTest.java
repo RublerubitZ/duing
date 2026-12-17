@@ -126,7 +126,8 @@ class CookieCsrfOriginFilterTest {
             "/api/v1/admin/facility-bookings/submission/6",
             "/api/v1/admin/facility-bookings/submission/6/csv",
             "/api/v1/admin/applications/7",
-            "/api/v1/admin/fees/8"})
+            "/api/v1/admin/fees/8",
+            "/api/v1/admin/clubs/9/registration"})
     @DisplayName("열람 감사를 남기는 GET 은 쿠키 인증이면 Origin 이 없을 때 403 으로 거부한다")
     void rejectsCookieAuditedReadWithoutOrigin(String uri) throws Exception {
         MockHttpServletRequest request = mutationRequest("GET", uri);
