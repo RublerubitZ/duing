@@ -3,6 +3,7 @@ package com.duing.domain.user.service;
 import com.duing.domain.clubmember.entity.ClubMemberRole;
 import com.duing.domain.clubmember.repository.ClubMemberRepository;
 import com.duing.domain.clubmember.service.ClubMemberCommandService;
+import com.duing.domain.clubregistration.service.ClubRegistrationService;
 import com.duing.domain.interview.service.InterviewAssignmentService;
 import com.duing.domain.joincode.service.JoinRequestService;
 import com.duing.domain.user.entity.AdminUserAction;
@@ -88,6 +89,8 @@ public class GeneralUserService implements UserService {
     private final InterviewAssignmentService interviewAssignmentService;
     // 학기 중 프로필 저장·가입을 그 학기 정보 확인으로 기록한다(학기별 정보 확인 팝업 — 학년 이중 상승 방지).
     private final ProfileCheckConfirmationRecorder profileCheckConfirmationRecorder;
+    // 탈퇴 때 열린 동아리 등록 신청을 자동 취소한다 — 신청만 가진 학생도 탈퇴할 수 있게(동아리 등록 신청 스펙 §7-5).
+    private final ClubRegistrationService clubRegistrationService;
     private final ReservedNamePolicy reservedNamePolicy = new ReservedNamePolicy();
 
     private static final int MAX_FAILED_LOGIN_ATTEMPTS = 5;
@@ -435,18 +438,24 @@ public class GeneralUserService implements UserService {
     @Override
     @Transactional
     public void withdraw(Long userId) {
-        // 동아리 회장이 탈퇴하면 회장직이 공석이 되어 운영이 막힌다. 회장 인계(succession) 후 탈퇴하도록 막는다.
-        if (clubMemberRepository.existsByUserIdAndRole(userId, ClubMemberRole.LEADER)) {
-            throw new UserException.LeaderCannotWithdrawException();
-        }
         // logout 과 동일하게 행을 잠가 token_version lost update 를 막고, @SQLDelete 로 soft-delete 한다.
         // bumpTokenVersion 으로 발급된 모든 토큰이 즉시 무효화되고, soft-delete 로 이후 인증이 차단된다.
         // 소속 멤버십은 LEFT 이력과 함께 soft-delete 한다 — 회원 수·회비 발행·감사 집계가 같은 기준을 본다(#911).
         // 멤버십 행은 deleted_at 으로 남아 가입 이력이 보존된다. 행 자체엔 PII 가 없어(user_id·club_id·role)
         // 잔존해도 무방하고, 물리 파기가 필요해지면 PiiRetentionJob 을 확장한다(현재 잡은 club_member 를 다루지 않는다).
         // 지원서 등 잔여 데이터·PII 물리 파기는 보관기간 파기 잡(PIPA)이 맡는다.
-        User user = userRepository.findByIdForUpdate(userId)
+        // users 행 잠금이 이 트랜잭션의 첫 조회다 — 아래 등록 신청 자동 취소가 같은 잠금 순서(users → club → …)를 따른다.
+        userRepository.findByIdForUpdate(userId).orElseThrow(UserException.UserNotFoundException::new);
+        // 승인 대기·반려 동아리 등록 신청은 탈퇴와 함께 취소한다 — 그 동아리의 회장 행도 지워져 아래 회장 검사를 통과한다.
+        // 잠근 뒤 승인됐으면 건너뛰고, 아래 회장 검사가 탈퇴 전체를 롤백한다(동아리 등록 신청 스펙 §7-5).
+        clubRegistrationService.cancelOpenOnWithdrawal(userId);
+        // 취소의 연쇄 정리가 영속성 컨텍스트를 비웠을 수 있어 다시 읽는다(행 잠금은 트랜잭션 끝까지 유지된다).
+        User user = userRepository.findById(userId)
                 .orElseThrow(UserException.UserNotFoundException::new);
+        // 동아리 회장이 탈퇴하면 회장직이 공석이 되어 운영이 막힌다. 회장 인계(succession) 후 탈퇴하도록 막는다.
+        if (clubMemberRepository.existsByUserIdAndRole(userId, ClubMemberRole.LEADER)) {
+            throw new UserException.LeaderCannotWithdrawException();
+        }
         user.bumpTokenVersion();
         // 탈퇴도 계정 자격 소멸 계열로 CREDENTIAL_CHANGE 로 묶는다(전용 사유 분리는 감사 수요 생기면 후속).
         authSessionService.revokeAll(user.getId(), SessionRevokeReason.CREDENTIAL_CHANGE);

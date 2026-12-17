@@ -35,4 +35,19 @@ public interface ClubRegistrationRepository extends JpaRepository<ClubRegistrati
             LIMIT 1
             """)
     Optional<Long> findOpenClubIdByRequester(@Param("userId") Long userId);
+
+    /**
+     * '최근 신청'(스펙 §7-1) — 취소되지 않았고 동아리가 삭제(폐쇄)되지 않은 본인 신청 중 가장 최근 1건. 요약·상세·취소가 함께 쓴다.
+     * 총동연이 반려 동아리를 폐쇄했거나 승인된 동아리가 나중에 폐쇄됐으면 없는 것으로 본다.
+     */
+    @Query("""
+            SELECT registration FROM ClubRegistration registration
+            JOIN Club club ON club.id = registration.clubId
+            WHERE registration.requesterUserId = :userId
+              AND registration.cancelledAt IS NULL
+              AND club.deletedAt IS NULL
+            ORDER BY registration.createdAt DESC, registration.id DESC
+            LIMIT 1
+            """)
+    Optional<ClubRegistration> findLatestByRequester(@Param("userId") Long userId);
 }

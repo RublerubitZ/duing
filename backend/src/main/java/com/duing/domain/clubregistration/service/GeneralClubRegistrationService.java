@@ -12,6 +12,8 @@ import com.duing.domain.clubregistration.exception.ClubRegistrationException;
 import com.duing.domain.clubregistration.repository.ClubRegistrationRepository;
 import com.duing.domain.clubregistration.service.dto.ClubRegistrationDetails;
 import com.duing.domain.clubregistration.service.dto.command.SubmitClubRegistrationCommand;
+import com.duing.domain.clubregistration.service.dto.query.MyClubRegistrationDetail;
+import com.duing.domain.clubregistration.service.dto.query.MyClubRegistrationSummary;
 import com.duing.domain.user.entity.User;
 import com.duing.domain.user.exception.UserException;
 import com.duing.domain.user.repository.UserRepository;
@@ -42,6 +44,7 @@ public class GeneralClubRegistrationService implements ClubRegistrationService {
     private final ClubService clubService;
     private final ClubClosureService clubClosureService;
     private final ClubRegistrationCipher clubRegistrationCipher;
+    private final ClubRegistrationDetailsReader clubRegistrationDetailsReader;
     private final ObjectMapper objectMapper;
     private final FileStorageService fileStorageService;
     private final UploadedObjectService uploadedObjectService;
@@ -100,6 +103,67 @@ public class GeneralClubRegistrationService implements ClubRegistrationService {
                 .filter(openClub -> openClub.getStatus() == ClubStatus.REJECTED)
                 .filter(openClub -> openClub.getName().equals(normalizedName))
                 .isPresent();
+    }
+
+    @Override
+    public Optional<MyClubRegistrationSummary> findMySummary(Long userId) {
+        // 신청과 동아리 조회 사이에 동아리가 폐쇄되면 없는 것으로 본다(읽기 전용, 잠그지 않는다).
+        return clubRegistrationRepository.findLatestByRequester(userId)
+                .flatMap(registration -> clubRepository.findById(registration.getClubId())
+                        .map(club -> toSummary(registration, club)));
+    }
+
+    @Override
+    public Optional<MyClubRegistrationDetail> findMyDetail(Long userId) {
+        return clubRegistrationRepository.findLatestByRequester(userId)
+                .flatMap(registration -> clubRepository.findById(registration.getClubId())
+                        .map(club -> toDetail(registration, club)));
+    }
+
+    @Override
+    @Transactional
+    public void cancelMine(Long userId) {
+        // users → club → club_registration → club_member 잠금 순서(스펙 §4)
+        userRepository.findByIdForUpdate(userId).orElseThrow(UserException.UserNotFoundException::new);
+        Optional<Club> openClub = lockOpenRegistrationClub(userId);
+        if (openClub.isPresent()) {
+            cancelLocked(openClub.get(), userId);
+            return;
+        }
+        // 열린 신청이 없는데 '최근 신청'이 남아 있으면 승인된 건(운영·운영 중단)이다 — 승인 대기·반려로 되돌아가는 전이는 없다.
+        if (clubRegistrationRepository.findLatestByRequester(userId).isPresent()) {
+            throw new ClubRegistrationException.AlreadyApproved();
+        }
+        throw new ClubRegistrationException.NotFound();
+    }
+
+    @Override
+    @Transactional
+    public void cancelOpenOnWithdrawal(Long userId) {
+        lockOpenRegistrationClub(userId).ifPresent(openClub -> cancelLocked(openClub, userId));
+    }
+
+    private MyClubRegistrationDetail toDetail(ClubRegistration registration, Club club) {
+        ClubRegistrationDetails details = clubRegistrationDetailsReader.read(registration);
+        boolean purged = registration.getPiiPurgedAt() != null;
+        // 파기되지 않았고 암호문이 있는데 읽지 못했으면 '불러오지 못함'이다(리더가 ERROR 로그를 남긴다).
+        // 암호문이 없으면 단과대 지도교수 없음, 파기 표시가 있으면 암호문이 남아 있어도 파기로 본다.
+        boolean detailsUnavailable = !purged && registration.getEncryptedDetails() != null && details == null;
+        return new MyClubRegistrationDetail(toSummary(registration, club), club.getCategory(), club.getDivision(),
+                club.getCollege(), club.getDepartment(), club.getTagline(), club.getDescription(), club.getLogoUrl(),
+                registration.getMemberCount(), registration.getMinMembersRequired(),
+                details == null || !registration.isCentralClub() ? null : details.members(),
+                details == null ? null : details.advisor(),
+                detailsUnavailable, purged,
+                registration.isAdvisorConsentConfirmed(), registration.getBylawsText(),
+                registration.isBylawsCoversMembership(), registration.isBylawsCoversOfficers(),
+                registration.isBylawsCoversFinance());
+    }
+
+    private MyClubRegistrationSummary toSummary(ClubRegistration registration, Club club) {
+        return new MyClubRegistrationSummary(registration.getId(), club.getId(), club.getName(),
+                registration.isCentralClub(), club.getStatus(), club.getRejectionReason(),
+                registration.getCreatedAt(), registration.getReviewedAt());
     }
 
     /**

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.duing.domain.club.entity.ClubCategory;
 import com.duing.domain.clubregistration.controller.dto.request.SubmitClubRegistrationRequest;
+import com.duing.domain.clubregistration.controller.dto.response.MyClubRegistrationDetailResponse;
 import com.duing.domain.clubregistration.entity.ClubRegistrationOfficerRole;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.List;
@@ -54,6 +55,19 @@ class ClubRegistrationToStringTest {
 
         assertThat(String.valueOf(request)).doesNotContain(PERSONAL_VALUES);
         assertThat(String.valueOf(details)).doesNotContain(PERSONAL_VALUES);
+    }
+
+    @Test
+    @DisplayName("내 신청 상세 응답의 명단 행·지도교수 레코드 toString 에는 개인정보가 없다")
+    void detailResponseRecordsMaskToString() {
+        MyClubRegistrationDetailResponse.MemberResponse memberResponse = new MyClubRegistrationDetailResponse
+                .MemberResponse(MEMBER_NAME, STUDENT_ID, MEMBER_DEPARTMENT, PHONE, ClubRegistrationOfficerRole.LEADER);
+        MyClubRegistrationDetailResponse.AdvisorResponse advisorResponse =
+                new MyClubRegistrationDetailResponse.AdvisorResponse(ADVISOR_NAME, ADVISOR_DEPARTMENT);
+
+        assertThat(memberResponse.toString()).isEqualTo("MemberResponse[masked]");
+        assertThat(advisorResponse.toString()).isEqualTo("AdvisorResponse[masked]");
+        assertThat(String.valueOf(List.of(memberResponse, advisorResponse))).doesNotContain(PERSONAL_VALUES);
     }
 
     @Test
