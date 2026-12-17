@@ -1,5 +1,6 @@
 package com.duing.domain.clubregistration.service;
 
+import com.duing.domain.club.entity.ClubCategory;
 import com.duing.domain.clubregistration.entity.ClubRegistration;
 import com.duing.domain.clubregistration.entity.ClubRegistrationOfficerRole;
 import com.duing.domain.clubregistration.exception.ClubRegistrationException;
@@ -46,8 +47,10 @@ public final class ClubRegistrationRequirementPolicy {
     public static final int COLLEGE_DEPARTMENT_MAX = 50;
     public static final int ADVISOR_NAME_MAX = 50;
     public static final int ADVISOR_DEPARTMENT_MAX = 100;
+    private static final String RELIGION_DIVISION = "종교";
     /** 중앙동아리 분과 — 프론트 {@code apps/web/app/clubs/_lib/clubs.ts} 의 DIVISIONS 와 같다(바꾸면 둘 다). */
-    public static final List<String> DIVISIONS = List.of("문화예술", "사회", "스포츠레저", "전시창작", "종교", "학술");
+    public static final List<String> DIVISIONS =
+            List.of("문화예술", "사회", "스포츠레저", "전시창작", RELIGION_DIVISION, "학술");
     /**
      * 신청자별 제출 상한 — 직전 24시간(굴러가는 창) 안에 만든 신청 행 수로 센다. 취소·반려 뒤 다시 신청·승인·파기 여부와
      * 무관하게 모든 행이 든다. 서버 전용 값이다(프론트는 옮겨 두지 않고 429 메시지를 그대로 보여 준다).
@@ -96,8 +99,11 @@ public final class ClubRegistrationRequirementPolicy {
         if (!command.privacyConsent()) {
             throw fail("개인정보 수집·이용에 동의해야 합니다.");
         }
+        if (!command.provisionConsent()) {
+            throw fail("개인정보 제3자 제공에 동의해야 합니다.");
+        }
         if (!command.noticeConsent()) {
-            throw fail("명단·임원·지도교수에게 제출 사실과 목적을 알리고 동의를 받았는지 확인해 주세요.");
+            throw fail("정보를 적은 분들에게 제출 사실과 목적을 미리 알렸는지 확인해 주세요.");
         }
         String bylawsText = validateBylaws(command);
         return command.centralClub()
@@ -110,6 +116,11 @@ public final class ClubRegistrationRequirementPolicy {
         String division = command.division() == null ? "" : command.division().strip();
         if (!DIVISIONS.contains(division)) {
             throw fail("중앙동아리는 분과를 선택해야 합니다.");
+        }
+        // 종교 동아리 명단은 종교를 드러내는 민감정보로 볼 수 있어 다른 동의와 따로 받는다(개인정보 보호법 제23조).
+        boolean religionClub = RELIGION_DIVISION.equals(division) || command.category() == ClubCategory.RELIGION;
+        if (religionClub && !command.sensitiveConsent()) {
+            throw fail("종교 동아리는 민감정보(종교) 처리에 명단의 모든 분에게 따로 동의를 받아야 합니다.");
         }
         List<ClubRegistrationMember> members = command.members() == null ? List.of() : command.members();
         if (members.size() < CENTRAL_MIN_MEMBERS) {

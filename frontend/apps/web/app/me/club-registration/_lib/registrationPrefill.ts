@@ -5,7 +5,7 @@ import type { ClubRegistrationOfficerRole, MyClubRegistrationDetail, User } from
 
 /**
  * 반려된 신청의 제출 내용 → '다시 신청' 폼 값. 1행(회장)은 지금 계정 값으로 다시 채우고, 나머지 명단은 제출 순서대로 옮긴다.
- * 파기·복호화 실패로 명단이 없으면 1행만 남긴다. 동의 2개는 새 제출이라 다시 받는다.
+ * 파기·복호화 실패로 명단이 없으면 1행만 남긴다. 동의는 모두 새 제출이라 다시 받는다.
  */
 export function detailToRegistrationValues(detail: MyClubRegistrationDetail, applicant: User): ClubRegistrationFormValues {
   const otherMembers = (detail.members ?? [])
@@ -45,7 +45,9 @@ export function detailToRegistrationValues(detail: MyClubRegistrationDetail, app
     bylawsCoversOfficers: detail.bylawsCoversOfficers,
     bylawsCoversFinance: detail.bylawsCoversFinance,
     privacyConsent: false,
+    provisionConsent: false,
     noticeConsent: false,
+    sensitiveConsent: false,
   };
 }
 

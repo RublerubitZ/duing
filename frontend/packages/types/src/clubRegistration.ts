@@ -41,7 +41,11 @@ export type SubmitClubRegistrationPayload = {
   bylawsCoversOfficers: boolean;
   bylawsCoversFinance: boolean;
   privacyConsent: boolean;
+  /** 신청자 본인 정보의 총동연·학교 제공 동의(개인정보 보호법 제17조) — 수집·이용 동의와 따로 받는다. */
+  provisionConsent: boolean;
   noticeConsent: boolean;
+  /** 종교 동아리(분과·카테고리)만 필수 — 민감정보(종교) 별도 동의. 다른 신청은 false. */
+  sensitiveConsent: boolean;
 };
 
 export type ClubRegistrationNameAvailability = {

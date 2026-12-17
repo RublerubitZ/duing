@@ -313,7 +313,7 @@ export function BookingForm({
           className="w-full rounded-md border border-field bg-paper px-3 py-2 text-base"
         />
         <p className="mt-1 text-[11px] text-charcoal-3">
-          관리자나 시설 담당자가 예약 관련 연락이 필요할 때 사용해요.
+          예약 관련 연락에 쓰고, 총동아리연합회가 신청자 이름과 함께 학교에 제출해요.
         </p>
         {contactError && <p role="alert" className="mt-1 text-[11px] text-coral-deep">{contactError}</p>}
       </div>

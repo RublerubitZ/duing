@@ -7,7 +7,7 @@ import type { GenerateBillsPayload } from '@duing/types';
 import { passwordSchema } from './password';
 
 export { passwordSchema } from './password';
-export { CLUB_REGISTRATION_REQUIREMENTS, clubRegistrationFormSchema } from './clubRegistration';
+export { CLUB_REGISTRATION_REQUIREMENTS, clubRegistrationFormSchema, isReligionRegistration } from './clubRegistration';
 export type { ClubRegistrationFormValues, ClubRegistrationMemberRow } from './clubRegistration';
 
 // 운영 CSP 의 script-src 에 'unsafe-eval' 이 없다 — zod 4 JIT(new Function)는 객체 스키마를 만들 때 켜지므로 그 전에 끈다.

@@ -178,7 +178,7 @@ function BylawsPart({ values, errorOf, onChange, onTouch, required }: OptionalPa
         error={errorOf('bylawsText')}
         hint={
           <p className="mt-1 flex justify-between gap-3 text-xs text-charcoal-3">
-            <span>한글·워드 파일의 내용을 그대로 붙여 넣어 주세요.</span>
+            <span>한글·워드 파일의 내용을 붙여 넣되, 사람 이름·연락처와 서명란은 빼 주세요.</span>
             <span aria-hidden="true" className="shrink-0 tabular-nums">
               {values.bylawsText.length.toLocaleString('ko-KR')} / {BYLAWS_MAX.toLocaleString('ko-KR')}
             </span>
@@ -223,7 +223,11 @@ export function ReviewMaterialsSection({ issues, lockedApplicantFields, errorFil
       sectionId="review"
       description={
         <p className="break-keep text-[13px] text-charcoal-3">
-          총동연만 봐요. 승인 뒤에도 학생들에게 공개되지 않고, 명단과 지도교수 정보는 심사가 끝나고 45일 뒤 지워요.
+          심사하는 총동아리연합회(총동연)와 두잉 운영팀이 봐요.
+          {values.centralClub !== false && ' 총동연은 회원 명단을 학교에 제출할 수 있어요.'} 승인되면 회장 이름·전화번호만
+          동아리 페이지에 공개되고, 나머지는 학생들에게 공개되지 않아요.{' '}
+          {values.centralClub === false ? '지도교수 정보는' : '명단과 지도교수 정보는'} 심사가 끝나고 45일 뒤 지우고, 회칙은
+          동아리 기록으로 계속 보관해요.
         </p>
       }
     >

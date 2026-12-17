@@ -27,6 +27,8 @@ public record SubmitClubRegistrationCommand(
         boolean bylawsCoversOfficers,
         boolean bylawsCoversFinance,
         boolean privacyConsent,
-        boolean noticeConsent
+        boolean provisionConsent,
+        boolean noticeConsent,
+        boolean sensitiveConsent
 ) {
 }

@@ -76,19 +76,26 @@ function renderPage() {
 }
 
 // 카드 미리보기(aria-hidden)의 로고 aria-label 과 겹치지 않게 입력은 역할·접근 이름으로 찾는다.
+async function agree(user: UserEventInstance) {
+  await user.click(screen.getByRole('checkbox', { name: /개인정보 수집·이용에 동의해요/ }));
+  await user.click(screen.getByRole('checkbox', { name: /제공하는 데 동의해요/ }));
+  await user.click(screen.getByRole('checkbox', { name: /미리 알렸/ }));
+}
+
 async function fillCommonFields(user: UserEventInstance) {
   await user.type(await screen.findByRole('textbox', { name: /^동아리 이름/ }), '두잉 코딩');
   await user.click(screen.getByRole('radio', { name: '학술' }));
   await user.type(screen.getByRole('textbox', { name: /^한 줄 소개/ }), '코드로 함께 자라요');
   await user.type(screen.getByRole('textbox', { name: /^어떤 활동을 하나요/ }), '매주 모여 코드를 써요');
-  await user.click(screen.getByRole('checkbox', { name: /개인정보 수집·이용에 동의해요/ }));
-  await user.click(screen.getByRole('checkbox', { name: /제출 사실과 목적을 알리고/ }));
+  await agree(user);
 }
 
 async function fillCollegeFields(user: UserEventInstance) {
   await user.click(screen.getByRole('radio', { name: /단과대 동아리/ }));
   await user.selectOptions(screen.getByRole('combobox', { name: /^단과대학/ }), 'IT_ENGINEERING');
   await user.type(screen.getByRole('textbox', { name: /^회원 수/ }), '12');
+  // 단과대로 바꾸면 동의 안내가 달라져 앞서 한 동의가 풀린다.
+  await agree(user);
 }
 
 async function openConfirmDialog(user: UserEventInstance) {
@@ -198,7 +205,9 @@ describe('ClubRegistrationPage — 신청서', () => {
         bylawsCoversOfficers: false,
         bylawsCoversFinance: false,
         privacyConsent: true,
+        provisionConsent: true,
         noticeConsent: true,
+        sensitiveConsent: false,
       },
     ]);
 
@@ -699,7 +708,8 @@ describe('ClubRegistrationPage — 현황에서 연 신청서를 보낸 뒤', ()
     const user = userEvent.setup();
     await openReapplyForm(user);
     await user.click(screen.getByRole('checkbox', { name: /개인정보 수집·이용에 동의해요/ }));
-    await user.click(screen.getByRole('checkbox', { name: /제출 사실과 목적을 알리고/ }));
+    await user.click(screen.getByRole('checkbox', { name: /제공하는 데 동의해요/ }));
+    await user.click(screen.getByRole('checkbox', { name: /미리 알렸/ }));
     const scrollToSpy = vi.spyOn(window, 'scrollTo');
 
     const dialog = await openConfirmDialog(user);

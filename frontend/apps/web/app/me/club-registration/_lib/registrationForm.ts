@@ -1,4 +1,4 @@
-import { clubRegistrationFormSchema } from '@duing/schemas';
+import { clubRegistrationFormSchema, isReligionRegistration } from '@duing/schemas';
 import { isClubCategory, isCollege } from '@duing/types';
 import { formatPhone } from '@/app/_components/PhoneInput';
 import type { ClubRegistrationFormValues, ClubRegistrationMemberRow } from '@duing/schemas';
@@ -22,7 +22,12 @@ export function applyRegistrationPatch(
   current: ClubRegistrationFormValues,
   patch: RegistrationPatch,
 ): ClubRegistrationFormValues {
-  return { ...current, ...(typeof patch === 'function' ? patch(current) : patch) };
+  const patched = { ...current, ...(typeof patch === 'function' ? patch(current) : patch) };
+  const next = { ...patched, sensitiveConsent: isReligionRegistration(patched) && patched.sensitiveConsent };
+  // 단과대와 그 밖(고르기 전·중앙)은 동의 안내가 다르다 — 바꾸기 전 안내에 한 동의를 새 안내의 동의로 쓰지 않는다.
+  return (next.centralClub === false) === (current.centralClub === false)
+    ? next
+    : { ...next, privacyConsent: false, provisionConsent: false, noticeConsent: false };
 }
 
 /** 명단 행 식별자 — 임원 선택이 행을 가리키는 값이라 학번을 고쳐도 선택이 따라간다. 화면 안에서만 쓰고 서버로 보내지 않는다. */
@@ -73,7 +78,9 @@ export function emptyRegistrationValues(applicant: User): ClubRegistrationFormVa
     bylawsCoversOfficers: false,
     bylawsCoversFinance: false,
     privacyConsent: false,
+    provisionConsent: false,
     noticeConsent: false,
+    sensitiveConsent: false,
   };
 }
 
@@ -151,6 +158,8 @@ export function toSubmitPayload(values: ClubRegistrationFormValues): SubmitClubR
     bylawsCoversOfficers: hasBylaws && values.bylawsCoversOfficers,
     bylawsCoversFinance: hasBylaws && values.bylawsCoversFinance,
     privacyConsent: values.privacyConsent,
+    provisionConsent: values.provisionConsent,
     noticeConsent: values.noticeConsent,
+    sensitiveConsent: isReligionRegistration(values) && values.sensitiveConsent,
   };
 }
