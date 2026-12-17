@@ -161,7 +161,7 @@ public class ApiReadRateLimitFilter extends OncePerRequestFilter {
                 // 그 분의 첫 거절에만 남긴다. IP 는 대역만 적는다(로그는 Sentry breadcrumb 로도 나간다) — 접근 로그가 없어
                 // (Caddy·Tomcat 모두 꺼져 있다) 교내 NAT 가 잘리는지 외부 수집인지 가를 단서는 이 줄뿐이다.
                 log.warn("[조회 요청 제한] 한 IP(대역 {})가 분당 한도({}건)를 넘겨 429 로 거절하기 시작함",
-                        maskForLog(key), limitPerMinute);
+                        ClientIpKeys.maskForLog(key), limitPerMinute);
             }
             return new MinuteCount(currentMinute, nextCount);
         });
@@ -195,23 +195,6 @@ public class ApiReadRateLimitFilter extends OncePerRequestFilter {
         while (windowCount > currentPeak && !peakPerIpCount.compareAndSet(currentPeak, windowCount)) {
             currentPeak = peakPerIpCount.get();
         }
-    }
-
-    /**
-     * 로그용 대역 표기 — IPv4 는 앞 세 옥텟({@code 203.0.113.x}), IPv6 는 앞 세 그룹({@code 2001:db8:1::/48}).
-     * 학교 망인지 가릴 수 있을 만큼만 남긴다(통신사 대역 안의 작은 블록일 수 있어 /16 으로는 부족하다).
-     */
-    static String maskForLog(String windowKey) {
-        boolean ipv6 = windowKey.indexOf(':') >= 0;
-        char separator = ipv6 ? ':' : '.';
-        int thirdSeparator = -1;
-        for (int separatorCount = 0; separatorCount < 3; separatorCount++) {
-            thirdSeparator = windowKey.indexOf(separator, thirdSeparator + 1);
-            if (thirdSeparator < 0) {
-                return UNKNOWN_CLIENT_IP;
-            }
-        }
-        return windowKey.substring(0, thirdSeparator) + (ipv6 ? "::/48" : ".x");
     }
 
     /** 앞뒤 공백(줄끝 CR 포함)을 떼고 int 로 읽히면 그 값(0 이하 = 꺼짐), null·비었거나 정수가 아니거나 int 범위를 넘으면 빈 값. */
