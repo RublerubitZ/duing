@@ -51,6 +51,7 @@ public class ProdSeedAccountGuard {
             "web-auth.hint-secret",
             "phone-verification.secret",
             "security.fee-account.encryption-key",
+            "security.club-registration.encryption-key",
             "duing.frontend.revalidate-secret");
 
     // 테스트·CI 에 평문이 공개된 더미 시크릿의 SHA-256(UTF-8 hex) — 평문은 코드에 두지 않는다(비밀 스캐너 오탐·검색 혼동
@@ -67,7 +68,8 @@ public class ProdSeedAccountGuard {
             "3eb1bd439947eb762998e566ccc2e099c791118b2f40579cc4f7da2b5061b7f9",
             "06b3f9443d57efb7258c56b357cbe90092dffe21f9cdeeeca2382c335677590b",
             "58e9cef9256d73a488a3056cceb2fc2b5b4576a2d9223e4ce3b68b7a31ba9842",
-            "0fff7199f9ccb49374ae27175b459299dbe4b95f185b8a90ddd86f34bbd3ed04");
+            "0fff7199f9ccb49374ae27175b459299dbe4b95f185b8a90ddd86f34bbd3ed04",
+            "c2806ededf9465906e92f57c4052273a9488a686d922585075b8748599e0d2e6");
 
     private final Environment environment;
     private final JdbcTemplate jdbcTemplate;
@@ -94,7 +96,8 @@ public class ProdSeedAccountGuard {
                 // 값은 싣지 않는다. 교체가 단순 재기동으로 끝나지 않는 키가 있어 함께 안내한다 — FeeAccountCipher 는 키
                 // 하나만 받아(회전 미지원) 바꾸면 기존 암호문을 못 풀고, 힌트·재검증 시크릿은 Vercel 값과 한 쌍이다.
                 throw new IllegalStateException("운영 시크릿 " + propertyKey
-                        + " 이 테스트·CI 에 공개된 더미 값입니다 — 교체 전 확인: FEE_ACCOUNT_ENC_KEY 는 저장된 계좌번호 재암호화가 필요하고, "
+                        + " 이 테스트·CI 에 공개된 더미 값입니다 — 교체 전 확인: FEE_ACCOUNT_ENC_KEY·CLUB_REGISTRATION_ENC_KEY 는 "
+                        + "저장된 암호문(계좌번호·등록 신청 명단)을 새 키로 다시 암호화해야 하고, "
                         + "AUTH_HINT_SECRET·DUING_FRONTEND_REVALIDATE_SECRET 은 Vercel 값과 함께 바꿉니다.");
             }
         }

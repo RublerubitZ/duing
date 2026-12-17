@@ -165,7 +165,7 @@ class ClubUploadActivationTest extends IntegrationTestBase {
         String logoKey = seedPending(FilePurpose.LOGO);
 
         clubService.create(new CreateClubCommand("등록클럽-" + sequence.incrementAndGet(), ClubCategory.ACADEMIC,
-                null, "설명", STUB_PREFIX + logoKey, leader.getId(), false, null, null));
+                null, "설명", STUB_PREFIX + logoKey, leader.getId(), false, null, null, null));
 
         assertThat(statusOf(logoKey)).isEqualTo(UploadedObjectStatus.ACTIVE);
     }
