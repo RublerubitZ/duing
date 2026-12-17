@@ -42,7 +42,7 @@ vi.mock('@/app/_components/toast/ToastProvider', () => ({
   useOptionalToast: () => vi.fn(),
 }));
 
-vi.mock('@/app/admin/_hooks/useDebouncedValue', () => ({
+vi.mock('@/app/_lib/useDebouncedValue', () => ({
   useDebouncedValue: <T,>(value: T) => value,
 }));
 

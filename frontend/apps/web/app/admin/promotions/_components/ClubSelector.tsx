@@ -6,7 +6,7 @@ import { useClubListQuery } from '@duing/hooks';
 
 import { SEARCH_KEYWORD_MAX_LENGTH } from '@/app/_lib/searchKeyword';
 import { SearchCombobox, ComboboxSelectedValue } from '@/components/SearchCombobox';
-import { useDebouncedValue } from '../../_hooks/useDebouncedValue';
+import { useDebouncedValue } from '@/app/_lib/useDebouncedValue';
 
 type Props = {
   selectedClubId: number | null;

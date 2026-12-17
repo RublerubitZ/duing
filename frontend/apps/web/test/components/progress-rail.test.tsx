@@ -62,6 +62,7 @@ describe('ProgressRail — 항목 일반화', () => {
     const submit = screen.getByRole('button', { name: '신청서 제출' });
     expect(submit).toHaveAttribute('type', 'submit');
     expect(submit).toHaveAttribute('form', 'registration-form');
+    expect(submit).not.toHaveAttribute('aria-disabled');
     expect(within(panel).getByText('남은 섹션 1개를 채워 주세요')).toBeInTheDocument();
     expect(within(panel).getByText('1개 섹션 남음')).toBeInTheDocument();
   });
@@ -85,5 +86,65 @@ describe('FOCUS_SCROLL_MARGIN_CLASS', () => {
   it('고정 바 포커스 여백을 공용으로 두고, 지원서는 같은 값을 그대로 쓴다', () => {
     expect(FOCUS_SCROLL_MARGIN_CLASS).toBe('scroll-mb-28 scroll-mt-28 max-lg:[@media(max-height:400px)]:scroll-m-0');
     expect(APPLY_FOCUS_SCROLL_MARGIN_CLASS).toBe(FOCUS_SCROLL_MARGIN_CLASS);
+  });
+});
+
+describe('ProgressRail — 흐린 제출(submitAriaDisabled)', () => {
+  it('누를 수는 있게 두고 aria-disabled 로만 알린다 — 눌러도 폼 제출이 일어나 첫 빈 곳으로 보낼 수 있다', async () => {
+    const user = userEvent.setup();
+    const handleSubmit = vi.fn((event: React.FormEvent<HTMLFormElement>) => event.preventDefault());
+    render(
+      <>
+        <form id="registration-form" onSubmit={handleSubmit} />
+        <ProgressRail
+          items={ITEMS}
+          statusLabels={STATUS_LABELS}
+          doneCount={1}
+          countSuffix="완료"
+          progressLabel="완료한 섹션"
+          progressSpeech="2개 섹션 중 1개 완료"
+          guidance={{ long: '남은 섹션 1개를 채워 주세요', short: '1개 섹션 남음', tone: 'pending' }}
+          blockedMessage={null}
+          formId="registration-form"
+          submitLabel="신청서 제출"
+          submitDisabled={false}
+          submitAriaDisabled
+          isSubmitting={false}
+          onJumpToItem={vi.fn()}
+        />
+      </>,
+    );
+    const submit = screen.getByRole('button', { name: '신청서 제출' });
+    expect(submit).toHaveAttribute('aria-disabled', 'true');
+    expect(submit).not.toBeDisabled();
+    await user.click(submit);
+    expect(handleSubmit).toHaveBeenCalledTimes(1);
+  });
+
+  it('disabled 와 aria-disabled 를 함께 달지 않는다 — 보내는 중(disabled)이면 흐린 제출 표시는 빼고 disabled 만 둔다', () => {
+    render(
+      <>
+        <form id="registration-form" onSubmit={(event) => event.preventDefault()} />
+        <ProgressRail
+          items={ITEMS}
+          statusLabels={STATUS_LABELS}
+          doneCount={1}
+          countSuffix="완료"
+          progressLabel="완료한 섹션"
+          progressSpeech="2개 섹션 중 1개 완료"
+          guidance={{ long: '남은 섹션 1개를 채워 주세요', short: '1개 섹션 남음', tone: 'pending' }}
+          blockedMessage={null}
+          formId="registration-form"
+          submitLabel="신청서 제출"
+          submitDisabled
+          submitAriaDisabled
+          isSubmitting
+          onJumpToItem={vi.fn()}
+        />
+      </>,
+    );
+    const submit = screen.getByRole('button', { name: '신청서 제출' });
+    expect(submit).toBeDisabled();
+    expect(submit).not.toHaveAttribute('aria-disabled');
   });
 });

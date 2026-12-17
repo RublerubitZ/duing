@@ -7,7 +7,7 @@ import type { AdminUserSearchResult } from '@duing/types';
 
 import { SearchCombobox, ComboboxSelectedValue } from '@/components/SearchCombobox';
 import { MemberIdentity, memberMetaParts } from '../../_components/MemberIdentity';
-import { useDebouncedValue } from '../../_hooks/useDebouncedValue';
+import { useDebouncedValue } from '@/app/_lib/useDebouncedValue';
 
 type Props = {
   selectedLeader: AdminUserSearchResult | null;

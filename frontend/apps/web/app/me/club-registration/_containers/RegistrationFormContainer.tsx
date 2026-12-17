@@ -1,0 +1,254 @@
+'use client';
+
+import { useCallback, useDeferredValue, useId, useMemo, useRef, useState } from 'react';
+import type { FormEvent } from 'react';
+
+import { ApiError, httpFallbackMessage } from '@duing/api';
+import { useClubRegistrationNameCheckQuery, useMeQuery, useSubmitClubRegistrationMutation } from '@duing/hooks';
+import { ConfirmDialog } from '@/app/_components/ConfirmDialog';
+import { preventEnterSubmit } from '@/app/_lib/preventEnterSubmit';
+import { useDebouncedValue } from '@/app/_lib/useDebouncedValue';
+import { useHydrated } from '@/app/_lib/useHydrated';
+import { useUnsavedChangesGuard } from '@/app/_lib/useUnsavedChangesGuard';
+import { ProgressRail } from '@/components/progress/ProgressRail';
+import { BasicInfoSection } from '../_components/BasicInfoSection';
+import { IntroSection } from '../_components/IntroSection';
+import { RegistrationPreviewCard } from '../_components/RegistrationPreviewCard';
+import { RegistrationSkeleton } from '../_components/RegistrationSkeleton';
+import { RepresentativeSection } from '../_components/RepresentativeSection';
+import { ReviewMaterialsSection } from '../_components/ReviewMaterialsSection';
+import {
+  NAME_TAKEN_MESSAGE,
+  applyRegistrationPatch,
+  collectRegistrationIssues,
+  emptyRegistrationValues,
+  isNameTaken,
+  lockedApplicantFieldsOf,
+  registrationSectionHeadingId,
+  toSubmitPayload,
+} from '../_lib/registrationForm';
+import { REGISTRATION_STATUS_LABELS, computeRegistrationProgress } from '../_lib/registrationProgress';
+import { toPreviewClub } from '../_lib/registrationPreview';
+import type { ClubRegistrationFormValues } from '@duing/schemas';
+import type { User } from '@duing/types';
+import type { NameCheckState } from '../_components/BasicInfoSection';
+import type { RegistrationIssues, RegistrationPatch } from '../_lib/registrationForm';
+
+type Props = { onSubmitted: (clubName: string) => void };
+
+type RegistrationFormProps = Props & { applicant: User };
+
+const NAME_CHECK_DEBOUNCE_MS = 400;
+const SUBMIT_FAILED_MESSAGE = '신청서를 보내지 못했어요. 잠시 후 다시 시도해 주세요.';
+
+function withNameTakenIssue(issues: RegistrationIssues, nameTaken: boolean): RegistrationIssues {
+  return nameTaken ? { ...issues, name: issues.name ?? NAME_TAKEN_MESSAGE } : issues;
+}
+
+const MEMBER_FIELD_KEY = /^members\.(\d+)\.(.+)$/;
+
+/** 명단 칸의 건드림 표시는 행 키로 적는다 — 위 행을 지워도 아래 행의 표시가 한 칸씩 밀리지 않게. 그 밖의 칸은 키 그대로. */
+function touchKeyOf(fieldKey: string, members: ClubRegistrationFormValues['members']): string {
+  const memberField = MEMBER_FIELD_KEY.exec(fieldKey);
+  const row = memberField ? members[Number(memberField[1])] : undefined;
+  return row && memberField ? `members.${row.rowKey}.${memberField[2]}` : fieldKey;
+}
+
+function focusSection(sectionId: string) {
+  document.getElementById(registrationSectionHeadingId(sectionId))?.focus();
+}
+
+export function RegistrationFormContainer({ onSubmitted }: Props) {
+  // 명단 1행·④ 대표자는 me 로 그린다 — 서버 HTML 은 me 없이 그려지므로 하이드레이션 뒤에만 분기한다(AGENTS.md 하이드레이션).
+  const hydrated = useHydrated();
+  const meQuery = useMeQuery();
+  // 데이터가 없을 때만 오류·스켈레톤으로 바꾼다 — 재조회가 실패해도(isError 인데 data 는 남는다) 적던 신청서를 내리지 않는다.
+  if (!hydrated || meQuery.data === undefined) {
+    if (hydrated && meQuery.isError) {
+      return (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center gap-3 rounded-lg bg-paper p-6 text-sm text-charcoal-2 forced-colors:border"
+        >
+          내 계정 정보를 불러오지 못했어요.
+          <button type="button" onClick={() => meQuery.refetch()} className="btn btn-secondary btn-sm min-h-11">
+            다시 시도
+          </button>
+        </div>
+      );
+    }
+    return <RegistrationSkeleton label="신청서를 준비하는 중" />;
+  }
+  return <RegistrationForm applicant={meQuery.data} onSubmitted={onSubmitted} />;
+}
+
+function RegistrationForm({ applicant, onSubmitted }: RegistrationFormProps) {
+  const submit = useSubmitClubRegistrationMutation();
+  const formId = useId();
+  const [values, setValues] = useState<ClubRegistrationFormValues>(() => emptyRegistrationValues(applicant));
+  // 붙여넣기는 행을 더한 같은 이벤트에서 새 행을 건드림으로 적는다 — 다시 그리기 전이라 지금 값을 ref 로 따라간다.
+  const valuesRef = useRef(values);
+  const [lockedApplicantFields] = useState(() => lockedApplicantFieldsOf(applicant));
+  // 명단 칸은 touchKeyOf 로 행 키 기준으로 적는다.
+  const [touchedKeys, setTouchedKeys] = useState<ReadonlySet<string>>(new Set());
+  const [submitAttempted, setSubmitAttempted] = useState(false);
+  const [isDirty, setIsDirty] = useState(false);
+  // 확인 창이 열려 있는 동안 보낼 값 — 지금 값으로 검사를 통과한 그 값만 담는다(열림 여부도 이것으로 본다).
+  const [confirmedValues, setConfirmedValues] = useState<ClubRegistrationFormValues | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  // 확인 버튼의 disabled 는 RQ 알림이 한 태스크 뒤에 전파돼 걸린다 — 같은 틱의 두 번째 누름을 동기적으로 막는다.
+  const submittingRef = useRef(false);
+  const { leaveDialog } = useUnsavedChangesGuard(isDirty);
+
+  // 300행 명단에서 칸을 칠 때마다 전체 검사·미리보기를 다시 하지 않게 — 입력은 바로, 검사·진행·미리보기는 한 박자 늦게 따라온다.
+  const deferredValues = useDeferredValue(values);
+  const schemaIssues = useMemo(() => collectRegistrationIssues(deferredValues), [deferredValues]);
+  const previewClub = useMemo(() => toPreviewClub(deferredValues), [deferredValues]);
+
+  const debouncedName = useDebouncedValue(values.name, NAME_CHECK_DEBOUNCE_MS);
+  // 이름 규칙(빈 값·길이·제어 문자)을 통과한 이름만 서버에 묻는다 — 규칙은 스키마 하나를 따른다(빈 신청서라 명단 검사 비용은 없다).
+  const debouncedNameValid = useMemo(
+    () => collectRegistrationIssues({ ...emptyRegistrationValues(applicant), name: debouncedName }).name === undefined,
+    [applicant, debouncedName],
+  );
+  const nameCheck = useClubRegistrationNameCheckQuery(debouncedNameValid ? debouncedName : '');
+  const nameTaken = isNameTaken(values.name, debouncedName, nameCheck.data?.available);
+  const trimmedName = values.name.trim();
+  let nameCheckState: NameCheckState = 'idle';
+  if (nameTaken) nameCheckState = 'taken';
+  else if (trimmedName !== '' && (debouncedName.trim() !== trimmedName || nameCheck.isFetching)) nameCheckState = 'checking';
+  // 받은 답(키 = 디바운스한 이름)이 지금 이름에 대한 것일 때만 — 바로 위 분기가 두 이름이 다르면 걸러 낸다.
+  else if (trimmedName !== '' && nameCheck.data?.available === true) nameCheckState = 'available';
+
+  const issues = withNameTakenIssue(schemaIssues, nameTaken);
+  const progress = computeRegistrationProgress(issues, submitAttempted, deferredValues.centralClub !== null);
+
+  function errorOf(fieldKey: string): string | undefined {
+    // 이름 중복은 입력을 멈춘 뒤 바로 알린다 — 칸을 떠나기 전이라도 다른 이름을 고를 수 있게.
+    if (fieldKey === 'name' && nameTaken) return issues.name;
+    return submitAttempted || touchedKeys.has(touchKeyOf(fieldKey, values.members)) ? issues[fieldKey] : undefined;
+  }
+
+  // 명단 행(memo)에 그대로 내려가는 콜백 — 렌더마다 새로 만들지 않는다.
+  const handleChange = useCallback((patch: RegistrationPatch) => {
+    valuesRef.current = applyRegistrationPatch(valuesRef.current, patch);
+    setValues(valuesRef.current);
+    setIsDirty(true);
+  }, []);
+
+  const handleTouch = useCallback((fieldKeys: string | readonly string[]) => {
+    const touchKeys = (typeof fieldKeys === 'string' ? [fieldKeys] : fieldKeys).map((fieldKey) =>
+      touchKeyOf(fieldKey, valuesRef.current.members),
+    );
+    setTouchedKeys((current) =>
+      touchKeys.every((touchKey) => current.has(touchKey)) ? current : new Set([...current, ...touchKeys]),
+    );
+  }, []);
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSubmitAttempted(true);
+    // 미뤄 둔 검사는 한 박자 늦을 수 있다 — 제출 판단은 지금 값으로 다시 검사한다.
+    const currentProgress = computeRegistrationProgress(
+      withNameTakenIssue(collectRegistrationIssues(values), nameTaken),
+      true,
+      values.centralClub !== null,
+    );
+    if (currentProgress.firstIncompleteSectionId !== null) {
+      focusSection(currentProgress.firstIncompleteSectionId);
+      return;
+    }
+    // 여기까지 왔으면 지금 값의 스키마 검사(safeParse)에 이슈가 없다 — 모든 이슈는 어느 섹션에 속해 미완료로 잡힌다.
+    setSubmitError(null);
+    setConfirmedValues(values);
+  }
+
+  async function submitRegistration() {
+    if (confirmedValues === null || submittingRef.current) return;
+    submittingRef.current = true;
+    setSubmitError(null);
+    try {
+      await submit.mutateAsync(toSubmitPayload(confirmedValues));
+      setConfirmedValues(null);
+      onSubmitted(confirmedValues.name.trim());
+    } catch (submitFailure) {
+      // 실패는 창을 닫지 않고 창 안에서 알린다(공용 ConfirmDialog 정책).
+      // 서버 사유·연결 안내(ApiError)만 그대로 보인다 — 합성 문구('요청 실패 (500)')와 ApiError 가 아닌 예외의 원문은 사유가 아니다.
+      setSubmitError(
+        submitFailure instanceof ApiError &&
+          submitFailure.message &&
+          submitFailure.message !== httpFallbackMessage(submitFailure.status)
+          ? submitFailure.message
+          : SUBMIT_FAILED_MESSAGE,
+      );
+    } finally {
+      submittingRef.current = false;
+    }
+  }
+
+  const sectionProps = { values, errorOf, onChange: handleChange, onTouch: handleTouch };
+
+  return (
+    <>
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-8">
+        {/* 입력(macOS 계열은 select 도)의 Enter 로 제출되지 않게 한다 — 신청은 버튼으로만(ClubInfoForm 과 같다). */}
+        <form
+          id={formId}
+          onSubmit={handleSubmit}
+          onKeyDown={preventEnterSubmit}
+          noValidate
+          className="flex min-w-0 flex-col gap-5"
+        >
+          <BasicInfoSection {...sectionProps} nameCheckState={nameCheckState} />
+          <IntroSection {...sectionProps} />
+          <ReviewMaterialsSection
+            {...sectionProps}
+            issues={issues}
+            lockedApplicantFields={lockedApplicantFields}
+            errorFilterAvailable={submitAttempted}
+          />
+          <RepresentativeSection {...sectionProps} applicant={applicant} />
+        </form>
+        {/* 오른쪽 열(그리드 항목)은 폼 높이로 늘어난다. 카드 미리보기는 흐름에 두고 진행 레일만 그 안에서 sticky 로 붙는다 —
+            레일 최대 높이(창 높이 − 6rem)가 main 아래 여백(lg:pb-24)과 맞물리는 지원서 화면의 전제를 그대로 쓴다. 모바일에서 레일은 아래 고정 바다. */}
+        <div className="flex min-w-0 flex-col gap-4">
+          <RegistrationPreviewCard club={previewClub} />
+          <ProgressRail
+            items={progress.items}
+            statusLabels={REGISTRATION_STATUS_LABELS}
+            doneCount={progress.doneCount}
+            countSuffix="완료"
+            progressLabel="완료한 섹션"
+            progressSpeech={progress.speech}
+            guidance={progress.guidance}
+            blockedMessage={null}
+            formId={formId}
+            submitLabel="신청서 제출"
+            submitDisabled={submit.isPending}
+            submitAriaDisabled={progress.firstIncompleteSectionId !== null}
+            isSubmitting={submit.isPending}
+            onJumpToItem={focusSection}
+          />
+        </div>
+      </div>
+
+      <ConfirmDialog
+        open={confirmedValues !== null}
+        title="총동연에 신청서를 보낼까요?"
+        description="보낸 뒤에는 심사가 끝날 때까지 내용을 고칠 수 없어요. 결과가 나오기 전에는 언제든 신청을 취소할 수 있어요."
+        confirmLabel="보내기"
+        cancelLabel="더 볼게요"
+        confirmVariant="primary"
+        isPending={submit.isPending}
+        busyLabel="등록 신청 보내는 중"
+        errorMessage={submitError}
+        onConfirm={submitRegistration}
+        onCancel={() => {
+          setConfirmedValues(null);
+          setSubmitError(null);
+        }}
+      />
+      {leaveDialog}
+    </>
+  );
+}

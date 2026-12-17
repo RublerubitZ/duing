@@ -44,6 +44,11 @@ type ProgressRailProps = {
   formId: string;
   submitLabel: string;
   submitDisabled: boolean;
+  /**
+   * 다 채우기 전 — 흐리게 보이고 aria-disabled 로 알리되 누를 수는 있다(눌러서 첫 빈 곳으로 가게).
+   * disabled 와 다르다: disabled 는 누를 수도 포커스할 수도 없다(제출 중 등).
+   */
+  submitAriaDisabled?: boolean;
   isSubmitting: boolean;
   onJumpToItem: (itemId: string) => void;
 };
@@ -175,6 +180,7 @@ export function ProgressRail({
   formId,
   submitLabel,
   submitDisabled,
+  submitAriaDisabled = false,
   isSubmitting,
   onJumpToItem,
 }: ProgressRailProps) {
@@ -306,7 +312,9 @@ export function ProgressRail({
         type="submit"
         form={formId}
         disabled={submitDisabled}
-        className="btn btn-primary min-h-12 shrink-0 px-5 disabled:cursor-not-allowed disabled:opacity-50 lg:min-h-[50px] lg:w-full lg:text-[15px]"
+        // disabled 와 함께 달지 않는다 — 보내는 중이면 disabled 하나로 알린다.
+        aria-disabled={(!submitDisabled && submitAriaDisabled) || undefined}
+        className="btn btn-primary min-h-12 shrink-0 px-5 disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:opacity-50 lg:min-h-[50px] lg:w-full lg:text-[15px]"
       >
         {isSubmitting && <ButtonSpinner />}
         {submitLabel}

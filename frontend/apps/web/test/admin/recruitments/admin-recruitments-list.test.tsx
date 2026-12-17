@@ -35,7 +35,7 @@ vi.mock('@/app/_components/toast/ToastProvider', () => ({
 }));
 
 // 디바운스는 타이밍 의존을 없애기 위해 항등 함수로 대체한다.
-vi.mock('@/app/admin/_hooks/useDebouncedValue', () => ({
+vi.mock('@/app/_lib/useDebouncedValue', () => ({
   useDebouncedValue: <T,>(value: T) => value,
 }));
 

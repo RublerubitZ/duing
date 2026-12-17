@@ -11,7 +11,7 @@ import { ListRowsSkeleton } from '@/components/loading/Skeleton';
 import { ConsoleCard } from '../../_components/ConsoleCard';
 import { EmptyState } from '../../_components/EmptyState';
 import { ErrorState } from '../../_components/ErrorState';
-import { useDebouncedValue } from '../../_hooks/useDebouncedValue';
+import { useDebouncedValue } from '@/app/_lib/useDebouncedValue';
 import { feeBillStatusBadge, formatFeeAmount } from '../_lib/feeAuditLabels';
 import { FeeFilterChips } from './FeeFilterChips';
 

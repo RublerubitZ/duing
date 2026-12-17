@@ -13,7 +13,7 @@ import { Pagination } from '@/components/Pagination';
 import { ListRowsSkeleton } from '@/components/loading/Skeleton';
 import { ConsoleCard } from '../../_components/ConsoleCard';
 import { ErrorState } from '../../_components/ErrorState';
-import { useDebouncedValue } from '../../_hooks/useDebouncedValue';
+import { useDebouncedValue } from '@/app/_lib/useDebouncedValue';
 import { FeeClubsTable } from '../_components/FeeClubsTable';
 import { FeeDashboardStrip } from '../_components/FeeDashboardStrip';
 import { FeeFilterChips } from '../_components/FeeFilterChips';
