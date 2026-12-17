@@ -506,6 +506,28 @@ describe('ClubRegistrationPage — 신청서', () => {
     expect(screen.getByText('고칠 행 1개: 3번')).toBeInTheDocument();
   }, 20_000);
 
+  it('오류만 보기를 켠 채 행을 추가해도 새 행이 포커스를 받는 순간 모바일에서 숨겨져 있지 않다', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole('radio', { name: /중앙동아리/ }));
+    await user.click(screen.getByRole('button', { name: '행 추가' }));
+    await user.click(screen.getAllByRole('button', { name: '신청서 제출' })[0]!);
+    await user.click(await screen.findByRole('button', { name: '오류만 보기' }));
+    // jsdom 은 숨긴 칸에도 포커스를 준다 — 포커스를 부르는 순간 행에 숨김이 걸려 있는지를 본다.
+    const hiddenAtFocus: boolean[] = [];
+    const focusSpy = vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (this: HTMLElement) {
+      if (this.getAttribute('aria-label') !== '3번째 회원 이름') return;
+      hiddenAtFocus.push(this.closest('tr')?.className.includes('max-md:[&:not(:focus-within)]:hidden') ?? true);
+    });
+    try {
+      fireEvent.click(screen.getByRole('button', { name: '행 추가' }));
+    } finally {
+      focusSpy.mockRestore();
+    }
+
+    expect(hiddenAtFocus).toEqual([false]);
+  }, 20_000);
+
   it('명단 행을 지워도 건드린 표시가 아래 행으로 옮겨 가지 않는다(행 키 기준)', async () => {
     const user = userEvent.setup();
     renderPage();

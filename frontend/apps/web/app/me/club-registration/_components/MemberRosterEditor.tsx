@@ -470,7 +470,12 @@ export function MemberRosterEditor({
                     studentIdError={studentIdError}
                     departmentError={departmentError}
                     phoneError={phoneError}
-                    hiddenOnMobile={filterToErrors && !rowHasError}
+                    // 포커스를 보낼 행은 숨기지 않는다 — 새 행의 오류는 한 박자 늦게 잡혀, 숨긴 채면 포커스가 실패하고 이어 친 글자가 이전 칸에 들어간다.
+                    hiddenOnMobile={
+                      filterToErrors &&
+                      !rowHasError &&
+                      !pendingFocusId?.startsWith(registrationFieldId(`members.${rowIndex}.`))
+                    }
                     onFieldChange={updateMember}
                     onTouch={onTouch}
                     onRemove={removeMember}
