@@ -90,6 +90,13 @@ describe('MemberRosterEditor', () => {
     expect(screen.getByLabelText('2번째 회원 이름')).toHaveFocus();
   });
 
+  it('명단 칸은 브라우저 자동 완성을 끈다 — 함께 쓰는 PC 에 다른 회원의 이름·전화번호가 남지 않게', () => {
+    render(<RosterHarness initialValues={valuesWithRows(1)} />);
+    for (const column of ['이름', '학번', '학과', '전화번호']) {
+      expect(screen.getByLabelText(`2번째 회원 ${column}`)).toHaveAttribute('autocomplete', 'off');
+    }
+  });
+
   it('전화번호 칸은 숫자만 쳐도 가입 형식(010-0000-0000)으로 맞춘다', async () => {
     const user = userEvent.setup();
     render(<RosterHarness initialValues={valuesWithRows(1)} />);

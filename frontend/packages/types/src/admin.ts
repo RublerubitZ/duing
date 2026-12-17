@@ -687,7 +687,8 @@ export type AdminJobKey =
   | 'APPLICATION_PENDING_REMINDER'
   | 'FACILITY_RESERVATION_CRAWL'
   | 'FACILITY_BOOKING_MATCHING'
-  | 'FEDERATION_INQUIRY_PURGE';
+  | 'FEDERATION_INQUIRY_PURGE'
+  | 'CLUB_REGISTRATION_PURGE';
 
 /** 자동 작업 한 줄의 화면 상태 — 판정은 서버가 한다. NOT_YET = 첫 실행 전, OVERDUE = 늦음, DISABLED = 꺼짐. */
 export type AdminJobHealth = 'OK' | 'PARTIAL' | 'FAILED' | 'OVERDUE' | 'NOT_YET' | 'DISABLED';
@@ -708,7 +709,7 @@ export type AdminJobStatus = {
   failedCount: number | null;
 };
 
-/** GET /admin/job-statuses 응답 — 작업 5개, 서버 순서. */
+/** GET /admin/job-statuses 응답 — 작업 6개, 서버 순서. */
 export type AdminJobStatuses = {
   jobs: AdminJobStatus[];
 };

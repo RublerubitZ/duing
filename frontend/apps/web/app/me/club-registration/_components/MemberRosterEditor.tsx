@@ -170,6 +170,7 @@ const MemberRosterRow = memo(function MemberRosterRow({
               type="text"
               value={member[column.field]}
               inputMode={column.inputMode}
+              autoComplete="off"
               placeholder={column.placeholder}
               aria-label={`${rowNumber}번째 회원 ${column.label}`}
               aria-invalid={cellError ? true : undefined}

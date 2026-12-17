@@ -117,7 +117,8 @@ function RegistrationForm({ applicant, onSubmitted, prefill, onBack }: Registrat
   const [leaveToStatusOpen, setLeaveToStatusOpen] = useState(false);
   // 이탈 확인에서 '돌아가기'를 골랐는가 — 화면 전환은 확인 창이 닫힌 뒤(onCloseAutoFocus)에 한다.
   const leavingRef = useRef(false);
-  const { leaveDialog } = useUnsavedChangesGuard(isDirty);
+  // 뒤로가기도 묻는다 — 화면 전환(완료·현황으로)은 상태로 하므로 가드 엔트리는 언마운트 때 회수된다.
+  const { leaveDialog } = useUnsavedChangesGuard(isDirty, { guardBack: true });
   const prefillMessage = prefill === null ? null : prefillNotice(prefill);
 
   // 300행 명단에서 칸을 칠 때마다 전체 검사·미리보기를 다시 하지 않게 — 입력은 바로, 검사·진행·미리보기는 한 박자 늦게 따라온다.

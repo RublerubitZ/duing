@@ -124,7 +124,7 @@ export type AdminApi = {
   pendingCounts(): Promise<AdminPendingCounts>;
   /** 총동연 홈 처리 대기 추이 — 지난 13일 하루 끝 남은 대기 건수(기록 없는 날 null)와 최근 7일 접수·처리. */
   pendingTrend(): Promise<AdminPendingTrend>;
-  /** 총동연 홈 자동 작업 상태 — 작업 5개의 최근 실행 결과와 화면 상태. */
+  /** 총동연 홈 자동 작업 상태 — 작업 6개의 최근 실행 결과와 화면 상태. */
   jobStatuses(): Promise<AdminJobStatuses>;
   /** 총동연 홈 동아리 현황 — 운영 중 수와 신호별 동아리 수(목록 ?signal= totalElements 와 같은 식). 옛 백엔드는 404. */
   getClubSignals(): Promise<AdminClubSignals>;

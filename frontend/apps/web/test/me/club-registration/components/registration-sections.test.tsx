@@ -256,6 +256,12 @@ describe('ReviewMaterialsSection', () => {
     expect(screen.getByRole('checkbox', { name: '동아리 재정 및 회계 관리' })).toBeInTheDocument();
   });
 
+  it('지도교수 성함·소속 칸은 브라우저 자동 완성을 끈다 — 함께 쓰는 PC 에 남이 적은 값이 남지 않게(명단 칸과 같다)', () => {
+    renderReview({ ...emptyRegistrationValues(APPLICANT), centralClub: true });
+    expect(screen.getByRole('textbox', { name: /^성함/ })).toHaveAttribute('autocomplete', 'off');
+    expect(screen.getByRole('textbox', { name: /^소속/ })).toHaveAttribute('autocomplete', 'off');
+  });
+
   it('단과대면 명단 대신 회원 수 숫자만 받고, 지도교수·회칙은 선택이다', async () => {
     const user = userEvent.setup();
     renderReview({ ...emptyRegistrationValues(APPLICANT), centralClub: false });

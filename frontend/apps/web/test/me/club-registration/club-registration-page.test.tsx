@@ -1,8 +1,8 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { ReactNode } from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { setupServer } from 'msw/node';
 import { http, HttpResponse } from 'msw';
 import { createApiClient } from '@duing/api';
@@ -10,7 +10,7 @@ import { ApiClientProvider, clubRegistrationQueryKeys } from '@duing/hooks';
 import { useAuthStore } from '@duing/stores';
 import type { MyClubRegistrationSummary } from '@duing/types';
 
-import { APPLICANT, PASTED_ROSTER_TEXT, summaryOf } from './club-registration.data';
+import { APPLICANT, PASTED_ROSTER_TEXT, detailOf, summaryOf } from './club-registration.data';
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }),
@@ -297,6 +297,50 @@ describe('ClubRegistrationPage — 신청서', () => {
     expect(screen.getByRole('dialog', { name: '총동연에 신청서를 보낼까요?' })).toBeInTheDocument();
   }, 20_000);
 
+  it('신청 한도를 넘으면(429) 확인 창 안에 서버 사유를 그대로 보이고, 다시 보내지 않는다', async () => {
+    let submitRequests = 0;
+    const rateLimitMessage = '동아리 등록 신청은 24시간 동안 5번까지 할 수 있습니다. 24시간 뒤에 다시 시도해 주세요.';
+    server.use(
+      http.post('*/club-registrations', () => {
+        submitRequests += 1;
+        return HttpResponse.json({ ok: false, data: null, message: rateLimitMessage }, { status: 429 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderPage();
+    await fillCommonFields(user);
+    await fillCollegeFields(user);
+
+    const dialog = await openConfirmDialog(user);
+    await user.click(within(dialog).getByRole('button', { name: '보내기' }));
+
+    expect(await within(dialog).findByText(rateLimitMessage)).toBeInTheDocument();
+    expect(submitRequests).toBe(1);
+  }, 20_000);
+
+  it('창 포커스로 요약을 다시 받아도(여전히 신청 없음) 적던 신청서를 그대로 둔다', async () => {
+    onTestFinished(() => focusManager.setFocused(undefined));
+    let summaryRequests = 0;
+    server.use(
+      http.get('*/me/club-registration', () => {
+        summaryRequests += 1;
+        return HttpResponse.json({ ok: true, data: null, message: null });
+      }),
+    );
+    const user = userEvent.setup();
+    renderPage();
+    const nameInput = await screen.findByRole('textbox', { name: /^동아리 이름/ });
+    await user.type(nameInput, '두잉 코딩');
+    const requestsBeforeFocus = summaryRequests;
+
+    act(() => focusManager.setFocused(false));
+    act(() => focusManager.setFocused(true));
+
+    await waitFor(() => expect(summaryRequests).toBe(requestsBeforeFocus + 1));
+    expect(screen.getByRole('textbox', { name: /^동아리 이름/ })).toBe(nameInput);
+    expect(nameInput).toHaveValue('두잉 코딩');
+  }, 20_000);
+
   it('신청도, 이어지는 요약 재조회도 실패하면(500) 적던 신청서와 확인 창의 오류를 그대로 둔다', async () => {
     // 제출 훅은 실패해도 요약을 다시 받는다 — 같은 장애로 그 재조회까지 실패해도(isError, data 는 남는다) 신청서를 내리지 않는다.
     let serverDown = false;
@@ -520,6 +564,30 @@ describe('ClubRegistrationPage — 신청서', () => {
     expect(screen.queryByRole('dialog', { name: '저장하지 않은 변경이 있어요' })).toBeNull();
   });
 
+  it('적는 동안 뒤로가기를 받는 엔트리는 보내기가 끝나 완료 화면으로 바뀌면 회수된다 — 한 번 더 뒤로 가면 이전 페이지다', async () => {
+    window.history.replaceState({ marker: 'prev' }, '', '/me/club-registration');
+    window.history.pushState({ marker: 'page' }, '', '/me/club-registration');
+    const user = userEvent.setup();
+    renderPage();
+    await fillCommonFields(user);
+    await fillCollegeFields(user);
+    expect(window.history.state).toMatchObject({ marker: 'page', __overlayId: expect.any(Number) });
+
+    const dialog = await openConfirmDialog(user);
+    await user.click(within(dialog).getByRole('button', { name: '보내기' }));
+    const submittedHeading = await screen.findByRole('heading', { name: '등록 신청을 보냈어요' });
+
+    // 확인 창 엔트리 회수 → 그 아래 가드 엔트리(죽음) 건너뛰기까지 끝나면 페이지 엔트리에 앉는다.
+    await waitFor(() => expect(window.history.state).toEqual({ marker: 'page' }));
+    await waitFor(() => expect(submittedHeading).toHaveFocus());
+    const popped = new Promise<void>((resolve) => window.addEventListener('popstate', () => resolve(), { once: true }));
+    await act(async () => {
+      window.history.back();
+      await popped;
+    });
+    expect(window.history.state).toEqual({ marker: 'prev' });
+  }, 20_000);
+
   // Review Focus 4
   it('확인 창의 보내기를 빠르게 두 번 눌러도 한 번만 보낸다', async () => {
     const user = userEvent.setup();
@@ -556,6 +624,21 @@ describe('ClubRegistrationPage — 최근 신청이 있으면 현황', () => {
     expect(screen.queryByRole('list', { name: '등록 절차' })).toBeNull();
   });
 
+  // 결과 알림은 같은 주소로 보내 화면이 다시 마운트되지 않는다 — 탭으로 돌아온 포커스가 요약을 다시 받아야 현황이 바뀐다.
+  it('띄워 둔 심사 중 현황은 창 포커스 때 요약을 다시 받아 결과(반려)로 바뀐다', async () => {
+    onTestFinished(() => focusManager.setFocused(undefined));
+    summaryResponse = summaryOf('PENDING_APPROVAL');
+    renderPage();
+    const card = await screen.findByRole('region', { name: '두잉 코딩' });
+    expect(within(card).getByText('심사 중')).toBeInTheDocument();
+
+    summaryResponse = summaryOf('REJECTED');
+    act(() => focusManager.setFocused(false));
+    act(() => focusManager.setFocused(true));
+
+    expect(await within(card).findByText('반려')).toBeInTheDocument();
+  });
+
   it('심사 중이면 세로 단계 3개를 보이고 총동연 검토 중이 지금 단계다', async () => {
     summaryResponse = summaryOf('PENDING_APPROVAL');
     renderPage();
@@ -587,4 +670,73 @@ describe('ClubRegistrationPage — 최근 신청이 있으면 현황', () => {
     expect(reason).toHaveClass('whitespace-pre-wrap');
     expect(screen.getByText('총동연 메모')).toBeInTheDocument();
   });
+});
+
+describe('ClubRegistrationPage — 현황에서 연 신청서를 보낸 뒤', () => {
+  // 반려된 신청(번호 5)의 '고쳐서 다시 신청' — 상세가 와야 버튼이 풀린다.
+  async function openReapplyForm(user: UserEventInstance) {
+    summaryResponse = summaryOf('REJECTED');
+    server.use(
+      http.get('*/me/club-registration/details', () => HttpResponse.json({ ok: true, data: detailOf('REJECTED'), message: null })),
+    );
+    const queryClient = renderPage();
+    const card = await screen.findByRole('region', { name: '두잉 코딩' });
+    const reapplyButton = within(card).getByRole('button', { name: '고쳐서 다시 신청' });
+    await waitFor(() => expect(reapplyButton).toBeEnabled());
+    await user.click(reapplyButton);
+    expect(await screen.findByRole('textbox', { name: /^동아리 이름/ })).toHaveValue('두잉 코딩');
+    return queryClient;
+  }
+
+  it('보내기가 연결 오류로 실패했는데 서버는 받았으면(재조회가 새 신청을 심사 중으로 준다), 현황으로 바뀌며 페이지 제목으로 포커스가 간다', async () => {
+    // 응답은 끊겼지만 서버는 커밋한 경우 — 제출 훅의 재조회가 연 뒤에 생긴 신청(번호 6)을 준다. 신청서에 남으면 다시 보내도 409 뿐이다.
+    server.use(
+      http.post('*/club-registrations', () => {
+        summaryResponse = summaryOf('PENDING_APPROVAL', { registrationId: 6 });
+        return HttpResponse.error();
+      }),
+    );
+    const user = userEvent.setup();
+    await openReapplyForm(user);
+    await user.click(screen.getByRole('checkbox', { name: /개인정보 수집·이용에 동의해요/ }));
+    await user.click(screen.getByRole('checkbox', { name: /제출 사실과 목적을 알리고/ }));
+    const scrollToSpy = vi.spyOn(window, 'scrollTo');
+
+    const dialog = await openConfirmDialog(user);
+    await user.click(within(dialog).getByRole('button', { name: '보내기' }));
+
+    const card = await screen.findByRole('region', { name: '두잉 코딩' });
+    expect(await within(card).findByText('심사 중')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('textbox', { name: /^동아리 이름/ })).toBeNull();
+    // 확인 창의 닫힘 포커스 복귀(setTimeout)가 지난 뒤에도 제목에 남아 있는지 본다.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    const pageHeading = screen.getByRole('heading', { level: 1 });
+    await waitFor(() => expect(pageHeading).toHaveFocus());
+    expect(pageHeading).toHaveTextContent('동아리 등록 신청');
+    expect(scrollToSpy).toHaveBeenCalledWith(0, 0);
+  }, 30_000);
+
+  it('같은 신청이 심사 중으로 돌아와도(반려 건 재심사 — 신청 번호가 같다) 적던 신청서를 그대로 둔다', async () => {
+    const user = userEvent.setup();
+    const queryClient = await openReapplyForm(user);
+    const taglineInput = screen.getByRole('textbox', { name: /^한 줄 소개/ });
+    await user.clear(taglineInput);
+    await user.type(taglineInput, '고쳐 쓴 소개');
+
+    summaryResponse = summaryOf('PENDING_APPROVAL');
+    await act(async () => {
+      await queryClient.invalidateQueries({ queryKey: clubRegistrationQueryKeys.mine });
+    });
+    expect(queryClient.getQueryData(clubRegistrationQueryKeys.mine)).toMatchObject({ registrationId: 5, status: 'PENDING_APPROVAL' });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(screen.getByRole('textbox', { name: /^한 줄 소개/ })).toBe(taglineInput);
+    expect(taglineInput).toHaveValue('고쳐 쓴 소개');
+    expect(screen.queryByRole('region', { name: '두잉 코딩' })).toBeNull();
+  }, 30_000);
 });

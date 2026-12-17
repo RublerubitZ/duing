@@ -19,6 +19,7 @@ import {
   useMyClubRegistrationQuery,
   useSubmitClubRegistrationMutation,
 } from '../src/clubRegistrations';
+import { useNotificationSourceAwareReadMutation } from '../src/notifications';
 import { shouldRetryQuery } from '../src/retry';
 
 const BASE = 'http://localhost:8080/api/v1';
@@ -119,6 +120,15 @@ describe('useMyClubRegistrationQuery / useMyClubRegistrationDetailsQuery', () =>
     await waitFor(() => expect(result.current.summary.isSuccess && result.current.details.isSuccess).toBe(true));
     expect(result.current.summary.data).toBeNull();
     expect(result.current.details.data).toBeNull();
+  });
+
+  it('요약은 앱 기본값(포커스 때 안 받음)을 덮어 창 포커스 때 다시 받는다 — 띄워 둔 현황이 심사 중에 머물지 않게', async () => {
+    server.use(http.get(MINE_URL, () => HttpResponse.json({ ok: true, data: pendingSummary, message: null })));
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } });
+    const { result } = renderHook(() => useMyClubRegistrationQuery(), { wrapper: makeWrapper(queryClient) });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    const observerOptions = queryClient.getQueryCache().find({ queryKey: clubRegistrationQueryKeys.mine })?.observers[0]?.options;
+    expect(observerOptions?.refetchOnWindowFocus).toBe(true);
   });
 
   it('상세는 켜지 않으면 요청하지 않는다 — 명단 복호화 조회를 필요한 화면에서만 부른다', () => {
@@ -352,5 +362,52 @@ describe('useCancelClubRegistrationMutation', () => {
     expect(mineRequestsAtReject).toBe(2);
     expect(queryClient.getQueryData(clubRegistrationQueryKeys.details)).toEqual(rejectedDetail);
     expect(queryClient.getQueryState(clubRegistrationQueryKeys.details)?.isInvalidated).toBe(true);
+  });
+});
+
+describe('useNotificationSourceAwareReadMutation — 등록 신청 결과 알림', () => {
+  // 결과 알림은 같은 주소로 보내 띄워 둔 현황이 다시 마운트되지 않는다 — 누를 때 요약을 다시 받아야 현황이 바뀐다.
+  it.each([
+    { notificationType: 'CLUB_REGISTRATION_APPROVED', expectedMineRequests: 2, outcome: '요약을 다시 받는다' },
+    { notificationType: 'CLUB_REGISTRATION_REJECTED', expectedMineRequests: 2, outcome: '요약을 다시 받는다' },
+    { notificationType: 'RECRUITMENT_OPENED', expectedMineRequests: 1, outcome: '요약을 다시 받지 않는다' },
+  ] as const)('$notificationType 알림을 읽으면 $outcome — 켜 둔 명단 상세는 어느 쪽도 다시 부르지 않는다', async ({ notificationType, expectedMineRequests }) => {
+    let mineRequests = 0;
+    let detailsRequests = 0;
+    let readRequests = 0;
+    server.use(
+      http.get(MINE_URL, () => {
+        mineRequests += 1;
+        return HttpResponse.json({ ok: true, data: pendingSummary, message: null });
+      }),
+      http.get(DETAILS_URL, () => {
+        detailsRequests += 1;
+        return HttpResponse.json({ ok: true, data: null, message: null });
+      }),
+      http.patch(`${BASE}/me/notifications/:notificationId/read`, () => {
+        readRequests += 1;
+        return HttpResponse.json({ ok: true, data: null, message: null });
+      }),
+    );
+    // 상세 조회도 켜 둔다 — 무효화 키가 all 로 넓어지면 켜진 상세가 다시 나가 아래 단언이 깨진다(꺼 두면 넓어져도 0 이라 못 잡는다).
+    const queryClient = newQueryClient();
+    const { result } = renderHook(
+      () => ({
+        mine: useMyClubRegistrationQuery(),
+        details: useMyClubRegistrationDetailsQuery(true),
+        read: useNotificationSourceAwareReadMutation(),
+      }),
+      { wrapper: makeWrapper(queryClient) },
+    );
+    await waitFor(() => expect(result.current.mine.isSuccess).toBe(true));
+    await waitFor(() => expect(result.current.details.isSuccess).toBe(true));
+
+    await act(() => result.current.read.mutateAsync({ source: 'PERSONAL', id: 9, type: notificationType }));
+
+    await waitFor(() => expect(mineRequests).toBe(expectedMineRequests));
+    // 무효화가 띄운 조회가 모두 끝난 뒤에 센다 — 넓어진 무효화의 상세 재조회가 아직 도착하지 않아 통과하는 일이 없게.
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    expect(readRequests).toBe(1);
+    expect(detailsRequests).toBe(1);
   });
 });

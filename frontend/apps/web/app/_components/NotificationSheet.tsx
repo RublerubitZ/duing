@@ -3,6 +3,7 @@
 import { useEffect, useRef } from 'react';
 import { skipNextOverlayReclaim } from '@/app/_lib/backDismiss';
 import { useGuardedRouter } from '@/app/_lib/useGuardedRouter';
+import { requestGuardedNavigation } from '@/app/_lib/useUnsavedChangesGuard';
 import Link from 'next/link';
 import {
   useNotificationListQuery,
@@ -58,12 +59,14 @@ export function NotificationSheet({ open, onOpenChange, unreadCount }: Props) {
   const notifications = listQuery.data?.pages.flatMap((page) => page.content) ?? [];
 
   const handleItemClick = (notification: Notification) => {
-    readMutation.mutate({ source: notification.source, id: notification.id });
+    readMutation.mutate({ source: notification.source, id: notification.id, type: notification.type });
     const destination = toLinkRoute(notification.linkUrl);
+    // 적던 내용이 있는 화면이면 이탈 확인이 대신 묻는다 — 시트는 평소처럼 닫히고(엔트리 회수), 창은 그 뒤에 열려 나가기를 고르면 그쪽이 이동한다.
+    const navigates = destination !== null && !requestGuardedNavigation(destination);
     // 시트 닫기와 겹치는 이동 — 뒤로가기 흡수 엔트리 회수가 router.push 를 되돌려 삼키지 않게 한다.
-    if (destination) skipNextOverlayReclaim();
+    if (navigates) skipNextOverlayReclaim();
     onOpenChange(false);
-    if (destination) router.push(destination);
+    if (navigates) router.push(destination);
   };
 
   return (

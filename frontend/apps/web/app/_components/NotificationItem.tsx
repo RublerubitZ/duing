@@ -3,6 +3,7 @@ import {
   AlarmClock,
   BadgeCheck,
   Bell,
+  Building2,
   CalendarCheck,
   CalendarClock,
   CalendarPlus,
@@ -75,6 +76,10 @@ const TYPE_VISUALS: Record<NotificationType, Visual> = {
   FACILITY_BOOKING_REJECTED: { label: '시설', Icon: CircleX, tone: TONE.attention },
   FACILITY_BOOKING_CONFLICT: { label: '시설', Icon: TriangleAlert, tone: TONE.attention },
   FACILITY_BOOKING_CANCELLED: { label: '시설', Icon: CalendarX, tone: TONE.attention },
+  // 동아리 등록 신청 — 접수는 총동연(링크 /admin/clubs/{id}), 결과는 신청자(링크 /me/club-registration). 반려 사유는 화면에서 본다.
+  CLUB_REGISTRATION_RECEIVED: { label: '등록 신청', Icon: Building2, tone: TONE.recruitment },
+  CLUB_REGISTRATION_APPROVED: { label: '등록 신청', Icon: BadgeCheck, tone: TONE.recruitment },
+  CLUB_REGISTRATION_REJECTED: { label: '등록 신청', Icon: CircleX, tone: TONE.attention },
 };
 
 const BROADCAST_VISUAL: Visual = { label: '공지', Icon: Megaphone, tone: TONE.notice };

@@ -14,13 +14,14 @@ import type { MyClubRegistrationDetail } from '@duing/types';
 
 // 'auto' = 요약 조회로 신청서/현황을 가른다. 'form' = 현황에서 연 신청서(다시 신청·다른 동아리), 'submitted' = 완료 화면.
 // 주소를 나누지 않고 화면 상태로 든다 — 제출 뒤 요약이 '심사 중'으로 바뀌어도 사용자가 '신청 현황 보기'를 누를 때까지 완료 화면이 남는다.
+// openedOverRegistrationId = 신청서를 연 순간 요약의 신청 번호 — 그 뒤 다른 신청이 심사 중으로 보이면 서버가 이 신청서를 받은 것이다.
 type PageView =
   | { kind: 'auto' }
-  | { kind: 'form'; prefill: MyClubRegistrationDetail | null }
+  | { kind: 'form'; prefill: MyClubRegistrationDetail | null; openedOverRegistrationId: number | null }
   | { kind: 'submitted'; clubName: string };
 
 // 시안의 단계 칩(장식용 정적 목록). 넷째는 시안의 '소개 채우고 공개' 대신 '소개 꾸미기' —
-// 승인되면 바로 공개된다(D3, 사용자 확인 대기).
+// 승인되면 바로 공개된다(D3, 현행 확정).
 const REGISTRATION_STEPS = ['신청서 제출', '총동연 심사', '승인 · 회장 등록', '소개 꾸미기'] as const;
 
 export function ClubRegistrationPage() {
@@ -32,18 +33,32 @@ export function ClubRegistrationPage() {
   const showsAutoStatus = view.kind === 'auto' && summaryQuery.data !== null && summaryQuery.data !== undefined;
   // 신청서를 그리는 화면(처음 신청·다시 신청·다른 동아리)에서만 시안의 제목·부제·단계 칩을 둔다 — 현황·완료·불러오는 중에는 화면 이름만.
   const isFormView = view.kind === 'form' || showsAutoForm;
-  // 직전에 그린 것이 처음 신청서였는가 — 완료 화면을 거치지 않고 현황으로 바뀌는 순간을 알아챈다.
-  const showedAutoFormRef = useRef(showsAutoForm);
+  // 직전에 그린 것이 신청서(처음 신청·현황에서 연 신청서)였는가 — 완료 화면을 거치지 않고 현황으로 바뀌는 순간을 알아챈다.
+  const showedFormRef = useRef(isFormView);
+  // 현황에서 연 신청서를 보낸 것이 실패로 보였는데 서버는 받았으면(재조회가 연 뒤에 생긴 신청을 심사 중으로 준다) 현황으로 옮긴다 — 다시 보내면 409 뿐이다.
+  // 같은 신청이 심사 중으로 돌아온 것(반려 건 재심사)은 옮기지 않는다 — 적던 신청서를 두고, 보내면 서버가 409 로 알린다.
+  const summary = summaryQuery.data;
+  const formAcceptedByServer =
+    view.kind === 'form' &&
+    summary !== null &&
+    summary !== undefined &&
+    summary.status === 'PENDING_APPROVAL' &&
+    summary.registrationId !== view.openedOverRegistrationId;
 
-  // 처음 신청서가 완료 화면 없이 현황으로 바뀌면(보내기가 실패·시간 초과로 보였는데 서버는 받아 재조회가 현황을 준 경우 등)
-  // 다른 전환처럼 맨 위로 올리고 제목에 포커스를 둔다 — 누르던 버튼·확인 창이 신청서와 함께 사라져 포커스가 body 로 빠지지 않게.
   useEffect(() => {
-    if (showedAutoFormRef.current && showsAutoStatus) {
+    if (formAcceptedByServer) setView({ kind: 'auto' });
+  }, [formAcceptedByServer]);
+
+  // 신청서가 완료 화면 없이 현황으로 바뀌면(보내기가 실패·시간 초과로 보였는데 서버는 받아 재조회가 현황을 준 경우 등)
+  // 다른 전환처럼 맨 위로 올리고 제목에 포커스를 둔다 — 누르던 버튼·확인 창이 신청서와 함께 사라져 포커스가 body 로 빠지지 않게.
+  // 신청서가 내려간 뒤(이 effect)에 옮긴다 — 확인 창이 열린 채 옮기면 포커스 가둠이 창 안으로 되돌린다.
+  useEffect(() => {
+    if (showedFormRef.current && showsAutoStatus) {
       window.scrollTo(0, 0);
       pageHeadingRef.current?.focus();
     }
-    showedAutoFormRef.current = showsAutoForm;
-  }, [showsAutoForm, showsAutoStatus]);
+    showedFormRef.current = isFormView;
+  }, [isFormView, showsAutoStatus]);
 
   // 화면 상태가 바뀌면 맨 위로 올리고 페이지 제목에 포커스를 둔다 — 누른 버튼이 사라져 포커스가 body 로 빠지지 않게.
   // 제목은 화면 상태와 무관하게 늘 그려져 있어, 바뀐 내용이 그려지기 전에 옮겨도 된다.
@@ -76,6 +91,10 @@ export function ClubRegistrationPage() {
   function changeView(nextView: PageView) {
     setView(nextView);
     moveToPageTop();
+  }
+
+  function openFormFromStatus(prefill: MyClubRegistrationDetail | null) {
+    changeView({ kind: 'form', prefill, openedOverRegistrationId: summaryQuery.data?.registrationId ?? null });
   }
 
   function renderContent() {
@@ -119,8 +138,8 @@ export function ClubRegistrationPage() {
           dropSummaryIfRefetchFailed();
           moveToPageTop();
         }}
-        onReapply={(detail) => changeView({ kind: 'form', prefill: detail })}
-        onStartNew={() => changeView({ kind: 'form', prefill: null })}
+        onReapply={(detail) => openFormFromStatus(detail)}
+        onStartNew={() => openFormFromStatus(null)}
       />
     );
   }

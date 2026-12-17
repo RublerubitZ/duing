@@ -62,6 +62,10 @@ const EXPECTED_VISUALS: Record<NotificationType, ExpectedVisual> = {
   FACILITY_BOOKING_REJECTED: { label: '시설', backgroundClass: 'bg-coral/10', textClass: 'text-coral-deep' },
   FACILITY_BOOKING_CONFLICT: { label: '시설', backgroundClass: 'bg-coral/10', textClass: 'text-coral-deep' },
   FACILITY_BOOKING_CANCELLED: { label: '시설', backgroundClass: 'bg-coral/10', textClass: 'text-coral-deep' },
+  // 동아리 등록 신청 — 접수(총동연)·승인(신청자)은 정보 색, 반려는 주의 색.
+  CLUB_REGISTRATION_RECEIVED: { label: '등록 신청', backgroundClass: 'bg-sky/10', textClass: 'text-sky-deep' },
+  CLUB_REGISTRATION_APPROVED: { label: '등록 신청', backgroundClass: 'bg-sky/10', textClass: 'text-sky-deep' },
+  CLUB_REGISTRATION_REJECTED: { label: '등록 신청', backgroundClass: 'bg-coral/10', textClass: 'text-coral-deep' },
 };
 
 const BROADCAST_EXPECTED: ExpectedVisual = { label: '공지', backgroundClass: 'bg-warm/10', textClass: 'text-warm-deep' };

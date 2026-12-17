@@ -68,6 +68,17 @@ const JOB_PRESENTATIONS: Record<AdminJobKey, JobPresentation> = {
     partialText: (time, count, failedCount) =>
       count > 0 ? `${time} · ${count}건 파기 · 첨부 ${failedCount}건 삭제 못 함` : `${time} · 첨부 ${failedCount}건 삭제 못 함`,
   },
+  CLUB_REGISTRATION_PURGE: {
+    name: '등록 신청 명단 파기',
+    cadence: 'daily',
+    // 보관 기간(45일)은 서버 코드 상수(ClubRegistrationRetentionPolicy)라 숫자를 박지 않는다 — 바뀌면 서버만 고친다
+    impact: '심사가 끝난 등록 신청의 명단이 보관 기간을 넘겨 남아 있을 수 있어요',
+    workaround: null,
+    okText: (time, count) => (count > 0 ? `${time} · ${count}건 파기` : `${time} · 파기할 명단 없음`),
+    // 서버는 지금 성공·실패만 남긴다(일부 실패 없음) — 앞으로 생겨도 모순 없는 문장으로 둔다
+    partialText: (time, count, failedCount) =>
+      count > 0 ? `${time} · ${count}건 파기 · ${failedCount}건 실패` : `${time} · ${failedCount}건 파기 실패`,
+  },
 };
 
 const HEALTH_CHIPS: Record<AdminJobHealth, { label: string; tone: DashboardChipTone }> = {

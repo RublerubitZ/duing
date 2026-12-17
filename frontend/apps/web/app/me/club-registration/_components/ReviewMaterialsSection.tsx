@@ -125,6 +125,7 @@ function AdvisorPart({ values, errorOf, onChange, onTouch, required }: OptionalP
             type="text"
             value={values.advisorName}
             maxLength={ADVISOR_NAME_MAX}
+            autoComplete="off"
             onChange={(event) => onChange({ advisorName: event.target.value })}
             onBlur={() => onTouch('advisorName')}
             className={REGISTRATION_INPUT_CLASS}
@@ -136,6 +137,7 @@ function AdvisorPart({ values, errorOf, onChange, onTouch, required }: OptionalP
             type="text"
             value={values.advisorDepartment}
             maxLength={ADVISOR_DEPARTMENT_MAX}
+            autoComplete="off"
             placeholder="예: 컴퓨터공학과"
             onChange={(event) => onChange({ advisorDepartment: event.target.value })}
             onBlur={() => onTouch('advisorDepartment')}

@@ -137,7 +137,7 @@ export function BasicInfoSection({ values, errorOf, onChange, onTouch, nameCheck
         )}
       </div>
 
-      {/* 시안: 라벨 '소속' + 2칸 세그먼트 토글. 처음에는 어느 쪽도 고르지 않는다(소속에 따라 ③ 요건이 달라진다 — 사용자 확인 대기). */}
+      {/* 시안: 라벨 '소속' + 2칸 세그먼트 토글. 처음에는 어느 쪽도 고르지 않는다(소속에 따라 ③ 요건이 달라진다 — 현행 확정). */}
       <div className="flex flex-col gap-1.5">
         <p id={`${typeId}-label`} className="text-sm font-semibold text-ink">
           소속 <span className="text-coral-deep">*</span>
