@@ -76,3 +76,145 @@ jobs:
 
       - name: Test
         run: pnpm test
+
+  # 인증 초기 상태 E2E — 백엔드 없이 API 를 목으로 답하는 유일한 스펙이라 CI 에서 돌릴 수 있다.
+  # 관찰 기간(머지 뒤 2주)이라 실패해도 Gate 를 막지 않는다. 필수로 바꿀 때는 아래 continue-on-error 한 줄만 지운다
+  # (판단 기준·집계: #1877). 필수 체크는 계속 Gate 하나다.
+  # 관찰 중에도 Gate 는 이 잡이 끝나야 결론을 낸다 — 단계 시간 제한 합(45분) + 여유(5분) = 잡 제한(50분)으로 묶는다.
+  # 잡 시간 초과로 끝나면 continue-on-error 로 가려지는지 확인되지 않았으므로 단계 제한이 먼저 끊게 둔다.
+  e2e:
+    name: E2E (auth-initial)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 50
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      npm_config_bail: 'true'
+      # 빌드·실행 모두 가짜 주소 — 브라우저 요청은 스펙이 목·차단으로 막지만 서버 컴포넌트의 호출은 못 막는다.
+      # 실주소로 빌드하면 실데이터가 HTML·트레이스(공개 저장소 아티팩트)에 남는다.
+      NEXT_PUBLIC_API_BASE_URL: https://api.ci.invalid/api/v1
+      E2E_API_BASE_URL: https://api.ci.invalid/api/v1
+      # build 잡과 같은 CI 전용 값(시크릿 아님) — next start 의 미들웨어와 스펙의 쿠키 서명이 같은 값을 써야 한다.
+      # GitHub secret 으로 두지 않는다: 공개 저장소이고 Dependabot PR 에는 secret 이 전달되지 않는다.
+      AUTH_HINT_SECRET: ci-only-auth-hint-secret-at-least-32-bytes
+      E2E_AUTH_HINT_SECRET: ci-only-auth-hint-secret-at-least-32-bytes
+
+    # 단계 이름은 build 잡과 같게 둔다 — 관찰 집계가 같은 실행의 build 잡 단계와 이름으로 맞춰 인프라 실패를 가린다(#1877).
+    steps:
+      - name: Checkout
+        id: checkout
+        timeout-minutes: 2
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+
+      - name: Enable Corepack & activate pnpm
+        id: corepack
+        timeout-minutes: 4
+        # build 잡과 같은 재시도 — 레지스트리 503 한 번에 실패하지 않게.
+        run: |
+          corepack enable
+          for attempt in 1 2 3; do
+            corepack prepare --activate && exit 0
+            [ "$attempt" = 3 ] && exit 1
+            echo "::warning::pnpm 받기 실패(${attempt}/3) — $((attempt * 15))초 뒤 다시 받습니다."
+            sleep $((attempt * 15))
+          done
+
+      - name: Set up Node.js 24
+        id: node
+        timeout-minutes: 3
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: '24'
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Install dependencies
+        id: deps
+        timeout-minutes: 5
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        id: build
+        timeout-minutes: 6
+        run: pnpm build
+
+      - name: Install Playwright browser
+        id: browser
+        timeout-minutes: 6
+        working-directory: frontend/apps/web
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: E2E — auth initial state
+        id: e2e
+        # 17개가 모두 기본 30초 제한까지 가는 큰 회귀(8.5분) + 서버 대기(1분)도 단계 시간 초과 전에 요약까지 찍히게 둔다.
+        timeout-minutes: 15
+        working-directory: frontend/apps/web
+        # shell: bash 는 pipefail 로 돈다 — 단계 결과는 tee 가 아니라 Playwright 종료 코드다.
+        # 출력 파일은 보고 단계가 '테스트 전에 끝났는지'를 가리는 데 쓴다(Running 줄은 서버 기동·스펙 로드 뒤에 찍힌다).
+        shell: bash
+        env:
+          # 색이 켜지면 'Running N tests' 문구 한가운데 색 코드가 끼어 보고 단계·집계의 grep 이 빗나간다.
+          NO_COLOR: '1'
+        run: pnpm exec playwright test -c playwright.auth-initial.config.ts 2>&1 | tee "$RUNNER_TEMP/auth-initial-e2e.log"
+
+      - name: Report observation failure
+        id: report
+        if: ${{ !cancelled() && (steps.checkout.outcome == 'failure' || steps.corepack.outcome == 'failure' || steps.node.outcome == 'failure' || steps.deps.outcome == 'failure' || steps.build.outcome == 'failure' || steps.browser.outcome == 'failure' || steps.e2e.outcome == 'failure') }}
+        timeout-minutes: 1
+        # 체크아웃이 실패해도 돌아야 하므로 저장소 폴더가 아니라 작업 공간 루트에서 돈다.
+        working-directory: ${{ github.workspace }}
+        shell: bash
+        env:
+          OUT_CHECKOUT: ${{ steps.checkout.outcome }}
+          OUT_COREPACK: ${{ steps.corepack.outcome }}
+          OUT_NODE: ${{ steps.node.outcome }}
+          OUT_DEPS: ${{ steps.deps.outcome }}
+          OUT_BUILD: ${{ steps.build.outcome }}
+          OUT_BROWSER: ${{ steps.browser.outcome }}
+          OUT_E2E: ${{ steps.e2e.outcome }}
+          E2E_LOG: ${{ runner.temp }}/auth-initial-e2e.log
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}
+        # 집계(#1877)가 이 제목과 category 값으로 모은다 — 바꾸면 이슈의 집계 명령도 고친다.
+        run: |
+          category=''
+          failed_step=''
+          for entry in "setup:checkout:$OUT_CHECKOUT" "setup:corepack:$OUT_COREPACK" "setup:node:$OUT_NODE" \
+                       "setup:deps:$OUT_DEPS" "build:build:$OUT_BUILD" "browser-install:browser:$OUT_BROWSER"; do
+            IFS=: read -r entry_category entry_step entry_outcome <<< "$entry"
+            if [ "$entry_outcome" = failure ]; then
+              category=$entry_category
+              failed_step=$entry_step
+              break
+            fi
+          done
+          if [ -z "$category" ]; then
+            failed_step=e2e
+            if grep -qE 'Running [0-9]+ tests? using' "$E2E_LOG" 2>/dev/null; then
+              category='test'
+            elif grep -q 'config\.webServer' "$E2E_LOG" 2>/dev/null; then
+              category=server-start
+            else
+              category=load-error
+            fi
+          fi
+          echo "::warning title=E2E observation failure::category=$category step=$failed_step run=$RUN_URL"
+          {
+            echo '### E2E observation failure'
+            echo "- 분류: \`$category\` (실패 단계: \`$failed_step\`)"
+            echo "- 실행: $RUN_URL"
+            echo '- 관찰 기간이라 Gate 는 막지 않는다. 분류·판단 기준: 추적 이슈'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload E2E traces
+        id: upload
+        if: ${{ !cancelled() && steps.e2e.outcome == 'failure' }}
+        timeout-minutes: 3
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          # 재실행(attempt)마다 이름을 달리한다 — 같은 실행 안에서 이름이 겹치면 업로드가 실패할 수 있다.
+          name: e2e-auth-initial-attempt-${{ github.run_attempt }}
+          path: frontend/apps/web/test-results/
+          retention-days: 14
+          if-no-files-found: ignore

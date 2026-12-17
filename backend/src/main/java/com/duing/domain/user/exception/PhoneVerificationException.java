@@ -56,6 +56,23 @@ public class PhoneVerificationException extends ApplicationException {
         public SmsPollQuotaExceededException() {
             super(MESSAGE, HttpStatus.SERVICE_UNAVAILABLE, "SMS_POLL_QUOTA_EXCEEDED");
         }
+
+        protected SmsPollQuotaExceededException(String message, HttpStatus status, String code) {
+            super(message, status, code);
+        }
+    }
+
+    /**
+     * 한 클라이언트 IP(네트워크)의 Octomo 일일 몫 초과 — 전역 상한의 하위 경우라 QR 경로의 기존 강등 catch 를 그대로 탄다.
+     * 공유 IP 사용자가 할 수 있는 대응은 네트워크를 바꾸는 것뿐이라 그 안내를 준다.
+     */
+    public static class SmsPollNetworkQuotaExceededException extends SmsPollQuotaExceededException {
+        private static final String MESSAGE =
+                "지금 쓰는 네트워크에서 오늘 확인할 수 있는 인증 횟수를 넘었습니다. 모바일 데이터 등 다른 네트워크로 바꿔 다시 시도해주세요.";
+
+        public SmsPollNetworkQuotaExceededException() {
+            super(MESSAGE, HttpStatus.SERVICE_UNAVAILABLE, "SMS_POLL_NETWORK_QUOTA_EXCEEDED");
+        }
     }
 
     /** 미존재·미인증·만료(완료 창 초과 포함)·용도 불일치 세션으로 완료(signup 등)를 시도 — 사유 미특정 단일 403 (spec §7.8). */
