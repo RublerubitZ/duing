@@ -117,7 +117,7 @@ dependencies {
 // AWS SDK BOM. Testcontainers 는 Boot 3.5.16 BOM 이 1.21.4 를 관리한다(1.21.4 미만은 Docker 29 에서 컨테이너 기동 실패).
 dependencyManagement {
     imports {
-        mavenBom("software.amazon.awssdk:bom:2.59.16")
+        mavenBom("software.amazon.awssdk:bom:2.60.3")
     }
 }
 
