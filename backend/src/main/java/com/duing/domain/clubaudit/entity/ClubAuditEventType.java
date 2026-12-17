@@ -7,9 +7,9 @@ import java.util.Set;
  *
  * <p>가입 링크 6종과 총동연 조치 3종, 회비 15종(V105), 시설 설정 1종(V116), 동아리 상태 2종(V127),
  * 회장 경로 개인정보 열람 2종(V128), 총동연 강제 폐기 1종(V129), 지원자 번호 열람 1종(V130),
- * 가입 요청자 번호 열람 1종(V131)이 있다.
+ * 가입 요청자 번호 열람 1종(V131), 총동연의 등록 신청 명단 열람 1종(V143)이 있다.
  * 값을 추가할 때는 {@code club_audit_event.event_type} 의 CHECK 제약도
- * 마이그레이션으로 함께 갱신해야 한다(V102·V104·V105·V116·V127·V128·V129·V130·V131).
+ * 마이그레이션으로 함께 갱신해야 한다(V102·V104·V105·V116·V127·V128·V129·V130·V131·V143).
  */
 public enum ClubAuditEventType {
 
@@ -88,7 +88,12 @@ public enum ClubAuditEventType {
      * 열람({@link #MEMBER_PHONE_VIEWED})과 종류를 나누는 이유는 대상이 가입 요청이라 참조 키가 다르기 때문이다.
      * 화면 라벨: "가입 요청자 휴대폰 열람".
      */
-    JOIN_REQUEST_PHONE_VIEWED;
+    JOIN_REQUEST_PHONE_VIEWED,
+    /**
+     * 총동연이 동아리 등록 신청의 명단·지도교수 정보를 열람했다(V143) — detail {"registrationId"}.
+     * 값을 실어 보낸 조회마다 남긴다(중복 제거 없음). 파기됐거나 풀지 못해 싣지 않은 조회는 남기지 않는다.
+     */
+    CLUB_REGISTRATION_VIEWED;
 
     private static final Set<ClubAuditEventType> FEE_ACCOUNT_CHANGE_TYPES = Set.of(FEE_ACCOUNT_UPDATED, FEE_ACCOUNT_DELETED);
 

@@ -30,7 +30,7 @@ public interface AdminClubRegistrationApi {
                     + "requester 는 신청자가 탈퇴했으면 null 이다. purgeScheduledAt 은 심사 대기이거나 이미 파기됐으면 null 이다. "
                     + "data 가 null 이면 총동연이 직접 만든(학생 신청이 아닌) 동아리다(200). 없거나 삭제된(신청 취소·폐쇄) 동아리는 404. "
                     + "명단 개인정보가 들어 응답은 캐시하지 않는다(Cache-Control: no-store). "
-                    + "신청 자료를 내줄 때마다 조회한 계정·신청 id 를 서버 로그에 남긴다(명단 값은 남기지 않는다).")
+                    + "명단·지도교수를 실어 보낸 조회는 감사 이력(club_audit_event, CLUB_REGISTRATION_VIEWED)에 남는다(명단 값은 남기지 않는다).")
     @GetMapping("/admin/clubs/{clubId}/registration")
     ResponseEntity<ApiResponse<AdminClubRegistrationResponse>> getClubRegistration(
             @PathVariable Long clubId,
