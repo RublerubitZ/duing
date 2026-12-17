@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 
 import com.duing.domain.application.repository.ApplicationRepository;
 import com.duing.domain.draft.repository.ApplicationDraftRepository;
+import com.duing.domain.facilitybooking.repository.FacilityBookingRepository;
 import com.duing.domain.user.repository.PhoneVerificationEventRepository;
 import com.duing.domain.user.repository.PhoneVerificationRepository;
 import com.duing.domain.user.repository.UserRepository;
@@ -44,6 +45,7 @@ class PiiRetentionJobCutoffTest {
     @Mock PhoneVerificationRepository phoneVerificationRepository;
     @Mock PhoneVerificationEventRepository phoneVerificationEventRepository;
     @Mock ApplicationDraftRepository applicationDraftRepository;
+    @Mock FacilityBookingRepository facilityBookingRepository;
     // mock 트랜잭션 매니저면 TransactionTemplate 이 콜백을 그대로 실행하므로 단계 호출 인자 단언은 그대로 유효하다.
     @Mock PlatformTransactionManager platformTransactionManager;
 
@@ -64,7 +66,7 @@ class PiiRetentionJobCutoffTest {
                 new RetentionProperties(true, window, applicationAnswerWindow),
                 SEOUL_CLOCK, userRepository, applicationRepository,
                 phoneVerificationRepository, phoneVerificationEventRepository, applicationDraftRepository,
-                platformTransactionManager);
+                facilityBookingRepository, platformTransactionManager);
     }
 
     @Test
@@ -79,6 +81,7 @@ class PiiRetentionJobCutoffTest {
         verify(userRepository).anonymizeExpiredUsers(expected);
         verify(applicationRepository).scrubExpiredApplicationAnswers(expected);
         verify(phoneVerificationEventRepository).deleteExpiredEvents(expected);
+        verify(facilityBookingRepository).clearContactPhonesOfWithdrawnApplicants(expected);
     }
 
     @Test
@@ -113,6 +116,7 @@ class PiiRetentionJobCutoffTest {
         job(Period.ZERO, Period.ofMonths(6)).run();
 
         verifyNoInteractions(userRepository, applicationRepository,
-                phoneVerificationRepository, phoneVerificationEventRepository, applicationDraftRepository);
+                phoneVerificationRepository, phoneVerificationEventRepository, applicationDraftRepository,
+                facilityBookingRepository);
     }
 }
