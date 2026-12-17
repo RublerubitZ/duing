@@ -34,7 +34,9 @@ repositories {
     mavenCentral()
 }
 
+// 6.12 뒤의 6.x 는 보안 수정이 있는 모듈만 올라온다 — jpa 6.12.3(core 6.12.2)이 정렬 HQL 인젝션 수정판(GHSA-3rx4-26mp-6828·GHSA-f9hj-r2mf-xmh2)이고 apt 는 6.12 가 마지막이라 버전을 나눈다.
 val queryDslVersion = "6.12.3"
+val queryDslAptVersion = "6.12"
 
 dependencies {
     // Spring Boot starters
@@ -55,7 +57,7 @@ dependencies {
     implementation("io.github.openfeign.querydsl:querydsl-jpa:${queryDslVersion}") {
         exclude(group = "io.projectreactor", module = "reactor-core")
     }
-    annotationProcessor("io.github.openfeign.querydsl:querydsl-apt:${queryDslVersion}:jpa") {
+    annotationProcessor("io.github.openfeign.querydsl:querydsl-apt:${queryDslAptVersion}:jpa") {
         exclude(group = "io.projectreactor", module = "reactor-core")
     }
 
