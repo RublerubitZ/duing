@@ -23,7 +23,7 @@ const EFFECTIVE_DATE = addDaysIso(REVISED_DATE, 7);
 const OPERATOR = '두잉(Duing) 운영팀';
 const CONTACT_EMAIL = 'duing.official@gmail.com';
 // 처리방침 4조의 '제공받는 자' 연락처 — 집행부가 바뀌면 계정도 바뀔 수 있다.
-const FEDERATION_CONTACT = '인스타그램 @du_brigde37';
+const FEDERATION_CONTACT = '인스타그램 @du_38_bridge';
 const PRIVACY_OFFICER = '구승율';
 const PRIVACY_OFFICER_TITLE = '팀장';
 // 회원 탈퇴 시 개인정보 파기 잡(PII Retention)의 실제 보관기간과 일치시킨다.
