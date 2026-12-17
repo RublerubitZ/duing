@@ -11,6 +11,7 @@ import com.duing.domain.club.entity.ClubStatus;
 import com.duing.domain.club.service.ClubClosureService;
 import com.duing.domain.club.service.ClubService;
 import com.duing.domain.club.service.dto.command.CloseClubCommand;
+import com.duing.domain.club.service.dto.command.UpdateClubCommand;
 import com.duing.domain.club.service.dto.command.UpdateClubStatusCommand;
 import com.duing.domain.clubregistration.service.ClubRegistrationService;
 import com.duing.domain.user.entity.User;
@@ -118,6 +119,44 @@ class ClubRegistrationResubmitControllerTest extends IntegrationTestBase {
     }
 
     @Test
+    @DisplayName("총동연이 로고를 바꾸고 반려했어도 채워진 로고 그대로 다시 신청할 수 있다")
+    void resubmissionKeepsLogoReplacedByAdmin() {
+        ClubRegistrationFixture.Builder builder = ClubRegistrationFixture.college("공대밴드", 7);
+        builder.logoUrl = STUB_PREFIX + seedLogo(requester.getId());
+        Long rejectedClubId = clubRegistrationService.submit(builder.toCommand(requester.getId()));
+        String adminLogoKey = seedLogo(admin.getId());
+        replaceLogoAsAdmin(rejectedClubId, STUB_PREFIX + adminLogoKey);
+        reject(rejectedClubId);
+        builder.logoUrl = STUB_PREFIX + adminLogoKey;
+
+        Long newClubId = submit(builder.toRequestBody())
+                .statusCode(HttpStatus.CREATED.value())
+                .extract().jsonPath().getLong("data.clubId");
+
+        assertThat(jdbcTemplate.queryForObject("SELECT logo_url FROM club WHERE id = ?", String.class, newClubId))
+                .isEqualTo(STUB_PREFIX + adminLogoKey);
+        assertThat(uploadedObjectRepository.findByStorageKey(adminLogoKey).orElseThrow().getStatus())
+                .as("취소 때 해제된 로고가 다시 활성화돼 파기되지 않는다").isEqualTo(UploadedObjectStatus.ACTIVE);
+    }
+
+    @Test
+    @DisplayName("다시 신청에서도 반려 건의 로고가 아닌 남의 로고는 400 이고 앞선 취소까지 롤백된다")
+    void resubmissionRejectsOtherUsersLogo() {
+        ClubRegistrationFixture.Builder builder = ClubRegistrationFixture.college("공대밴드", 7);
+        builder.logoUrl = STUB_PREFIX + seedLogo(requester.getId());
+        Long rejectedClubId = clubRegistrationService.submit(builder.toCommand(requester.getId()));
+        reject(rejectedClubId);
+        builder.logoUrl = STUB_PREFIX + seedLogo(admin.getId());
+
+        submit(builder.toRequestBody())
+                .statusCode(HttpStatus.BAD_REQUEST.value())
+                .body("message", equalTo("본인이 업로드한 이미지만 첨부할 수 있습니다."));
+
+        assertThat(jdbcTemplate.queryForObject("SELECT deleted_at IS NULL FROM club WHERE id = ?",
+                Boolean.class, rejectedClubId)).isTrue();
+    }
+
+    @Test
     @DisplayName("다시 신청이 요건 검사에서 실패하면 앞선 반려 건 취소까지 롤백된다")
     void failedResubmissionRollsBackCancellation() {
         String logoKey = seedLogo(requester.getId());
@@ -179,6 +218,12 @@ class ClubRegistrationResubmitControllerTest extends IntegrationTestBase {
 
     private void reject(Long clubId) {
         clubService.updateStatus(new UpdateClubStatusCommand(clubId, ClubStatus.REJECTED, "회칙 보완 필요", admin.getId()));
+    }
+
+    private void replaceLogoAsAdmin(Long clubId, String logoUrl) {
+        clubService.updateAsAdmin(new UpdateClubCommand(clubId, admin.getId(),
+                null, null, null, null, logoUrl, null, null, null, null, null, null, null, null, null, null, null,
+                null, null, null, null, null, null, null, null, null, null, null));
     }
 
     private ValidatableResponse submit(Map<String, Object> body) {
