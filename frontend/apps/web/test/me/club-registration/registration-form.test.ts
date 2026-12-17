@@ -158,7 +158,7 @@ describe('toSubmitPayload', () => {
       privacyConsent: true,
       provisionConsent: true,
       noticeConsent: true,
-      // 종교 분과가 아니면 체크가 남아 있어도 보내지 않는다.
+      // 종교 동아리가 아니면 체크가 남아 있어도 보내지 않는다.
       sensitiveConsent: false,
     });
     expect(toSubmitPayload({ ...filledCentralValues(), division: '종교' }).sensitiveConsent).toBe(true);

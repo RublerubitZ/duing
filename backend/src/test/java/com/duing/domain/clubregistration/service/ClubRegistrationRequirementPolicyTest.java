@@ -361,7 +361,7 @@ class ClubRegistrationRequirementPolicyTest {
     }
 
     @Test
-    @DisplayName("공통 항목(이름·카테고리·한 줄 소개·활동 소개·동의 2개)이 기준을 벗어나면 거부된다")
+    @DisplayName("공통 항목(이름·카테고리·한 줄 소개·활동 소개·동의 3개)이 기준을 벗어나면 거부된다")
     void commonFieldsAreChecked() {
         assertThat(rejectionOf(ClubRegistrationFixture.college("  ", 7))).isEqualTo("동아리 이름을 입력해 주세요.");
         assertThat(rejectionOf(ClubRegistrationFixture.college("가".repeat(101), 7)))

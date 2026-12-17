@@ -5,7 +5,7 @@ import { detailToRegistrationValues, prefillNotice, reapplyNote } from '@/app/me
 import { APPLICANT, detailOf } from './club-registration.data';
 
 describe('detailToRegistrationValues', () => {
-  it('파기 전 반려 신청은 명단·임원·지도교수·회칙까지 채우고, 동의 2개만 다시 받는다', () => {
+  it('파기 전 반려 신청은 명단·임원·지도교수·회칙까지 채우고, 동의만 다시 받는다', () => {
     const values = detailToRegistrationValues(detailOf(), APPLICANT);
     expect(values).toMatchObject({
       name: '두잉 코딩',

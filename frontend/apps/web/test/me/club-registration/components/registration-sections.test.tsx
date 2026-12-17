@@ -306,14 +306,14 @@ describe('RepresentativeSection', () => {
         name: '(필수) 명단에 적은 회원·임원·지도교수에게 위 내용을 미리 알렸고, 원하지 않는 분은 뺐어요',
       }),
     ).not.toBeChecked();
-    expect(screen.getByRole('checkbox', { name: '(필수) 총동아리연합회와 학교에 제공하는 데 동의해요' })).not.toBeChecked();
+    expect(screen.getByRole('checkbox', { name: '(필수) 내 개인정보를 총동아리연합회와 학교에 제공하는 데 동의해요' })).not.toBeChecked();
     expect(screen.getByRole('link', { name: '내용 보기' })).toHaveAttribute('href', '/terms#privacy');
   });
 
   it.each([
-    [true, '이름, 학번, 학과, 전화번호', /심사가 끝난 뒤\(승인·반려·취소\) 45일, 신청자 이름·학번은 회원 탈퇴 후 45일/],
+    [true, '이름, 학번, 학과, 전화번호, 임원 직책', /심사가 끝난 뒤\(승인·반려·취소\) 45일, 신청자 이름·학번은 회원 탈퇴 후 45일/],
     // 소속을 고르기 전에는 더 넓은 중앙동아리 기준으로 알린다.
-    [null, '이름, 학번, 학과, 전화번호', /심사가 끝난 뒤\(승인·반려·취소\) 45일/],
+    [null, '이름, 학번, 학과, 전화번호, 임원 직책', /심사가 끝난 뒤\(승인·반려·취소\) 45일/],
     [false, '이름, 학번', /^신청자 이름·학번은 회원 탈퇴 후 45일$/],
   ])('동의 칸 앞에서 목적·항목·보유 기간·거부권을 알린다(중앙동아리 %s)', (centralClub, items, retention) => {
     render(
@@ -360,7 +360,7 @@ describe('RepresentativeSection', () => {
     renderWith({ centralClub: false });
     expect(screen.queryByRole('heading', memberNotice)).toBeNull();
     expect(screen.getByText(/신청서에 지도교수의 이름·소속을 적어/)).toBeInTheDocument();
-    expect(screen.getByRole('checkbox', { name: '(필수) 총동아리연합회에 제공하는 데 동의해요' })).not.toBeChecked();
+    expect(screen.getByRole('checkbox', { name: '(필수) 내 개인정보를 총동아리연합회에 제공하는 데 동의해요' })).not.toBeChecked();
     expect(screen.getByRole('checkbox', { name: /다른 사람의 정보를 적었다면/ })).toBeInTheDocument();
   });
 

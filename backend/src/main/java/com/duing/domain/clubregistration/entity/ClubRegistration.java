@@ -81,7 +81,7 @@ public class ClubRegistration {
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
 
-    /** 제출 — 동의 2개는 모두 필수라 동의 시각이 곧 제출 시각이다. */
+    /** 제출 — 동의는 모두 필수라 동의 시각이 곧 제출 시각이다. */
     public static ClubRegistration submit(Long clubId, Long requesterUserId, boolean centralClub, int memberCount,
                                           int minMembersRequired, String encryptedDetails,
                                           boolean advisorConsentConfirmed, String bylawsText,

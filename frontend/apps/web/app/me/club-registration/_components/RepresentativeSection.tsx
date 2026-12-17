@@ -48,7 +48,7 @@ function collectionRows(centralClub: boolean): NoticeRow[] {
         ? '동아리 등록 신청 접수·심사와 결과 안내, 등록 확인을 위한 회원 명단의 학교 제출'
         : '동아리 등록 신청 접수·심사와 결과 안내',
     },
-    { term: '항목', detail: centralClub ? '이름, 학번, 학과, 전화번호' : '이름, 학번' },
+    { term: '항목', detail: centralClub ? '이름, 학번, 학과, 전화번호, 임원 직책' : '이름, 학번' },
     {
       term: '보유 기간',
       detail: centralClub
@@ -154,10 +154,8 @@ export function RepresentativeSection({ values, errorOf, onChange, onTouch, appl
           <dd className="font-semibold tabular-nums text-ink-deep">{formatPhone(applicant.phone)}</dd>
         </div>
       </dl>
-      <NoticeBox title="개인정보 수집·이용 안내" rows={collectionRows(centralClub)} />
-      <NoticeBox title="개인정보 제3자 제공 안내" rows={provisionRows(centralClub)} />
-      <MemberNotice centralClub={centralClub} religion={religion} />
-      <div className="flex flex-col">
+      <div className="flex flex-col gap-1">
+        <NoticeBox title="개인정보 수집·이용 안내" rows={collectionRows(centralClub)} />
         <CheckboxRow
           fieldKey="privacyConsent"
           label={
@@ -180,12 +178,15 @@ export function RepresentativeSection({ values, errorOf, onChange, onTouch, appl
             </Link>
           }
         />
+      </div>
+      <div className="flex flex-col gap-1">
+        <NoticeBox title="개인정보 제3자 제공 안내" rows={provisionRows(centralClub)} />
         <CheckboxRow
           fieldKey="provisionConsent"
           label={
             <>
               <span className="text-charcoal-3">(필수)</span>{' '}
-              {centralClub ? '총동아리연합회와 학교에 제공하는 데 동의해요' : '총동아리연합회에 제공하는 데 동의해요'}
+              {centralClub ? '내 개인정보를 총동아리연합회와 학교에 제공하는 데 동의해요' : '내 개인정보를 총동아리연합회에 제공하는 데 동의해요'}
             </>
           }
           checked={values.provisionConsent}
@@ -193,6 +194,9 @@ export function RepresentativeSection({ values, errorOf, onChange, onTouch, appl
           onCheckedChange={(provisionConsent) => onChange({ provisionConsent })}
           onBlur={() => onTouch('provisionConsent')}
         />
+      </div>
+      <div className="flex flex-col gap-1">
+        <MemberNotice centralClub={centralClub} religion={religion} />
         <CheckboxRow
           fieldKey="noticeConsent"
           label={
