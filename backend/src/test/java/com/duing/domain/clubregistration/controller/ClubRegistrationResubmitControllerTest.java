@@ -157,6 +157,21 @@ class ClubRegistrationResubmitControllerTest extends IntegrationTestBase {
     }
 
     @Test
+    @DisplayName("반려 건의 로고와 같아도 두잉에 올린 동아리 로고가 아니면 400 이다")
+    void resubmissionRejectsExternalLogoSetByAdmin() {
+        ClubRegistrationFixture.Builder builder = ClubRegistrationFixture.college("공대밴드", 7);
+        Long rejectedClubId = clubRegistrationService.submit(builder.toCommand(requester.getId()));
+        String externalLogoUrl = "https://evil.example.com/logo.png";
+        replaceLogoAsAdmin(rejectedClubId, externalLogoUrl);
+        reject(rejectedClubId);
+        builder.logoUrl = externalLogoUrl;
+
+        submit(builder.toRequestBody())
+                .statusCode(HttpStatus.BAD_REQUEST.value())
+                .body("message", equalTo("로고는 두잉에 올린 동아리 로고 이미지만 쓸 수 있습니다."));
+    }
+
+    @Test
     @DisplayName("다시 신청이 요건 검사에서 실패하면 앞선 반려 건 취소까지 롤백된다")
     void failedResubmissionRollsBackCancellation() {
         String logoKey = seedLogo(requester.getId());
