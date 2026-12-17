@@ -7,6 +7,7 @@ import com.duing.common.TestcontainersConfiguration;
 import com.duing.common.fixture.UserFixture;
 import com.duing.domain.club.entity.Club;
 import com.duing.domain.club.entity.ClubCategory;
+import com.duing.domain.club.entity.ClubStatus;
 import com.duing.domain.club.repository.ClubRepository;
 import com.duing.domain.facility.entity.Facility;
 import com.duing.domain.facility.entity.FacilityReservation;
@@ -83,9 +84,12 @@ class AdminFacilityCrawlAcceptanceTest extends IntegrationTestBase {
     void clubGroupingIncludesUnmatchedSubjects() {
         Facility facility = saveFacility("크롤현황연습실");
         Club securedClub = clubRepository.save(Club.create("고정관념", ClubCategory.OTHER, "분과", "설명", null));
+        securedClub.changeStatus(ClubStatus.ACTIVE, null, null);
         securedClub.changeFacilitySecuredTimeTarget(true);
         clubRepository.save(securedClub);
-        clubRepository.save(Club.create("ABC동아리", ClubCategory.OTHER, "분과", "설명", null)); // 플래그 OFF
+        Club plainClub = Club.create("ABC동아리", ClubCategory.OTHER, "분과", "설명", null); // 플래그 OFF
+        plainClub.changeStatus(ClubStatus.ACTIVE, null, null);
+        clubRepository.save(plainClub);
         YearMonth currentMonth = YearMonth.now(clock);
         LocalDate firstDate = currentMonth.atDay(10);
         LocalDate secondDate = currentMonth.atDay(11);

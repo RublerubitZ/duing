@@ -39,7 +39,9 @@ import com.duing.domain.user.exception.UserException;
 import com.duing.domain.user.repository.UserRepository;
 import com.duing.global.config.PublicApiCacheConfig;
 import com.duing.global.exception.PostgresConstraintViolations;
+import com.duing.global.file.FilePurpose;
 import com.duing.global.file.UploadedObjectService;
+import com.duing.global.file.exception.FileException;
 import com.duing.global.frontend.event.ClubPublicPageChangedEvent;
 import com.duing.global.monitoring.event.ClubCreatedEvent;
 import com.duing.global.monitoring.event.ClubStatusChangedEvent;
@@ -261,7 +263,7 @@ public class GeneralClubService implements ClubService {
     public void update(UpdateClubCommand updateClubCommand) {
         // 프로필 보완 게이트(D6) — 재심사 보완(PENDING_APPROVAL·REJECTED)을 허용해야 하므로 운영 행위 게이트를 쓰지 않는다.
         clubAuthService.requireEditableClubManager(updateClubCommand.requesterId(), updateClubCommand.clubId());
-        applyProfileUpdate(updateClubCommand);
+        applyProfileUpdate(updateClubCommand, true);
     }
 
     @Override
@@ -269,10 +271,10 @@ public class GeneralClubService implements ClubService {
     public void updateAsAdmin(UpdateClubCommand updateClubCommand) {
         // 총동연(ADMIN) 수정 — 웹 계층 @PreAuthorize("hasRole('ADMIN')") 가 권한을 이미 검증한다.
         // 리더 멤버십·동아리 상태 게이트 없이 조회 가능한(soft-delete 되지 않은) 모든 상태의 동아리를 수정한다.
-        applyProfileUpdate(updateClubCommand);
+        applyProfileUpdate(updateClubCommand, false);
     }
 
-    private void applyProfileUpdate(UpdateClubCommand updateClubCommand) {
+    private void applyProfileUpdate(UpdateClubCommand updateClubCommand, boolean byClubManager) {
         // 잠그고 읽는다 — 잠그지 않으면 전 컬럼 UPDATE 가 그사이 커밋된 승인·운영 중단·폐쇄(status·deleted_at)를 옛 값으로 덮는다.
         // 이 트랜잭션의 첫 동아리 엔티티 조회여야 한다(먼저 읽어 두면 잠금 조회가 1차 캐시의 옛 엔티티를 돌려준다).
         Club club = clubRepository.findByIdForUpdate(updateClubCommand.clubId())
@@ -298,7 +300,11 @@ public class GeneralClubService implements ClubService {
             throw new ClubException.DuplicateClubNameException();
         }
         // 개명 경합 분류(flush try/catch) 뒤에 활성화 — 활성화 잠금 조회가 flush 를 유발해도 409 분류를 가로채지 않는다.
-        uploadedObjectService.activate(updateClubCommand.logoUrl(), updateClubCommand.coverUrl());
+        if (byClubManager && (club.getStatus() == ClubStatus.PENDING_APPROVAL || club.getStatus() == ClubStatus.REJECTED)) {
+            activateOwnChangedImages(updateClubCommand.requesterId(), previousLogoUrl, previousCoverUrl, club);
+        } else {
+            uploadedObjectService.activate(updateClubCommand.logoUrl(), updateClubCommand.coverUrl());
+        }
         // 교체·비우기로 빠진 옛 로고·커버는 해제(#1153) — 새 값을 먼저 확정한 뒤.
         uploadedObjectService.releaseIfReplaced(previousLogoUrl, club.getLogoUrl());
         uploadedObjectService.releaseIfReplaced(previousCoverUrl, club.getCoverUrl());
@@ -321,6 +327,24 @@ public class GeneralClubService implements ClubService {
         }
         // 공개 상세 재생성(#1356) — 리더 수정·총동연 수정이 모두 이 지점을 지난다(로고·커버·태그·연락처 공개 범위 포함).
         eventPublisher.publishEvent(new ClubPublicPageChangedEvent(club.getId()));
+    }
+
+    /**
+     * 승인 전 동아리의 회장은 등록 신청만 한 학생일 수 있다 — 바꾼 로고·커버는 등록 신청과 같이 본인이 그 목적으로 올린 이미지만
+     * 받는다. 외부 주소면 심사 화면을 연 총동연 브라우저가 그 서버로 요청을 보낸다. 그대로 다시 보낸 값(총동연이 올린 로고 등)은 보지 않는다.
+     */
+    private void activateOwnChangedImages(Long requesterId, String previousLogoUrl, String previousCoverUrl, Club club) {
+        String changedLogoUrl = changedImageUrl(previousLogoUrl, club.getLogoUrl());
+        String changedCoverUrl = changedImageUrl(previousCoverUrl, club.getCoverUrl());
+        if ((changedLogoUrl != null && !uploadedObjectService.isUploadFor(FilePurpose.LOGO, changedLogoUrl))
+                || (changedCoverUrl != null && !uploadedObjectService.isUploadFor(FilePurpose.COVER, changedCoverUrl))) {
+            throw new FileException.UploadNotOwnedException();
+        }
+        uploadedObjectService.activateOwnedBy(requesterId, changedLogoUrl, changedCoverUrl);
+    }
+
+    private static String changedImageUrl(String previousUrl, String currentUrl) {
+        return currentUrl == null || currentUrl.isBlank() || currentUrl.equals(previousUrl) ? null : currentUrl;
     }
 
     @Override
