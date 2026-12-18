@@ -183,6 +183,18 @@ describe('카카오 콜백 페이지', () => {
     expect(identifySpy).not.toHaveBeenCalled();
   });
 
+  it('응답에 닉네임 칸이 빠져 있어도 증표를 닉네임 없이 보관해 연결 안내로 보낸다', async () => {
+    storeAttempt({ intent: 'login', next: null, rememberMe: false });
+    arriveAt(`/login/kakao/callback?code=kakao-code&state=${STATE}`);
+    confirmSignedOut();
+    captureKakaoLogin({ linked: false, user: null, linkTicket: 'ticket-1' });
+
+    renderCallback();
+
+    await waitFor(() => expect(hardReplaceSpy).toHaveBeenCalledWith('/login?kakao=link'));
+    expect(readKakaoLinkTicket()).toEqual({ linkTicket: 'ticket-1', kakaoNickname: null });
+  });
+
   it('연결됐다면서 회원 정보가 없는 응답이면 증표를 보관하지 않고 실패를 알린다', async () => {
     storeAttempt({ intent: 'login', next: null, rememberMe: false });
     arriveAt(`/login/kakao/callback?code=kakao-code&state=${STATE}`);
@@ -373,5 +385,6 @@ describe('카카오 콜백 페이지', () => {
     renderCallback();
 
     await waitFor(() => expect(hardReplaceSpy).toHaveBeenCalledWith('/login'));
+    expect(screen.queryByText('카카오 로그인을 확인하고 있어요')).not.toBeInTheDocument();
   });
 });

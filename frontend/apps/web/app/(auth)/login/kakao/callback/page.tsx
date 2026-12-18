@@ -6,6 +6,8 @@ import { KakaoCallbackPanel } from './_components/KakaoCallbackPanel';
 export const metadata: Metadata = {
   title: '카카오 로그인 | 두잉',
   robots: { index: false, follow: false },
+  // 주소의 code·state 가 Referer 로 새지 않게 출처만 보낸다(no-referrer 는 Origin 검사와 엮일 수 있다).
+  referrer: 'origin',
 };
 
 export default function KakaoCallbackPage() {

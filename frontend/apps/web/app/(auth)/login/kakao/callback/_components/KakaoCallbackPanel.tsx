@@ -142,6 +142,9 @@ export function KakaoCallbackPanel() {
     return () => window.clearTimeout(waitTimer);
   }, [isVerified]);
 
+  // 꺼진 빌드는 로그인 화면으로 옮기는 중이다 — 확인 중 문구를 잠깐이라도 보이지 않는다.
+  if (!isKakaoLoginEnabled()) return null;
+
   if (failure !== null) {
     return (
       <div className="w-full max-w-[400px] text-center">

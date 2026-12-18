@@ -295,7 +295,9 @@ function LoginForm() {
               <button
                 type="button"
                 onClick={cancelKakaoLink}
-                className="mt-2 text-xs text-charcoal-2 underline underline-offset-2 transition-colors hover:text-charcoal"
+                // 제출 중 취소는 막는다 — 진행 중인 제출은 이미 쥔 증표로 연결 요청을 보낸다.
+                disabled={isSubmitting}
+                className="mt-2 text-xs text-charcoal-2 underline underline-offset-2 transition-colors enabled:hover:text-charcoal disabled:opacity-50"
               >
                 카카오 연결 취소
               </button>

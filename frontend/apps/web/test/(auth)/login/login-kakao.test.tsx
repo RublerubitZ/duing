@@ -167,6 +167,32 @@ describe('로그인 화면에서 카카오 연결', () => {
     expect(captureSpy).toHaveBeenCalledWith('kakao_linked', { source: 'login' });
   });
 
+  it('로그인 응답을 기다리는 동안에는 연결을 취소할 수 없고, 응답이 오면 그대로 연결한다', async () => {
+    arriveWithLinkTicket('홍길동');
+    // 로그인 응답을 붙잡아 둔다 — 취소가 늦게 눌려도 진행 중인 제출은 옛 증표로 연결 요청을 보낸다.
+    let releaseLogin: () => void = () => undefined;
+    const loginGate = new Promise<void>((resolve) => {
+      releaseLogin = resolve;
+    });
+    server.use(
+      http.post(`${BASE}/auth/web/login`, async () => {
+        await loginGate;
+        return HttpResponse.json({ ok: true, data: { user: MEMBER }, message: null });
+      }),
+    );
+    const linkRequests = captureLinkRequests();
+    const user = userEvent.setup();
+    renderLoginForm();
+    await screen.findByText(/연결합니다/);
+
+    await submitCredentials(user);
+
+    await waitFor(() => expect(screen.getByRole('button', { name: '카카오 연결 취소' })).toBeDisabled());
+    releaseLogin();
+    await waitFor(() => expect(hardReplaceSpy).toHaveBeenCalledWith('/apply/3'));
+    expect(linkRequests).toEqual([{ linkTicket: 'ticket-1', currentPassword: 'Abcd1234!' }]);
+  });
+
   it('로그인은 됐는데 연결만 실패하면 자동으로 넘어가지 않고 사유와 계속하기를 보인다', async () => {
     arriveWithLinkTicket('홍길동');
     acceptLogin();

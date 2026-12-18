@@ -140,7 +140,11 @@ export function consumeKakaoAttempt(state: string | null, now: number = Date.now
 
 export function saveKakaoLinkTicket(ticket: StoredKakaoLinkTicket): void {
   try {
-    window.sessionStorage.setItem(LINK_TICKET_KEY, JSON.stringify(ticket));
+    // 응답에 닉네임 칸이 빠져 undefined 면 JSON 에서 키가 사라져 읽을 때 거절된다 — null 로 맞춘다.
+    window.sessionStorage.setItem(
+      LINK_TICKET_KEY,
+      JSON.stringify({ ...ticket, kakaoNickname: ticket.kakaoNickname ?? null }),
+    );
   } catch {
     // 저장하지 못하면 연결 안내가 뜨지 않을 뿐이다 — 로그인은 그대로 된다.
   }
