@@ -2,11 +2,13 @@ package com.duing.domain.user.api;
 
 import com.duing.domain.user.controller.dto.request.CompletePasswordResetRequest;
 import com.duing.domain.user.controller.dto.request.IssuePhoneVerificationRequest;
+import com.duing.domain.user.controller.dto.request.KakaoLoginRequest;
 import com.duing.domain.user.controller.dto.request.LoginRequest;
 import com.duing.domain.user.controller.dto.request.PasswordResetStartRequest;
 import com.duing.domain.user.controller.dto.request.PhoneVerificationStatusRequest;
 import com.duing.domain.user.controller.dto.request.RefreshRequest;
 import com.duing.domain.user.controller.dto.request.SignupRequest;
+import com.duing.domain.user.controller.dto.response.KakaoLoginResponse;
 import com.duing.domain.user.controller.dto.response.LoginResponse;
 import com.duing.domain.user.controller.dto.response.PasswordResetStartResponse;
 import com.duing.domain.user.controller.dto.response.PhoneVerificationIssueResponse;
@@ -56,6 +58,17 @@ public interface AuthApi {
     @PostMapping("/auth/web/login")
     ResponseEntity<ApiResponse<WebLoginResponse>> webLogin(
             @Valid @RequestBody LoginRequest loginRequest,
+            HttpServletRequest httpServletRequest,
+            HttpServletResponse httpServletResponse);
+
+    @Operation(summary = "카카오 로그인(웹)",
+            description = "카카오 인가 코드로 카카오 계정을 확인한다. 그 계정이 회원에게 연결돼 있으면 HttpOnly Cookie 를 발급하고, "
+                    + "아니면 로그인시키지 않고 10분짜리 연결 증표를 돌려준다. 코드 오류 400(KAKAO_AUTH_FAILED), 정지 403, "
+                    + "요청 과다 429(KAKAO_RATE_LIMITED), 카카오 장애 502, 기능 꺼짐 503.")
+    @ApiResponses(@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "확인 완료"))
+    @PostMapping("/auth/web/kakao/login")
+    ResponseEntity<ApiResponse<KakaoLoginResponse>> webKakaoLogin(
+            @Valid @RequestBody KakaoLoginRequest kakaoLoginRequest,
             HttpServletRequest httpServletRequest,
             HttpServletResponse httpServletResponse);
 

@@ -162,6 +162,14 @@ public class User extends BaseEntity {
         this.lastLoginAt = now;
     }
 
+    /**
+     * 비밀번호 없이 들어온 로그인(카카오)의 기록 — 마지막 로그인 시각만 바꾼다.
+     * 실패 횟수와 잠금은 건드리지 않는다. 여기서 풀면 비밀번호를 추측하던 쪽에 시도 횟수가 다시 생긴다.
+     */
+    public void recordSocialLogin(LocalDateTime now) {
+        this.lastLoginAt = now;
+    }
+
     public boolean isActive() {
         return this.status == UserStatus.ACTIVE;
     }

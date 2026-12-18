@@ -13,6 +13,7 @@ import com.duing.domain.user.service.dto.command.UpdateProfileCommand;
 import com.duing.domain.user.service.dto.query.LoginResult;
 import com.duing.domain.user.service.dto.query.UserQuery;
 import com.duing.domain.user.service.dto.query.UserSearchResultQuery;
+import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
@@ -21,6 +22,12 @@ public interface UserService {
     Long signup(SignupCommand signupCommand, String clientIp, String userAgent);
 
     LoginResult login(LoginCommand loginCommand, LoginContext loginContext);
+
+    /**
+     * 카카오 회원번호에 연결된 회원을 로그인시킨다. 연결된 회원이 없으면 비어 있다(세션을 만들지 않는다).
+     * 카카오 계정 확인은 호출하기 전에 끝낸다 — 이 메서드는 카카오를 부르지 않는다.
+     */
+    Optional<LoginResult> loginWithKakao(String kakaoUserId, LoginContext loginContext);
 
     /**
      * 현재 기기 로그아웃 — refresh 토큰(1순위) 또는 access 의 sid 로 세션을 특정해 그 세션만 폐기한다
