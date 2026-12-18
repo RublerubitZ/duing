@@ -1,18 +1,26 @@
 'use client';
 
-import { Suspense, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { ApiError } from '@duing/api';
-import { useLoginMutation } from '@duing/hooks';
+import { useLinkKakaoMutation, useLoginMutation } from '@duing/hooks';
 import { loginSchema } from '@duing/schemas';
 import { cn } from '@/app/_lib/cn';
 import { toReturnRoute, toRoute } from '@/app/_lib/route';
 import { ButtonSpinner } from '@/components/loading/Spinner';
 import { captureEvent } from '@/app/_lib/analytics';
-import { recordLoggedInSessionUser } from '@/app/_lib/authBoot';
-import { clearProfileCheckSnooze } from '@/app/_lib/profileCheckSnooze';
-import posthog from 'posthog-js';
+import {
+  KAKAO_FAILED_MESSAGE,
+  clearKakaoLinkTicket,
+  isKakaoLoginEnabled,
+  kakaoErrorMessage,
+  kakaoLinkNotice,
+  readKakaoLinkTicket,
+  startKakaoAuthorization,
+  type StoredKakaoLinkTicket,
+} from '@/app/_lib/kakaoLogin';
+import { recordLoginSuccess } from '@/app/_lib/loginSuccess';
 
 const CREDENTIAL_ERROR_MESSAGE = '학번 또는 비밀번호가 올바르지 않습니다.';
 const SERVER_ERROR_MESSAGE = '일시적인 오류가 발생했어요. 잠시 후 다시 시도해주세요.';
@@ -88,6 +96,19 @@ function IconChevronLeft() {
   );
 }
 
+function IconKakao() {
+  // 카카오 디자인 가이드의 말풍선 심볼 — 버튼 배경 #FEE500 위에 검정으로 쓴다.
+  // 브랜드 로고는 BrandIcon 을 쓰는 것이 규칙이지만 SNS_BRANDS(동아리 SNS 링크용)에 카카오가 없고, 로그인 버튼 한 곳뿐이라 인라인으로 둔다.
+  return (
+    <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+      <path
+        d="M9 1.5C4.58 1.5 1 4.3 1 7.76c0 2.2 1.46 4.13 3.66 5.23l-.75 2.76c-.07.25.21.45.43.3l3.3-2.18c.44.05.9.08 1.36.08 4.42 0 8-2.8 8-6.19S13.42 1.5 9 1.5z"
+        fill="currentColor"
+      />
+    </svg>
+  );
+}
+
 function LoginForm() {
   const searchParams = useSearchParams();
   // next 는 공격자가 조작할 수 있는 값이므로 내부 절대경로만 허용한다 — toLinkRoute 가 프로토콜
@@ -108,8 +129,38 @@ function LoginForm() {
   const [error, setError] = useState<string | null>(null);
 
   const login = useLoginMutation();
+  const linkKakao = useLinkKakaoMutation();
+  const kakaoEnabled = isKakaoLoginEnabled();
+  // 카카오 콜백이 "연결되지 않은 카카오 계정"으로 돌려보낸 방문인가. 표시만 있고 증표가 없으면 평소 화면이다.
+  const linkRequested = kakaoEnabled && searchParams.get('kakao') === 'link';
+  // 증표(sessionStorage)는 마운트 뒤에 읽는다 — 운영 빌드에서는 이 폼이 클라이언트에서만 그려지지만, next dev 와
+  // 요청 시점 렌더에서는 서버에서도 그려져 초기값으로 읽으면 서버 HTML 과 첫 렌더가 어긋난다.
+  const [pendingKakaoLink, setPendingKakaoLink] = useState<StoredKakaoLinkTicket | null>(null);
+  // 증표를 읽기 전에는 카카오 버튼을 그리지 않는다 — 버튼이 잠깐 보였다가 연결 안내로 바뀌지 않게.
+  const [kakaoLinkTicketRead, setKakaoLinkTicketRead] = useState(!linkRequested);
+
+  useEffect(() => {
+    if (!linkRequested) return;
+    setPendingKakaoLink(readKakaoLinkTicket());
+    setKakaoLinkTicketRead(true);
+  }, [linkRequested]);
+
+  // 로그인은 됐는데 연결을 마치지 못한 상태의 안내 — 자동으로 넘어가지 않고 읽게 한다.
+  const [kakaoLinkFailure, setKakaoLinkFailure] = useState<string | null>(null);
 
   const isStudentIdValid = /^\d{8}$/.test(studentId);
+  const isSubmitting = login.isPending || linkKakao.isPending;
+
+  function cancelKakaoLink() {
+    clearKakaoLinkTicket();
+    setPendingKakaoLink(null);
+  }
+
+  function handleKakaoLogin() {
+    setError(null);
+    const started = startKakaoAuthorization({ intent: 'login', next: validatedNext, rememberMe });
+    if (!started) setError(KAKAO_FAILED_MESSAGE);
+  }
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
@@ -121,21 +172,42 @@ function LoginForm() {
     }
     try {
       const loggedInUser = await login.mutateAsync({ ...parsed.data, rememberMe });
-      posthog.identify(String(loggedInUser.id));
-      captureEvent('user_logged_in', { remember_me: rememberMe });
-      // 새로 로그인하면 정보 확인 팝업의 "나중에" 숨김을 푼다(스펙 D5) — 아래 하드 이동이 문서 한정 숨김도 함께 지운다.
-      clearProfileCheckSnooze();
-      // 이동 전에 공유 표지를 새 계정으로 쓴다 — 다른 탭의 바뀜으로 이 문서가 막혀 부트스트랩이 쓰지 않아도 다른 탭이 곧바로 알아채게.
-      recordLoggedInSessionUser(loggedInUser.id);
-      // 복귀는 라우터가 아니라 문서 하드 이동이다. 게스트가 MY 탭 등으로 /me·/manage 를 클라이언트
-      // 내비게이션(프리페치·클릭)하면 미들웨어의 307(→/login) 결과가 라우터 캐시에 그 경로 키로 남고
-      // (staleTimes.dynamic 180초), 로그인 뒤 router.replace(next) 는 서버(미들웨어)에 다시 묻지 않고
-      // 그 캐시로 /login 에 되돌아온다 — 로그인이 "안 되는" 것처럼 보이던 원인. 하드 이동은 미들웨어를
-      // 새 쿠키로 다시 태우고 라우터 캐시를 버린다. next 는 위에서 내부 경로로 검증됐다.
-      window.location.replace(next);
+      // 연결 요청보다 먼저 한다 — 공유 표지가 새 계정이어야 이 문서의 다음 요청이 "다른 탭이 계정을 바꿨다"로 막히지 않는다.
+      recordLoginSuccess(loggedInUser, { remember_me: rememberMe });
     } catch (loginError) {
+      // 로그인이 실패하면 연결 증표는 그대로 둔다 — 비밀번호를 고쳐 다시 시도하면 이어진다.
       setError(loginErrorMessage(loginError));
+      return;
     }
+    if (pendingKakaoLink !== null) {
+      // 증표는 카카오 계정의 소유를, 방금 통과한 비밀번호는 두잉 계정의 소유를 증명한다.
+      try {
+        await linkKakao.mutateAsync({
+          linkTicket: pendingKakaoLink.linkTicket,
+          currentPassword: parsed.data.password,
+        });
+        captureEvent('kakao_linked', { source: 'login' });
+        clearKakaoLinkTicket();
+      } catch (linkError) {
+        // 증표는 버린다 — 이 화면에서 다시 보낼 길이 없다. 다시 연결하려면 카카오 버튼이나 설정에서 시작한다.
+        clearKakaoLinkTicket();
+        // 타임아웃·오프라인은 서버에서 연결됐을 수도 있다 — "연결하지 못했다"고 단정하지 않는다.
+        const linkOutcomeUnknown =
+          linkError instanceof ApiError && (linkError.code === 'TIMEOUT' || linkError.code === 'NETWORK');
+        setKakaoLinkFailure(
+          linkOutcomeUnknown
+            ? '로그인했지만 카카오 연결 결과를 확인하지 못했습니다. 내 정보 설정에서 연결 상태를 확인해 주세요.'
+            : `로그인했지만 카카오 계정은 연결하지 못했습니다. ${kakaoErrorMessage(linkError)}`,
+        );
+        return;
+      }
+    }
+    // 복귀는 라우터가 아니라 문서 하드 이동이다. 게스트가 MY 탭 등으로 /me·/manage 를 클라이언트
+    // 내비게이션(프리페치·클릭)하면 미들웨어의 307(→/login) 결과가 라우터 캐시에 그 경로 키로 남고
+    // (staleTimes.dynamic 180초), 로그인 뒤 router.replace(next) 는 서버(미들웨어)에 다시 묻지 않고
+    // 그 캐시로 /login 에 되돌아온다 — 로그인이 "안 되는" 것처럼 보이던 원인. 하드 이동은 미들웨어를
+    // 새 쿠키로 다시 태우고 라우터 캐시를 버린다. next 는 위에서 내부 경로로 검증됐다.
+    window.location.replace(next);
   }
 
   return (
@@ -184,7 +256,47 @@ function LoginForm() {
             </div>
           )}
 
-          <form className="space-y-4" onSubmit={handleSubmit}>
+          {/* 로그인은 됐고 카카오 연결만 마치지 못함 — 안내를 읽고 직접 넘어가게 한다 */}
+          {kakaoLinkFailure !== null && (
+            <div className="mb-5">
+              <div
+                role="alert"
+                aria-live="polite"
+                className="rounded-md border border-coral/30 bg-coral/10 px-4 py-3 text-sm text-coral-deep"
+              >
+                {kakaoLinkFailure}
+              </div>
+              {/* 폼이 숨겨지며 제출 버튼의 포커스가 사라진다 — 다음에 누를 버튼으로 옮긴다 */}
+              <button
+                type="button"
+                autoFocus
+                onClick={() => window.location.replace(next)}
+                className="btn btn-primary btn-big mt-3 w-full"
+              >
+                계속하기
+              </button>
+            </div>
+          )}
+
+          {/* 카카오 연결 안내 — 어떤 카카오 계정이 붙는지 로그인 전에 확인하게 한다 */}
+          {pendingKakaoLink !== null && kakaoLinkFailure === null && (
+            <div
+              role="status"
+              className="mb-5 rounded-md border border-field bg-paper px-4 py-3 text-sm text-charcoal"
+            >
+              <p>{kakaoLinkNotice(pendingKakaoLink.kakaoNickname)}</p>
+              <p className="mt-1 text-charcoal-2">학번과 비밀번호로 로그인하면 연결됩니다.</p>
+              <button
+                type="button"
+                onClick={cancelKakaoLink}
+                className="mt-2 text-xs text-charcoal-2 underline underline-offset-2 transition-colors hover:text-charcoal"
+              >
+                카카오 연결 취소
+              </button>
+            </div>
+          )}
+
+          <form className={cn('space-y-4', kakaoLinkFailure !== null && 'hidden')} onSubmit={handleSubmit}>
             {/* Student ID field */}
             <div>
               <label htmlFor="login-studentId" className="mb-1.5 block text-sm font-medium text-charcoal">
@@ -276,11 +388,24 @@ function LoginForm() {
             {/* Submit */}
             <button
               type="submit"
-              disabled={login.isPending}
+              disabled={isSubmitting}
               className="btn btn-primary btn-big mt-2 w-full disabled:opacity-50"
             >
-              {login.isPending && <ButtonSpinner />}로그인
+              {isSubmitting && <ButtonSpinner />}로그인
             </button>
+
+            {/* 카카오 로그인 — 연결 안내 중에는 방금 카카오를 다녀온 것이라 숨긴다. 색은 카카오 디자인 가이드 고정값 */}
+            {kakaoEnabled && kakaoLinkTicketRead && pendingKakaoLink === null && (
+              <button
+                type="button"
+                onClick={handleKakaoLogin}
+                disabled={isSubmitting}
+                className="btn btn-big w-full border-transparent bg-[#FEE500] text-black/85 enabled:hover:bg-[#F2DA00] disabled:opacity-50"
+              >
+                <IconKakao />
+                카카오 로그인
+              </button>
+            )}
           </form>
 
           {/* Footer links */}

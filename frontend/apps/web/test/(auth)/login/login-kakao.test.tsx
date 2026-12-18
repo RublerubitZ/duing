@@ -1,0 +1,261 @@
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { setupServer } from 'msw/node';
+import { http, HttpResponse } from 'msw';
+import type { User } from '@duing/types';
+import { createApiClient } from '@duing/api';
+import { ApiClientProvider } from '@duing/hooks';
+import { useAuthStore } from '@duing/stores';
+
+import { LoginFormPanel } from '@/app/(auth)/login/_components/LoginFormPanel';
+import { readKakaoLinkTicket, saveKakaoLinkTicket } from '@/app/_lib/kakaoLogin';
+
+const captureSpy = vi.hoisted(() => vi.fn());
+vi.mock('posthog-js', () => ({ default: { identify: vi.fn(), capture: captureSpy } }));
+
+let mockSearchParams = new URLSearchParams();
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ replace: vi.fn(), push: vi.fn(), back: vi.fn() }),
+  useSearchParams: () => mockSearchParams,
+}));
+
+const BASE = 'http://localhost:8080/api/v1';
+const server = setupServer();
+const apiClient = createApiClient({ baseUrl: BASE, authTransport: 'cookie' });
+const hardReplaceSpy = vi.fn();
+const assignSpy = vi.fn();
+
+const MEMBER: User = {
+  id: 7,
+  studentId: '20261234',
+  name: '테스터',
+  phone: '010-0000-0000',
+  grade: 'FRESHMAN',
+  role: 'STUDENT',
+};
+
+beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
+afterAll(() => server.close());
+
+beforeEach(() => {
+  vi.stubEnv('NEXT_PUBLIC_KAKAO_REST_API_KEY', 'test-rest-api-key');
+  vi.stubGlobal('location', { ...window.location, replace: hardReplaceSpy, assign: assignSpy });
+});
+
+afterEach(() => {
+  server.resetHandlers();
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  hardReplaceSpy.mockClear();
+  assignSpy.mockClear();
+  captureSpy.mockClear();
+  mockSearchParams = new URLSearchParams();
+  window.localStorage.clear();
+  window.sessionStorage.clear();
+  useAuthStore.setState(useAuthStore.getInitialState(), true);
+});
+
+function renderLoginForm() {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <ApiClientProvider client={apiClient}>
+        <LoginFormPanel />
+      </ApiClientProvider>
+    </QueryClientProvider>,
+  );
+}
+
+function acceptLogin() {
+  server.use(
+    http.post(`${BASE}/auth/web/login`, () =>
+      HttpResponse.json({ ok: true, data: { user: MEMBER }, message: null }),
+    ),
+  );
+}
+
+function captureLinkRequests(respond: () => Response = () => new HttpResponse(null, { status: 201 })) {
+  const linkRequests: unknown[] = [];
+  server.use(
+    http.post(`${BASE}/users/me/kakao-link`, async ({ request }) => {
+      linkRequests.push(await request.json());
+      return respond();
+    }),
+  );
+  return linkRequests;
+}
+
+async function submitCredentials(user: ReturnType<typeof userEvent.setup>) {
+  await user.type(screen.getByLabelText('학번'), '20261234');
+  await user.type(screen.getByLabelText('비밀번호'), 'Abcd1234!');
+  await user.click(screen.getByRole('button', { name: '로그인' }));
+}
+
+function arriveWithLinkTicket(kakaoNickname: string | null) {
+  saveKakaoLinkTicket({ linkTicket: 'ticket-1', kakaoNickname });
+  mockSearchParams = new URLSearchParams('kakao=link&next=%2Fapply%2F3');
+}
+
+describe('로그인 화면의 카카오 버튼', () => {
+  it('카카오 로그인이 꺼져 있으면 버튼이 없다', () => {
+    vi.stubEnv('NEXT_PUBLIC_KAKAO_REST_API_KEY', '');
+
+    renderLoginForm();
+
+    expect(screen.queryByRole('button', { name: '카카오 로그인' })).not.toBeInTheDocument();
+  });
+
+  it('버튼을 누르면 로그인 유지 선택과 갈 곳을 적어 두고 카카오로 이동한다', async () => {
+    mockSearchParams = new URLSearchParams('next=%2Fapply%2F3');
+    const user = userEvent.setup();
+    renderLoginForm();
+
+    await user.click(screen.getByRole('checkbox', { name: /로그인 상태 유지/ }));
+    await user.click(screen.getByRole('button', { name: '카카오 로그인' }));
+
+    expect(assignSpy).toHaveBeenCalledTimes(1);
+    const authorizeUrl = new URL(String(assignSpy.mock.calls[0]?.[0]));
+    expect(authorizeUrl.hostname).toBe('kauth.kakao.com');
+    const storedAttempt = window.localStorage.getItem(
+      `duing.kakao.state.${authorizeUrl.searchParams.get('state')}`,
+    );
+    expect(JSON.parse(storedAttempt ?? '{}')).toMatchObject({
+      intent: 'login',
+      next: '/apply/3',
+      rememberMe: true,
+    });
+  });
+});
+
+describe('로그인 화면에서 카카오 연결', () => {
+  it('연결 증표가 있으면 어떤 카카오 계정을 연결하는지 보여 주고, 연결 중에는 카카오 버튼을 숨긴다', async () => {
+    arriveWithLinkTicket('홍길동');
+
+    renderLoginForm();
+
+    expect(
+      await screen.findByText("카카오 계정 '홍길동'을(를) 연결합니다. 본인 계정이 맞는지 확인해 주세요."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '카카오 로그인' })).not.toBeInTheDocument();
+  });
+
+  it('카카오가 닉네임을 주지 않았으면 계정 이름 없이 안내한다', async () => {
+    arriveWithLinkTicket(null);
+
+    renderLoginForm();
+
+    expect(
+      await screen.findByText('지금 이 브라우저에 로그인된 카카오 계정이 연결됩니다.'),
+    ).toBeInTheDocument();
+  });
+
+  it('학번으로 로그인하면 방금 넣은 비밀번호로 연결까지 마치고 원래 가려던 곳으로 이동한다', async () => {
+    arriveWithLinkTicket('홍길동');
+    acceptLogin();
+    const linkRequests = captureLinkRequests();
+    const user = userEvent.setup();
+    renderLoginForm();
+    await screen.findByText(/연결합니다/);
+
+    await submitCredentials(user);
+
+    await waitFor(() => expect(hardReplaceSpy).toHaveBeenCalledWith('/apply/3'));
+    expect(linkRequests).toEqual([{ linkTicket: 'ticket-1', currentPassword: 'Abcd1234!' }]);
+    expect(readKakaoLinkTicket()).toBeNull();
+    expect(captureSpy).toHaveBeenCalledWith('kakao_linked', { source: 'login' });
+  });
+
+  it('로그인은 됐는데 연결만 실패하면 자동으로 넘어가지 않고 사유와 계속하기를 보인다', async () => {
+    arriveWithLinkTicket('홍길동');
+    acceptLogin();
+    captureLinkRequests(() =>
+      HttpResponse.json(
+        { ok: false, data: null, message: '서버 문구', code: 'KAKAO_ACCOUNT_ALREADY_LINKED' },
+        { status: 409 },
+      ),
+    );
+    const user = userEvent.setup();
+    renderLoginForm();
+    await screen.findByText(/연결합니다/);
+
+    await submitCredentials(user);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      '로그인했지만 카카오 계정은 연결하지 못했습니다. 이미 다른 계정에 연결된 카카오 계정입니다.',
+    );
+    expect(hardReplaceSpy).not.toHaveBeenCalled();
+    expect(readKakaoLinkTicket()).toBeNull();
+    // 폼이 숨겨져도 키보드 사용자가 길을 잃지 않는다.
+    expect(screen.getByRole('button', { name: '계속하기' })).toHaveFocus();
+
+    await user.click(screen.getByRole('button', { name: '계속하기' }));
+    expect(hardReplaceSpy).toHaveBeenCalledWith('/apply/3');
+  });
+
+  it('연결 요청이 끊기면 연결하지 못했다고 단정하지 않고 설정에서 확인하라고 안내한다', async () => {
+    arriveWithLinkTicket('홍길동');
+    acceptLogin();
+    captureLinkRequests(() => HttpResponse.error());
+    const user = userEvent.setup();
+    renderLoginForm();
+    await screen.findByText(/연결합니다/);
+
+    await submitCredentials(user);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      '로그인했지만 카카오 연결 결과를 확인하지 못했습니다. 내 정보 설정에서 연결 상태를 확인해 주세요.',
+    );
+    expect(hardReplaceSpy).not.toHaveBeenCalled();
+  });
+
+  it('로그인이 실패하면 연결 증표는 남아 다시 시도할 수 있다', async () => {
+    arriveWithLinkTicket('홍길동');
+    server.use(
+      http.post(`${BASE}/auth/web/login`, () =>
+        HttpResponse.json({ ok: false, data: null, message: '자격 오류' }, { status: 401 }),
+      ),
+    );
+    const user = userEvent.setup();
+    renderLoginForm();
+    await screen.findByText(/연결합니다/);
+
+    await submitCredentials(user);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('학번 또는 비밀번호가 올바르지 않습니다.');
+    expect(readKakaoLinkTicket()).not.toBeNull();
+  });
+
+  it('연결을 취소하면 증표를 버리고 평소 로그인 화면으로 돌아간다', async () => {
+    arriveWithLinkTicket('홍길동');
+    acceptLogin();
+    const linkRequests = captureLinkRequests();
+    const user = userEvent.setup();
+    renderLoginForm();
+    await screen.findByText(/연결합니다/);
+
+    await user.click(screen.getByRole('button', { name: '카카오 연결 취소' }));
+
+    expect(screen.queryByText(/연결합니다/)).not.toBeInTheDocument();
+    expect(readKakaoLinkTicket()).toBeNull();
+    expect(screen.getByRole('button', { name: '카카오 로그인' })).toBeInTheDocument();
+
+    await submitCredentials(user);
+    await waitFor(() => expect(hardReplaceSpy).toHaveBeenCalledWith('/apply/3'));
+    expect(linkRequests).toHaveLength(0);
+  });
+
+  it('주소에 연결 표시만 있고 증표가 없으면 평소 로그인 화면이다', async () => {
+    mockSearchParams = new URLSearchParams('kakao=link');
+    acceptLogin();
+    const linkRequests = captureLinkRequests();
+    const user = userEvent.setup();
+    renderLoginForm();
+
+    await submitCredentials(user);
+
+    await waitFor(() => expect(hardReplaceSpy).toHaveBeenCalledWith('/me'));
+    expect(linkRequests).toHaveLength(0);
+  });
+});
