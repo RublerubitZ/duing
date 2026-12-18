@@ -5,6 +5,7 @@ import com.duing.domain.user.controller.dto.request.ChangePhoneRequest;
 import com.duing.domain.user.controller.dto.request.LinkKakaoRequest;
 import com.duing.domain.user.controller.dto.request.StartPhoneChangeVerificationRequest;
 import com.duing.domain.user.controller.dto.request.UpdateProfileRequest;
+import com.duing.domain.user.controller.dto.response.KakaoLinkResponse;
 import com.duing.domain.user.controller.dto.response.MySessionResponse;
 import com.duing.domain.user.controller.dto.response.PhoneVerificationIssueResponse;
 import com.duing.domain.user.controller.dto.response.UserResponse;
@@ -67,6 +68,17 @@ public interface UserApi {
             @Valid @RequestBody LinkKakaoRequest linkKakaoRequest,
             @AuthenticationPrincipal UserPrincipal currentUser
     );
+
+    @Operation(summary = "카카오 연결 조회", description = "내 계정에 카카오 계정이 연결돼 있는지와 연결일을 돌려준다.")
+    @SecurityRequirement(name = "BearerAuth")
+    @GetMapping("/users/me/kakao-link")
+    ResponseEntity<ApiResponse<KakaoLinkResponse>> getKakaoLink(@AuthenticationPrincipal UserPrincipal currentUser);
+
+    @Operation(summary = "카카오 연결 해제",
+            description = "내 계정의 카카오 연결을 해제한다. 연결이 없어도 204 다. 로그인은 끊기지 않는다.")
+    @SecurityRequirement(name = "BearerAuth")
+    @DeleteMapping("/users/me/kakao-link")
+    ResponseEntity<Void> unlinkKakao(@AuthenticationPrincipal UserPrincipal currentUser);
 
     @Operation(summary = "번호 변경 MO 인증 시작",
             description = "새 번호에 대한 PHONE_CHANGE 인증 세션을 발급한다(본인 JWT 필수). 세션 5분 유효, "

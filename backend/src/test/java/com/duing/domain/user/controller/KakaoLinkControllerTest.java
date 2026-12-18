@@ -2,7 +2,9 @@ package com.duing.domain.user.controller;
 
 import static io.restassured.RestAssured.given;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.endsWith;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.nullValue;
 
 import com.duing.common.IntegrationTestBase;
 import com.duing.common.TestcontainersConfiguration;
@@ -260,11 +262,104 @@ class KakaoLinkControllerTest extends IntegrationTestBase {
                 .then().statusCode(HttpStatus.BAD_REQUEST.value());
     }
 
+    @Test
+    @DisplayName("연결하지 않은 회원의 조회는 연결 없음이다")
+    void linkStatusOfUnlinkedMember() {
+        User member = saveMember();
+
+        getLink(member).then().statusCode(HttpStatus.OK.value())
+                .body("data.linked", equalTo(false))
+                .body("data.linkedAt", nullValue());
+    }
+
+    @Test
+    @DisplayName("연결한 회원의 조회는 연결일을 UTC 시각으로 주고 카카오 회원번호는 싣지 않는다")
+    void linkStatusOfLinkedMember() {
+        User member = saveMember();
+        link(member, kakaoLinkTicketProvider.create(KAKAO_USER_ID), RAW_PASSWORD)
+                .then().statusCode(HttpStatus.CREATED.value());
+
+        getLink(member).then().statusCode(HttpStatus.OK.value())
+                .body("data.linked", equalTo(true))
+                .body("data.linkedAt", endsWith("Z"))
+                // 응답에는 두 값뿐이다 — 카카오 회원번호를 싣지 않는다.
+                .body("data.size()", equalTo(2));
+    }
+
+    @Test
+    @DisplayName("해제하면 그 카카오 계정으로 더는 로그인되지 않고 회원번호가 지워진다")
+    void unlinkingStopsKakaoLogin() {
+        User member = saveMember();
+        link(member, kakaoLinkTicketProvider.create(KAKAO_USER_ID), RAW_PASSWORD)
+                .then().statusCode(HttpStatus.CREATED.value());
+
+        unlink(member).then().statusCode(HttpStatus.NO_CONTENT.value());
+
+        kakaoLogin(KAKAO_USER_ID).then().statusCode(HttpStatus.OK.value()).body("data.linked", equalTo(false));
+        getLink(member).then().body("data.linked", equalTo(false));
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM user_social_account WHERE provider_user_id IS NOT NULL", Integer.class)).isZero();
+    }
+
+    @Test
+    @DisplayName("연결이 없어도 해제는 성공한다")
+    void unlinkingWithoutLinkSucceeds() {
+        User member = saveMember();
+
+        unlink(member).then().statusCode(HttpStatus.NO_CONTENT.value());
+    }
+
+    @Test
+    @DisplayName("해제해도 지금 쓰던 로그인은 끊기지 않는다")
+    void unlinkingKeepsCurrentSession() {
+        User member = saveMember();
+        String accessToken = tokenFor(member);
+        link(member, kakaoLinkTicketProvider.create(KAKAO_USER_ID), RAW_PASSWORD)
+                .then().statusCode(HttpStatus.CREATED.value());
+
+        unlink(member).then().statusCode(HttpStatus.NO_CONTENT.value());
+
+        given().header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                .when().get("/api/v1/users/me")
+                .then().statusCode(HttpStatus.OK.value());
+    }
+
+    @Test
+    @DisplayName("해제한 뒤에는 다른 카카오 계정을 연결할 수 있다")
+    void memberCanLinkAnotherKakaoAccountAfterUnlinking() {
+        User member = saveMember();
+        link(member, kakaoLinkTicketProvider.create(KAKAO_USER_ID), RAW_PASSWORD)
+                .then().statusCode(HttpStatus.CREATED.value());
+        unlink(member).then().statusCode(HttpStatus.NO_CONTENT.value());
+
+        link(member, kakaoLinkTicketProvider.create(OTHER_KAKAO_USER_ID), RAW_PASSWORD)
+                .then().statusCode(HttpStatus.CREATED.value());
+
+        kakaoLogin(OTHER_KAKAO_USER_ID).then().body("data.linked", equalTo(true));
+    }
+
+    @Test
+    @DisplayName("로그인하지 않으면 연결을 조회하거나 해제할 수 없다")
+    void anonymousCannotReadOrUnlink() {
+        given().when().get(KAKAO_LINK_PATH).then().statusCode(HttpStatus.UNAUTHORIZED.value());
+        given().when().delete(KAKAO_LINK_PATH).then().statusCode(HttpStatus.UNAUTHORIZED.value());
+    }
+
     private Response link(User member, String linkTicket, String currentPassword) {
         return given().contentType(ContentType.JSON)
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenFor(member))
                 .body(Map.of("linkTicket", linkTicket, "currentPassword", currentPassword))
                 .when().post(KAKAO_LINK_PATH);
+    }
+
+    private Response getLink(User member) {
+        return given().header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenFor(member))
+                .when().get(KAKAO_LINK_PATH);
+    }
+
+    private Response unlink(User member) {
+        return given().header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenFor(member))
+                .when().delete(KAKAO_LINK_PATH);
     }
 
     private Response kakaoLogin(String kakaoUserId) {

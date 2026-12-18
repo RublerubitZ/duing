@@ -7,6 +7,7 @@ import com.duing.domain.user.exception.UserException;
 import com.duing.domain.user.repository.UserRepository;
 import com.duing.domain.user.repository.UserSocialAccountRepository;
 import com.duing.domain.user.service.dto.command.LinkKakaoCommand;
+import com.duing.domain.user.service.dto.query.KakaoLinkQuery;
 import com.duing.global.exception.PostgresConstraintViolations;
 import com.duing.global.kakao.KakaoLinkTicketProvider;
 import java.time.Clock;
@@ -79,5 +80,22 @@ public class GeneralKakaoLinkService implements KakaoLinkService {
             throw racedLink;
         }
         log.info("[카카오 로그인] 연결 userId={}", user.getId());
+    }
+
+    @Override
+    public KakaoLinkQuery getLink(Long userId) {
+        return userSocialAccountRepository.findByUserIdAndProvider(userId, SocialProvider.KAKAO)
+                .map(linkedAccount -> new KakaoLinkQuery(true, linkedAccount.getCreatedAt()))
+                .orElseGet(KakaoLinkQuery::notLinked);
+    }
+
+    @Override
+    @Transactional
+    public void unlink(Long userId) {
+        // users 행 잠금이 이 트랜잭션의 첫 조회다 — 진행 중인 카카오 로그인이 이 해제를 기다렸다가 연결 없음으로 끝난다.
+        userRepository.findByIdForUpdate(userId).orElseThrow(UserException.UserNotFoundException::new);
+        if (userSocialAccountRepository.unlink(userId, SocialProvider.KAKAO)) {
+            log.info("[카카오 로그인] 해제 userId={} 사유=회원 요청", userId);
+        }
     }
 }

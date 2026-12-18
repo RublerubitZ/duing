@@ -105,13 +105,14 @@ Du-ing 전체(backend/frontend/DB)의 날짜·시간 처리 정책. 2026-07 타�
 | PublicActivityResponse.Item.occurredAt (공개 활동 피드) | recruitment·notice·interview_round·club_event·fee_policy.created_at (5종) | system | PublicActivityQueryRepository#toItems 의 기본 변환이 systemWallClockToInstant — 이 5종은 BaseEntity 감사라 정합 |
 | PublicActivityResponse.Item.occurredAt (INTERVIEW_RESULT 피드만) | interview_round.assignment_completed_at (timestamptz) | **Instant** | GeneralInterviewAssignmentService#confirmRound 가 `Instant.now(clock)` 을 InterviewRound#confirm 에 넘겨 절대시각으로 저장 — 읽기도 PublicActivityQueryRepository#findRecentInterviewResult 가 TimeMapper 없이 직비교·직반환(2026-08-21 에 넣었던 seoul 해석 축은 제거). 위 5종(system)과 저장 regime 만 갈리고 응답 절대시각은 정합. V113 백필 완료(2026-08-22) |
 | AdminUserDetailResponse.createdAt | users.created_at | system | BaseEntity 감사 |
-| AdminUserDetailResponse.lastLoginAt | users.last_login_at | system | GeneralUserService#login 무클럭 now() → User#recordSuccessfulLogin |
+| AdminUserDetailResponse.lastLoginAt | users.last_login_at | system | GeneralUserService#loginNow 무클럭 now() → User#recordSuccessfulLogin(비밀번호 로그인)·User#recordSocialLogin(카카오 로그인) |
 | AdminUserDetailResponse.phoneVerifiedAt | users.phone_verified_at | **seoul** | GeneralUserService#signup(가입)·#changePhone(번호 변경) now(clock) — writer 양쪽 모두 seoulClock. 같은 응답의 나머지 시각(createdAt/lastLoginAt/clubs.joinedAt)은 system 이라 한 DTO 에 두 regime 이 섞인다 |
 | AdminUserDetailResponse.ClubItem.joinedAt | club_member.created_at | system | BaseEntity 감사 (joinedAt = created_at 알리아스) |
 | MySessionResponse.lastUsedAt | auth_sessions.last_used_at | **seoul** | GeneralAuthSessionService#issue·#rotate now(clock) |
 | PasswordResetStartResponse.expiresAt / PhoneVerificationIssueResponse.expiresAt | phone_verifications.expires_at | **seoul** | GeneralPhoneVerificationService#issue 의 now(clock) 에서 파생(#startPasswordReset 도 #issue 로 위임) |
 | RecruitmentDetailResponse 전 시각 필드 | recruitments.* (LocalDate) | 유지 | 모집/면접 일정(Schedule) |
 | AutoCloseOutlookResponse.closesOn (StatsSummaryResponse.autoClose · AdminRecruitmentSummaryResponse.autoClose) | recruitment.end_date + 8일(계산, 저장 안 함) | 유지(Schedule, KST 날짜) | RecruitmentAutoClosePolicy#closesOn — 같은 응답의 gracePeriodOver 는 서버가 LocalDate.now(seoulClock) 로 판정해 화면이 날짜를 비교하지 않는다(#1572) |
+| KakaoLinkResponse.linkedAt | user_social_account.created_at | system | BaseEntity @CreatedDate |
 
 ### Group 2 — cashbook/facility/facilitybooking/facilitysubmission/federation/fee/interview
 

@@ -6,6 +6,7 @@ import com.duing.domain.user.controller.dto.request.ChangePhoneRequest;
 import com.duing.domain.user.controller.dto.request.LinkKakaoRequest;
 import com.duing.domain.user.controller.dto.request.StartPhoneChangeVerificationRequest;
 import com.duing.domain.user.controller.dto.request.UpdateProfileRequest;
+import com.duing.domain.user.controller.dto.response.KakaoLinkResponse;
 import com.duing.domain.user.controller.dto.response.MySessionResponse;
 import com.duing.domain.user.controller.dto.response.PhoneVerificationIssueResponse;
 import com.duing.domain.user.controller.dto.response.UserResponse;
@@ -78,6 +79,19 @@ public class UserController implements UserApi {
     ) {
         kakaoLinkService.link(linkKakaoRequest.toCommand(currentUser.id()));
         return ResponseEntity.status(HttpStatus.CREATED).build();
+    }
+
+    @Override
+    public ResponseEntity<ApiResponse<KakaoLinkResponse>> getKakaoLink(
+            @AuthenticationPrincipal UserPrincipal currentUser) {
+        return ResponseEntity.ok(ApiResponse.success(
+                KakaoLinkResponse.from(kakaoLinkService.getLink(currentUser.id()))));
+    }
+
+    @Override
+    public ResponseEntity<Void> unlinkKakao(@AuthenticationPrincipal UserPrincipal currentUser) {
+        kakaoLinkService.unlink(currentUser.id());
+        return ResponseEntity.noContent().build();
     }
 
     @Override
