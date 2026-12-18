@@ -1,9 +1,12 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { selectIsAuthenticated, useAuthStore } from '@duing/stores';
 import type {
   ChangePasswordPayload,
   ChangePhonePayload,
   CompletePasswordResetPayload,
+  KakaoLinkStatus,
+  KakaoLoginPayload,
+  LinkKakaoPayload,
   LoginPayload,
   MySession,
   RequestPasswordResetPayload,
@@ -24,21 +27,80 @@ export function useSignupMutation() {
   });
 }
 
+// 로그인 응답으로 세션을 연다 — 학번 로그인과 카카오 로그인이 함께 쓴다.
+function openSession(queryClient: QueryClient, setSession: (user: User) => void, user: User): void {
+  // 로그인 페이지가 세션 보유 상태에서도 열리므로(사용자 전환), 이전 계정의 캐시가
+  // 새 계정 화면에 노출되지 않도록 로그아웃 경로들과 동일하게 비운 뒤 세션을 연다.
+  queryClient.clear();
+  // 로그인 응답의 user 는 /users/me 와 같은 서버 표현(UserResponse)이다 — 비운 자리에
+  // 심어 두면 로그인 직후 열리는 화면이 같은 정보를 다시 받아오지 않는다. 세션을 열기
+  // 전에 심어야 이미 마운트된 소비자가 활성화 전이에서 요청을 내지 않는다.
+  queryClient.setQueryData(userQueryKeys.me(), user);
+  setSession(user);
+}
+
 export function useLoginMutation() {
   const client = useApiClient();
   const setSession = useAuthStore((s) => s.setSession);
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: LoginPayload) => client.auth.login(payload),
-    onSuccess: (user) => {
-      // 로그인 페이지가 세션 보유 상태에서도 열리므로(사용자 전환), 이전 계정의 캐시가
-      // 새 계정 화면에 노출되지 않도록 로그아웃 경로들과 동일하게 비운 뒤 세션을 연다.
-      queryClient.clear();
-      // 로그인 응답의 user 는 /users/me 와 같은 서버 표현(UserResponse)이다 — 비운 자리에
-      // 심어 두면 로그인 직후 열리는 화면이 같은 정보를 다시 받아오지 않는다. 세션을 열기
-      // 전에 심어야 이미 마운트된 소비자가 활성화 전이에서 요청을 내지 않는다.
-      queryClient.setQueryData(userQueryKeys.me(), user);
-      setSession(user);
+    onSuccess: (user) => openSession(queryClient, setSession, user),
+  });
+}
+
+export function useKakaoLoginMutation() {
+  const client = useApiClient();
+  const setSession = useAuthStore((s) => s.setSession);
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: KakaoLoginPayload) => client.auth.kakaoLogin(payload),
+    onSuccess: (kakaoLoginResult) => {
+      // 연결되지 않은 카카오 계정이면 세션이 없다 — 연결 증표만 돌아온다.
+      if (kakaoLoginResult.linked && kakaoLoginResult.user !== null) {
+        openSession(queryClient, setSession, kakaoLoginResult.user);
+      }
+    },
+  });
+}
+
+export function useKakaoLinkTicketMutation() {
+  const client = useApiClient();
+  return useMutation({
+    mutationFn: (code: string) => client.auth.issueKakaoLinkTicket(code),
+  });
+}
+
+export function useKakaoLinkQuery() {
+  const client = useApiClient();
+  const isAuthenticated = useAuthStore(selectIsAuthenticated);
+  return useQuery<KakaoLinkStatus>({
+    queryKey: userQueryKeys.kakaoLink(),
+    queryFn: () => client.users.kakaoLink(),
+    enabled: isAuthenticated,
+  });
+}
+
+export function useLinkKakaoMutation() {
+  const client = useApiClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: LinkKakaoPayload) => client.users.linkKakao(payload),
+    // 실패해도 다시 읽는다 — 타임아웃·오프라인으로 끊긴 요청은 서버에서 연결됐을 수 있다.
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: userQueryKeys.kakaoLink() });
+    },
+  });
+}
+
+export function useUnlinkKakaoMutation() {
+  const client = useApiClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => client.users.unlinkKakao(),
+    // onSettled — 실패해도 다시 조회해 화면이 실제 상태를 따라가게 한다.
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: userQueryKeys.kakaoLink() });
     },
   });
 }

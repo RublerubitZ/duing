@@ -7,6 +7,7 @@ import { ApiError } from '@duing/api';
 import { useCompletePasswordResetMutation } from '@duing/hooks';
 import { passwordSchema } from '@duing/schemas';
 import { PhoneVerificationField } from '@/app/_components/PhoneVerificationField';
+import { KakaoUnlinkNotice } from '@/app/_components/KakaoUnlinkNotice';
 import { ButtonSpinner } from '@/components/loading/Spinner';
 import { ArrowLeft } from '@/components/duing/Icon';
 import { usePasswordResetVerification } from '@/app/_lib/use-phone-verification';
@@ -205,6 +206,7 @@ export function ForgotPasswordPanel() {
                       />
                     </div>
                   </div>
+                  <KakaoUnlinkNotice audience="everyone" />
                   <button
                     type="submit"
                     disabled={completeMutation.isPending}
