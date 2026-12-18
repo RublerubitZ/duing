@@ -16,6 +16,7 @@ import { COLLEGE_DISPLAY_NAME, GRADE_DISPLAY_NAME, isCollege, type Grade } from 
 
 import { logoutBlockedMessageOf } from '@/app/_lib/authBoot';
 import { skipNextOverlayReclaim } from '@/app/_lib/backDismiss';
+import { isKakaoLoginEnabled } from '@/app/_lib/kakaoLogin';
 import { clearOperatorLocalState } from '@/app/_lib/operatorLocalState';
 import { toRoute } from '@/app/_lib/route';
 import { useHydrated } from '@/app/_lib/useHydrated';
@@ -28,6 +29,7 @@ import { SparkleFull } from '@/components/duing/Sparkle';
 
 import { MyPageHeader } from '../../_components/MyPageHeader';
 import { partitionApplications } from '../../_lib/partitionApplications';
+import { KakaoLinkSetting } from '../_components/KakaoLinkSetting';
 import { SessionListCard } from '../_components/SessionListCard';
 import { PasswordChangeDialog } from '../_components/PasswordChangeDialog';
 import { PhoneChangeDialog } from '../_components/PhoneChangeDialog';
@@ -273,6 +275,7 @@ export function SettingsPage() {
                 </button>
               }
             />
+            {isKakaoLoginEnabled() && <KakaoLinkSetting Row={SettingsRow} />}
           </SettingsCard>
 
           <SessionListCard />
