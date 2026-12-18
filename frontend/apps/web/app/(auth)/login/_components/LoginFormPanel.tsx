@@ -15,7 +15,6 @@ import {
   clearKakaoLinkTicket,
   isKakaoLoginEnabled,
   kakaoErrorMessage,
-  kakaoLinkNotice,
   readKakaoLinkTicket,
   startKakaoAuthorization,
   type StoredKakaoLinkTicket,
@@ -44,6 +43,16 @@ function loginErrorMessage(loginError: unknown): string {
   if (loginError.status === 400 || loginError.status === 401) return CREDENTIAL_ERROR_MESSAGE;
   // 나머지 4xx(403 이용 정지, 429 계정 잠금·과요청)는 서버가 사유별 한국어 안내를 준다.
   return loginError.message || CREDENTIAL_ERROR_MESSAGE;
+}
+
+/**
+ * 로그인 화면의 연결 안내 첫 줄. 설정 화면(kakaoLinkNotice)과 달리 두잉 계정이 없는 방문자도 보므로,
+ * 카카오로 가입되는 줄 알고 들어온 사람이 왜 학번을 묻는지 알게 "아직 연결되지 않았다"를 먼저 알린다.
+ */
+function kakaoLinkPendingNotice(kakaoNickname: string | null): string {
+  return kakaoNickname
+    ? `카카오 계정 '${kakaoNickname}'은(는) 아직 두잉 계정에 연결되지 않았습니다.`
+    : '지금 이 브라우저에 로그인된 카카오 계정은 아직 두잉 계정에 연결되지 않았습니다.';
 }
 
 function IconStudentId() {
@@ -290,8 +299,22 @@ function LoginForm() {
               role="status"
               className="mb-5 rounded-md border border-field bg-paper px-4 py-3 text-sm text-charcoal"
             >
-              <p>{kakaoLinkNotice(pendingKakaoLink.kakaoNickname)}</p>
-              <p className="mt-1 text-charcoal-2">학번과 비밀번호로 로그인하면 연결됩니다.</p>
+              <p>{kakaoLinkPendingNotice(pendingKakaoLink.kakaoNickname)}</p>
+              <p className="mt-1 text-charcoal-2">
+                학번과 비밀번호로 로그인하면 이 카카오 계정이 연결됩니다. 본인 카카오 계정이 맞는지 확인해 주세요.
+              </p>
+              <p className="mt-1 text-charcoal-2">
+                두잉 계정이 없다면 먼저{' '}
+                <Link
+                  href={signupHref}
+                  // 가입하러 떠나는 사람의 카카오 정보를 브라우저에 남기지 않는다 — 가입 뒤 자동 연결은 하지 않는다.
+                  onClick={clearKakaoLinkTicket}
+                  className="font-medium text-charcoal underline underline-offset-2 transition-colors hover:text-ink"
+                >
+                  회원가입
+                </Link>
+                을 해 주세요.
+              </p>
               <button
                 type="button"
                 onClick={cancelKakaoLink}

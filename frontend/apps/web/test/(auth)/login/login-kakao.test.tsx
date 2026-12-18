@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { setupServer } from 'msw/node';
@@ -130,25 +130,49 @@ describe('로그인 화면의 카카오 버튼', () => {
 });
 
 describe('로그인 화면에서 카카오 연결', () => {
-  it('연결 증표가 있으면 어떤 카카오 계정을 연결하는지 보여 주고, 연결 중에는 카카오 버튼을 숨긴다', async () => {
+  it('연결 증표가 있으면 아직 연결되지 않은 카카오 계정을 알리고 계정이 없으면 회원가입으로 안내하며, 카카오 버튼은 숨긴다', async () => {
     arriveWithLinkTicket('홍길동');
 
     renderLoginForm();
 
+    const notice = await screen.findByRole('status');
     expect(
-      await screen.findByText("카카오 계정 '홍길동'을(를) 연결합니다. 본인 계정이 맞는지 확인해 주세요."),
+      within(notice).getByText("카카오 계정 '홍길동'은(는) 아직 두잉 계정에 연결되지 않았습니다."),
     ).toBeInTheDocument();
+    expect(
+      within(notice).getByText(
+        '학번과 비밀번호로 로그인하면 이 카카오 계정이 연결됩니다. 본인 카카오 계정이 맞는지 확인해 주세요.',
+      ),
+    ).toBeInTheDocument();
+    expect(notice).toHaveTextContent('두잉 계정이 없다면 먼저 회원가입을 해 주세요.');
+    // 가입하러 가도 원래 가려던 곳으로 돌아올 수 있게 복귀 경로를 이어 준다.
+    expect(within(notice).getByRole('link', { name: '회원가입' })).toHaveAttribute(
+      'href',
+      '/signup?next=%2Fapply%2F3',
+    );
     expect(screen.queryByRole('button', { name: '카카오 로그인' })).not.toBeInTheDocument();
   });
 
-  it('카카오가 닉네임을 주지 않았으면 계정 이름 없이 안내한다', async () => {
+  it('카카오가 닉네임을 주지 않았으면 계정 이름 없이 아직 연결되지 않았다고 안내한다', async () => {
     arriveWithLinkTicket(null);
 
     renderLoginForm();
 
     expect(
-      await screen.findByText('지금 이 브라우저에 로그인된 카카오 계정이 연결됩니다.'),
+      within(await screen.findByRole('status')).getByText(
+        '지금 이 브라우저에 로그인된 카카오 계정은 아직 두잉 계정에 연결되지 않았습니다.',
+      ),
     ).toBeInTheDocument();
+  });
+
+  it('안내의 회원가입을 누르면 카카오 연결 증표를 지우고 가입 화면으로 간다', async () => {
+    arriveWithLinkTicket('홍길동');
+    const user = userEvent.setup();
+    renderLoginForm();
+
+    await user.click(within(await screen.findByRole('status')).getByRole('link', { name: '회원가입' }));
+
+    expect(window.sessionStorage.getItem('duing.kakao.link-ticket')).toBeNull();
   });
 
   it('학번으로 로그인하면 방금 넣은 비밀번호로 연결까지 마치고 원래 가려던 곳으로 이동한다', async () => {
@@ -157,7 +181,7 @@ describe('로그인 화면에서 카카오 연결', () => {
     const linkRequests = captureLinkRequests();
     const user = userEvent.setup();
     renderLoginForm();
-    await screen.findByText(/연결합니다/);
+    await screen.findByText(/아직 두잉 계정에 연결되지 않았습니다/);
 
     await submitCredentials(user);
 
@@ -183,7 +207,7 @@ describe('로그인 화면에서 카카오 연결', () => {
     const linkRequests = captureLinkRequests();
     const user = userEvent.setup();
     renderLoginForm();
-    await screen.findByText(/연결합니다/);
+    await screen.findByText(/아직 두잉 계정에 연결되지 않았습니다/);
 
     await submitCredentials(user);
 
@@ -199,7 +223,7 @@ describe('로그인 화면에서 카카오 연결', () => {
     captureLinkRequests();
     const user = userEvent.setup();
     renderLoginForm();
-    await screen.findByText(/연결합니다/);
+    await screen.findByText(/아직 두잉 계정에 연결되지 않았습니다/);
 
     await submitCredentials(user);
 
@@ -219,7 +243,7 @@ describe('로그인 화면에서 카카오 연결', () => {
     );
     const user = userEvent.setup();
     renderLoginForm();
-    await screen.findByText(/연결합니다/);
+    await screen.findByText(/아직 두잉 계정에 연결되지 않았습니다/);
 
     await submitCredentials(user);
 
@@ -243,7 +267,7 @@ describe('로그인 화면에서 카카오 연결', () => {
     captureLinkRequests(() => HttpResponse.error());
     const user = userEvent.setup();
     renderLoginForm();
-    await screen.findByText(/연결합니다/);
+    await screen.findByText(/아직 두잉 계정에 연결되지 않았습니다/);
 
     await submitCredentials(user);
 
@@ -261,7 +285,7 @@ describe('로그인 화면에서 카카오 연결', () => {
     );
     const user = userEvent.setup();
     renderLoginForm();
-    await screen.findByText(/연결합니다/);
+    await screen.findByText(/아직 두잉 계정에 연결되지 않았습니다/);
 
     await submitCredentials(user);
 
@@ -280,7 +304,7 @@ describe('로그인 화면에서 카카오 연결', () => {
     );
     const user = userEvent.setup();
     renderLoginForm();
-    await screen.findByText(/연결합니다/);
+    await screen.findByText(/아직 두잉 계정에 연결되지 않았습니다/);
 
     await submitCredentials(user);
 
@@ -295,11 +319,11 @@ describe('로그인 화면에서 카카오 연결', () => {
     const linkRequests = captureLinkRequests();
     const user = userEvent.setup();
     renderLoginForm();
-    await screen.findByText(/연결합니다/);
+    await screen.findByText(/아직 두잉 계정에 연결되지 않았습니다/);
 
     await user.click(screen.getByRole('button', { name: '카카오 연결 취소' }));
 
-    expect(screen.queryByText(/연결합니다/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/아직 두잉 계정에 연결되지 않았습니다/)).not.toBeInTheDocument();
     expect(readKakaoLinkTicket()).toBeNull();
     expect(screen.getByRole('button', { name: '카카오 로그인' })).toBeInTheDocument();
     // 취소 버튼이 사라져도 포커스가 body 로 떨어지지 않는다.
