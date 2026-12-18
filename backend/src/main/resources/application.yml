@@ -159,6 +159,14 @@ octomo:
   api-key: ${OCTOMO_API_KEY:}
   base-url: https://api.octoverse.kr
 
+# 카카오 로그인(선택 기능) — kakao | stub(local·test 전용) | disabled. 값이 비거나 틀리면 기동은 하되 꺼진다(KakaoLoginConfig).
+kakao:
+  provider: ${KAKAO_PROVIDER:disabled}
+  rest-api-key: ${KAKAO_REST_API_KEY:}
+  client-secret: ${KAKAO_CLIENT_SECRET:}
+  redirect-uri: ${KAKAO_REDIRECT_URI:}
+  link-ticket-secret: ${KAKAO_LINK_TICKET_SECRET:}
+
 # BANK API(bankapi.co.kr) 연동 — 회비 자동매칭의 거래내역 조회용(POST /v1/transactions).
 # 제공사에 계좌 등록 절차는 없다 — 키만 있으면 바로 조회하며, 자동매칭 허용 동아리는 DB 설정으로 관리한다.
 # 인증은 Bearer {api-key}:{secret-key} 헤더. 키는 환경변수로만 주입하고 yml/코드에 실키 금지.

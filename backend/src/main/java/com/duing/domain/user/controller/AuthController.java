@@ -3,11 +3,13 @@ package com.duing.domain.user.controller;
 import com.duing.domain.user.api.AuthApi;
 import com.duing.domain.user.controller.dto.request.CompletePasswordResetRequest;
 import com.duing.domain.user.controller.dto.request.IssuePhoneVerificationRequest;
+import com.duing.domain.user.controller.dto.request.KakaoLoginRequest;
 import com.duing.domain.user.controller.dto.request.LoginRequest;
 import com.duing.domain.user.controller.dto.request.PasswordResetStartRequest;
 import com.duing.domain.user.controller.dto.request.PhoneVerificationStatusRequest;
 import com.duing.domain.user.controller.dto.request.RefreshRequest;
 import com.duing.domain.user.controller.dto.request.SignupRequest;
+import com.duing.domain.user.controller.dto.response.KakaoLoginResponse;
 import com.duing.domain.user.controller.dto.response.LoginResponse;
 import com.duing.domain.user.controller.dto.response.PasswordResetStartResponse;
 import com.duing.domain.user.controller.dto.response.PhoneVerificationIssueResponse;
@@ -17,6 +19,7 @@ import com.duing.domain.user.controller.dto.response.WebLoginResponse;
 import com.duing.domain.user.entity.SessionPlatform;
 import com.duing.domain.user.exception.AuthSessionException;
 import com.duing.domain.user.service.AuthSessionService;
+import com.duing.domain.user.service.KakaoAccountResolver;
 import com.duing.domain.user.service.PhoneVerificationService;
 import com.duing.domain.user.service.UserService;
 import com.duing.domain.user.service.dto.command.LoginContext;
@@ -28,11 +31,14 @@ import com.duing.domain.user.service.dto.query.RotationResult;
 import com.duing.global.auth.DeviceLabelParser;
 import com.duing.global.auth.UserPrincipal;
 import com.duing.global.auth.WebAuthCookieService;
+import com.duing.global.kakao.KakaoAccount;
+import com.duing.global.kakao.KakaoLinkTicketProvider;
 import com.duing.global.response.ApiResponse;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -52,6 +58,8 @@ public class AuthController implements AuthApi {
     private final PhoneVerificationService phoneVerificationService;
     private final WebAuthCookieService webAuthCookieService;
     private final AuthSessionService authSessionService;
+    private final KakaoAccountResolver kakaoAccountResolver;
+    private final KakaoLinkTicketProvider kakaoLinkTicketProvider;
 
     @Override
     public ResponseEntity<ApiResponse<Long>> signup(
@@ -98,6 +106,35 @@ public class AuthController implements AuthApi {
                 loginResult.user().role().name(),
                 rememberMe);
         return ResponseEntity.ok(ApiResponse.success(WebLoginResponse.from(loginResult)));
+    }
+
+    @Override
+    public ResponseEntity<ApiResponse<KakaoLoginResponse>> webKakaoLogin(
+            @Valid @RequestBody KakaoLoginRequest kakaoLoginRequest,
+            HttpServletRequest httpServletRequest,
+            HttpServletResponse httpServletResponse) {
+        String clientIp = httpServletRequest.getRemoteAddr();
+        String userAgent = httpServletRequest.getHeader("User-Agent");
+        boolean rememberMe = kakaoLoginRequest.rememberMeOrDefault();
+        // 카카오 호출은 서비스(트랜잭션)에 들어가기 전에 끝낸다 — 카카오가 느려도 DB 연결을 쥐지 않는다.
+        KakaoAccount kakaoAccount = kakaoAccountResolver.resolve(kakaoLoginRequest.code(), clientIp);
+        LoginContext loginContext = new LoginContext(clientIp, userAgent, SessionPlatform.WEB,
+                DeviceLabelParser.summarize(userAgent), rememberMe);
+        Optional<LoginResult> loginResult = userService.loginWithKakao(kakaoAccount.providerUserId(), loginContext);
+        if (loginResult.isEmpty()) {
+            String linkTicket = kakaoLinkTicketProvider.create(kakaoAccount.providerUserId());
+            return ResponseEntity.ok(ApiResponse.success(
+                    KakaoLoginResponse.notLinked(linkTicket, kakaoAccount.nickname())));
+        }
+        LoginResult linkedLogin = loginResult.get();
+        webAuthCookieService.issue(
+                httpServletRequest,
+                httpServletResponse,
+                linkedLogin.accessToken(),
+                linkedLogin.refreshToken(),
+                linkedLogin.user().role().name(),
+                rememberMe);
+        return ResponseEntity.ok(ApiResponse.success(KakaoLoginResponse.linked(linkedLogin)));
     }
 
     @Override

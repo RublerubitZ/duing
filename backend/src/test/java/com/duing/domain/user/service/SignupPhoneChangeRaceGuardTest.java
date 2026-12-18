@@ -22,6 +22,7 @@ import com.duing.domain.user.exception.UserException;
 import com.duing.domain.user.profilecheck.service.ProfileCheckConfirmationRecorder;
 import com.duing.domain.user.repository.AdminUserActionLogRepository;
 import com.duing.domain.user.repository.UserRepository;
+import com.duing.domain.user.repository.UserSocialAccountRepository;
 import com.duing.domain.user.service.dto.command.ChangePhoneCommand;
 import com.duing.domain.user.service.dto.command.SignupCommand;
 import com.duing.global.auth.JwtTokenProvider;
@@ -53,6 +54,7 @@ class SignupPhoneChangeRaceGuardTest {
             mock(UnknownStudentLoginLock.class),
             mock(StepUpAttemptRateLimiter.class),
             mock(AuthSessionService.class),
+            mock(UserSocialAccountRepository.class),
             mock(ClubMemberRepository.class),
             mock(AdminUserActionLogRepository.class),
             phoneVerificationSessionManager,

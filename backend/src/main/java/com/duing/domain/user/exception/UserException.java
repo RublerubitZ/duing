@@ -92,6 +92,14 @@ public class UserException extends ApplicationException {
         }
     }
 
+    public static class KakaoRateLimitedException extends UserException {
+        private static final String MESSAGE = "요청이 많습니다. 잠시 뒤 다시 시도해 주세요.";
+
+        public KakaoRateLimitedException() {
+            super(MESSAGE, HttpStatus.TOO_MANY_REQUESTS, "KAKAO_RATE_LIMITED");
+        }
+    }
+
     public static class InvalidCurrentPasswordException extends UserException {
         private static final String MESSAGE = "현재 비밀번호가 일치하지 않습니다.";
 

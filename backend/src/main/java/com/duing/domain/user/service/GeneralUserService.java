@@ -10,6 +10,7 @@ import com.duing.domain.user.entity.AdminUserAction;
 import com.duing.domain.user.entity.AdminUserActionLog;
 import com.duing.domain.user.entity.PhoneVerification;
 import com.duing.domain.user.entity.SessionRevokeReason;
+import com.duing.domain.user.entity.SocialProvider;
 import com.duing.domain.user.entity.User;
 import com.duing.domain.user.entity.UserRole;
 import com.duing.domain.user.entity.UserStatus;
@@ -20,6 +21,7 @@ import com.duing.domain.user.profilecheck.entity.Semester;
 import com.duing.domain.user.profilecheck.service.ProfileCheckConfirmationRecorder;
 import com.duing.domain.user.repository.AdminUserActionLogRepository;
 import com.duing.domain.user.repository.UserRepository;
+import com.duing.domain.user.repository.UserSocialAccountRepository;
 import com.duing.domain.user.service.dto.command.ChangePasswordCommand;
 import com.duing.domain.user.service.dto.command.ChangePhoneCommand;
 import com.duing.domain.user.service.dto.command.ForceLogoutCommand;
@@ -46,6 +48,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -78,6 +81,7 @@ public class GeneralUserService implements UserService {
     private final UnknownStudentLoginLock unknownStudentLoginLock;
     private final StepUpAttemptRateLimiter stepUpAttemptRateLimiter;
     private final AuthSessionService authSessionService;
+    private final UserSocialAccountRepository userSocialAccountRepository;
     private final ClubMemberRepository clubMemberRepository;
     private final AdminUserActionLogRepository adminUserActionLogRepository;
     private final PhoneVerificationSessionManager phoneVerificationSessionManager;
@@ -174,7 +178,7 @@ public class GeneralUserService implements UserService {
             UserException.AccountSuspendedException.class
     })
     public LoginResult login(LoginCommand loginCommand, LoginContext loginContext) {
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = loginNow();
         // IP 단위 실패 제한(credential stuffing/spraying) — 계정 조회 이전에, 이미 실패 한도를 넘긴 IP 를
         // 차단한다. 성공 로그인은 세지 않으므로 공유 IP(교내 NAT) 의 정상 사용자는 막히지 않는다.
         loginAttemptRateLimiter.assertWithinLimit(loginContext.clientIp(), now);
@@ -216,16 +220,69 @@ public class GeneralUserService implements UserService {
 
         // 정지 검사는 반드시 비밀번호 검증 뒤에 둔다 — 앞에 두면 학번만 아는 제3자가 로그인 시도만으로
         // "이 계정은 정지 상태"를 알아낼 수 있다(계정 열거 + 상태 노출).
-        if (!user.isActive()) {
-            String suspensionReason = adminUserActionLogRepository
-                    .findTopByTargetUserIdAndActionOrderByIdDesc(user.getId(), AdminUserAction.ACCOUNT_SUSPENDED)
-                    .map(AdminUserActionLog::getReason)
-                    .orElse(null);
-            throw new UserException.AccountSuspendedException(suspensionReason);
-        }
+        assertActive(user);
 
         user.recordSuccessfulLogin(now);
-        // 세션 발급은 이 트랜잭션의 user 행잠금 안 — LRU 상한 계산의 동시성 보호 전제 (spec §13)
+        return issueLoginSession(user, loginContext);
+    }
+
+    @Override
+    @Transactional
+    public Optional<LoginResult> loginWithKakao(String kakaoUserId, LoginContext loginContext) {
+        // 회원 id 만 먼저 읽는다 — 회원 엔티티를 올리지 않아야 아래 잠금 조회가 이 트랜잭션의 첫 조회가 된다.
+        Long linkedUserId = userSocialAccountRepository
+                .findUserIdByProviderAndProviderUserId(SocialProvider.KAKAO, kakaoUserId)
+                .orElse(null);
+        if (linkedUserId == null) {
+            return Optional.empty();
+        }
+        User user = userRepository.findByIdForUpdate(linkedUserId).orElse(null);
+        if (user == null) {
+            // 연결 해제 처리가 없던 이전 이미지에서 탈퇴한 회원의 연결 — 남기지 않고 지운다.
+            userSocialAccountRepository.unlink(linkedUserId, SocialProvider.KAKAO);
+            log.info("[카카오 로그인] 해제 userId={} 사유=탈퇴 회원의 남은 연결", linkedUserId);
+            return Optional.empty();
+        }
+        // 잠금을 기다리는 사이 비밀번호 변경·해제가 연결을 지웠을 수 있다 — 잠금 안에서 다시 확인한다.
+        if (!userSocialAccountRepository.existsByUserIdAndProviderAndProviderUserId(
+                linkedUserId, SocialProvider.KAKAO, kakaoUserId)) {
+            return Optional.empty();
+        }
+        LocalDateTime now = loginNow();
+        // 비밀번호 오입력 잠금은 카카오 로그인도 막는다 — 학번 로그인과 같은 응답, 같은 순서(잠금 → 정지).
+        // 실패 횟수·잠금은 건드리지 않고 IP 실패로도 세지 않는다(카카오 요청은 KakaoAuthRateLimiter 가 이미 센다).
+        if (user.isLocked(now)) {
+            throw new UserException.AccountLockedException();
+        }
+        assertActive(user);
+
+        user.recordSocialLogin(now);
+        return Optional.of(issueLoginSession(user, loginContext));
+    }
+
+    // 로그인 시각 칸(last_login_at·locked_until)의 기준 — JVM 기본 존 벽시계. 비밀번호·카카오 로그인이 함께 쓴다.
+    // 같은 칸에 다른 시계를 섞으면 9시간 어긋나므로 이 한 곳에서만 읽는다(ClocklessNowGuardTest 허용 1).
+    private LocalDateTime loginNow() {
+        return LocalDateTime.now();
+    }
+
+    /** 이용 정지 회원이면 정지 사유를 실어 막는다 — 비밀번호·카카오 로그인이 같은 응답을 낸다. */
+    private void assertActive(User user) {
+        if (user.isActive()) {
+            return;
+        }
+        String suspensionReason = adminUserActionLogRepository
+                .findTopByTargetUserIdAndActionOrderByIdDesc(user.getId(), AdminUserAction.ACCOUNT_SUSPENDED)
+                .map(AdminUserActionLog::getReason)
+                .orElse(null);
+        throw new UserException.AccountSuspendedException(suspensionReason);
+    }
+
+    /**
+     * 세션을 발급하고 로그인 토큰을 만든다 — 인증 이벤트(LOGIN)는 세션 발급이 기록한다.
+     * 호출하는 쪽이 이 트랜잭션에서 user 행을 잠근 상태여야 한다 — LRU 상한 계산의 동시성 보호 전제 (spec §13).
+     */
+    private LoginResult issueLoginSession(User user, LoginContext loginContext) {
         IssuedSession issuedSession = authSessionService.issue(new IssueSessionCommand(
                 user.getId(), loginContext.platform(), loginContext.deviceLabel(),
                 loginContext.userAgent(), loginContext.clientIp(), loginContext.rememberMe()));
