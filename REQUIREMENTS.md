@@ -64,12 +64,18 @@ ClubMember 운영(승급/강등·추방·탈퇴·정상 인계)은 이미 제공
 | U-3 | 내 정보 조회 | (JWT) | `id`, `studentId`, `name`, `phone`, `role`, `grade` (200) | 미인증 401 |
 | U-4 | 휴대폰 MO 인증 시작 | `phone`, `?qr=true` | `verificationToken`, `code`, `moNumber`, `qrCode?`, 만료 정보 (201) | 가입된 번호 409, 쿨다운·IP 한도·번호+IP당 시간당 한도(5회) 429 |
 | U-5 | 휴대폰 MO 인증 상태 조회 | `verificationToken` (body — `POST /auth/phone-verifications/status`, 토큰이 URL에 남지 않도록 조회용 POST) | `status`(PENDING/VERIFIED/EXPIRED), `expiresInSeconds`, `maskedPhone` (200) | 빈 토큰 400, 미존재 토큰 404, 세션 토큰 폴링 한도(주 원인)·IP 백스톱 429, 일일 쿼터 초과 503 |
+| U-6 | 카카오 로그인(웹) | `code`(카카오 인가 코드), `rememberMe?` | 연결된 회원: 쿠키 3종 + `{linked: true, user}` / 아니면 `{linked: false, linkTicket, kakaoNickname}` (200) | 코드 오류 400(`KAKAO_AUTH_FAILED`), 정지 403, 요청 과다 429, 카카오 장애 502, 꺼짐 503 |
+| U-7 | 카카오 연결 증표 발급 | `code` | `linkTicket`, `kakaoNickname` (200) — 세션을 만들지 않는다 | U-6 과 같음 |
+| U-8 | 카카오 연결 | (JWT) `linkTicket`, `currentPassword` | 201 | 증표 만료·변조 400(`KAKAO_LINK_TICKET_INVALID`), 비밀번호 틀림 400(`INVALID_CURRENT_PASSWORD`), 이미 연결 409, 시도 과다 429 |
+| U-9 | 카카오 연결 조회 | (JWT) | `linked`, `linkedAt` (200) | 미인증 401 |
+| U-10 | 카카오 연결 해제 | (JWT) | 204 (연결이 없어도 204) | 미인증 401 |
 
 **비기능 요구사항**
 - 비밀번호는 `BCryptPasswordEncoder` 로 해싱 후 저장 (평문 저장 금지).
 - JWT 는 `HS256`. Access Token 수명은 30분(코드 상수, 설정 없음)이고 Refresh Token(30일, 갱신마다 연장)으로 갱신한다.
 - 가입 시 기본 role 은 `STUDENT`. `LEADER` / `ADMIN` 승격은 별도 admin API 로만 가능(현재 미구현).
 - 가입 진위 확인은 휴대폰 MO 인증(Octomo, 대표번호 1666-3538)으로만 수행한다 — 전화번호는 인증 세션에서 확정된 값이 저장되고, 사용된 세션은 즉시 소비된다. 이메일 필드·이메일 인증은 제거됨(물리 컬럼 drop 은 안정화 후). 상세는 docs/superpowers/specs/2026-07-09-student-id-login-mo-auth-design.md
+- 카카오 로그인은 가입한 회원이 계정에 덧붙이는 두 번째 로그인 수단이다 — 카카오로 가입할 수 없고 모든 회원은 비밀번호를 가진다. 연결에는 현재 비밀번호가 필요하고, 비밀번호 변경·재설정·탈퇴 때 연결이 해제된다. 상세는 docs/superpowers/specs/2026-12-18-kakao-login-link-design.md
 
 ---
 
@@ -324,3 +330,4 @@ ClubMember 운영(승급/강등·추방·탈퇴·정상 인계)은 이미 제공
 | 2026-05-15 | MVP 재정의 (Phase 0 토대): clubs(cover_url/tags/sns_links/faqs), club_photo 테이블, recruitment(application_mode/external_form_url/use_interview/target_role), application(interview_at/interview_location), ApplicationStatus 5단계, 학교 도메인 이메일 검증, Supabase Storage 어댑터, InterviewNotificationService 추상화, ClubAuthService 권한 헬퍼. 상세는 docs/superpowers/specs/2026-05-15-duing-full-flow-design.md |
 | 2026-07-10 | 학번 로그인 + 휴대폰 MO 인증 전환 (PR2): U-1~U-3 개정, U-4·U-5(MO 인증 API) 추가. 로그인 식별자 email→studentId(8자리), 가입은 verificationToken 소비 방식, 이메일 인증 API·email 노출 제거, users.email nullable(V80). 상세는 docs/superpowers/specs/2026-07-09-student-id-login-mo-auth-design.md |
 | 2026-07-12 | U-5 개정(#626): 상태 조회를 `GET .../{verificationToken}` → `POST /auth/phone-verifications/status`(body 토큰)로 전환 — 토큰 URL 노출(Access Log·프록시·Sentry breadcrumb) 제거. 구 GET 삭제, 빈 토큰 400 추가 |
+| 2026-12-18 | 카카오 로그인(연동형) 추가: U-6~U-10, `user_social_account`(V145). 상세는 docs/superpowers/specs/2026-12-18-kakao-login-link-design.md |
