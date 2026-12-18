@@ -16,8 +16,8 @@ class KakaoAuthRateLimiterTest {
     private final KakaoAuthRateLimiter kakaoAuthRateLimiter = new KakaoAuthRateLimiter();
 
     @Test
-    @DisplayName("같은 IP 의 요청은 1분에 10번까지 받고 11번째는 거절한다")
-    void rejectsEleventhRequestWithinMinute() {
+    @DisplayName("같은 IP 의 요청은 1분에 60번까지 받고 61번째는 거절한다")
+    void rejectsRequestOverLimitWithinMinute() {
         for (int requestCount = 0; requestCount < KakaoAuthRateLimiter.PER_MINUTE_LIMIT; requestCount++) {
             kakaoAuthRateLimiter.assertAndRecord(CLIENT_IP, NOW.plusSeconds(requestCount));
         }

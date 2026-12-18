@@ -16,6 +16,7 @@ import com.duing.domain.user.entity.UserRole;
 import com.duing.domain.user.entity.UserSocialAccount;
 import com.duing.domain.user.repository.UserRepository;
 import com.duing.domain.user.repository.UserSocialAccountRepository;
+import com.duing.domain.user.service.KakaoAuthRateLimiter;
 import com.duing.domain.user.service.LoginAttemptRateLimiter;
 import com.duing.global.auth.WebAuthCookieService;
 import com.duing.global.kakao.StubKakaoOAuthClient;
@@ -192,19 +193,44 @@ class KakaoLoginControllerTest extends IntegrationTestBase {
     }
 
     @Test
-    @DisplayName("비밀번호 오입력으로 잠긴 회원도 카카오로 로그인되지만 잠금은 풀리지 않는다")
-    void kakaoLoginDoesNotReleasePasswordLock() {
+    @DisplayName("비밀번호 오입력으로 잠긴 회원은 잠긴 동안 카카오로도 로그인할 수 없고 학번 로그인과 같은 안내를 받으며, 잠금·실패 횟수·마지막 로그인 시각은 그대로다")
+    void lockedMemberCannotLogInWithKakao() {
         User member = saveMember();
         linkKakao(member, KAKAO_USER_ID);
         for (int failedAttempt = 0; failedAttempt < 5; failedAttempt++) {
             passwordLogin(member, "Wrong-password1!").then().statusCode(HttpStatus.UNAUTHORIZED.value());
         }
-        passwordLogin(member, RAW_PASSWORD).then().statusCode(HttpStatus.TOO_MANY_REQUESTS.value());
+        Response passwordLockedResponse = passwordLogin(member, RAW_PASSWORD);
+        passwordLockedResponse.then().statusCode(HttpStatus.TOO_MANY_REQUESTS.value());
+        User lockedMember = userRepository.findById(member.getId()).orElseThrow();
+
+        Response response = kakaoLogin("stub:" + KAKAO_USER_ID);
+
+        response.then().statusCode(passwordLockedResponse.statusCode())
+                .body("message", equalTo(passwordLockedResponse.path("message")))
+                .body("code", equalTo(passwordLockedResponse.path("code")));
+        assertThat(setCookieNames(response)).isEmpty();
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM auth_session WHERE user_id = ?", Integer.class, member.getId())).isZero();
+        User afterKakaoLogin = userRepository.findById(member.getId()).orElseThrow();
+        assertThat(afterKakaoLogin.getLockedUntil()).isEqualTo(lockedMember.getLockedUntil());
+        assertThat(afterKakaoLogin.getFailedLoginAttempts()).isEqualTo(lockedMember.getFailedLoginAttempts());
+        assertThat(afterKakaoLogin.getLastLoginAt()).isEqualTo(lockedMember.getLastLoginAt());
+    }
+
+    @Test
+    @DisplayName("잠금 시각이 지난 회원은 카카오로 로그인되고 비밀번호 실패 횟수는 그대로 남는다")
+    void kakaoLoginWorksAfterLockExpires() {
+        User member = saveMember();
+        linkKakao(member, KAKAO_USER_ID);
+        // 잠금 판정과 같은 JVM 기본 존 벽시계로 하루 전을 넣는다 — 존이 달라도 지난 잠금이 된다.
+        jdbcTemplate.update("UPDATE users SET locked_until = ?, failed_login_attempts = 2 WHERE id = ?",
+                LocalDateTime.now().minusDays(1), member.getId());
 
         kakaoLogin("stub:" + KAKAO_USER_ID).then().statusCode(HttpStatus.OK.value())
                 .body("data.linked", equalTo(true));
 
-        passwordLogin(member, RAW_PASSWORD).then().statusCode(HttpStatus.TOO_MANY_REQUESTS.value());
+        assertThat(userRepository.findById(member.getId()).orElseThrow().getFailedLoginAttempts()).isEqualTo(2);
     }
 
     @Test
@@ -223,9 +249,9 @@ class KakaoLoginControllerTest extends IntegrationTestBase {
     }
 
     @Test
-    @DisplayName("같은 IP 에서 1분에 10번을 넘는 카카오 로그인 요청은 429 다 — 실패한 요청도 센다")
-    void eleventhRequestWithinMinuteIsRateLimited() {
-        for (int requestCount = 0; requestCount < 10; requestCount++) {
+    @DisplayName("같은 IP 에서 1분에 60번을 넘는 카카오 로그인 요청은 429 다 — 실패한 요청도 센다")
+    void requestOverLimitWithinMinuteIsRateLimited() {
+        for (int requestCount = 0; requestCount < KakaoAuthRateLimiter.PER_MINUTE_LIMIT; requestCount++) {
             kakaoLogin("code-kakao-never-issued").then().statusCode(HttpStatus.BAD_REQUEST.value());
         }
 

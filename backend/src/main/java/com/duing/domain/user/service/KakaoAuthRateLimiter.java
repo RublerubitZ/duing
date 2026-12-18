@@ -14,13 +14,13 @@ import org.springframework.util.StringUtils;
 /**
  * 카카오 로그인·증표 발급의 IP 요청 제한 — in-memory, 단일 인스턴스 전제(ClubViewRateLimiter 와 같은 구조).
  *
- * <p>성공·실패를 가리지 않고 센다 — 요청마다 카카오로 나가는 호출이 생기기 때문이다. 한 사람이 카카오를 다녀오는 데
- * 걸리는 시간을 생각하면 교내 공유 IP 에서도 1분 10회는 넉넉하다. 허용된 요청만 기록한다(거절 미기록 — 메모리 고갈 방지).
+ * <p>성공·실패를 가리지 않고 센다 — 요청마다 카카오로 나가는 호출이 생기기 때문이다. 1분 60회는 교내 공유 IP 하나를
+ * 여러 명이 함께 쓰는 것을 감안한 값이다. 허용된 요청만 기록한다(거절 미기록 — 메모리 고갈 방지).
  */
 @Component
 public class KakaoAuthRateLimiter {
 
-    static final int PER_MINUTE_LIMIT = 10;
+    public static final int PER_MINUTE_LIMIT = 60;
     private static final Duration WINDOW = Duration.ofMinutes(1);
     // clientIp 를 못 얻은 요청이 키 없음으로 창을 통째로 우회하지 못하도록 한 버킷에 모은다.
     private static final String UNKNOWN_CLIENT_IP = "unknown";

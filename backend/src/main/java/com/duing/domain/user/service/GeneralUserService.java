@@ -248,9 +248,15 @@ public class GeneralUserService implements UserService {
                 linkedUserId, SocialProvider.KAKAO, kakaoUserId)) {
             return Optional.empty();
         }
+        LocalDateTime now = loginNow();
+        // 비밀번호 오입력 잠금은 카카오 로그인도 막는다 — 학번 로그인과 같은 응답, 같은 순서(잠금 → 정지).
+        // 실패 횟수·잠금은 건드리지 않고 IP 실패로도 세지 않는다(카카오 요청은 KakaoAuthRateLimiter 가 이미 센다).
+        if (user.isLocked(now)) {
+            throw new UserException.AccountLockedException();
+        }
         assertActive(user);
 
-        user.recordSocialLogin(loginNow());
+        user.recordSocialLogin(now);
         return Optional.of(issueLoginSession(user, loginContext));
     }
 

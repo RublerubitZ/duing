@@ -64,7 +64,7 @@ public interface AuthApi {
     @Operation(summary = "카카오 로그인(웹)",
             description = "카카오 인가 코드로 카카오 계정을 확인한다. 그 계정이 회원에게 연결돼 있으면 HttpOnly Cookie 를 발급하고, "
                     + "아니면 로그인시키지 않고 10분짜리 연결 증표를 돌려준다. 코드 오류 400(KAKAO_AUTH_FAILED), 정지 403, "
-                    + "요청 과다 429(KAKAO_RATE_LIMITED), 카카오 장애 502, 기능 꺼짐 503.")
+                    + "비밀번호 오입력 잠금 429(학번 로그인과 같은 안내), 요청 과다 429(KAKAO_RATE_LIMITED), 카카오 장애 502, 기능 꺼짐 503.")
     @ApiResponses(@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "확인 완료"))
     @PostMapping("/auth/web/kakao/login")
     ResponseEntity<ApiResponse<KakaoLoginResponse>> webKakaoLogin(
