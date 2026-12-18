@@ -1,6 +1,11 @@
 export { ApiClientProvider, useApiClient } from './api-context';
 export {
   useLoginMutation,
+  useKakaoLoginMutation,
+  useKakaoLinkTicketMutation,
+  useKakaoLinkQuery,
+  useLinkKakaoMutation,
+  useUnlinkKakaoMutation,
   useSignupMutation,
   useLogout,
   useMeQuery,

@@ -55,6 +55,11 @@ import type {
   LoginPayload,
   LoginResult,
   WebLoginResult,
+  KakaoLinkStatus,
+  KakaoLinkTicket,
+  KakaoLoginPayload,
+  KakaoLoginResult,
+  LinkKakaoPayload,
   ManagedClub,
   MyApplicationDetail,
   ApplicantDetail,
@@ -202,6 +207,10 @@ export type DuingApiClient = {
   auth: {
     signup(payload: SignupPayload): Promise<number>;
     login(payload: LoginPayload): Promise<User>;
+    /** 웹(쿠키) 전용. 연결된 회원이면 쿠키로 세션이 열린다. */
+    kakaoLogin(payload: KakaoLoginPayload): Promise<KakaoLoginResult>;
+    /** 세션을 만들지 않고 연결 증표만 받는다(설정 화면의 연결용). */
+    issueKakaoLinkTicket(code: string): Promise<KakaoLinkTicket>;
     startPhoneVerification(
       payload: StartPhoneVerificationPayload,
       includeQr: boolean,
@@ -220,6 +229,9 @@ export type DuingApiClient = {
     myClubs(): Promise<MyClubSummary[]>;
     updateProfile(payload: UpdateProfilePayload): Promise<void>;
     changePassword(payload: ChangePasswordPayload): Promise<void>;
+    linkKakao(payload: LinkKakaoPayload): Promise<void>;
+    kakaoLink(): Promise<KakaoLinkStatus>;
+    unlinkKakao(): Promise<void>;
     startPhoneChangeVerification(
       payload: StartPhoneVerificationPayload,
       includeQr: boolean,
@@ -660,9 +672,12 @@ export type CreateApiClientOptions = {
   authTransport?: AuthTransport;
 };
 
+// 로그인 계열 경로 — 학번 로그인, 카카오 로그인, 카카오 연결 증표 발급. 셋 다 세션 없이 부르고 401 이 "세션 만료"를 뜻하지 않는다.
+const WEB_LOGIN_PATHS = ['/auth/web/login', '/auth/web/kakao/login', '/auth/kakao/link-ticket'];
+
 // 웹 로그인 요청인가(POST 이고, 쿼리스트링이 없어 URL 끝으로 본다) — 401 분기와 웹 연결 어댑터(요청 시점 막기에서 로그인만 뺀다)가 같이 쓴다.
 export function isWebLoginRequest(request: Request): boolean {
-  return request.method === 'POST' && request.url.endsWith('/auth/web/login');
+  return request.method === 'POST' && WEB_LOGIN_PATHS.some((loginPath) => request.url.endsWith(loginPath));
 }
 
 export function createApiClient(options: CreateApiClientOptions): DuingApiClient {
@@ -867,6 +882,16 @@ export function createApiClient(options: CreateApiClientOptions): DuingApiClient
         await writeToken(result.accessToken);
         return result.user;
       },
+      // 서버가 카카오를 두 번 다녀온다(토큰 → 회원 정보) — 학번 로그인의 5초보다 긴 한도를 쓴다.
+      // 서버 쪽 최악(호출마다 연결 3초 + 응답 3초)보다는 짧다. 그 전에 끊기면 사용자는 카카오 버튼부터 다시 시작한다.
+      kakaoLogin: (payload) =>
+        jsonOk<KakaoLoginResult>(
+          http.post('auth/web/kakao/login', { json: payload, timeout: REQUEST_TIMEOUT_MS.authFlow }),
+        ),
+      issueKakaoLinkTicket: (code) =>
+        jsonOk<KakaoLinkTicket>(
+          http.post('auth/kakao/link-ticket', { json: { code }, timeout: REQUEST_TIMEOUT_MS.authFlow }),
+        ),
       startPhoneVerification: (payload, includeQr) =>
         jsonOk<PhoneVerificationSession>(
           http.post('auth/phone-verifications', {
@@ -923,6 +948,9 @@ export function createApiClient(options: CreateApiClientOptions): DuingApiClient
       myClubs: () => jsonOk<MyClubSummary[]>(http.get('me/clubs')),
       updateProfile: (payload) => jsonVoid(http.patch('users/me', { json: payload })),
       changePassword: (payload) => jsonVoid(http.patch('users/me/password', { json: payload })),
+      linkKakao: (payload) => jsonVoid(http.post('users/me/kakao-link', { json: payload })),
+      kakaoLink: () => jsonOk<KakaoLinkStatus>(http.get('users/me/kakao-link')),
+      unlinkKakao: () => jsonVoid(http.delete('users/me/kakao-link')),
       startPhoneChangeVerification: (payload, includeQr) =>
         jsonOk<PhoneVerificationSession>(
           http.post('users/me/phone-verifications', {

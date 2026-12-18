@@ -131,6 +131,39 @@ export type WebLoginResult = {
   user: User;
 };
 
+export type KakaoLoginPayload = {
+  /** 카카오가 돌아올 주소에 실어 준 인가 코드(일회용). */
+  code: string;
+  rememberMe?: boolean;
+};
+
+/**
+ * 카카오 로그인 결과. 연결된 회원이면 linked=true 와 user 가 오고(쿠키로 세션이 열린다),
+ * 아니면 linked=false 와 10분짜리 연결 증표가 온다. kakaoNickname 은 닉네임 동의를 받지 못하면 null 이다.
+ */
+export type KakaoLoginResult = {
+  linked: boolean;
+  user: User | null;
+  linkTicket: string | null;
+  kakaoNickname: string | null;
+};
+
+export type KakaoLinkTicket = {
+  linkTicket: string;
+  kakaoNickname: string | null;
+};
+
+export type LinkKakaoPayload = {
+  linkTicket: string;
+  currentPassword: string;
+};
+
+export type KakaoLinkStatus = {
+  linked: boolean;
+  /** 연결한 시각(ISO-8601 UTC). 연결이 없으면 null. */
+  linkedAt: string | null;
+};
+
 export type StartPhoneVerificationPayload = {
   phone: string;
 };
