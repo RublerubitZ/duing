@@ -100,11 +100,27 @@ public class UserException extends ApplicationException {
         }
     }
 
+    public static class KakaoAccountAlreadyLinkedException extends UserException {
+        private static final String MESSAGE = "이미 다른 계정에 연결된 카카오 계정입니다.";
+
+        public KakaoAccountAlreadyLinkedException() {
+            super(MESSAGE, HttpStatus.CONFLICT, "KAKAO_ACCOUNT_ALREADY_LINKED");
+        }
+    }
+
+    public static class KakaoLinkExistsException extends UserException {
+        private static final String MESSAGE = "이미 다른 카카오 계정이 연결돼 있습니다. 설정에서 해제한 뒤 다시 연결해 주세요.";
+
+        public KakaoLinkExistsException() {
+            super(MESSAGE, HttpStatus.CONFLICT, "KAKAO_LINK_EXISTS");
+        }
+    }
+
     public static class InvalidCurrentPasswordException extends UserException {
         private static final String MESSAGE = "현재 비밀번호가 일치하지 않습니다.";
 
         public InvalidCurrentPasswordException() {
-            super(MESSAGE, HttpStatus.BAD_REQUEST);
+            super(MESSAGE, HttpStatus.BAD_REQUEST, "INVALID_CURRENT_PASSWORD");
         }
     }
 
