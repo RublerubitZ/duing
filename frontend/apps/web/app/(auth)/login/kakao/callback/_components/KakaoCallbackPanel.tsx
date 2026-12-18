@@ -114,7 +114,8 @@ export function KakaoCallbackPanel() {
           window.location.replace(next ?? toRoute('/me'));
           return;
         }
-        if (kakaoLoginResult.linkTicket === null) {
+        // 앞뒤가 안 맞는 응답(연결됐는데 회원 정보 없음 · 연결 안 됐는데 증표 없음)은 실패다 — 연결 안내로 보내지 않는다.
+        if (kakaoLoginResult.linked || kakaoLoginResult.linkTicket === null) {
           setFailure({ message: KAKAO_FAILED_MESSAGE, backHref: backHrefOf(attempt) });
           return;
         }

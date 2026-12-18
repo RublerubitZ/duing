@@ -1,6 +1,6 @@
 import { StrictMode } from 'react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { setupServer } from 'msw/node';
 import { http, HttpResponse } from 'msw';
@@ -39,6 +39,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  // 스텁·스토어를 되돌리기 전에 언마운트한다 — 남은 패널이 재렌더되며 진짜 location.replace 를 부르지 않게.
+  cleanup();
   server.resetHandlers();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
@@ -181,6 +183,37 @@ describe('카카오 콜백 페이지', () => {
     expect(identifySpy).not.toHaveBeenCalled();
   });
 
+  it('연결됐다면서 회원 정보가 없는 응답이면 증표를 보관하지 않고 실패를 알린다', async () => {
+    storeAttempt({ intent: 'login', next: null, rememberMe: false });
+    arriveAt(`/login/kakao/callback?code=kakao-code&state=${STATE}`);
+    confirmSignedOut();
+    captureKakaoLogin({ linked: true, user: null, linkTicket: 'ticket', kakaoNickname: null });
+
+    renderCallback();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      '카카오 로그인을 완료하지 못했습니다. 다시 시도해 주세요.',
+    );
+    expect(screen.getByRole('link', { name: '돌아가기' })).toHaveAttribute('href', '/login');
+    expect(readKakaoLinkTicket()).toBeNull();
+    expect(hardReplaceSpy).not.toHaveBeenCalled();
+  });
+
+  it('연결되지 않았다면서 증표가 없는 응답이면 실패를 알린다', async () => {
+    storeAttempt({ intent: 'login', next: null, rememberMe: false });
+    arriveAt(`/login/kakao/callback?code=kakao-code&state=${STATE}`);
+    confirmSignedOut();
+    captureKakaoLogin({ linked: false, user: null, linkTicket: null, kakaoNickname: null });
+
+    renderCallback();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      '카카오 로그인을 완료하지 못했습니다. 다시 시도해 주세요.',
+    );
+    expect(screen.getByRole('link', { name: '돌아가기' })).toHaveAttribute('href', '/login');
+    expect(hardReplaceSpy).not.toHaveBeenCalled();
+  });
+
   it('설정에서 시작한 연결이면 로그인시키지 않고 증표만 받아 설정으로 돌아간다', async () => {
     storeAttempt({ intent: 'link', next: null, rememberMe: false });
     arriveAt(`/login/kakao/callback?code=kakao-code&state=${STATE}`);
@@ -237,12 +270,14 @@ describe('카카오 콜백 페이지', () => {
     storeAttempt({ intent: 'login', next: null, rememberMe: false });
     arriveAt('/login/kakao/callback?code=kakao-code&state=state-from-attacker');
     confirmSignedOut();
+    const requests = captureKakaoLogin({ linked: true, user: MEMBER, linkTicket: null, kakaoNickname: null });
 
     renderCallback();
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       '카카오 로그인을 완료하지 못했습니다. 다시 시도해 주세요.',
     );
+    expect(requests).toHaveLength(0);
   });
 
   it('뒤로 가기로 빈 콜백 주소에 다시 들어온 로그인 회원은 오류 없이 마이페이지로 보낸다', async () => {
