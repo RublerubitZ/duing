@@ -7,6 +7,7 @@ import com.duing.global.kakao.DisabledKakaoOAuthClient;
 import com.duing.global.kakao.KakaoException;
 import com.duing.global.kakao.KakaoOAuthClient;
 import com.duing.global.kakao.KakaoProperties;
+import com.duing.global.kakao.KakaoRestOAuthClient;
 import com.duing.global.kakao.StubKakaoOAuthClient;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
@@ -102,11 +103,20 @@ class KakaoLoginConfigTest {
 
         assertThat(clientFor(stubSettings, "test")).isInstanceOf(StubKakaoOAuthClient.class);
         assertThat(clientFor(stubSettings, "prod")).isInstanceOf(DisabledKakaoOAuthClient.class);
+        assertThat(clientFor(stubSettings, "prod", "local")).isInstanceOf(DisabledKakaoOAuthClient.class);
     }
 
-    private static KakaoOAuthClient clientFor(KakaoProperties kakaoProperties, String activeProfile) {
+    @Test
+    @DisplayName("설정이 온전하면 운영 프로파일에서 실제 카카오 클라이언트를 쓴다")
+    void completeSettingsUseRestClientInProd() {
+        KakaoProperties completeSettings = kakaoSettings("rest-key", "client-secret", "https://duings.com/cb", TICKET_SECRET);
+
+        assertThat(clientFor(completeSettings, "prod")).isInstanceOf(KakaoRestOAuthClient.class);
+    }
+
+    private static KakaoOAuthClient clientFor(KakaoProperties kakaoProperties, String... activeProfiles) {
         MockEnvironment environment = new MockEnvironment();
-        environment.setActiveProfiles(activeProfile);
+        environment.setActiveProfiles(activeProfiles);
         return new KakaoLoginConfig().kakaoOAuthClient(kakaoProperties, environment, JWT_SECRET, HINT_SECRET);
     }
 

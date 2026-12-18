@@ -43,7 +43,8 @@ public class KakaoLoginConfig {
             Environment environment,
             @Value("${jwt.secret}") String jwtSecret,
             @Value("${web-auth.hint-secret}") String hintSecret) {
-        boolean stubAllowed = environment.acceptsProfiles(Profiles.of("local", "test"));
+        // prod 가 함께 켜져 있으면(예: prod,local) 운영으로 본다 — 스텁은 회원번호만으로 누구로든 통과시킨다.
+        boolean stubAllowed = environment.acceptsProfiles(Profiles.of("(local | test) & !prod"));
         Optional<String> problem = findProblem(kakaoProperties, stubAllowed, jwtSecret, hintSecret);
         if (problem.isPresent()) {
             log.error("[카카오 로그인] 설정 오류 — {} 카카오 로그인을 끈 채로 기동합니다.", problem.get());
