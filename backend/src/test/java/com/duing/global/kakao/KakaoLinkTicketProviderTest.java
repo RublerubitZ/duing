@@ -7,6 +7,7 @@ import com.auth0.jwt.JWT;
 import com.auth0.jwt.algorithms.Algorithm;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.Base64;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -85,6 +86,10 @@ class KakaoLinkTicketProviderTest {
     void rejectsMalformedTicket() {
         assertInvalid("not-a-jwt");
         assertInvalid("");
+        // 헤더가 JSON null 이면 java-jwt 가 서명 확인 전에 검증 예외가 아닌 런타임 예외를 던진다.
+        Base64.Encoder base64Url = Base64.getUrlEncoder().withoutPadding();
+        assertInvalid(base64Url.encodeToString("null".getBytes(StandardCharsets.UTF_8)) + "."
+                + base64Url.encodeToString("{}".getBytes(StandardCharsets.UTF_8)) + ".forged-signature");
     }
 
     private void assertInvalid(String linkTicket) {

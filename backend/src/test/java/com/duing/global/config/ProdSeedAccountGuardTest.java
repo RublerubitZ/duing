@@ -44,7 +44,8 @@ class ProdSeedAccountGuardTest {
             "0123456789abcdef0123456789abcdef",
             "test-only-revalidate-secret-0123456789",
             "ci-only-auth-hint-secret-at-least-32-bytes",
-            "test-auth-hint-secret-at-least-32-bytes");
+            "test-auth-hint-secret-at-least-32-bytes",
+            "duing-test-kakao-link-ticket-secret-key-different-from-the-others");
 
     private final JdbcTemplate jdbcTemplate = mock(JdbcTemplate.class);
 
@@ -102,7 +103,7 @@ class ProdSeedAccountGuardTest {
     }
 
     @Test
-    @DisplayName("더미 시크릿 해시 목록은 공개된 더미 평문 12개와 정확히 대응한다")
+    @DisplayName("더미 시크릿 해시 목록은 공개된 더미 평문 13개와 정확히 대응한다")
     void dummyHashListMatchesPublicDummies() throws Exception {
         Set<String> recomputed = new HashSet<>();
         for (String dummySecret : PUBLIC_DUMMY_SECRETS) {
@@ -154,7 +155,7 @@ class ProdSeedAccountGuardTest {
     @ParameterizedTest
     @ValueSource(strings = {
             "jwt.secret", "web-auth.hint-secret", "phone-verification.secret", "security.fee-account.encryption-key",
-            "security.club-registration.encryption-key"})
+            "security.club-registration.encryption-key", "kakao.link-ticket-secret"})
     @DisplayName("테스트 설정 yml 의 더미 시크릿은 모두 운영 가드에 걸린다")
     void testYmlDummySecretsAreBlocked(String propertyKey) throws Exception {
         Path testYml = Path.of("src/test/resources/application.yml");

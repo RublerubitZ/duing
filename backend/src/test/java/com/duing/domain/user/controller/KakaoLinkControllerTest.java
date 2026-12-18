@@ -21,8 +21,10 @@ import com.duing.global.kakao.KakaoLinkTicketProvider;
 import io.restassured.RestAssured;
 import io.restassured.http.ContentType;
 import io.restassured.response.Response;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
@@ -116,6 +118,19 @@ class KakaoLinkControllerTest extends IntegrationTestBase {
         String tamperedTicket = kakaoLinkTicketProvider.create(KAKAO_USER_ID) + "x";
 
         link(member, tamperedTicket, RAW_PASSWORD)
+                .then().statusCode(HttpStatus.BAD_REQUEST.value())
+                .body("code", equalTo("KAKAO_LINK_TICKET_INVALID"));
+    }
+
+    @Test
+    @DisplayName("헤더가 null 인 위조 증표는 서버 오류가 아니라 증표 오류로 거절된다")
+    void nullHeaderTicketIsRejected() {
+        User member = saveMember();
+        Base64.Encoder base64Url = Base64.getUrlEncoder().withoutPadding();
+        String nullHeaderTicket = base64Url.encodeToString("null".getBytes(StandardCharsets.UTF_8)) + "."
+                + base64Url.encodeToString("{}".getBytes(StandardCharsets.UTF_8)) + ".forged-signature";
+
+        link(member, nullHeaderTicket, RAW_PASSWORD)
                 .then().statusCode(HttpStatus.BAD_REQUEST.value())
                 .body("code", equalTo("KAKAO_LINK_TICKET_INVALID"));
     }
