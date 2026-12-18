@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { ApiError } from '@duing/api';
@@ -127,6 +127,7 @@ function LoginForm() {
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const studentIdInputRef = useRef<HTMLInputElement>(null);
 
   const login = useLoginMutation();
   const linkKakao = useLinkKakaoMutation();
@@ -154,6 +155,8 @@ function LoginForm() {
   function cancelKakaoLink() {
     clearKakaoLinkTicket();
     setPendingKakaoLink(null);
+    // 누른 버튼이 든 안내가 사라져 포커스가 body 로 떨어진다 — 이어서 입력할 칸으로 옮긴다.
+    studentIdInputRef.current?.focus();
   }
 
   function handleKakaoLogin() {
@@ -181,6 +184,8 @@ function LoginForm() {
     }
     if (pendingKakaoLink !== null) {
       // 증표는 카카오 계정의 소유를, 방금 통과한 비밀번호는 두잉 계정의 소유를 증명한다.
+      // 연결이 실패하면 이 화면에 머문다 — 숨겨진 입력칸에 평문 비밀번호를 남기지 않는다(요청은 parsed 값을 쓴다).
+      setPassword('');
       try {
         await linkKakao.mutateAsync({
           linkTicket: pendingKakaoLink.linkTicket,
@@ -191,9 +196,10 @@ function LoginForm() {
       } catch (linkError) {
         // 증표는 버린다 — 이 화면에서 다시 보낼 길이 없다. 다시 연결하려면 카카오 버튼이나 설정에서 시작한다.
         clearKakaoLinkTicket();
-        // 타임아웃·오프라인은 서버에서 연결됐을 수도 있다 — "연결하지 못했다"고 단정하지 않는다.
+        // 타임아웃·오프라인·5xx(저장 뒤 프록시 오류 등)는 서버에서 연결됐을 수도 있다 — "연결하지 못했다"고 단정하지 않는다.
         const linkOutcomeUnknown =
-          linkError instanceof ApiError && (linkError.code === 'TIMEOUT' || linkError.code === 'NETWORK');
+          linkError instanceof ApiError &&
+          (linkError.code === 'TIMEOUT' || linkError.code === 'NETWORK' || linkError.status >= 500);
         setKakaoLinkFailure(
           linkOutcomeUnknown
             ? '로그인했지만 카카오 연결 결과를 확인하지 못했습니다. 내 정보 설정에서 연결 상태를 확인해 주세요.'
@@ -308,6 +314,7 @@ function LoginForm() {
                 </span>
                 <input
                   id="login-studentId"
+                  ref={studentIdInputRef}
                   required
                   type="text"
                   inputMode="numeric"

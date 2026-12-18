@@ -187,6 +187,8 @@ describe('로그인 화면에서 카카오 연결', () => {
     );
     expect(hardReplaceSpy).not.toHaveBeenCalled();
     expect(readKakaoLinkTicket()).toBeNull();
+    // 화면에 머무는 동안 숨겨진 입력칸에 평문 비밀번호가 남지 않는다.
+    expect(screen.getByLabelText('비밀번호')).toHaveValue('');
     // 폼이 숨겨져도 키보드 사용자가 길을 잃지 않는다.
     expect(screen.getByRole('button', { name: '계속하기' })).toHaveFocus();
 
@@ -198,6 +200,24 @@ describe('로그인 화면에서 카카오 연결', () => {
     arriveWithLinkTicket('홍길동');
     acceptLogin();
     captureLinkRequests(() => HttpResponse.error());
+    const user = userEvent.setup();
+    renderLoginForm();
+    await screen.findByText(/연결합니다/);
+
+    await submitCredentials(user);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      '로그인했지만 카카오 연결 결과를 확인하지 못했습니다. 내 정보 설정에서 연결 상태를 확인해 주세요.',
+    );
+    expect(hardReplaceSpy).not.toHaveBeenCalled();
+  });
+
+  it('연결 요청이 서버 오류로 끝나면 연결하지 못했다고 단정하지 않고 설정에서 확인하라고 안내한다', async () => {
+    arriveWithLinkTicket('홍길동');
+    acceptLogin();
+    captureLinkRequests(() =>
+      HttpResponse.json({ ok: false, data: null, message: '서버 오류' }, { status: 500 }),
+    );
     const user = userEvent.setup();
     renderLoginForm();
     await screen.findByText(/연결합니다/);
@@ -240,6 +260,8 @@ describe('로그인 화면에서 카카오 연결', () => {
     expect(screen.queryByText(/연결합니다/)).not.toBeInTheDocument();
     expect(readKakaoLinkTicket()).toBeNull();
     expect(screen.getByRole('button', { name: '카카오 로그인' })).toBeInTheDocument();
+    // 취소 버튼이 사라져도 포커스가 body 로 떨어지지 않는다.
+    expect(screen.getByLabelText('학번')).toHaveFocus();
 
     await submitCredentials(user);
     await waitFor(() => expect(hardReplaceSpy).toHaveBeenCalledWith('/apply/3'));
