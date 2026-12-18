@@ -1,6 +1,7 @@
 package com.duing.common;
 
 import com.duing.domain.joincode.service.JoinCodeRateLimiter;
+import com.duing.domain.user.service.KakaoAuthRateLimiter;
 import com.duing.domain.user.service.StepUpAttemptRateLimiter;
 import com.duing.domain.user.service.UnknownStudentLoginLock;
 import com.duing.global.privacy.PhoneRevealRateLimiter;
@@ -63,6 +64,9 @@ public abstract class IntegrationTestBase {
     @Autowired
     private JoinCodeRateLimiter joinCodeRateLimiter;
 
+    @Autowired
+    private KakaoAuthRateLimiter kakaoAuthRateLimiter;
+
     @BeforeEach
     void cleanDatabase() {
         if (truncateStatement == null) {
@@ -80,6 +84,8 @@ public abstract class IntegrationTestBase {
         // 가입 링크 한도도 userId 키 in-memory 라, RESTART IDENTITY 로 userId 가 매 테스트 1부터 돌아올 때
         // 앞 테스트의 확인·요청이 클래스를 넘어 누적되지 않게 비운다.
         joinCodeRateLimiter.reset();
+        // 카카오 요청 제한도 IP 키 in-memory 다 — 테스트는 모두 같은 IP 라 앞 테스트의 요청이 뒤 테스트를 429 로 떨어뜨리지 않게 비운다.
+        kakaoAuthRateLimiter.reset();
     }
 
     private String buildTruncateStatement() {
