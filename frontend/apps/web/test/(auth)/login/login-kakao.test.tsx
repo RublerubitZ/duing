@@ -165,7 +165,7 @@ describe('로그인 화면에서 카카오 연결', () => {
     ).toBeInTheDocument();
   });
 
-  it('안내의 회원가입을 누르면 카카오 연결 증표를 지우고 가입 화면으로 간다', async () => {
+  it('안내의 회원가입을 누르면 카카오 연결 증표를 지운다', async () => {
     arriveWithLinkTicket('홍길동');
     const user = userEvent.setup();
     renderLoginForm();
