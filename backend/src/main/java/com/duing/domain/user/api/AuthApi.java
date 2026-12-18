@@ -2,12 +2,14 @@ package com.duing.domain.user.api;
 
 import com.duing.domain.user.controller.dto.request.CompletePasswordResetRequest;
 import com.duing.domain.user.controller.dto.request.IssuePhoneVerificationRequest;
+import com.duing.domain.user.controller.dto.request.KakaoLinkTicketRequest;
 import com.duing.domain.user.controller.dto.request.KakaoLoginRequest;
 import com.duing.domain.user.controller.dto.request.LoginRequest;
 import com.duing.domain.user.controller.dto.request.PasswordResetStartRequest;
 import com.duing.domain.user.controller.dto.request.PhoneVerificationStatusRequest;
 import com.duing.domain.user.controller.dto.request.RefreshRequest;
 import com.duing.domain.user.controller.dto.request.SignupRequest;
+import com.duing.domain.user.controller.dto.response.KakaoLinkTicketResponse;
 import com.duing.domain.user.controller.dto.response.KakaoLoginResponse;
 import com.duing.domain.user.controller.dto.response.LoginResponse;
 import com.duing.domain.user.controller.dto.response.PasswordResetStartResponse;
@@ -71,6 +73,15 @@ public interface AuthApi {
             @Valid @RequestBody KakaoLoginRequest kakaoLoginRequest,
             HttpServletRequest httpServletRequest,
             HttpServletResponse httpServletResponse);
+
+    @Operation(summary = "카카오 연결 증표 발급",
+            description = "카카오 인가 코드로 카카오 계정을 확인하고 10분짜리 연결 증표만 돌려준다. 그 계정이 이미 회원에게 "
+                    + "연결돼 있어도 로그인시키지 않는다(설정 화면의 연결용). 오류는 카카오 로그인과 같다.")
+    @ApiResponses(@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "증표 발급"))
+    @PostMapping("/auth/kakao/link-ticket")
+    ResponseEntity<ApiResponse<KakaoLinkTicketResponse>> issueKakaoLinkTicket(
+            @Valid @RequestBody KakaoLinkTicketRequest kakaoLinkTicketRequest,
+            HttpServletRequest httpServletRequest);
 
     @Operation(summary = "로그아웃",
             description = "access 토큰의 sid 로 현재 기기의 세션과 리프레시 토큰을 폐기한다. 세션을 특정할 수 없는 "
