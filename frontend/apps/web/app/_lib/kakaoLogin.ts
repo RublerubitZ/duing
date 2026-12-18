@@ -107,6 +107,7 @@ export function startKakaoAuthorization(attempt: Omit<KakaoAttempt, 'createdAt'>
     response_type: 'code',
     state,
   });
+  // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- 카카오 인가 서버(KAKAO_AUTHORIZE_URL 상수, https 절대 주소)로만 떠나는 외부 이동이라 라우터를 쓸 수 없다.
   window.location.assign(`${KAKAO_AUTHORIZE_URL}?${authorizeParams.toString()}`);
   return true;
 }
