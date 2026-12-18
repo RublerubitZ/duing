@@ -1,11 +1,13 @@
 package com.duing.global.config;
 
 import com.duing.global.kakao.DisabledKakaoOAuthClient;
+import com.duing.global.kakao.KakaoLinkTicketProvider;
 import com.duing.global.kakao.KakaoOAuthClient;
 import com.duing.global.kakao.KakaoProperties;
 import com.duing.global.kakao.KakaoRestOAuthClient;
 import com.duing.global.kakao.StubKakaoOAuthClient;
 import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.Optional;
 import lombok.extern.slf4j.Slf4j;
@@ -61,6 +63,21 @@ public class KakaoLoginConfig {
         }
         log.info("[카카오 로그인] 꺼짐.");
         return new DisabledKakaoOAuthClient();
+    }
+
+    @Bean
+    public KakaoLinkTicketProvider kakaoLinkTicketProvider(
+            KakaoProperties kakaoProperties,
+            @Value("${jwt.secret}") String jwtSecret,
+            @Value("${web-auth.hint-secret}") String hintSecret) {
+        if (isUsableTicketSecret(kakaoProperties.linkTicketSecret(), jwtSecret, hintSecret)) {
+            return new KakaoLinkTicketProvider(kakaoProperties.linkTicketSecret().getBytes(StandardCharsets.UTF_8));
+        }
+        // 쓸 수 있는 키가 없으면(꺼짐, 키 없는 로컬 스텁) 기동마다 새 키를 만든다 — 다른 키와 겹칠 수 없고,
+        // 재기동하면 진행 중이던 증표만 무효가 된다.
+        byte[] ephemeralSecret = new byte[MIN_TICKET_SECRET_BYTES];
+        new SecureRandom().nextBytes(ephemeralSecret);
+        return new KakaoLinkTicketProvider(ephemeralSecret);
     }
 
     /** 설정 오류를 찾는다. 문제가 없으면(꺼진 상태 포함) 비어 있다. 반환 문장에 설정값을 싣지 않는다. */
