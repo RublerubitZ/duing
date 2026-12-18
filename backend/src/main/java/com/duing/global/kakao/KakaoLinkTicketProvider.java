@@ -44,6 +44,9 @@ public class KakaoLinkTicketProvider {
             return verifier.verify(linkTicket).getSubject();
         } catch (JWTVerificationException invalidTicket) {
             throw new KakaoException.LinkTicketInvalidException();
+        } catch (RuntimeException unexpectedFailure) {
+            // java-jwt 는 깨진 헤더(JSON null 등)에서 검증 예외가 아닌 런타임 예외를 던진다(JwtTokenProvider.parse 와 같은 처리).
+            throw new KakaoException.LinkTicketInvalidException();
         }
     }
 }

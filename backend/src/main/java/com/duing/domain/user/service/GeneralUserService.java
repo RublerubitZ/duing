@@ -291,6 +291,17 @@ public class GeneralUserService implements UserService {
         return new LoginResult(accessToken, issuedSession.refreshToken(), UserQuery.from(user));
     }
 
+    /**
+     * 자격이 바뀌거나 사라질 때 카카오 연결을 끊는다. 비밀번호를 아는 사람이 자기 카카오를 붙여 뒀다면,
+     * 주인이 비밀번호를 바꿔도 카카오로 계속 들어올 수 있기 때문이다. 호출하는 쪽은 users 행을 잠근 상태여야 한다 —
+     * 진행 중인 카카오 로그인이 이 해제를 기다렸다가 연결 없음으로 끝난다.
+     */
+    private void releaseKakaoLink(Long userId, String reason) {
+        if (userSocialAccountRepository.unlink(userId, SocialProvider.KAKAO)) {
+            log.info("[카카오 로그인] 해제 userId={} 사유={}", userId, reason);
+        }
+    }
+
     /** 존재하지 않는 학번 분기에서도 BCrypt 비교 비용을 소비해 타이밍 오라클을 제거한다. */
     private void burnPasswordComparison(String rawPassword) {
         String hash = dummyPasswordHash;
@@ -398,6 +409,7 @@ public class GeneralUserService implements UserService {
         // 변경 후 재로그인 강제 — 발급된 모든 토큰을 무효화한다(탈취된 세션 차단).
         user.bumpTokenVersion();
         authSessionService.revokeAll(user.getId(), SessionRevokeReason.CREDENTIAL_CHANGE);
+        releaseKakaoLink(user.getId(), "비밀번호 변경");
     }
 
     @Override
@@ -489,6 +501,7 @@ public class GeneralUserService implements UserService {
         // 재설정 = 계정 탈취 대응 경로일 수 있다 — 발급된 모든 토큰을 무효화한다(전 기기 로그아웃).
         user.bumpTokenVersion();
         authSessionService.revokeAll(user.getId(), SessionRevokeReason.CREDENTIAL_CHANGE);
+        releaseKakaoLink(user.getId(), "비밀번호 재설정");
         phoneVerificationSessionManager.consume(verifiedSession, user.getId(), clientIp, userAgent);
     }
 
@@ -522,6 +535,7 @@ public class GeneralUserService implements UserService {
         // 면접 라운드의 가능 시간 응답·배정을 지우고 멤버를 제외한다 — 탈퇴자는 운영진 인원 목록에 없어
         // 자동 배정·정원·확정에 남으면 아무도 치울 수 없다(#1637). 잠금은 위 뒤에 interview_round_member(id 순).
         interviewAssignmentService.releaseAllOnWithdrawal(user.getId());
+        releaseKakaoLink(user.getId(), "탈퇴");
         userRepository.delete(user);
     }
 

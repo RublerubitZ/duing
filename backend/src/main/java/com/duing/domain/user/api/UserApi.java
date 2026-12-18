@@ -2,8 +2,10 @@ package com.duing.domain.user.api;
 
 import com.duing.domain.user.controller.dto.request.ChangePasswordRequest;
 import com.duing.domain.user.controller.dto.request.ChangePhoneRequest;
+import com.duing.domain.user.controller.dto.request.LinkKakaoRequest;
 import com.duing.domain.user.controller.dto.request.StartPhoneChangeVerificationRequest;
 import com.duing.domain.user.controller.dto.request.UpdateProfileRequest;
+import com.duing.domain.user.controller.dto.response.KakaoLinkResponse;
 import com.duing.domain.user.controller.dto.response.MySessionResponse;
 import com.duing.domain.user.controller.dto.response.PhoneVerificationIssueResponse;
 import com.duing.domain.user.controller.dto.response.UserResponse;
@@ -54,6 +56,29 @@ public interface UserApi {
             HttpServletRequest httpServletRequest,
             HttpServletResponse httpServletResponse
     );
+
+    @Operation(summary = "카카오 연결",
+            description = "카카오 로그인에서 받은 연결 증표의 카카오 계정을 내 계정에 연결한다. 현재 비밀번호 확인이 필요하다. "
+                    + "증표 만료·변조 400(KAKAO_LINK_TICKET_INVALID), 비밀번호 불일치 400(INVALID_CURRENT_PASSWORD), "
+                    + "다른 회원에게 연결된 카카오 계정 409(KAKAO_ACCOUNT_ALREADY_LINKED), "
+                    + "내 계정에 다른 카카오 계정이 연결됨 409(KAKAO_LINK_EXISTS), 비밀번호 시도 과다 429.")
+    @SecurityRequirement(name = "BearerAuth")
+    @PostMapping("/users/me/kakao-link")
+    ResponseEntity<Void> linkKakao(
+            @Valid @RequestBody LinkKakaoRequest linkKakaoRequest,
+            @AuthenticationPrincipal UserPrincipal currentUser
+    );
+
+    @Operation(summary = "카카오 연결 조회", description = "내 계정에 카카오 계정이 연결돼 있는지와 연결일을 돌려준다.")
+    @SecurityRequirement(name = "BearerAuth")
+    @GetMapping("/users/me/kakao-link")
+    ResponseEntity<ApiResponse<KakaoLinkResponse>> getKakaoLink(@AuthenticationPrincipal UserPrincipal currentUser);
+
+    @Operation(summary = "카카오 연결 해제",
+            description = "내 계정의 카카오 연결을 해제한다. 연결이 없어도 204 다. 로그인은 끊기지 않는다.")
+    @SecurityRequirement(name = "BearerAuth")
+    @DeleteMapping("/users/me/kakao-link")
+    ResponseEntity<Void> unlinkKakao(@AuthenticationPrincipal UserPrincipal currentUser);
 
     @Operation(summary = "번호 변경 MO 인증 시작",
             description = "새 번호에 대한 PHONE_CHANGE 인증 세션을 발급한다(본인 JWT 필수). 세션 5분 유효, "

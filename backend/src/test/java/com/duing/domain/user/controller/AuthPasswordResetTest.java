@@ -8,9 +8,12 @@ import com.duing.common.IntegrationTestBase;
 import com.duing.common.TestcontainersConfiguration;
 import com.duing.common.fixture.PasswordFixture;
 import com.duing.domain.user.entity.PhoneVerification;
+import com.duing.domain.user.entity.SocialProvider;
+import com.duing.domain.user.entity.UserSocialAccount;
 import com.duing.domain.user.entity.VerificationPurpose;
 import com.duing.domain.user.repository.PhoneVerificationRepository;
 import com.duing.domain.user.repository.UserRepository;
+import com.duing.domain.user.repository.UserSocialAccountRepository;
 import com.duing.domain.user.service.MoPollThrottle;
 import com.duing.domain.user.service.PhoneVerificationRateLimiter;
 import com.duing.global.mo.StubMoVerificationClient;
@@ -31,6 +34,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -62,6 +66,9 @@ class AuthPasswordResetTest extends IntegrationTestBase {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private UserSocialAccountRepository userSocialAccountRepository;
 
     // MO 세션 시각은 서버(seoulClock)와 같은 기준으로 시드해야 한다 — raw now() 는 CI(UTC JVM)에서 +9h 어긋난다.
     @Autowired
@@ -434,6 +441,30 @@ class AuthPasswordResetTest extends IntegrationTestBase {
                 .when().post("/api/v1/auth/password-resets/complete")
                 .then().statusCode(HttpStatus.NO_CONTENT.value());
         login(studentId, PasswordFixture.PASSWORD_72_BYTES);
+    }
+
+    @Test
+    @DisplayName("비밀번호를 재설정하면 카카오 연결이 해제돼 카카오로 로그인되지 않는다")
+    void completePasswordResetReleasesKakaoLink() {
+        String phone = uniquePhone();
+        String studentId = uniqueStudentId();
+        signupUser(phone, studentId);
+        Long memberId = jdbcTemplate.queryForObject(
+                "SELECT id FROM users WHERE student_id = ?", Long.class, studentId);
+        userSocialAccountRepository.saveAndFlush(UserSocialAccount.link(memberId, SocialProvider.KAKAO, "1001"));
+        String token = issueAndVerifyResetSession(studentId);
+
+        given().contentType(ContentType.JSON)
+                .body(Map.of("verificationToken", token, "newPassword", "newPass123!"))
+                .when().post("/api/v1/auth/password-resets/complete")
+                .then().statusCode(HttpStatus.NO_CONTENT.value());
+
+        given().contentType(ContentType.JSON)
+                .header(HttpHeaders.ORIGIN, "http://localhost:3000")
+                .body(Map.of("code", "stub:1001"))
+                .when().post("/api/v1/auth/web/kakao/login")
+                .then().statusCode(HttpStatus.OK.value())
+                .body("data.linked", equalTo(false));
     }
 
     /**

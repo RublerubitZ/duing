@@ -52,7 +52,8 @@ public class ProdSeedAccountGuard {
             "phone-verification.secret",
             "security.fee-account.encryption-key",
             "security.club-registration.encryption-key",
-            "duing.frontend.revalidate-secret");
+            "duing.frontend.revalidate-secret",
+            "kakao.link-ticket-secret");
 
     // 테스트·CI 에 평문이 공개된 더미 시크릿의 SHA-256(UTF-8 hex) — 평문은 코드에 두지 않는다(비밀 스캐너 오탐·검색 혼동
     // 방지). 평문과의 대응은 ProdSeedAccountGuardTest 가 다시 계산해 확인한다. 키별이 아니라 전체 집합과 비교해
@@ -69,7 +70,8 @@ public class ProdSeedAccountGuard {
             "06b3f9443d57efb7258c56b357cbe90092dffe21f9cdeeeca2382c335677590b",
             "58e9cef9256d73a488a3056cceb2fc2b5b4576a2d9223e4ce3b68b7a31ba9842",
             "0fff7199f9ccb49374ae27175b459299dbe4b95f185b8a90ddd86f34bbd3ed04",
-            "c2806ededf9465906e92f57c4052273a9488a686d922585075b8748599e0d2e6");
+            "c2806ededf9465906e92f57c4052273a9488a686d922585075b8748599e0d2e6",
+            "e84a23c0e6fabcc17364c35baa19867496282577b130b898dcbb632854fdc532");
 
     private final Environment environment;
     private final JdbcTemplate jdbcTemplate;

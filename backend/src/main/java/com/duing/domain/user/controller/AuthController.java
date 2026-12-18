@@ -3,12 +3,14 @@ package com.duing.domain.user.controller;
 import com.duing.domain.user.api.AuthApi;
 import com.duing.domain.user.controller.dto.request.CompletePasswordResetRequest;
 import com.duing.domain.user.controller.dto.request.IssuePhoneVerificationRequest;
+import com.duing.domain.user.controller.dto.request.KakaoLinkTicketRequest;
 import com.duing.domain.user.controller.dto.request.KakaoLoginRequest;
 import com.duing.domain.user.controller.dto.request.LoginRequest;
 import com.duing.domain.user.controller.dto.request.PasswordResetStartRequest;
 import com.duing.domain.user.controller.dto.request.PhoneVerificationStatusRequest;
 import com.duing.domain.user.controller.dto.request.RefreshRequest;
 import com.duing.domain.user.controller.dto.request.SignupRequest;
+import com.duing.domain.user.controller.dto.response.KakaoLinkTicketResponse;
 import com.duing.domain.user.controller.dto.response.KakaoLoginResponse;
 import com.duing.domain.user.controller.dto.response.LoginResponse;
 import com.duing.domain.user.controller.dto.response.PasswordResetStartResponse;
@@ -135,6 +137,17 @@ public class AuthController implements AuthApi {
                 linkedLogin.user().role().name(),
                 rememberMe);
         return ResponseEntity.ok(ApiResponse.success(KakaoLoginResponse.linked(linkedLogin)));
+    }
+
+    @Override
+    public ResponseEntity<ApiResponse<KakaoLinkTicketResponse>> issueKakaoLinkTicket(
+            @Valid @RequestBody KakaoLinkTicketRequest kakaoLinkTicketRequest,
+            HttpServletRequest httpServletRequest) {
+        KakaoAccount kakaoAccount = kakaoAccountResolver.resolve(
+                kakaoLinkTicketRequest.code(), httpServletRequest.getRemoteAddr());
+        String linkTicket = kakaoLinkTicketProvider.create(kakaoAccount.providerUserId());
+        return ResponseEntity.ok(ApiResponse.success(
+                new KakaoLinkTicketResponse(linkTicket, kakaoAccount.nickname())));
     }
 
     @Override
