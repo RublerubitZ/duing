@@ -10,7 +10,9 @@ CREATE TABLE IF NOT EXISTS user_social_account (
     provider_user_id VARCHAR(64),
     created_at       TIMESTAMP   NOT NULL,
     updated_at       TIMESTAMP   NOT NULL,
-    deleted_at       TIMESTAMP
+    deleted_at       TIMESTAMP,
+    -- 활성 행은 회원번호가 있고, 해제된 행은 회원번호가 없다(엔티티 @SQLDelete 가 두 칸을 함께 바꾼다).
+    CONSTRAINT chk_user_social_account_provider_user_id CHECK ((deleted_at IS NULL) = (provider_user_id IS NOT NULL))
 );
 
 -- 한 카카오 계정은 한 회원에게만. 위반 = 다른 회원에게 연결된 카카오 계정.

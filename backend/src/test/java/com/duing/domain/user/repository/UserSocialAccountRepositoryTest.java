@@ -43,6 +43,10 @@ class UserSocialAccountRepositoryTest extends IntegrationTestBase {
                 "SELECT provider_user_id, deleted_at FROM user_social_account WHERE user_id = ?", member.getId());
         assertThat(unlinkedRow.get("provider_user_id")).isNull();
         assertThat(unlinkedRow.get("deleted_at")).isNotNull();
+        assertThat(userSocialAccountRepository.findUserIdByProviderAndProviderUserId(
+                SocialProvider.KAKAO, KAKAO_USER_ID)).isEmpty();
+        assertThat(userSocialAccountRepository.findByUserIdAndProvider(member.getId(), SocialProvider.KAKAO))
+                .isEmpty();
 
         userSocialAccountRepository.saveAndFlush(
                 UserSocialAccount.link(member.getId(), SocialProvider.KAKAO, KAKAO_USER_ID));
@@ -87,5 +91,16 @@ class UserSocialAccountRepositoryTest extends IntegrationTestBase {
                 .isInstanceOfSatisfying(DataIntegrityViolationException.class, violation ->
                         assertThat(PostgresConstraintViolations.isUniqueViolationOf(
                                 violation, "uk_user_social_account_user_provider_active")).isTrue());
+    }
+
+    @Test
+    @DisplayName("회원번호 없는 활성 연결은 저장되지 않는다")
+    void activeLinkWithoutProviderUserIdIsRejected() {
+        User member = userRepository.saveAndFlush(UserFixture.unique());
+
+        assertThatThrownBy(() -> userSocialAccountRepository.saveAndFlush(
+                UserSocialAccount.link(member.getId(), SocialProvider.KAKAO, null)))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .rootCause().hasMessageContaining("chk_user_social_account_provider_user_id");
     }
 }
