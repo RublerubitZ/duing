@@ -379,6 +379,21 @@ describe('카카오를 다녀온 뒤의 비밀번호 확인', () => {
     expect(within(passwordDialog).getByRole('button', { name: '연결하기' })).toBeEnabled();
   });
 
+  it('공백만 입력하면 요청을 보내지 않고 비밀번호를 넣으라고 알린다', async () => {
+    const serverState = serveKakaoLink(false);
+    arriveFromKakao('홍길동');
+    const user = userEvent.setup();
+    renderSetting();
+
+    const passwordDialog = await screen.findByRole('dialog');
+    await user.type(within(passwordDialog).getByLabelText('현재 비밀번호'), '   ');
+    await user.click(within(passwordDialog).getByRole('button', { name: '연결하기' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('현재 비밀번호를 입력해 주세요.');
+    expect(serverState.linkRequests).toHaveLength(0);
+    expect(readKakaoLinkTicket()).not.toBeNull();
+  });
+
   it('취소하면 증표를 버리고 연결하지 않는다', async () => {
     const serverState = serveKakaoLink(false);
     arriveFromKakao('홍길동');

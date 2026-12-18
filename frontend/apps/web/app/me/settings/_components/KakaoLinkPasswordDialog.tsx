@@ -46,7 +46,8 @@ export function KakaoLinkPasswordDialog({ pendingLink, onLinked, onCancel, onClo
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
     if (pendingLink === null) return;
-    if (!currentPassword) {
+    // 공백만이면 서버 검증(400)에 걸려 증표가 버려진다 — 빈 값으로 본다. 보내는 값은 trim 하지 않는다.
+    if (!currentPassword.trim()) {
       setError('현재 비밀번호를 입력해 주세요.');
       return;
     }
