@@ -20,13 +20,15 @@ type Props = {
   pendingLink: StoredKakaoLinkTicket | null;
   onLinked: () => void;
   onCancel: () => void;
+  /** 닫힐 때 포커스를 어디로 보낼지 — 여는 버튼 없이(카카오에서 돌아와) 열리는 창이라 소비처가 정한다. */
+  onCloseAutoFocus?: (event: Event) => void;
 };
 
 /**
  * 카카오 연결의 마지막 단계 — 현재 비밀번호로 두잉 계정의 주인임을 확인한다.
  * 잠깐 빌린 로그인 화면에서 남이 자기 카카오를 붙이지 못하게 하는 장치라, 비밀번호 없이 연결하는 길은 두지 않는다.
  */
-export function KakaoLinkPasswordDialog({ pendingLink, onLinked, onCancel }: Props) {
+export function KakaoLinkPasswordDialog({ pendingLink, onLinked, onCancel, onCloseAutoFocus }: Props) {
   const linkMutation = useLinkKakaoMutation();
   const [currentPassword, setCurrentPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -34,12 +36,11 @@ export function KakaoLinkPasswordDialog({ pendingLink, onLinked, onCancel }: Pro
   const [ticketSpent, setTicketSpent] = useState(false);
   const open = pendingLink !== null;
 
+  // 열릴 때와 닫힐 때 모두 비운다 — 입력만 하고 닫은 비밀번호도 state 에 남기지 않는다.
   useEffect(() => {
-    if (open) {
-      setCurrentPassword('');
-      setError(null);
-      setTicketSpent(false);
-    }
+    setCurrentPassword('');
+    setError(null);
+    setTicketSpent(false);
   }, [open]);
 
   const handleSubmit = (event: React.FormEvent) => {
@@ -88,10 +89,11 @@ export function KakaoLinkPasswordDialog({ pendingLink, onLinked, onCancel }: Pro
     <Dialog
       open={open}
       onOpenChange={(nextOpen) => {
-        if (!nextOpen) onCancel();
+        // 요청 중에는 뒤로가기로도 닫지 않는다 — 닫히면 증표를 지우는데 요청은 그대로 간다(ESC·바깥 클릭은 busy 가 막는다).
+        if (!nextOpen && !linkMutation.isPending) onCancel();
       }}
     >
-      <DialogContent busy={linkMutation.isPending}>
+      <DialogContent busy={linkMutation.isPending} onCloseAutoFocus={onCloseAutoFocus}>
         <DialogTitle>카카오 로그인 연결</DialogTitle>
         <DialogDescription className="text-[12.5px]">
           {kakaoLinkNotice(pendingLink?.kakaoNickname ?? null)}

@@ -1,16 +1,17 @@
 import type { ReactNode } from 'react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { setupServer } from 'msw/node';
-import { http, HttpResponse } from 'msw';
+import { delay, http, HttpResponse } from 'msw';
 import type { User } from '@duing/types';
 import { createApiClient } from '@duing/api';
 import { ApiClientProvider } from '@duing/hooks';
 import { useAuthStore } from '@duing/stores';
 
 import { ToastProvider } from '@/app/_components/toast/ToastProvider';
+import { KakaoLinkPasswordDialog } from '@/app/me/settings/_components/KakaoLinkPasswordDialog';
 import { KakaoLinkSetting } from '@/app/me/settings/_components/KakaoLinkSetting';
 import { readKakaoLinkTicket, saveKakaoLinkTicket } from '@/app/_lib/kakaoLogin';
 
@@ -101,6 +102,17 @@ function renderSetting() {
   );
 }
 
+// 뒤로가기 — 열린 창은 히스토리 엔트리를 하나 물고 있다가 뒤로가기를 닫기로 받는다(backDismiss).
+async function pressBack() {
+  const popped = new Promise<void>((resolve) => {
+    window.addEventListener('popstate', () => resolve(), { once: true });
+  });
+  await act(async () => {
+    window.history.back();
+    await popped;
+  });
+}
+
 function arriveFromKakao(kakaoNickname: string | null) {
   saveKakaoLinkTicket({ linkTicket: 'ticket-2', kakaoNickname });
   window.history.replaceState(null, '', '/me/settings?kakao=link');
@@ -155,8 +167,31 @@ describe('설정의 카카오 로그인 행', () => {
 
     expect(await screen.findByText('연결 안 됨')).toBeInTheDocument();
     expect(serverState.unlinkCount).toBe(1);
-    // 확인 창을 연 버튼이 사라져도 포커스가 body 로 떨어지지 않는다.
-    expect(document.activeElement).not.toBe(document.body);
+    // 확인 창을 연 버튼이 사라져도 포커스는 행의 동작 칸에 남는다.
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: '연결하기' }).parentElement).toHaveFocus(),
+    );
+  });
+
+  it('해제하지 못하면 확인 창 안에 알리고 연결됨으로 남는다', async () => {
+    serveKakaoLink(true);
+    server.use(
+      http.delete(`${BASE}/users/me/kakao-link`, () =>
+        HttpResponse.json({ ok: false, data: null, message: '서버 오류' }, { status: 500 }),
+      ),
+    );
+    const user = userEvent.setup();
+    renderSetting();
+
+    await user.click(await screen.findByRole('button', { name: '연결 해제' }));
+    const confirmDialog = await screen.findByRole('dialog');
+    await user.click(within(confirmDialog).getByRole('button', { name: '해제' }));
+
+    expect(await within(confirmDialog).findByRole('alert')).toHaveTextContent(
+      '카카오 연결을 해제하지 못했습니다. 다시 시도해 주세요.',
+    );
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(screen.getByText('연결됨 · 2026.12.18')).toBeInTheDocument();
   });
 
   it('연결 상태를 받지 못하면 확인하지 못했다고 알리고 버튼을 보이지 않는다', async () => {
@@ -215,6 +250,34 @@ describe('카카오를 다녀온 뒤의 비밀번호 확인', () => {
     expect(readKakaoLinkTicket()).toBeNull();
     expect(captureSpy).toHaveBeenCalledWith('kakao_linked', { source: 'settings' });
     expect(await screen.findByText('연결됨 · 2026.12.18')).toBeInTheDocument();
+    // 여는 버튼 없이 열린 창이라, 닫히면 포커스를 행의 동작 칸으로 보낸다.
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: '연결 해제' }).parentElement).toHaveFocus(),
+    );
+  });
+
+  it('연결 요청 중에는 ESC·뒤로가기로 창이 닫히지 않고 증표도 남는다', async () => {
+    serveKakaoLink(false);
+    server.use(
+      http.post(`${BASE}/users/me/kakao-link`, async () => {
+        await delay('infinite');
+        return new HttpResponse(null, { status: 201 });
+      }),
+    );
+    arriveFromKakao('홍길동');
+    const user = userEvent.setup();
+    renderSetting();
+
+    const passwordDialog = await screen.findByRole('dialog');
+    await user.type(within(passwordDialog).getByLabelText('현재 비밀번호'), 'Abcd1234!');
+    await user.click(within(passwordDialog).getByRole('button', { name: '연결하기' }));
+    await waitFor(() => expect(within(passwordDialog).getByRole('button', { name: '취소' })).toBeDisabled());
+
+    await user.keyboard('{Escape}');
+    await pressBack();
+
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(readKakaoLinkTicket()).not.toBeNull();
   });
 
   it('비밀번호가 틀리면 창을 닫지 않고 알려 주며 다시 넣을 수 있다', async () => {
@@ -323,11 +386,36 @@ describe('카카오를 다녀온 뒤의 비밀번호 확인', () => {
     renderSetting();
 
     const passwordDialog = await screen.findByRole('dialog');
+    await screen.findByText('연결 안 됨');
     await user.click(within(passwordDialog).getByRole('button', { name: '취소' }));
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(readKakaoLinkTicket()).toBeNull();
     expect(serverState.linkRequests).toHaveLength(0);
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: '연결하기' }).parentElement).toHaveFocus(),
+    );
+  });
+
+  it('입력만 하고 닫았다가 다시 열면 입력칸이 비어 있다', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const pendingLink = { linkTicket: 'ticket-2', kakaoNickname: '홍길동' };
+    const renderDialog = (link: typeof pendingLink | null) => (
+      <QueryClientProvider client={queryClient}>
+        <ApiClientProvider client={apiClient}>
+          <KakaoLinkPasswordDialog pendingLink={link} onLinked={vi.fn()} onCancel={vi.fn()} />
+        </ApiClientProvider>
+      </QueryClientProvider>
+    );
+    const user = userEvent.setup();
+    const view = render(renderDialog(pendingLink));
+
+    await user.type(screen.getByLabelText('현재 비밀번호'), 'Abcd1234!');
+    view.rerender(renderDialog(null));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    view.rerender(renderDialog(pendingLink));
+
+    expect(await screen.findByLabelText('현재 비밀번호')).toHaveValue('');
   });
 
   it('주소에 연결 표시만 있고 증표가 없으면 창을 열지 않는다', async () => {

@@ -81,6 +81,8 @@ describe('SettingsPage', () => {
   });
 
   it('카카오 로그인이 꺼져 있으면 카카오 로그인 행이 없다', () => {
+    vi.stubEnv('NEXT_PUBLIC_KAKAO_REST_API_KEY', '');
+
     renderPage();
 
     expect(screen.queryByTestId('kakao-link-setting')).not.toBeInTheDocument();

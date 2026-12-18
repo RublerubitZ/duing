@@ -17,6 +17,8 @@ import {
 
 import { KakaoLinkPasswordDialog } from './KakaoLinkPasswordDialog';
 
+const UNLINK_FAILED_MESSAGE = '카카오 연결을 해제하지 못했습니다. 다시 시도해 주세요.';
+
 type Props = {
   /** 설정 화면의 행 컴포넌트 — 다른 행과 같은 모양으로 그리기 위해 받아 쓴다. */
   Row: ComponentType<{ label: string; value: ReactNode; action?: ReactNode }>;
@@ -60,8 +62,12 @@ export function KakaoLinkSetting({ Row }: Props) {
         setUnlinkConfirmOpen(false);
         addToast('카카오 연결을 해제했어요.');
       },
-      // 확인 창 안에 사유를 보인다 — 본문에 그리면 창에 가려진다.
-      onError: (unlinkFailure) => setUnlinkError(kakaoErrorMessage(unlinkFailure)),
+      // 확인 창 안에 사유를 보인다 — 본문에 그리면 창에 가려진다. 해제에는 전용 오류 코드가 없어,
+      // 로그인 실패 폴백 문구만 해제 문구로 바꾼다(타임아웃·오프라인 등 사유가 있는 문구는 그대로).
+      onError: (unlinkFailure) => {
+        const failureMessage = kakaoErrorMessage(unlinkFailure);
+        setUnlinkError(failureMessage === KAKAO_FAILED_MESSAGE ? UNLINK_FAILED_MESSAGE : failureMessage);
+      },
     });
   };
 
@@ -108,6 +114,12 @@ export function KakaoLinkSetting({ Row }: Props) {
         onCancel={() => {
           clearKakaoLinkTicket();
           setPendingLink(null);
+        }}
+        // 카카오에서 돌아와 저절로 열린 창이라 되돌아갈 여는 버튼이 없다 — 행의 동작 칸으로 보낸다(칸이 없으면 기본 동작).
+        onCloseAutoFocus={(closeEvent) => {
+          if (actionSlotRef.current === null) return;
+          closeEvent.preventDefault();
+          actionSlotRef.current.focus();
         }}
       />
       <ConfirmDialog
