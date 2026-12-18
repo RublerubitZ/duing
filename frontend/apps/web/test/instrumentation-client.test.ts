@@ -107,6 +107,12 @@ describe('PostHog 초기화 개인정보 정책', () => {
     expect(options.custom_personal_data_properties).toContain('q');
   });
 
+  // 카카오 콜백이 최초 방문 주소면 인가 코드가 지워지기 전에 저장소에 굳는다 — 같은 단계에서 가린다.
+  it('카카오 콜백의 인가 코드·state 파라미터를 SDK 단계에서 가린다', async () => {
+    const options = await captureInitOptions();
+    expect(options.custom_personal_data_properties).toEqual(expect.arrayContaining(['code', 'state']));
+  });
+
   // 예외는 Sentry 전담 — PostHog 로 중복 캡처되면 예외 메시지를 타고 PII 가 한 번 더 흘러간다.
   it('예외 캡처를 PostHog 에서 켜지 않는다', async () => {
     const options = await captureInitOptions();
