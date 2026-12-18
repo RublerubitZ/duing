@@ -76,7 +76,9 @@ public interface AuthApi {
 
     @Operation(summary = "카카오 연결 증표 발급",
             description = "카카오 인가 코드로 카카오 계정을 확인하고 10분짜리 연결 증표만 돌려준다. 그 계정이 이미 회원에게 "
-                    + "연결돼 있어도 로그인시키지 않는다(설정 화면의 연결용). 오류는 카카오 로그인과 같다.")
+                    + "연결돼 있어도 로그인시키지 않는다(설정 화면의 연결용). 코드 오류 400(KAKAO_AUTH_FAILED), "
+                    + "요청 과다 429(KAKAO_RATE_LIMITED), 카카오 장애 502, 기능 꺼짐 503. 회원을 조회하지 않으므로 "
+                    + "정지·잠금 검사는 없다.")
     @ApiResponses(@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "증표 발급"))
     @PostMapping("/auth/kakao/link-ticket")
     ResponseEntity<ApiResponse<KakaoLinkTicketResponse>> issueKakaoLinkTicket(

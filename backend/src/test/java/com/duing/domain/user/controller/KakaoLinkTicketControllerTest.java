@@ -13,6 +13,7 @@ import com.duing.domain.user.entity.User;
 import com.duing.domain.user.entity.UserSocialAccount;
 import com.duing.domain.user.repository.UserRepository;
 import com.duing.domain.user.repository.UserSocialAccountRepository;
+import com.duing.domain.user.service.KakaoAuthRateLimiter;
 import com.duing.global.kakao.KakaoLinkTicketProvider;
 import com.duing.global.kakao.StubKakaoOAuthClient;
 import io.restassured.RestAssured;
@@ -92,7 +93,8 @@ class KakaoLinkTicketControllerTest extends IntegrationTestBase {
     @Test
     @DisplayName("증표 발급과 카카오 로그인은 같은 요청 한도를 함께 쓴다")
     void sharesRateLimitWithKakaoLogin() {
-        for (int requestCount = 0; requestCount < 5; requestCount++) {
+        // 두 API 를 반씩 불러 한도를 채운다 — 한쪽만으로는 한도에 닿지 않는다.
+        for (int requestPair = 0; requestPair < KakaoAuthRateLimiter.PER_MINUTE_LIMIT / 2; requestPair++) {
             requestLinkTicket("stub:" + KAKAO_USER_ID).then().statusCode(HttpStatus.OK.value());
             given().contentType(ContentType.JSON).header(HttpHeaders.ORIGIN, ALLOWED_ORIGIN)
                     .body(Map.of("code", "stub:" + KAKAO_USER_ID))
