@@ -42,6 +42,7 @@ cp .env.example .env   # backend 에서 가져온 .env.example 복사 → DB/JWT
 - `SENTRY_DSN=...`(운영 필수 — 빈 값이면 Sentry 비활성)
 - `DUING_FRONTEND_REVALIDATE_SECRET=...`(동아리 탐색 정각·상세 변경 시·매일 00:05 재생성 트리거, 32바이트 이상 — Vercel `REVALIDATE_SECRET` 과 같은 값. 비우면 트리거만 꺼지고 부팅은 정상)
 - `CLUB_REGISTRATION_ENC_KEY=...`(동아리 등록 신청 명단·지도교수 암호화 키, `openssl rand -base64 32` — 비거나 32바이트가 아니면 백엔드가 기동에 실패한다. `FEE_ACCOUNT_ENC_KEY` 와 다른 값. 바꾸거나 잃으면 저장된 명단을 풀 수 없으니 **바꾸지 않는다**. 서버를 잃으면 `.env` 도 함께 사라지므로 이 키와 `FEE_ACCOUNT_ENC_KEY` 의 사본을 서버 밖에 하나 두되, DB 백업(R2)과 같은 곳에는 두지 않는다)
+- `KAKAO_PROVIDER`·`KAKAO_REST_API_KEY`·`KAKAO_CLIENT_SECRET`·`KAKAO_REDIRECT_URI`·`KAKAO_LINK_TICKET_SECRET`(카카오 로그인, 선택 — 비우면 꺼진 채로 기동한다. 아래 "카카오 로그인 — 켜기·끄기·롤백 때")
 - `DB_POOL_MAX_SIZE=10`(**10 을 넘기지 말 것** — Supabase 세션 풀러 한도 15 에서 백업·관리도구 몫 5 를 남긴다. 15 로 올리면 04:15 백업이 실패한다, 2026-09-20 실사고)
 - `BACKEND_IMAGE=ghcr.io/rublerubitz/duing-backend:<tag>`
 
@@ -145,6 +146,74 @@ push 한다 — `gh run list --workflow backup.yml --event schedule --limit 1 --
 늦은 예약 실행은 따로 돈다 — 배포와 겹칠 수 있으니 push 직전에 진행 중인 백업 실행이 없는지 다시 보고(겹쳐서 자동 롤백되면 백업이 끝난 뒤 배포를 다시 돌린다 — re-run 해도 되는지는 [UPTIME.md](./UPTIME.md#caddy-롤백-증상별) 에서 잡 로그의 끝 줄로 가른다), 같은 날 돌면 그날 폴더를 덮어써 수동 백업이 뜬 마이그레이션 직전 스냅샷이 사라진다(앞선 날짜 폴더는 건드리지 않는다). 되돌릴 수 없는
 마이그레이션(컬럼 DROP·백필)이면 예약 실행을 기다리거나, 수동 백업의 스냅샷을 먼저 내려받아 둔다(DB-RESTORE.md '표준 복원 절차'의 2번). Flyway 에 잠금 대기 제한이 없어 백업 등 다른 세션이
 테이블을 잡고 있으면 마이그레이션이 기다리다 헬스 체크(약 100초)를 넘겨 자동 롤백된다.
+
+### 카카오 로그인 — 켜기·끄기·롤백 때
+
+기본은 꺼져 있다. 켜기 전에 카카오 콘솔에서 아래를 준비한다.
+
+- 동의 항목에서 닉네임(`profile_nickname`)을 켠다 — 꺼 두면 닉네임이 오지 않아, 연결 전 확인 안내가 "카카오 계정 '○○'을(를) 연결합니다." 대신 닉네임 없는 일반 문구("지금 이 브라우저에 로그인된 카카오 계정이 연결됩니다.")로 나간다(처리방침은 닉네임을 받는다고 적는다).
+- Redirect URI 에 `https://duings.com/login/kakao/callback` 을 등록한다(아래 표의 `KAKAO_REDIRECT_URI` 와 같은 값).
+- Client Secret 을 발급하고 '사용함' 상태로 둔다.
+
+켜려면 운영 `.env` 에 다섯 값을 넣고 백엔드를 다시 띄운다.
+
+| 변수 | 값 |
+|---|---|
+| `KAKAO_PROVIDER` | `kakao` |
+| `KAKAO_REST_API_KEY` | 카카오 콘솔의 REST API 키 |
+| `KAKAO_CLIENT_SECRET` | 카카오 콘솔의 Client Secret('사용함' 상태) |
+| `KAKAO_REDIRECT_URI` | `https://duings.com/login/kakao/callback` |
+| `KAKAO_LINK_TICKET_SECRET` | `openssl rand -base64 48` 로 만든 값. `JWT_SECRET`·`AUTH_HINT_SECRET` 과 달라야 한다 |
+
+- 값이 비거나 잘못되면 기동은 하되 카카오 로그인만 꺼지고 기동 로그에 `[카카오 로그인] 설정 오류` ERROR 가 남는다. 배포 뒤 이 로그가 없는지 본다. 예외로 `KAKAO_LINK_TICKET_SECRET` 에 테스트·CI 에 공개된 더미 값을 넣으면 카카오 로그인을 켜지 않았어도 운영 기동 자체가 실패한다(`JWT_SECRET`·`AUTH_HINT_SECRET` 등 다른 시크릿과 같은 운영 더미 시크릿 가드).
+- 서버의 `KAKAO_REDIRECT_URI`, 카카오 콘솔의 Redirect URI, 프론트가 만드는 주소(`<사이트 주소>/login/kakao/callback`) 세 값이 같아야 한다.
+- 프론트는 Vercel 운영 환경의 `NEXT_PUBLIC_KAKAO_REST_API_KEY` 로 켠다. 값을 바꾼 뒤에는 직접 Redeploy 한다.
+- 켜는 순서는 서버 먼저다: 서버 `.env` 에 값을 넣고 재기동 → 기동 로그에 `[카카오 로그인] 설정 오류` 가 없고 `[카카오 로그인] 활성.` 이 찍힌 것을 본 뒤 → Vercel 값을 넣고 Redeploy. 반대로 하면 버튼은 보이는데 "지금은 카카오 로그인을 쓸 수 없습니다." 가 뜬다.
+- 끄는 순서는 프론트 먼저다: Vercel 값을 비우고 Redeploy → 서버 `KAKAO_PROVIDER` 를 비우고 재기동.
+- 끈 동안에는 회원이 연결을 해제할 화면이 없어(프론트가 카카오 관련 화면 요소를 모두 숨긴다) 카카오 회원번호가 DB 에 남는다. 다시 켤 계획 없이 오래 끌 거면 두 쪽을 다 끈 뒤 아래로 모든 연결을 해제한다(다시 켜면 회원이 설정에서 다시 연결한다).
+
+  ```sql
+  -- 모든 카카오 연결 해제 — 앱의 연결 해제와 같다(행은 남기고 deleted_at 을 채우며 회원번호를 지운다).
+  UPDATE user_social_account
+     SET deleted_at = NOW(), provider_user_id = NULL
+   WHERE provider = 'KAKAO'
+     AND deleted_at IS NULL;
+  ```
+
+- 카카오는 180일 동안 설정 변경도 API 호출도 없는 앱의 호출을 막는다(`KOE130`). 오래 꺼 뒀다가 켤 때는 콘솔에서 앱 상태를 먼저 본다.
+- 저장하는 개인정보는 카카오 회원번호 하나다(`user_social_account.provider_user_id`). 연결 해제·비밀번호 변경·재설정·탈퇴 때 NULL 로 지워지고, 행(회원 id·제공자·시각)은 남는다. 닉네임은 서버에 저장하지 않는다.
+
+#### 백엔드를 이전 이미지로 되돌렸을 때
+
+이전 이미지에는 카카오 연결 해제 처리가 없다. 되돌린 동안 탈퇴하거나 비밀번호를 바꾼 회원의 연결이 남으므로, 새 이미지를 다시 올린 뒤 아래를 실행한다. 실행하지 않으면 탈퇴한 회원의 카카오 계정은 설정 화면에서 다른 계정에 연결할 때 "이미 다른 계정에 연결"로 거절된다(로그인 화면 경로만 남은 행을 스스로 치운다).
+
+```sql
+-- 탈퇴한 회원의 연결 해제
+UPDATE user_social_account account
+   SET deleted_at = NOW(), provider_user_id = NULL
+  FROM users member
+ WHERE member.id = account.user_id
+   AND member.deleted_at IS NOT NULL
+   AND account.deleted_at IS NULL;
+
+-- 연결한 뒤 비밀번호(또는 전화번호)를 바꾼 회원의 연결 해제.
+-- 인증 이벤트 SESSIONS_REVOKED 는 비밀번호 변경·재설정·전화번호 변경·탈퇴 때마다 한 줄 남는다(그때 살아 있는 세션이
+-- 없어도 남고, 90일 보관한다). 세션 테이블(auth_session)로 찾으면 로그아웃 상태에서 재설정한 회원이 빠진다.
+-- 전화번호만 바꾼 회원도 걸린다 — 과하게 잡는 쪽으로 틀린다(해제된 회원은 다시 연결하면 된다).
+UPDATE user_social_account account
+   SET deleted_at = NOW(), provider_user_id = NULL
+ WHERE account.deleted_at IS NULL
+   AND EXISTS (SELECT 1 FROM auth_event revoked
+                WHERE revoked.user_id = account.user_id
+                  AND revoked.event_type = 'SESSIONS_REVOKED'
+                  AND revoked.created_at > account.created_at);
+```
+
+둘째 UPDATE 를 되돌린 동안의 변경으로만 좁히려면 EXISTS 안에 `AND revoked.created_at >= '<롤백 시각>'` 을 더한다 — 그 전의 비밀번호 변경·재설정·탈퇴는 새 이미지가 이미 해제했다. `<롤백 시각>` 은 아래 '로고 썸네일 롤백 뒤 정리' 절과 같이 이전 이미지 컨테이너의 기동 시각(UTC)이다(`auth_event.created_at` 도 naive `TIMESTAMP` 에 JVM `TZ=UTC` 벽시계로 기록된다).
+
+되돌린 기간이 90일을 넘었으면 이벤트가 지워졌을 수 있다 — 그때는 연결을 모두 해제하고(`WHERE deleted_at IS NULL` 만 남긴다) 다시 연결하도록 안내한다.
+
+되돌린 동안에는 프론트의 카카오 요청이 404 를 받는다. Vercel 값을 비우고 Redeploy 해 버튼을 내린다.
 
 ### 내 동아리 일정·모집 마감 기록 — 롤백 때 (#1810·V141 이후 이미지에서 이전 이미지로 되돌릴 때)
 
