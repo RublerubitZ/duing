@@ -350,3 +350,24 @@ describe('TermsPage 동아리 등록 신청·총동연 공동 운영 고지', ()
     expect(provision.getByText(/종교 동아리의 등록 신청 명단은 신청자가 명단에 적힌 분마다 받은 별도 동의를 근거로 제공합니다/)).toBeInTheDocument();
   });
 });
+
+// 카카오 로그인 연결은 선택 기능이지만, 받는 항목(회원번호·닉네임)은 켜기 전에 처리방침에 실려 있어야 한다.
+describe('TermsPage 카카오 로그인 연결 고지', () => {
+  it('카카오 로그인 연결의 수집 항목·목적·보유 기간을 적는다', () => {
+    render(<TermsPage />);
+
+    expect(
+      within(articleOf('1. 수집하는 개인정보 항목')).getByText(
+        '카카오 로그인 연결(선택, 연결한 회원에 한함): 카카오 회원번호, 카카오 닉네임 — 카카오로부터 받습니다. 닉네임은 연결할 계정을 확인하는 화면에만 쓰고 서버에 저장하지 않습니다.',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(articleOf('2. 개인정보의 수집·이용 목적')).getByText('카카오 계정을 이용한 로그인'),
+    ).toBeInTheDocument();
+    expect(
+      within(articleOf('3. 개인정보의 보유 및 이용 기간')).getByText(
+        '카카오 회원번호는 연결을 해제하거나 탈퇴하면 바로 지웁니다.',
+      ),
+    ).toBeInTheDocument();
+  });
+});
