@@ -193,6 +193,21 @@ describe('로그인 화면에서 카카오 연결', () => {
     expect(linkRequests).toEqual([{ linkTicket: 'ticket-1', currentPassword: 'Abcd1234!' }]);
   });
 
+  it('연결까지 마치고 새 문서가 뜨기를 기다리는 동안에도 연결을 취소할 수 없다', async () => {
+    arriveWithLinkTicket('홍길동');
+    acceptLogin();
+    captureLinkRequests();
+    const user = userEvent.setup();
+    renderLoginForm();
+    await screen.findByText(/연결합니다/);
+
+    await submitCredentials(user);
+
+    // 이동 함수는 스텁이라 안내가 남는다 — 느린 회선에서 새 문서가 뜨기 전과 같은 상태다.
+    await waitFor(() => expect(hardReplaceSpy).toHaveBeenCalledWith('/apply/3'));
+    expect(screen.getByRole('button', { name: '카카오 연결 취소' })).toBeDisabled();
+  });
+
   it('로그인은 됐는데 연결만 실패하면 자동으로 넘어가지 않고 사유와 계속하기를 보인다', async () => {
     arriveWithLinkTicket('홍길동');
     acceptLogin();
@@ -271,6 +286,7 @@ describe('로그인 화면에서 카카오 연결', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('학번 또는 비밀번호가 올바르지 않습니다.');
     expect(readKakaoLinkTicket()).not.toBeNull();
+    expect(screen.getByRole('button', { name: '카카오 연결 취소' })).toBeEnabled();
   });
 
   it('연결을 취소하면 증표를 버리고 평소 로그인 화면으로 돌아간다', async () => {

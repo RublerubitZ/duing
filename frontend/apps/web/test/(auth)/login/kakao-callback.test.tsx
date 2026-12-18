@@ -10,6 +10,7 @@ import { ApiClientProvider } from '@duing/hooks';
 import { useAuthStore } from '@duing/stores';
 
 import { KakaoCallbackPanel } from '@/app/(auth)/login/kakao/callback/_components/KakaoCallbackPanel';
+import { metadata } from '@/app/(auth)/login/kakao/callback/page';
 import { readKakaoLinkTicket } from '@/app/_lib/kakaoLogin';
 
 const identifySpy = vi.hoisted(() => vi.fn());
@@ -386,5 +387,10 @@ describe('카카오 콜백 페이지', () => {
 
     await waitFor(() => expect(hardReplaceSpy).toHaveBeenCalledWith('/login'));
     expect(screen.queryByText('카카오 로그인을 확인하고 있어요')).not.toBeInTheDocument();
+  });
+
+  it('Referer 로 출처만 보낸다', () => {
+    // 인가 코드가 든 주소가 같은 출처 분석 프록시 요청의 Referer 로 나가지 않게 한다.
+    expect(metadata.referrer).toBe('origin');
   });
 });

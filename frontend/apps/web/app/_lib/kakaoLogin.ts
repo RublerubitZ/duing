@@ -186,7 +186,7 @@ export function kakaoErrorMessage(error: unknown): string {
   if (error.code === 'TIMEOUT' || error.code === 'NETWORK') return error.message;
   const knownMessage = error.code === undefined ? undefined : MESSAGE_BY_ERROR_CODE[error.code];
   if (knownMessage !== undefined) return knownMessage;
-  // 이용 정지(403)·비밀번호 시도 과다(429)는 서버가 사유별 안내를 준다(기존 로그인과 같다).
+  // 이용 정지(403)·비밀번호 시도 과다·계정 잠금(429, code 없음)은 서버가 사유별 안내를 준다(기존 로그인과 같다).
   if (error.status === 403 || error.status === 429) return error.message || KAKAO_FAILED_MESSAGE;
   return KAKAO_FAILED_MESSAGE;
 }

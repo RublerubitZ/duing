@@ -195,6 +195,12 @@ describe('오류 문구', () => {
     );
   });
 
+  it('비밀번호 오입력으로 잠긴 계정(429, code 없음)은 서버가 준 계정 잠금 안내를 그대로 보인다', () => {
+    // 계정 잠금은 서버가 code 없는 429 로 거절한다 — 비밀번호 시도 과다와 같은 분기를 탄다.
+    const lockedMessage = '로그인 시도가 너무 많아 계정이 일시적으로 잠겼습니다. 잠시 후 다시 시도해주세요.';
+    expect(kakaoErrorMessage(new ApiError(429, lockedMessage))).toBe(lockedMessage);
+  });
+
   it('타임아웃·오프라인은 이미 정리된 문구를 그대로 보인다', () => {
     expect(kakaoErrorMessage(new ApiError(0, '인터넷 연결을 확인해주세요.', undefined, 'NETWORK'))).toBe(
       '인터넷 연결을 확인해주세요.',

@@ -296,7 +296,8 @@ function LoginForm() {
                 type="button"
                 onClick={cancelKakaoLink}
                 // 제출 중 취소는 막는다 — 진행 중인 제출은 이미 쥔 증표로 연결 요청을 보낸다.
-                disabled={isSubmitting}
+                // 로그인이 끝난 뒤에도 막는다 — 연결을 마치고 새 문서가 뜨기 전까지 이 안내가 남는다.
+                disabled={isSubmitting || login.isSuccess}
                 className="mt-2 text-xs text-charcoal-2 underline underline-offset-2 transition-colors enabled:hover:text-charcoal disabled:opacity-50"
               >
                 카카오 연결 취소
