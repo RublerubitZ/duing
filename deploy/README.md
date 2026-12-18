@@ -149,7 +149,13 @@ push 한다 — `gh run list --workflow backup.yml --event schedule --limit 1 --
 
 ### 카카오 로그인 — 켜기·끄기·롤백 때
 
-기본은 꺼져 있다. 켜려면 운영 `.env` 에 다섯 값을 넣고 백엔드를 다시 띄운다.
+기본은 꺼져 있다. 켜기 전에 카카오 콘솔에서 아래를 준비한다.
+
+- 동의 항목에서 닉네임(`profile_nickname`)을 켠다 — 꺼 두면 닉네임이 오지 않아, 연결 전 확인 안내가 "카카오 계정 '○○'을(를) 연결합니다." 대신 닉네임 없는 일반 문구("지금 이 브라우저에 로그인된 카카오 계정이 연결됩니다.")로 나간다(처리방침은 닉네임을 받는다고 적는다).
+- Redirect URI 에 `https://duings.com/login/kakao/callback` 을 등록한다(아래 표의 `KAKAO_REDIRECT_URI` 와 같은 값).
+- Client Secret 을 발급하고 '사용함' 상태로 둔다.
+
+켜려면 운영 `.env` 에 다섯 값을 넣고 백엔드를 다시 띄운다.
 
 | 변수 | 값 |
 |---|---|
@@ -162,7 +168,18 @@ push 한다 — `gh run list --workflow backup.yml --event schedule --limit 1 --
 - 값이 비거나 잘못되면 기동은 하되 카카오 로그인만 꺼지고 기동 로그에 `[카카오 로그인] 설정 오류` ERROR 가 남는다. 배포 뒤 이 로그가 없는지 본다.
 - 서버의 `KAKAO_REDIRECT_URI`, 카카오 콘솔의 Redirect URI, 프론트가 만드는 주소(`<사이트 주소>/login/kakao/callback`) 세 값이 같아야 한다.
 - 프론트는 Vercel 운영 환경의 `NEXT_PUBLIC_KAKAO_REST_API_KEY` 로 켠다. 값을 바꾼 뒤에는 직접 Redeploy 한다.
+- 켜는 순서는 서버 먼저다: 서버 `.env` 에 값을 넣고 재기동 → 기동 로그에 `[카카오 로그인] 설정 오류` 가 없고 `[카카오 로그인] 활성.` 이 찍힌 것을 본 뒤 → Vercel 값을 넣고 Redeploy. 반대로 하면 버튼은 보이는데 "지금은 카카오 로그인을 쓸 수 없습니다." 가 뜬다.
 - 끄는 순서는 프론트 먼저다: Vercel 값을 비우고 Redeploy → 서버 `KAKAO_PROVIDER` 를 비우고 재기동.
+- 끈 동안에는 회원이 연결을 해제할 화면이 없어(프론트가 카카오 관련 화면 요소를 모두 숨긴다) 카카오 회원번호가 DB 에 남는다. 다시 켤 계획 없이 오래 끌 거면 두 쪽을 다 끈 뒤 아래로 모든 연결을 해제한다(다시 켜면 회원이 설정에서 다시 연결한다).
+
+  ```sql
+  -- 모든 카카오 연결 해제 — 앱의 연결 해제와 같다(행은 남기고 deleted_at 을 채우며 회원번호를 지운다).
+  UPDATE user_social_account
+     SET deleted_at = NOW(), provider_user_id = NULL
+   WHERE provider = 'KAKAO'
+     AND deleted_at IS NULL;
+  ```
+
 - 카카오는 180일 동안 설정 변경도 API 호출도 없는 앱의 호출을 막는다(`KOE130`). 오래 꺼 뒀다가 켤 때는 콘솔에서 앱 상태를 먼저 본다.
 - 저장하는 개인정보는 카카오 회원번호 하나다(`user_social_account.provider_user_id`). 연결 해제·비밀번호 변경·재설정·탈퇴 때 NULL 로 지워지고, 행(회원 id·제공자·시각)은 남는다. 닉네임은 서버에 저장하지 않는다.
 
@@ -191,6 +208,8 @@ UPDATE user_social_account account
                   AND revoked.event_type = 'SESSIONS_REVOKED'
                   AND revoked.created_at > account.created_at);
 ```
+
+둘째 UPDATE 를 되돌린 동안의 변경으로만 좁히려면 EXISTS 안에 `AND revoked.created_at > '<롤백 시각>'` 을 더한다 — 그 전의 비밀번호 변경·재설정·탈퇴는 새 이미지가 이미 해제했다. `<롤백 시각>` 은 아래 '로고 썸네일 롤백 뒤 정리' 절과 같이 이전 이미지 컨테이너의 기동 시각(UTC)이다(`auth_event.created_at` 도 naive `TIMESTAMP` 에 JVM `TZ=UTC` 벽시계로 기록된다).
 
 되돌린 기간이 90일을 넘었으면 이벤트가 지워졌을 수 있다 — 그때는 연결을 모두 해제하고(`WHERE deleted_at IS NULL` 만 남긴다) 다시 연결하도록 안내한다.
 
