@@ -161,7 +161,7 @@ push 한다 — `gh run list --workflow backup.yml --event schedule --limit 1 --
 |---|---|
 | `KAKAO_PROVIDER` | `kakao` |
 | `KAKAO_REST_API_KEY` | 카카오 콘솔의 REST API 키 |
-| `KAKAO_CLIENT_SECRET` | 카카오 콘솔의 Client Secret(사용 상태) |
+| `KAKAO_CLIENT_SECRET` | 카카오 콘솔의 Client Secret('사용함' 상태) |
 | `KAKAO_REDIRECT_URI` | `https://duings.com/login/kakao/callback` |
 | `KAKAO_LINK_TICKET_SECRET` | `openssl rand -base64 48` 로 만든 값. `JWT_SECRET`·`AUTH_HINT_SECRET` 과 달라야 한다 |
 
@@ -209,7 +209,7 @@ UPDATE user_social_account account
                   AND revoked.created_at > account.created_at);
 ```
 
-둘째 UPDATE 를 되돌린 동안의 변경으로만 좁히려면 EXISTS 안에 `AND revoked.created_at > '<롤백 시각>'` 을 더한다 — 그 전의 비밀번호 변경·재설정·탈퇴는 새 이미지가 이미 해제했다. `<롤백 시각>` 은 아래 '로고 썸네일 롤백 뒤 정리' 절과 같이 이전 이미지 컨테이너의 기동 시각(UTC)이다(`auth_event.created_at` 도 naive `TIMESTAMP` 에 JVM `TZ=UTC` 벽시계로 기록된다).
+둘째 UPDATE 를 되돌린 동안의 변경으로만 좁히려면 EXISTS 안에 `AND revoked.created_at >= '<롤백 시각>'` 을 더한다 — 그 전의 비밀번호 변경·재설정·탈퇴는 새 이미지가 이미 해제했다. `<롤백 시각>` 은 아래 '로고 썸네일 롤백 뒤 정리' 절과 같이 이전 이미지 컨테이너의 기동 시각(UTC)이다(`auth_event.created_at` 도 naive `TIMESTAMP` 에 JVM `TZ=UTC` 벽시계로 기록된다).
 
 되돌린 기간이 90일을 넘었으면 이벤트가 지워졌을 수 있다 — 그때는 연결을 모두 해제하고(`WHERE deleted_at IS NULL` 만 남긴다) 다시 연결하도록 안내한다.
 
