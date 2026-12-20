@@ -175,6 +175,20 @@ describe('로그인 화면에서 카카오 연결', () => {
     expect(window.sessionStorage.getItem('duing.kakao.link-ticket')).toBeNull();
   });
 
+  it('안내가 떠 있을 때 화면 아래의 회원가입을 눌러도 카카오 연결 증표를 지운다', async () => {
+    arriveWithLinkTicket('홍길동');
+    const user = userEvent.setup();
+    renderLoginForm();
+
+    const notice = await screen.findByRole('status');
+    const footerSignupLink = within(screen.getByText('아직 두잉이 처음이세요?')).getByRole('link', { name: '회원가입' });
+    expect(notice).not.toContainElement(footerSignupLink);
+
+    await user.click(footerSignupLink);
+
+    expect(window.sessionStorage.getItem('duing.kakao.link-ticket')).toBeNull();
+  });
+
   it('학번으로 로그인하면 방금 넣은 비밀번호로 연결까지 마치고 원래 가려던 곳으로 이동한다', async () => {
     arriveWithLinkTicket('홍길동');
     acceptLogin();
