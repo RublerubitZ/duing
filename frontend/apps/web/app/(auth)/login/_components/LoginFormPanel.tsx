@@ -447,6 +447,7 @@ function LoginForm() {
               아직 두잉이 처음이세요?{' '}
               <Link
                 href={signupHref}
+                // 위 안내 상자의 회원가입과 같은 목적지라 카카오 증표도 똑같이 지운다 — 증표가 없으면 아무 일도 없다.
                 onClick={clearKakaoLinkTicket}
                 className="font-medium text-charcoal underline underline-offset-2 transition-colors hover:text-ink"
               >
