@@ -66,7 +66,7 @@ async function loginAsMember(page: Page): Promise<void> {
   await page.goto('/login');
   await page.getByLabel('학번').fill(MEMBER_STUDENT_ID ?? '');
   await page.getByLabel('비밀번호', { exact: true }).fill(MEMBER_PASSWORD ?? '');
-  await page.getByRole('button', { name: '로그인' }).click();
+  await page.getByRole('button', { name: '로그인', exact: true }).click();
   await expect(page).not.toHaveURL(/\/login/, { timeout: 15_000 });
 }
 
