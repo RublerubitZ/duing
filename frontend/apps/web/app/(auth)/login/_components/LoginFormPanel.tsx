@@ -447,6 +447,7 @@ function LoginForm() {
               아직 두잉이 처음이세요?{' '}
               <Link
                 href={signupHref}
+                onClick={clearKakaoLinkTicket}
                 className="font-medium text-charcoal underline underline-offset-2 transition-colors hover:text-ink"
               >
                 회원가입
