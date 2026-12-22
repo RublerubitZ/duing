@@ -140,7 +140,7 @@ describe('ClubRegistrationPage — 신청서', () => {
     const dialog = await openConfirmDialog(user);
     expect(
       within(dialog).getByText(
-        '보낸 뒤에는 심사가 끝날 때까지 내용을 고칠 수 없어요. 결과가 나오기 전에는 언제든 신청을 취소할 수 있어요.',
+        '로고 없이 보내요. 보낸 뒤에는 심사가 끝날 때까지 내용을 고칠 수 없어요. 결과가 나오기 전에는 언제든 신청을 취소할 수 있어요.',
       ),
     ).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: '더 볼게요' }));
@@ -680,6 +680,42 @@ describe('ClubRegistrationPage — 신청서', () => {
       await popped;
     });
     expect(window.history.state).toEqual({ marker: 'prev' });
+  }, 20_000);
+
+  // 위 뒤로가기 테스트보다 뒤에 둔다 — 보내기까지 가는 테스트마다 backDismiss 의 건너뛰기 예산(전역)을 쓰고, 뒤로가기가 그것을 되돌린다.
+  it('로고가 올라가는 중에는 보내지 않고 로고 칸으로 데려가며, 다 올라가면 로고를 담아 보낸다', async () => {
+    let finishUpload = () => {};
+    const uploadFinished = new Promise<void>((resolve) => {
+      finishUpload = resolve;
+    });
+    server.use(
+      http.post('*/files', async () => {
+        await uploadFinished;
+        return HttpResponse.json({ ok: true, data: { url: 'https://cdn.example.com/logo.png' }, message: null }, { status: 201 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderPage();
+    await fillCommonFields(user);
+    await fillCollegeFields(user);
+    await user.upload(screen.getByTestId('image-uploader-input'), new File(['logo'], 'logo.png', { type: 'image/png' }));
+
+    const submitButton = screen.getByRole('button', { name: '신청서 제출' });
+    expect(submitButton).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByText('로고를 올리는 중이에요. 다 올라가면 보낼 수 있어요.')).toBeInTheDocument();
+    await user.click(submitButton);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('heading', { name: '동아리 소개' })).toHaveFocus();
+
+    finishUpload();
+    await waitFor(() => expect(submitButton).not.toHaveAttribute('aria-disabled'));
+    const dialog = await openConfirmDialog(user);
+    expect(dialog).not.toHaveTextContent('로고 없이 보내요');
+    await user.click(within(dialog).getByRole('button', { name: '보내기' }));
+    // 확인 창이 완전히 닫힐 때(포커스 복귀)까지 기다린다 — 그 전에 끝내면 늦은 history.back() 이 다음 테스트로 샌다.
+    const submittedHeading = await screen.findByRole('heading', { name: '등록 신청을 보냈어요' });
+    await waitFor(() => expect(submittedHeading).toHaveFocus());
+    expect(submittedBodies[0]).toMatchObject({ logoUrl: 'https://cdn.example.com/logo.png' });
   }, 20_000);
 
   // Review Focus 4

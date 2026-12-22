@@ -25,6 +25,8 @@ type Props = {
   dense?: boolean;
   /** floating 전용 — 미리보기 요소 클래스 오버라이드(기본은 커버용 rounded-xl + border-line). */
   previewClassName?: string;
+  /** 올리기 시작(true)과 끝(false, 실패 포함) — 올리는 동안 보내면 이미지가 빠지는 폼이 제출을 미루는 데 쓴다. */
+  onUploadingChange?: (isUploading: boolean) => void;
 };
 
 const ASPECT_CLASS: Record<NonNullable<Props['aspectRatio']>, string> = {
@@ -45,6 +47,7 @@ export function ImageUploader({
   variant = 'stacked',
   dense = false,
   previewClassName,
+  onUploadingChange,
 }: Props) {
   const uploadMutation = useFileUploadMutation();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -58,6 +61,7 @@ export function ImageUploader({
       if (fileInputRef.current) fileInputRef.current.value = '';
       return;
     }
+    onUploadingChange?.(true);
     try {
       const result = await uploadMutation.mutateAsync({ file, purpose });
       onChange(result.url);
@@ -66,6 +70,7 @@ export function ImageUploader({
       // uploadMutation.error 에 담겨 displayError 로 노출됨. catch 없으면
       // unhandled rejection 이 콘솔 에러 + 잔여 부작용을 남기므로 swallow 가 의도된 동작.
     } finally {
+      onUploadingChange?.(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
     }
   };
@@ -159,6 +164,7 @@ export function ImageUploader({
         </div>
         {displayError && (
           <p
+            role="alert"
             className={cn(
               'text-[12px] text-red-500',
               // 로고 칩은 좁아 내부 렌더가 잘리므로 칩 아래 바깥으로 띄운다.
@@ -204,14 +210,16 @@ export function ImageUploader({
           <button
             type="button"
             onClick={() => onChange('')}
-            className="px-3 py-1.5 rounded-md text-[13px] text-charcoal-2 hover:bg-graysoft"
+            // 올리는 중에 제거하면 끝난 이미지가 다시 나타난다 — floating 과 같이 막는다.
+            disabled={uploadMutation.isPending}
+            className="px-3 py-1.5 rounded-md text-[13px] text-charcoal-2 hover:bg-graysoft disabled:opacity-50"
           >
             제거
           </button>
         )}
       </div>
       {displayError && (
-        <p className="text-red-500 text-[12px]">{displayError}</p>
+        <p role="alert" className="text-red-500 text-[12px]">{displayError}</p>
       )}
     </div>
   );
