@@ -205,11 +205,11 @@ jobs:
             fi
             # 암호 키 검증: 비었거나 32바이트가 아니면 새 백엔드가 기동하지 못하는데(FeeAccountCipher·ClubRegistrationCipher), 그때는 이미
             # 옛 컨테이너를 내린 뒤다. 값은 compose 가 컨테이너에 넘길 그대로(따옴표·중복 줄까지 푼 결과) 읽고 어디에도 찍지 않는다.
-            # base64 32바이트는 글자 43개다(끝의 = 는 없어도 앱이 읽는다).
+            # base64 32바이트는 글자 43개다(끝의 = 는 없어도 앱이 읽는다). 뒤에 다른 말이 붙은 값(# 를 빠뜨린 메모)은 앱이 거부하므로 없는 것으로 본다.
             resolved_compose="$(docker compose -f incoming/docker-compose.yml config || true)"
             rm -f incoming/.env
             for key_name in FEE_ACCOUNT_ENC_KEY CLUB_REGISTRATION_ENC_KEY; do
-              key_value="$(printf '%s\n' "$resolved_compose" | awk -v key="${key_name}:" '$1 == key { value = $2 } END { print value }' | tr -d "\"'")"
+              key_value="$(printf '%s\n' "$resolved_compose" | awk -v key="${key_name}:" '$1 == key { value = (NF == 2 ? $2 : "") } END { print value }' | tr -d "\"'")"
               if [[ ! "$key_value" =~ ^[A-Za-z0-9+/]{43}=?$ ]]; then
                 echo "::error::.env 의 ${key_name} 가 비었거나 base64 32바이트 키가 아닙니다 — 기존 설정 유지·배포 중단"
                 exit 1
