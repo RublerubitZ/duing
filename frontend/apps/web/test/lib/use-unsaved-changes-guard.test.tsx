@@ -9,7 +9,12 @@ vi.mock('@/app/_lib/useGuardedRouter', () => ({
 
 import { OfflineNavigationGuard } from '@/app/_components/OfflineNavigationGuard';
 import { ToastProvider } from '@/app/_components/toast/ToastProvider';
-import { clearNavigationPending, isNavigationPending, markNavigationPending } from '@/app/_lib/backDismiss';
+import {
+  clearNavigationPending,
+  hasPendingSelfTraversal,
+  isNavigationPending,
+  markNavigationPending,
+} from '@/app/_lib/backDismiss';
 import { toRoute } from '@/app/_lib/route';
 import {
   confirmUnsavedBeforeLogout,
@@ -140,6 +145,29 @@ describe('useUnsavedChangesGuard', () => {
     await expect(answer).resolves.toBe(confirmed);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(push).not.toHaveBeenCalled();
+  });
+
+  it('로그아웃 답은 확인 창의 히스토리 엔트리를 다 거둔 뒤에 온다 — 먼저 오면 뒤늦은 back() 이 홈 이동을 되돌린다', async () => {
+    const user = userEvent.setup();
+    render(<Probe dirty />);
+    const answer = confirmUnsavedBeforeLogout().then(() => ({
+      entryLeft: hasOverlayMarker(),
+      reclaiming: hasPendingSelfTraversal(),
+    }));
+    await screen.findByRole('dialog', { name: '저장하지 않은 변경이 있어요' });
+    expect(hasOverlayMarker()).toBe(true);
+    await user.click(screen.getByRole('button', { name: '로그아웃' }));
+    await expect(answer).resolves.toEqual({ entryLeft: false, reclaiming: false });
+  });
+
+  it('나가기로 보낸 이동이 로딩 중이면 로그아웃을 다시 묻지 않는다 — 이미 버리기로 한 입력이다', async () => {
+    onTestFinished(() => clearNavigationPending());
+    push.mockImplementation(() => markNavigationPending());
+    const user = userEvent.setup();
+    render(<Probe dirty />);
+    await user.click(screen.getByRole('link', { name: '대시보드' }));
+    await user.click(screen.getByRole('button', { name: '나가기' }));
+    await expect(confirmUnsavedBeforeLogout()).resolves.toBe(true);
   });
 
   it('logoutOnly 는 새로고침·링크는 그대로 보내고 로그아웃만 묻는다', async () => {

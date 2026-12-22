@@ -42,7 +42,7 @@ const leaveRequesters = new Set<(href: Route) => boolean>();
 const logoutAskers = new Set<(settle: (confirmed: boolean) => void) => void>();
 let skipsNextUnloadWarning = false;
 
-// 방금 닫은 오버레이(시트·메뉴·확인 창)의 엔트리 회수(back)가 끝난 뒤에 부른다. 닫힘 커밋과 회수 back() 은 이 타이머보다 먼저 끝난다.
+// 방금 닫은 오버레이(시트·확인 창)의 엔트리 회수(back)가 끝난 뒤에 부른다. 닫힘 커밋과 회수 back() 은 이 타이머보다 먼저 끝난다.
 function runAfterOverlayClose(run: () => void) {
   window.setTimeout(() => {
     runAfterOverlayTraversal(run, !hasPendingSelfTraversal());
@@ -206,7 +206,7 @@ export function useUnsavedChangesGuard(
     const askLogout = (settle: (confirmed: boolean) => void) => {
       // 나가기로 보낸 이동이 로딩 중이면 이미 버리기로 한 입력이다.
       if (leavingRef.current) settle(true);
-      // 부르는 곳(상단 메뉴)은 같은 클릭에서 메뉴를 닫는다.
+      // 상단 메뉴는 같은 클릭에서 닫힌다(히스토리 엔트리는 없다) — 닫힌 다음에 연다.
       else runAfterOverlayClose(() => setPendingLogout({ settle }));
     };
     logoutAskers.add(askLogout);
