@@ -140,7 +140,7 @@ describe('ClubRegistrationPage — 신청서', () => {
     const dialog = await openConfirmDialog(user);
     expect(
       within(dialog).getByText(
-        '보낸 뒤에는 심사가 끝날 때까지 내용을 고칠 수 없어요. 결과가 나오기 전에는 언제든 신청을 취소할 수 있어요.',
+        '로고 없이 보내요. 보낸 뒤에는 심사가 끝날 때까지 내용을 고칠 수 없어요. 결과가 나오기 전에는 언제든 신청을 취소할 수 있어요.',
       ),
     ).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: '더 볼게요' }));
@@ -710,6 +710,7 @@ describe('ClubRegistrationPage — 신청서', () => {
     finishUpload();
     await waitFor(() => expect(submitButton).not.toHaveAttribute('aria-disabled'));
     const dialog = await openConfirmDialog(user);
+    expect(dialog).not.toHaveTextContent('로고 없이 보내요');
     await user.click(within(dialog).getByRole('button', { name: '보내기' }));
     // 확인 창이 완전히 닫힐 때(포커스 복귀)까지 기다린다 — 그 전에 끝내면 늦은 history.back() 이 다음 테스트로 샌다.
     const submittedHeading = await screen.findByRole('heading', { name: '등록 신청을 보냈어요' });

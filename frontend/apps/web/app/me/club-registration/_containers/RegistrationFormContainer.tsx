@@ -306,7 +306,8 @@ function RegistrationForm({ applicant, onSubmitted, prefill, onBack }: Registrat
       <ConfirmDialog
         open={confirmedValues !== null}
         title="총동연에 신청서를 보낼까요?"
-        description="보낸 뒤에는 심사가 끝날 때까지 내용을 고칠 수 없어요. 결과가 나오기 전에는 언제든 신청을 취소할 수 있어요."
+        // 올리기에 실패한 로고를 모르고 빠뜨리지 않게, 로고가 없으면 먼저 알린다.
+        description={`${values.logoUrl === '' ? '로고 없이 보내요. ' : ''}보낸 뒤에는 심사가 끝날 때까지 내용을 고칠 수 없어요. 결과가 나오기 전에는 언제든 신청을 취소할 수 있어요.`}
         confirmLabel="보내기"
         cancelLabel="더 볼게요"
         confirmVariant="primary"

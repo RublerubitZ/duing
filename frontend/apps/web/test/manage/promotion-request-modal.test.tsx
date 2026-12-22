@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
@@ -10,13 +10,16 @@ const mockImageUploaderCalls: Array<{
   aspectRatio?: string;
 }> = [];
 
+let mockUploadingChange: ((isUploading: boolean) => void) | undefined;
 vi.mock('@/app/_components/ImageUploader', () => ({
   ImageUploader: (props: {
     value: string;
     onChange: (url: string) => void;
     purpose: string;
     aspectRatio?: string;
+    onUploadingChange?: (isUploading: boolean) => void;
   }) => {
+    mockUploadingChange = props.onUploadingChange;
     mockImageUploaderCalls.push({
       value: props.value,
       purpose: props.purpose,
@@ -71,6 +74,19 @@ describe('PromotionRequestModal 의 배너 이미지 입력', () => {
       </ToastProvider>,
     );
     expect(container.querySelector('#promo-banner-url')).toBeNull();
+  });
+
+  it('배너가 올라가는 동안에는 보낼 수 없고, 끝나면 다시 보낼 수 있다', () => {
+    render(
+      <ToastProvider>
+        <PromotionRequestModal clubId={1} clubName="두잉" latestRequest={null} onClose={vi.fn()} />
+      </ToastProvider>,
+    );
+    const submitButton = screen.getByRole('button', { name: '홍보 요청 제출' });
+    act(() => mockUploadingChange?.(true));
+    expect(submitButton).toBeDisabled();
+    act(() => mockUploadingChange?.(false));
+    expect(submitButton).toBeEnabled();
   });
 
   it('접수 완료 안내는 모달을 닫은 뒤에도 토스트로 남는다', async () => {
