@@ -146,6 +146,27 @@ describe('UserMenu', () => {
     expect(window.sessionStorage).toHaveLength(0);
   });
 
+  it.each([
+    ['성공하면 운영진의 마지막 동아리·모집 임시저장을 지운다', true],
+    ['실패하면 남겨 이어 쓸 수 있게 한다', false],
+  ])('로그아웃에 %s', async (_label, succeeds) => {
+    const operatorKeys = ['duing:manage:last-club', 'duing:recruitment-draft:7:1'];
+    for (const operatorKey of operatorKeys) window.localStorage.setItem(operatorKey, '1');
+    if (!succeeds) mockLogout.mockRejectedValueOnce(new Error('network'));
+    setStatus('authenticated');
+    const user = userEvent.setup();
+    renderMenu();
+
+    await user.click(screen.getByRole('button', { name: /홍길동님/ }));
+    await user.click(screen.getByRole('menuitem', { name: '로그아웃' }));
+
+    if (succeeds) await waitFor(() => expect(mockRefresh).toHaveBeenCalledTimes(1));
+    else await screen.findByText(OFFLINE_LOGOUT_TEXT);
+    const remaining = operatorKeys.filter((operatorKey) => window.localStorage.getItem(operatorKey) !== null);
+    expect(remaining).toEqual(succeeds ? [] : operatorKeys);
+    for (const operatorKey of operatorKeys) window.localStorage.removeItem(operatorKey);
+  });
+
   // 다른 탭 때문에 막혔으면 누를 때의 표지로 고른 문구(비면 로그아웃됨, 사용자가 있으면 못 함), 진짜 오프라인이면 지금 문구 그대로.
   // 표지는 로그아웃을 누를 때의 공유 표지 — 막혔으면 그 값으로 다시 판정한다(사용자가 있으면 로그아웃되지 않았다).
   it.each<[string, string, string | null, string]>([
