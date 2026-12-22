@@ -11,7 +11,7 @@ import { useDebouncedValue } from '@/app/_lib/useDebouncedValue';
 import { useHydrated } from '@/app/_lib/useHydrated';
 import { useUnsavedChangesGuard } from '@/app/_lib/useUnsavedChangesGuard';
 import { ArrowLeft } from '@/components/duing/Icon';
-import { ProgressRail } from '@/components/progress/ProgressRail';
+import { ProgressRail, type ProgressRailGuidance } from '@/components/progress/ProgressRail';
 import { ApplicantInfoNotice } from '../_components/ApplicantInfoNotice';
 import { BasicInfoSection } from '../_components/BasicInfoSection';
 import { IntroSection } from '../_components/IntroSection';
@@ -55,6 +55,11 @@ type RegistrationFormProps = {
 
 const NAME_CHECK_DEBOUNCE_MS = 400;
 const SUBMIT_FAILED_MESSAGE = '신청서를 보내지 못했어요. 잠시 후 다시 시도해 주세요.';
+const LOGO_UPLOADING_GUIDANCE: ProgressRailGuidance = {
+  long: '로고를 올리는 중이에요. 다 올라가면 보낼 수 있어요.',
+  short: '로고 올리는 중',
+  tone: 'pending',
+};
 
 function withNameTakenIssue(issues: RegistrationIssues, nameTaken: boolean): RegistrationIssues {
   return nameTaken ? { ...issues, name: issues.name ?? NAME_TAKEN_MESSAGE } : issues;
@@ -117,6 +122,8 @@ function RegistrationForm({ applicant, onSubmitted, prefill, onBack }: Registrat
   const [touchedKeys, setTouchedKeys] = useState<ReadonlySet<string>>(new Set());
   const [submitAttempted, setSubmitAttempted] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
+  // 로고는 다 올라가야 값에 담긴다 — 그 전에 보내면 로고 없이 접수되고, 보낸 뒤에는 고칠 수 없다.
+  const [isLogoUploading, setIsLogoUploading] = useState(false);
   // 확인 창이 열려 있는 동안 보낼 값 — 지금 값으로 검사를 통과한 그 값만 담는다(열림 여부도 이것으로 본다).
   const [confirmedValues, setConfirmedValues] = useState<ClubRegistrationFormValues | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -151,6 +158,8 @@ function RegistrationForm({ applicant, onSubmitted, prefill, onBack }: Registrat
 
   const issues = withNameTakenIssue(schemaIssues, nameTaken);
   const progress = computeRegistrationProgress(issues, submitAttempted, deferredValues.centralClub !== null);
+
+  const isOnlyLogoLeft = isLogoUploading && progress.firstIncompleteSectionId === null;
 
   function errorOf(fieldKey: string): string | undefined {
     // 이름 중복은 입력을 멈춘 뒤 바로 알린다 — 칸을 떠나기 전이라도 다른 이름을 고를 수 있게.
@@ -195,6 +204,10 @@ function RegistrationForm({ applicant, onSubmitted, prefill, onBack }: Registrat
     );
     if (currentProgress.firstIncompleteSectionId !== null) {
       focusSection(currentProgress.firstIncompleteSectionId);
+      return;
+    }
+    if (isLogoUploading) {
+      focusSection('intro');
       return;
     }
     // 여기까지 왔으면 지금 값의 스키마 검사(safeParse)에 이슈가 없다 — 모든 이슈는 어느 섹션에 속해 미완료로 잡힌다.
@@ -258,7 +271,7 @@ function RegistrationForm({ applicant, onSubmitted, prefill, onBack }: Registrat
         >
           <ApplicantInfoNotice applicant={applicant} />
           <BasicInfoSection {...sectionProps} nameCheckState={nameCheckState} />
-          <IntroSection {...sectionProps} />
+          <IntroSection {...sectionProps} onLogoUploadingChange={setIsLogoUploading} />
           <ReviewMaterialsSection
             {...sectionProps}
             issues={issues}
@@ -278,12 +291,12 @@ function RegistrationForm({ applicant, onSubmitted, prefill, onBack }: Registrat
             countSuffix="완료"
             progressLabel="완료한 섹션"
             progressSpeech={progress.speech}
-            guidance={progress.guidance}
+            guidance={isOnlyLogoLeft ? LOGO_UPLOADING_GUIDANCE : progress.guidance}
             blockedMessage={null}
             formId={formId}
             submitLabel="신청서 제출"
             submitDisabled={submit.isPending}
-            submitAriaDisabled={progress.firstIncompleteSectionId !== null}
+            submitAriaDisabled={progress.firstIncompleteSectionId !== null || isLogoUploading}
             isSubmitting={submit.isPending}
             onJumpToItem={focusSection}
           />
