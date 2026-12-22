@@ -51,6 +51,7 @@ import type {
   ClubSummary,
   RecordClubViewPayload,
   CreateClubPayload,
+  CreateRecruitmentAiDraftPayload,
   CreateRecruitmentPayload,
   LoginPayload,
   LoginResult,
@@ -64,6 +65,7 @@ import type {
   MyApplicationDetail,
   ApplicantDetail,
   ApplicantPhone,
+  RecruitmentAiDraft,
   RecruitmentDetail,
   RecruitmentSummary,
   RecruitmentClosedViaItem,
@@ -359,6 +361,8 @@ export type DuingApiClient = {
     calendar(yearMonth: string): Promise<RecruitmentSummary[]>;
     detail(recruitmentId: number): Promise<RecruitmentDetail>;
     create(clubId: number, payload: CreateRecruitmentPayload): Promise<number>;
+    // 저장하지 않는 초안(운영진 전용). 동아리마다 하루 3회 — 초과 429, 꺼짐·전체 소진 503, 생성 실패 502.
+    createAiDraft(clubId: number, payload: CreateRecruitmentAiDraftPayload): Promise<RecruitmentAiDraft>;
     update(recruitmentId: number, payload: UpdateRecruitmentPayload): Promise<void>;
     close(recruitmentId: number): Promise<void>;
     // 상시모집 전용 접수 마감 — 종료일을 어제로 확정해 신규 지원만 차단한다(심사는 계속, status 는 OPEN 유지).
@@ -1104,6 +1108,13 @@ export function createApiClient(options: CreateApiClientOptions): DuingApiClient
       create: (clubId, payload) =>
         jsonOk<number>(
           http.post(`leader/clubs/${clubId}/recruitments`, { json: payload }),
+        ),
+      createAiDraft: (clubId, payload) =>
+        jsonOk<RecruitmentAiDraft>(
+          http.post(`leader/clubs/${clubId}/recruitments/ai-draft`, {
+            json: payload,
+            timeout: REQUEST_TIMEOUT_MS.aiDraft,
+          }),
         ),
       update: (recruitmentId, payload) =>
         jsonVoid(
