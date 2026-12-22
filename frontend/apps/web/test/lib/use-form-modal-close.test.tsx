@@ -120,6 +120,16 @@ describe('useFormModalClose — 글을 쓰는 창의 닫기', () => {
     expect(body()).toHaveFocus();
   });
 
+  it('본문 에디터가 Esc 를 preventDefault 해도(ProseMirror) 묻는다', async () => {
+    const user = userEvent.setup();
+    render(<Host onClose={vi.fn()} />);
+    await user.type(body(), '글');
+    body().addEventListener('keydown', (event) => event.preventDefault());
+
+    await user.keyboard('{Escape}');
+    expect(confirmDialog()).toBeInTheDocument();
+  });
+
   it('뒤로가기로 연 확인 창은 뒤로가기로 닫히고, 창과 페이지는 그대로다 — 다음 뒤로가기는 다시 묻는다', async () => {
     const onClose = vi.fn();
     const user = userEvent.setup();

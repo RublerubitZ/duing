@@ -30,6 +30,7 @@ export function useFormModalClose({ isDirty, isSaving, onClose }: Options): {
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
   const [refusedBackCount, setRefusedBackCount] = useState(0);
   const pressedOverlayRef = useRef(false);
+  const wasConfirmOpenOnKeyDownRef = useRef(false);
   const focusBeforeConfirmRef = useRef<Element | null>(null);
   const { leaveDialog } = useUnsavedChangesGuard(isDirty);
 
@@ -54,13 +55,21 @@ export function useFormModalClose({ isDirty, isSaving, onClose }: Options): {
     if (refusedBackCount > 0) openConfirm();
   }, [refusedBackCount]);
 
+  // 확인 창을 닫은 Esc 로 곧바로 다시 묻지 않는다 — Radix 가 닫기 전(window capture)에 확인 창이 떠 있었는지 적어 둔다.
+  // defaultPrevented 로는 가릴 수 없다: 본문 에디터(ProseMirror)도 Esc 를 preventDefault 한다.
   useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      // 확인 창을 닫은 Esc 는 Radix 가 preventDefault 한다 — 그 Esc 로 다시 묻지 않는다.
-      if (event.key === 'Escape' && !event.defaultPrevented) requestClose();
+    const onKeyDownCapture = () => {
+      wasConfirmOpenOnKeyDownRef.current = isConfirmOpen;
     };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !wasConfirmOpenOnKeyDownRef.current) requestClose();
+    };
+    window.addEventListener('keydown', onKeyDownCapture, true);
     document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDownCapture, true);
+      document.removeEventListener('keydown', onKeyDown);
+    };
   });
 
   const overlayProps = {
