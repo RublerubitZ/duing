@@ -22,6 +22,12 @@ public interface ApplicationRepository extends JpaRepository<Application, Long>,
 
     long countByRecruitmentId(Long recruitmentId);
 
+    /** 이 회원이 지원서를 낸 모집 — AI 추천이 이미 지원한 동아리를 다시 권하지 않는 데 쓴다. */
+    @Query("SELECT a.recruitment.id FROM Application a "
+            + "WHERE a.user.id = :userId AND a.recruitment.id IN :recruitmentIds")
+    Set<Long> findRecruitmentIdsByUserIdAndRecruitmentIdIn(
+            @Param("userId") Long userId, @Param("recruitmentIds") Collection<Long> recruitmentIds);
+
     /**
      * 지원자 목록에 보이는 지원서 수 — 목록처럼 탈퇴한 지원자의 지원서는 세지 않는다(#1594).
      * 삭제·질문 수정 가드는 지원서가 남아 있는지를 보므로 {@link #countByRecruitmentId} 를 쓴다(공개 지원자 수도 이 수정 범위 밖이라 그대로 그 메서드를 쓴다).

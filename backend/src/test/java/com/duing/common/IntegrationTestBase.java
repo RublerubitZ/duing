@@ -1,5 +1,6 @@
 package com.duing.common;
 
+import com.duing.domain.club.recommendation.service.ClubCatalog;
 import com.duing.domain.joincode.service.JoinCodeRateLimiter;
 import com.duing.domain.notification.config.ApplicationSubmittedAsyncConfig;
 import com.duing.domain.user.service.KakaoAuthRateLimiter;
@@ -77,6 +78,9 @@ public abstract class IntegrationTestBase {
     private AiDailyQuota aiDailyQuota;
 
     @Autowired
+    private ClubCatalog clubCatalog;
+
+    @Autowired
     @Qualifier(ApplicationSubmittedAsyncConfig.EXECUTOR_BEAN_NAME)
     private ThreadPoolTaskExecutor applicationSubmittedTaskExecutor;
 
@@ -99,8 +103,10 @@ public abstract class IntegrationTestBase {
         joinCodeRateLimiter.reset();
         // 카카오 요청 제한도 IP 키 in-memory 다 — 테스트는 모두 같은 IP 라 앞 테스트의 요청이 뒤 테스트를 429 로 떨어뜨리지 않게 비운다.
         kakaoAuthRateLimiter.reset();
-        // AI 초안 하루 횟수도 clubId 키 in-memory 라, RESTART IDENTITY 로 clubId 가 되돌아올 때 앞 테스트의 요청이 누적되지 않게 비운다.
+        // AI 하루 횟수도 clubId·userId 키 in-memory 라, RESTART IDENTITY 로 id 가 되돌아올 때 앞 테스트의 요청이 누적되지 않게 비운다.
         aiDailyQuota.reset();
+        // AI 추천의 동아리 목록도 한 시간 동안 메모리에 남는다 — 앞 테스트가 지운 동아리를 고르지 않게 비운다.
+        clubCatalog.reset();
     }
 
     /**
