@@ -196,7 +196,7 @@ describe('ApplicationStepper — 운영 중단으로 끝난 지원', () => {
 });
 
 describe('ApplicationStepper — 면접 요청이 오는 곳 안내', () => {
-  const HINT = '면접 요청은 두잉 알림과 이 화면으로만 와요. 문자나 메일은 가지 않으니 자주 확인해 주세요.';
+  const HINT = '면접 요청은 두잉 알림과 이 화면에 표시돼요. 두잉은 문자나 메일로 알리지 않으니 자주 확인해 주세요.';
 
   it.each([
     ['접수', { status: 'SUBMITTED' }, 'NOT_APPLICABLE'],
@@ -213,6 +213,7 @@ describe('ApplicationStepper — 면접 요청이 오는 곳 안내', () => {
     ['면접을 쓰지 않는 모집', { status: 'SUBMITTED', useInterview: false }, 'NOT_APPLICABLE'],
     ['끝난 모집', { status: 'SUBMITTED', recruitmentStatus: 'CLOSED' }, 'NOT_APPLICABLE'],
     ['이미 요청을 받음', { status: 'INTERVIEW_PENDING' }, 'AVAILABILITY_REQUESTED'],
+    ['이미 요청을 받았는데 상세가 옛 값(접수)', { status: 'SUBMITTED' }, 'AVAILABILITY_REQUESTED'],
     ['일정 확정', { status: 'INTERVIEW_PENDING' }, 'SCHEDULED'],
     ['면접 대상 — 면접 조회 전', { status: 'INTERVIEW_PENDING' }, null],
     ['결과가 나옴', { status: 'REJECTED' }, 'NOT_APPLICABLE'],
