@@ -14,6 +14,7 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import java.util.List;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -58,12 +59,12 @@ public interface LeaderBankTransactionApi {
     );
 
     @Operation(summary = "거래 검토 큐 조회 (LEADER/OFFICER)",
-            description = "거래를 매칭 상태별로 페이지 조회한다. PENDING 입금에는 잔액이 입금액과 일치하는 후보 청구를 "
+            description = "거래를 매칭 상태별로 최신순 페이지 조회한다. status 를 여러 개 주면 한 목록으로 합쳐 나눈다. PENDING 입금에는 잔액이 입금액과 일치하는 후보 청구를 "
                     + "마감일 오름차순으로 동봉한다.")
     @GetMapping("/leader/clubs/{clubId}/bank-transactions")
     ResponseEntity<ApiResponse<PageResponse<BankTransactionResponse>>> list(
             @PathVariable Long clubId,
-            @RequestParam(defaultValue = "PENDING") MatchStatus status,
+            @RequestParam(defaultValue = "PENDING") List<MatchStatus> status,
             Pageable pageable,
             @Parameter(hidden = true) @AuthenticationPrincipal UserPrincipal currentUser
     );

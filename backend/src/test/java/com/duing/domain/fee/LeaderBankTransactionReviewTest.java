@@ -41,6 +41,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.time.ZoneId;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -279,11 +280,11 @@ class LeaderBankTransactionReviewTest extends IntegrationTestBase {
         statistics.setStatisticsEnabled(true);
         Pageable pageable = PageRequest.of(0, 20);
         // 워밍업: 세션 최초 쿼리의 1회성 준비 비용을 계측에서 배제한다(RecruitmentPublicQueryCountTest 전례).
-        bankTransactionReviewService.list(clubId, leader.getId(), MatchStatus.PENDING, pageable);
+        bankTransactionReviewService.list(clubId, leader.getId(), List.of(MatchStatus.PENDING), pageable);
 
         // 기준선: PENDING 이 0건이면 후보 조회가 아예 나가지 않는다.
         long beforeEmpty = statistics.getPrepareStatementCount();
-        bankTransactionReviewService.list(clubId, leader.getId(), MatchStatus.PENDING, pageable);
+        bankTransactionReviewService.list(clubId, leader.getId(), List.of(MatchStatus.PENDING), pageable);
         long emptyPageQueries = statistics.getPrepareStatementCount() - beforeEmpty;
 
         User member = joinMember(club);
@@ -292,7 +293,7 @@ class LeaderBankTransactionReviewTest extends IntegrationTestBase {
 
         long beforeSingle = statistics.getPrepareStatementCount();
         Page<BankTransactionView> singlePendingPage =
-                bankTransactionReviewService.list(clubId, leader.getId(), MatchStatus.PENDING, pageable);
+                bankTransactionReviewService.list(clubId, leader.getId(), List.of(MatchStatus.PENDING), pageable);
         long singlePendingQueries = statistics.getPrepareStatementCount() - beforeSingle;
 
         // 금액이 서로 달라야 행마다 후보 조회가 필요했던 옛 경로와 배치 경로가 갈린다.
@@ -301,7 +302,7 @@ class LeaderBankTransactionReviewTest extends IntegrationTestBase {
 
         long beforeMultiple = statistics.getPrepareStatementCount();
         Page<BankTransactionView> multiplePendingPage =
-                bankTransactionReviewService.list(clubId, leader.getId(), MatchStatus.PENDING, pageable);
+                bankTransactionReviewService.list(clubId, leader.getId(), List.of(MatchStatus.PENDING), pageable);
         long multiplePendingQueries = statistics.getPrepareStatementCount() - beforeMultiple;
 
         assertThat(singlePendingPage.getContent()).hasSize(1);
@@ -435,6 +436,33 @@ class LeaderBankTransactionReviewTest extends IntegrationTestBase {
                 .body("data.content[0].counterparty", equalTo("이승민"))
                 .body("data.content[0].matchedMemberName", equalTo("구승율"))
                 .body("data.content[0].matchedBillingPeriod", equalTo("2026-07"));
+    }
+
+    @Test
+    @DisplayName("매칭 내역 조회: 상태를 여러 개 주면 자동·수동 매칭을 한 목록으로 최신순 페이지로 나누고 다른 상태는 빼며, 전체 건수도 함께 센다")
+    void listMergesMultipleStatusesIntoOnePagedList() {
+        User member = joinMember(club);
+        // 거래 시각이 모두 같아 id 역순이 최신순이다. 자동·수동을 번갈아 넣어, 상태별로 따로 나누면 순서가 어긋나게 한다.
+        List<Integer> newestFirstIds = IntStream.rangeClosed(1, 5)
+                .mapToObj(monthsAgo -> saveMatchedDeposit(
+                        saveBill(clubId, policyId, member.getId(), DEPOSIT_AMOUNT, YearMonth.now().minusMonths(monthsAgo).toString()),
+                        monthsAgo % 2 == 0 ? MatchStatus.AUTO_MATCHED : MatchStatus.MANUAL_MATCHED))
+                .map(transaction -> transaction.getId().intValue())
+                .sorted(Comparator.reverseOrder())
+                .toList();
+        savePendingDeposit(clubId, DEPOSIT_AMOUNT, "홍길동");
+
+        List<Integer> pagedIds = IntStream.range(0, 3)
+                .mapToObj(page -> authed(leaderToken)
+                        .when().get("/api/v1/leader/clubs/" + clubId
+                                + "/bank-transactions?status=AUTO_MATCHED&status=MANUAL_MATCHED&size=2&page=" + page)
+                        .then().statusCode(HttpStatus.OK.value())
+                        .body("data.totalElements", equalTo(5))
+                        .extract().jsonPath().getList("data.content.id", Integer.class))
+                .flatMap(List::stream)
+                .toList();
+
+        assertThat(pagedIds).containsExactlyElementsOf(newestFirstIds);
     }
 
     @Test
