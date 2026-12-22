@@ -25,7 +25,8 @@ public interface BankTransactionRepository extends JpaRepository<BankTransaction
     @Query("SELECT t FROM BankTransaction t WHERE t.id = :id AND t.clubId = :clubId")
     Optional<BankTransaction> findByIdAndClubIdForUpdate(@Param("id") Long id, @Param("clubId") Long clubId);
 
-    Page<BankTransaction> findByClubIdAndMatchStatusOrderByTransactionAtDesc(Long clubId, MatchStatus matchStatus, Pageable pageable);
+    // 시각을 주지 않는 은행의 거래는 그날 자정으로 저장돼 거래 시각이 같다 — id 로 순서를 고정하지 않으면 페이지끼리 겹치거나 빠질 수 있다.
+    Page<BankTransaction> findByClubIdAndMatchStatusOrderByTransactionAtDescIdDesc(Long clubId, MatchStatus matchStatus, Pageable pageable);
 
     List<BankTransaction> findByTransactionHashIn(List<String> transactionHashes);
 

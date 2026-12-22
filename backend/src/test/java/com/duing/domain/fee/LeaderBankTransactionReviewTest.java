@@ -41,8 +41,10 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.time.ZoneId;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.IntStream;
 import org.hibernate.SessionFactory;
 import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
@@ -192,6 +194,35 @@ class LeaderBankTransactionReviewTest extends IntegrationTestBase {
                 .body("data.content[0].candidates.feeBillId",
                         contains(july.getId().intValue(), august.getId().intValue()))
                 .body("data.content[0].candidates.billingPeriod", contains("2026-07", "2026-08"));
+    }
+
+    @Test
+    @DisplayName("검토 큐 조회: 거래 시각이 같은 입금이 많아도 페이지를 넘기면 겹치거나 빠지지 않는다")
+    void listPagesThroughSameTimeDepositsWithoutDuplicateOrGap() {
+        // 시각을 주지 않는 은행의 거래는 그날 자정으로 저장된다 — 사흘에 나눠 100건을 넣어 같은 시각이 여러 페이지에 걸치게 한다.
+        jdbcTemplate.update("""
+                INSERT INTO bank_transaction (club_id, bank_code, transaction_at, amount, transaction_type,
+                                              match_status, transaction_hash, raw_payload)
+                SELECT ?, '011', TIMESTAMPTZ '2026-06-10 00:00+09' + (n % 3) * INTERVAL '1 day', 10000, 'DEPOSIT',
+                       'PENDING', 'same-time-' || n, '{}'
+                FROM generate_series(1, 100) n
+                """, clubId);
+        // 매칭했다 취소한 거래는 행이 다시 쓰여 저장 위치가 바뀐다 — 순서가 저장 위치에 기대면(인덱스를 거꾸로 읽는 계획) 여기서 드러난다.
+        jdbcTemplate.update("UPDATE bank_transaction SET match_status = 'MANUAL_MATCHED' WHERE club_id = ? AND id % 7 = 0", clubId);
+        jdbcTemplate.update("UPDATE bank_transaction SET match_status = 'PENDING' WHERE club_id = ? AND match_status = 'MANUAL_MATCHED'", clubId);
+        List<Integer> newestFirstIds = jdbcTemplate.queryForList(
+                "SELECT id FROM bank_transaction WHERE club_id = ? ORDER BY transaction_at DESC, id DESC",
+                Integer.class, clubId);
+
+        List<Integer> pagedIds = IntStream.range(0, 5)
+                .mapToObj(page -> authed(leaderToken)
+                        .when().get("/api/v1/leader/clubs/" + clubId + "/bank-transactions?page=" + page)
+                        .then().statusCode(HttpStatus.OK.value())
+                        .extract().jsonPath().getList("data.content.id", Integer.class))
+                .flatMap(List::stream)
+                .toList();
+
+        assertThat(pagedIds).containsExactlyElementsOf(newestFirstIds);
     }
 
     @Test
