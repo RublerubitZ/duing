@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 
 import { ApiError } from '@duing/api';
 import {
@@ -21,6 +21,8 @@ import { formatWon } from '@/app/_lib/feeLabels';
 import { ManualMatchDialog } from './ManualMatchDialog';
 import { LoadingGate } from '@/components/loading/LoadingGate';
 import { ButtonSpinner } from '@/components/loading/Spinner';
+import { Pagination } from '@/components/Pagination';
+import { scrollToPaginatedListStart } from '@/app/_lib/paginationScroll';
 
 type BankReviewQueueProps = {
   clubId: number;
@@ -52,11 +54,12 @@ function mutationErrorMessage(error: unknown, fallback: string): string {
 }
 
 export function BankReviewQueue({ clubId }: BankReviewQueueProps) {
+  const [page, setPage] = useState(0);
   const {
     data: pendingPage,
-    isLoading: isPendingLoading,
     isError: isPendingError,
-  } = useBankTransactionsQuery(clubId, { status: 'PENDING' });
+    fetchStatus: pendingFetchStatus,
+  } = useBankTransactionsQuery(clubId, { status: 'PENDING', page });
   const {
     data: autoMatchedPage,
     isLoading: isAutoMatchedLoading,
@@ -68,7 +71,16 @@ export function BankReviewQueue({ clubId }: BankReviewQueueProps) {
     isError: isManualMatchedError,
   } = useBankTransactionsQuery(clubId, { status: 'MANUAL_MATCHED' });
 
-  const pendingTransactions = pendingPage?.content ?? [];
+  // 승인·무시로 지금 페이지가 범위 밖이 되면 마지막 유효 페이지로 옮긴다(청구 목록 BillList 와 같은 보정).
+  // 다시 받는 중에는 판단하지 않는다 — 무효 표시된 옛 캐시는 지난 totalPages 를 들고 있다.
+  const loadedTotalPages = pendingFetchStatus === 'idle' ? pendingPage?.totalPages : undefined;
+  useEffect(() => {
+    if (loadedTotalPages === undefined) return;
+    const lastPage = Math.max(0, loadedTotalPages - 1);
+    if (page > lastPage) setPage(lastPage);
+  }, [loadedTotalPages, page]);
+
+  const isPendingEmpty = !pendingPage?.content.length;
 
   // 매칭 상태 필터가 단일 값이라 자동/수동 매칭을 각각 조회한 뒤 합쳐 하나의 '매칭 내역' 목록으로 보여준다.
   const isMatchedLoading = isAutoMatchedLoading || isManualMatchedLoading;
@@ -80,13 +92,32 @@ export function BankReviewQueue({ clubId }: BankReviewQueueProps) {
 
   return (
     <div className="space-y-8">
-      <section className="space-y-3">
+      <section data-pagination-anchor="" className="space-y-3 scroll-mt-16 md:scroll-mt-6">
         <h2 className="text-sm font-bold text-ink">검토 대기</h2>
-        {isPendingLoading ? (
+        {/* 다시 받기만 실패했으면 받아 둔 목록을 둔다 — 열려 있던 확인 창이 함께 사라지지 않게. */}
+        {isPendingError && isPendingEmpty ? (
+          <>
+            <QueryErrorCard />
+            {/* 페이지를 옮긴 직후의 실패엔 페이지 버튼이 없다 — 돌아갈 길을 둔다. */}
+            {page > 0 && (
+              <div className="text-center">
+                <button
+                  type="button"
+                  onClick={(event) => {
+                    setPage(0);
+                    scrollToPaginatedListStart(event.currentTarget);
+                  }}
+                  className="rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:bg-graysoft"
+                >
+                  첫 페이지로
+                </button>
+              </div>
+            )}
+          </>
+        ) : pendingPage === undefined || (isPendingEmpty && pendingFetchStatus !== 'idle') ? (
+          // 받는 중인데 목록이 비면(비웠던 쪽으로 다시 감 등) "없습니다"를 단정하지 않고 로딩으로 둔다(BillList 와 같은 기준).
           <LoadingGate label="검토 대기 거래 불러오는 중" className="min-h-0 py-8" />
-        ) : isPendingError ? (
-          <QueryErrorCard />
-        ) : pendingTransactions.length === 0 ? (
+        ) : pendingPage.totalElements === 0 ? (
           <div className="rounded-xl border border-dashed border-line px-6 py-10 text-center">
             <p className="text-sm text-charcoal-2">검토할 입금 거래가 없습니다.</p>
           </div>
@@ -96,7 +127,7 @@ export function BankReviewQueue({ clubId }: BankReviewQueueProps) {
               청구에 이미 &lsquo;납부 기록&rsquo;을 남긴 입금이면 승인·매칭하지 말고 &lsquo;무시&rsquo;를 눌러 주세요. 승인·매칭하면 다른 청구까지 납부 처리될 수 있어요.
             </p>
             <ul className="space-y-3">
-              {pendingTransactions.map((transaction) => (
+              {pendingPage.content.map((transaction) => (
                 <PendingTransactionCard
                   key={transaction.id}
                   clubId={clubId}
@@ -104,6 +135,15 @@ export function BankReviewQueue({ clubId }: BankReviewQueueProps) {
                 />
               ))}
             </ul>
+            <Pagination
+              page={page}
+              totalPages={pendingPage.totalPages}
+              onChange={setPage}
+              ariaLabel="검토 대기 페이지"
+              totalElements={pendingPage.totalElements}
+              pageSize={pendingPage.size}
+              className="flex-wrap"
+            />
           </>
         )}
       </section>
@@ -209,8 +249,10 @@ function PendingTransactionCard({ clubId, transaction }: PendingTransactionCardP
               className="flex items-center justify-between gap-4 rounded-md bg-graysoft px-3 py-2"
             >
               <div className="min-w-0">
-                <p className="truncate text-sm font-semibold text-ink">
-                  {candidate.memberName} · {candidate.billingPeriod}
+                <p className="break-keep break-words text-sm font-semibold text-ink">
+                  {/* 떠난 부원은 이름이 오지 않는다 — 청구 탭(BillList)의 '부원 #번호'와 같은 번호로 구분한다. */}
+                  {candidate.memberName ?? `탈퇴한 부원 #${candidate.userId}`} ·{' '}
+                  <span className="inline-block max-w-full">{candidate.billingPeriod}</span>
                 </p>
                 <p className="mt-0.5 text-xs text-charcoal-3">
                   잔액 {formatWon(candidate.remaining)}
@@ -267,6 +309,7 @@ function IgnoreTransactionConfirm({
 }: IgnoreTransactionConfirmProps) {
   useBackDismiss(true, onClose);
   const { addToast } = useToast();
+  const descriptionId = useId();
 
   const confirmIgnore = () => {
     mutation.mutate(transaction.id, {
@@ -287,10 +330,11 @@ function IgnoreTransactionConfirm({
         role="alertdialog"
         aria-modal="true"
         aria-label="거래 무시 확인"
+        aria-describedby={descriptionId}
         className="w-full max-w-sm rounded-xl bg-paper p-5 shadow-3"
       >
         <h2 className="text-base font-bold text-ink">거래 무시</h2>
-        <p className="mt-2 break-keep text-sm text-charcoal-2">
+        <p id={descriptionId} className="mt-2 break-keep text-sm text-charcoal-2">
           <span className="font-medium text-ink">{formatWon(transaction.amount)}</span> 입금 거래를
           무시할까요? 무시한 거래는 검토 대기에서 사라지고 되돌릴 수 없습니다.
         </p>

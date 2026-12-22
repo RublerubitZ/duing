@@ -446,7 +446,7 @@ export function useClubFeedCounts(clubId: number | undefined): {
 
 // 은행 훅(bank.ts)과 같은 정책 — 비운영진 403 은 재시도해도 결과가 같아 다시 묻지 않는다.
 const retryUnlessBankForbidden = retryUnlessStatuses(403);
-const BANK_PENDING_PARAMS = { status: 'PENDING' } as const;
+const BANK_PENDING_PARAMS = { status: 'PENDING', page: 0 } as const;
 
 /**
  * 운영 업무(가입 요청·회비 연체·은행 입금 검토·시설 예약 결과) — 홈 업무 큐의 모집 외 출처.

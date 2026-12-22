@@ -14,11 +14,11 @@ export type MatchStatus = 'PENDING' | 'AUTO_MATCHED' | 'MANUAL_MATCHED' | 'IGNOR
 export type TransactionType = 'DEPOSIT' | 'WITHDRAWAL';
 
 // MatchCandidateResponse 미러. PENDING 입금에 동봉되는 매칭 후보 청구 1건.
-// dueDate 는 LocalDate(YYYY-MM-DD). remaining 은 후보 청구의 잔액(원, long).
+// dueDate 는 LocalDate(YYYY-MM-DD). remaining 은 후보 청구의 잔액(원, long). memberName 은 동아리를 떠난 부원이면 null 이다.
 export type MatchCandidate = {
   feeBillId: number;
   userId: number;
-  memberName: string;
+  memberName: string | null;
   billingPeriod: string;
   dueDate: string;
   remaining: number;
