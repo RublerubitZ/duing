@@ -19,6 +19,7 @@ import {
   startKakaoAuthorization,
   type StoredKakaoLinkTicket,
 } from '@/app/_lib/kakaoLogin';
+import { recordKakaoUse } from '@/app/_lib/kakaoLogoutNotice';
 import { recordLoginSuccess } from '@/app/_lib/loginSuccess';
 
 const CREDENTIAL_ERROR_MESSAGE = '학번 또는 비밀번호가 올바르지 않습니다.';
@@ -211,6 +212,7 @@ function LoginForm() {
           currentPassword: parsed.data.password,
         });
         captureEvent('kakao_linked', { source: 'login' });
+        recordKakaoUse(true);
         clearKakaoLinkTicket();
       } catch (linkError) {
         // 증표는 버린다 — 이 화면에서 다시 보낼 길이 없다. 다시 연결하려면 카카오 버튼이나 설정에서 시작한다.
@@ -219,6 +221,7 @@ function LoginForm() {
         const linkOutcomeUnknown =
           linkError instanceof ApiError &&
           (linkError.code === 'TIMEOUT' || linkError.code === 'NETWORK' || linkError.status >= 500);
+        if (linkOutcomeUnknown) recordKakaoUse(true);
         setKakaoLinkFailure(
           linkOutcomeUnknown
             ? '로그인했지만 카카오 연결 결과를 확인하지 못했습니다. 내 정보 설정에서 연결 상태를 확인해 주세요.'
