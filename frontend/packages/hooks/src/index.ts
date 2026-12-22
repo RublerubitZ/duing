@@ -424,5 +424,12 @@ export {
   useCompleteSubmissionBatchMutation,
   useCancelSubmissionBatchMutation,
 } from './facilitySubmissionAdmin';
+export {
+  useClubRecommendationSession,
+  useCreateClubRecommendationMutation,
+  useIsFindingClubs,
+  useWriteRecommendationWish,
+} from './clubRecommendation';
+export type { ClubRecommendationSession } from './clubRecommendation';
 export { shouldRetryQuery, isNonRetryableError } from './retry';
 export { CALENDAR_STALE_TIME_MS } from './freshness';
