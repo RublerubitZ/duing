@@ -3,6 +3,7 @@
 import { use, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useGuardedRouter } from '@/app/_lib/useGuardedRouter';
+import { requestGuardedNavigation } from '@/app/_lib/useUnsavedChangesGuard';
 import {
   useClubRecruitmentsQuery,
   useCreateRecruitmentMutation,
@@ -94,6 +95,8 @@ export default function NewRecruitmentPage({
       setIsCancelConfirmOpen(true);
       return;
     }
+    // 양식 복제는 임시저장이 없어 고친 내용이 있으면 폼의 이탈 가드가 묻는다.
+    if (requestGuardedNavigation(recruitmentsHref)) return;
     // 지울 저장본은 없어도, 걸려 있던 자동 저장이 떠나는 사이에 돌면 저장본이 새로 생긴다 — 그것만 끊는다.
     invalidatePendingRecruitmentDraftSaves();
     router.push(recruitmentsHref);

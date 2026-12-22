@@ -10,6 +10,11 @@ import type { ApplicationEvaluation } from '@duing/types';
 const mockUpsert = vi.fn();
 const mockDelete = vi.fn();
 
+// 이탈 가드(useUnsavedChangesGuard)가 useRouter 컨텍스트를 요구한다 — 단독 렌더라 스텁한다.
+vi.mock('@/app/_lib/useGuardedRouter', () => ({
+  useGuardedRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+}));
+
 vi.mock('@duing/hooks', () => ({
   useUpsertMyApplicationEvaluationMutation: () => ({
     mutateAsync: mockUpsert,
@@ -211,5 +216,41 @@ describe('MyEvaluationCard', () => {
       await within(dialog).findByText('마감된 모집에서는 할 수 없는 작업입니다'),
     ).toBeInTheDocument();
     expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
+});
+
+function isUnloadBlocked(): boolean {
+  const unloadEvent = new Event('beforeunload', { cancelable: true });
+  window.dispatchEvent(unloadEvent);
+  return unloadEvent.defaultPrevented;
+}
+
+describe('MyEvaluationCard — 저장하지 않은 평가의 이탈 경고', () => {
+  it('메모를 쓰면 묻고, 저장하면 묻지 않는다', async () => {
+    const user = userEvent.setup();
+    wrap(<MyEvaluationCard applicationId={1} myEvaluation={null} />);
+    expect(isUnloadBlocked()).toBe(false);
+
+    await user.type(screen.getByRole('textbox', { name: '메모' }), '협업 경험이 좋음');
+    expect(isUnloadBlocked()).toBe(true);
+
+    await user.click(screen.getByRole('radio', { name: '4' }));
+    await user.click(screen.getByRole('button', { name: '저장' }));
+    expect(isUnloadBlocked()).toBe(false);
+  });
+
+  it('저장된 평가를 고치다 취소하거나, 마감된 모집이면 묻지 않는다', async () => {
+    const user = userEvent.setup();
+    const { unmount } = wrap(<MyEvaluationCard applicationId={1} myEvaluation={existingEvaluation} />);
+    await user.click(screen.getByRole('button', { name: '수정' }));
+    expect(isUnloadBlocked()).toBe(false);
+    await user.type(screen.getByRole('textbox', { name: '메모' }), ' 추가');
+    expect(isUnloadBlocked()).toBe(true);
+    await user.click(screen.getByRole('button', { name: '취소' }));
+    expect(isUnloadBlocked()).toBe(false);
+    unmount();
+
+    wrap(<MyEvaluationCard applicationId={1} myEvaluation={null} readOnly />);
+    expect(isUnloadBlocked()).toBe(false);
   });
 });

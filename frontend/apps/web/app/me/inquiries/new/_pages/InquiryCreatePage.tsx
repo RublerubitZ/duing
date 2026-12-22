@@ -4,6 +4,7 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import Link from 'next/link';
 import { useGuardedRouter } from '@/app/_lib/useGuardedRouter';
+import { useUnsavedChangesGuard } from '@/app/_lib/useUnsavedChangesGuard';
 
 import { ApiError } from '@duing/api';
 import { useCreateFederationInquiryMutation } from '@duing/hooks';
@@ -29,6 +30,9 @@ export function InquiryCreatePage() {
   const [attachmentUrls, setAttachmentUrls] = useState<string[]>([]);
   const [isAttachmentUploading, setIsAttachmentUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { leaveDialog } = useUnsavedChangesGuard(
+    title.trim() !== '' || content.trim() !== '' || attachmentUrls.length > 0,
+  );
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -124,6 +128,7 @@ export function InquiryCreatePage() {
           </div>
         </form>
       </main>
+      {leaveDialog}
     </div>
   );
 }

@@ -114,3 +114,22 @@ describe('InquiryCreatePage', () => {
     expect(screen.getByTestId('home-nav')).toBeInTheDocument();
   });
 });
+
+function isUnloadBlocked(): boolean {
+  const unloadEvent = new Event('beforeunload', { cancelable: true });
+  window.dispatchEvent(unloadEvent);
+  return unloadEvent.defaultPrevented;
+}
+
+describe('InquiryCreatePage — 저장하지 않은 글의 이탈 경고', () => {
+  it('쓰기 전에는 묻지 않고, 내용을 쓴 뒤 내 문의로 나가려 하면 묻는다', async () => {
+    const user = userEvent.setup();
+    render(<InquiryCreatePage />);
+    expect(isUnloadBlocked()).toBe(false);
+
+    await user.type(screen.getByLabelText('내용'), '긴 문의 내용');
+    expect(isUnloadBlocked()).toBe(true);
+    await user.click(screen.getByRole('link', { name: '내 문의' }));
+    expect(screen.getByRole('dialog', { name: '저장하지 않은 변경이 있어요' })).toBeInTheDocument();
+  });
+});

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from 'vitest';
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -8,15 +8,27 @@ import { http, HttpResponse } from 'msw';
 import { createApiClient, NETWORK_ERROR_MESSAGE, registerConnectivityAdapter } from '@duing/api';
 import { ApiClientProvider } from '@duing/hooks';
 
+// 이탈 가드(useUnsavedChangesGuard)가 useRouter 컨텍스트를 요구한다 — 단독 렌더라 스텁한다.
+vi.mock('@/app/_lib/useGuardedRouter', () => ({
+  useGuardedRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+}));
+
 // 본문 에디터(Tiptap 지연 로드)를 폼 값으로 제어되는 textarea 로 바꾼다 — 작성 모드는 본문이 있어야 제출된다.
+// 실제 에디터처럼 뜨자마자 직렬화한 HTML 을 한 번 알린다(onCreate).
 vi.mock('@/app/_components/NoticeRichEditorLazy', () => ({
-  NoticeRichEditorLazy: (props: { value: string; onChange: (html: string) => void }) => (
-    <textarea
-      aria-label="본문"
-      value={props.value}
-      onChange={(event) => props.onChange(event.target.value)}
-    />
-  ),
+  NoticeRichEditorLazy: function EditorStub(props: { value: string; onChange: (html: string) => void }) {
+    useEffect(() => {
+      props.onChange(props.value || '<p></p>');
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+    return (
+      <textarea
+        aria-label="본문"
+        value={props.value}
+        onChange={(event) => props.onChange(event.target.value)}
+      />
+    );
+  },
 }));
 
 import { ClubNoticeFormModal } from '@/app/clubs/[clubId]/member/_components/ClubNoticeFormModal';
@@ -212,5 +224,31 @@ describe('ClubNoticeFormModal 저장 실패 안내 (#1633)', () => {
     await waitFor(() => expect(screen.getByRole('alert')).not.toBe(firstAlert));
     expect(screen.getByRole('alert')).toHaveTextContent(NETWORK_ERROR_MESSAGE);
     expect(onClose).not.toHaveBeenCalled();
+  });
+});
+
+describe('ClubNoticeFormModal 닫기 — 쓰던 글 보호', () => {
+  it.each(['create', 'edit'] as const)('%s — 열기만 했으면 취소가 바로 닫는다', async (mode) => {
+    const onClose = vi.fn();
+    if (mode === 'edit') renderEditModal(onClose);
+    else renderWithProviders(<ClubNoticeFormModal mode="create" clubId={CLUB_ID} onClose={onClose} />);
+    await userEvent.setup().click(screen.getByRole('button', { name: '취소' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('본문만 고쳐도 Esc·취소가 묻고, 닫기를 골라야 닫힌다', async () => {
+    const onClose = vi.fn();
+    const user = userEvent.setup();
+    renderEditModal(onClose);
+    fireEvent.change(screen.getByLabelText('본문'), { target: { value: '<p>새 본문</p>' } });
+
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', { name: '계속 쓰기' }));
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('본문')).toHaveValue('<p>새 본문</p>');
+
+    await user.click(screen.getByRole('button', { name: '취소' }));
+    await user.click(screen.getByRole('button', { name: '닫기' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

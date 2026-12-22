@@ -8,6 +8,7 @@ import {
 import type { ApplicationEvaluation } from '@duing/types';
 import { ConfirmDialog } from '@/app/_components/ConfirmDialog';
 import { useToast } from '@/app/_components/toast/ToastProvider';
+import { useUnsavedChangesGuard } from '@/app/_lib/useUnsavedChangesGuard';
 import { CLOSED_EVALUATION_NOTICE, toWriteFailureMessage } from './closedRecruitment';
 
 type Props = {
@@ -27,6 +28,10 @@ export function MyEvaluationCard({ applicationId, myEvaluation, readOnly = false
   const upsertMutation = useUpsertMyApplicationEvaluationMutation();
   const deleteMutation = useDeleteMyApplicationEvaluationMutation();
   const { addToast } = useToast();
+
+  const hasUnsavedInput =
+    isEditing && !readOnly && (score !== (myEvaluation?.score ?? null) || memo !== (myEvaluation?.memo ?? ''));
+  const { leaveDialog } = useUnsavedChangesGuard(hasUnsavedInput);
 
   const handleSave = async () => {
     // 점수 미선택은 저장 버튼이 이미 잠그지만, 키보드·연타 경로까지 같은 규칙으로 닫는다.
@@ -185,6 +190,7 @@ export function MyEvaluationCard({ applicationId, myEvaluation, readOnly = false
           </button>
         )}
       </div>
+      {leaveDialog}
     </section>
   );
 }

@@ -535,3 +535,26 @@ describe('RecruitmentForm — 상시모집 수정', () => {
     expect(screen.queryByText('날짜 형식이 올바르지 않습니다.')).not.toBeInTheDocument();
   });
 });
+
+function isUnloadBlocked(): boolean {
+  const unloadEvent = new Event('beforeunload', { cancelable: true });
+  window.dispatchEvent(unloadEvent);
+  return unloadEvent.defaultPrevented;
+}
+
+describe('RecruitmentForm — 저장하지 않은 글의 이탈 경고', () => {
+  const seed: RecruitmentDetail = { ...baseRecruitmentDetail, title: '9기 신입 모집', applicationMode: 'SELF', externalFormUrl: null };
+
+  it('양식 복제는 임시저장이 없어 고치면 묻는다', () => {
+    render(<RecruitmentForm mode="create" submitLabel="복제해서 공개하기" cloneSeed={seed} onSubmit={vi.fn()} isPending={false} />);
+    expect(isUnloadBlocked()).toBe(false);
+    fireEvent.click(screen.getByRole('radio', { name: '운영진' }));
+    expect(isUnloadBlocked()).toBe(true);
+  });
+
+  it('일반 새 작성은 임시저장이 남으므로 묻지 않는다', () => {
+    render(<RecruitmentForm mode="create" submitLabel="공개하기" onSubmit={vi.fn()} isPending={false} />);
+    fireEvent.change(screen.getByPlaceholderText('모집 공고 제목을 입력하세요'), { target: { value: '10기' } });
+    expect(isUnloadBlocked()).toBe(false);
+  });
+});

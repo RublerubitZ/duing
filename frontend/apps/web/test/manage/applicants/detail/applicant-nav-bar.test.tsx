@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { ApplicantsFilters, ApplicationStatus } from '@duing/types';
 import { ApplicantNavBar } from '@/app/manage/clubs/[clubId]/recruitments/[recruitmentId]/applicants/[applicationId]/_components/ApplicantNavBar';
+import { useUnsavedChangesGuard } from '@/app/_lib/useUnsavedChangesGuard';
 
 let mockNeighborsData: () => { prevApplicationId: number | null; nextApplicationId: number | null };
 
@@ -107,5 +108,25 @@ describe('ApplicantNavBar', () => {
   it('상태 배지는 공용 pill 상수를 쓴다', () => {
     renderNavBar({ currentStatus: 'SUBMITTED' });
     expect(screen.getByText('지원 완료').className).toContain('pill');
+  });
+});
+
+describe('ApplicantNavBar — 저장하지 않은 평가가 있을 때', () => {
+  function UnsavedEvaluation() {
+    return useUnsavedChangesGuard(true).leaveDialog;
+  }
+
+  it.each([
+    ['이전', 1],
+    ['다음', 3],
+  ])('%s 을 누르면 바로 넘어가지 않고 묻고, 나가기를 고르면 그 지원자로 이동한다', async (name, targetId) => {
+    mockPush.mockClear();
+    renderNavBar({ prevId: 1, nextId: 3 });
+    render(<UnsavedEvaluation />);
+
+    fireEvent.click(screen.getByRole('button', { name }));
+    expect(mockPush).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole('button', { name: '나가기' }));
+    expect(mockPush).toHaveBeenCalledWith(`/manage/clubs/1/recruitments/2/applicants/${targetId}`);
   });
 });

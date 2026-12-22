@@ -11,6 +11,7 @@ import type {
   UpdatePromotionPayload,
 } from '@duing/types';
 import { ImageUploader } from '../../../_components/ImageUploader';
+import { useUnsavedChangesGuard } from '@/app/_lib/useUnsavedChangesGuard';
 import { ButtonSpinner } from '@/components/loading/Spinner';
 import { PALETTE_OPTIONS, PROMOTION_PALETTE } from '../../../_lib/promotionPalette';
 import { ClubSelector } from './ClubSelector';
@@ -125,6 +126,11 @@ export function AdminPromotionForm(props: Props) {
   const [state, setState] = useState<FormState>(() =>
     buildInitialState(mode === 'edit' ? props.initialValues : undefined),
   );
+
+  // 새로고침·다른 메뉴로 나가기 전에 묻는다. 저장에 성공하면 페이지가 이동하므로 기준은 처음 값 하나면 된다.
+  const snapshot = JSON.stringify(state);
+  const [initialSnapshot] = useState(snapshot);
+  const { leaveDialog } = useUnsavedChangesGuard(snapshot !== initialSnapshot);
 
   // 권장 비율(1472×342, 약 4.3:1 — 홈 배너가 md 이상에서 쓰는 시안 비율) 측정 — FULL_BLEED 모드에서만 경고 노출.
   // 모바일 배너는 시안대로 2.9:1 이라, 규격에 맞는 이미지도 모바일에서는 가운데 기준으로 좌우가 잘려 보인다.
@@ -705,6 +711,7 @@ export function AdminPromotionForm(props: Props) {
           {mode === 'create' ? '배너 등록' : '수정 저장'}
         </button>
       </div>
+      {leaveDialog}
     </form>
   );
 }

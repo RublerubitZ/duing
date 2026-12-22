@@ -8,6 +8,11 @@ import { http, HttpResponse } from 'msw';
 import { createApiClient, NETWORK_ERROR_MESSAGE, registerConnectivityAdapter } from '@duing/api';
 import { ApiClientProvider } from '@duing/hooks';
 
+// 이탈 가드(useUnsavedChangesGuard)가 useRouter 컨텍스트를 요구한다 — 단독 렌더라 스텁한다.
+vi.mock('@/app/_lib/useGuardedRouter', () => ({
+  useGuardedRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+}));
+
 import { ClubEventFormModal } from '@/app/clubs/[clubId]/member/_components/ClubEventFormModal';
 
 const CLUB_ID = 7;
@@ -260,5 +265,20 @@ describe('ClubEventFormModal 저장 실패 안내 (#1633)', () => {
     await waitFor(() => expect(screen.getByRole('alert')).not.toBe(firstAlert));
     expect(screen.getByRole('alert')).toHaveTextContent(NETWORK_ERROR_MESSAGE);
     expect(onClose).not.toHaveBeenCalled();
+  });
+});
+
+describe('ClubEventFormModal 닫기 — 쓰던 글 보호', () => {
+  it('쓴 내용이 없으면 바로 닫고, 설명을 썼으면 묻는다', async () => {
+    const onClose = vi.fn();
+    const user = userEvent.setup();
+    const { container } = renderWithProviders(<ClubEventFormModal mode="create" clubId={CLUB_ID} onClose={onClose} />);
+    await user.click(screen.getByRole('button', { name: '취소' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    await user.type(container.querySelector('textarea[name="description"]')!, '모임 안내');
+    await user.click(screen.getByRole('button', { name: '취소' }));
+    expect(screen.getByRole('dialog', { name: '저장하지 않은 변경이 있어요' })).toBeInTheDocument();
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

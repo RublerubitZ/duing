@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { ApiError, httpFallbackMessage } from '@duing/api';
@@ -10,8 +10,8 @@ import type { NoticeContentFormat, UpdateClubNoticePayload } from '@duing/types'
 import { useCreateClubNoticeMutation, useUpdateClubNoticeMutation } from '@duing/hooks';
 import { ImageUploader } from '@/app/_components/ImageUploader';
 import { NoticeRichEditorLazy } from '@/app/_components/NoticeRichEditorLazy';
-import { useBackDismiss } from '@/app/_lib/backDismiss';
 import { cn } from '@/app/_lib/cn';
+import { useFormModalClose } from '@/app/_lib/useFormModalClose';
 import { ButtonSpinner } from '@/components/loading/Spinner';
 
 type CommonProps = { clubId: number; onClose: () => void };
@@ -26,8 +26,6 @@ type Props =
     });
 
 export function ClubNoticeFormModal(props: Props) {
-  useBackDismiss(true, props.onClose);
-  const overlayRef = useRef<HTMLDivElement>(null);
   const createMutation = useCreateClubNoticeMutation(props.clubId);
   const updateMutation = useUpdateClubNoticeMutation(props.clubId);
 
@@ -43,22 +41,12 @@ export function ClubNoticeFormModal(props: Props) {
   });
 
   const titleValue = watch('title') ?? '';
+  const summaryValue = watch('summary') ?? '';
+  const pinnedValue = watch('pinned') ?? false;
   const contentValue = watch('content') ?? '';
   const coverImageUrl = watch('coverImageUrl') ?? '';
   // 본문 에디터 초기 시드 포맷 — 수정 시 레거시 MARKDOWN 공지면 HTML 로 변환 후 편집, 작성은 항상 HTML.
   const seedFormat: NoticeContentFormat = props.mode === 'edit' ? props.defaultContentFormat : 'HTML';
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') props.onClose();
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, [props]);
-
-  const handleOverlayClick = (event: React.MouseEvent<HTMLDivElement>) => {
-    if (event.target === overlayRef.current) props.onClose();
-  };
 
   const onSubmit = (formData: CreateClubNoticeInput) => {
     const title = formData.title.trim();
@@ -106,13 +94,26 @@ export function ClubNoticeFormModal(props: Props) {
   };
 
   const isPending = createMutation.isPending || updateMutation.isPending;
+
+  // 본문은 에디터가 시드를 처음 직렬화한 HTML 을 기준으로 견준다 — 창을 연 것만으로 바뀐 것으로 보지 않게(ClubInfoForm 과 같은 기준).
+  const contentBaselineRef = useRef<string | null>(null);
+  const fieldsSnapshot = JSON.stringify([titleValue, summaryValue, coverImageUrl, pinnedValue]);
+  const [initialFieldsSnapshot] = useState(fieldsSnapshot);
+  const isDirty =
+    fieldsSnapshot !== initialFieldsSnapshot ||
+    (contentBaselineRef.current !== null && contentValue !== contentBaselineRef.current);
+  const { requestClose, overlayProps, closeDialogs } = useFormModalClose({
+    isDirty,
+    isSaving: isPending,
+    onClose: props.onClose,
+  });
+
   // 한 창에서는 자기 mode 의 mutation 만 실행돼 다른 쪽은 늘 null 이다. 다시 제출하면 새 mutation 이 null 로 시작한다.
   const saveError = createMutation.error ?? updateMutation.error;
 
   return (
     <div
-      ref={overlayRef}
-      onClick={handleOverlayClick}
+      {...overlayProps}
       className="fixed inset-0 z-50 flex items-center justify-center bg-ink/35 p-4 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
@@ -164,7 +165,10 @@ export function ClubNoticeFormModal(props: Props) {
               <NoticeRichEditorLazy
                 value={contentValue}
                 format={seedFormat}
-                onChange={(html) => setValue('content', html, { shouldDirty: true, shouldValidate: true })}
+                onChange={(html) => {
+                  if (contentBaselineRef.current === null) contentBaselineRef.current = html;
+                  setValue('content', html, { shouldDirty: true, shouldValidate: true });
+                }}
               />
               {errors.content && <p className="mt-1 text-xs text-coral-deep">{errors.content.message}</p>}
             </div>
@@ -203,8 +207,9 @@ export function ClubNoticeFormModal(props: Props) {
           <div className="flex shrink-0 gap-2 border-t border-line px-6 py-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
             <button
               type="button"
-              onClick={props.onClose}
-              className="flex-1 rounded-xl border border-line py-3 text-sm font-semibold text-charcoal-2 hover:bg-graysoft"
+              onClick={requestClose}
+              disabled={isPending}
+              className="flex-1 rounded-xl border border-line py-3 text-sm font-semibold text-charcoal-2 hover:bg-graysoft disabled:cursor-not-allowed disabled:opacity-60"
             >
               취소
             </button>
@@ -223,6 +228,7 @@ export function ClubNoticeFormModal(props: Props) {
           </div>
         </form>
       </div>
+      {closeDialogs}
     </div>
   );
 }
