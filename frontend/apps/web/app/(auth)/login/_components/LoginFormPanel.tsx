@@ -155,6 +155,12 @@ function LoginForm() {
     setKakaoLinkTicketRead(true);
   }, [linkRequested]);
 
+  // 연결 요청 방문은 autoFocus 대신 증표를 읽은 커밋 뒤에 포커스한다 — 포커스 순간 학번 칸이 이미 안내 설명을 갖게.
+  // 스크린리더는 포커스를 받을 때 설명을 읽고, 이미 포커스된 칸에 나중에 붙은 설명은 다시 읽지 않는다.
+  useEffect(() => {
+    if (linkRequested && kakaoLinkTicketRead) studentIdInputRef.current?.focus();
+  }, [linkRequested, kakaoLinkTicketRead]);
+
   // 로그인은 됐는데 연결을 마치지 못한 상태의 안내 — 자동으로 넘어가지 않고 읽게 한다.
   const [kakaoLinkFailure, setKakaoLinkFailure] = useState<string | null>(null);
   // 안내는 내용이 다 찬 채로 삽입돼 스크린리더가 읽지 않을 수 있다 — 포커스를 받는 칸·버튼의 설명으로도 잇는다.
@@ -356,7 +362,7 @@ function LoginForm() {
                   maxLength={8}
                   pattern="\d{8}"
                   autoComplete="username"
-                  autoFocus
+                  autoFocus={!linkRequested}
                   aria-describedby={showKakaoLinkNotice ? kakaoLinkNoticeId : undefined}
                   value={studentId}
                   onChange={(changeEvent) =>
