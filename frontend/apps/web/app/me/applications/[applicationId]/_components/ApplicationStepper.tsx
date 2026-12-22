@@ -16,6 +16,9 @@ import { getInterviewPhaseGuide } from '../_utils/interviewPhaseGuide';
 // "결과가 아직 나오지 않았다"까지만 말하고 종결을 단정하지 않는다.
 const CLOSED_WITHOUT_RESULT_GUIDE = '모집이 종료되어 결과가 아직 발표되지 않았습니다.';
 
+// 들어와 보지 않으면 요청과 응답 마감을 모른다.
+const INTERVIEW_REQUEST_CHANNEL_HINT = '면접 요청은 두잉 알림과 이 화면으로만 와요. 문자나 메일은 가지 않으니 자주 확인해 주세요.';
+
 // 지원자 my-page 진행 stepper (applicantPhase 기반, §9.3).
 //
 // 서류검토 단계는 제거하고, 면접 단계는 면접 모집(useInterview=true)에서만 표시한다 (스펙 §5-5).
@@ -155,6 +158,13 @@ export function ApplicationStepper({ detail, phase }: Props) {
     : detail.useInterview && phase !== null && phase !== 'NOT_APPLICABLE'
       ? (getInterviewPhaseGuide(phase)?.description ?? null)
       : null;
+  // 면접 요청을 아직 받지 않은 지원자에게만 보인다. 보류는 접수와 같게 보여야 하므로 함께 묶는다(스펙 §1-1).
+  const awaitsInterviewRequest =
+    detail.useInterview &&
+    !recruitmentClosed &&
+    (detail.status === 'SUBMITTED' ||
+      detail.status === 'ON_HOLD' ||
+      (detail.status === 'INTERVIEW_PENDING' && (phase === 'WAITING_ROUND' || phase === 'WAITING_NEXT_ROUND')));
 
   return (
     <section
@@ -285,6 +295,11 @@ export function ApplicationStepper({ detail, phase }: Props) {
           }}
         >
           {guideDescription}
+        </p>
+      )}
+      {awaitsInterviewRequest && (
+        <p style={{ marginTop: 10, marginBottom: 0, color: 'var(--charcoal-2)', fontSize: 12, lineHeight: 1.5, wordBreak: 'keep-all' }}>
+          {INTERVIEW_REQUEST_CHANNEL_HINT}
         </p>
       )}
     </section>
