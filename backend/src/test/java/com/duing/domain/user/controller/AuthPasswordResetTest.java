@@ -14,12 +14,14 @@ import com.duing.domain.user.entity.VerificationPurpose;
 import com.duing.domain.user.repository.PhoneVerificationRepository;
 import com.duing.domain.user.repository.UserRepository;
 import com.duing.domain.user.repository.UserSocialAccountRepository;
+import com.duing.domain.user.service.LoginAttemptRateLimiter;
 import com.duing.domain.user.service.MoPollThrottle;
 import com.duing.domain.user.service.PhoneVerificationRateLimiter;
 import com.duing.global.mo.StubMoVerificationClient;
 import io.restassured.RestAssured;
 import io.restassured.http.ContentType;
 import io.restassured.path.json.JsonPath;
+import io.restassured.response.Response;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.Map;
@@ -59,6 +61,9 @@ class AuthPasswordResetTest extends IntegrationTestBase {
     private MoPollThrottle moPollThrottle;
 
     @Autowired
+    private LoginAttemptRateLimiter loginAttemptRateLimiter;
+
+    @Autowired
     private PhoneVerificationRepository phoneVerificationRepository;
 
     @Autowired
@@ -83,6 +88,7 @@ class AuthPasswordResetTest extends IntegrationTestBase {
         // @SpringBootTest 컨텍스트 공유로 in-memory 상태가 누적되므로 테스트마다 초기화한다.
         rateLimiter.reset();
         moPollThrottle.reset();
+        loginAttemptRateLimiter.reset();
         stubMoClient.clear();
     }
 
@@ -317,6 +323,26 @@ class AuthPasswordResetTest extends IntegrationTestBase {
     }
 
     @Test
+    @DisplayName("비밀번호를 5번 틀려 잠긴 계정도 재설정을 마치면 기다리지 않고 새 비밀번호로 로그인된다")
+    void completePasswordResetClearsLoginLock() {
+        String phone = uniquePhone();
+        String studentId = uniqueStudentId();
+        signupUser(phone, studentId);
+        for (int attempt = 0; attempt < 5; attempt++) {
+            requestLogin(studentId, "Wrong1234!").then().statusCode(HttpStatus.UNAUTHORIZED.value());
+        }
+        requestLogin(studentId, ORIGINAL_PASSWORD).then().statusCode(HttpStatus.TOO_MANY_REQUESTS.value());
+
+        String token = issueAndVerifyResetSession(studentId);
+        given().contentType(ContentType.JSON)
+                .body(Map.of("verificationToken", token, "newPassword", "newPass123!"))
+                .when().post("/api/v1/auth/password-resets/complete")
+                .then().statusCode(HttpStatus.NO_CONTENT.value());
+
+        login(studentId, "newPass123!");
+    }
+
+    @Test
     @DisplayName("문자 인증 전의 세션으로 재설정을 완료하려 하면 403 을 반환한다")
     void completePasswordResetWithPendingSessionReturns403() {
         String studentId = uniqueStudentId();
@@ -504,11 +530,15 @@ class AuthPasswordResetTest extends IntegrationTestBase {
 
     /** 로그인(또는 재로그인) — 액세스 토큰을 돌려준다. 재설정 후 새 비밀번호 로그인 성공 검증에 재사용한다. */
     private String login(String studentId, String password) {
-        return given().contentType(ContentType.JSON)
-                .body(Map.of("studentId", studentId, "password", password))
-                .when().post("/api/v1/auth/login")
+        return requestLogin(studentId, password)
                 .then().statusCode(HttpStatus.OK.value())
                 .extract().jsonPath().getString("data.accessToken");
+    }
+
+    private Response requestLogin(String studentId, String password) {
+        return given().contentType(ContentType.JSON)
+                .body(Map.of("studentId", studentId, "password", password))
+                .when().post("/api/v1/auth/login");
     }
 
     /**
