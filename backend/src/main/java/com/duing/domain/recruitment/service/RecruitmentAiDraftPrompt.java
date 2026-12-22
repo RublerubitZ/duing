@@ -49,10 +49,11 @@ class RecruitmentAiDraftPrompt {
             {"content": "...", "questionItems": [{"text": "...", "type": "TEXT | SINGLE_CHOICE | MULTIPLE_CHOICE", "required": true, "choices": [{"label": "..."}]}]}
             TEXT 는 choices 를 빈 배열로, 나머지는 2개 이상 넣습니다.""";
 
-    /** 붙임표로 쓰이는 여러 글자(문자 클래스 안에서 쓴다). */
-    private static final String DASH = "\\u2010-\\u2015\\u2212-";
+    /** 붙임표로 쓰이는 여러 글자(문자 클래스 안에서 쓴다). 한글 자판의 'ㅡ'(U+3161)도 붙임표 대신 쓴다. */
+    private static final String DASH = "\\u2010-\\u2015\\u2212\\u3161-";
 
     // 앞에 오는 갈래부터 맞춘다 — 이메일을 주소보다 먼저 두지 않으면 "a@" 가 남는다.
+    // 휴대폰(01x)은 앞에 무엇이 붙어도 지우고, 지역번호 갈래만 '20,000'·'03.02' 의 뒷자리에서 시작하지 않게 한다.
     // 끝말로 주소를 가려 "Socket.io" 같은 이름도 지워진다 — 연락처를 놓치는 것보다 낫다.
     private static final Pattern CONTACT = Pattern.compile(
             "https?://\\S+|www\\.\\S+"
@@ -60,8 +61,8 @@ class RecruitmentAiDraftPrompt {
                     + "|(?:[\\w-]{1,63}\\.){1,4}"
                     + "(?:com|net|org|kr|io|me|gg|link|page|site|app|gle|ly|ee|be|us|so|la|gl|do|im|tv|my"
                     + "|co|info|biz|club|xyz|store|shop|dev|blog|online)(?![\\w-])(?:/\\S*)?"
-                    + "|(?<!\\d)(?:\\+?82[.()0\\h" + DASH + "]{0,5}\\d{1,2}|050\\d|0\\d{1,2})"
-                    + "[.·~/_)\\h" + DASH + "]{0,3}\\d{3,4}[.·~/_\\h" + DASH + "]{0,3}\\d{4}(?!\\d)",
+                    + "|(?<!\\d)(?:\\+?82[.()0\\h" + DASH + "]{0,5}\\d{1,2}|050\\d|01\\d|(?<!(?<!\\d)\\d{1,3},|\\d{2}\\.)0\\d{1,2})"
+                    + "[.·ㆍ•~/_)\\h" + DASH + "]{0,3}\\d{3,4}[.·ㆍ•~/_\\h" + DASH + "]{0,3}\\d{4}(?!\\d)",
             Pattern.CASE_INSENSITIVE);
     // 전각으로 적은 번호·주소도 맞추려고 반각으로 바꾼다. 글 전체를 NFKC 로 바꾸면 'ㅋㅋ'·'①' 까지 달라진다.
     private static final Pattern FULL_WIDTH = Pattern.compile("[\\uFF01-\\uFF5E]");
