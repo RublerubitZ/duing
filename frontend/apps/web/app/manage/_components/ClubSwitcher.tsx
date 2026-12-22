@@ -21,7 +21,7 @@ type ClubSwitcherProps = {
   currentClubId: number | null;
   /**
    * 클럽 선택 직후 호출 — 모바일 드로어 닫기용. 드롭다운은 포털로 렌더되어 Sheet 의 anchor 클릭 감지가 닿지 않는다.
-   * navigated: 실제 페이지 이동(router.push)이 시작됐는지 — 현재 동아리를 다시 고르거나, 저장하지 않은 글이 있어 이탈 가드가 먼저 묻으면 false.
+   * navigated: 실제 페이지 이동(router.push)이 시작됐는지 — 현재 동아리를 다시 고르거나, 저장하지 않은 글이 있어 이탈 가드가 먼저 물으면 false.
    */
   onNavigate?: (navigated: boolean) => void;
 };

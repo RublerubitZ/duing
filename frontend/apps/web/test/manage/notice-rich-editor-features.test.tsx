@@ -128,7 +128,8 @@ describe('NoticeRichEditor 링크 인라인 입력', () => {
     fireEvent.click(screen.getByLabelText('링크'));
     const documentKeydownSpy = vi.fn();
     document.addEventListener('keydown', documentKeydownSpy);
-    fireEvent.keyDown(screen.getByLabelText('링크 URL'), { key: 'Escape' });
+    // 실제 앱은 React 루트가 document 라 stopPropagation 만으로는 모달의 리스너를 못 막는다 — preventDefault 도 해야 useFormModalClose 가 건너뛴다.
+    expect(fireEvent.keyDown(screen.getByLabelText('링크 URL'), { key: 'Escape' })).toBe(false);
     document.removeEventListener('keydown', documentKeydownSpy);
     expect(documentKeydownSpy).not.toHaveBeenCalled();
     expect(screen.queryByLabelText('링크 URL')).toBeNull();
