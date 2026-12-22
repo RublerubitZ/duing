@@ -93,6 +93,21 @@ async function submitCredentials(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole('button', { name: '로그인' }));
 }
 
+/** 학번 칸이 포커스를 받는 순간마다 그때의 aria-describedby 를 적는다 — 렌더 전에 걸어야 첫 자동 포커스도 잡힌다. */
+function recordStudentIdFocus() {
+  const describedByAtFocus: (string | null)[] = [];
+  const recordFocus = (focusEvent: FocusEvent) => {
+    if (focusEvent.target instanceof HTMLInputElement && focusEvent.target.id === 'login-studentId') {
+      describedByAtFocus.push(focusEvent.target.getAttribute('aria-describedby'));
+    }
+  };
+  document.addEventListener('focusin', recordFocus);
+  return {
+    describedByAtFocus,
+    stop: () => document.removeEventListener('focusin', recordFocus),
+  };
+}
+
 function arriveWithLinkTicket(kakaoNickname: string | null) {
   saveKakaoLinkTicket({ linkTicket: 'ticket-1', kakaoNickname });
   mockSearchParams = new URLSearchParams('kakao=link&next=%2Fapply%2F3');
@@ -163,6 +178,63 @@ describe('로그인 화면에서 카카오 연결', () => {
         '지금 이 브라우저에 로그인된 카카오 계정은 아직 두잉 계정에 연결되지 않았습니다.',
       ),
     ).toBeInTheDocument();
+  });
+
+  it('안내가 떠 있으면 학번 칸이 안내 문장을 접근성 설명으로 가진다 — 취소 버튼 이름은 섞이지 않는다', async () => {
+    arriveWithLinkTicket('홍길동');
+
+    renderLoginForm();
+
+    await screen.findByRole('status');
+    const studentIdInput = screen.getByLabelText('학번');
+    expect(studentIdInput).toHaveAccessibleDescription(
+      "카카오 계정 '홍길동'은(는) 아직 두잉 계정에 연결되지 않았습니다. " +
+        '학번과 비밀번호로 로그인하면 이 카카오 계정이 연결됩니다. 본인 카카오 계정이 맞는지 확인해 주세요. ' +
+        '두잉 계정이 없다면 먼저 회원가입을 해 주세요.',
+    );
+  });
+
+  it('안내 방문에서 학번 칸은 안내 설명을 가진 뒤에야 포커스를 받는다', async () => {
+    arriveWithLinkTicket('홍길동');
+    const focusRecord = recordStudentIdFocus();
+
+    renderLoginForm();
+
+    await screen.findByRole('status');
+    const studentIdInput = screen.getByLabelText('학번');
+    await waitFor(() => expect(studentIdInput).toHaveFocus());
+    focusRecord.stop();
+    // 포커스 순간에 설명이 없으면 스크린리더는 나중에 붙은 설명을 다시 읽지 않는다.
+    expect(focusRecord.describedByAtFocus).toHaveLength(1);
+    expect(focusRecord.describedByAtFocus[0]).toBe(studentIdInput.getAttribute('aria-describedby'));
+    expect(focusRecord.describedByAtFocus[0]).toBeTruthy();
+  });
+
+  it('평소 방문에서는 학번 칸이 그대로 자동 포커스된다', () => {
+    renderLoginForm();
+
+    expect(screen.getByLabelText('학번')).toHaveFocus();
+  });
+
+  it('증표가 없는 평소 화면에서는 학번 칸에 접근성 설명이 없다', () => {
+    renderLoginForm();
+
+    const studentIdInput = screen.getByLabelText('학번');
+    expect(studentIdInput).not.toHaveAttribute('aria-describedby');
+    expect(studentIdInput).toHaveAccessibleDescription('');
+  });
+
+  it('연결을 취소하면 학번 칸의 안내 설명도 사라진다', async () => {
+    arriveWithLinkTicket('홍길동');
+    const user = userEvent.setup();
+    renderLoginForm();
+    await screen.findByRole('status');
+
+    await user.click(screen.getByRole('button', { name: '카카오 연결 취소' }));
+
+    const studentIdInput = screen.getByLabelText('학번');
+    expect(studentIdInput).not.toHaveAttribute('aria-describedby');
+    expect(studentIdInput).toHaveAccessibleDescription('');
   });
 
   it('안내의 회원가입을 누르면 카카오 연결 증표를 지운다', async () => {
@@ -270,6 +342,11 @@ describe('로그인 화면에서 카카오 연결', () => {
     expect(screen.getByLabelText('비밀번호')).toHaveValue('');
     // 폼이 숨겨져도 키보드 사용자가 길을 잃지 않는다.
     expect(screen.getByRole('button', { name: '계속하기' })).toHaveFocus();
+    // 포커스가 옮겨 가며 알림 낭독이 끊겨도 버튼에서 사유를 다시 듣는다. 숨겨진 학번 칸은 연결 안내를 가리키지 않는다.
+    expect(screen.getByRole('button', { name: '계속하기' })).toHaveAccessibleDescription(
+      /카카오 계정은 연결하지 못했습니다/,
+    );
+    expect(screen.getByLabelText('학번')).not.toHaveAttribute('aria-describedby');
 
     await user.click(screen.getByRole('button', { name: '계속하기' }));
     expect(hardReplaceSpy).toHaveBeenCalledWith('/apply/3');
@@ -355,6 +432,9 @@ describe('로그인 화면에서 카카오 연결', () => {
     const user = userEvent.setup();
     renderLoginForm();
 
+    // 안내가 뜨지 않아도 학번 칸 포커스는 평소처럼 간다.
+    await waitFor(() => expect(screen.getByLabelText('학번')).toHaveFocus());
+    expect(screen.getByLabelText('학번')).not.toHaveAttribute('aria-describedby');
     await submitCredentials(user);
 
     await waitFor(() => expect(hardReplaceSpy).toHaveBeenCalledWith('/me'));
