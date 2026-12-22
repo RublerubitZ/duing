@@ -1,7 +1,10 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 
+import { ApiError } from '@duing/api';
+import { useClubFeeAccountQuery } from '@duing/hooks';
 import type { ClubMember } from '@duing/types';
 
 import {
@@ -14,9 +17,11 @@ import {
 } from '@/components/ui/dialog';
 import { ButtonSpinner } from '@/components/loading/Spinner';
 import { clubMemberRoleLabel } from '@/app/_lib/clubMemberRoleLabel';
+import { toRoute } from '@/app/_lib/route';
 
 type TransferLeaderDialogProps = {
   target: ClubMember;
+  clubId: number;
   clubName: string;
   isPending: boolean;
   onConfirm: () => void;
@@ -28,6 +33,7 @@ const fieldCls =
 
 export function TransferLeaderDialog({
   target,
+  clubId,
   clubName,
   isPending,
   onConfirm,
@@ -36,6 +42,11 @@ export function TransferLeaderDialog({
   const [step, setStep] = useState<1 | 2>(1);
   const [typed, setTyped] = useState('');
   const canConfirm = typed.trim() === clubName;
+
+  // 인계해도 회비 계좌는 그대로라 이전 회장 개인 계좌로 회비가 계속 들어올 수 있다. 등록된 계좌가 없으면(404) 알릴 것이 없다.
+  const { data: feeAccount, error: feeAccountError } = useClubFeeAccountQuery(clubId);
+  const isFeeAccountUnknown =
+    feeAccountError !== null && !(feeAccountError instanceof ApiError && feeAccountError.status === 404);
 
   return (
     <Dialog
@@ -63,6 +74,24 @@ export function TransferLeaderDialog({
             <DialogDescription className="text-sm text-charcoal-2">
               회장을 인계하면 본인은 {clubMemberRoleLabel('OFFICER')}이 됩니다. 되돌릴 수 없습니다.
             </DialogDescription>
+            {(feeAccount !== undefined || isFeeAccountUnknown) && (
+              <div className="rounded-md border border-line p-3 text-sm text-charcoal-2">
+                {feeAccount !== undefined && (
+                  <p className="break-keep [overflow-wrap:anywhere]">
+                    회비 계좌 예금주: <span className="font-medium text-charcoal">{feeAccount.accountHolder}</span>
+                  </p>
+                )}
+                <p className="break-keep">
+                  회장이 바뀌어도 회비 계좌는 그대로예요. 본인 명의 계좌라면 새 회장과 상의해 바꿔주세요.
+                </p>
+                <Link
+                  href={toRoute(`/manage/clubs/${clubId}/fees?tab=account`)}
+                  className="mt-1 inline-flex min-h-11 items-center font-semibold text-ink underline underline-offset-2"
+                >
+                  회비 계좌 확인하기
+                </Link>
+              </div>
+            )}
             <DialogFooter>
               <button type="button" onClick={onCancel} disabled={isPending} className="btn btn-ghost btn-sm">
                 취소
