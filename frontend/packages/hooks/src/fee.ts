@@ -199,8 +199,10 @@ export function useDeleteFeeAccountMutation(clubId: number) {
   return useMutation({
     mutationFn: () => client.leader.fees.account.remove(clubId),
     // 계좌 삭제는 BANK 자동매칭 사용 가능 여부(enabled)를 false 로 바꿀 수 있어 거래 탭 게이트도 함께 무효화한다.
-    // 실패해도 다시 받는다 — 다른 운영진이 먼저 지웠으면(404) 화면의 옛 계좌를 비워야 한다.
-    onSettled: () => {
+    // 다른 운영진이 먼저 지웠을 때(404)도 다시 받아 옛 계좌를 비운다. 일시 오류에 다시 받으면 그 조회까지 실패해
+    // 계좌 화면이 통째로 오류 안내로 바뀌므로 두고, 바로 다시 지울 수 있게 한다.
+    onSettled: (_deleted, deleteError) => {
+      if (deleteError && !(deleteError instanceof ApiError && deleteError.status === 404)) return;
       queryClient.invalidateQueries({ queryKey: feeQueryKeys.accountByClub(clubId) });
       queryClient.invalidateQueries({ queryKey: bankQueryKeys.matchingStatus(clubId) });
     },
