@@ -29,8 +29,8 @@ const TITLE: Record<FinalStatus, string> = {
 };
 
 const DESCRIPTION: Record<FinalStatus, string> = {
-  ACCEPTED: '합격 처리 후에는 지원자에게 결과가 반영되며, 동아리 회원으로 자동 등록됩니다.',
-  REJECTED: '불합격 처리 후에는 지원자에게 결과가 반영됩니다. 되돌릴 수 없습니다.',
+  ACCEPTED: '합격 처리 후에는 동아리 회원으로 자동 등록되며, 지원자에게 결과가 나왔다는 알림이 갑니다.',
+  REJECTED: '불합격 처리 후에는 지원자에게 결과가 나왔다는 알림이 갑니다. 되돌릴 수 없습니다.',
 };
 
 const CONFIRM_LABEL: Record<FinalStatus, string> = {

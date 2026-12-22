@@ -30,6 +30,7 @@ import com.duing.domain.clubmember.service.ClubMemberEnrollmentService;
 import com.duing.domain.draft.service.ApplicationDraftService;
 import com.duing.domain.interview.service.InterviewAssignmentQueryService;
 import com.duing.domain.interview.service.InterviewAssignmentService;
+import com.duing.domain.notification.repository.NotificationRepository;
 import com.duing.domain.recruitment.entity.Recruitment;
 import com.duing.domain.recruitment.entity.TargetRole;
 import com.duing.domain.recruitment.exception.RecruitmentException;
@@ -63,6 +64,7 @@ class ApplicationStatusServiceTest {
     private final InterviewAssignmentQueryService interviewAssignmentQueryService =
             mock(InterviewAssignmentQueryService.class);
     private final InterviewAssignmentService interviewAssignmentService = mock(InterviewAssignmentService.class);
+    private final NotificationRepository notificationRepository = mock(NotificationRepository.class);
     private final Clock clock = Clock.systemDefaultZone();
 
     private final GeneralApplicationService applicationService = new GeneralApplicationService(
@@ -81,7 +83,8 @@ class ApplicationStatusServiceTest {
             mock(ClubAuditEventRepository.class),
             new PhoneRevealRateLimiter(),
             mock(ApplicationEventPublisher.class),
-            interviewAssignmentService);
+            interviewAssignmentService,
+            notificationRepository);
 
     // ────────────────────────────────────────────────────────────
     // 공통 픽스처 빌더

@@ -9,7 +9,9 @@ import {
 } from '@tanstack/react-query';
 import type { Notification, NotificationSource, NotificationType, PageResponse } from '@duing/types';
 import { useApiClient } from './api-context';
+import { applicationQueryKeys } from './applicationQueryKeys';
 import { clubRegistrationQueryKeys } from './clubRegistrationQueryKeys';
+import { interviewRoundKeys } from './interviewRoundQueryKeys';
 import { notificationQueryKeys } from './notificationQueryKeys';
 
 const NOTIFICATION_PAGE_SIZE = 20;
@@ -120,6 +122,11 @@ export function useNotificationSourceAwareReadMutation() {
       // 등록 신청 결과 알림은 같은 주소(/me/club-registration)로 보내 띄워 둔 현황이 다시 마운트되지 않는다 — 요약만 다시 받게 한다.
       if (target.type?.startsWith('CLUB_REGISTRATION_')) {
         void queryClient.invalidateQueries({ queryKey: clubRegistrationQueryKeys.mine });
+      }
+      // 방금 본 내 지원(30초 신선)을 그대로 두면 '결과가 나왔어요'를 눌러도 결과 전 화면이 보인다.
+      if (target.type === 'APPLICATION_RESULT') {
+        void queryClient.invalidateQueries({ queryKey: applicationQueryKeys.allMyLists });
+        void queryClient.invalidateQueries({ queryKey: interviewRoundKeys.myInterviewAll() });
       }
       const context = await snapshotForRollback(queryClient);
       applyOptimisticRead(queryClient, target);

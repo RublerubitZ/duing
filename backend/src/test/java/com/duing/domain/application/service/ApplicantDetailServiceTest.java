@@ -32,6 +32,7 @@ import com.duing.domain.interview.service.InterviewAssignmentService;
 import com.duing.domain.interview.service.dto.query.AssignedInterviewSlot;
 import com.duing.domain.interview.service.dto.query.InterviewSlotTimeWindow;
 import com.duing.domain.interview.service.dto.query.ManagerInterviewSnapshot;
+import com.duing.domain.notification.repository.NotificationRepository;
 import com.duing.domain.recruitment.entity.ApplicationMode;
 import com.duing.domain.recruitment.entity.Recruitment;
 import com.duing.domain.recruitment.entity.RecruitmentForm;
@@ -81,7 +82,8 @@ class ApplicantDetailServiceTest {
             mock(ClubAuditEventRepository.class),
             new PhoneRevealRateLimiter(),
             mock(ApplicationEventPublisher.class),
-            mock(InterviewAssignmentService.class));
+            mock(InterviewAssignmentService.class),
+            mock(NotificationRepository.class));
 
     @BeforeEach
     void stubClubIdLookup() {

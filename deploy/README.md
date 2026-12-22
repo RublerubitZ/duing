@@ -267,6 +267,12 @@ V142(`club_registration`)는 새 테이블만 만들어 옛 이미지도 그대�
 DELETE FROM notification WHERE type LIKE 'CLUB\_REGISTRATION%' RETURNING id, type;
 ```
 
+지원 결과 알림도 같다 — 종류 `APPLICATION_RESULT` 를 모르는 이미지(위의 #1873 이 없는 이미지는 모두 해당)로 되돌리면 결과를 받은 지원자의 알림 목록이 오류가 난다. 같은 때 아래 SQL 도 돌린다(지원 결과 자체는 남는다).
+
+```sql
+DELETE FROM notification WHERE type = 'APPLICATION_RESULT' RETURNING id;
+```
+
 - **순서**: 프론트를 먼저, 바로 이어서 백엔드(신청 화면이 없는 API 는 무해하고, API 없는 화면은 404 다).
 - **되돌린 동안**:
   - 명단 파기 잡이 멈춘다 — 하루를 넘기면 [PRIVACY-REQUESTS.md](./PRIVACY-REQUESTS.md) '3. 롤백 때' 의 낡은 심사 시각 비우기 SQL 과 수동 파기 SQL 을 그 순서로 매일 돌린다.

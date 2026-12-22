@@ -37,7 +37,10 @@ import com.duing.domain.interview.service.dto.query.ApplicantInterviewProgress;
 import com.duing.domain.interview.service.dto.query.AssignedInterviewSlot;
 import com.duing.domain.interview.service.dto.query.InterviewRoundBrief;
 import com.duing.domain.interview.service.dto.query.ManagerInterviewSnapshot;
+import com.duing.domain.notification.entity.Notification;
+import com.duing.domain.notification.entity.NotificationType;
 import com.duing.domain.notification.event.ApplicationSubmittedEvent;
+import com.duing.domain.notification.repository.NotificationRepository;
 import com.duing.domain.recruitment.entity.ApplicationMode;
 import com.duing.domain.recruitment.entity.Recruitment;
 import com.duing.domain.recruitment.entity.RecruitmentForm;
@@ -104,6 +107,7 @@ public class GeneralApplicationService implements ApplicationService {
     private final PhoneRevealRateLimiter phoneRevealRateLimiter;
     private final ApplicationEventPublisher eventPublisher;
     private final InterviewAssignmentService interviewAssignmentService;
+    private final NotificationRepository notificationRepository;
 
     /**
      * 일괄 처리의 건별 트랜잭션을 위해 자기 자신의 프록시를 lazy 주입한다.
@@ -453,7 +457,22 @@ public class GeneralApplicationService implements ApplicationService {
         // flush 뒤에 불러야 잠금 순서가 응답 API 와 같은 지원서 → 멤버다.
         if (updateApplicationStatusCommand.status().isTerminal()) {
             interviewAssignmentService.releaseOnResultDecided(applicationId);
+            notifyResultDecided(application);
         }
+    }
+
+    // 결과는 한 번만 정해지고(FSM 종결) 다시 보낼 기회가 없다 — 비동기로 미루지 않고 결과와 같은 트랜잭션에 저장해 함께 남거나 함께 되돌린다.
+    // 합격·불합격은 제목·본문·payload 어디에도 싣지 않는다. 결과는 지원 상세에서 본다.
+    private void notifyResultDecided(Application application) {
+        Long applicationId = application.getId();
+        notificationRepository.save(Notification.create(
+                application.getUser().getId(),
+                NotificationType.APPLICATION_RESULT,
+                application.getRecruitment().getClub().getName() + " 지원 결과가 나왔어요",
+                "내 지원에서 결과를 확인해 주세요.",
+                "/me/applications/" + applicationId,
+                Map.of("applicationId", applicationId),
+                "APPLICATION_RESULT:a=" + applicationId));
     }
 
     @Override
