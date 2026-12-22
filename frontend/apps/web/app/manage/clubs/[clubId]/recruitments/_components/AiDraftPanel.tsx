@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { ApiError } from '@duing/api';
+import { ApiError, httpFallbackMessage } from '@duing/api';
 import { useCreateRecruitmentAiDraftMutation } from '@duing/hooks';
 import type { QuestionItemPayload, RecruitmentAiDraft, TargetRole } from '@duing/types';
 import { MarkdownProse } from '@/components/markdown/MarkdownProse';
@@ -82,14 +82,25 @@ export function AiDraftPanel({
     }
   });
 
-  // 제안이 위에 끼어들면 아래에서 쓰던 칸이 밀려난다 — 밀린 만큼 스크롤해 제자리에 둔다.
-  const writingFieldRef = useRef<{ element: Element; top: number } | null>(null);
+  // 제안이나 오류 문구가 위에 끼어들면 아래에서 쓰거나 읽던 곳이 밀려난다 — 밀린 만큼 스크롤해 제자리에 둔다.
+  const sectionRef = useRef<HTMLElement>(null);
+  const viewAnchorRef = useRef<{ element: Element; top: number } | null>(null);
   useLayoutEffect(() => {
-    const writingField = writingFieldRef.current;
-    if (writingField === null) return;
-    writingFieldRef.current = null;
-    window.scrollBy({ top: writingField.element.getBoundingClientRect().top - writingField.top });
-  }, [proposal]);
+    const viewAnchor = viewAnchorRef.current;
+    if (viewAnchor === null) return;
+    viewAnchorRef.current = null;
+    window.scrollBy({ top: viewAnchor.element.getBoundingClientRect().top - viewAnchor.top });
+  }, [proposal, createAiDraft.isError]);
+
+  function rememberViewAnchor() {
+    // 요청 버튼이 화면 위로 지나갔으면 이 영역 아래를 보고 있는 것이다.
+    const isReadingBelow = (requestButtonRef.current?.getBoundingClientRect().bottom ?? 0) < 0;
+    const element = isReadingBelow ? sectionRef.current?.nextElementSibling : document.activeElement;
+    if (!element) return;
+    const { top } = element.getBoundingClientRect();
+    // 쓰던 칸이 화면 아래에 있으면 이 영역을 보고 있는 것이다 — 맞추면 보던 제안이 밀려난다.
+    if (top < window.innerHeight) viewAnchorRef.current = { element, top };
+  }
 
   const isRequestBlocked = isBlockedByDraftBanner || createAiDraft.isPending;
   // 적용한 뒤 고쳤으면 되돌리지 않는다 — 고친 내용을 잃는다.
@@ -108,16 +119,11 @@ export function AiDraftPanel({
       {
         // 이 영역이 사라졌으면 불리지 않는다(외부 폼으로 바꾼 뒤 늦게 온 응답).
         onSuccess: (draft) => {
-          const focusedElement = document.activeElement;
-          if (focusedElement && focusedElement !== document.body) {
-            writingFieldRef.current = {
-              element: focusedElement,
-              top: focusedElement.getBoundingClientRect().top,
-            };
-          }
+          rememberViewAnchor();
           setProposal({ ...draft, targetRole, useInterview });
           focusAfterRenderRef.current = 'proposal';
         },
+        onError: rememberViewAnchor,
         onSettled: () => {
           isRequestingRef.current = false;
         },
@@ -154,11 +160,13 @@ export function AiDraftPanel({
     focusAfterRenderRef.current = 'request';
   }
 
+  const requestError = createAiDraft.error;
   const memoHintId = `${fieldId}-memo-hint`;
   const blockedNoticeId = `${fieldId}-blocked`;
 
   return (
     <section
+      ref={sectionRef}
       aria-labelledby={`${fieldId}-title`}
       className="mb-4 rounded-[18px] border border-line bg-sage-tint p-[22px]"
     >
@@ -214,7 +222,10 @@ export function AiDraftPanel({
       )}
       {createAiDraft.isError && (
         <p role="alert" className="mt-2 text-xs text-danger">
-          {createAiDraft.error instanceof ApiError ? createAiDraft.error.message : FAILED_MESSAGE}
+          {requestError instanceof ApiError &&
+          requestError.message !== httpFallbackMessage(requestError.status)
+            ? requestError.message
+            : FAILED_MESSAGE}
         </p>
       )}
 

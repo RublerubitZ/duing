@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { ApiError, type DuingApiClient } from '@duing/api';
+import { ApiError, httpFallbackMessage, type DuingApiClient } from '@duing/api';
 import { ApiClientProvider } from '@duing/hooks';
 import type { RecruitmentAiDraft, RecruitmentDetail } from '@duing/types';
 import { RecruitmentForm } from '@/app/manage/clubs/[clubId]/recruitments/_components/RecruitmentForm';
@@ -296,6 +296,15 @@ describe('AI 모집 초안 — 상태가 겹칠 때', () => {
     );
   });
 
+  it('서버가 이유를 주지 않은 실패는 상태 코드 대신 준비된 문구로 알린다', async () => {
+    createAiDraft.mockRejectedValueOnce(new ApiError(502, httpFallbackMessage(502)));
+    renderForm();
+    fireEvent.click(requestButton());
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      '초안을 만들지 못했습니다. 잠시 뒤 다시 시도하거나 직접 작성해 주세요.',
+    );
+  });
+
   it('실패하면 서버가 준 이유를 알리고, 앞선 제안은 그대로 둔다', async () => {
     createAiDraft.mockResolvedValueOnce(DRAFT_A);
     renderForm();
@@ -375,23 +384,71 @@ describe('AI 모집 초안 — 포커스', () => {
     expect(title).toHaveFocus();
   });
 
+});
+
+describe('AI 모집 초안 — 보던 곳 지키기', () => {
+  const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+  beforeEach(() => scrollBy.mockClear());
+  afterAll(() => scrollBy.mockRestore());
+
+  /** 제안이나 오류 문구가 그려지면 400px 내려가는 것으로 흉내 낸다. */
+  function pushedDownFrom(element: Element, top: number) {
+    vi.spyOn(element, 'getBoundingClientRect').mockImplementation(() => {
+      const isPushed =
+        screen.queryByRole('heading', { name: 'AI 제안' }) ?? screen.queryByRole('alert');
+      return new DOMRect(0, isPushed ? top + 400 : top, 300, 40);
+    });
+  }
+  const guideCard = () => screen.getByRole('region', { name: 'AI로 초안 만들기' }).nextElementSibling!;
+  function requestButtonAt(top: number) {
+    vi.spyOn(requestButton(), 'getBoundingClientRect').mockReturnValue(new DOMRect(0, top, 90, 40));
+  }
+
   it('결과가 끼어들어 쓰던 칸이 밀리면 밀린 만큼 스크롤해 제자리에 둔다', async () => {
-    const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
-    try {
-      const finish = deferredDraft();
-      renderForm();
-      fireEvent.click(requestButton());
-      guide().focus();
-      // 제안이 그려지면 안내문 칸이 400px 내려간 것으로 흉내 낸다.
-      vi.spyOn(guide(), 'getBoundingClientRect').mockImplementation(
-        () => new DOMRect(0, screen.queryByRole('heading', { name: 'AI 제안' }) ? 700 : 300),
-      );
-      await finish(DRAFT_A);
-      await proposalHeading();
-      expect(scrollBy).toHaveBeenCalledExactlyOnceWith({ top: 400 });
-    } finally {
-      scrollBy.mockRestore();
-    }
+    const finish = deferredDraft();
+    renderForm();
+    fireEvent.click(requestButton());
+    guide().focus();
+    pushedDownFrom(guide(), 300);
+    await finish(DRAFT_A);
+    await proposalHeading();
+    expect(scrollBy).toHaveBeenCalledExactlyOnceWith({ top: 400 });
+  });
+
+  it('실패 문구가 끼어들 때도 쓰던 칸을 제자리에 둔다', async () => {
+    let fail!: (reason: Error) => void;
+    createAiDraft.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+    renderForm();
+    fireEvent.click(requestButton());
+    guide().focus();
+    pushedDownFrom(guide(), 300);
+    await act(async () => fail(new ApiError(502, '초안을 만들지 못했습니다.')));
+    await screen.findByRole('alert');
+    expect(scrollBy).toHaveBeenCalledExactlyOnceWith({ top: 400 });
+  });
+
+  it('누르고 나서 아래로 내려가 읽고 있으면 읽던 곳을 제자리에 둔다', async () => {
+    const finish = deferredDraft();
+    renderForm();
+    requestButton().focus();
+    fireEvent.click(requestButton());
+    requestButtonAt(-300);
+    pushedDownFrom(guideCard(), -200);
+    await finish(DRAFT_A);
+    await proposalHeading();
+    expect(scrollBy).toHaveBeenCalledExactlyOnceWith({ top: 400 });
+  });
+
+  it('쓰던 칸을 화면 아래에 두고 올라와 이 영역을 보고 있으면 스크롤하지 않는다', async () => {
+    const finish = deferredDraft();
+    renderForm();
+    fireEvent.click(requestButton());
+    guide().focus();
+    requestButtonAt(200);
+    pushedDownFrom(guide(), window.innerHeight + 100);
+    await finish(DRAFT_A);
+    await proposalHeading();
+    expect(scrollBy).not.toHaveBeenCalledWith({ top: 400 });
   });
 });
 
