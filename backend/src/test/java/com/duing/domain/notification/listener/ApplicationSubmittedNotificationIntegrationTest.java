@@ -125,6 +125,25 @@ class ApplicationSubmittedNotificationIntegrationTest extends IntegrationTestBas
     }
 
     @Test
+    @DisplayName("전날 제출된 지원서의 알림이 다음 날 처리돼도 전날 알림으로 남고, 다음 날 제출 알림을 막지 않는다")
+    void notificationProcessedNextDayKeepsSubmissionDate() {
+        Staff staff = saveClubWithStaff();
+        Recruitment recruitment = saveOpenRecruitment(staff.club());
+        LocalDate today = LocalDate.now(clock);
+        LocalDate yesterday = today.minusDays(1);
+
+        // 제출일이 어제인 이벤트를 오늘 처리한다 — 자정 직전 제출이 실행기에서 기다리다 자정을 넘긴 상황이다.
+        transactionTemplate.executeWithoutResult(transactionStatus -> eventPublisher.publishEvent(
+                new ApplicationSubmittedEvent(1L, recruitment.getId(), staff.club().getId(),
+                        staff.member().getId(), recruitment.getTitle(), yesterday)));
+        submit(recruitment, saveUser());
+
+        String dedupKeyPrefix = "APPLICATION_RECEIVED:r=" + recruitment.getId() + ":on=";
+        assertThat(receivedOf(staff.leader())).extracting(Notification::getDedupKey)
+                .containsExactlyInAnyOrder(dedupKeyPrefix + yesterday, dedupKeyPrefix + today);
+    }
+
+    @Test
     @DisplayName("다른 모집에 제출되면 같은 운영진에게도 모집별로 별도 알림이 남는다")
     void submissionToAnotherRecruitmentNotifiesSeparately() {
         // 동아리당 진행 중 모집은 1건(V38)이라 두 번째 모집은 다른 동아리에 두고, 같은 유저를 양쪽 운영진으로 넣는다.
@@ -156,7 +175,7 @@ class ApplicationSubmittedNotificationIntegrationTest extends IntegrationTestBas
 
         transactionTemplate.executeWithoutResult(transactionStatus -> eventPublisher.publishEvent(
                 new ApplicationSubmittedEvent(1L, recruitment.getId(), staff.club().getId(),
-                        staff.officer().getId(), recruitment.getTitle())));
+                        staff.officer().getId(), recruitment.getTitle(), LocalDate.now(clock))));
 
         assertThat(receivedOf(staff.officer())).isEmpty();
         assertThat(receivedOf(staff.leader())).hasSize(1);
@@ -187,7 +206,7 @@ class ApplicationSubmittedNotificationIntegrationTest extends IntegrationTestBas
 
         transactionTemplate.executeWithoutResult(transactionStatus -> {
             eventPublisher.publishEvent(new ApplicationSubmittedEvent(1L, recruitment.getId(), staff.club().getId(),
-                    applicant.getId(), recruitment.getTitle()));
+                    applicant.getId(), recruitment.getTitle(), LocalDate.now(clock)));
             transactionStatus.setRollbackOnly();
         });
 

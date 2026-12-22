@@ -7,8 +7,6 @@ import com.duing.domain.notification.event.ApplicationSubmittedEvent;
 import com.duing.domain.notification.service.NotificationService;
 import com.duing.domain.notification.service.dto.command.CreateNotificationCommand;
 import com.duing.domain.notification.support.OperatorNotificationSupport;
-import java.time.Clock;
-import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
@@ -29,7 +27,6 @@ public class ApplicationSubmittedListener {
 
     private final ClubMemberRepository clubMemberRepository;
     private final NotificationService notificationService;
-    private final Clock clock;
 
     // RecruitmentOpenedListener 의 주석대로 이 메서드에 @Transactional 을 붙이지 않는다 —
     // createIfAbsent 가 REQUIRES_NEW 로 자기 트랜잭션을 연다.
@@ -39,7 +36,7 @@ public class ApplicationSubmittedListener {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void handle(ApplicationSubmittedEvent event) {
         try {
-            String dedupKey = "APPLICATION_RECEIVED:r=" + event.recruitmentId() + ":on=" + LocalDate.now(clock);
+            String dedupKey = "APPLICATION_RECEIVED:r=" + event.recruitmentId() + ":on=" + event.submittedOn();
             String linkUrl = OperatorNotificationSupport.applicantsLink(event.clubId(), event.recruitmentId());
             String body = OperatorNotificationSupport.truncateBody(
                     event.recruitmentTitle() + " · 오늘 들어온 지원서는 지원 현황에서 확인할 수 있어요");
