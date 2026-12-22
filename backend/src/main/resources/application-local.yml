@@ -36,3 +36,7 @@ duing:
 # 로컬은 카카오를 부르지 않는 스텁이 기본이다(코드 stub:<숫자>). 실제 카카오로 확인하려면 .env 에 KAKAO_PROVIDER=kakao 와 키 4개를 넣는다.
 kakao:
   provider: ${KAKAO_PROVIDER:stub}
+
+# 로컬은 AI 를 부르지 않는 스텁이 기본이다. 실제 모델로 확인하려면 .env 에 AI_PROVIDER=workers-ai 와 키 2개를 넣는다.
+ai:
+  provider: ${AI_PROVIDER:stub}

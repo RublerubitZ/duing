@@ -43,6 +43,7 @@ cp .env.example .env   # backend 에서 가져온 .env.example 복사 → DB/JWT
 - `DUING_FRONTEND_REVALIDATE_SECRET=...`(동아리 탐색 정각·상세 변경 시·매일 00:05 재생성 트리거, 32바이트 이상 — Vercel `REVALIDATE_SECRET` 과 같은 값. 비우면 트리거만 꺼지고 부팅은 정상)
 - `CLUB_REGISTRATION_ENC_KEY=...`(동아리 등록 신청 명단·지도교수 암호화 키, `openssl rand -base64 32` — 비거나 32바이트가 아니면 백엔드가 기동에 실패한다. `FEE_ACCOUNT_ENC_KEY` 와 다른 값. 바꾸거나 잃으면 저장된 명단을 풀 수 없으니 **바꾸지 않는다**. 서버를 잃으면 `.env` 도 함께 사라지므로 이 키와 `FEE_ACCOUNT_ENC_KEY` 의 사본을 서버 밖에 하나 두되, DB 백업(R2)과 같은 곳에는 두지 않는다)
 - `KAKAO_PROVIDER`·`KAKAO_REST_API_KEY`·`KAKAO_CLIENT_SECRET`·`KAKAO_REDIRECT_URI`·`KAKAO_LINK_TICKET_SECRET`(카카오 로그인, 선택 — 비우면 꺼진 채로 기동한다. 아래 "카카오 로그인 — 켜기·끄기·롤백 때")
+- `AI_PROVIDER`·`WORKERS_AI_ACCOUNT_ID`·`WORKERS_AI_API_TOKEN`(AI 모집 초안, 선택 — 비우면 꺼진 채로 기동한다. 아래 "AI 모집 초안 — 켜기·끄기")
 - `DB_POOL_MAX_SIZE=10`(**10 을 넘기지 말 것** — Supabase 세션 풀러 한도 15 에서 백업·관리도구 몫 5 를 남긴다. 15 로 올리면 04:15 백업이 실패한다, 2026-09-20 실사고)
 - `BACKEND_IMAGE=ghcr.io/rublerubitz/duing-backend:<tag>`
 
@@ -214,6 +215,29 @@ UPDATE user_social_account account
 되돌린 기간이 90일을 넘었으면 이벤트가 지워졌을 수 있다 — 그때는 연결을 모두 해제하고(`WHERE deleted_at IS NULL` 만 남긴다) 다시 연결하도록 안내한다.
 
 되돌린 동안에는 프론트의 카카오 요청이 404 를 받는다. Vercel 값을 비우고 Redeploy 해 버튼을 내린다.
+
+### AI 모집 초안 — 켜기·끄기
+
+기본은 꺼져 있다. Cloudflare Workers AI 의 무료 할당(하루 10,000 뉴런)만 쓴다. **비용 0원은 결제수단이 없는 전용 계정이 보장한다** — 무료 할당을 넘으면 과금되지 않고 요청이 실패한다. 앱의 하루 상한(동아리 3회, 전체 60회)은 서버 메모리에만 있어 재기동하면 0부터 다시 세는 보조 장치다.
+
+켜기 전에 Cloudflare 콘솔에서 확인한다.
+
+- Workers AI 만 쓰는 전용 계정이고 플랜이 Workers Free 다.
+- 결제수단이 등록돼 있지 않다.
+- 이미지용 R2 계정도, 백업용 R2 계정도 아니다. 이미지용 계정은 기동할 때 걸러지지만 백업용 계정은 서버가 알 수 없어 걸러지지 않는다.
+- API 토큰 권한은 그 계정의 Workers AI Read·Edit 둘뿐이다.
+
+| 변수 | 값 |
+|---|---|
+| `AI_PROVIDER` | `workers-ai` |
+| `WORKERS_AI_ACCOUNT_ID` | 전용 계정의 계정 ID(32자리 16진수) |
+| `WORKERS_AI_API_TOKEN` | 위 권한의 API 토큰 |
+
+- 값이 비거나 틀리면 기동은 하되 AI 초안만 꺼지고 기동 로그에 `[AI 초안] 설정 오류` ERROR 가 남는다.
+- 켜는 순서는 서버 먼저다: 서버 `.env` 에 값을 넣고 재기동 → 기동 로그에 `[AI 초안] 활성.` 이 찍힌 것을 본 뒤 → Vercel 운영 환경에 `NEXT_PUBLIC_AI_DRAFT_ENABLED=true` 를 넣고 Redeploy.
+- 끄는 순서는 화면 먼저다: Vercel 값을 비우고 Redeploy → 서버 `AI_PROVIDER` 를 비우고 재기동. 급하면 서버만 꺼도 된다 — 버튼을 누르면 "지금은 AI 초안을 쓸 수 없습니다." 가 뜬다.
+- 켠 뒤 서버를 AI 초안이 없는 이전 이미지로 되돌리면 버튼이 404 를 받는다. 되돌리기 전에 Vercel 값을 비우고 Redeploy 한다.
+- `[AI 초안] 호출 거절(HTTP 401·403·404)` ERROR 는 토큰이 만료·폐기됐거나 Cloudflare 가 모델을 내리거나 유료 전용으로 바꾼 것이다. 기능만 실패하고 과금되지는 않는다. 모델은 0원 계산의 근거라 설정이 아니라 코드 상수다 — 바꾸려면 계산과 품질을 다시 확인하는 PR 이 필요하다.
 
 ### 내 동아리 일정·모집 마감 기록 — 롤백 때 (#1810·V141 이후 이미지에서 이전 이미지로 되돌릴 때)
 

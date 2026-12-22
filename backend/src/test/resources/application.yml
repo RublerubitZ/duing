@@ -114,6 +114,9 @@ kakao:
   # 테스트 전용 더미 — 실 시크릿 아님. jwt.secret·web-auth.hint-secret 과 달라야 한다(연결 증표 서명 키).
   link-ticket-secret: duing-test-kakao-link-ticket-secret-key-different-from-the-others
 
+ai:
+  provider: stub
+
 security:
   fee-account:
     # 테스트 전용 더미 키 — 실 시크릿 아님. base64("duing-test-fee-account-aes256-ke") = 32바이트 AES-256 키.
