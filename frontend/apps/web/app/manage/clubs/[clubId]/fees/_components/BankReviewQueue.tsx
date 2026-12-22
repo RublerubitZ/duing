@@ -251,7 +251,8 @@ function PendingTransactionCard({ clubId, transaction }: PendingTransactionCardP
               <div className="min-w-0">
                 <p className="break-keep break-words text-sm font-semibold text-ink">
                   {/* 떠난 부원은 이름이 오지 않는다 — 청구 탭(BillList)의 '부원 #번호'와 같은 번호로 구분한다. */}
-                  {candidate.memberName ?? `탈퇴한 부원 #${candidate.userId}`} · {candidate.billingPeriod}
+                  {candidate.memberName ?? `탈퇴한 부원 #${candidate.userId}`} ·{' '}
+                  <span className="whitespace-nowrap">{candidate.billingPeriod}</span>
                 </p>
                 <p className="mt-0.5 text-xs text-charcoal-3">
                   잔액 {formatWon(candidate.remaining)}

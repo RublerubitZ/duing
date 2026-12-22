@@ -206,7 +206,7 @@ describe('BankReviewQueue', () => {
 
     expect(screen.getByText('30,000원')).toBeInTheDocument();
     expect(screen.getByText(/입금시각 2026\.06\.15 09:30 · 김민지/)).toBeInTheDocument();
-    expect(screen.getByText('김민지 · 2026-06')).toBeInTheDocument();
+    expect(screen.getByText(/김민지 ·/)).toHaveTextContent('김민지 · 2026-06');
     expect(screen.getByText('잔액 30,000원')).toBeInTheDocument();
   });
 
@@ -277,7 +277,7 @@ describe('BankReviewQueue', () => {
     ]);
     render(<BankReviewQueue clubId={1} />);
 
-    expect(screen.getByText('탈퇴한 부원 #42 · 2026-06')).toBeInTheDocument();
+    expect(screen.getByText(/탈퇴한 부원 #42/)).toHaveTextContent('탈퇴한 부원 #42 · 2026-06');
   });
 
   describe('검토 대기가 한 페이지를 넘을 때', () => {
