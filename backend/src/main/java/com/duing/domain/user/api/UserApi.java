@@ -46,7 +46,7 @@ public interface UserApi {
     );
 
     @Operation(summary = "비밀번호 변경",
-            description = "현재 비밀번호 확인 후 새 비밀번호로 변경한다. 변경 후 token_version 을 올려 발급된 "
+            description = "현재 비밀번호 확인 후 새 비밀번호로 변경하고 비밀번호 오입력 잠금을 푼다. 변경 후 token_version 을 올려 발급된 "
                     + "모든 토큰을 무효화하므로 재로그인이 필요하다. 현재 비밀번호 불일치·기존과 동일 시 400.")
     @SecurityRequirement(name = "BearerAuth")
     @PatchMapping("/users/me/password")
