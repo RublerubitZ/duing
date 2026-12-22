@@ -16,6 +16,7 @@ import com.duing.domain.user.service.dto.command.UpdateProfileCommand;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.DisplayName;
@@ -96,6 +97,24 @@ class GeneralUserServiceAccountTest {
         User reloaded = userRepository.findById(user.getId()).orElseThrow();
         assertThat(passwordEncoder.matches("New5678!", reloaded.getPasswordHash())).isTrue();
         assertThat(reloaded.getTokenVersion()).isEqualTo(beforeVersion + 1);
+    }
+
+    @Test
+    @DisplayName("계정이 오입력으로 잠겨 있어도 비밀번호를 바꾸면 잠금과 실패 횟수가 풀린다 — 바로 재로그인할 수 있어야 한다")
+    void changePasswordClearsLoginLock() {
+        User user = saveUserWithPassword("Old1234!");
+        LocalDateTime lockedAt = LocalDateTime.now();
+        user.recordFailedLogin(1, Duration.ofMinutes(15), lockedAt);
+        user.recordFailedLogin(5, Duration.ofMinutes(15), lockedAt);
+        flushAndClear();
+        assertThat(userRepository.findById(user.getId()).orElseThrow().isLocked(lockedAt)).isTrue();
+
+        userService.changePassword(new ChangePasswordCommand(user.getId(), "Old1234!", "New5678!"));
+        flushAndClear();
+
+        User reloaded = userRepository.findById(user.getId()).orElseThrow();
+        assertThat(reloaded.isLocked(lockedAt)).isFalse();
+        assertThat(reloaded.getFailedLoginAttempts()).isZero();
     }
 
     @Test

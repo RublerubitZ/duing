@@ -406,6 +406,8 @@ public class GeneralUserService implements UserService {
             throw new UserException.SamePasswordException();
         }
         user.changePassword(encodePassword(changePasswordCommand.newPassword()));
+        // 아래에서 재로그인을 요구하므로, 그 사이 남이 틀려 걸린 잠금이 새 비밀번호의 로그인까지 막지 않게 푼다(#1440).
+        user.clearLoginLock();
         // 변경 후 재로그인 강제 — 발급된 모든 토큰을 무효화한다(탈취된 세션 차단).
         user.bumpTokenVersion();
         authSessionService.revokeAll(user.getId(), SessionRevokeReason.CREDENTIAL_CHANGE);

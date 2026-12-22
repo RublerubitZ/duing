@@ -172,6 +172,26 @@ class UserPhoneChangeTest extends IntegrationTestBase {
     }
 
     @Test
+    @DisplayName("번호를 바꿔도 비밀번호 오입력 잠금은 풀리지 않는다 — 비밀번호가 그대로라 추측하던 쪽에 시도 횟수를 돌려주게 된다")
+    void changePhoneKeepsLoginLock() {
+        AuthenticatedUser requester = signupAndLogin(uniquePhone(), uniqueStudentId());
+        String token = issueAndVerifyPhoneChangeSession(requester.accessToken(), uniquePhone());
+        jdbcTemplate.update(
+                "UPDATE users SET failed_login_attempts = 2, locked_until = now() + interval '1 day' WHERE id = ?",
+                requester.userId());
+
+        given().contentType(ContentType.JSON)
+                .header("Authorization", "Bearer " + requester.accessToken())
+                .body(Map.of("verificationToken", token, "currentPassword", PASSWORD))
+                .when().patch("/api/v1/users/me/phone")
+                .then().statusCode(HttpStatus.NO_CONTENT.value());
+
+        User updated = userRepository.findById(requester.userId()).orElseThrow();
+        assertThat(updated.getLockedUntil()).isNotNull();
+        assertThat(updated.getFailedLoginAttempts()).isEqualTo(2);
+    }
+
+    @Test
     @DisplayName("다른 사용자의 인증 세션으로 번호 변경을 시도하면 403 을 반환한다")
     void changePhoneWithOthersSessionReturns403() {
         AuthenticatedUser attacker = signupAndLogin(uniquePhone(), uniqueStudentId());
