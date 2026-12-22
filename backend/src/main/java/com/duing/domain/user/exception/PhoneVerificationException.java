@@ -75,6 +75,19 @@ public class PhoneVerificationException extends ApplicationException {
         }
     }
 
+    /**
+     * Octomo 가 429 로 조회를 거절함(벤더 월 한도 또는 속도 제한 — 응답으로 구분되지 않는다). 속도 제한이면 다음 폴링에서
+     * 풀리고 월 한도면 다음 달 1일까지 안 풀리므로, 두 경우에 모두 맞는 안내를 준다.
+     */
+    public static class SmsVendorQuotaExceededException extends SmsPollQuotaExceededException {
+        private static final String MESSAGE =
+                "확인 서비스의 이용 한도를 넘어 지금은 인증 문자를 확인할 수 없습니다. 잠시 후 다시 시도하고, 계속 안 되면 총동아리연합회에 문의해주세요.";
+
+        public SmsVendorQuotaExceededException() {
+            super(MESSAGE, HttpStatus.SERVICE_UNAVAILABLE, "SMS_VENDOR_QUOTA_EXCEEDED");
+        }
+    }
+
     /** 미존재·미인증·만료(완료 창 초과 포함)·용도 불일치 세션으로 완료(signup 등)를 시도 — 사유 미특정 단일 403 (spec §7.8). */
     public static class PhoneNotVerifiedException extends PhoneVerificationException {
         private static final String MESSAGE = "휴대폰 인증이 완료되지 않았습니다. 인증 후 다시 시도해주세요.";

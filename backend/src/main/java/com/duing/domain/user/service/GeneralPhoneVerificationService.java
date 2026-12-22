@@ -13,6 +13,7 @@ import com.duing.domain.user.service.dto.query.PhoneVerificationIssueResult;
 import com.duing.domain.user.service.dto.query.PhoneVerificationStatusResult;
 import com.duing.domain.user.support.PhoneMasker;
 import com.duing.global.mo.MoProviderException;
+import com.duing.global.mo.MoQuotaExceededException;
 import com.duing.global.mo.MoVerificationClient;
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -166,15 +167,17 @@ public class GeneralPhoneVerificationService implements PhoneVerificationService
 
         if (phoneVerification.status(now) == PhoneVerificationStatus.PENDING
                 && moPollThrottle.tryAcquire(verificationToken, now)) {
+            boolean messageArrived;
             try {
                 moPollThrottle.reserveDailyQuota(clientIp, now);
+                // 외부 콜은 트랜잭션·커넥션 미점유 상태에서 수행한다.
+                messageArrived = inboundMessageArrived(phoneVerification, clientIp, now);
             } catch (PhoneVerificationException.SmsPollQuotaExceededException quotaExceeded) {
-                // 실호출이 없었으니 세션 간격도 쓰지 않은 것으로 되돌린다.
+                // 자체 상한이든 벤더 429 든 수신 여부를 확인하지 못했으니 세션 간격도 쓰지 않은 것으로 되돌린다.
                 moPollThrottle.forgetPoll(verificationToken);
                 throw quotaExceeded;
             }
-            // 외부 콜은 트랜잭션·커넥션 미점유 상태에서 수행한다.
-            if (inboundMessageArrived(phoneVerification, clientIp, now)) {
+            if (messageArrived) {
                 // 확정은 신선한 영속성 컨텍스트의 행잠금 트랜잭션에서 — 멱등 가드가 stale 없이 동작한다.
                 return sessionManager.confirmIfPending(verificationToken, clientIp, userAgent);
             }
@@ -212,6 +215,11 @@ public class GeneralPhoneVerificationService implements PhoneVerificationService
         String code = codeDeriver.deriveCode(phoneVerification.getToken());
         try {
             return moVerificationClient.messageExists(mobileNum, code, EXISTS_WITHIN_MINUTES);
+        } catch (MoQuotaExceededException vendorQuotaExceeded) {
+            // 월 한도 소진이면 폴링을 아무리 반복해도 확인되지 않는다 — PENDING 으로 숨기지 않고 알린다.
+            moPollThrottle.releaseDailyQuota(clientIp, now);
+            log.error("Octomo 수신 조회 거절 — 상태조회를 503 으로 안내한다. reason={}", vendorQuotaExceeded.getMessage());
+            throw new PhoneVerificationException.SmsVendorQuotaExceededException();
         } catch (MoProviderException providerFailure) {
             // 조회는 부작용이 없어 다음 폴링이 자연 재시도한다 — PENDING 유지. 실패 콜의 쿼터는 반환해
             // 벤더 장애가 하루 예산을 소진(복구 후에도 종일 503)하지 않게 한다. ERROR 는 Sentry 이벤트가

@@ -4,8 +4,9 @@ import { act, renderHook } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { setupServer } from 'msw/node';
 import { delay, http, HttpResponse } from 'msw';
-import { createApiClient } from '@duing/api';
+import { ApiError, createApiClient } from '@duing/api';
 import { ApiClientProvider, shouldRetryQuery } from '@duing/hooks';
+import { mapStatusError } from '@/app/_lib/phone-verification';
 import {
   usePhoneChangeVerification,
   usePasswordResetVerification,
@@ -465,7 +466,7 @@ describe('usePhoneVerification', () => {
 
   it('하루 몫 초과 503 은 운영 재시도 정책에서도 안내가 뜨고, 재조회 중에도 사라지지 않는다', async () => {
     mockIssue();
-    const quotaMessage = '이 네트워크에서 오늘 인증 확인이 많아 제한되었습니다.';
+    const quotaMessage = mapStatusError(new ApiError(503, 'x', undefined, 'SMS_POLL_NETWORK_QUOTA_EXCEEDED'));
     // 2.5초 안의 재조회에 200 PENDING 을 주는 서버(거절도 세션 간격을 쓰던 이전 버전)에서도 안내가 떠야 한다.
     let lastCheckedAt = -Infinity;
     server.use(
@@ -480,7 +481,7 @@ describe('usePhoneVerification', () => {
         }
         lastCheckedAt = Date.now();
         return HttpResponse.json(
-          { ok: false, data: null, message: quotaMessage, code: 'SMS_POLL_NETWORK_QUOTA_EXCEEDED' },
+          { ok: false, data: null, message: '서버 문구', code: 'SMS_POLL_NETWORK_QUOTA_EXCEEDED' },
           { status: 503 },
         );
       }),
@@ -510,6 +511,23 @@ describe('usePhoneVerification', () => {
       seenMessages.add(result.current.errorMessage);
     }
     expect([...seenMessages]).toEqual([quotaMessage]);
+
+    // 자동 확인이 멈춘 뒤 [지금 확인]도 503 이면 안내가 그대로다.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(35_000);
+    });
+    expect(result.current.stalled).toBe(true);
+    // 이 가짜 서버는 2.5초 안의 재조회에 PENDING 을 주므로 마지막 자동 조회와 간격을 띄운다.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3_000);
+    });
+    const checkedAtBeforeRecheck = lastCheckedAt;
+    await act(async () => {
+      result.current.recheck();
+      await vi.advanceTimersByTimeAsync(500);
+    });
+    expect(lastCheckedAt).toBeGreaterThan(checkedAtBeforeRecheck);
+    expect(result.current.errorMessage).toBe(quotaMessage);
   });
 
   it('재발급 실패 안내는 대기로 넘어가면 지워지고, 첫 조회 중에 실패한 안내는 조회 성공에 지워지지 않는다', async () => {

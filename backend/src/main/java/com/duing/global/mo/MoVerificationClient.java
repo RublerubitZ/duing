@@ -11,6 +11,7 @@ public interface MoVerificationClient {
     /**
      * (발신번호, 본문) 쌍이 최근 withinMinutes 분 내 대표번호로 수신됐는지 확인한다 — Octomo Message Exists.
      * 조회 실패(비2xx·타임아웃·네트워크)는 {@link MoProviderException} — 호출부는 PENDING 을 유지한다.
+     * 그중 벤더 호출 한도 초과(429)는 {@link MoQuotaExceededException} — 호출부는 사용자에게 알린다.
      */
     boolean messageExists(String mobileNum, String text, int withinMinutes);
 

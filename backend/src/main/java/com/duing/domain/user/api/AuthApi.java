@@ -150,7 +150,7 @@ public interface AuthApi {
 
     @Operation(summary = "휴대폰 MO 인증 상태 조회",
             description = "발급 토큰으로 인증 상태(PENDING/VERIFIED/EXPIRED)를 조회한다. 프론트 폴링용(3s→5s→8s 백오프) — "
-                    + "PENDING 이면 서버가 Octomo 수신 여부를 확인한다(세션당 2.5→4.5→7.5초 사다리 스로틀, 일일 상한 또는 같은 네트워크의 하루 몫 초과 시 503). "
+                    + "PENDING 이면 서버가 Octomo 수신 여부를 확인한다(세션당 2.5→4.5→7.5초 사다리 스로틀, 일일 상한·같은 네트워크의 하루 몫·Octomo 자체 한도 초과 시 503). "
                     + "토큰이 URL 에 남지 않도록 body 로 받는 조회용 POST 다(#626).")
     @ApiResponses({
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "조회 성공"),
@@ -159,7 +159,8 @@ public interface AuthApi {
                     description = "세션 토큰 폴링 한도 초과(주 원인) 또는 IP 백스톱 초과"),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "503",
                     description = "Octomo 일일 호출 상한 소진(SMS_POLL_QUOTA_EXCEEDED) — 잠시 후 재시도. "
-                            + "같은 네트워크(IP)의 하루 몫 초과는 SMS_POLL_NETWORK_QUOTA_EXCEEDED — 다른 네트워크로 바꿔 재시도")
+                            + "같은 네트워크(IP)의 하루 몫 초과는 SMS_POLL_NETWORK_QUOTA_EXCEEDED — 다른 네트워크로 바꿔 재시도. "
+                            + "Octomo 가 429(월 한도 또는 속도 제한)로 거절하면 SMS_VENDOR_QUOTA_EXCEEDED")
     })
     @PostMapping("/auth/phone-verifications/status")
     ResponseEntity<ApiResponse<PhoneVerificationStatusResponse>> getPhoneVerificationStatus(
