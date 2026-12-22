@@ -4,9 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.duing.global.ai.AiCallException.Reason;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -34,8 +36,8 @@ class AiDailyQuotaTest {
     void clubLimitIsPerClub() {
         reserveTimes(1L, 3);
 
-        assertThatThrownBy(() -> aiDailyQuota.reserve(1L)).isInstanceOf(AiDraftException.ClubLimitException.class);
-        assertThatCode(() -> aiDailyQuota.reserve(2L)).doesNotThrowAnyException();
+        assertRejected(AiFeature.RECRUITMENT_DRAFT, 1L, Reason.OWNER_LIMIT);
+        assertThatCode(() -> aiDailyQuota.reserve(AiFeature.RECRUITMENT_DRAFT, 2L)).doesNotThrowAnyException();
     }
 
     @Test
@@ -45,7 +47,7 @@ class AiDailyQuotaTest {
             reserveTimes(clubId, 3);
         }
 
-        assertThatThrownBy(() -> aiDailyQuota.reserve(21L)).isInstanceOf(AiDraftException.QuotaExhaustedException.class);
+        assertRejected(AiFeature.RECRUITMENT_DRAFT, 21L, Reason.TOTAL_LIMIT);
     }
 
     @Test
@@ -54,10 +56,10 @@ class AiDailyQuotaTest {
         now = Instant.parse("2026-12-22T14:59:00Z"); // 23:59 KST
         reserveTimes(1L, 3);
         now = Instant.parse("2026-12-22T15:00:00Z"); // 00:00 KST
-        assertThatThrownBy(() -> aiDailyQuota.reserve(1L)).isInstanceOf(AiDraftException.ClubLimitException.class);
+        assertRejected(AiFeature.RECRUITMENT_DRAFT, 1L, Reason.OWNER_LIMIT);
 
         now = AFTER_RESET; // 09:00 KST
-        assertThatCode(() -> aiDailyQuota.reserve(1L)).doesNotThrowAnyException();
+        assertThatCode(() -> aiDailyQuota.reserve(AiFeature.RECRUITMENT_DRAFT, 1L)).doesNotThrowAnyException();
     }
 
     @Test
@@ -67,24 +69,24 @@ class AiDailyQuotaTest {
             reserveTimes(clubId, 3);
         }
         reserveTimes(20L, 2);
-        AiDailyQuota.Reservation lastReservation = aiDailyQuota.reserve(20L);
+        AiDailyQuota.Reservation lastReservation = aiDailyQuota.reserve(AiFeature.RECRUITMENT_DRAFT, 20L);
 
         aiDailyQuota.release(lastReservation);
 
-        assertThatCode(() -> aiDailyQuota.reserve(20L)).doesNotThrowAnyException();
-        assertThatThrownBy(() -> aiDailyQuota.reserve(21L)).isInstanceOf(AiDraftException.QuotaExhaustedException.class);
+        assertThatCode(() -> aiDailyQuota.reserve(AiFeature.RECRUITMENT_DRAFT, 20L)).doesNotThrowAnyException();
+        assertRejected(AiFeature.RECRUITMENT_DRAFT, 21L, Reason.TOTAL_LIMIT);
     }
 
     @Test
     @DisplayName("오전 9시를 넘겨 돌려준 횟수는 버려, 새 날의 몫이 3번보다 늘지 않는다")
     void releaseAfterResetIsDiscarded() {
-        AiDailyQuota.Reservation yesterdayReservation = aiDailyQuota.reserve(1L);
+        AiDailyQuota.Reservation yesterdayReservation = aiDailyQuota.reserve(AiFeature.RECRUITMENT_DRAFT, 1L);
         now = AFTER_RESET;
         reserveTimes(1L, 3);
 
         aiDailyQuota.release(yesterdayReservation);
 
-        assertThatThrownBy(() -> aiDailyQuota.reserve(1L)).isInstanceOf(AiDraftException.ClubLimitException.class);
+        assertRejected(AiFeature.RECRUITMENT_DRAFT, 1L, Reason.OWNER_LIMIT);
     }
 
     @Test
@@ -94,7 +96,7 @@ class AiDailyQuotaTest {
         try (ExecutorService executor = Executors.newFixedThreadPool(16)) {
             for (int attempt = 0; attempt < 200; attempt++) {
                 executor.submit(() -> {
-                    aiDailyQuota.reserve(1L);
+                    aiDailyQuota.reserve(AiFeature.RECRUITMENT_DRAFT, 1L);
                     grantedCount.incrementAndGet();
                 });
             }
@@ -105,9 +107,33 @@ class AiDailyQuotaTest {
         assertThat(grantedCount).hasValue(3);
     }
 
+    @Test
+    @DisplayName("추천은 한 사람 3번·전체 200번이고, 초안을 다 써도 줄지 않는다")
+    void featuresDoNotShareCounts() {
+        reserveTimes(1L, 3);
+        assertThat(List.of(1, 2, 3)).map(attempt -> reserveRecommendation(1L).remaining()).containsExactly(2, 1, 0);
+        assertRejected(AiFeature.CLUB_RECOMMENDATION, 1L, Reason.OWNER_LIMIT);
+
+        for (long userId = 2; userId <= 198; userId++) {
+            reserveRecommendation(userId);
+        }
+        assertRejected(AiFeature.CLUB_RECOMMENDATION, 199L, Reason.TOTAL_LIMIT);
+        assertThatCode(() -> aiDailyQuota.reserve(AiFeature.RECRUITMENT_DRAFT, 2L)).doesNotThrowAnyException();
+    }
+
+    private AiDailyQuota.Reservation reserveRecommendation(long userId) {
+        return aiDailyQuota.reserve(AiFeature.CLUB_RECOMMENDATION, userId);
+    }
+
+    private void assertRejected(AiFeature feature, long ownerId, Reason reason) {
+        assertThatThrownBy(() -> aiDailyQuota.reserve(feature, ownerId))
+                .isInstanceOfSatisfying(AiCallException.class,
+                        rejection -> assertThat(rejection.getReason()).isEqualTo(reason));
+    }
+
     private void reserveTimes(long clubId, int times) {
         for (int count = 0; count < times; count++) {
-            aiDailyQuota.reserve(clubId);
+            aiDailyQuota.reserve(AiFeature.RECRUITMENT_DRAFT, clubId);
         }
     }
 }

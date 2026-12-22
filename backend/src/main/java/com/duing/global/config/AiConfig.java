@@ -1,6 +1,7 @@
 package com.duing.global.config;
 
 import com.duing.global.ai.AiProperties;
+import com.duing.global.ai.AiRecommendationProperties;
 import com.duing.global.ai.AiTextClient;
 import com.duing.global.ai.DisabledAiTextClient;
 import com.duing.global.ai.StubAiTextClient;
@@ -21,19 +22,18 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClient;
 
 /**
- * AI 초안 구현 선택 — {@code ai.provider}: workers-ai(실제 호출) · stub(로컬·테스트) · 그 밖(꺼짐).
+ * AI 구현 선택(모집 초안·동아리 추천이 함께 쓴다) — {@code ai.provider}: workers-ai(실제 호출) · stub(로컬·테스트) · 그 밖(꺼짐).
  *
  * <p>카카오 로그인과 같이 <b>설정이 틀려도 기동을 막지 않는다.</b> ERROR 로그를 남기고 꺼진 채로 뜬다.
- * 배포 뒤 기동 로그에서 "[AI 초안] 설정 오류" 를 확인한다.
+ * 배포 뒤 기동 로그에서 "[AI] 설정 오류" 를 확인한다.
  */
 @Slf4j
 @Configuration
-@EnableConfigurationProperties(AiProperties.class)
+@EnableConfigurationProperties({AiProperties.class, AiRecommendationProperties.class})
 public class AiConfig {
 
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(3);
-    // 실측 2~18초. 화면은 35초까지 기다린다(REQUEST_TIMEOUT_MS.aiDraft).
-    private static final Duration READ_TIMEOUT = Duration.ofSeconds(25);
+    private static final Duration MIN_READ_TIMEOUT = Duration.ofSeconds(1);
     private static final String PROVIDER_WORKERS_AI = "workers-ai";
     private static final String PROVIDER_STUB = "stub";
     private static final String PROVIDER_DISABLED = "disabled";
@@ -44,25 +44,26 @@ public class AiConfig {
     @Bean
     public AiTextClient aiTextClient(
             AiProperties aiProperties,
+            AiRecommendationProperties aiRecommendationProperties,
             Environment environment,
             ObjectMapper objectMapper,
             @Value("${s3.endpoint:}") String storageEndpoint) {
         boolean stubAllowed = environment.acceptsProfiles(Profiles.of("(local | test) & !prod"));
         Optional<String> problem = findProblem(aiProperties, stubAllowed, storageEndpoint);
         if (problem.isPresent()) {
-            log.error("[AI 초안] 설정 오류 — {} AI 초안을 끈 채로 기동합니다.", problem.get());
+            log.error("[AI] 설정 오류 — {} AI 기능을 끈 채로 기동합니다.", problem.get());
             return new DisabledAiTextClient();
         }
         String provider = normalize(aiProperties.provider());
         if (PROVIDER_WORKERS_AI.equals(provider)) {
-            log.info("[AI 초안] 활성.");
-            return new WorkersAiTextClient(workersAiRestClient(), objectMapper, aiProperties);
+            log.info("[AI] 활성. 동아리 추천 {}.", aiRecommendationProperties.isOn() ? "켜짐" : "꺼짐");
+            return new WorkersAiTextClient(AiConfig::restClientWithTimeout, objectMapper, aiProperties);
         }
         if (PROVIDER_STUB.equals(provider)) {
-            log.warn("[AI 초안] 스텁 — AI 를 부르지 않습니다. 로컬·테스트 전용.");
-            return new StubAiTextClient();
+            log.warn("[AI] 스텁 — AI 를 부르지 않습니다. 로컬·테스트 전용.");
+            return new StubAiTextClient(objectMapper);
         }
-        log.info("[AI 초안] 꺼짐.");
+        log.info("[AI] 꺼짐.");
         return new DisabledAiTextClient();
     }
 
@@ -99,10 +100,13 @@ public class AiConfig {
         return provider == null ? "" : provider.trim();
     }
 
-    private static RestClient workersAiRestClient() {
+    /** 남은 시간이 호출마다 달라 부를 때마다 만든다. 연결 제한을 뺀 나머지를 응답을 기다리는 데 쓴다. */
+    static RestClient restClientWithTimeout(Duration timeout) {
+        Duration readTimeout = timeout.minus(CONNECT_TIMEOUT);
         SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
         requestFactory.setConnectTimeout(CONNECT_TIMEOUT);
-        requestFactory.setReadTimeout(READ_TIMEOUT);
+        requestFactory.setReadTimeout(
+                readTimeout.compareTo(MIN_READ_TIMEOUT) < 0 ? MIN_READ_TIMEOUT : readTimeout);
         return RestClient.builder().requestFactory(requestFactory).build();
     }
 }

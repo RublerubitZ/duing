@@ -167,12 +167,15 @@ kakao:
   redirect-uri: ${KAKAO_REDIRECT_URI:}
   link-ticket-secret: ${KAKAO_LINK_TICKET_SECRET:}
 
-# AI 초안(선택 기능) — workers-ai | stub(local·test 전용) | disabled. 값이 비거나 틀리면 기동은 하되 꺼진다(AiConfig).
+# AI(선택 기능 — 모집 초안·동아리 추천이 함께 쓴다) — workers-ai | stub(local·test 전용) | disabled. 값이 비거나 틀리면 기동은 하되 꺼진다(AiConfig).
 # 모델과 하루 상한은 0원 보장 계산의 근거라 여기 두지 않고 코드 상수로 고정한다.
 ai:
   provider: ${AI_PROVIDER:disabled}
   account-id: ${WORKERS_AI_ACCOUNT_ID:}
   api-token: ${WORKERS_AI_API_TOKEN:}
+  recommendation:
+    # 학생이 적은 글이 외부로 나간다 — 처리방침 개정이 시행된 뒤에 켠다.
+    enabled: ${AI_RECOMMENDATION_ENABLED:false}
 
 # BANK API(bankapi.co.kr) 연동 — 회비 자동매칭의 거래내역 조회용(POST /v1/transactions).
 # 제공사에 계좌 등록 절차는 없다 — 키만 있으면 바로 조회하며, 자동매칭 허용 동아리는 DB 설정으로 관리한다.
