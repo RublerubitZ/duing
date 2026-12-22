@@ -14,6 +14,7 @@ import com.duing.domain.user.entity.VerificationPurpose;
 import com.duing.domain.user.repository.PhoneVerificationRepository;
 import com.duing.domain.user.repository.UserRepository;
 import com.duing.domain.user.repository.UserSocialAccountRepository;
+import com.duing.domain.user.service.LoginAttemptRateLimiter;
 import com.duing.domain.user.service.MoPollThrottle;
 import com.duing.domain.user.service.PhoneVerificationRateLimiter;
 import com.duing.global.mo.StubMoVerificationClient;
@@ -60,6 +61,9 @@ class AuthPasswordResetTest extends IntegrationTestBase {
     private MoPollThrottle moPollThrottle;
 
     @Autowired
+    private LoginAttemptRateLimiter loginAttemptRateLimiter;
+
+    @Autowired
     private PhoneVerificationRepository phoneVerificationRepository;
 
     @Autowired
@@ -84,6 +88,7 @@ class AuthPasswordResetTest extends IntegrationTestBase {
         // @SpringBootTest 컨텍스트 공유로 in-memory 상태가 누적되므로 테스트마다 초기화한다.
         rateLimiter.reset();
         moPollThrottle.reset();
+        loginAttemptRateLimiter.reset();
         stubMoClient.clear();
     }
 

@@ -184,7 +184,7 @@ public interface AuthApi {
 
     @Operation(summary = "비밀번호 재설정 완료",
             description = "PASSWORD_RESET MO 인증 세션(인증 후 10분 내)으로 새 비밀번호를 설정한다. 완료 시 "
-                    + "token_version 을 올려 전 기기에서 로그아웃되며, 세션은 즉시 소비된다. "
+                    + "token_version 을 올려 전 기기에서 로그아웃되고 비밀번호 오입력 잠금이 풀리며, 세션은 즉시 소비된다. "
                     + "미인증·만료·용도 불일치 세션은 403(PHONE_NOT_VERIFIED), 대상 계정 소실은 400.")
     @ApiResponses({
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "204", description = "재설정됨"),
