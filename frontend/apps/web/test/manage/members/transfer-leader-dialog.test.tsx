@@ -77,6 +77,16 @@ describe('TransferLeaderDialog — 회비 계좌 안내', () => {
     expect(screen.queryByText(/회비 계좌/)).not.toBeInTheDocument();
   });
 
+  it('계좌를 지운 뒤 캐시에 옛 계좌가 남아 있어도(데이터와 404 가 함께) 안내하지 않는다', () => {
+    feeAccountResult = {
+      data: { bank: 'KB', accountNumber: '123-45-678901', accountHolder: '이전회장' },
+      error: new ApiError(404, '회비 계좌가 없습니다.'),
+    };
+    renderDialog();
+    expect(screen.queryByText('이전회장')).not.toBeInTheDocument();
+    expect(screen.queryByText(/회비 계좌/)).not.toBeInTheDocument();
+  });
+
   it('계좌를 불러오지 못했으면 예금주 없이 확인만 권하고, 인계는 막지 않는다', () => {
     feeAccountResult = { data: undefined, error: new ApiError(500, 'x') };
     renderDialog();

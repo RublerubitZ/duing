@@ -43,10 +43,12 @@ export function TransferLeaderDialog({
   const [typed, setTyped] = useState('');
   const canConfirm = typed.trim() === clubName;
 
-  // 인계해도 회비 계좌는 그대로라 이전 회장 개인 계좌로 회비가 계속 들어올 수 있다. 등록된 계좌가 없으면(404) 알릴 것이 없다.
+  // 인계해도 회비 계좌는 그대로라 이전 회장 개인 계좌로 회비가 계속 들어올 수 있다. 등록된 계좌가 없으면(404) 알릴 것이 없다 —
+  // 계좌를 지운 뒤에는 캐시의 옛 데이터와 404 가 함께 오므로 404 를 먼저 본다.
   const { data: feeAccount, error: feeAccountError } = useClubFeeAccountQuery(clubId);
-  const isFeeAccountUnknown =
-    feeAccountError !== null && !(feeAccountError instanceof ApiError && feeAccountError.status === 404);
+  const isFeeAccountMissing = feeAccountError instanceof ApiError && feeAccountError.status === 404;
+  const showsFeeAccountNotice =
+    step === 1 && !isFeeAccountMissing && (feeAccount !== undefined || feeAccountError !== null);
 
   return (
     <Dialog
@@ -56,7 +58,7 @@ export function TransferLeaderDialog({
       }}
     >
       <DialogContent
-        className="max-w-md"
+        className="max-h-[85vh] max-w-md overflow-y-auto"
         busy={isPending}
       >
         <DialogHeader>
@@ -74,7 +76,7 @@ export function TransferLeaderDialog({
             <DialogDescription className="text-sm text-charcoal-2">
               회장을 인계하면 본인은 {clubMemberRoleLabel('OFFICER')}이 됩니다. 되돌릴 수 없습니다.
             </DialogDescription>
-            {(feeAccount !== undefined || isFeeAccountUnknown) && (
+            {showsFeeAccountNotice && (
               <div className="rounded-md border border-line p-3 text-sm text-charcoal-2">
                 {feeAccount !== undefined && (
                   <p className="break-keep [overflow-wrap:anywhere]">
@@ -138,7 +140,10 @@ export function TransferLeaderDialog({
             </DialogFooter>
           </>
         )}
-        <span role="status" className="sr-only">{isPending ? '회장 인계 중' : null}</span>
+        {/* 회비 계좌 안내는 창이 열린 뒤에 나타나므로 스크린리더에 따로 알린다. */}
+        <span role="status" className="sr-only">
+          {isPending ? '회장 인계 중' : showsFeeAccountNotice ? '회비 계좌를 확인해주세요' : null}
+        </span>
       </DialogContent>
     </Dialog>
   );
