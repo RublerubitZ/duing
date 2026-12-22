@@ -6,9 +6,11 @@ import com.duing.domain.recruitment.entity.TargetRole;
 import com.duing.domain.recruitment.service.dto.command.CreateRecruitmentAiDraftCommand;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.text.Normalizer;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.jsoup.Jsoup;
@@ -23,7 +25,10 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class RecruitmentAiDraftPrompt {
 
-    /** 지시문까지 합친 입력 상한 — 0원 보장 계산(회당 최악 129뉴런)의 근거다. */
+    /**
+     * 지시문까지 합친 입력 상한 — 0원 보장 계산(회당 최악 129뉴런)의 근거다.
+     * 소개글만 잘라 맞추므로 나머지 항목이 따옴표로 가득하면 넘을 수 있다(최악 약 5,600자, 하루 60회여도 무료 할당 안).
+     */
     static final int MAX_INPUT_CHARS = 4000;
 
     static final String SYSTEM = """
@@ -44,15 +49,22 @@ class RecruitmentAiDraftPrompt {
             {"content": "...", "questionItems": [{"text": "...", "type": "TEXT | SINGLE_CHOICE | MULTIPLE_CHOICE", "required": true, "choices": [{"label": "..."}]}]}
             TEXT 는 choices 를 빈 배열로, 나머지는 2개 이상 넣습니다.""";
 
+    /** 붙임표로 쓰이는 여러 글자(문자 클래스 안에서 쓴다). */
+    private static final String DASH = "\\u2010-\\u2015\\u2212-";
+
     // 앞에 오는 갈래부터 맞춘다 — 이메일을 주소보다 먼저 두지 않으면 "a@" 가 남는다.
     // 끝말로 주소를 가려 "Socket.io" 같은 이름도 지워진다 — 연락처를 놓치는 것보다 낫다.
     private static final Pattern CONTACT = Pattern.compile(
             "https?://\\S+|www\\.\\S+"
                     + "|[\\w.+-]{1,64}@[\\w-]{1,63}(?:\\.[\\w-]{1,63}){1,4}"
                     + "|(?:[\\w-]{1,63}\\.){1,4}"
-                    + "(?:com|net|org|kr|io|me|gg|link|page|site|app|gle|ly|ee|be|us|so|la|gl|do|im|tv|my)(?![\\w-])(?:/\\S*)?"
-                    + "|(?<!\\d)(?:\\+?82[-. ()0]{0,5}\\d{1,2}|050\\d|0\\d{1,2})[-.–·/_ )]{0,3}\\d{3,4}[-.–·/_ ]{0,3}\\d{4}(?!\\d)",
+                    + "(?:com|net|org|kr|io|me|gg|link|page|site|app|gle|ly|ee|be|us|so|la|gl|do|im|tv|my"
+                    + "|co|info|biz|club|xyz|store|shop|dev|blog|online)(?![\\w-])(?:/\\S*)?"
+                    + "|(?<!\\d)(?:\\+?82[.()0\\h" + DASH + "]{0,5}\\d{1,2}|050\\d|0\\d{1,2})"
+                    + "[.·~/_)\\h" + DASH + "]{0,3}\\d{3,4}[.·~/_\\h" + DASH + "]{0,3}\\d{4}(?!\\d)",
             Pattern.CASE_INSENSITIVE);
+    // 전각으로 적은 번호·주소도 맞추려고 반각으로 바꾼다. 글 전체를 NFKC 로 바꾸면 'ㅋㅋ'·'①' 까지 달라진다.
+    private static final Pattern FULL_WIDTH = Pattern.compile("[\\uFF01-\\uFF5E]");
 
     private final ObjectMapper objectMapper;
 
@@ -129,6 +141,8 @@ class RecruitmentAiDraftPrompt {
     }
 
     static String removeContacts(String text) {
-        return CONTACT.matcher(text).replaceAll("").strip();
+        String halfWidthText = FULL_WIDTH.matcher(text).replaceAll(fullWidth ->
+                Matcher.quoteReplacement(Normalizer.normalize(fullWidth.group(), Normalizer.Form.NFKC)));
+        return CONTACT.matcher(halfWidthText).replaceAll("").strip();
     }
 }

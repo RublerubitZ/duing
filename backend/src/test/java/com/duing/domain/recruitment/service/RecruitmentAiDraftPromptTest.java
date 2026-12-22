@@ -73,6 +73,8 @@ class RecruitmentAiDraftPromptTest {
             "youtu.be/abc", "duing.notion.so/page", "band.us/@duing", "OPEN.KAKAO.COM/o/abc", "82-10-1234-5678",
             "+82 (0)10-1234-5678", "010–1234–5678", "010·1234·5678", "0507-1234-5678",
             "+82 (0) 10-1234-5678", "vo.la/abc", "han.gl/abc", "me2.do/abc",
+            "010－1234－5678", "０１０-１２３４-５６７８", "010\u20111234\u20115678", "010—1234—5678", "010~1234~5678",
+            "010\u00a01234\u00a05678", "+82–10–1234–5678", "duing＠daegu.ac.kr", "duing.club", "duing.info/join", "duing.dev",
     })
     @DisplayName("전화번호·이메일·주소는 표기가 달라도 지운다")
     void removesContactVariants(String contact) {
@@ -84,6 +86,7 @@ class RecruitmentAiDraftPromptTest {
             "A.I.S 는 2026년 3월 2일에 시작해요", "회비는 20000원, 정원 100명", "Node.js 와 Vue.js 를 배워요",
             "19:00~21:00 에 모여요", "@duing_club", "<3 별을 좋아해요", "2026.03.02 ~ 2026.12.18", "부원 82명, 회비 1000 2000원",
             "정기모임 0302 1900-2100", "0900-1800 2026",
+            "2026.03.02~2026.12.18", "03월~06월 2026", "초보 환영! ㅋㅋ ① 관측",
     })
     @DisplayName("날짜·금액·기술 이름 같은 일반 글은 그대로 둔다")
     void keepsOrdinaryText(String text) {
