@@ -1,6 +1,7 @@
 package com.duing.domain.application.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.duing.common.IntegrationTestBase;
 import com.duing.common.TestcontainersConfiguration;
@@ -26,6 +27,7 @@ import com.duing.domain.user.repository.UserRepository;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -34,6 +36,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataIntegrityViolationException;
 
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest
@@ -70,10 +73,26 @@ class ApplicationResultNotificationTest extends IntegrationTestBase {
             assertThat(notification.getUserId()).isEqualTo(application.getUser().getId());
             assertThat(notification.getType()).isEqualTo(NotificationType.APPLICATION_RESULT);
             assertThat(notification.getTitle()).isEqualTo(club.getName() + " 지원 결과가 나왔어요");
-            assertThat(notification.getBody()).isEqualTo("내 지원에서 결과를 확인해 주세요.");
+            assertThat(notification.getBody()).isEqualTo("눌러서 결과를 확인해 주세요.");
             assertThat(notification.getLinkUrl()).isEqualTo("/me/applications/" + application.getId());
             assertThat(notification.getPayload()).containsOnlyKeys("applicationId");
         });
+    }
+
+    @Test
+    @DisplayName("알림을 저장하지 못하면 결과도 정해지지 않는다 — 알림 없이 결과만 남으면 다시 보낼 기회가 없다")
+    void resultRollsBackWithNotification() {
+        Application application = saveApplication(false, ApplicationStatus.SUBMITTED);
+        // 같은 키의 알림을 미리 두어 저장을 실패시킨다.
+        notificationRepository.save(Notification.create(application.getUser().getId(),
+                NotificationType.APPLICATION_RESULT, "제목", "본문", "/me", Map.of(),
+                "APPLICATION_RESULT:a=" + application.getId()));
+
+        assertThatThrownBy(() -> decide(application, ApplicationStatus.REJECTED))
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        assertThat(applicationRepository.findById(application.getId()).orElseThrow().getStatus())
+                .isEqualTo(ApplicationStatus.SUBMITTED);
     }
 
     @Test

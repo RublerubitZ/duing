@@ -267,12 +267,6 @@ V142(`club_registration`)는 새 테이블만 만들어 옛 이미지도 그대�
 DELETE FROM notification WHERE type LIKE 'CLUB\_REGISTRATION%' RETURNING id, type;
 ```
 
-지원 결과 알림도 같다 — 종류 `APPLICATION_RESULT` 를 모르는 이미지(위의 #1873 이 없는 이미지는 모두 해당)로 되돌리면 결과를 받은 지원자의 알림 목록이 오류가 난다. 같은 때 아래 SQL 도 돌린다(지원 결과 자체는 남는다).
-
-```sql
-DELETE FROM notification WHERE type = 'APPLICATION_RESULT' RETURNING id;
-```
-
 - **순서**: 프론트를 먼저, 바로 이어서 백엔드(신청 화면이 없는 API 는 무해하고, API 없는 화면은 404 다).
 - **되돌린 동안**:
   - 명단 파기 잡이 멈춘다 — 하루를 넘기면 [PRIVACY-REQUESTS.md](./PRIVACY-REQUESTS.md) '3. 롤백 때' 의 낡은 심사 시각 비우기 SQL 과 수동 파기 SQL 을 그 순서로 매일 돌린다.
@@ -287,6 +281,18 @@ DELETE FROM notification WHERE type = 'APPLICATION_RESULT' RETURNING id;
 - **다시 앞으로 낼 때**: 백엔드를 먼저 올리고 바로 아래 '다시 올린 직후'의 SQL 두 개를 돌린 뒤, Vercel 프로젝트 개요의 운영 배포 칸 Manage 에서 빌드가 끝난(Ready) 가장 새 main 배포를 직접 Promote 한다 — 되돌린 뒤에는 main 에 push 해도 프론트 새 배포가 운영 도메인에 붙지 않는다(대상을 고르는 법은 위 '내 동아리 일정·모집 마감 기록 — 롤백 때' 절과 같다).
 - **다시 올린 직후**: 첫 04:45 KST 잡 실행 전에 [PRIVACY-REQUESTS.md](./PRIVACY-REQUESTS.md) '3. 롤백 때' 의 낡은 심사 시각 비우기 SQL, 이어서 심사 시각 채우기 SQL 을 한 번씩 돌린다(반려 뒤 다시 대기가 된 신청에 남은 옛 반려 시각을 지워 다시 심사된 날부터 45일을 세게, 되돌린 동안 승인·반려된 신청이 파기 대상에 들게).
 - **이 기능이 처음 나가는 배포 때**: Deploy Backend 성공을 바로 확인한다. 백엔드가 자동 롤백돼 못 올리면 프론트도 되돌린다(옛 백엔드 + 새 프론트면 진입점은 보이는데 신청 화면이 열리지 않는다).
+
+### 지원 결과 알림 — 롤백 때
+
+알림 종류 `APPLICATION_RESULT` 를 모르는 이미지로 되돌리면 결과를 받은 지원자의 **알림 목록이 오류**가 난다. #1873 이 없는 이미지는 모두 해당한다 — 위 절의 SQL 과 함께 돌린다. 백엔드를 되돌린 직후 운영 DB 에서 아래 SQL 로 그 알림을 지운다(지원 결과 자체는 남는다).
+
+```sql
+DELETE FROM notification WHERE type = 'APPLICATION_RESULT' RETURNING id;
+```
+
+- 종류만 알고 보내지 않는 이미지로 되돌리면 지우지 않아도 된다.
+- 어느 쪽이든 되돌린 동안 정한 결과는 알림이 가지 않고, 다시 올려도 만들어지지 않는다(프론트를 되돌리지 않았으면 운영진 확인 창의 '알림이 갑니다'도 그동안은 사실과 다르다).
+- 잘못 정한 결과를 DB 에서 손으로 되돌릴 때는 그 지원의 알림도 지운다(`dedup_key = 'APPLICATION_RESULT:a=<지원 id>'`). 남아 있으면 다시 결과를 정할 때 실패한다.
 
 ### 운영 중단 동아리 미결 정리 — 롤백 때 보이는 것 (V138 이후 이미지에서 이전 이미지로 되돌릴 때)
 

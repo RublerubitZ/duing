@@ -469,7 +469,7 @@ public class GeneralApplicationService implements ApplicationService {
                 application.getUser().getId(),
                 NotificationType.APPLICATION_RESULT,
                 application.getRecruitment().getClub().getName() + " 지원 결과가 나왔어요",
-                "내 지원에서 결과를 확인해 주세요.",
+                "눌러서 결과를 확인해 주세요.",
                 "/me/applications/" + applicationId,
                 Map.of("applicationId", applicationId),
                 "APPLICATION_RESULT:a=" + applicationId));
