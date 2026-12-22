@@ -50,6 +50,8 @@ describe('PostHog 이벤트 레지스트리', () => {
   it('등재된 이벤트명 집합이 실제 와이어 값과 일치한다', () => {
     expect([...ANALYTICS_EVENT_NAMES].sort()).toEqual(
       [
+        'ai_recommendation_club_opened',
+        'ai_recommendation_requested',
         'apply_page_viewed',
         'club_application_submitted',
         'club_detail_viewed',
