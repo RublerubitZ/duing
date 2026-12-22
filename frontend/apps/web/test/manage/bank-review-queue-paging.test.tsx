@@ -112,7 +112,8 @@ describe('BankReviewQueue 검토 대기 쪽 이동', () => {
     respondToPending = (page) => (page === 1 ? gate : undefined);
     await user.click(await screen.findByRole('button', { name: '다음' }));
 
-    expect(screen.getByRole('status', { name: '검토 대기 불러오는 중' })).toBeInTheDocument();
+    // 높이를 잡아 둬야 Safari 에서 화면이 앞 섹션으로 밀리지 않는다(jsdom 은 배치를 못 재 클래스로 고정).
+    expect(screen.getByRole('status', { name: '검토 대기 불러오는 중' })).toHaveClass('min-h-dvh');
     openGate();
     expect(await screen.findByText('22원')).toBeInTheDocument();
     expect(screen.getByText('21–21 / 21건')).toBeInTheDocument();
@@ -149,7 +150,7 @@ describe('BankReviewQueue 매칭 내역 쪽 이동', () => {
     expect(await screen.findByText('121원')).toBeInTheDocument();
     expect(screen.getByText('21–21 / 21건')).toBeInTheDocument();
     expect(within(pendingPager).getByText('1–20 / 21건')).toBeInTheDocument();
-    expect(document.activeElement).toContainElement(screen.getByRole('heading', { name: '매칭 내역' }));
+    expect(screen.getByRole('heading', { name: '매칭 내역' }).closest('section')).toHaveFocus();
 
     await user.click(screen.getByRole('button', { name: '매칭취소' }));
     await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: '매칭 취소' }));
@@ -157,6 +158,7 @@ describe('BankReviewQueue 매칭 내역 쪽 이동', () => {
     // 비운 쪽에서 앞쪽으로 돌아가고, 취소한 거래는 검토 대기로 넘어간다.
     expect(await screen.findByText('101원')).toBeInTheDocument();
     expect(await within(pendingPager).findByText('1–20 / 22건')).toBeInTheDocument();
-    expect(screen.queryByRole('navigation', { name: '매칭 내역 페이지' })).not.toBeInTheDocument();
+    // 앞쪽은 받아 둔 옛 목록부터 보이므로 다시 받기가 끝나길 기다린다.
+    await waitFor(() => expect(screen.queryByRole('navigation', { name: '매칭 내역 페이지' })).not.toBeInTheDocument());
   });
 });
