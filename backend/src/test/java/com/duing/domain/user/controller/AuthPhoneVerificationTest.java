@@ -18,6 +18,8 @@ import com.duing.domain.user.repository.PhoneVerificationRepository;
 import com.duing.domain.user.repository.UserRepository;
 import com.duing.domain.user.service.MoPollThrottle;
 import com.duing.domain.user.service.PhoneVerificationRateLimiter;
+import com.duing.global.mo.MoProviderException;
+import com.duing.global.mo.MoQuotaExceededException;
 import com.duing.global.mo.StubMoVerificationClient;
 import io.restassured.RestAssured;
 import io.restassured.http.ContentType;
@@ -432,16 +434,35 @@ class AuthPhoneVerificationTest extends IntegrationTestBase {
     @DisplayName("옥토모 장애 중의 폴링은 PENDING 을 유지하고 일일 쿼터를 소진하지 않는다 — 복구 후 정상 인증")
     void providerOutageDoesNotDrainDailyQuota() {
         IssuedSession session = issue(PHONE);
-        stubMoClient.failExists(true);
+        stubMoClient.failExistsWith(new MoProviderException("스텁 장애 시뮬레이션", null));
 
         assertThat(getStatus(session.token())).isEqualTo("PENDING");
         // 예약했던 쿼터가 실패 경로에서 반환됐다 — 장애가 하루 예산을 태우지 않는다.
         assertThat(moPollThrottle.consumedDailyCalls()).isZero();
 
-        stubMoClient.failExists(false);
+        stubMoClient.failExistsWith(null);
         registerInbound(PHONE, session.code());
         assertThat(getStatusAfterThrottleReset(session.token())).isEqualTo("VERIFIED");
         assertThat(moPollThrottle.consumedDailyCalls()).isEqualTo(1); // 성공 콜만 소비된다.
+    }
+
+    @Test
+    @DisplayName("옥토모가 429 로 거절하면 503 과 전용 코드로 알리고 쿼터·세션 간격을 쓰지 않는다 — 풀리면 바로 인증")
+    void vendorQuotaExceededIsReportedInsteadOfPending() {
+        IssuedSession session = issue(PHONE);
+        registerInbound(PHONE, session.code());
+        stubMoClient.failExistsWith(new MoQuotaExceededException("스텁 429 시뮬레이션", null));
+
+        // 거절이 간격을 쓰면 두 번째 조회가 200 PENDING 이 되어 안내가 화면에서 사라진다.
+        for (int attempt = 0; attempt < 2; attempt++) {
+            requestStatus(session.token())
+                    .then().statusCode(HttpStatus.SERVICE_UNAVAILABLE.value())
+                    .body("code", equalTo("SMS_VENDOR_QUOTA_EXCEEDED"));
+        }
+        assertThat(moPollThrottle.consumedDailyCalls()).isZero();
+
+        stubMoClient.failExistsWith(null);
+        assertThat(getStatus(session.token())).isEqualTo("VERIFIED");
     }
 
     @Test

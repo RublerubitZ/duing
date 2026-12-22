@@ -45,6 +45,8 @@ Octomo(octoverse.kr) 는 **잔여 쿼터 조회 API 를 제공하지 않는다**
 메시지의 `Octomo 호출(자체 집계, 오늘): n / 1,000` 은 앱 인메모리 카운터(`MoPollThrottle`, KST 자정 리셋, 재기동 시 0, 단일 인스턴스)의
 **우리 쪽 측정값**이다. 벤더 월 쿼터(Free 10,000/월)·잔여량은 Octomo 마이페이지 > 사용량에서만 확인한다.
 `n / 1,000` 이 낮아도 한 IP(한 네트워크)는 하루 몫(상한의 1/5)에서 막힐 수 있다(그 네트워크의 상태조회가 503 `SMS_POLL_NETWORK_QUOTA_EXCEEDED`). 그날 첫 몫 도달은 Sentry ERROR 로, 이후 네트워크는 WARN 로그로 알 수 있다. 상한을 올리면 몫도 같이 오른다.
+Octomo 가 429 로 거절하면(월 한도 초과 또는 속도 제한 10초당 100회 — 응답으로 구분되지 않는다) 상태조회가 503 `SMS_VENDOR_QUOTA_EXCEEDED` 가 되고 Sentry 에 `Octomo 수신 조회 거절` ERROR 가 남는다. 잠깐이면 속도 제한이고, 계속되면 월 한도 소진이다 — 월 한도는 **매월 1일**에 초기화된다.
+월 한도의 70%·100% 도달 메일은 마이페이지에서 "알림 이메일"을 따로 등록해야 온다(가입 이메일로는 오지 않는다).
 
 ### 동작 방식·장애 격리
 - 발행은 서비스 트랜잭션 안, 수신은 `@TransactionalEventListener(AFTER_COMMIT)` + `@Async("monitoringTaskExecutor")`.

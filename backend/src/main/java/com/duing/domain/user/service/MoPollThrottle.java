@@ -39,8 +39,9 @@ import org.springframework.util.StringUtils;
  *
  * <p>벤더 호출이 실패하면 호출부가 {@link #releaseDailyQuota} 로 쿼터를 반환한다 — Octomo 장애가
  * 하루 예산을 태워 복구 후에도 503 이 지속되는 자기 소진을 막는다. 실패 콜도 사다리 단계는 전진한다
- * (장애 중 조회 빈도를 낮추는 방향이라 안전). 간격 기록은 토큰 키공간이 무한해 임계 초과 시 오래된
- * 엔트리를 지연 정리한다(무한 누적 방지). 멀티 인스턴스 대응(Redis)은 백로그다 (spec §11.1).
+ * (장애 중 조회 빈도를 낮추는 방향이라 안전). 벤더 429 만 예외로 간격 기록을 지운다 — 한도 안내를 유지하기
+ * 위해서고, 빈도는 세션 토큰 창({@link PhoneVerificationRateLimiter})이 막는다. 간격 기록은 토큰 키공간이 무한해
+ * 임계 초과 시 오래된 엔트리를 지연 정리한다(무한 누적 방지). 멀티 인스턴스 대응(Redis)은 백로그다 (spec §11.1).
  */
 @Slf4j
 @Component
@@ -108,9 +109,9 @@ public class MoPollThrottle {
     }
 
     /**
-     * {@link #tryAcquire} 로 남긴 간격 기록을 지운다 — 쿼터 거절로 실호출이 없었던 폴링용이다. 남겨 두면 바로 다음
-     * 조회가 간격에 걸려 503 대신 200 PENDING 을 받아, 화면의 네트워크 변경 안내가 사라진다. 사다리도 처음부터 다시
-     * 시작하지만 실호출 수는 {@link #reserveDailyQuota} 가 계속 막는다.
+     * {@link #tryAcquire} 로 남긴 간격 기록을 지운다 — 쿼터 거절(자체 상한·벤더 429)로 수신 여부를 확인하지 못한
+     * 폴링용이다. 남겨 두면 바로 다음 조회가 간격에 걸려 503 대신 200 PENDING 을 받아, 화면의 한도 안내가 사라진다.
+     * 사다리도 처음부터 다시 시작하지만 성공한 실호출 수는 {@link #reserveDailyQuota} 가 계속 막는다.
      */
     public void forgetPoll(String token) {
         pollWindowByToken.remove(token);

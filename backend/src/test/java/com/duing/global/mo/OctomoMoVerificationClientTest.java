@@ -9,6 +9,7 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withException;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import java.io.IOException;
@@ -18,6 +19,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
@@ -64,13 +66,25 @@ class OctomoMoVerificationClientTest {
     }
 
     @Test
-    @DisplayName("exists 조회의 5xx 응답은 MoProviderException 으로 변환된다 (호출부가 PENDING 유지)")
+    @DisplayName("exists 조회의 5xx 응답은 한도 초과가 아닌 MoProviderException 으로 변환된다 (호출부가 PENDING 유지)")
     void messageExistsWrapsServerError() {
         mockServer.expect(requestTo(BASE_URL + "/octomo/v1/public/message/exists"))
                 .andRespond(withServerError());
 
         assertThatThrownBy(() -> octomoClient.messageExists("01012345678", "7K3M9PXQ", 5))
-                .isInstanceOf(MoProviderException.class);
+                .isExactlyInstanceOf(MoProviderException.class);
+    }
+
+    @Test
+    @DisplayName("exists 조회의 429(월 한도·속도 제한)는 MoQuotaExceededException 으로 구분된다 (호출부가 사용자에게 알린다)")
+    void messageExistsDistinguishesVendorQuotaExceeded() {
+        mockServer.expect(requestTo(BASE_URL + "/octomo/v1/public/message/exists"))
+                .andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body("{\"statusCode\": 429, \"message\": \"월 API 호출 한도를 초과했습니다.\"}"));
+
+        assertThatThrownBy(() -> octomoClient.messageExists("01012345678", "7K3M9PXQ", 5))
+                .isInstanceOf(MoQuotaExceededException.class);
     }
 
     @Test
