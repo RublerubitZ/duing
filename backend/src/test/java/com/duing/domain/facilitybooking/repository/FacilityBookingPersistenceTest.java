@@ -120,8 +120,8 @@ class FacilityBookingPersistenceTest extends IntegrationTestBase {
     }
 
     @Test
-    @DisplayName("동아리 활성 상태 집계는 지정 상태만 센다")
-    void countByClubIdAndStatusIn() {
+    @DisplayName("동아리 활성 신청 집계는 지정 상태이면서 예약일이 기준일 이후(당일 포함)인 것만 센다")
+    void countActiveBookingsFromDate() {
         Long facilityId = saveFixtures();
         Club club = saveClub();
         User applicant = saveUser();
@@ -131,8 +131,10 @@ class FacilityBookingPersistenceTest extends IntegrationTestBase {
         cancelled.cancelByClub();
         bookingRepository.save(cancelled);
 
-        long active = bookingRepository.countByClubIdAndStatusIn(club.getId(),
-                List.of(BookingStatus.PENDING, BookingStatus.APPROVED));
+        saveBooking(facilityId, club.getId(), applicant.getId(), date.minusDays(1), 9, 10);
+
+        long active = bookingRepository.countByClubIdAndStatusInAndReservationDateGreaterThanEqual(club.getId(),
+                List.of(BookingStatus.PENDING, BookingStatus.APPROVED), date);
 
         assertThat(active).isEqualTo(1);
     }
