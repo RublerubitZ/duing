@@ -49,7 +49,7 @@ class DependencyVersionFloorTest {
                         StringUtils.class.getPackage().getImplementationVersion()),
                 Arguments.of("log4j-api", "2.25.5", "LogManager 패키지 Implementation-Version",
                         LogManager.class.getPackage().getImplementationVersion()),
-                Arguments.of("Tomcat", "10.1.60", "ServerInfo.getServerNumber()",
+                Arguments.of("Tomcat", "10.1.63", "ServerInfo.getServerNumber()",
                         ServerInfo.getServerNumber()),
                 Arguments.of("Jackson", "2.21.7", "jackson-databind PackageVersion.VERSION",
                         PackageVersion.VERSION.toString()),
