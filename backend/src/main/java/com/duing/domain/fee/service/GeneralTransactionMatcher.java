@@ -5,6 +5,10 @@ import com.duing.domain.fee.entity.MatchStatus;
 import com.duing.domain.fee.exception.BankMatchingException;
 import com.duing.domain.fee.repository.FeeBillRepository;
 import com.duing.domain.fee.repository.MatchCandidate;
+import com.duing.domain.fee.repository.PaymentRepository;
+import com.duing.global.time.TimeMapper;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -26,7 +30,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class GeneralTransactionMatcher implements TransactionMatcher {
 
+    private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
+
     private final FeeBillRepository feeBillRepository;
+    private final PaymentRepository paymentRepository;
     private final MatchedPaymentService matchedPaymentService;
 
     // 후보 조회는 트랜잭션 없이(auto-commit) 읽고, 실제 매칭은 createMatchedPayment 가 여는 자체 트랜잭션에 맡긴다.
@@ -58,26 +65,41 @@ public class GeneralTransactionMatcher implements TransactionMatcher {
     }
 
     /**
-     * Tier 규칙으로 자동매칭 대상 후보 1건을 고른다. 좁혀지지 않으면 {@code null}(검토 큐).
+     * Tier 규칙으로 자동매칭 대상 후보 1건을 고른다. 좁혀지지 않거나 이미 수기로 기록된 입금일 수 있으면 {@code null}(검토 큐).
      *
-     * <p>Tier 1(전 은행): 잔액==입금액 후보가 정확히 1건. Tier 2(KB 한정): 후보 2건 이상에서 KB 입금자명으로
-     * 정확히 1건으로 좁혀질 때만 자동매칭. KB 가 아니거나 이름이 비었거나 동명이인으로 1건이 안 되면 보류.
+     * <p>Tier 1(KB 외 은행·입금자명 없음): 후보가 정확히 1건.
+     * Tier 2(KB 이고 입금자명이 있음): 이름이 입금자명과 같은 후보가 정확히 1건. 후보가 1건뿐이어도 이름을 확인한다 —
+     * 실제 입금자가 수기 납부로 후보에서 빠지고 같은 금액의 다른 회원만 남았을 수 있다.
      */
     private MatchCandidate chooseCandidate(BankTransaction transaction, List<MatchCandidate> candidates) {
-        if (candidates.size() == 1) {
-            return candidates.get(0); // Tier 1 (전 은행)
+        boolean depositorNamed = "KB".equals(transaction.getBankCode())
+                && transaction.getCounterparty() != null && !transaction.getCounterparty().isBlank();
+        List<MatchCandidate> eligible = depositorNamed
+                ? candidates.stream()
+                        .filter(candidate -> isDepositor(transaction, candidate.memberName()))
+                        .toList()
+                : candidates;
+        if (eligible.size() != 1 || mayBeRecordedManually(transaction, depositorNamed)) {
+            return null; // Tier 3
         }
-        if (candidates.size() >= 2 && "KB".equals(transaction.getBankCode())
-                && transaction.getCounterparty() != null && !transaction.getCounterparty().isBlank()) {
-            List<MatchCandidate> byName = candidates.stream()
-                    .filter(candidate -> normalize(candidate.memberName())
-                            .equals(normalize(transaction.getCounterparty())))
-                    .toList();
-            if (byName.size() == 1) {
-                return byName.get(0); // Tier 2 (KB 이름 보조)
-            }
-        }
-        return null; // Tier 3
+        return eligible.get(0);
+    }
+
+    /** 이 입금을 운영진이 이미 수기로 기록했을 가능성. 입금자명을 알면 같은 이름의 회원이 낸 납부만, 모르면 동아리 전체를 본다. */
+    // shortcut: 금액이 같고 입금 뒤에 기록한 납부만 본다 — 한 입금을 나눠 적었거나 입금 전에 적은 기록은 못 잡는다. 그런 오매칭이 나오면 넓힌다.
+    private boolean mayBeRecordedManually(BankTransaction transaction, boolean depositorNamed) {
+        // created_at 은 JVM 존 벽시계라 경계도 같은 존으로 옮긴다.
+        LocalDateTime recordedFrom = TimeMapper.seoulToSystemWallClock(
+                LocalDateTime.ofInstant(transaction.getTransactionAt(), SEOUL));
+        List<String> payerNames = paymentRepository.findManualPayerNames(
+                transaction.getClubId(), transaction.getAmount(), recordedFrom);
+        return depositorNamed
+                ? payerNames.stream().anyMatch(payerName -> isDepositor(transaction, payerName))
+                : !payerNames.isEmpty();
+    }
+
+    private static boolean isDepositor(BankTransaction transaction, String memberName) {
+        return normalize(memberName).equals(normalize(transaction.getCounterparty()));
     }
 
     private static String normalize(String value) {

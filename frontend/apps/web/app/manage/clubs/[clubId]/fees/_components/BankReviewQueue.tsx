@@ -32,7 +32,8 @@ function normalizeName(name: string): string {
 }
 
 // 입금자명이 있고(NH/우리는 비어 있음) 매칭 부원명과 다르면 오매칭 가능성 → 총무가 확인하도록 경고를 띄운다.
-// 입금자명이 없으면 대조할 대상이 없어 경고하지 않는다(대리 입금처럼 다른 게 정상인 경우도 있어 매칭 로직은 그대로다).
+// 입금자명이 없으면 대조할 대상이 없어 경고하지 않는다. 대리 입금처럼 다른 게 정상인 경우도 있어 승인은 막지 않는다
+// (자동매칭은 KB 입금이면 이름이 같을 때만 된다).
 function hasNameMismatch(counterparty: string | null, matchedMemberName: string | null): boolean {
   if (!counterparty || !matchedMemberName) return false;
   return normalizeName(counterparty) !== normalizeName(matchedMemberName);
