@@ -1,4 +1,4 @@
-import { isKakaoLoginEnabled } from '@/app/_lib/kakaoLogin';
+import { isKakaoLoginEnabled } from '@/app/_lib/kakaoLoginEnabled';
 
 /**
  * 공용 PC 안내 — 두잉에서 로그아웃해도 브라우저의 카카오 로그인은 남아, 다음 사람이 카카오 버튼만 눌러 내 계정으로 들어올 수 있다.

@@ -64,7 +64,11 @@ function setStatus(status: AuthStatus) {
 }
 
 describe('UserMenu', () => {
-  afterEach(() => vi.useRealTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+    window.localStorage.removeItem('duing.kakao.used');
+  });
 
   beforeEach(() => {
     useAuthStore.setState(useAuthStore.getInitialState(), true);
@@ -140,7 +144,6 @@ describe('UserMenu', () => {
     expect(screen.queryAllByText(/카카오 계정에서도 로그아웃해 주세요/)).toHaveLength(noticeCount);
     expect(window.localStorage.getItem('duing.kakao.used')).toBeNull();
     expect(window.sessionStorage).toHaveLength(0);
-    vi.unstubAllEnvs();
   });
 
   // 다른 탭 때문에 막혔으면 누를 때의 표지로 고른 문구(비면 로그아웃됨, 사용자가 있으면 못 함), 진짜 오프라인이면 지금 문구 그대로.
@@ -151,6 +154,8 @@ describe('UserMenu', () => {
     ['로그아웃으로 막힌 뒤 다른 탭이 다시 로그인(표지에 사용자)', ENDED_TEXT, '3', LOGOUT_BLOCKED_TEXT],
     ['진짜 오프라인(표지 그대로)', NETWORK_ERROR_MESSAGE, '1', OFFLINE_LOGOUT_TEXT],
   ])('로그아웃 실패 문구 — %s', async (_label, rejectedMessage, sharedSessionUser, expectedToast) => {
+    vi.stubEnv('NEXT_PUBLIC_KAKAO_REST_API_KEY', 'test-rest-api-key');
+    window.localStorage.setItem('duing.kakao.used', '1');
     setStatus('authenticated');
     if (sharedSessionUser !== null) window.localStorage.setItem(SESSION_USER_KEY, sharedSessionUser);
     mockLogout.mockRejectedValueOnce(new ApiError(0, rejectedMessage, undefined, 'NETWORK'));
@@ -164,6 +169,9 @@ describe('UserMenu', () => {
 
     expect(await screen.findByText(expectedToast)).toBeInTheDocument();
     expect(mockRefresh).not.toHaveBeenCalled();
+    // 로그아웃하지 못했으면 카카오 안내도 아직이다 — 표시를 남겨 성공할 때 알린다.
+    expect(screen.queryByText(/카카오 계정에서도 로그아웃해 주세요/)).not.toBeInTheDocument();
+    expect(window.localStorage.getItem('duing.kakao.used')).toBe('1');
     // 막혔으면 '로그아웃하지 못했습니다' 는 뜨지 않는다(오프라인 행은 그 문구 하나).
     expect(screen.queryAllByText(/로그아웃하지 못했습니다/)).toHaveLength(
       expectedToast === OFFLINE_LOGOUT_TEXT ? 1 : 0,
