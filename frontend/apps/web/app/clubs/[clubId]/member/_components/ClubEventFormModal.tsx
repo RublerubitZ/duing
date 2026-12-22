@@ -1,14 +1,14 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { ApiError, httpFallbackMessage } from '@duing/api';
 import { createClubEventSchema } from '@duing/schemas';
 import type { CreateClubEventInput } from '@duing/schemas';
 import { useCreateClubEventMutation, useUpdateClubEventMutation } from '@duing/hooks';
-import { useBackDismiss } from '@/app/_lib/backDismiss';
 import { cn } from '@/app/_lib/cn';
+import { useFormModalClose } from '@/app/_lib/useFormModalClose';
 import { ButtonSpinner } from '@/components/loading/Spinner';
 
 type CommonProps = { clubId: number; onClose: () => void };
@@ -22,31 +22,18 @@ type Props =
     });
 
 export function ClubEventFormModal(props: Props) {
-  useBackDismiss(true, props.onClose);
-  const overlayRef = useRef<HTMLDivElement>(null);
   const createMutation = useCreateClubEventMutation(props.clubId);
   const updateMutation = useUpdateClubEventMutation(props.clubId);
 
   const {
     register,
     handleSubmit,
+    watch,
     formState: { errors, isSubmitting },
   } = useForm<CreateClubEventInput>({
     resolver: zodResolver(createClubEventSchema),
     defaultValues: props.mode === 'edit' ? props.defaultValues : undefined,
   });
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') props.onClose();
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, [props]);
-
-  const handleOverlayClick = (event: React.MouseEvent<HTMLDivElement>) => {
-    if (event.target === overlayRef.current) props.onClose();
-  };
 
   // datetime-local 입력(KST 벽시계, Schedule Time)은 원문 그대로 초만 붙여 전송한다.
   // new Date(...).toISOString() 은 UTC 로 변환되어 백엔드 LocalDateTime 에 -9시간으로 저장된다 (/TIMEZONE.md)
@@ -88,13 +75,23 @@ export function ClubEventFormModal(props: Props) {
   };
 
   const isPending = createMutation.isPending || updateMutation.isPending;
+
+  const fieldsSnapshot = JSON.stringify(
+    watch(['title', 'startAt', 'endAt', 'location', 'description']).map((value) => value ?? ''),
+  );
+  const [initialFieldsSnapshot] = useState(fieldsSnapshot);
+  const { requestClose, overlayProps, closeDialogs } = useFormModalClose({
+    isDirty: fieldsSnapshot !== initialFieldsSnapshot,
+    isSaving: isPending,
+    onClose: props.onClose,
+  });
+
   // 한 창에서는 자기 mode 의 mutation 만 실행돼 다른 쪽은 늘 null 이다. 다시 제출하면 새 mutation 이 null 로 시작한다.
   const saveError = createMutation.error ?? updateMutation.error;
 
   return (
     <div
-      ref={overlayRef}
-      onClick={handleOverlayClick}
+      {...overlayProps}
       className="fixed inset-0 z-50 flex items-center justify-center bg-ink/35 p-4 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
@@ -185,8 +182,9 @@ export function ClubEventFormModal(props: Props) {
           <div className="flex shrink-0 gap-2 border-t border-line px-6 py-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
             <button
               type="button"
-              onClick={props.onClose}
-              className="flex-1 rounded-xl border border-line py-3 text-sm font-semibold text-charcoal-2 hover:bg-graysoft"
+              onClick={requestClose}
+              disabled={isPending}
+              className="flex-1 rounded-xl border border-line py-3 text-sm font-semibold text-charcoal-2 hover:bg-graysoft disabled:cursor-not-allowed disabled:opacity-60"
             >
               취소
             </button>
@@ -205,6 +203,7 @@ export function ClubEventFormModal(props: Props) {
           </div>
         </form>
       </div>
+      {closeDialogs}
     </div>
   );
 }

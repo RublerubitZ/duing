@@ -47,11 +47,11 @@ export function JoinCodeLanding({ code }: { code: string }) {
   async function requestJoin() {
     try {
       await createJoinRequest.mutateAsync();
-      // 자동 승인 링크는 신청이 곧 가입이라 "승인되면 알려드릴게요"가 사실과 다르다.
+      // 자동 승인 링크는 신청이 곧 가입이다. 승인을 기다리는 링크는 결과 알림이 없으므로 알려 준다고 말하지 않는다.
       addToast(
         check.data?.autoApprove
           ? '가입이 완료되었습니다.'
-          : '가입 신청을 보냈어요. 승인되면 알려드릴게요.',
+          : '가입 신청을 보냈어요. 운영진이 승인하면 동아리 회원으로 등록돼요.',
       );
     } catch (requestError) {
       // 409 사유(사용 불가 코드·이미 가입·대기 중 요청)는 서버 문구로만 구분된다 — 그대로 보여준다.

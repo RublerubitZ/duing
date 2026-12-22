@@ -270,13 +270,15 @@ export function RecruitmentForm(props: RecruitmentFormProps) {
     draftOwner === undefined ? null : loadRecruitmentDraft(draftOwner),
   );
 
-  // 수정 모드 미저장 이탈 가드 — 저장 성공 시 페이지가 이동하므로 baseline 갱신은 필요 없다.
-  const editSnapshot = JSON.stringify({
-    title, content, startDate, endDate, capacity, useInterview,
-    interviewStartDate, interviewEndDate, showApplicantCount, questionItems,
+  // 미저장 이탈 가드 — 수정과 양식 복제만. 일반 새 작성은 임시저장이 남는다. 저장 성공 시 페이지가 이동하므로 baseline 갱신은 필요 없다.
+  const formSnapshot = JSON.stringify({
+    title, content, startDate, endDate, isAlwaysOpen, capacity, applicationMode, externalFormUrl, useInterview,
+    interviewStartDate, interviewEndDate, showApplicantCount, targetRole, questionItems,
   });
-  const [editBaseline] = useState(editSnapshot);
-  const { leaveDialog } = useUnsavedChangesGuard(isEditMode && editSnapshot !== editBaseline);
+  const [formBaseline] = useState(formSnapshot);
+  const { leaveDialog } = useUnsavedChangesGuard(
+    (isEditMode || cloneSeed !== null) && formSnapshot !== formBaseline,
+  );
 
   const isSelfForm = isEditMode ? initialData?.applicationMode === 'SELF' : applicationMode === 'SELF';
 

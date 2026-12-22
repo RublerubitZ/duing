@@ -4,6 +4,7 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import type { CreateFederationFaqPayload } from '@duing/types';
 import { useFederationFaqCategoriesQuery } from '@duing/hooks';
+import { useUnsavedChangesGuard } from '@/app/_lib/useUnsavedChangesGuard';
 import { ButtonSpinner } from '@/components/loading/Spinner';
 
 // CreateFederationFaqPayload 와 UpdateFederationFaqPayload 가 동일 필드 구성이라
@@ -28,6 +29,12 @@ type Props = {
 
 export function FaqForm({ initialState, submitLabel, isSubmitting, onSubmit, errorMessage }: Props) {
   const [state, setState] = useState<FaqFormState>(initialState);
+
+  // 새로고침·다른 메뉴로 나가기 전에 묻는다. 저장에 성공하면 페이지가 이동하므로 기준은 처음 값 하나면 된다.
+  const snapshot = JSON.stringify(state);
+  const [initialSnapshot] = useState(snapshot);
+  const { leaveDialog } = useUnsavedChangesGuard(snapshot !== initialSnapshot);
+
   const categoriesQuery = useFederationFaqCategoriesQuery();
 
   const update = <K extends keyof FaqFormState>(key: K, value: FaqFormState[K]) => {
@@ -112,6 +119,7 @@ export function FaqForm({ initialState, submitLabel, isSubmitting, onSubmit, err
           className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-ink text-paper text-[13.5px] font-semibold disabled:opacity-50"
         >{isSubmitting && <ButtonSpinner />}{submitLabel}</button>
       </div>
+      {leaveDialog}
     </form>
   );
 }

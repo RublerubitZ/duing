@@ -1,7 +1,8 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
+import { useUnsavedChangesGuard } from '@/app/_lib/useUnsavedChangesGuard';
 import { ButtonSpinner } from '@/components/loading/Spinner';
 import { NOTICE_CATEGORY_OPTIONS } from '../../../notices/_lib/categoryLabels';
 import { ImageUploader } from '../../../_components/ImageUploader';
@@ -20,6 +21,17 @@ type Props = {
 
 export function NoticeForm({ initialState, submitLabel, isSubmitting, onSubmit, errorMessage }: Props) {
   const [state, setState] = useState<NoticeFormState>(initialState);
+
+  // 새로고침·다른 메뉴로 나가기 전에 묻는다. 저장에 성공하면 페이지가 이동하므로 기준은 처음 값 하나면 된다.
+  // 본문은 에디터가 시드를 처음 직렬화한 HTML 을 기준으로 견준다 — 폼을 연 것만으로 바뀐 것으로 보지 않게(ClubInfoForm 과 같은 기준).
+  const contentBaselineRef = useRef<string | null>(null);
+  const snapshot = JSON.stringify({ ...state, content: null });
+  const [initialSnapshot] = useState(snapshot);
+  const { leaveDialog } = useUnsavedChangesGuard(
+    snapshot !== initialSnapshot ||
+      (contentBaselineRef.current !== null && state.content !== contentBaselineRef.current),
+  );
+
   const tagInputId = useId();
 
   const update = <K extends keyof NoticeFormState>(key: K, value: NoticeFormState[K]) => {
@@ -70,7 +82,10 @@ export function NoticeForm({ initialState, submitLabel, isSubmitting, onSubmit, 
         <NoticeRichEditorLazy
           value={state.content}
           format={state.contentFormat}
-          onChange={(html) => update('content', html)}
+          onChange={(html) => {
+            if (contentBaselineRef.current === null) contentBaselineRef.current = html;
+            update('content', html);
+          }}
         />
       </div>
 
@@ -217,6 +232,7 @@ export function NoticeForm({ initialState, submitLabel, isSubmitting, onSubmit, 
           className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-ink text-paper text-[13.5px] font-semibold disabled:opacity-50"
         >{isSubmitting && <ButtonSpinner />}{submitLabel}</button>
       </div>
+      {leaveDialog}
     </form>
   );
 }

@@ -8,6 +8,7 @@ import {
 import type { ApplicationEvaluation } from '@duing/types';
 import { ConfirmDialog } from '@/app/_components/ConfirmDialog';
 import { useToast } from '@/app/_components/toast/ToastProvider';
+import { useUnsavedChangesGuard } from '@/app/_lib/useUnsavedChangesGuard';
 import { CLOSED_EVALUATION_NOTICE, toWriteFailureMessage } from './closedRecruitment';
 
 type Props = {
@@ -27,6 +28,14 @@ export function MyEvaluationCard({ applicationId, myEvaluation, readOnly = false
   const upsertMutation = useUpsertMyApplicationEvaluationMutation();
   const deleteMutation = useDeleteMyApplicationEvaluationMutation();
   const { addToast } = useToast();
+
+  // 비어 있으면 잃을 것이 없다 — 삭제 직후 재조회 전까지 옛 평가와 견줘 묻지 않게 한다. 메모는 저장과 같이 앞뒤 공백을 떼고 견준다.
+  const hasUnsavedInput =
+    isEditing &&
+    !readOnly &&
+    (score !== null || memo.trim() !== '') &&
+    (score !== (myEvaluation?.score ?? null) || memo.trim() !== (myEvaluation?.memo ?? ''));
+  const { leaveDialog } = useUnsavedChangesGuard(hasUnsavedInput);
 
   const handleSave = async () => {
     // 점수 미선택은 저장 버튼이 이미 잠그지만, 키보드·연타 경로까지 같은 규칙으로 닫는다.
@@ -108,6 +117,8 @@ export function MyEvaluationCard({ applicationId, myEvaluation, readOnly = false
             setDeleteError(null);
           }}
         />
+        {/* 저장이 끝나기 전에 연 이탈 확인은 보기 화면으로 바뀌어도 이어서 답할 수 있어야 한다. */}
+        {leaveDialog}
       </section>
     );
   }
@@ -185,6 +196,7 @@ export function MyEvaluationCard({ applicationId, myEvaluation, readOnly = false
           </button>
         )}
       </div>
+      {leaveDialog}
     </section>
   );
 }

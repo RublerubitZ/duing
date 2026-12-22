@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, it, expect, beforeAll, afterEach, afterAll, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { setupServer } from 'msw/node';
@@ -6,8 +6,9 @@ import { http, HttpResponse } from 'msw';
 import { createApiClient } from '@duing/api';
 import { ApiClientProvider, userQueryKeys } from '@duing/hooks';
 
+const mockRouterPush = vi.fn();
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn(), refresh: vi.fn() }),
+  useRouter: () => ({ push: mockRouterPush, replace: vi.fn(), back: vi.fn(), refresh: vi.fn() }),
 }));
 
 import NewRecruitmentPage from '@/app/manage/clubs/[clubId]/recruitments/new/page';
@@ -69,6 +70,32 @@ function renderPage(searchParams: { cloneFrom?: string }) {
 }
 
 describe('NewRecruitmentPage — 양식 복제', () => {
+  it('복제한 내용을 고친 뒤 취소하면 묻고, 나가기를 골라야 이동한다', async () => {
+    mockRouterPush.mockClear();
+    server.use(sourceRecruitmentHandler());
+    renderPage({ cloneFrom: String(SOURCE_ID) });
+
+    fireEvent.change(await screen.findByPlaceholderText('모집 공고 제목을 입력하세요'), {
+      target: { value: '10기 신입 모집' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '취소' }));
+
+    expect(await screen.findByRole('dialog', { name: '저장하지 않은 변경이 있어요' })).toBeInTheDocument();
+    expect(mockRouterPush).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: '나가기' }));
+    expect(mockRouterPush).toHaveBeenCalledWith('/manage/clubs/1/recruitments');
+  });
+
+  it('복제한 내용을 고치지 않았으면 취소가 묻지 않고 바로 이동한다', async () => {
+    mockRouterPush.mockClear();
+    server.use(sourceRecruitmentHandler());
+    renderPage({ cloneFrom: String(SOURCE_ID) });
+
+    await screen.findByPlaceholderText('모집 공고 제목을 입력하세요');
+    fireEvent.click(screen.getByRole('button', { name: '취소' }));
+    expect(mockRouterPush).toHaveBeenCalledWith('/manage/clubs/1/recruitments');
+  });
+
   it('cloneFrom 쿼리가 없으면 평소처럼 빈 폼을 연다', async () => {
     // 진행 중 모집이 없어야 폼이 열린다 — 목록을 비워 진입 차단 판정을 명시적으로 통과시킨다.
     server.use(

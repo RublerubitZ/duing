@@ -1,11 +1,12 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { describe, expect, it, onTestFinished, vi, beforeEach } from 'vitest';
 
 import { ApiError } from '@duing/api';
 
 /* ── 모듈 모킹 ─────────────────────────────────────────────── */
 const mockCreateMutateAsync = vi.fn();
+let isCreateSuccess = false;
 // InquiryCreatePage 가 렌더하는 InquiryImageUploader 가 내부에서 사용.
 const mockUploadMutateAsync = vi.fn();
 
@@ -13,7 +14,7 @@ const mockUploadMutateAsync = vi.fn();
 vi.mock('@/app/_components/HomeNav', () => ({ HomeNav: () => <nav data-testid="home-nav" /> }));
 
 vi.mock('@duing/hooks', () => ({
-  useCreateFederationInquiryMutation: () => ({ mutateAsync: mockCreateMutateAsync, isPending: false }),
+  useCreateFederationInquiryMutation: () => ({ mutateAsync: mockCreateMutateAsync, isPending: false, isSuccess: isCreateSuccess }),
   useFileUploadMutation: () => ({ mutateAsync: mockUploadMutateAsync, isPending: false }),
 }) satisfies Partial<Record<keyof typeof import('@duing/hooks'), unknown>>);
 
@@ -112,5 +113,45 @@ describe('InquiryCreatePage', () => {
   it('공통 상단바를 렌더한다', () => {
     render(<InquiryCreatePage />);
     expect(screen.getByTestId('home-nav')).toBeInTheDocument();
+  });
+});
+
+function isUnloadBlocked(): boolean {
+  const unloadEvent = new Event('beforeunload', { cancelable: true });
+  window.dispatchEvent(unloadEvent);
+  return unloadEvent.defaultPrevented;
+}
+
+describe('InquiryCreatePage — 저장하지 않은 글의 이탈 경고', () => {
+  it('쓰기 전에는 묻지 않고, 내용을 쓴 뒤 내 문의로 나가려 하면 묻는다', async () => {
+    const user = userEvent.setup();
+    render(<InquiryCreatePage />);
+    expect(isUnloadBlocked()).toBe(false);
+
+    await user.type(screen.getByLabelText('내용'), '긴 문의 내용');
+    expect(isUnloadBlocked()).toBe(true);
+    await user.click(screen.getByRole('link', { name: '내 문의' }));
+    expect(screen.getByRole('dialog', { name: '저장하지 않은 변경이 있어요' })).toBeInTheDocument();
+  });
+
+  it('등록에 성공해 이동하는 동안에는 묻지 않는다', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<InquiryCreatePage />);
+    await user.type(screen.getByLabelText('내용'), '긴 문의 내용');
+    isCreateSuccess = true;
+    onTestFinished(() => {
+      isCreateSuccess = false;
+    });
+    rerender(<InquiryCreatePage />);
+    expect(isUnloadBlocked()).toBe(false);
+  });
+
+  it('사진을 올리는 중에도 묻는다', async () => {
+    URL.createObjectURL = vi.fn(() => 'blob:mock-preview-url');
+    URL.revokeObjectURL = vi.fn();
+    mockUploadMutateAsync.mockReturnValue(new Promise(() => {}));
+    const { container } = render(<InquiryCreatePage />);
+    await userEvent.setup().upload(container.querySelector<HTMLInputElement>('input[type="file"]')!, makeFile('a.png'));
+    expect(isUnloadBlocked()).toBe(true);
   });
 });

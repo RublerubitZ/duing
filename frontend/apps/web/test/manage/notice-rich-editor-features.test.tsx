@@ -128,7 +128,8 @@ describe('NoticeRichEditor 링크 인라인 입력', () => {
     fireEvent.click(screen.getByLabelText('링크'));
     const documentKeydownSpy = vi.fn();
     document.addEventListener('keydown', documentKeydownSpy);
-    fireEvent.keyDown(screen.getByLabelText('링크 URL'), { key: 'Escape' });
+    // 실제 앱은 React 루트가 document 라 stopPropagation 만으로는 모달의 리스너를 못 막는다 — preventDefault 도 해야 useFormModalClose 가 건너뛴다.
+    expect(fireEvent.keyDown(screen.getByLabelText('링크 URL'), { key: 'Escape' })).toBe(false);
     document.removeEventListener('keydown', documentKeydownSpy);
     expect(documentKeydownSpy).not.toHaveBeenCalled();
     expect(screen.queryByLabelText('링크 URL')).toBeNull();
@@ -142,5 +143,21 @@ describe('NoticeRichEditor 링크 인라인 입력', () => {
     fireEvent.keyDown(screen.getByLabelText('링크 URL'), { key: 'Enter', keyCode: 229 });
     // 조합 확정 Enter 는 무시 — 입력 행이 그대로 열려 있어야 한다.
     expect(screen.getByLabelText('링크 URL')).toBeInTheDocument();
+  });
+});
+
+describe('NoticeRichEditor 변경 기준', () => {
+  it('목록으로 끝나는 본문은 처음 알린 HTML 이 커서를 놓은 뒤에도 그대로다 — 열기만 한 글을 바뀐 것으로 보지 않게', async () => {
+    const onChange = vi.fn<(html: string) => void>();
+    const { container } = render(
+      <NoticeRichEditor value="<p>안내</p><ul><li><p>하나</p></li></ul>" format="HTML" onChange={onChange} />,
+    );
+    await waitFor(() => expect(onChange).toHaveBeenCalled());
+    const baseline = onChange.mock.calls[0]![0];
+
+    fireEvent.focus(container.querySelector('.ProseMirror')!);
+    await waitFor(() => expect(screen.getByLabelText('굵게')).toBeInTheDocument());
+    expect(onChange.mock.calls.at(-1)![0]).toBe(baseline);
+    expect(baseline).toContain('하나');
   });
 });

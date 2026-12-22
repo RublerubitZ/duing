@@ -9,6 +9,7 @@ import {
   isGlobalEventCategory,
 } from '../_lib/categoryLabels';
 import type { GlobalEventFormState } from '../_lib/parseGlobalEventFormState';
+import { useUnsavedChangesGuard } from '@/app/_lib/useUnsavedChangesGuard';
 import { ButtonSpinner } from '@/components/loading/Spinner';
 import { ImageUploader } from '../../../_components/ImageUploader';
 
@@ -45,6 +46,12 @@ export function AdminGlobalEventForm({
   errorMessage,
 }: Props) {
   const [state, setState] = useState<GlobalEventFormState>(initialState);
+
+  // 새로고침·다른 메뉴로 나가기 전에 묻는다. 저장에 성공하면 페이지가 이동하므로 기준은 처음 값 하나면 된다.
+  const snapshot = JSON.stringify(state);
+  const [initialSnapshot] = useState(snapshot);
+  const { leaveDialog } = useUnsavedChangesGuard(snapshot !== initialSnapshot);
+
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<keyof GlobalEventFormState, string>>>({});
 
   const update = <K extends keyof GlobalEventFormState>(key: K, value: GlobalEventFormState[K]) => {
@@ -194,6 +201,7 @@ export function AdminGlobalEventForm({
           {isSubmitting && <ButtonSpinner />}{submitLabel}
         </button>
       </div>
+      {leaveDialog}
     </form>
   );
 }
