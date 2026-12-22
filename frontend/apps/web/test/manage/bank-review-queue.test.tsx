@@ -45,7 +45,7 @@ const mockFeeBillsByUserId = vi.fn<(userId?: number) => FeeBill[]>(() => []);
 const mockFeeBillsQueryOptions = vi.fn<(options: unknown) => void>();
 
 // status 필터별로 다른 페이지를 돌려준다
-// (PENDING=검토 큐, AUTO_MATCHED=자동 매칭, MANUAL_MATCHED=수동 매칭 — 둘은 '매칭 내역'으로 합쳐 노출).
+// (PENDING=검토 큐, [AUTO_MATCHED, MANUAL_MATCHED]=매칭 내역 — 자동·수동을 한 번에 조회한다).
 const mockPendingContent = vi.fn<() => BankTransaction[]>(() => []);
 const mockAutoMatchedContent = vi.fn<() => BankTransaction[]>(() => []);
 const mockManualMatchedContent = vi.fn<() => BankTransaction[]>(() => []);
@@ -54,24 +54,17 @@ const mockManualMatchedContent = vi.fn<() => BankTransaction[]>(() => []);
 const mockPendingError = vi.fn<(page: number) => unknown | null>(() => null);
 const PAGE_SIZE = 20;
 
-function matchedContentFor(status?: string): BankTransaction[] {
-  if (status === 'AUTO_MATCHED') return mockAutoMatchedContent();
-  if (status === 'MANUAL_MATCHED') return mockManualMatchedContent();
-  return mockPendingContent();
-}
-
 vi.mock('@duing/hooks', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@duing/hooks')>()),
-  useBankTransactionsQuery: (clubId: number, params: { status?: string; page?: number }) => {
+  useBankTransactionsQuery: (clubId: number, params: { status?: string | string[]; page?: number }) => {
     void clubId;
     const page = params.page ?? 0;
-    const isMatchedQuery =
-      params.status === 'AUTO_MATCHED' || params.status === 'MANUAL_MATCHED';
+    const isMatchedQuery = Array.isArray(params.status);
     const pendingError = isMatchedQuery ? null : mockPendingError(page);
     if (pendingError !== null) {
       return { data: undefined, isLoading: false, isError: true, error: pendingError };
     }
-    const all = matchedContentFor(params.status);
+    const all = isMatchedQuery ? [...mockAutoMatchedContent(), ...mockManualMatchedContent()] : mockPendingContent();
     const totalPages = Math.ceil(all.length / PAGE_SIZE);
     return {
       data: {

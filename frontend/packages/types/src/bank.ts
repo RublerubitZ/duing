@@ -90,9 +90,9 @@ export type BankMatchingStatus = {
 };
 
 // GET /leader/clubs/{clubId}/bank-transactions 의 동적 필터 + 페이지네이션 쿼리.
-// status 미지정 시 백엔드는 PENDING 으로 기본 동작한다.
+// status 미지정 시 백엔드는 PENDING 으로 기본 동작한다. 여러 개 주면 한 목록으로 합쳐 최신순 페이지로 나눈다.
 export type BankTransactionSearchParams = {
-  status?: MatchStatus;
+  status?: MatchStatus | MatchStatus[];
   page?: number;
   size?: number;
 };

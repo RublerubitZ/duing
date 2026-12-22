@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 
 import { ApiError } from '@duing/api';
 import {
@@ -10,7 +10,7 @@ import {
   useIgnoreTransactionMutation,
   useUnmatchTransactionMutation,
 } from '@duing/hooks';
-import type { BankTransaction, MatchCandidate } from '@duing/types';
+import type { BankTransaction, MatchCandidate, MatchStatus } from '@duing/types';
 
 import { useToast } from '@/app/_components/toast/ToastProvider';
 
@@ -53,124 +53,113 @@ function mutationErrorMessage(error: unknown, fallback: string): string {
   return fallback;
 }
 
+// 자동·수동 매칭을 한 번에 조회해 '매칭 내역' 한 목록으로 보여준다.
+const MATCHED_STATUSES: MatchStatus[] = ['AUTO_MATCHED', 'MANUAL_MATCHED'];
+
 export function BankReviewQueue({ clubId }: BankReviewQueueProps) {
+  return (
+    <div className="space-y-8">
+      <TransactionSection
+        clubId={clubId}
+        status="PENDING"
+        title="검토 대기"
+        emptyMessage="검토할 입금 거래가 없습니다."
+        notice={
+          <p className="break-keep text-xs text-charcoal-3">
+            청구에 이미 &lsquo;납부 기록&rsquo;을 남긴 입금이면 승인·매칭하지 말고 &lsquo;무시&rsquo;를 눌러 주세요. 승인·매칭하면 다른 청구까지 납부 처리될 수 있어요.
+          </p>
+        }
+        renderTransaction={(transaction) => (
+          <PendingTransactionCard key={transaction.id} clubId={clubId} transaction={transaction} />
+        )}
+      />
+      <TransactionSection
+        clubId={clubId}
+        status={MATCHED_STATUSES}
+        title="매칭 내역"
+        emptyMessage="매칭된 거래가 없습니다."
+        renderTransaction={(transaction) => (
+          <MatchedTransactionRow key={transaction.id} clubId={clubId} transaction={transaction} />
+        )}
+      />
+    </div>
+  );
+}
+
+type TransactionSectionProps = {
+  clubId: number;
+  status: MatchStatus | MatchStatus[];
+  title: string;
+  emptyMessage: string;
+  notice?: ReactNode;
+  renderTransaction: (transaction: BankTransaction) => ReactNode;
+};
+
+function TransactionSection({ clubId, status, title, emptyMessage, notice, renderTransaction }: TransactionSectionProps) {
   const [page, setPage] = useState(0);
   const {
-    data: pendingPage,
-    isError: isPendingError,
-    fetchStatus: pendingFetchStatus,
-  } = useBankTransactionsQuery(clubId, { status: 'PENDING', page });
-  const {
-    data: autoMatchedPage,
-    isLoading: isAutoMatchedLoading,
-    isError: isAutoMatchedError,
-  } = useBankTransactionsQuery(clubId, { status: 'AUTO_MATCHED' });
-  const {
-    data: manualMatchedPage,
-    isLoading: isManualMatchedLoading,
-    isError: isManualMatchedError,
-  } = useBankTransactionsQuery(clubId, { status: 'MANUAL_MATCHED' });
+    data: transactionPage,
+    isError,
+    fetchStatus,
+  } = useBankTransactionsQuery(clubId, { status, page });
 
-  // 승인·무시로 지금 페이지가 범위 밖이 되면 마지막 유효 페이지로 옮긴다(청구 목록 BillList 와 같은 보정).
+  // 승인·무시·매칭취소로 지금 페이지가 범위 밖이 되면 마지막 유효 페이지로 옮긴다(청구 목록 BillList 와 같은 보정).
   // 다시 받는 중에는 판단하지 않는다 — 무효 표시된 옛 캐시는 지난 totalPages 를 들고 있다.
-  const loadedTotalPages = pendingFetchStatus === 'idle' ? pendingPage?.totalPages : undefined;
+  const loadedTotalPages = fetchStatus === 'idle' ? transactionPage?.totalPages : undefined;
   useEffect(() => {
     if (loadedTotalPages === undefined) return;
     const lastPage = Math.max(0, loadedTotalPages - 1);
     if (page > lastPage) setPage(lastPage);
   }, [loadedTotalPages, page]);
 
-  const isPendingEmpty = !pendingPage?.content.length;
-
-  // 매칭 상태 필터가 단일 값이라 자동/수동 매칭을 각각 조회한 뒤 합쳐 하나의 '매칭 내역' 목록으로 보여준다.
-  const isMatchedLoading = isAutoMatchedLoading || isManualMatchedLoading;
-  const isMatchedError = isAutoMatchedError || isManualMatchedError;
-  const matchedTransactions = [
-    ...(autoMatchedPage?.content ?? []),
-    ...(manualMatchedPage?.content ?? []),
-  ].sort((first, second) => second.transactionAt.localeCompare(first.transactionAt));
+  const isEmpty = !transactionPage?.content.length;
 
   return (
-    <div className="space-y-8">
-      <section data-pagination-anchor="" className="space-y-3 scroll-mt-16 md:scroll-mt-6">
-        <h2 className="text-sm font-bold text-ink">검토 대기</h2>
-        {/* 다시 받기만 실패했으면 받아 둔 목록을 둔다 — 열려 있던 확인 창이 함께 사라지지 않게. */}
-        {isPendingError && isPendingEmpty ? (
-          <>
-            <QueryErrorCard />
-            {/* 페이지를 옮긴 직후의 실패엔 페이지 버튼이 없다 — 돌아갈 길을 둔다. */}
-            {page > 0 && (
-              <div className="text-center">
-                <button
-                  type="button"
-                  onClick={(event) => {
-                    setPage(0);
-                    scrollToPaginatedListStart(event.currentTarget);
-                  }}
-                  className="rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:bg-graysoft"
-                >
-                  첫 페이지로
-                </button>
-              </div>
-            )}
-          </>
-        ) : pendingPage === undefined || (isPendingEmpty && pendingFetchStatus !== 'idle') ? (
-          // 받는 중인데 목록이 비면(비웠던 쪽으로 다시 감 등) "없습니다"를 단정하지 않고 로딩으로 둔다(BillList 와 같은 기준).
-          <LoadingGate label="검토 대기 거래 불러오는 중" className="min-h-0 py-8" />
-        ) : pendingPage.totalElements === 0 ? (
-          <div className="rounded-xl border border-dashed border-line px-6 py-10 text-center">
-            <p className="text-sm text-charcoal-2">검토할 입금 거래가 없습니다.</p>
-          </div>
-        ) : (
-          <>
-            <p className="break-keep text-xs text-charcoal-3">
-              청구에 이미 &lsquo;납부 기록&rsquo;을 남긴 입금이면 승인·매칭하지 말고 &lsquo;무시&rsquo;를 눌러 주세요. 승인·매칭하면 다른 청구까지 납부 처리될 수 있어요.
-            </p>
-            <ul className="space-y-3">
-              {pendingPage.content.map((transaction) => (
-                <PendingTransactionCard
-                  key={transaction.id}
-                  clubId={clubId}
-                  transaction={transaction}
-                />
-              ))}
-            </ul>
-            <Pagination
-              page={page}
-              totalPages={pendingPage.totalPages}
-              onChange={setPage}
-              ariaLabel="검토 대기 페이지"
-              totalElements={pendingPage.totalElements}
-              pageSize={pendingPage.size}
-              className="flex-wrap"
-            />
-          </>
-        )}
-      </section>
-
-      <section className="space-y-3">
-        <h2 className="text-sm font-bold text-ink">매칭 내역</h2>
-        {isMatchedLoading ? (
-          <LoadingGate label="매칭 내역 불러오는 중" className="min-h-0 py-8" />
-        ) : isMatchedError ? (
+    <section data-pagination-anchor="" className="space-y-3 scroll-mt-16 md:scroll-mt-6">
+      <h2 className="text-sm font-bold text-ink">{title}</h2>
+      {/* 다시 받기만 실패했으면 받아 둔 목록을 둔다 — 열려 있던 확인 창이 함께 사라지지 않게. */}
+      {isError && isEmpty ? (
+        <>
           <QueryErrorCard />
-        ) : matchedTransactions.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-line px-6 py-10 text-center">
-            <p className="text-sm text-charcoal-2">매칭된 거래가 없습니다.</p>
-          </div>
-        ) : (
-          <ul className="space-y-3">
-            {matchedTransactions.map((transaction) => (
-              <MatchedTransactionRow
-                key={transaction.id}
-                clubId={clubId}
-                transaction={transaction}
-              />
-            ))}
-          </ul>
-        )}
-      </section>
-    </div>
+          {/* 페이지를 옮긴 직후의 실패엔 페이지 버튼이 없다 — 돌아갈 길을 둔다. */}
+          {page > 0 && (
+            <div className="text-center">
+              <button
+                type="button"
+                onClick={(event) => {
+                  setPage(0);
+                  scrollToPaginatedListStart(event.currentTarget);
+                }}
+                className="rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:bg-graysoft"
+              >
+                첫 페이지로
+              </button>
+            </div>
+          )}
+        </>
+      ) : transactionPage === undefined || (isEmpty && fetchStatus !== 'idle') ? (
+        // 받는 중인데 목록이 비면(비웠던 쪽으로 다시 감 등) "없습니다"를 단정하지 않고 로딩으로 둔다(BillList 와 같은 기준).
+        <LoadingGate label={`${title} 불러오는 중`} className="min-h-0 py-8" />
+      ) : transactionPage.totalElements === 0 ? (
+        <div className="rounded-xl border border-dashed border-line px-6 py-10 text-center">
+          <p className="text-sm text-charcoal-2">{emptyMessage}</p>
+        </div>
+      ) : (
+        <>
+          {notice}
+          <ul className="space-y-3">{transactionPage.content.map(renderTransaction)}</ul>
+          <Pagination
+            page={page}
+            totalPages={transactionPage.totalPages}
+            onChange={setPage}
+            ariaLabel={`${title} 페이지`}
+            totalElements={transactionPage.totalElements}
+            pageSize={transactionPage.size}
+            className="flex-wrap"
+          />
+        </>
+      )}
+    </section>
   );
 }
 
