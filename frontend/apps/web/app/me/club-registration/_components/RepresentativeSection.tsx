@@ -123,10 +123,13 @@ export function RepresentativeSection({ values, errorOf, onChange, onTouch, appl
     <RegistrationSection
       sectionId="representative"
       description={
-        <p className="break-keep text-[13px] text-charcoal-3">
-          내 정보에서 가져왔어요. 이름·학과는 <AccountSettingsLink />에서 고치고 돌아오면 바로 반영돼요. 전화번호를 바꾸면 다시
-          로그인해야 해서 지금 적은 내용이 사라져요.
-        </p>
+        <>
+          <p className="break-keep text-[13px] text-charcoal-3">
+            내 정보에서 가져왔어요. 이름·학과는 고치고 돌아오면 바로 반영돼요. 전화번호를 바꾸면 다시 로그인해야 해서 지금 적은
+            내용이 사라져요.
+          </p>
+          <AccountSettingsLink />
+        </>
       }
     >
       {/* 시안: PC 는 가로 4칸, 좁은 화면은 2칸씩. */}

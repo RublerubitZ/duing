@@ -207,7 +207,8 @@ function RegistrationForm({ applicant, onSubmitted, prefill, onBack }: Registrat
     submittingRef.current = true;
     setSubmitError(null);
     try {
-      await submit.mutateAsync(toSubmitPayload(confirmedValues));
+      // 확인 창을 연 뒤 설정에서 내 정보를 고치고 돌아왔을 수 있다 — 보내는 순간의 계정 값으로 1행을 맞춘다.
+      await submit.mutateAsync(toSubmitPayload(syncApplicantRow(confirmedValues, applicant, lockedApplicantFields)));
       setConfirmedValues(null);
       onSubmitted(confirmedValues.name.trim());
     } catch (submitFailure) {

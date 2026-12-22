@@ -246,6 +246,12 @@ describe('syncApplicantRow — 설정에서 고친 내 정보를 명단 1행에 
     expect(synced.members[1]).toBe(values.members[1]);
   });
 
+  it('비어 있어 직접 적던 학과를 설정에서 채우면 그 칸도 계정 값이 된다', () => {
+    const base = emptyRegistrationValues({ ...APPLICANT, major: undefined });
+    const values = { ...base, members: [{ ...base.members[0]!, department: '직접 적은 학과' }] };
+    expect(syncApplicantRow(values, APPLICANT, lockedApplicantFieldsOf(APPLICANT)).members[0]?.department).toBe('컴퓨터공학과');
+  });
+
   it('바뀐 것이 없으면 같은 값을 돌려준다', () => {
     const values = emptyRegistrationValues(APPLICANT);
     expect(syncApplicantRow(values, APPLICANT, lockedApplicantFieldsOf(APPLICANT))).toBe(values);

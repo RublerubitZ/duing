@@ -56,7 +56,8 @@ export function applicantRow(applicant: User): ClubRegistrationMemberRow {
 }
 
 /**
- * 계정 정보가 바뀌면(설정에서 고치고 돌아옴) 계정 값으로 잠근 1행 칸만 새 값으로 바꾼다. 잠기지 않은 칸은 신청자가 직접 적은 값이라 둔다.
+ * 계정 정보가 바뀌면(설정에서 고치고 돌아옴) 계정 값으로 잠근 1행 칸만 새 값으로 바꾼다. 잠기지 않은 칸은 신청자가 직접 적은 값이라 둔다 —
+ * 비어 있던 학과를 설정에서 채우면 그 칸도 잠기며 계정 값이 된다.
  * 바뀐 것이 없으면 받은 값을 그대로 돌려준다.
  */
 export function syncApplicantRow(

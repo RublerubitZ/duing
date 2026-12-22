@@ -241,7 +241,8 @@ describe('ClubRegistrationPage — 신청서', () => {
     expect(submittedBodies).toHaveLength(0);
   }, 20_000);
 
-  it('중앙동아리는 붙여 넣은 명단·임원·지도교수·회칙을 담아 보낸다', async () => {
+  it('중앙동아리는 붙여 넣은 명단·임원·지도교수·회칙을 담아 보내고, 1행은 확인 창을 연 뒤 고친 내 정보까지 따른다', async () => {
+    onTestFinished(() => focusManager.setFocused(undefined));
     const user = userEvent.setup();
     renderPage();
     await fillCommonFields(user);
@@ -266,6 +267,14 @@ describe('ClubRegistrationPage — 신청서', () => {
     }
 
     const dialog = await openConfirmDialog(user);
+    server.use(
+      http.get('*/users/me', () =>
+        HttpResponse.json({ ok: true, data: { ...APPLICANT, major: '인공지능학과' }, message: null }),
+      ),
+    );
+    act(() => focusManager.setFocused(false));
+    act(() => focusManager.setFocused(true));
+    await screen.findByText(/^내 정보:.*인공지능학과/);
     await user.click(within(dialog).getByRole('button', { name: '보내기' }));
     await screen.findByRole('heading', { name: '등록 신청을 보냈어요' });
 
@@ -285,7 +294,7 @@ describe('ClubRegistrationPage — 신청서', () => {
     expect(submittedBodies[0]).toHaveProperty('members.0', {
       name: '김두잉',
       studentId: '20260001',
-      department: '컴퓨터공학과',
+      department: '인공지능학과',
       phone: '010-1234-5678',
       officerRole: 'LEADER',
     });
@@ -613,7 +622,7 @@ describe('ClubRegistrationPage — 신청서', () => {
     expect(infoNotice.compareDocumentPosition(nameInput) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
     await user.type(nameInput, '두');
-    const settingsLinks = screen.getAllByRole('link', { name: '설정(새 탭)' });
+    const settingsLinks = screen.getAllByRole('link', { name: '내 정보 고치기(새 탭)' });
     expect(settingsLinks).toHaveLength(2);
     for (const settingsLink of settingsLinks) {
       expect(settingsLink).toHaveAttribute('target', '_blank');

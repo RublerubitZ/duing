@@ -149,7 +149,7 @@ const MemberRosterRow = memo(function MemberRosterRow({
         const inputId = registrationFieldId(fieldKey);
         const cellError = errorByField[column.field];
         if (lockedFields.has(column.field)) {
-          // 계정에서 온 값(1행) — 입력칸 없이 글자로 보인다. 칸 이름은 PC 는 머리글(th), 모바일은 숨긴 글이 준다. 고치려면 ④의 '설정' 링크로 간다.
+          // 계정에서 온 값(1행) — 입력칸 없이 글자로 보인다. 칸 이름은 PC 는 머리글(th), 모바일은 숨긴 글이 준다. 고치려면 ④의 '내 정보 고치기'로 간다.
           return (
             <td
               key={column.field}
