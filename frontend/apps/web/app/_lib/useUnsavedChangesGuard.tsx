@@ -21,6 +21,8 @@ type GuardOptions = {
    * 저장 흐름이 이동과 얽히지 않은 화면에서만 켠다(지금은 동아리 등록 신청서).
    */
   guardBack?: boolean;
+  /** 임시저장이 있어 새로고침·이동은 묻지 않아도 되는 화면(새 모집 작성) — 임시저장까지 지우는 로그아웃만 묻는다. */
+  logoutOnly?: boolean;
 };
 
 type PendingLeave = { kind: 'href'; href: Route } | { kind: 'back' };
@@ -36,6 +38,16 @@ const BACK_LEAVE_GRACE_MS = 1000;
 // 지금 더러운 가드들의 이탈 확인 열기 — 앵커 클릭처럼 먼저 등록된 가드가 묻는다(같은 클릭의 다음 가드는 defaultPrevented 로 건너뛴다).
 // 창을 열면 true, 이미 나가기로 보낸 이동이 로딩 중이라 묻지 않으면 false.
 const leaveRequesters = new Set<(href: Route) => boolean>();
+// 지금 더러운 가드들의 로그아웃 확인 열기 — 답은 settle 로 돌려준다. 위와 같이 먼저 등록된 가드가 묻는다.
+const logoutAskers = new Set<(settle: (confirmed: boolean) => void) => void>();
+let skipsNextUnloadWarning = false;
+
+// 방금 닫은 오버레이(시트·메뉴·확인 창)의 엔트리 회수(back)가 끝난 뒤에 부른다. 닫힘 커밋과 회수 back() 은 이 타이머보다 먼저 끝난다.
+function runAfterOverlayClose(run: () => void) {
+  window.setTimeout(() => {
+    runAfterOverlayTraversal(run, !hasPendingSelfTraversal());
+  }, 0);
+}
 
 /**
  * 링크가 아닌 프로그램 이동(알림 시트 항목의 router.push 등) 전에 부른다. 더러운 가드가 있고 href 가 지금 주소와 다르면
@@ -47,6 +59,20 @@ export function requestGuardedNavigation(href: Route): boolean {
   if (requestLeave === undefined) return false;
   if (href === window.location.pathname + window.location.search) return false;
   return requestLeave(href);
+}
+
+/**
+ * 로그아웃을 서버에 요청하기 전에 부른다 — 저장하지 않은 입력이 있으면 확인 창을 열고 답을 돌려준다(없으면 바로 true).
+ * 요청한 뒤에 물으면 취소해도 이미 로그아웃돼 저장할 수 없고, /me 는 세션이 사라지는 순간 폼이 내려가 묻지도 못한다.
+ */
+export function confirmUnsavedBeforeLogout(): Promise<boolean> {
+  const [askLogout] = logoutAskers;
+  return askLogout === undefined ? Promise.resolve(true) : new Promise(askLogout);
+}
+
+/** 로그아웃을 마치고 문서를 떠나기 직전에 부른다 — confirmUnsavedBeforeLogout 이 이미 물었으니 브라우저 경고를 한 번 건너뛴다. */
+export function skipNextUnloadWarning(): void {
+  skipsNextUnloadWarning = true;
 }
 
 // 회수 back()·죽은 엔트리 건너뛰기가 이어지면 popstate 가 여러 번 온다 — 다 끝난 뒤(마지막 스크롤 복원 뒤) 자리를 되돌린다.
@@ -61,7 +87,7 @@ function restoreScrollAfterSelfTraversals(scrollY: number, roundsLeft: number) {
 /**
  * 저장하지 않은 변경이 있을 때 이탈을 막는다 — (1) beforeunload 브라우저 경고, (2) 내부 앵커 클릭을
  * capture 단계에서 가로채 확인 다이얼로그 후 이동(OfflineNavigationGuard 와 같은 판별), (3) requestGuardedNavigation 으로
- * 묻는 프로그램 이동. 뒤로가기는 guardBack 을 켠 화면에서만 막는다. 소비처는 반환된 leaveDialog 를 트리 어딘가에 렌더한다.
+ * 묻는 프로그램 이동, (4) confirmUnsavedBeforeLogout 으로 묻는 로그아웃. 뒤로가기는 guardBack 을 켠 화면에서만 막는다. 소비처는 반환된 leaveDialog 를 트리 어딘가에 렌더한다.
  *
  * OfflineNavigationGuard 도 capture 리스너지만 온라인에서는 markNavigationPending() 만 하고 통과하므로
  * 충돌하지 않는다. 오프라인이면 그쪽이 먼저 preventDefault 하고, 같은 노드의 capture 리스너는 모두
@@ -73,15 +99,17 @@ function restoreScrollAfterSelfTraversals(scrollY: number, roundsLeft: number) {
  */
 export function useUnsavedChangesGuard(
   isDirty: boolean,
-  { guardBack = false }: GuardOptions = {},
+  { guardBack = false, logoutOnly = false }: GuardOptions = {},
 ): { leaveDialog: ReactNode } {
   const router = useGuardedRouter();
   const [pendingLeave, setPendingLeave] = useState<PendingLeave | null>(null);
+  const [pendingLogout, setPendingLogout] = useState<{ settle: (confirmed: boolean) => void } | null>(null);
   // 뒤로가기로 연 확인 창이 닫힌 뒤 할 일 — 창 엔트리 회수(back)가 끝난 다음에 한다(아래 effect).
   const [backOutcome, setBackOutcome] = useState<BackOutcome | null>(null);
   const guarding = isDirty && backOutcome !== 'leave' && backOutcome !== 'away';
+  const guardsNavigation = guarding && !logoutOnly;
   // 뒤로가기를 받아 연 창이 있는 동안·닫힌 직후에는 가드 엔트리를 쌓지 않는다 — 창 엔트리 위에 쌓이면 다음 뒤로가기가 창 대신 가드를 집는다.
-  const backGuardArmed = guardBack && guarding && pendingLeave?.kind !== 'back' && backOutcome === null;
+  const backGuardArmed = guardBack && guardsNavigation && pendingLeave?.kind !== 'back' && backOutcome === null;
   // 가드를 쌓은 주소와, 그동안 사용자가 머문 스크롤 자리(스크롤 이벤트로 따라간다 — 아래 effect).
   const armedHrefRef = useRef<string | null>(null);
   const lastScrollYRef = useRef(0);
@@ -174,7 +202,25 @@ export function useUnsavedChangesGuard(
 
   useEffect(() => {
     if (!guarding) return;
+    const askLogout = (settle: (confirmed: boolean) => void) => {
+      // 나가기로 보낸 이동이 로딩 중이면 이미 버리기로 한 입력이다.
+      if (leavingRef.current) settle(true);
+      // 부르는 곳(상단 메뉴)은 같은 클릭에서 메뉴를 닫는다.
+      else runAfterOverlayClose(() => setPendingLogout({ settle }));
+    };
+    logoutAskers.add(askLogout);
+    return () => {
+      logoutAskers.delete(askLogout);
+    };
+  }, [guarding]);
+
+  useEffect(() => {
+    if (!guardsNavigation) return;
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (skipsNextUnloadWarning) {
+        skipsNextUnloadWarning = false;
+        return;
+      }
       event.preventDefault();
       event.returnValue = '';
     };
@@ -206,10 +252,8 @@ export function useUnsavedChangesGuard(
     const requestLeave = (href: Route) => {
       if (leavingRef.current) return false;
       // 부르는 곳(알림 시트 항목)은 같은 클릭에서 시트를 닫는다 — 시트 엔트리 회수(back)가 끝난 뒤에 연다. 먼저 열면 창 엔트리가
-      // 시트 엔트리 위에 쌓여 시트 엔트리가 회수되지 못하고 죽은 엔트리로 남는다. 그 커밋과 회수 back() 은 이 타이머보다 먼저 끝난다.
-      window.setTimeout(() => {
-        runAfterOverlayTraversal(() => setPendingLeave({ kind: 'href', href }), !hasPendingSelfTraversal());
-      }, 0);
+      // 시트 엔트리 위에 쌓여 시트 엔트리가 회수되지 못하고 죽은 엔트리로 남는다.
+      runAfterOverlayClose(() => setPendingLeave({ kind: 'href', href }));
       return true;
     };
     window.addEventListener('beforeunload', onBeforeUnload);
@@ -220,43 +264,61 @@ export function useUnsavedChangesGuard(
       document.removeEventListener('click', onClick, true);
       leaveRequesters.delete(requestLeave);
     };
-  }, [guarding]);
+  }, [guardsNavigation]);
+
+  const settleLogout = (confirmed: boolean) => {
+    const settle = pendingLogout?.settle;
+    setPendingLogout(null);
+    // 확인 창 엔트리의 회수 back() 이 로그아웃 뒤의 문서 이동을 되돌리지 않게 회수가 끝난 뒤 답한다.
+    if (settle) runAfterOverlayClose(() => settle(confirmed));
+  };
 
   const leaveDialog = (
-    <ConfirmDialog
-      open={pendingLeave !== null}
-      title="저장하지 않은 변경이 있어요"
-      description="지금 나가면 입력한 내용이 사라져요."
-      confirmLabel="나가기"
-      onCloseAutoFocus={(event) => {
-        // 뒤로가기로 연 창은 되돌아갈 열기 버튼이 없고, 열기 직전 자리가 입력칸이면 공용 복귀가 건너뛰어 body 로 빠진다 —
-        // 뒤로가기 때 포커스가 있던 자리로(사라졌으면 페이지 제목으로) 되돌린다. 링크·시트로 연 창은 공용 복귀(누른 링크)에 맡긴다.
-        const backFocus = backFocusRef.current;
-        if (backFocus === null) return;
-        backFocusRef.current = null;
-        event.preventDefault();
-        if (backOutcome === 'leave') return;
-        const target =
-          backFocus.target instanceof HTMLElement && backFocus.target.isConnected && backFocus.target !== document.body
-            ? backFocus.target
-            : document.querySelector<HTMLElement>('h1[tabindex]');
-        target?.focus({ preventScroll: true });
-      }}
-      onCancel={() => {
-        if (pendingLeave?.kind === 'back') setBackOutcome('stay');
-        setPendingLeave(null);
-      }}
-      onConfirm={() => {
-        const leave = pendingLeave;
-        setPendingLeave(null);
-        if (leave?.kind === 'back') setBackOutcome('leave');
-        else if (leave) {
-          router.push(leave.href);
-          // 오프라인이면 push 가 막혀(토스트만) 예약이 서지 않는다 — 그때는 계속 묻는다.
-          leavingRef.current = isNavigationPending();
-        }
-      }}
-    />
+    <>
+      <ConfirmDialog
+        open={pendingLeave !== null}
+        title="저장하지 않은 변경이 있어요"
+        description="지금 나가면 입력한 내용이 사라져요."
+        confirmLabel="나가기"
+        onCloseAutoFocus={(event) => {
+          // 뒤로가기로 연 창은 되돌아갈 열기 버튼이 없고, 열기 직전 자리가 입력칸이면 공용 복귀가 건너뛰어 body 로 빠진다 —
+          // 뒤로가기 때 포커스가 있던 자리로(사라졌으면 페이지 제목으로) 되돌린다. 링크·시트로 연 창은 공용 복귀(누른 링크)에 맡긴다.
+          const backFocus = backFocusRef.current;
+          if (backFocus === null) return;
+          backFocusRef.current = null;
+          event.preventDefault();
+          if (backOutcome === 'leave') return;
+          const target =
+            backFocus.target instanceof HTMLElement && backFocus.target.isConnected && backFocus.target !== document.body
+              ? backFocus.target
+              : document.querySelector<HTMLElement>('h1[tabindex]');
+          target?.focus({ preventScroll: true });
+        }}
+        onCancel={() => {
+          if (pendingLeave?.kind === 'back') setBackOutcome('stay');
+          setPendingLeave(null);
+        }}
+        onConfirm={() => {
+          const leave = pendingLeave;
+          setPendingLeave(null);
+          if (leave?.kind === 'back') setBackOutcome('leave');
+          else if (leave) {
+            router.push(leave.href);
+            // 오프라인이면 push 가 막혀(토스트만) 예약이 서지 않는다 — 그때는 계속 묻는다.
+            leavingRef.current = isNavigationPending();
+          }
+        }}
+      />
+      <ConfirmDialog
+        open={pendingLogout !== null}
+        title="저장하지 않은 변경이 있어요"
+        description="지금 로그아웃하면 입력한 내용이 사라져요."
+        confirmLabel="로그아웃"
+        cancelLabel="계속 쓰기"
+        onCancel={() => settleLogout(false)}
+        onConfirm={() => settleLogout(true)}
+      />
+    </>
   );
   return { leaveDialog };
 }

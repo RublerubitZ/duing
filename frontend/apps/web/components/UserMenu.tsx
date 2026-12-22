@@ -11,6 +11,7 @@ import { showKakaoLogoutNotice } from '@/app/_lib/kakaoLogoutNotice';
 import { clearOperatorLocalState } from '@/app/_lib/operatorLocalState';
 import { toRoute } from '@/app/_lib/route';
 import { useSeededAuthStatus } from '@/app/_lib/useSeededAuthStatus';
+import { confirmUnsavedBeforeLogout } from '@/app/_lib/useUnsavedChangesGuard';
 import { useToast } from '@/app/_components/toast/ToastProvider';
 import {
   DropdownMenu,
@@ -57,6 +58,7 @@ export function UserMenu({
   ];
 
   const handleLogout = async () => {
+    if (!(await confirmUnsavedBeforeLogout())) return;
     try {
       await logout();
       clearOperatorLocalState();

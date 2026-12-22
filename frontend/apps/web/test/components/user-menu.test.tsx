@@ -7,6 +7,7 @@ import { useAuthStore, type AuthStatus } from '@duing/stores';
 import type { UserRole } from '@duing/types';
 import { ToastProvider } from '@/app/_components/toast/ToastProvider';
 import { SESSION_USER_KEY } from '@/app/_lib/authBoot';
+import { useUnsavedChangesGuard } from '@/app/_lib/useUnsavedChangesGuard';
 
 // 로그아웃 실패 문구 — 리터럴로 적는다(상수를 import 하면 문구가 바뀌어도 통과한다).
 const SWITCHED_TEXT = '다른 탭에서 로그인 상태가 바뀌었어요. 이 화면에서는 저장되지 않아요.';
@@ -58,6 +59,11 @@ vi.mock('next/navigation', () => ({
 }));
 
 import { UserMenu } from '../../components/UserMenu';
+
+// 저장하지 않은 입력이 있는 화면을 흉내 낸다.
+function DirtyForm() {
+  return useUnsavedChangesGuard(true).leaveDialog;
+}
 
 function setStatus(status: AuthStatus) {
   act(() => useAuthStore.setState({ status }));
@@ -165,6 +171,28 @@ describe('UserMenu', () => {
     const remaining = operatorKeys.filter((operatorKey) => window.localStorage.getItem(operatorKey) !== null);
     expect(remaining).toEqual(succeeds ? [] : operatorKeys);
     for (const operatorKey of operatorKeys) window.localStorage.removeItem(operatorKey);
+  });
+
+  it('작성 중인 글이 있으면 로그아웃을 요청하기 전에 묻고, 계속 쓰기를 고르면 로그아웃하지 않는다', async () => {
+    setStatus('authenticated');
+    const user = userEvent.setup();
+    render(<DirtyForm />);
+    renderMenu();
+    const pressLogout = async () => {
+      await user.click(screen.getByRole('button', { name: /홍길동님/ }));
+      await user.click(screen.getByRole('menuitem', { name: '로그아웃' }));
+      await screen.findByRole('dialog', { name: '저장하지 않은 변경이 있어요' });
+    };
+
+    await pressLogout();
+    await user.click(screen.getByRole('button', { name: '계속 쓰기' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(mockLogout).not.toHaveBeenCalled();
+
+    await pressLogout();
+    expect(mockLogout).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: '로그아웃' }));
+    await waitFor(() => expect(mockLogout).toHaveBeenCalledTimes(1));
   });
 
   // 다른 탭 때문에 막혔으면 누를 때의 표지로 고른 문구(비면 로그아웃됨, 사용자가 있으면 못 함), 진짜 오프라인이면 지금 문구 그대로.
