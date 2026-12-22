@@ -6,6 +6,7 @@ import { ClubLogo } from '@/app/_components/ClubLogo';
 import { cn } from '@/app/_lib/cn';
 import { clubMemberRoleLabel } from '@/app/_lib/clubMemberRoleLabel';
 import { useGuardedRouter } from '@/app/_lib/useGuardedRouter';
+import { requestGuardedNavigation } from '@/app/_lib/useUnsavedChangesGuard';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -20,7 +21,7 @@ type ClubSwitcherProps = {
   currentClubId: number | null;
   /**
    * 클럽 선택 직후 호출 — 모바일 드로어 닫기용. 드롭다운은 포털로 렌더되어 Sheet 의 anchor 클릭 감지가 닿지 않는다.
-   * navigated: 실제 페이지 이동(router.push)이 시작됐는지 — 현재 동아리를 다시 고르면 false.
+   * navigated: 실제 페이지 이동(router.push)이 시작됐는지 — 현재 동아리를 다시 고르거나, 저장하지 않은 글이 있어 이탈 가드가 먼저 묻으면 false.
    */
   onNavigate?: (navigated: boolean) => void;
 };
@@ -110,10 +111,10 @@ export function ClubSwitcher({ managedClubs, currentClubId, onNavigate }: ClubSw
             <DropdownMenuItem
               key={club.clubId}
               onSelect={() => {
-                if (!isCurrent) {
-                  router.push(toRoute(`/manage/clubs/${club.clubId}`));
-                }
-                onNavigate?.(!isCurrent);
+                const route = toRoute(`/manage/clubs/${club.clubId}`);
+                const navigates = !isCurrent && !requestGuardedNavigation(route);
+                if (navigates) router.push(route);
+                onNavigate?.(navigates);
               }}
               className="cursor-pointer gap-2.5 rounded-sm px-2.5 py-2 focus:bg-white/10 focus:text-white"
             >

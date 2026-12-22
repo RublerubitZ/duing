@@ -31,7 +31,8 @@ export function InquiryCreatePage() {
   const [isAttachmentUploading, setIsAttachmentUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { leaveDialog } = useUnsavedChangesGuard(
-    title.trim() !== '' || content.trim() !== '' || attachmentUrls.length > 0,
+    !createMutation.isSuccess &&
+      (title.trim() !== '' || content.trim() !== '' || attachmentUrls.length > 0 || isAttachmentUploading),
   );
 
   async function handleSubmit(event: FormEvent) {

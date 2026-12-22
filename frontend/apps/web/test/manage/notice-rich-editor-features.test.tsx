@@ -144,3 +144,19 @@ describe('NoticeRichEditor 링크 인라인 입력', () => {
     expect(screen.getByLabelText('링크 URL')).toBeInTheDocument();
   });
 });
+
+describe('NoticeRichEditor 변경 기준', () => {
+  it('목록으로 끝나는 본문은 처음 알린 HTML 이 커서를 놓은 뒤에도 그대로다 — 열기만 한 글을 바뀐 것으로 보지 않게', async () => {
+    const onChange = vi.fn<(html: string) => void>();
+    const { container } = render(
+      <NoticeRichEditor value="<p>안내</p><ul><li><p>하나</p></li></ul>" format="HTML" onChange={onChange} />,
+    );
+    await waitFor(() => expect(onChange).toHaveBeenCalled());
+    const baseline = onChange.mock.calls[0]![0];
+
+    fireEvent.focus(container.querySelector('.ProseMirror')!);
+    await waitFor(() => expect(screen.getByLabelText('굵게')).toBeInTheDocument());
+    expect(onChange.mock.calls.at(-1)![0]).toBe(baseline);
+    expect(baseline).toContain('하나');
+  });
+});

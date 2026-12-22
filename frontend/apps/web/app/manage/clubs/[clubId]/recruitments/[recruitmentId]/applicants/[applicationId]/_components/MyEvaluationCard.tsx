@@ -29,8 +29,12 @@ export function MyEvaluationCard({ applicationId, myEvaluation, readOnly = false
   const deleteMutation = useDeleteMyApplicationEvaluationMutation();
   const { addToast } = useToast();
 
+  // 비어 있으면 잃을 것이 없다 — 삭제 직후 재조회 전까지 옛 평가와 견줘 묻지 않게 한다. 메모는 저장과 같이 앞뒤 공백을 떼고 견준다.
   const hasUnsavedInput =
-    isEditing && !readOnly && (score !== (myEvaluation?.score ?? null) || memo !== (myEvaluation?.memo ?? ''));
+    isEditing &&
+    !readOnly &&
+    (score !== null || memo.trim() !== '') &&
+    (score !== (myEvaluation?.score ?? null) || memo.trim() !== (myEvaluation?.memo ?? ''));
   const { leaveDialog } = useUnsavedChangesGuard(hasUnsavedInput);
 
   const handleSave = async () => {
@@ -113,6 +117,8 @@ export function MyEvaluationCard({ applicationId, myEvaluation, readOnly = false
             setDeleteError(null);
           }}
         />
+        {/* 저장이 끝나기 전에 연 이탈 확인은 보기 화면으로 바뀌어도 이어서 답할 수 있어야 한다. */}
+        {leaveDialog}
       </section>
     );
   }

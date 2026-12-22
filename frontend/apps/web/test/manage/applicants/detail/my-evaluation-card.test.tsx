@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ApiError } from '@duing/api';
@@ -226,6 +226,17 @@ function isUnloadBlocked(): boolean {
 }
 
 describe('MyEvaluationCard — 저장하지 않은 평가의 이탈 경고', () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  function Card(props: { myEvaluation: ApplicationEvaluation | null; readOnly?: boolean }) {
+    return (
+      <QueryClientProvider client={client}>
+        <ToastProvider>
+          <MyEvaluationCard applicationId={1} {...props} />
+        </ToastProvider>
+      </QueryClientProvider>
+    );
+  }
+
   it('메모를 쓰면 묻고, 저장하면 묻지 않는다', async () => {
     const user = userEvent.setup();
     wrap(<MyEvaluationCard applicationId={1} myEvaluation={null} />);
@@ -250,7 +261,42 @@ describe('MyEvaluationCard — 저장하지 않은 평가의 이탈 경고', () 
     expect(isUnloadBlocked()).toBe(false);
     unmount();
 
-    wrap(<MyEvaluationCard applicationId={1} myEvaluation={null} readOnly />);
+    // 쓰는 사이에 모집이 마감되면 저장할 수 없으니 묻지 않는다.
+    const { rerender } = render(<Card myEvaluation={null} />);
+    await user.type(screen.getByRole('textbox', { name: '메모' }), '쓰던 메모');
+    expect(isUnloadBlocked()).toBe(true);
+    rerender(<Card myEvaluation={null} readOnly />);
     expect(isUnloadBlocked()).toBe(false);
+  });
+
+  it('삭제한 직후(재조회 전)와, 저장된 메모 끝에 공백만 더한 상태에서는 묻지 않는다', async () => {
+    const user = userEvent.setup();
+    render(<Card myEvaluation={existingEvaluation} />);
+    await user.click(screen.getByRole('button', { name: '수정' }));
+    await user.type(screen.getByRole('textbox', { name: '메모' }), '  ');
+    expect(isUnloadBlocked()).toBe(false);
+    await user.click(screen.getByRole('button', { name: '취소' }));
+
+    await user.click(screen.getByRole('button', { name: '삭제' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: '삭제' }));
+    expect(await screen.findByRole('textbox', { name: '메모' })).toHaveValue('');
+    expect(isUnloadBlocked()).toBe(false);
+  });
+
+  it('저장이 끝나기 전에 연 이탈 확인은 저장이 끝나도 남아 답할 수 있다', async () => {
+    let finishSave: () => void = () => {};
+    mockUpsert.mockReturnValue(new Promise<void>((resolve) => {
+      finishSave = resolve;
+    }));
+    const user = userEvent.setup();
+    render(<><a href="/clubs">동아리</a><Card myEvaluation={existingEvaluation} /></>);
+    await user.click(screen.getByRole('button', { name: '수정' }));
+    await user.type(screen.getByRole('textbox', { name: '메모' }), ' 추가');
+    await user.click(screen.getByRole('button', { name: '저장' }));
+    await user.click(screen.getByRole('link', { name: '동아리' }));
+    expect(screen.getByRole('dialog', { name: '저장하지 않은 변경이 있어요' })).toBeInTheDocument();
+
+    await act(async () => finishSave());
+    expect(screen.getByRole('dialog', { name: '저장하지 않은 변경이 있어요' })).toBeInTheDocument();
   });
 });

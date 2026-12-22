@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -51,16 +51,17 @@ async function settle() {
   });
 }
 
-async function pressBack() {
+async function goBack(delta: number) {
   await act(async () => {
     const popped = new Promise<void>((resolve) => {
       window.addEventListener('popstate', () => resolve(), { once: true });
     });
-    window.history.back();
+    window.history.go(delta);
     await popped;
   });
   await settle();
 }
+const pressBack = () => goBack(-1);
 
 describe('useFormModalClose — 글을 쓰는 창의 닫기', () => {
   beforeEach(() => {
@@ -120,14 +121,57 @@ describe('useFormModalClose — 글을 쓰는 창의 닫기', () => {
     expect(body()).toHaveFocus();
   });
 
-  it('본문 에디터가 Esc 를 preventDefault 해도(ProseMirror) 묻는다', async () => {
+  it('안쪽 입력 줄이 이미 처리한(preventDefault) Esc 는 건너뛰지만, 본문 에디터(ProseMirror)의 Esc 는 묻는다', async () => {
     const user = userEvent.setup();
     render(<Host onClose={vi.fn()} />);
     await user.type(body(), '글');
     body().addEventListener('keydown', (event) => event.preventDefault());
 
     await user.keyboard('{Escape}');
+    expect(confirmDialog()).not.toBeInTheDocument();
+
+    // ProseMirror 는 Esc 를 늘 preventDefault 한다 — 처리한 것이 아니다.
+    body().classList.add('ProseMirror');
+    await user.keyboard('{Escape}');
     expect(confirmDialog()).toBeInTheDocument();
+  });
+
+  it('한글 조합을 끝내는 Esc 로는 닫지도 묻지도 않는다', () => {
+    const onClose = vi.fn();
+    render(<Host onClose={onClose} />);
+    fireEvent.keyDown(body(), { key: 'Escape', isComposing: true });
+    fireEvent.keyDown(body(), { key: 'Escape', keyCode: 229 });
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('다른 메뉴 링크의 이탈 확인을 Esc 로 취소해도 닫기 확인이 이어서 뜨지 않는다', async () => {
+    const user = userEvent.setup();
+    render(
+      <>
+        <a href="/clubs">동아리</a>
+        <Host onClose={vi.fn()} />
+      </>,
+    );
+    await user.type(body(), '글');
+    await user.click(screen.getByRole('link', { name: '동아리' }));
+    expect(confirmDialog()).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await settle();
+    expect(confirmDialog()).not.toBeInTheDocument();
+  });
+
+  it('여러 칸을 돌아가 이미 다른 페이지에 닿았으면 묻지 않고 닫는다 — 그 페이지 위에 기록을 쌓지 않는다', async () => {
+    window.history.replaceState({ marker: 'other' }, '', '/other-page');
+    window.history.pushState({ marker: 'page' }, '', '/test-page');
+    const onClose = vi.fn();
+    const user = userEvent.setup();
+    render(<Host onClose={onClose} />);
+    await user.type(body(), '글');
+
+    await goBack(-2);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(confirmDialog()).not.toBeInTheDocument();
+    expect(window.history.state).toEqual({ marker: 'other' });
   });
 
   it('뒤로가기로 연 확인 창은 뒤로가기로 닫히고, 창과 페이지는 그대로다 — 다음 뒤로가기는 다시 묻는다', async () => {

@@ -9,6 +9,7 @@ vi.mock('@/app/_lib/useGuardedRouter', () => ({
 }));
 
 import { ClubSwitcher } from '@/app/manage/_components/ClubSwitcher';
+import { useUnsavedChangesGuard } from '@/app/_lib/useUnsavedChangesGuard';
 
 const CLUBS: ManagedClub[] = [
   { clubId: 1, clubName: 'AI 동아리', logoUrl: null, myRole: 'LEADER', centralClub: true, activeRecruitmentCount: 2 },
@@ -112,5 +113,30 @@ describe('ClubSwitcher', () => {
     const menu = await screen.findByRole('menu');
 
     expect(menu).toHaveClass('max-h-[var(--radix-dropdown-menu-content-available-height)]', 'overflow-y-auto');
+  });
+});
+
+describe('ClubSwitcher — 저장하지 않은 글이 있을 때', () => {
+  function UnsavedForm() {
+    return useUnsavedChangesGuard(true).leaveDialog;
+  }
+
+  it('다른 클럽을 고르면 바로 넘어가지 않고 묻고, 나가기를 고르면 이동한다', async () => {
+    pushSpy.mockReset();
+    const user = userEvent.setup();
+    const onNavigate = vi.fn();
+    render(
+      <>
+        <ClubSwitcher managedClubs={CLUBS} currentClubId={1} onNavigate={onNavigate} />
+        <UnsavedForm />
+      </>,
+    );
+    await user.click(screen.getByRole('button', { name: /동아리 전환/ }));
+    await user.click(await screen.findByRole('menuitem', { name: /컴공 동아리/ }));
+
+    expect(pushSpy).not.toHaveBeenCalled();
+    expect(onNavigate).toHaveBeenCalledWith(false);
+    await user.click(await screen.findByRole('button', { name: '나가기' }));
+    expect(pushSpy).toHaveBeenCalledWith('/manage/clubs/2');
   });
 });

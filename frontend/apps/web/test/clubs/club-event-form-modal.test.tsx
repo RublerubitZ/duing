@@ -282,3 +282,45 @@ describe('ClubEventFormModal 닫기 — 쓰던 글 보호', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('ClubEventFormModal 닫기 — 창 연결', () => {
+  it('바깥 클릭은 쓰던 글이 있으면 묻고, 저장 중에는 Esc·취소가 듣지 않는다', async () => {
+    let releaseSave: () => void = () => {};
+    const saveGate = new Promise<void>((resolve) => {
+      releaseSave = resolve;
+    });
+    server.use(
+      http.patch(`http://localhost:8080/api/v1/clubs/${CLUB_ID}/events/11`, async () => {
+        await saveGate;
+        return HttpResponse.json({ ok: false, data: null, message: '일정을 찾을 수 없습니다.' }, { status: 404 });
+      }),
+    );
+    const onClose = vi.fn();
+    const user = userEvent.setup();
+    const { container } = renderWithProviders(
+      <ClubEventFormModal
+        mode="edit"
+        clubId={CLUB_ID}
+        eventId={11}
+        defaultValues={{ title: '정기 모임', startAt: '2026-07-01T18:00', endAt: '2026-07-01T20:00', description: '', location: '' }}
+        onClose={onClose}
+      />,
+    );
+    const overlay = screen.getByRole('dialog', { name: '일정 수정' });
+    const confirm = () => screen.queryByRole('dialog', { name: '저장하지 않은 변경이 있어요' });
+    fireEvent.change(inputByName(container, 'title'), { target: { value: '정기 모임 변경' } });
+
+    await user.click(overlay);
+    expect(confirm()).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '계속 쓰기' }));
+
+    await user.click(screen.getByRole('button', { name: '수정' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: '취소' })).toBeDisabled());
+    await user.keyboard('{Escape}');
+    expect(confirm()).not.toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+
+    releaseSave();
+    expect(await screen.findByRole('alert')).toHaveTextContent('일정을 찾을 수 없습니다.');
+  });
+});

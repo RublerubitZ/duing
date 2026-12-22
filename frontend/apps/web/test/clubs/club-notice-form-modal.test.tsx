@@ -252,3 +252,38 @@ describe('ClubNoticeFormModal 닫기 — 쓰던 글 보호', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('ClubNoticeFormModal 닫기 — 창 연결', () => {
+  it('바깥 클릭은 쓰던 글이 있으면 묻고, 저장 중에는 Esc·바깥 클릭·취소가 듣지 않는다', async () => {
+    let releaseSave: () => void = () => {};
+    const saveGate = new Promise<void>((resolve) => {
+      releaseSave = resolve;
+    });
+    server.use(
+      http.post(NOTICES_URL, async () => {
+        await saveGate;
+        return rejectWith(403, '공지 작성 권한이 없습니다.');
+      }),
+    );
+    const onClose = vi.fn();
+    const user = userEvent.setup();
+    renderCreateModal(onClose);
+    const overlay = screen.getByRole('dialog', { name: '공지 작성' });
+    const confirm = () => screen.queryByRole('dialog', { name: '저장하지 않은 변경이 있어요' });
+
+    await user.click(overlay);
+    expect(confirm()).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '계속 쓰기' }));
+
+    await user.click(screen.getByRole('button', { name: '작성' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: '취소' })).toBeDisabled());
+    await user.keyboard('{Escape}');
+    await user.click(overlay);
+    expect(confirm()).not.toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+
+    releaseSave();
+    expect(await screen.findByRole('alert')).toHaveTextContent('공지 작성 권한이 없습니다.');
+    expect(screen.getByRole('button', { name: '취소' })).toBeEnabled();
+  });
+});
