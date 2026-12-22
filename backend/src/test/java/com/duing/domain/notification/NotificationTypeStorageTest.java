@@ -22,12 +22,12 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * 동아리 등록 신청 알림 종류(스펙 §7-4·§10-1). 이 릴리스는 상수만 내보내고 쓰는 코드는 없다 —
- * 다음 릴리스가 쓴 값을 이 이미지(그때의 롤백 기준)가 저장 칸(VARCHAR 40) 안에서 다시 읽어 낼 수 있는지만 본다.
+ * 알림 종류는 저장 enum 이라 상수를 먼저 릴리스하고 쓰는 코드는 다음 릴리스에 낸다 —
+ * 다음 릴리스가 쓴 값을 이 이미지(그때의 롤백 기준)가 저장 칸(VARCHAR 40) 안에서 다시 읽어 낼 수 있는지 모든 종류로 본다.
  */
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest
-class ClubRegistrationNotificationTypeTest extends IntegrationTestBase {
+class NotificationTypeStorageTest extends IntegrationTestBase {
 
     @Autowired NotificationService notificationService;
     @Autowired NotificationRepository notificationRepository;
@@ -35,14 +35,13 @@ class ClubRegistrationNotificationTypeTest extends IntegrationTestBase {
     @Autowired JdbcTemplate jdbcTemplate;
 
     @ParameterizedTest
-    @EnumSource(value = NotificationType.class,
-            names = {"CLUB_REGISTRATION_RECEIVED", "CLUB_REGISTRATION_APPROVED", "CLUB_REGISTRATION_REJECTED"})
-    @DisplayName("동아리 등록 신청 알림 종류는 저장 칸에 들어가고 다시 읽으면 같은 종류로 돌아온다")
-    void clubRegistrationTypesRoundTrip(NotificationType type) {
+    @EnumSource(NotificationType.class)
+    @DisplayName("알림 종류는 저장 칸에 들어가고 다시 읽으면 같은 종류로 돌아온다")
+    void typesRoundTrip(NotificationType type) {
         User recipient = userRepository.save(UserFixture.unique());
 
         notificationService.createIfAbsent(new CreateNotificationCommand(recipient.getId(), type,
-                "동아리 등록 신청", "두잉개발회", "/me/club-registration", Map.of(), type.name() + ":r=1"));
+                "알림 제목", "알림 본문", "/me", Map.of(), type.name() + ":r=1"));
 
         String storedType = jdbcTemplate.queryForObject(
                 "SELECT type FROM notification WHERE user_id = ?", String.class, recipient.getId());

@@ -18,6 +18,7 @@ import {
   FileClock,
   Hourglass,
   Inbox,
+  MailOpen,
   Megaphone,
   MessageSquarePlus,
   MessageSquareReply,
@@ -61,6 +62,8 @@ const TYPE_VISUALS: Record<NotificationType, Visual> = {
   EXTERNAL_RECRUITMENT_STILL_OPEN: { label: '모집', Icon: ClipboardCheck, tone: TONE.recruitment },
   APPLICATION_RECEIVED: { label: '지원서', Icon: Inbox, tone: TONE.recruitment },
   APPLICATION_PENDING_REMINDER: { label: '지원서', Icon: FileClock, tone: TONE.attention },
+  // 지원 결과 — 합격·불합격을 색·아이콘으로 드러내지 않는다(결과는 내 지원에서 본다).
+  APPLICATION_RESULT: { label: '지원 결과', Icon: MailOpen, tone: TONE.recruitment },
   NOTICE_TARGETED: { label: '공지', Icon: Megaphone, tone: TONE.notice },
   FEE_BILL_ISSUED: { label: '회비', Icon: Receipt, tone: TONE.fee },
   FEE_BILL_DUE_SOON: { label: '회비', Icon: Hourglass, tone: TONE.attention },
