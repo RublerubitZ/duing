@@ -93,8 +93,9 @@ export function AiDraftPanel({
   }, [proposal, createAiDraft.isError]);
 
   function rememberViewAnchor() {
-    // 요청 버튼이 화면 위로 지나갔으면 이 영역 아래를 보고 있는 것이다.
-    const isReadingBelow = (requestButtonRef.current?.getBoundingClientRect().bottom ?? 0) < 0;
+    // 요청 버튼이, 앞선 제안이 있으면 그 제목이 화면 위로 지나갔으면 이 영역 아래를 보고 있는 것이다.
+    const lastLandmark = proposalHeadingRef.current ?? requestButtonRef.current;
+    const isReadingBelow = (lastLandmark?.getBoundingClientRect().bottom ?? 0) < 0;
     const element = isReadingBelow ? sectionRef.current?.nextElementSibling : document.activeElement;
     if (!element) return;
     const { top } = element.getBoundingClientRect();

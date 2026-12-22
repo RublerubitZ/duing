@@ -439,6 +439,25 @@ describe('AI 모집 초안 — 보던 곳 지키기', () => {
     expect(scrollBy).toHaveBeenCalledExactlyOnceWith({ top: 400 });
   });
 
+  it('버튼은 위로 지나갔어도 앞선 제안을 읽는 중이면 새 제안이 밀려나지 않게 스크롤하지 않는다', async () => {
+    createAiDraft.mockResolvedValueOnce(DRAFT_A);
+    renderForm();
+    requestButton().focus();
+    fireEvent.click(requestButton());
+    const heading = await proposalHeading();
+    const finish = deferredDraft();
+    fireEvent.click(requestButton());
+    requestButtonAt(-60);
+    vi.spyOn(heading, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 20, 300, 20));
+    // 새 제안이 더 길어 아래 카드가 200px 내려간다.
+    vi.spyOn(guideCard(), 'getBoundingClientRect').mockImplementation(
+      () => new DOMRect(0, screen.queryByText('초안 B 동기') ? 700 : 500, 300, 40),
+    );
+    await finish(DRAFT_B);
+    await screen.findByText('초안 B 동기');
+    expect(scrollBy).not.toHaveBeenCalledWith({ top: 200 });
+  });
+
   it('쓰던 칸을 화면 아래에 두고 올라와 이 영역을 보고 있으면 스크롤하지 않는다', async () => {
     const finish = deferredDraft();
     renderForm();
