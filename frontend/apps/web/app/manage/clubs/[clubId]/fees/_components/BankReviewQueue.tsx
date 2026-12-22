@@ -139,7 +139,8 @@ function TransactionSection({ clubId, status, title, emptyMessage, notice, rende
         </>
       ) : transactionPage === undefined || (isEmpty && fetchStatus !== 'idle') ? (
         // 받는 중인데 목록이 비면(비웠던 쪽으로 다시 감 등) "없습니다"를 단정하지 않고 로딩으로 둔다(BillList 와 같은 기준).
-        <LoadingGate label={`${title} 불러오는 중`} className="min-h-0 py-8" />
+        // 옮긴 쪽을 받는 동안은 높이를 잡아 둔다 — 문서가 짧아지면 WebKit 은 밀려 올라간 스크롤을 되돌리지 않아 앞 섹션에 남는다.
+        <LoadingGate label={`${title} 불러오는 중`} className={cn('py-8', page > 0 ? 'min-h-dvh' : 'min-h-0')} />
       ) : transactionPage.totalElements === 0 ? (
         <div className="rounded-xl border border-dashed border-line px-6 py-10 text-center">
           <p className="text-sm text-charcoal-2">{emptyMessage}</p>

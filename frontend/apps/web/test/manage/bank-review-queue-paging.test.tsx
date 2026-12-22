@@ -66,6 +66,7 @@ const server = setupServer(
   }),
   http.post<{ txId: string }>(`${TRANSACTIONS_URL}/:txId/unmatch`, ({ params }) => {
     matchedAmounts = matchedAmounts.filter((amount) => amount !== Number(params.txId));
+    pendingAmounts = [...pendingAmounts, Number(params.txId)];
     return new HttpResponse(null, { status: 204 });
   }),
 );
@@ -136,20 +137,26 @@ describe('BankReviewQueue 검토 대기 쪽 이동', () => {
 });
 
 describe('BankReviewQueue 매칭 내역 쪽 이동', () => {
-  it('20건이 넘으면 다음 쪽의 오래된 매칭도 취소할 수 있고, 그 쪽이 비면 앞쪽으로 돌아간다', async () => {
+  it('뒤쪽의 오래된 매칭을 취소할 수 있고, 검토 대기의 쪽과 섞이지 않는다', async () => {
     const user = userEvent.setup();
-    pendingAmounts = [];
-    matchedAmounts = Array.from({ length: PAGE_SIZE + 1 }, (_, index) => index + 1);
+    matchedAmounts = Array.from({ length: PAGE_SIZE + 1 }, (_, index) => 101 + index);
     renderQueue();
+    const matchedPager = await screen.findByRole('navigation', { name: '매칭 내역 페이지' });
+    const pendingPager = await screen.findByRole('navigation', { name: '검토 대기 페이지' });
 
-    await user.click(await screen.findByRole('button', { name: '다음' }));
-    expect(await screen.findByText('21원')).toBeInTheDocument();
+    await user.click(within(matchedPager).getByRole('button', { name: '다음' }));
+
+    expect(await screen.findByText('121원')).toBeInTheDocument();
     expect(screen.getByText('21–21 / 21건')).toBeInTheDocument();
+    expect(within(pendingPager).getByText('1–20 / 21건')).toBeInTheDocument();
+    expect(document.activeElement).toContainElement(screen.getByRole('heading', { name: '매칭 내역' }));
+
     await user.click(screen.getByRole('button', { name: '매칭취소' }));
     await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: '매칭 취소' }));
 
-    expect(await screen.findByText('1원')).toBeInTheDocument();
-    await waitFor(() => expect(screen.queryByRole('button', { name: '다음' })).not.toBeInTheDocument());
-    expect(matchedAmounts).not.toContain(21);
+    // 비운 쪽에서 앞쪽으로 돌아가고, 취소한 거래는 검토 대기로 넘어간다.
+    expect(await screen.findByText('101원')).toBeInTheDocument();
+    expect(await within(pendingPager).findByText('1–20 / 22건')).toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: '매칭 내역 페이지' })).not.toBeInTheDocument();
   });
 });
