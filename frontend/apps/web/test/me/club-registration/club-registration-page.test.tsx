@@ -16,7 +16,13 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }),
 }));
 // 페이지가 공통 상단바를 품는다 — 상단바는 세션·알림 훅을 쓰므로 이 파일에서는 자리만 둔다(문의 작성 테스트와 같다).
-vi.mock('@/app/_components/HomeNav', () => ({ HomeNav: () => <nav data-testid="home-nav" /> }));
+vi.mock('@/app/_components/HomeNav', () => ({
+  HomeNav: () => (
+    <nav data-testid="home-nav">
+      <a href="/clubs">동아리 찾기</a>
+    </nav>
+  ),
+}));
 
 // 명단 행이 다시 그려졌는지 세는 자리 — 행은 그릴 때마다 칸 id 를 만든다. 동작은 원래 함수 그대로다.
 vi.mock('@/app/me/club-registration/_lib/registrationForm', async (importOriginal) => {
@@ -567,12 +573,12 @@ describe('ClubRegistrationPage — 신청서', () => {
     expect(renderedKeys).not.toContain('members.2.name');
   }, 20_000);
 
-  it('한 글자라도 적은 뒤 화면 안 링크(④ 설정)를 누르면 이탈 확인 창을 띄운다', async () => {
+  it('한 글자라도 적은 뒤 화면 안 링크를 누르면 이탈 확인 창을 띄운다', async () => {
     const user = userEvent.setup();
     renderPage();
     await user.type(await screen.findByRole('textbox', { name: /^동아리 이름/ }), '두');
 
-    await user.click(screen.getByRole('link', { name: '설정' }));
+    await user.click(screen.getByRole('link', { name: '동아리 찾기' }));
 
     expect(await screen.findByRole('dialog', { name: '저장하지 않은 변경이 있어요' })).toBeInTheDocument();
   });
@@ -580,7 +586,8 @@ describe('ClubRegistrationPage — 신청서', () => {
   it('아무것도 적지 않았으면 같은 링크를 눌러도 이탈 확인 창이 없다', async () => {
     const user = userEvent.setup();
     renderPage();
-    const settingsLink = await screen.findByRole('link', { name: '설정' });
+    await screen.findByRole('textbox', { name: /^동아리 이름/ });
+    const pageLink = screen.getByRole('link', { name: '동아리 찾기' });
     // 이동 자체는 시험 밖이다 — 가드가 막지 않았는지(defaultPrevented)만 본다.
     let navigationBlocked: boolean | null = null;
     const recordClick = (clickEvent: MouseEvent) => {
@@ -589,13 +596,57 @@ describe('ClubRegistrationPage — 신청서', () => {
     };
     document.addEventListener('click', recordClick);
     try {
-      await user.click(settingsLink);
+      await user.click(pageLink);
     } finally {
       document.removeEventListener('click', recordClick);
     }
 
     expect(navigationBlocked).toBe(false);
     expect(screen.queryByRole('dialog', { name: '저장하지 않은 변경이 있어요' })).toBeNull();
+  });
+
+  it('적기 전에 내 정보를 먼저 보이고, 설정은 적던 신청서를 둔 채 새 탭으로 연다', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    const nameInput = await screen.findByRole('textbox', { name: /^동아리 이름/ });
+    const infoNotice = screen.getByText('내 정보: 김두잉 · 20260001 · 컴퓨터공학과 · 010-1234-5678');
+    expect(infoNotice.compareDocumentPosition(nameInput) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    await user.type(nameInput, '두');
+    const settingsLinks = screen.getAllByRole('link', { name: '설정(새 탭)' });
+    expect(settingsLinks).toHaveLength(2);
+    for (const settingsLink of settingsLinks) {
+      expect(settingsLink).toHaveAttribute('target', '_blank');
+      settingsLink.addEventListener('click', (clickEvent) => clickEvent.preventDefault(), { once: true });
+      await user.click(settingsLink);
+      expect(screen.queryByRole('dialog')).toBeNull();
+    }
+  });
+
+  it('새 탭에서 내 정보를 고치고 돌아오면 안내·④·명단 1행이 따라오고, 적던 내용은 그대로다', async () => {
+    onTestFinished(() => focusManager.setFocused(undefined));
+    const user = userEvent.setup();
+    renderPage();
+    const nameInput = await screen.findByRole('textbox', { name: /^동아리 이름/ });
+    await user.type(nameInput, '두잉 코딩');
+    await user.click(screen.getByRole('radio', { name: '중앙동아리' }));
+    expect(screen.getAllByText('컴퓨터공학과').length).toBeGreaterThanOrEqual(1);
+
+    server.use(
+      http.get('*/users/me', () =>
+        HttpResponse.json({ ok: true, data: { ...APPLICANT, name: '김새름', major: '인공지능학과' }, message: null }),
+      ),
+    );
+    act(() => focusManager.setFocused(false));
+    act(() => focusManager.setFocused(true));
+
+    expect(await screen.findByText('내 정보: 김새름 · 20260001 · 인공지능학과 · 010-1234-5678')).toBeInTheDocument();
+    const roster = screen.getByRole('heading', { name: '심사 자료' }).closest('section');
+    expect(roster).toHaveTextContent('김새름');
+    expect(roster).toHaveTextContent('인공지능학과');
+    expect(roster).not.toHaveTextContent('컴퓨터공학과');
+    expect(nameInput).toHaveValue('두잉 코딩');
+    expect(nameInput).toBeInTheDocument();
   });
 
   it('적는 동안 뒤로가기를 받는 엔트리는 보내기가 끝나 완료 화면으로 바뀌면 회수된다 — 한 번 더 뒤로 가면 이전 페이지다', async () => {

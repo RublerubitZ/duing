@@ -4,6 +4,7 @@ import Link from 'next/link';
 
 import { formatPhone } from '@/app/_components/PhoneInput';
 import { DUING_CONTACT_EMAIL } from '@/app/_constants/duingContact';
+import { AccountSettingsLink } from './ApplicantInfoNotice';
 import { CheckboxRow } from './CheckboxRow';
 import { RegistrationSection } from './RegistrationSection';
 import { isReligionRegistration } from '@duing/schemas';
@@ -122,16 +123,9 @@ export function RepresentativeSection({ values, errorOf, onChange, onTouch, appl
     <RegistrationSection
       sectionId="representative"
       description={
-        <p className="text-[13px] text-charcoal-3">
-          내 정보에서 가져왔어요. 바뀌었다면{' '}
-          {/* 내 정보 수정 화면(이름·전공·전화번호). 적던 내용이 있으면 이탈 경고(useUnsavedChangesGuard)가 먼저 묻는다. */}
-          <Link
-            href="/me/settings"
-            className="inline-flex min-h-11 items-center font-semibold text-ink underline underline-offset-2"
-          >
-            설정
-          </Link>
-          에서 고쳐 주세요.
+        <p className="break-keep text-[13px] text-charcoal-3">
+          내 정보에서 가져왔어요. 이름·학과는 <AccountSettingsLink />에서 고치고 돌아오면 바로 반영돼요. 전화번호를 바꾸면 다시
+          로그인해야 해서 지금 적은 내용이 사라져요.
         </p>
       }
     >

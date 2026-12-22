@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useDeferredValue, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 
 import { ApiError, httpFallbackMessage } from '@duing/api';
@@ -12,6 +12,7 @@ import { useHydrated } from '@/app/_lib/useHydrated';
 import { useUnsavedChangesGuard } from '@/app/_lib/useUnsavedChangesGuard';
 import { ArrowLeft } from '@/components/duing/Icon';
 import { ProgressRail } from '@/components/progress/ProgressRail';
+import { ApplicantInfoNotice } from '../_components/ApplicantInfoNotice';
 import { BasicInfoSection } from '../_components/BasicInfoSection';
 import { IntroSection } from '../_components/IntroSection';
 import { RegistrationPreviewCard } from '../_components/RegistrationPreviewCard';
@@ -26,6 +27,7 @@ import {
   isNameTaken,
   lockedApplicantFieldsOf,
   registrationSectionHeadingId,
+  syncApplicantRow,
   toSubmitPayload,
 } from '../_lib/registrationForm';
 import { detailToRegistrationValues, prefillNotice } from '../_lib/registrationPrefill';
@@ -74,7 +76,8 @@ function focusSection(sectionId: string) {
 export function RegistrationFormContainer({ onSubmitted, prefill = null, onBack }: Props) {
   // 명단 1행·④ 대표자는 me 로 그린다 — 서버 HTML 은 me 없이 그려지므로 하이드레이션 뒤에만 분기한다(AGENTS.md 하이드레이션).
   const hydrated = useHydrated();
-  const meQuery = useMeQuery();
+  // 새 탭의 설정에서 내 정보를 고치고 돌아오면 다시 받는다.
+  const meQuery = useMeQuery({ refetchOnWindowFocus: 'always' });
   // 데이터가 없을 때만 오류·스켈레톤으로 바꾼다 — 재조회가 실패해도(isError 인데 data 는 남는다) 적던 신청서를 내리지 않는다.
   if (!hydrated || meQuery.data === undefined) {
     if (hydrated && meQuery.isError) {
@@ -104,7 +107,12 @@ function RegistrationForm({ applicant, onSubmitted, prefill, onBack }: Registrat
   );
   // 붙여넣기는 행을 더한 같은 이벤트에서 새 행을 건드림으로 적는다 — 다시 그리기 전이라 지금 값을 ref 로 따라간다.
   const valuesRef = useRef(values);
-  const [lockedApplicantFields] = useState(() => lockedApplicantFieldsOf(applicant));
+  const lockedApplicantFields = useMemo(() => lockedApplicantFieldsOf(applicant), [applicant]);
+  // 설정에서 고친 내 정보를 명단 1행에 옮긴다 — 사용자가 이 화면에서 적은 것이 아니라 이탈 경고(isDirty)는 켜지 않는다.
+  useEffect(() => {
+    valuesRef.current = syncApplicantRow(valuesRef.current, applicant, lockedApplicantFields);
+    setValues(valuesRef.current);
+  }, [applicant, lockedApplicantFields]);
   // 명단 칸은 touchKeyOf 로 행 키 기준으로 적는다.
   const [touchedKeys, setTouchedKeys] = useState<ReadonlySet<string>>(new Set());
   const [submitAttempted, setSubmitAttempted] = useState(false);
@@ -247,6 +255,7 @@ function RegistrationForm({ applicant, onSubmitted, prefill, onBack }: Registrat
           noValidate
           className="flex min-w-0 flex-col gap-5"
         >
+          <ApplicantInfoNotice applicant={applicant} />
           <BasicInfoSection {...sectionProps} nameCheckState={nameCheckState} />
           <IntroSection {...sectionProps} />
           <ReviewMaterialsSection

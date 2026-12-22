@@ -126,13 +126,15 @@ export function useLogout() {
  * (apps/web 의 useHydrated)를 둔다 — 셸의 부팅 세션 복원이 본문 하이드레이션 전에 이 조회를 등록하거나 끝내 첫 렌더가
  * 서버 HTML 과 갈린다(#1003·#1496).
  */
-export function useMeQuery() {
+/** refetchOnWindowFocus — 다른 탭에서 내 정보를 고치고 돌아왔을 때 바로 따라가야 하는 화면만 'always' 로 켠다(앱 기본은 끔). */
+export function useMeQuery({ refetchOnWindowFocus = false }: { refetchOnWindowFocus?: false | 'always' } = {}) {
   const client = useApiClient();
   const isAuthenticated = useAuthStore(selectIsAuthenticated);
   return useQuery<User>({
     queryKey: userQueryKeys.me(),
     queryFn: () => client.users.me(),
     enabled: isAuthenticated,
+    refetchOnWindowFocus,
   });
 }
 

@@ -311,8 +311,9 @@ describe('RepresentativeSection', () => {
     expect(screen.getByText('20260001')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: '대표자 확인' })).toBeInTheDocument();
     expect(screen.getByText('연락처')).toBeInTheDocument();
-    // 계정 정보가 바뀌었으면 내 정보 수정 화면(/me/settings — 이름·전공·전화번호)에서 고친다.
-    expect(screen.getByRole('link', { name: '설정' })).toHaveAttribute('href', '/me/settings');
+    // 계정 정보가 바뀌었으면 내 정보 수정 화면(/me/settings — 이름·전공·전화번호)에서 고친다. 전화번호는 바꾸면 로그인이 끊겨 미리 알린다.
+    expect(screen.getByRole('link', { name: '설정(새 탭)' })).toHaveAttribute('href', '/me/settings');
+    expect(screen.getByText(/전화번호를 바꾸면 다시\s+로그인해야 해서 지금 적은 내용이 사라져요/)).toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: '(필수) 개인정보 수집·이용에 동의해요' })).not.toBeChecked();
     expect(
       screen.getByRole('checkbox', {

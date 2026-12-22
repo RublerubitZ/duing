@@ -7,6 +7,7 @@ import {
   emptyRegistrationValues,
   isNameTaken,
   lockedApplicantFieldsOf,
+  syncApplicantRow,
   registrationFieldId,
   toSubmitPayload,
 } from '@/app/me/club-registration/_lib/registrationForm';
@@ -216,5 +217,37 @@ describe('toSubmitPayload', () => {
 describe('registrationFieldId', () => {
   it('경로의 점을 하이픈으로 바꿔 DOM id 로 쓴다', () => {
     expect(registrationFieldId('members.3.studentId')).toBe('club-registration-members-3-studentId');
+  });
+});
+
+describe('syncApplicantRow — 설정에서 고친 내 정보를 명단 1행에 옮긴다', () => {
+  it('계정 값으로 잠근 칸만 바꾸고, 직접 적은 칸·행 키·다른 행은 그대로 둔다', () => {
+    const account = { ...APPLICANT, major: undefined };
+    const base = emptyRegistrationValues(account);
+    const [applicantMember] = base.members;
+    const values = {
+      ...base,
+      members: [
+        { ...applicantMember!, department: '직접 적은 학과' },
+        { rowKey: 'other', name: '회원', studentId: '20260002', department: '경영학과', phone: '010-2000-0002' },
+      ],
+    };
+    const renamed = { ...account, name: '김새름', phone: '010-9999-0000' };
+
+    const synced = syncApplicantRow(values, renamed, lockedApplicantFieldsOf(renamed));
+
+    expect(synced.members[0]).toEqual({
+      rowKey: applicantMember!.rowKey,
+      name: '김새름',
+      studentId: '20260001',
+      department: '직접 적은 학과',
+      phone: '010-9999-0000',
+    });
+    expect(synced.members[1]).toBe(values.members[1]);
+  });
+
+  it('바뀐 것이 없으면 같은 값을 돌려준다', () => {
+    const values = emptyRegistrationValues(APPLICANT);
+    expect(syncApplicantRow(values, APPLICANT, lockedApplicantFieldsOf(APPLICANT))).toBe(values);
   });
 });
