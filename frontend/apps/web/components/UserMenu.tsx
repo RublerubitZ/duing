@@ -8,6 +8,7 @@ import { useLogout, useMeQuery, useMyClubsQuery } from '@duing/hooks';
 
 import { logoutBlockedMessageOf } from '@/app/_lib/authBoot';
 import { showKakaoLogoutNotice } from '@/app/_lib/kakaoLogoutNotice';
+import { clearOperatorLocalState } from '@/app/_lib/operatorLocalState';
 import { toRoute } from '@/app/_lib/route';
 import { useSeededAuthStatus } from '@/app/_lib/useSeededAuthStatus';
 import { useToast } from '@/app/_components/toast/ToastProvider';
@@ -58,6 +59,7 @@ export function UserMenu({
   const handleLogout = async () => {
     try {
       await logout();
+      clearOperatorLocalState();
       showKakaoLogoutNotice(addToast);
       router.refresh();
     } catch (logoutError) {
