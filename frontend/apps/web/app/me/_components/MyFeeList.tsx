@@ -121,9 +121,15 @@ function FeeAccountNotice({ clubId }: FeeAccountNoticeProps) {
     return null;
   }
 
-  // 미등록(null)이거나 받아 둔 계좌 없이 조회에 실패했으면 — 에러 UI 가 아니라 옅은 안내로 처리한다.
+  // 둘 다 에러 UI 가 아니라 옅은 안내로 처리한다 — null 은 미등록, undefined 는 불러오지 못한 것(탈퇴한 동아리는 403)이다.
   if (!account) {
-    return <p className="px-1 text-xs text-charcoal-3">아직 납부 계좌가 없어요. 운영진이 등록하면 여기에 표시돼요.</p>;
+    return (
+      <p className="px-1 text-xs text-charcoal-3">
+        {account === null
+          ? '아직 납부 계좌가 없어요. 운영진이 등록하면 여기에 표시돼요.'
+          : '납부 계좌를 불러오지 못했어요. 동아리 운영진에게 확인해 주세요.'}
+      </p>
+    );
   }
 
   const copyAccountNumber = async () => {
