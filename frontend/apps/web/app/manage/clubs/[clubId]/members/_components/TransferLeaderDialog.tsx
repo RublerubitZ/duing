@@ -3,7 +3,6 @@
 import { useState } from 'react';
 import Link from 'next/link';
 
-import { ApiError } from '@duing/api';
 import { useClubFeeAccountQuery } from '@duing/hooks';
 import type { ClubMember } from '@duing/types';
 
@@ -43,12 +42,9 @@ export function TransferLeaderDialog({
   const [typed, setTyped] = useState('');
   const canConfirm = typed.trim() === clubName;
 
-  // 인계해도 회비 계좌는 그대로라 이전 회장 개인 계좌로 회비가 계속 들어올 수 있다. 등록된 계좌가 없으면(404) 알릴 것이 없다 —
-  // 계좌를 지운 뒤에는 캐시의 옛 데이터와 404 가 함께 오므로 404 를 먼저 본다.
-  const { data: feeAccount, error: feeAccountError } = useClubFeeAccountQuery(clubId);
-  const isFeeAccountMissing = feeAccountError instanceof ApiError && feeAccountError.status === 404;
-  const showsFeeAccountNotice =
-    step === 1 && !isFeeAccountMissing && (feeAccount !== undefined || feeAccountError !== null);
+  // 인계해도 회비 계좌는 그대로라 이전 회장 개인 계좌로 회비가 계속 들어올 수 있다. 등록된 계좌가 없으면(null) 알릴 것이 없다.
+  const { data: feeAccount, isError: isFeeAccountError } = useClubFeeAccountQuery(clubId);
+  const showsFeeAccountNotice = step === 1 && (Boolean(feeAccount) || (feeAccount === undefined && isFeeAccountError));
 
   return (
     <Dialog
@@ -78,7 +74,7 @@ export function TransferLeaderDialog({
             </DialogDescription>
             {showsFeeAccountNotice && (
               <div className="rounded-md border border-line p-3 text-sm text-charcoal-2">
-                {feeAccount !== undefined && (
+                {feeAccount && (
                   <p className="break-keep [overflow-wrap:anywhere]">
                     회비 계좌 예금주: <span className="font-medium text-charcoal">{feeAccount.accountHolder}</span>
                   </p>

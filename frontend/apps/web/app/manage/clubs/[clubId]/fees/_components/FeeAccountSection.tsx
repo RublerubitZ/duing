@@ -39,14 +39,8 @@ export function FeeAccountSection({ clubId }: FeeAccountSectionProps) {
   const { addToast } = useToast();
   const [isDeleteOpen, setDeleteOpen] = useState(false);
 
-  // 미등록(404)은 정상적인 빈 상태다 — 등록 폼을 노출한다. 그 외 오류만 에러로 표시한다.
-  const isNotFound = error instanceof ApiError && error.status === 404;
-  const loadErrorMessage =
-    error && !isNotFound
-      ? error instanceof Error
-        ? error.message
-        : '계좌 정보를 불러오지 못했습니다.'
-      : null;
+  // 미등록은 오류가 아니라 null 이다 — 아래에서 등록 폼을 노출한다.
+  const loadErrorMessage = error?.message ?? null;
 
   const {
     register,

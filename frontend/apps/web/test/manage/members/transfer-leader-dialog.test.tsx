@@ -1,9 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import { ApiError } from '@duing/api';
 import type { ClubMember, FeeAccount } from '@duing/types';
 
-let feeAccountResult: { data: FeeAccount | undefined; error: Error | null };
+let feeAccountResult: { data: FeeAccount | null | undefined; isError: boolean };
 vi.mock('@duing/hooks', () => ({
   useClubFeeAccountQuery: () => feeAccountResult,
 }) satisfies Partial<Record<keyof typeof import('@duing/hooks'), unknown>>);
@@ -27,7 +26,7 @@ const target: ClubMember = {
 const noop = () => {};
 
 beforeEach(() => {
-  feeAccountResult = { data: undefined, error: null };
+  feeAccountResult = { data: undefined, isError: false };
 });
 
 function renderDialog() {
@@ -55,7 +54,7 @@ describe('TransferLeaderDialog — 역할 표기', () => {
 
 describe('TransferLeaderDialog — 회비 계좌 안내', () => {
   it('등록된 계좌가 있으면 예금주와 계좌 화면 링크를 보여주고, 계좌번호는 보여주지 않는다', () => {
-    feeAccountResult = { data: { bank: 'KB', accountNumber: '123-45-678901', accountHolder: '이전회장' }, error: null };
+    feeAccountResult = { data: { bank: 'KB', accountNumber: '123-45-678901', accountHolder: '이전회장' }, isError: false };
     renderDialog();
 
     expect(screen.getByText('이전회장')).toBeInTheDocument();
@@ -66,29 +65,25 @@ describe('TransferLeaderDialog — 회비 계좌 안내', () => {
     expect(screen.queryByText(/123-45/)).not.toBeInTheDocument();
   });
 
-  it('등록된 계좌가 없거나(404) 아직 불러오는 중이면 안내하지 않는다', () => {
-    feeAccountResult = { data: undefined, error: new ApiError(404, '회비 계좌가 없습니다.') };
+  it('등록된 계좌가 없거나(null) 아직 불러오는 중이면 안내하지 않는다', () => {
+    feeAccountResult = { data: null, isError: false };
     const { unmount } = renderDialog();
     expect(screen.queryByText(/회비 계좌/)).not.toBeInTheDocument();
     unmount();
 
-    feeAccountResult = { data: undefined, error: null };
+    feeAccountResult = { data: undefined, isError: false };
     renderDialog();
     expect(screen.queryByText(/회비 계좌/)).not.toBeInTheDocument();
   });
 
-  it('계좌를 지운 뒤 캐시에 옛 계좌가 남아 있어도(데이터와 404 가 함께) 안내하지 않는다', () => {
-    feeAccountResult = {
-      data: { bank: 'KB', accountNumber: '123-45-678901', accountHolder: '이전회장' },
-      error: new ApiError(404, '회비 계좌가 없습니다.'),
-    };
+  it('계좌가 없는 것을 확인한 뒤의 재조회가 실패해도 안내하지 않는다', () => {
+    feeAccountResult = { data: null, isError: true };
     renderDialog();
-    expect(screen.queryByText('이전회장')).not.toBeInTheDocument();
     expect(screen.queryByText(/회비 계좌/)).not.toBeInTheDocument();
   });
 
   it('계좌를 불러오지 못했으면 예금주 없이 확인만 권하고, 인계는 막지 않는다', () => {
-    feeAccountResult = { data: undefined, error: new ApiError(500, 'x') };
+    feeAccountResult = { data: undefined, isError: true };
     renderDialog();
     expect(screen.queryByText(/예금주/)).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: '회비 계좌 확인하기' })).toBeInTheDocument();
