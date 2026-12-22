@@ -238,13 +238,13 @@ describe('BankReviewQueue', () => {
   it('검토 대기 입금이 있으면 이미 납부 기록을 남긴 입금은 무시하라고 안내한다', () => {
     mockPendingContent.mockReturnValue([pendingWithCandidate]);
     render(<BankReviewQueue clubId={1} />);
-    expect(screen.getByText(/‘납부 기록’을 남긴 입금이면 승인하지 말고 ‘무시’를/)).toBeInTheDocument();
+    expect(screen.getByText(/‘납부 기록’을 남긴 입금이면 승인·매칭하지 말고 ‘무시’를/)).toBeInTheDocument();
   });
 
   it('검토 대기가 없으면 빈 상태 안내를 노출한다', () => {
     render(<BankReviewQueue clubId={1} />);
     expect(screen.getByText('검토할 입금 거래가 없습니다.')).toBeInTheDocument();
-    expect(screen.queryByText(/‘납부 기록’을 남긴 입금이면 승인하지 말고 ‘무시’를/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/‘납부 기록’을 남긴 입금이면 승인·매칭하지 말고 ‘무시’를/)).not.toBeInTheDocument();
   });
 
   it('검토 대기 조회가 실패하면 빈 상태 대신 오류 안내를 노출한다', () => {

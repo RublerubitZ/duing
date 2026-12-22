@@ -92,7 +92,7 @@ export function BankReviewQueue({ clubId }: BankReviewQueueProps) {
         ) : (
           <>
             <p className="break-keep text-xs text-charcoal-3">
-              청구에 이미 &lsquo;납부 기록&rsquo;을 남긴 입금이면 승인하지 말고 &lsquo;무시&rsquo;를 눌러 주세요. 승인하면 다른 청구까지 납부 처리될 수 있어요.
+              청구에 이미 &lsquo;납부 기록&rsquo;을 남긴 입금이면 승인·매칭하지 말고 &lsquo;무시&rsquo;를 눌러 주세요. 승인·매칭하면 다른 청구까지 납부 처리될 수 있어요.
             </p>
             <ul className="space-y-3">
               {pendingTransactions.map((transaction) => (
