@@ -289,7 +289,7 @@ function IgnoreTransactionConfirm({
         className="w-full max-w-sm rounded-xl bg-paper p-5 shadow-3"
       >
         <h2 className="text-base font-bold text-ink">거래 무시</h2>
-        <p className="mt-2 text-sm text-charcoal-2">
+        <p className="mt-2 break-keep text-sm text-charcoal-2">
           <span className="font-medium text-ink">{formatWon(transaction.amount)}</span> 입금 거래를
           무시할까요? 무시한 거래는 검토 대기에서 사라지고 되돌릴 수 없습니다.
         </p>
