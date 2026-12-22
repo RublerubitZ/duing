@@ -86,6 +86,7 @@ public class GeneralTransactionMatcher implements TransactionMatcher {
     }
 
     /** 이 입금을 운영진이 이미 수기로 기록했을 가능성. 입금자명을 알면 같은 이름의 회원이 낸 납부만, 모르면 동아리 전체를 본다. */
+    // shortcut: 금액이 같고 입금 뒤에 기록한 납부만 본다 — 한 입금을 나눠 적었거나 입금 전에 적은 기록은 못 잡는다. 그런 오매칭이 나오면 넓힌다.
     private boolean mayBeRecordedManually(BankTransaction transaction, boolean depositorNamed) {
         // created_at 은 JVM 존 벽시계라 경계도 같은 존으로 옮긴다.
         LocalDateTime recordedFrom = TimeMapper.seoulToSystemWallClock(
