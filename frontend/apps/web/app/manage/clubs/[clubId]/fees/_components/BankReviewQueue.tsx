@@ -22,6 +22,7 @@ import { ManualMatchDialog } from './ManualMatchDialog';
 import { LoadingGate } from '@/components/loading/LoadingGate';
 import { ButtonSpinner } from '@/components/loading/Spinner';
 import { Pagination } from '@/components/Pagination';
+import { scrollToPaginatedListStart } from '@/app/_lib/paginationScroll';
 
 type BankReviewQueueProps = {
   clubId: number;
@@ -79,6 +80,8 @@ export function BankReviewQueue({ clubId }: BankReviewQueueProps) {
     if (page > lastPage) setPage(lastPage);
   }, [loadedTotalPages, page]);
 
+  const isPendingEmpty = !pendingPage?.content.length;
+
   // 매칭 상태 필터가 단일 값이라 자동/수동 매칭을 각각 조회한 뒤 합쳐 하나의 '매칭 내역' 목록으로 보여준다.
   const isMatchedLoading = isAutoMatchedLoading || isManualMatchedLoading;
   const isMatchedError = isAutoMatchedError || isManualMatchedError;
@@ -91,7 +94,8 @@ export function BankReviewQueue({ clubId }: BankReviewQueueProps) {
     <div className="space-y-8">
       <section data-pagination-anchor="" className="space-y-3 scroll-mt-16 md:scroll-mt-6">
         <h2 className="text-sm font-bold text-ink">검토 대기</h2>
-        {isPendingError ? (
+        {/* 다시 받기만 실패했으면 받아 둔 목록을 둔다 — 열려 있던 확인 창이 함께 사라지지 않게. */}
+        {isPendingError && isPendingEmpty ? (
           <>
             <QueryErrorCard />
             {/* 페이지를 옮긴 직후의 실패엔 페이지 버튼이 없다 — 돌아갈 길을 둔다. */}
@@ -99,7 +103,10 @@ export function BankReviewQueue({ clubId }: BankReviewQueueProps) {
               <div className="text-center">
                 <button
                   type="button"
-                  onClick={() => setPage(0)}
+                  onClick={(event) => {
+                    setPage(0);
+                    scrollToPaginatedListStart(event.currentTarget);
+                  }}
                   className="rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:bg-graysoft"
                 >
                   첫 페이지로
@@ -107,7 +114,8 @@ export function BankReviewQueue({ clubId }: BankReviewQueueProps) {
               </div>
             )}
           </>
-        ) : pendingPage === undefined ? (
+        ) : pendingPage === undefined || (isPendingEmpty && pendingFetchStatus !== 'idle') ? (
+          // 받는 중인데 목록이 비면(비웠던 쪽으로 다시 감 등) "없습니다"를 단정하지 않고 로딩으로 둔다(BillList 와 같은 기준).
           <LoadingGate label="검토 대기 거래 불러오는 중" className="min-h-0 py-8" />
         ) : pendingPage.totalElements === 0 ? (
           <div className="rounded-xl border border-dashed border-line px-6 py-10 text-center">
@@ -241,7 +249,7 @@ function PendingTransactionCard({ clubId, transaction }: PendingTransactionCardP
               className="flex items-center justify-between gap-4 rounded-md bg-graysoft px-3 py-2"
             >
               <div className="min-w-0">
-                <p className="truncate text-sm font-semibold text-ink">
+                <p className="break-keep break-words text-sm font-semibold text-ink">
                   {/* 떠난 부원은 이름이 오지 않는다 — 청구 탭(BillList)의 '부원 #번호'와 같은 번호로 구분한다. */}
                   {candidate.memberName ?? `탈퇴한 부원 #${candidate.userId}`} · {candidate.billingPeriod}
                 </p>

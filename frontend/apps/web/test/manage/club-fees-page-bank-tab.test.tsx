@@ -13,7 +13,7 @@ const idleMutation = { mutate: vi.fn(), isPending: false, error: null };
 
 vi.mock('@duing/hooks', () => ({
   useClubBankMatchingStatusQuery: (clubId: number) => mockMatchingStatus(clubId),
-  useBankTransactionsQuery: () => ({ data: emptyPage, isLoading: false, error: null }),
+  useBankTransactionsQuery: () => ({ data: emptyPage, isLoading: false, error: null, fetchStatus: 'idle' }),
   useClubFeeAccountQuery: () => idleQuery,
   useClubFeePoliciesQuery: () => ({ data: [], isLoading: false, error: null }),
   useClubFeeBillsQuery: () => ({ data: emptyPage, isLoading: false, error: null }),
