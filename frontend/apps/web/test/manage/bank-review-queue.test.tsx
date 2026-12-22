@@ -51,7 +51,8 @@ const mockAutoMatchedContent = vi.fn<() => BankTransaction[]>(() => []);
 const mockManualMatchedContent = vi.fn<() => BankTransaction[]>(() => []);
 
 // PENDING 조회를 에러 상태로 강제하기 위한 훅. null 이면 정상 데이터 응답.
-const mockPendingError = vi.fn<() => unknown | null>(() => null);
+const mockPendingError = vi.fn<(page: number) => unknown | null>(() => null);
+const PAGE_SIZE = 20;
 
 function matchedContentFor(status?: string): BankTransaction[] {
   if (status === 'AUTO_MATCHED') return mockAutoMatchedContent();
@@ -61,20 +62,30 @@ function matchedContentFor(status?: string): BankTransaction[] {
 
 vi.mock('@duing/hooks', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@duing/hooks')>()),
-  useBankTransactionsQuery: (clubId: number, params: { status?: string }) => {
+  useBankTransactionsQuery: (clubId: number, params: { status?: string; page?: number }) => {
     void clubId;
+    const page = params.page ?? 0;
     const isMatchedQuery =
       params.status === 'AUTO_MATCHED' || params.status === 'MANUAL_MATCHED';
-    const pendingError = isMatchedQuery ? null : mockPendingError();
+    const pendingError = isMatchedQuery ? null : mockPendingError(page);
     if (pendingError !== null) {
       return { data: undefined, isLoading: false, isError: true, error: pendingError };
     }
-    const content = matchedContentFor(params.status);
+    const all = matchedContentFor(params.status);
+    const totalPages = Math.ceil(all.length / PAGE_SIZE);
     return {
-      data: { content, page: 0, size: 20, totalElements: content.length, totalPages: 1, hasNext: false },
+      data: {
+        content: all.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE),
+        page,
+        size: PAGE_SIZE,
+        totalElements: all.length,
+        totalPages,
+        hasNext: page + 1 < totalPages,
+      },
       isLoading: false,
       isError: false,
       error: null,
+      fetchStatus: 'idle',
     };
   },
   useApproveMatchMutation: () => ({ mutate: mockApproveMutate, isPending: mockApprovePending, error: null }),
@@ -218,7 +229,7 @@ describe('BankReviewQueue', () => {
 
     await user.click(screen.getByRole('button', { name: '무시' }));
     const dialog = await screen.findByRole('alertdialog', { name: '거래 무시 확인' });
-    expect(dialog).toHaveTextContent('되돌릴 수 없습니다');
+    expect(dialog).toHaveAccessibleDescription(/되돌릴 수 없습니다/);
     await user.click(within(dialog).getByRole('button', { name: '무시' }));
 
     await waitFor(() => expect(mockIgnoreMutate).toHaveBeenCalled());
@@ -255,6 +266,63 @@ describe('BankReviewQueue', () => {
       screen.getByText('거래를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.'),
     ).toBeInTheDocument();
     expect(screen.queryByText('검토할 입금 거래가 없습니다.')).not.toBeInTheDocument();
+  });
+
+  it('동아리를 떠난 부원의 후보 청구는 청구 탭과 같은 번호로 구분해 보여준다', () => {
+    mockPendingContent.mockReturnValue([
+      {
+        ...pendingWithCandidate,
+        candidates: pendingWithCandidate.candidates.map((candidate) => ({ ...candidate, memberName: null })),
+      },
+    ]);
+    render(<BankReviewQueue clubId={1} />);
+
+    expect(screen.getByText('탈퇴한 부원 #42 · 2026-06')).toBeInTheDocument();
+  });
+
+  describe('검토 대기가 한 페이지를 넘을 때', () => {
+    // 1원부터 21원까지 — 금액이 곧 순번이다.
+    const deposits = Array.from({ length: PAGE_SIZE + 1 }, (_, index) => ({
+      ...pendingNoCandidate,
+      id: 1000 + index,
+      amount: index + 1,
+    }));
+
+    it('전체 건수를 보이고 다음 페이지로 나머지를 연다', async () => {
+      mockPendingContent.mockReturnValue(deposits);
+      render(<BankReviewQueue clubId={1} />);
+      expect(screen.getByText('1–20 / 21건')).toBeInTheDocument();
+      expect(screen.queryByText('21원')).not.toBeInTheDocument();
+
+      await userEvent.setup().click(screen.getByRole('button', { name: '다음' }));
+
+      expect(screen.getByText('21원')).toBeInTheDocument();
+      expect(screen.queryByText('1원')).not.toBeInTheDocument();
+    });
+
+    it('마지막 페이지의 거래를 모두 처리하면 남은 마지막 페이지로 돌아간다', async () => {
+      mockPendingContent.mockReturnValue(deposits);
+      const { rerender } = render(<BankReviewQueue clubId={1} />);
+      await userEvent.setup().click(screen.getByRole('button', { name: '다음' }));
+
+      mockPendingContent.mockReturnValue(deposits.slice(0, PAGE_SIZE));
+      rerender(<BankReviewQueue clubId={1} />);
+
+      expect(await screen.findByText('1원')).toBeInTheDocument();
+      expect(screen.queryByText('검토할 입금 거래가 없습니다.')).not.toBeInTheDocument();
+    });
+
+    it('다음 페이지 조회가 실패하면 첫 페이지로 돌아갈 수 있다', async () => {
+      const user = userEvent.setup();
+      mockPendingContent.mockReturnValue(deposits);
+      mockPendingError.mockImplementation((page) => (page > 0 ? new MockApiError(500, 'internal') : null));
+      render(<BankReviewQueue clubId={1} />);
+      await user.click(screen.getByRole('button', { name: '다음' }));
+
+      await user.click(screen.getByRole('button', { name: '첫 페이지로' }));
+
+      expect(screen.getByText('1원')).toBeInTheDocument();
+    });
   });
 
   it('매칭 내역(자동매칭)의 [매칭취소] 확인 시 거래 id 로 해제 뮤테이션을 호출한다', async () => {
