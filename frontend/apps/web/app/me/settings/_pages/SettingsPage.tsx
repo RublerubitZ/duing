@@ -275,7 +275,7 @@ export function SettingsPage() {
                 </button>
               }
             />
-            {isKakaoLoginEnabled() && <KakaoLinkSetting Row={SettingsRow} isAdmin={user?.role === 'ADMIN'} />}
+            {isKakaoLoginEnabled() && <KakaoLinkSetting Row={SettingsRow} isAdmin={user && user.role === 'ADMIN'} />}
           </SettingsCard>
 
           <SessionListCard />

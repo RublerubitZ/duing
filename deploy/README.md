@@ -168,6 +168,7 @@ push 한다 — `gh run list --workflow backup.yml --event schedule --limit 1 --
 - 값이 비거나 잘못되면 기동은 하되 카카오 로그인만 꺼지고 기동 로그에 `[카카오 로그인] 설정 오류` ERROR 가 남는다. 배포 뒤 이 로그가 없는지 본다. 예외로 `KAKAO_LINK_TICKET_SECRET` 에 테스트·CI 에 공개된 더미 값을 넣으면 카카오 로그인을 켜지 않았어도 운영 기동 자체가 실패한다(`JWT_SECRET`·`AUTH_HINT_SECRET` 등 다른 시크릿과 같은 운영 더미 시크릿 가드).
 - 서버의 `KAKAO_REDIRECT_URI`, 카카오 콘솔의 Redirect URI, 프론트가 만드는 주소(`<사이트 주소>/login/kakao/callback`) 세 값이 같아야 한다.
 - 프론트는 Vercel 운영 환경의 `NEXT_PUBLIC_KAKAO_REST_API_KEY` 로 켠다. 값을 바꾼 뒤에는 직접 Redeploy 한다.
+- 켠 뒤 확인은 총동연 관리자가 아닌 계정으로 한다 — 관리자 계정은 카카오 로그인·연결이 403(`KAKAO_ADMIN_NOT_ALLOWED`)으로 막혀 있다.
 - 켜는 순서는 서버 먼저다: 서버 `.env` 에 값을 넣고 재기동 → 기동 로그에 `[카카오 로그인] 설정 오류` 가 없고 `[카카오 로그인] 활성.` 이 찍힌 것을 본 뒤 → Vercel 값을 넣고 Redeploy. 반대로 하면 버튼은 보이는데 "지금은 카카오 로그인을 쓸 수 없습니다." 가 뜬다.
 - 끄는 순서는 프론트 먼저다: Vercel 값을 비우고 Redeploy → 서버 `KAKAO_PROVIDER` 를 비우고 재기동.
 - 끈 동안에는 회원이 연결을 해제할 화면이 없어(프론트가 카카오 관련 화면 요소를 모두 숨긴다) 카카오 회원번호가 DB 에 남는다. 다시 켤 계획 없이 오래 끌 거면 두 쪽을 다 끈 뒤 아래로 모든 연결을 해제한다(다시 켜면 회원이 설정에서 다시 연결한다).

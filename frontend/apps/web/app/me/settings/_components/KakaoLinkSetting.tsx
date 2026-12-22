@@ -18,12 +18,13 @@ import {
 import { KakaoLinkPasswordDialog } from './KakaoLinkPasswordDialog';
 
 const UNLINK_FAILED_MESSAGE = '카카오 연결을 해제하지 못했습니다. 다시 시도해 주세요.';
+const ADMIN_BLOCKED_MESSAGE = '관리자 계정은 사용할 수 없습니다';
 
 type Props = {
   /** 설정 화면의 행 컴포넌트 — 다른 행과 같은 모양으로 그리기 위해 받아 쓴다. */
   Row: ComponentType<{ label: string; value: ReactNode; action?: ReactNode }>;
-  /** 총동연 관리자 계정은 서버가 카카오 로그인·연결을 막는다 — 이미 연결한 계정의 해제만 남긴다. */
-  isAdmin: boolean;
+  /** 총동연 관리자 계정은 서버가 카카오 로그인·연결을 막는다 — 이미 연결한 계정의 해제만 남긴다. 회원 정보를 받기 전이면 undefined. */
+  isAdmin: boolean | undefined;
 };
 
 /**
@@ -80,14 +81,15 @@ export function KakaoLinkSetting({ Row, isAdmin }: Props) {
     value = '확인하지 못했습니다';
   } else if (linkStatus?.linked) {
     value = linkStatus.linkedAt ? `연결됨 · ${formatDateKst(linkStatus.linkedAt)}` : '연결됨';
+    if (isAdmin) value = `연결됨 · ${ADMIN_BLOCKED_MESSAGE}`;
     action = (
       <button type="button" onClick={() => setUnlinkConfirmOpen(true)} className="btn btn-ghost btn-sm">
         연결 해제
       </button>
     );
   } else if (linkStatus && isAdmin) {
-    value = '관리자 계정은 사용할 수 없습니다';
-  } else if (linkStatus) {
+    value = ADMIN_BLOCKED_MESSAGE;
+  } else if (linkStatus && isAdmin === false) {
     value = '연결 안 됨';
     action = (
       <button type="button" onClick={handleStartLink} className="btn btn-secondary btn-sm">
@@ -102,7 +104,8 @@ export function KakaoLinkSetting({ Row, isAdmin }: Props) {
         label="카카오 로그인"
         value={value}
         action={
-          action ? (
+          // 관리자는 해제하면 버튼이 없어진다 — 포커스를 돌려받을 칸은 남긴다.
+          action || (linkStatus && isAdmin) ? (
             <span ref={actionSlotRef} tabIndex={-1} className="outline-none">
               {action}
             </span>
