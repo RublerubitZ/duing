@@ -71,6 +71,9 @@ describe('회비 계좌 조회 — 미등록(404)은 오류가 아니라 null', 
     const { result } = renderAccountHooks();
     await waitFor(() => expect(result.current.leader.data).toEqual(ACCOUNT));
 
+    // 읽은 값만 갱신을 알린다(React Query 의 추적) — 실패 전에 한 번 읽어 둔다.
+    expect(result.current.leader.isError).toBe(false);
+
     failWith500 = true;
     await act(async () => {
       await result.current.leader.refetch();
