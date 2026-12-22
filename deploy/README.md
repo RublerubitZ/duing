@@ -284,7 +284,7 @@ DELETE FROM notification WHERE type LIKE 'CLUB\_REGISTRATION%' RETURNING id, typ
 
 ### 지원 결과 알림 — 롤백 때
 
-알림 종류 `APPLICATION_RESULT` 를 모르는 이미지로 되돌리면 결과를 받은 지원자의 **알림 목록이 오류**가 난다. #1873 이 없는 이미지는 모두 해당한다 — 위 절의 SQL 과 함께 돌린다. 백엔드를 되돌린 직후 운영 DB 에서 아래 SQL 로 그 알림을 지운다(지원 결과 자체는 남는다).
+알림 종류 `APPLICATION_RESULT` 를 모르는 이미지(#1939 가 없는 이미지)로 되돌리면 결과를 받은 지원자의 **알림 목록이 오류**가 난다. #1873 이 없는 이미지는 모두 해당한다 — 위 절의 SQL 과 함께 돌린다. 백엔드를 되돌린 직후 운영 DB 에서 아래 SQL 로 그 알림을 지운다(지원 결과 자체는 남는다).
 
 ```sql
 DELETE FROM notification WHERE type = 'APPLICATION_RESULT' RETURNING id;
