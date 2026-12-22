@@ -67,6 +67,7 @@ public class MonthlyBillIssueJob {
             }
         }
         log.info("MonthlyBillIssueJob: 대상 {}건 중 {}건 처리", duePolicies.size(), succeeded);
+        reportFailures("이번 달 자동발행", duePolicies.size() - succeeded);
     }
 
     private void catchUpPreviousMonth(LocalDate today) {
@@ -92,6 +93,15 @@ public class MonthlyBillIssueJob {
             }
         }
         log.info("MonthlyBillIssueJob: 전월 캐치업 대상 {}건 중 {}건 처리", catchUpPolicies.size(), succeeded);
+        reportFailures("전월 캐치업", catchUpPolicies.size() - succeeded);
+    }
+
+    // 정책별 실패는 WARN 이라 Sentry 로 가지 않는다 — 실행마다 건수만 ERROR 한 줄로 남겨 담당자가 알게 한다.
+    private void reportFailures(String target, int failedCount) {
+        if (failedCount > 0) {
+            log.error("MonthlyBillIssueJob: {} {}건 실패 — 다음 날 실행이 다시 시도하지만, 계속 실패하면 그 동아리의 청구가 빠진다",
+                    target, failedCount);
+        }
     }
 
     // created_at 은 서버 벽시계(컨테이너 TZ=UTC) LocalDateTime 이라 잡 기준 시간대(Asia/Seoul) 날짜로 옮겨 비교한다.
