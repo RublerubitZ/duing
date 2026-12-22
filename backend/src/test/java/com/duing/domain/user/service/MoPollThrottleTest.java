@@ -168,6 +168,26 @@ class MoPollThrottleTest {
     }
 
     @Test
+    @DisplayName("벤더 429 는 하루 첫 건만 ERROR 로 남기고 이후는 WARN 이며, 날짜가 바뀌면 다시 ERROR 다")
+    void logsVendorRejectionAsErrorOncePerDay() {
+        Logger throttleLogger = (Logger) LoggerFactory.getLogger(MoPollThrottle.class);
+        ListAppender<ILoggingEvent> logAppender = new ListAppender<>();
+        logAppender.start();
+        throttleLogger.addAppender(logAppender);
+        try {
+            for (LocalDateTime rejectedAt : List.of(NOW, NOW.plusHours(1), NOW.plusHours(2), NOW.plusDays(1))) {
+                pollThrottle.reserveDailyQuota(CLIENT_IP, rejectedAt);
+                pollThrottle.releaseDailyQuota(CLIENT_IP, rejectedAt);
+                pollThrottle.logVendorRejection("HTTP 429");
+            }
+            assertThat(logAppender.list).extracting(ILoggingEvent::getLevel)
+                    .containsExactly(Level.ERROR, Level.WARN, Level.WARN, Level.ERROR);
+        } finally {
+            throttleLogger.detachAppender(logAppender);
+        }
+    }
+
+    @Test
     @DisplayName("동시 예약이 몰려도 일일 상한을 정확히 지킨다 — 초과분은 전부 거절된다")
     void concurrentReservationsRespectDailyLimit() throws InterruptedException {
         int threadCount = 32;

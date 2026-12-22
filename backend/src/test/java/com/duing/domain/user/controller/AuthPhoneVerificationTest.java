@@ -5,6 +5,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.lessThanOrEqualTo;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.duing.common.IntegrationTestBase;
 import com.duing.common.TestcontainersConfiguration;
 import com.duing.domain.user.entity.College;
@@ -39,6 +43,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -453,12 +458,22 @@ class AuthPhoneVerificationTest extends IntegrationTestBase {
         registerInbound(PHONE, session.code());
         stubMoClient.failExistsWith(new MoQuotaExceededException("스텁 429 시뮬레이션", null));
 
-        // 거절이 간격을 쓰면 두 번째 조회가 200 PENDING 이 되어 안내가 화면에서 사라진다.
-        for (int attempt = 0; attempt < 2; attempt++) {
-            requestStatus(session.token())
-                    .then().statusCode(HttpStatus.SERVICE_UNAVAILABLE.value())
-                    .body("code", equalTo("SMS_VENDOR_QUOTA_EXCEEDED"));
+        Logger throttleLogger = (Logger) LoggerFactory.getLogger(MoPollThrottle.class);
+        ListAppender<ILoggingEvent> logAppender = new ListAppender<>();
+        logAppender.start();
+        throttleLogger.addAppender(logAppender);
+        try {
+            // 거절이 간격을 쓰면 두 번째 조회가 200 PENDING 이 되어 안내가 화면에서 사라진다.
+            for (int attempt = 0; attempt < 2; attempt++) {
+                requestStatus(session.token())
+                        .then().statusCode(HttpStatus.SERVICE_UNAVAILABLE.value())
+                        .body("code", equalTo("SMS_VENDOR_QUOTA_EXCEEDED"));
+            }
+        } finally {
+            throttleLogger.detachAppender(logAppender);
         }
+        // 월 한도가 끝나면 조회마다 거절된다 — ERROR(Sentry 이벤트)는 첫 건만 남는다.
+        assertThat(logAppender.list).extracting(ILoggingEvent::getLevel).containsExactly(Level.ERROR, Level.WARN);
         assertThat(moPollThrottle.consumedDailyCalls()).isZero();
 
         stubMoClient.failExistsWith(null);

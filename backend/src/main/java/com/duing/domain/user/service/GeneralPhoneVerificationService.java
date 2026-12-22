@@ -218,7 +218,7 @@ public class GeneralPhoneVerificationService implements PhoneVerificationService
         } catch (MoQuotaExceededException vendorQuotaExceeded) {
             // 월 한도 소진이면 폴링을 아무리 반복해도 확인되지 않는다 — PENDING 으로 숨기지 않고 알린다.
             moPollThrottle.releaseDailyQuota(clientIp, now);
-            log.error("Octomo 수신 조회 거절 — 상태조회를 503 으로 안내한다. reason={}", vendorQuotaExceeded.getMessage());
+            moPollThrottle.logVendorRejection(vendorQuotaExceeded.getMessage());
             throw new PhoneVerificationException.SmsVendorQuotaExceededException();
         } catch (MoProviderException providerFailure) {
             // 조회는 부작용이 없어 다음 폴링이 자연 재시도한다 — PENDING 유지. 실패 콜의 쿼터는 반환해
