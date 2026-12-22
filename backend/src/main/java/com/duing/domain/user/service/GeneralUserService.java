@@ -498,6 +498,8 @@ public class GeneralUserService implements UserService {
         }
 
         user.changePassword(encodePassword(resetPasswordCommand.newPassword()));
+        // 비밀번호를 잊어(또는 남이 일부러 틀려) 잠긴 사람이 재설정을 마치고도 남은 시간 동안 못 들어가지 않게 잠금을 푼다(#1440).
+        user.clearLoginLock();
         // 재설정 = 계정 탈취 대응 경로일 수 있다 — 발급된 모든 토큰을 무효화한다(전 기기 로그아웃).
         user.bumpTokenVersion();
         authSessionService.revokeAll(user.getId(), SessionRevokeReason.CREDENTIAL_CHANGE);

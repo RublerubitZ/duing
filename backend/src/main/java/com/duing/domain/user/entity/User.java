@@ -157,9 +157,17 @@ public class User extends BaseEntity {
 
     /** 로그인 성공 시 실패 카운터·잠금을 초기화하고 마지막 로그인 시각을 남긴다. */
     public void recordSuccessfulLogin(LocalDateTime now) {
+        clearLoginLock();
+        this.lastLoginAt = now;
+    }
+
+    /**
+     * 비밀번호 오입력 실패 횟수와 잠금을 푼다 — 로그인 성공과 비밀번호 재설정(등록된 번호로 본인 확인)에서만 부른다.
+     * {@link #changePassword} 에 넣지 않는다: 로그인한 채 비밀번호를 바꾸는 경로까지 풀 이유가 없다.
+     */
+    public void clearLoginLock() {
         this.failedLoginAttempts = 0;
         this.lockedUntil = null;
-        this.lastLoginAt = now;
     }
 
     /**
