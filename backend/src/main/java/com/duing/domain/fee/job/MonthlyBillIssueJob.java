@@ -99,8 +99,8 @@ public class MonthlyBillIssueJob {
     // 정책별 실패는 WARN 이라 Sentry 로 가지 않는다 — 실행마다 건수만 ERROR 한 줄로 남겨 담당자가 알게 한다.
     private void reportFailures(String target, int failedCount) {
         if (failedCount > 0) {
-            log.error("MonthlyBillIssueJob: {} {}건 실패 — 다음 날 실행이 다시 시도하지만, 계속 실패하면 그 동아리의 청구가 빠진다",
-                    target, failedCount);
+            log.error("MonthlyBillIssueJob: {} {}건 실패 — 청구월의 다음 달 {}일까지 매일 다시 시도하고, 그때까지 실패하면 그 달 청구가 빠진다",
+                    target, failedCount, CATCH_UP_WINDOW_DAYS);
         }
     }
 
