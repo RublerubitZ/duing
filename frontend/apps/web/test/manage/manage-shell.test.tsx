@@ -117,6 +117,8 @@ describe('ManageShell — 접기·푸터', () => {
   });
 
   it('로그아웃 클릭 시 logout 후 홈으로 replace 한다', async () => {
+    vi.stubEnv('NEXT_PUBLIC_KAKAO_REST_API_KEY', 'test-rest-api-key');
+    window.localStorage.setItem('duing.kakao.used', '1');
     const user = userEvent.setup();
     render(<ManageShell currentClubId={1}>본문</ManageShell>);
 
@@ -124,6 +126,10 @@ describe('ManageShell — 접기·푸터', () => {
 
     expect(logoutSpy).toHaveBeenCalledTimes(1);
     expect(hardReplaceSpy).toHaveBeenCalledWith('/');
+    // 문서를 새로 열므로 카카오 안내는 다음 문서로 넘긴다.
+    expect(window.sessionStorage.getItem('duing.kakao.logout-notice')).toBe('1');
+    window.sessionStorage.clear();
+    vi.unstubAllEnvs();
   });
 
   // 다른 탭 때문에 막혔으면 누를 때의 표지로 고른 문구(비면 로그아웃됨, 사용자가 있으면 못 함), 진짜 오프라인이면 지금 문구 그대로.

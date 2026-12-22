@@ -24,6 +24,7 @@ import { ToastProvider } from './_components/toast/ToastProvider';
 import { OfflineBanner } from './_components/OfflineBanner';
 import { OfflineNavigationGuard } from './_components/OfflineNavigationGuard';
 import { SessionExpiryHandler } from './_components/SessionExpiryHandler';
+import { KakaoLogoutNotice } from './_components/KakaoLogoutNotice';
 import { AuthSessionBootstrap } from './_components/AuthSessionBootstrap';
 
 setStorage(webStorage);
@@ -89,6 +90,7 @@ export function Providers({ children }: { children: ReactNode }) {
                 /users/me 중복 요청을 흡수한다(#972). 순서를 바꾸면 GET 이 1회 늘어난다. */}
             <AuthSessionBootstrap />
             <SessionExpiryHandler />
+            <KakaoLogoutNotice />
             <OfflineBanner />
             <OfflineNavigationGuard />
             {children}

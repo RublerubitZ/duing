@@ -89,6 +89,12 @@ function stubSessions(sessions: MySession[]) {
   );
 }
 
+// 실제 화면처럼 세션이 정리되면 카드가 먼저 내려간다(/me 가드).
+function GuardedSessionListCard() {
+  const status = useAuthStore((state) => state.status);
+  return status === 'unauthenticated' ? null : <SessionListCard />;
+}
+
 function renderCard() {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -97,7 +103,7 @@ function renderCard() {
     <QueryClientProvider client={queryClient}>
       <ApiClientProvider client={apiClient}>
         <ToastProvider>
-          <SessionListCard />
+          <GuardedSessionListCard />
         </ToastProvider>
       </ApiClientProvider>
     </QueryClientProvider>,
@@ -152,6 +158,8 @@ describe('SessionListCard', () => {
         return HttpResponse.json({ ok: true, data: null, message: null });
       }),
     );
+    vi.stubEnv('NEXT_PUBLIC_KAKAO_REST_API_KEY', 'test-rest-api-key');
+    window.localStorage.setItem('duing.kakao.used', '1');
     const user = userEvent.setup();
     renderCard();
 
@@ -164,7 +172,11 @@ describe('SessionListCard', () => {
     await waitFor(() => expect(logoutAllCalled).toBe(true));
     await waitFor(() => expect(useAuthStore.getState().status).toBe('unauthenticated'));
     expect(useAuthStore.getState().isLoggingOut).toBe(false);
-    expect(hardReplaceSpy).toHaveBeenCalledWith('/');
+    await waitFor(() => expect(hardReplaceSpy).toHaveBeenCalledWith('/'));
+    // 문서를 새로 열므로 카카오 안내는 다음 문서로 넘긴다.
+    expect(window.sessionStorage.getItem('duing.kakao.logout-notice')).toBe('1');
+    window.sessionStorage.clear();
+    vi.unstubAllEnvs();
   });
 
   it('deviceLabel 이 없으면 플랫폼 한글 라벨로 표시한다', async () => {

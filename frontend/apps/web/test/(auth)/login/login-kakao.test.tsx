@@ -144,6 +144,19 @@ describe('로그인 화면의 카카오 버튼', () => {
   });
 });
 
+describe('로그인 화면의 학번 로그인', () => {
+  it('앞사람이 카카오로 들어왔던 표시를 지운다', async () => {
+    window.localStorage.setItem('duing.kakao.used', '1');
+    acceptLogin();
+    renderLoginForm();
+
+    await submitCredentials(userEvent.setup());
+
+    await waitFor(() => expect(hardReplaceSpy).toHaveBeenCalled());
+    expect(window.localStorage.getItem('duing.kakao.used')).toBeNull();
+  });
+});
+
 describe('로그인 화면에서 카카오 연결', () => {
   it('연결 증표가 있으면 아직 연결되지 않은 카카오 계정을 알리고 계정이 없으면 회원가입으로 안내하며, 카카오 버튼은 숨긴다', async () => {
     arriveWithLinkTicket('홍길동');
@@ -275,6 +288,7 @@ describe('로그인 화면에서 카카오 연결', () => {
     expect(linkRequests).toEqual([{ linkTicket: 'ticket-1', currentPassword: 'Abcd1234!' }]);
     expect(readKakaoLinkTicket()).toBeNull();
     expect(captureSpy).toHaveBeenCalledWith('kakao_linked', { source: 'login' });
+    expect(window.localStorage.getItem('duing.kakao.used')).toBe('1');
   });
 
   it('로그인 응답을 기다리는 동안에는 연결을 취소할 수 없고, 응답이 오면 그대로 연결한다', async () => {
@@ -366,6 +380,8 @@ describe('로그인 화면에서 카카오 연결', () => {
       '로그인했지만 카카오 연결 결과를 확인하지 못했습니다. 내 정보 설정에서 연결 상태를 확인해 주세요.',
     );
     expect(hardReplaceSpy).not.toHaveBeenCalled();
+    // 서버에서는 연결됐을 수 있다 — 로그아웃 안내는 하는 쪽으로 남긴다.
+    expect(window.localStorage.getItem('duing.kakao.used')).toBe('1');
   });
 
   it('연결 요청이 서버 오류로 끝나면 연결하지 못했다고 단정하지 않고 설정에서 확인하라고 안내한다', async () => {
