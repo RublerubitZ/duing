@@ -230,7 +230,7 @@ describe('PhoneVerificationField', () => {
     expect(screen.queryByRole('button', { name: '인증 확인 중' })).not.toBeInTheDocument();
   });
 
-  it('stalled 여도 오류 안내가 있으면 재발급 유도 문구를 숨기고 지금 확인 버튼은 남긴다', () => {
+  it('stalled 이고 오류 안내가 있으면 재발급을 권하지 않고, 자동 확인이 멈췄으니 지금 확인을 누르라고 알린다', () => {
     render(
       <PhoneVerificationField
         {...baseProps}
@@ -243,6 +243,7 @@ describe('PhoneVerificationField', () => {
     );
     expect(screen.getByRole('alert')).toHaveTextContent('지금은 인증 문자를 확인할 수 없어요.');
     expect(screen.queryByText(/아직 확인되지 않았어요/)).not.toBeInTheDocument();
+    expect(screen.getByText(/자동 확인이 멈췄어요.*\[지금 확인\]/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '지금 확인' })).toBeEnabled();
   });
 

@@ -64,6 +64,8 @@ public class MoPollThrottle {
     private static final String IP_SHARE_REACHED_LOG =
             "Octomo 호출이 한 네트워크(대역 {})의 하루 몫({}건)에 도달했다 — 자정까지 이 네트워크의 상태조회는 네트워크 변경 안내(503)로, QR 은 텍스트 안내로 바뀐다.";
 
+    private static final String VENDOR_REJECTED_LOG = "Octomo 수신 조회 거절 — 상태조회를 503 으로 안내한다. reason={}";
+
     /** 토큰당 폴링 창 — 마지막 실호출 시각과 누적 실호출 수(백오프 단계 판정용). */
     private record PollWindow(LocalDateTime lastPolledAt, int grantedCallCount) {}
 
@@ -78,6 +80,7 @@ public class MoPollThrottle {
     private boolean quotaWarningLogged;
     private boolean quotaExhaustionLogged;
     private boolean ipShareErrorLogged;
+    private boolean vendorRejectionLogged;
 
     public MoPollThrottle(@Value("${mo.daily-call-limit:1000}") int dailyCallLimit) {
         this.dailyCallLimit = dailyCallLimit;
@@ -148,6 +151,7 @@ public class MoPollThrottle {
             quotaExhaustionLogged = false;
             dailyCallCountByIp.clear();
             ipShareErrorLogged = false;
+            vendorRejectionLogged = false;
         }
         if (dailyCallCount >= dailyCallLimit) {
             if (!quotaExhaustionLogged) {
@@ -201,6 +205,19 @@ public class MoPollThrottle {
     }
 
     /**
+     * 벤더 429 거절을 남긴다 — 월 한도가 끝나면 조회마다 거절되므로 ERROR(Sentry 이벤트)는 하루 첫 건만, 이후는 WARN 이다.
+     * 날짜는 {@link #reserveDailyQuota} 가 넘긴다 — 429 는 예약한 뒤에만 온다.
+     */
+    public synchronized void logVendorRejection(String reason) {
+        if (vendorRejectionLogged) {
+            log.warn(VENDOR_REJECTED_LOG, reason);
+            return;
+        }
+        vendorRejectionLogged = true;
+        log.error(VENDOR_REJECTED_LOG, reason);
+    }
+
+    /**
      * 간격 엔트리 지연 정리 — 토큰은 무한 생성 가능하므로(발급 permitAll) 임계 초과 시에만 O(n) 청소한다.
      * removeIf 는 ConcurrentHashMap 에서 동시성 안전(weakly consistent)하다.
      */
@@ -243,5 +260,6 @@ public class MoPollThrottle {
         quotaExhaustionLogged = false;
         dailyCallCountByIp.clear();
         ipShareErrorLogged = false;
+        vendorRejectionLogged = false;
     }
 }
