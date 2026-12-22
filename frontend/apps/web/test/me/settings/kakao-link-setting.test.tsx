@@ -89,13 +89,13 @@ function serveKakaoLink(initiallyLinked: boolean) {
   return serverState;
 }
 
-function renderSetting() {
+function renderSetting({ isAdmin = false }: { isAdmin?: boolean } = {}) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={queryClient}>
       <ApiClientProvider client={apiClient}>
         <ToastProvider>
-          <KakaoLinkSetting Row={TestRow} />
+          <KakaoLinkSetting Row={TestRow} isAdmin={isAdmin} />
         </ToastProvider>
       </ApiClientProvider>
     </QueryClientProvider>,
@@ -129,6 +129,18 @@ describe('설정의 카카오 로그인 행', () => {
 
     expect(await screen.findByText('연결 안 됨')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '연결하기' })).toBeInTheDocument();
+  });
+
+  it('관리자에게는 연결하기 대신 사용할 수 없다고 알리고, 이미 연결했으면 해제만 할 수 있다', async () => {
+    serveKakaoLink(false);
+    const { unmount } = renderSetting({ isAdmin: true });
+    expect(await screen.findByText('관리자 계정은 사용할 수 없습니다')).toBeInTheDocument();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    unmount();
+
+    serveKakaoLink(true);
+    renderSetting({ isAdmin: true });
+    expect(await screen.findByRole('button', { name: '연결 해제' })).toBeInTheDocument();
   });
 
   it('연결하기를 누르면 설정에서 시작한 연결로 적어 두고 카카오로 이동한다', async () => {

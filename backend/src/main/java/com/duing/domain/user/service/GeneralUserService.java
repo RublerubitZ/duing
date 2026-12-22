@@ -255,6 +255,11 @@ public class GeneralUserService implements UserService {
             throw new UserException.AccountLockedException();
         }
         assertActive(user);
+        // 공용 PC 에서는 두잉을 로그아웃해도 브라우저의 카카오 로그인이 남아, 다음 사람이 비밀번호 없이 들어올 수 있다.
+        // 회원 개인정보를 다루는 관리자 계정은 막는다 — 연결한 뒤 관리자가 된 계정도 있어 연결만 막아서는 안 된다.
+        if (user.getRole() == UserRole.ADMIN) {
+            throw new UserException.KakaoAdminNotAllowedException();
+        }
 
         user.recordSocialLogin(now);
         return Optional.of(issueLoginSession(user, loginContext));

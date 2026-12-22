@@ -100,6 +100,15 @@ public class UserException extends ApplicationException {
         }
     }
 
+    public static class KakaoAdminNotAllowedException extends UserException {
+        private static final String MESSAGE =
+                "총동연 관리자 계정은 카카오 로그인을 사용할 수 없습니다. 학번과 비밀번호로만 로그인할 수 있습니다.";
+
+        public KakaoAdminNotAllowedException() {
+            super(MESSAGE, HttpStatus.FORBIDDEN, "KAKAO_ADMIN_NOT_ALLOWED");
+        }
+    }
+
     public static class KakaoAccountAlreadyLinkedException extends UserException {
         private static final String MESSAGE = "이미 다른 계정에 연결된 카카오 계정입니다.";
 

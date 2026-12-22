@@ -22,13 +22,15 @@ const UNLINK_FAILED_MESSAGE = '카카오 연결을 해제하지 못했습니다.
 type Props = {
   /** 설정 화면의 행 컴포넌트 — 다른 행과 같은 모양으로 그리기 위해 받아 쓴다. */
   Row: ComponentType<{ label: string; value: ReactNode; action?: ReactNode }>;
+  /** 총동연 관리자 계정은 서버가 카카오 로그인·연결을 막는다 — 이미 연결한 계정의 해제만 남긴다. */
+  isAdmin: boolean;
 };
 
 /**
  * 설정의 "카카오 로그인" 행. 연결 전에는 연결하기(카카오를 다녀온 뒤 비밀번호 확인), 연결 뒤에는 연결일과 해제.
  * 해제는 접근 수단을 줄이는 쪽이라 비밀번호를 묻지 않고 확인만 받는다.
  */
-export function KakaoLinkSetting({ Row }: Props) {
+export function KakaoLinkSetting({ Row, isAdmin }: Props) {
   const kakaoLinkQuery = useKakaoLinkQuery();
   const unlinkMutation = useUnlinkKakaoMutation();
   const { addToast } = useToast();
@@ -83,6 +85,8 @@ export function KakaoLinkSetting({ Row }: Props) {
         연결 해제
       </button>
     );
+  } else if (linkStatus && isAdmin) {
+    value = '관리자 계정은 사용할 수 없습니다';
   } else if (linkStatus) {
     value = '연결 안 됨';
     action = (

@@ -193,6 +193,21 @@ class KakaoLoginControllerTest extends IntegrationTestBase {
     }
 
     @Test
+    @DisplayName("연결한 뒤 관리자가 된 회원은 카카오로 로그인할 수 없고 세션도 받지 않는다")
+    void adminCannotLogInWithKakao() {
+        User member = saveMember();
+        linkKakao(member, KAKAO_USER_ID);
+        jdbcTemplate.update("UPDATE users SET role = 'ADMIN' WHERE id = ?", member.getId());
+
+        Response response = kakaoLogin("stub:" + KAKAO_USER_ID);
+
+        response.then().statusCode(HttpStatus.FORBIDDEN.value()).body("code", equalTo("KAKAO_ADMIN_NOT_ALLOWED"));
+        assertThat(setCookieNames(response)).isEmpty();
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM auth_session WHERE user_id = ?", Integer.class, member.getId())).isZero();
+    }
+
+    @Test
     @DisplayName("비밀번호 오입력으로 잠긴 회원은 잠긴 동안 카카오로도 로그인할 수 없고 학번 로그인과 같은 안내를 받으며, 잠금·실패 횟수·마지막 로그인 시각은 그대로다")
     void lockedMemberCannotLogInWithKakao() {
         User member = saveMember();
