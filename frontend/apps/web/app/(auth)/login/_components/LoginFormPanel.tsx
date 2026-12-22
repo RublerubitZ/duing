@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useId, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { ApiError } from '@duing/api';
@@ -157,6 +157,10 @@ function LoginForm() {
 
   // 로그인은 됐는데 연결을 마치지 못한 상태의 안내 — 자동으로 넘어가지 않고 읽게 한다.
   const [kakaoLinkFailure, setKakaoLinkFailure] = useState<string | null>(null);
+  // 안내는 내용이 다 찬 채로 삽입돼 스크린리더가 읽지 않을 수 있다 — 포커스를 받는 칸·버튼의 설명으로도 잇는다.
+  const kakaoLinkNoticeId = useId();
+  const kakaoLinkFailureId = useId();
+  const showKakaoLinkNotice = pendingKakaoLink !== null && kakaoLinkFailure === null;
 
   const isStudentIdValid = /^\d{8}$/.test(studentId);
   const isSubmitting = login.isPending || linkKakao.isPending;
@@ -275,6 +279,7 @@ function LoginForm() {
           {kakaoLinkFailure !== null && (
             <div className="mb-5">
               <div
+                id={kakaoLinkFailureId}
                 role="alert"
                 aria-live="polite"
                 className="rounded-md border border-coral/30 bg-coral/10 px-4 py-3 text-sm text-coral-deep"
@@ -285,6 +290,7 @@ function LoginForm() {
               <button
                 type="button"
                 autoFocus
+                aria-describedby={kakaoLinkFailureId}
                 onClick={() => window.location.replace(next)}
                 className="btn btn-primary btn-big mt-3 w-full"
               >
@@ -294,27 +300,30 @@ function LoginForm() {
           )}
 
           {/* 카카오 연결 안내 — 어떤 카카오 계정이 붙는지 로그인 전에 확인하게 한다 */}
-          {pendingKakaoLink !== null && kakaoLinkFailure === null && (
+          {showKakaoLinkNotice && (
             <div
               role="status"
               className="mb-5 rounded-md border border-field bg-paper px-4 py-3 text-sm text-charcoal"
             >
-              <p>{kakaoLinkPendingNotice(pendingKakaoLink.kakaoNickname)}</p>
-              <p className="mt-1 text-charcoal-2">
-                학번과 비밀번호로 로그인하면 이 카카오 계정이 연결됩니다. 본인 카카오 계정이 맞는지 확인해 주세요.
-              </p>
-              <p className="mt-1 text-charcoal-2">
-                두잉 계정이 없다면 먼저{' '}
-                <Link
-                  href={signupHref}
-                  // 가입하러 떠나는 사람의 카카오 정보를 브라우저에 남기지 않는다 — 가입 뒤 자동 연결은 하지 않는다.
-                  onClick={clearKakaoLinkTicket}
-                  className="font-medium text-charcoal underline underline-offset-2 transition-colors hover:text-ink"
-                >
-                  회원가입
-                </Link>
-                을 해 주세요.
-              </p>
+              {/* 학번 칸의 설명이 되는 문장들 — 취소 버튼 이름이 섞이지 않게 버튼은 밖에 둔다 */}
+              <div id={kakaoLinkNoticeId}>
+                <p>{kakaoLinkPendingNotice(pendingKakaoLink.kakaoNickname)}</p>
+                <p className="mt-1 text-charcoal-2">
+                  학번과 비밀번호로 로그인하면 이 카카오 계정이 연결됩니다. 본인 카카오 계정이 맞는지 확인해 주세요.
+                </p>
+                <p className="mt-1 text-charcoal-2">
+                  두잉 계정이 없다면 먼저{' '}
+                  <Link
+                    href={signupHref}
+                    // 가입하러 떠나는 사람의 카카오 정보를 브라우저에 남기지 않는다 — 가입 뒤 자동 연결은 하지 않는다.
+                    onClick={clearKakaoLinkTicket}
+                    className="font-medium text-charcoal underline underline-offset-2 transition-colors hover:text-ink"
+                  >
+                    회원가입
+                  </Link>
+                  을 해 주세요.
+                </p>
+              </div>
               <button
                 type="button"
                 onClick={cancelKakaoLink}
@@ -348,6 +357,7 @@ function LoginForm() {
                   pattern="\d{8}"
                   autoComplete="username"
                   autoFocus
+                  aria-describedby={showKakaoLinkNotice ? kakaoLinkNoticeId : undefined}
                   value={studentId}
                   onChange={(changeEvent) =>
                     setStudentId(changeEvent.target.value.replace(/\D/g, '').slice(0, 8))

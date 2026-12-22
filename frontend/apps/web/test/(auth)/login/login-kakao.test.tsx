@@ -165,6 +165,41 @@ describe('로그인 화면에서 카카오 연결', () => {
     ).toBeInTheDocument();
   });
 
+  it('안내가 떠 있으면 학번 칸이 안내 문장을 접근성 설명으로 가진다 — 취소 버튼 이름은 섞이지 않는다', async () => {
+    arriveWithLinkTicket('홍길동');
+
+    renderLoginForm();
+
+    await screen.findByRole('status');
+    const studentIdInput = screen.getByLabelText('학번');
+    expect(studentIdInput).toHaveAccessibleDescription(
+      "카카오 계정 '홍길동'은(는) 아직 두잉 계정에 연결되지 않았습니다. " +
+        '학번과 비밀번호로 로그인하면 이 카카오 계정이 연결됩니다. 본인 카카오 계정이 맞는지 확인해 주세요. ' +
+        '두잉 계정이 없다면 먼저 회원가입을 해 주세요.',
+    );
+  });
+
+  it('증표가 없는 평소 화면에서는 학번 칸에 접근성 설명이 없다', () => {
+    renderLoginForm();
+
+    const studentIdInput = screen.getByLabelText('학번');
+    expect(studentIdInput).not.toHaveAttribute('aria-describedby');
+    expect(studentIdInput).toHaveAccessibleDescription('');
+  });
+
+  it('연결을 취소하면 학번 칸의 안내 설명도 사라진다', async () => {
+    arriveWithLinkTicket('홍길동');
+    const user = userEvent.setup();
+    renderLoginForm();
+    await screen.findByRole('status');
+
+    await user.click(screen.getByRole('button', { name: '카카오 연결 취소' }));
+
+    const studentIdInput = screen.getByLabelText('학번');
+    expect(studentIdInput).not.toHaveAttribute('aria-describedby');
+    expect(studentIdInput).toHaveAccessibleDescription('');
+  });
+
   it('안내의 회원가입을 누르면 카카오 연결 증표를 지운다', async () => {
     arriveWithLinkTicket('홍길동');
     const user = userEvent.setup();
@@ -270,6 +305,11 @@ describe('로그인 화면에서 카카오 연결', () => {
     expect(screen.getByLabelText('비밀번호')).toHaveValue('');
     // 폼이 숨겨져도 키보드 사용자가 길을 잃지 않는다.
     expect(screen.getByRole('button', { name: '계속하기' })).toHaveFocus();
+    // 포커스가 옮겨 가며 알림 낭독이 끊겨도 버튼에서 사유를 다시 듣는다. 숨겨진 학번 칸은 연결 안내를 가리키지 않는다.
+    expect(screen.getByRole('button', { name: '계속하기' })).toHaveAccessibleDescription(
+      '로그인했지만 카카오 계정은 연결하지 못했습니다. 이미 다른 계정에 연결된 카카오 계정입니다.',
+    );
+    expect(screen.getByLabelText('학번')).not.toHaveAttribute('aria-describedby');
 
     await user.click(screen.getByRole('button', { name: '계속하기' }));
     expect(hardReplaceSpy).toHaveBeenCalledWith('/apply/3');
