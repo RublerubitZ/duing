@@ -230,6 +230,22 @@ describe('PhoneVerificationField', () => {
     expect(screen.queryByRole('button', { name: '인증 확인 중' })).not.toBeInTheDocument();
   });
 
+  it('stalled 여도 오류 안내가 있으면 재발급 유도 문구를 숨기고 지금 확인 버튼은 남긴다', () => {
+    render(
+      <PhoneVerificationField
+        {...baseProps}
+        status="waiting"
+        code="7K3M9PXQ"
+        moNumber="16663538"
+        stalled={true}
+        errorMessage="지금은 인증 문자를 확인할 수 없어요."
+      />,
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent('지금은 인증 문자를 확인할 수 없어요.');
+    expect(screen.queryByText(/아직 확인되지 않았어요/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '지금 확인' })).toBeEnabled();
+  });
+
   it('waiting+stalled 이면 지금 확인 버튼을 보여주고 클릭 시 onRecheck 를 호출한다', async () => {
     const onRecheck = vi.fn();
     const user = userEvent.setup();

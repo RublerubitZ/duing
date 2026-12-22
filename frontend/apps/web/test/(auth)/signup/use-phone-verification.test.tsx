@@ -511,6 +511,23 @@ describe('usePhoneVerification', () => {
       seenMessages.add(result.current.errorMessage);
     }
     expect([...seenMessages]).toEqual([quotaMessage]);
+
+    // 자동 확인이 멈춘 뒤 [지금 확인]도 503 이면 안내가 그대로다.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(35_000);
+    });
+    expect(result.current.stalled).toBe(true);
+    // 이 가짜 서버는 2.5초 안의 재조회에 PENDING 을 주므로 마지막 자동 조회와 간격을 띄운다.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3_000);
+    });
+    const checkedAtBeforeRecheck = lastCheckedAt;
+    await act(async () => {
+      result.current.recheck();
+      await vi.advanceTimersByTimeAsync(500);
+    });
+    expect(lastCheckedAt).toBeGreaterThan(checkedAtBeforeRecheck);
+    expect(result.current.errorMessage).toBe(quotaMessage);
   });
 
   it('재발급 실패 안내는 대기로 넘어가면 지워지고, 첫 조회 중에 실패한 안내는 조회 성공에 지워지지 않는다', async () => {

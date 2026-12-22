@@ -278,7 +278,7 @@ export function usePhoneVerificationStatusQuery(
       return phoneVerificationPollIntervalMs(query.state.dataUpdateCount + query.state.errorUpdateCount);
     },
     refetchIntervalInBackground: false,
-    // 503(호출 상한·네트워크 몫 초과)은 1초 뒤 다시 불러도 결과가 같다 — 안내를 바로 띄우고 다음 폴링에 맡긴다.
+    // 503(호출 상한·네트워크 몫·벤더 한도 초과)은 1초 뒤 다시 불러도 결과가 같다 — 안내를 바로 띄우고 다음 폴링에 맡긴다.
     retry: retryUnlessStatuses(503),
     staleTime: 0,
     gcTime: 0,
