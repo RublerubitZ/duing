@@ -46,6 +46,8 @@ type AnalyticsEvents = {
     application_mode: 'SELF' | 'EXTERNAL';
     use_interview: boolean;
     cloned: boolean;
+    /** AI 초안을 요청만 했는지, 적용한 채로 공개했는지. 메모와 초안 내용은 보내지 않는다. */
+    ai_draft: 'none' | 'requested' | 'applied';
   };
 };
 

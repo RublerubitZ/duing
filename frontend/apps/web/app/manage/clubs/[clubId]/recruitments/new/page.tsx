@@ -12,6 +12,7 @@ import {
 } from '@duing/hooks';
 import { toRoute } from '@/app/_lib/route';
 import { isRecruitmentExpiredOpen } from '@/app/_lib/recruitmentDisplay';
+import { isAiDraftEnabled } from '@/app/_lib/aiDraft';
 import { captureEvent } from '@/app/_lib/analytics';
 import { LoadingGate } from '@/components/loading/LoadingGate';
 import { ConfirmDialog } from '@/app/_components/ConfirmDialog';
@@ -124,6 +125,7 @@ export default function NewRecruitmentPage({
       application_mode: values.applicationMode,
       use_interview: values.useInterview,
       cloned: Boolean(cloneFromParam),
+      ai_draft: values.aiDraftUsage,
     });
     router.push(toRoute(`/manage/clubs/${clubId}/recruitments/${newRecruitmentId}`));
   }
@@ -211,6 +213,7 @@ export default function NewRecruitmentPage({
         mode="create"
         cloneSeed={cloneSource}
         draftOwner={draftOwner}
+        aiDraftClubId={isAiDraftEnabled() ? clubId : undefined}
         closingRecruitmentTitle={closingRecruitment?.title}
         submitLabel={submitLabel}
         onSubmit={handleSubmit}
