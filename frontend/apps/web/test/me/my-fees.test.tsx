@@ -2,7 +2,6 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-import { ApiError } from '@duing/api';
 import type { FeeAccount, MyFee } from '@duing/types';
 
 const mockUseMyFeesQuery = vi.fn();
@@ -57,11 +56,7 @@ const buildAccount = (over: Partial<FeeAccount> = {}): FeeAccount => ({
 });
 
 // 미등록(404) 기본 상태 — 대부분의 기존 테스트는 계좌 안내를 검증하지 않으므로 빈 상태로 둔다.
-const notFoundAccount = {
-  data: undefined,
-  isLoading: false,
-  error: new ApiError(404, '회비 계좌가 없습니다.'),
-};
+const notFoundAccount = { data: null, isLoading: false, error: null };
 
 describe('MyFeeList', () => {
   beforeEach(() => {

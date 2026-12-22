@@ -212,7 +212,7 @@ function BankTabPanel({ clubId }: BankTabPanelProps) {
     );
   }
 
-  // 계좌 미등록(404 등)이면 은행 라벨을 알 수 없다 — 동기화 모달은 빈 상태에서도 열 수 있으나
+  // 계좌가 없거나(null) 불러오지 못했으면 은행 라벨을 알 수 없다 — 동기화 모달은 빈 상태에서도 열 수 있으나
   // 라벨 자리에는 안내 문구를 보여준다.
   const syncBankLabel = feeAccount ? bankLabel(feeAccount.bank) : '등록된 회비 계좌 없음';
 

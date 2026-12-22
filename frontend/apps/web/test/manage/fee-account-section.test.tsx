@@ -48,11 +48,11 @@ describe('FeeAccountSection', () => {
     expect(screen.getByRole('button', { name: '삭제' })).toBeInTheDocument();
   });
 
-  it('미등록(404)이면 빈 상태 안내와 등록 폼을 노출한다', () => {
+  it('미등록(null)이면 빈 상태 안내와 등록 폼을 노출한다', () => {
     mockUseClubFeeAccountQuery.mockReturnValue({
-      data: undefined,
+      data: null,
       isLoading: false,
-      error: new ApiError(404, '회비 계좌를 찾을 수 없습니다.'),
+      error: null,
     });
     render(<FeeAccountSection clubId={1} />);
 
@@ -63,9 +63,9 @@ describe('FeeAccountSection', () => {
 
   it('은행 select 는 19개 옵션을 한글 라벨로 노출한다', () => {
     mockUseClubFeeAccountQuery.mockReturnValue({
-      data: undefined,
+      data: null,
       isLoading: false,
-      error: new ApiError(404, '회비 계좌를 찾을 수 없습니다.'),
+      error: null,
     });
     render(<FeeAccountSection clubId={1} />);
 
@@ -78,9 +78,9 @@ describe('FeeAccountSection', () => {
   it('계좌번호가 비면 검증 에러를 표시하고 upsert 하지 않는다', async () => {
     const user = userEvent.setup();
     mockUseClubFeeAccountQuery.mockReturnValue({
-      data: undefined,
+      data: null,
       isLoading: false,
-      error: new ApiError(404, '회비 계좌를 찾을 수 없습니다.'),
+      error: null,
     });
     render(<FeeAccountSection clubId={1} />);
 
@@ -94,9 +94,9 @@ describe('FeeAccountSection', () => {
   it('숫자·하이픈 외 계좌번호는 검증 에러를 표시한다', async () => {
     const user = userEvent.setup();
     mockUseClubFeeAccountQuery.mockReturnValue({
-      data: undefined,
+      data: null,
       isLoading: false,
-      error: new ApiError(404, '회비 계좌를 찾을 수 없습니다.'),
+      error: null,
     });
     render(<FeeAccountSection clubId={1} />);
 
@@ -113,9 +113,9 @@ describe('FeeAccountSection', () => {
   it('유효한 입력을 제출하면 트림된 페이로드로 upsert 를 호출한다', async () => {
     const user = userEvent.setup();
     mockUseClubFeeAccountQuery.mockReturnValue({
-      data: undefined,
+      data: null,
       isLoading: false,
-      error: new ApiError(404, '회비 계좌를 찾을 수 없습니다.'),
+      error: null,
     });
     render(<FeeAccountSection clubId={1} />);
 

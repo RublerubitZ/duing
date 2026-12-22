@@ -1,7 +1,9 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ApiError } from '@duing/api';
 import type {
   BillSearchParams,
   CreateFeePolicyPayload,
+  FeeAccount,
   FeeAccountPayload,
   FeeSummaryParams,
   GenerateBillsPayload,
@@ -14,8 +16,7 @@ import { bankQueryKeys } from './bankQueryKeys';
 import { feeQueryKeys } from './feeQueryKeys';
 import { retryUnlessStatuses } from './retry';
 
-// 계좌 미등록은 404(FeeAccountNotFoundException) 로 내려온다 — 정상적인 "빈 상태"이므로 재시도하지 않고
-// 호출부가 ApiError(status 404) 로 등록 폼을 노출한다. 인증 실패·타임아웃·재시도 상한은 전역 정책과 같다.
+// 영수증의 404(발급 불가)는 다시 물어도 같다. 인증 실패·타임아웃·재시도 상한은 전역 정책과 같다.
 const retryUnlessNotFound = retryUnlessStatuses(404);
 
 export function useClubFeePoliciesQuery(clubId: number) {
@@ -159,13 +160,22 @@ export function useMyFeesQuery(params: MyFeeSearchParams) {
   });
 }
 
-// 운영진 회비 계좌 조회(편집용). 미등록 시 ApiError(status 404) 를 surface 한다 — 호출부가 등록 폼을 노출한다.
+// 미등록(404)은 null 로 바꾼다 — React Query 는 재조회가 실패해도 받아 둔 data 를 남겨, 404 를 오류로 두면 지운 계좌가 계속 보인다.
+async function nullIfNotRegistered(request: Promise<FeeAccount>): Promise<FeeAccount | null> {
+  try {
+    return await request;
+  } catch (accountError) {
+    if (accountError instanceof ApiError && accountError.status === 404) return null;
+    throw accountError;
+  }
+}
+
+// 운영진 회비 계좌 조회(편집용). 미등록이면 null — 호출부가 등록 폼을 노출한다.
 export function useClubFeeAccountQuery(clubId: number) {
   const client = useApiClient();
   return useQuery({
     queryKey: feeQueryKeys.account(clubId),
-    queryFn: () => client.leader.fees.account.get(clubId),
-    retry: retryUnlessNotFound,
+    queryFn: () => nullIfNotRegistered(client.leader.fees.account.get(clubId)),
   });
 }
 
@@ -196,13 +206,12 @@ export function useDeleteFeeAccountMutation(clubId: number) {
   });
 }
 
-// 동아리원 회비 입금 계좌 조회(AC-4). 미등록 시 ApiError(status 404) 를 surface 한다.
+// 동아리원 회비 입금 계좌 조회(AC-4). 미등록이면 null.
 export function useMemberFeeAccountQuery(clubId: number) {
   const client = useApiClient();
   return useQuery({
     queryKey: feeQueryKeys.memberAccount(clubId),
-    queryFn: () => client.clubs.feeAccount(clubId),
-    retry: retryUnlessNotFound,
+    queryFn: () => nullIfNotRegistered(client.clubs.feeAccount(clubId)),
   });
 }
 
