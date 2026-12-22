@@ -90,15 +90,20 @@ export function BankReviewQueue({ clubId }: BankReviewQueueProps) {
             <p className="text-sm text-charcoal-2">검토할 입금 거래가 없습니다.</p>
           </div>
         ) : (
-          <ul className="space-y-3">
-            {pendingTransactions.map((transaction) => (
-              <PendingTransactionCard
-                key={transaction.id}
-                clubId={clubId}
-                transaction={transaction}
-              />
-            ))}
-          </ul>
+          <>
+            <p className="text-xs text-charcoal-3">
+              이미 수기로 기록한 입금이면 &lsquo;무시&rsquo;를 눌러 주세요. 승인하면 다른 부원의 청구가 납부된 것으로 처리될 수 있어요.
+            </p>
+            <ul className="space-y-3">
+              {pendingTransactions.map((transaction) => (
+                <PendingTransactionCard
+                  key={transaction.id}
+                  clubId={clubId}
+                  transaction={transaction}
+                />
+              ))}
+            </ul>
+          </>
         )}
       </section>
 
