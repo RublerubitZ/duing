@@ -38,7 +38,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 지원서 제출 → 운영진 APPLICATION_RECEIVED 알림(모집 × 운영진 × 하루 1건) 통합 테스트.
- * 실제 제출 서비스를 호출해 트랜잭션 커밋 → AFTER_COMMIT 리스너 경로를 그대로 탄다.
+ * 실제 제출 서비스를 호출해 트랜잭션 커밋 → AFTER_COMMIT 비동기 리스너 경로를 그대로 탄다.
  */
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest
@@ -78,6 +78,8 @@ class ApplicationSubmittedNotificationIntegrationTest extends IntegrationTestBas
     }
 
     private List<Notification> receivedOf(User user) {
+        // 알림은 전용 실행기에서 저장된다 — 먼저 비우지 않으면 '알림 없음' 단언이 저장 전에 거짓 통과한다.
+        awaitApplicationSubmittedNotifications();
         return notificationRepository.findAll().stream()
                 .filter(notification -> notification.getUserId().equals(user.getId())
                         && notification.getType() == NotificationType.APPLICATION_RECEIVED)

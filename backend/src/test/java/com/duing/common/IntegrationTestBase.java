@@ -1,15 +1,20 @@
 package com.duing.common;
 
 import com.duing.domain.joincode.service.JoinCodeRateLimiter;
+import com.duing.domain.notification.config.ApplicationSubmittedAsyncConfig;
 import com.duing.domain.user.service.KakaoAuthRateLimiter;
 import com.duing.domain.user.service.StepUpAttemptRateLimiter;
 import com.duing.domain.user.service.UnknownStudentLoginLock;
 import com.duing.global.privacy.PhoneRevealRateLimiter;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 
 /**
  * 통합 테스트 공통 기반 클래스.
@@ -67,6 +72,10 @@ public abstract class IntegrationTestBase {
     @Autowired
     private KakaoAuthRateLimiter kakaoAuthRateLimiter;
 
+    @Autowired
+    @Qualifier(ApplicationSubmittedAsyncConfig.EXECUTOR_BEAN_NAME)
+    private ThreadPoolTaskExecutor applicationSubmittedTaskExecutor;
+
     @BeforeEach
     void cleanDatabase() {
         if (truncateStatement == null) {
@@ -86,6 +95,16 @@ public abstract class IntegrationTestBase {
         joinCodeRateLimiter.reset();
         // 카카오 요청 제한도 IP 키 in-memory 다 — 테스트는 모두 같은 IP 라 앞 테스트의 요청이 뒤 테스트를 429 로 떨어뜨리지 않게 비운다.
         kakaoAuthRateLimiter.reset();
+    }
+
+    /**
+     * 앞서 커밋된 제출의 접수 알림이 다 저장될 때까지 기다린다 — 남은 INSERT 가 다음 테스트의 TRUNCATE 와 교착하지 않게
+     * 테스트마다 끝에서 돌고, 알림을 단언하는 테스트는 조회 전에 직접 부른다. 단일 스레드 FIFO 라 빈 작업이 끝나면 앞 작업도
+     * 끝났다. {@code @BeforeEach} 에 두면 직전 테스트가 쓴 다른 컨텍스트의 실행기를 기다리지 못한다.
+     */
+    @AfterEach
+    protected void awaitApplicationSubmittedNotifications() {
+        applicationSubmittedTaskExecutor.submitCompletable(() -> { }).orTimeout(30, TimeUnit.SECONDS).join();
     }
 
     private String buildTruncateStatement() {
