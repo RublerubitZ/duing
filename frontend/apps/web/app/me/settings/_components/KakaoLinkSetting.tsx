@@ -14,6 +14,7 @@ import {
   startKakaoAuthorization,
   type StoredKakaoLinkTicket,
 } from '@/app/_lib/kakaoLogin';
+import { recordKakaoUse } from '@/app/_lib/kakaoLogoutNotice';
 
 import { KakaoLinkPasswordDialog } from './KakaoLinkPasswordDialog';
 
@@ -62,6 +63,7 @@ export function KakaoLinkSetting({ Row, isAdmin }: Props) {
     unlinkMutation.mutate(undefined, {
       onSuccess: () => {
         unlinkedRef.current = true;
+        recordKakaoUse(false);
         setUnlinkConfirmOpen(false);
         addToast('카카오 연결을 해제했어요.');
       },

@@ -12,6 +12,7 @@ import {
   kakaoLinkNotice,
   type StoredKakaoLinkTicket,
 } from '@/app/_lib/kakaoLogin';
+import { recordKakaoUse } from '@/app/_lib/kakaoLogoutNotice';
 import { ButtonSpinner } from '@/components/loading/Spinner';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 
@@ -60,6 +61,7 @@ export function KakaoLinkPasswordDialog({ pendingLink, onLinked, onCancel, onClo
         onSuccess: () => {
           clearKakaoLinkTicket();
           captureEvent('kakao_linked', { source: 'settings' });
+          recordKakaoUse(true);
           onLinked();
         },
         onError: (linkError) => {
@@ -68,6 +70,7 @@ export function KakaoLinkPasswordDialog({ pendingLink, onLinked, onCancel, onClo
           const linkOutcomeUnknown =
             linkError instanceof ApiError &&
             (linkError.code === 'TIMEOUT' || linkError.code === 'NETWORK' || linkError.status >= 500);
+          if (linkOutcomeUnknown) recordKakaoUse(true);
           // 그 밖에는 비밀번호가 틀린 것만 다시 넣어 볼 수 있다. 증표 만료·이미 연결됨은 같은 증표로 다시 보내도 같은 결과다.
           const canRetryWithSameTicket =
             linkOutcomeUnknown ||

@@ -122,6 +122,27 @@ describe('UserMenu', () => {
     });
   });
 
+  // 이 메뉴의 로그아웃은 문서를 새로 열지 않는다 — 다음 문서로 넘기지 않고 바로 알린다.
+  it.each([
+    ['카카오를 썼으면 카카오에서도 로그아웃하라고 알린다', '1', 1],
+    ['학번으로만 썼으면 알리지 않는다', null, 0],
+  ])('로그아웃하면 — %s', async (_label, kakaoUsed, noticeCount) => {
+    vi.stubEnv('NEXT_PUBLIC_KAKAO_REST_API_KEY', 'test-rest-api-key');
+    if (kakaoUsed !== null) window.localStorage.setItem('duing.kakao.used', kakaoUsed);
+    setStatus('authenticated');
+    const user = userEvent.setup();
+    renderMenu();
+
+    await user.click(screen.getByRole('button', { name: /홍길동님/ }));
+    await user.click(screen.getByRole('menuitem', { name: '로그아웃' }));
+
+    await waitFor(() => expect(mockRefresh).toHaveBeenCalledTimes(1));
+    expect(screen.queryAllByText(/카카오 계정에서도 로그아웃해 주세요/)).toHaveLength(noticeCount);
+    expect(window.localStorage.getItem('duing.kakao.used')).toBeNull();
+    expect(window.sessionStorage).toHaveLength(0);
+    vi.unstubAllEnvs();
+  });
+
   // 다른 탭 때문에 막혔으면 누를 때의 표지로 고른 문구(비면 로그아웃됨, 사용자가 있으면 못 함), 진짜 오프라인이면 지금 문구 그대로.
   // 표지는 로그아웃을 누를 때의 공유 표지 — 막혔으면 그 값으로 다시 판정한다(사용자가 있으면 로그아웃되지 않았다).
   it.each<[string, string, string | null, string]>([

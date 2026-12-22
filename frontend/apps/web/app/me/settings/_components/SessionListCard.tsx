@@ -15,6 +15,7 @@ import { ConfirmDialog } from '@/app/_components/ConfirmDialog';
 import { useToast } from '@/app/_components/toast/ToastProvider';
 import { LOGOUT_BLOCKED_MESSAGE, sessionChangeMessageOf } from '@/app/_lib/authBoot';
 import { skipNextOverlayReclaim } from '@/app/_lib/backDismiss';
+import { deferKakaoLogoutNotice } from '@/app/_lib/kakaoLogoutNotice';
 import { clearOperatorLocalState } from '@/app/_lib/operatorLocalState';
 import { ListRowsSkeleton } from '@/components/loading/Skeleton';
 
@@ -114,6 +115,7 @@ export function SessionListCard() {
     logoutAllMutation.mutate(undefined, {
       onSuccess: () => {
         clearOperatorLocalState();
+        deferKakaoLogoutNotice();
         // 문서 하드 이동 — 라우터 캐시에 남은 인증 트리(/me·/manage, staleTimes.dynamic 180초)를 버리고
         // 메모리 상태를 통째로 비운다(공용 단말). router.replace 는 캐시를 남겨 로그아웃 직후 MY 탭이
         // 미들웨어 대신 옛 셸을 재생했다(#1225 의 반대 방향).

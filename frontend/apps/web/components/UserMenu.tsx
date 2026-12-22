@@ -7,6 +7,7 @@ import { useGuardedRouter } from '@/app/_lib/useGuardedRouter';
 import { useLogout, useMeQuery, useMyClubsQuery } from '@duing/hooks';
 
 import { logoutBlockedMessageOf } from '@/app/_lib/authBoot';
+import { showKakaoLogoutNotice } from '@/app/_lib/kakaoLogoutNotice';
 import { toRoute } from '@/app/_lib/route';
 import { useSeededAuthStatus } from '@/app/_lib/useSeededAuthStatus';
 import { useToast } from '@/app/_components/toast/ToastProvider';
@@ -57,6 +58,7 @@ export function UserMenu({
   const handleLogout = async () => {
     try {
       await logout();
+      showKakaoLogoutNotice(addToast);
       router.refresh();
     } catch (logoutError) {
       // 다른 탭의 로그인 상태 바뀜으로 막혔으면 네트워크가 아니라 누를 때의 상태(로그아웃됨·못 함)를 보인다(오프라인·타임아웃은 아래 문구 그대로).
