@@ -66,12 +66,12 @@ public class GeneralBankTransactionReviewService implements BankTransactionRevie
     }
 
     @Override
-    public Page<BankTransactionView> list(Long clubId, Long actorId, MatchStatus status, Pageable pageable) {
+    public Page<BankTransactionView> list(Long clubId, Long actorId, List<MatchStatus> statuses, Pageable pageable) {
         clubAuthService.requireManager(actorId, clubId);
         SortWhitelist.assertAllowed(pageable.getSort(), ALLOWED_BANK_TRANSACTION_SORT);
         PageRequestGuard.assertOffsetWithinInt(pageable);
         Page<BankTransaction> page =
-                bankTransactionRepository.findByClubIdAndMatchStatusOrderByTransactionAtDescIdDesc(clubId, status, pageable);
+                bankTransactionRepository.findByClubIdAndMatchStatusInOrderByTransactionAtDescIdDesc(clubId, statuses, pageable);
 
         // 매칭된(AUTO/MANUAL + matchedFeeBillId 존재) 거래의 매칭 회원 이름·회차를 한 번에 모아둔다(N+1 방지).
         // 총무가 입금자명(counterparty)과 대조해 오매칭을 잡도록 매칭 내역에 표시할 정보다.
