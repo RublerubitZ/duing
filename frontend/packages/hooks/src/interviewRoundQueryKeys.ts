@@ -23,6 +23,7 @@ export const interviewRoundKeys = {
       ? ([...interviewRoundKeys.all, 'candidates', recruitmentId] as const)
       : ([...interviewRoundKeys.all, 'candidates', recruitmentId, includeUndecided] as const),
   // 지원자 본인의 면접 진행 단계 캐시 — applicationId 기준 (스펙 §10.1)
+  myInterviewAll: () => [...interviewRoundKeys.all, 'my-interview'] as const,
   myInterview: (applicationId: number) =>
-    [...interviewRoundKeys.all, 'my-interview', applicationId] as const,
+    [...interviewRoundKeys.myInterviewAll(), applicationId] as const,
 };
