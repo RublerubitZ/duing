@@ -87,7 +87,8 @@ function restoreScrollAfterSelfTraversals(scrollY: number, roundsLeft: number) {
 /**
  * 저장하지 않은 변경이 있을 때 이탈을 막는다 — (1) beforeunload 브라우저 경고, (2) 내부 앵커 클릭을
  * capture 단계에서 가로채 확인 다이얼로그 후 이동(OfflineNavigationGuard 와 같은 판별), (3) requestGuardedNavigation 으로
- * 묻는 프로그램 이동, (4) confirmUnsavedBeforeLogout 으로 묻는 로그아웃. 뒤로가기는 guardBack 을 켠 화면에서만 막는다. 소비처는 반환된 leaveDialog 를 트리 어딘가에 렌더한다.
+ * 묻는 프로그램 이동, (4) confirmUnsavedBeforeLogout 으로 묻는 로그아웃. 뒤로가기는 guardBack 을 켠 화면에서만 막는다.
+ * 소비처는 반환된 leaveDialog 를 트리 어딘가에 렌더한다.
  *
  * OfflineNavigationGuard 도 capture 리스너지만 온라인에서는 markNavigationPending() 만 하고 통과하므로
  * 충돌하지 않는다. 오프라인이면 그쪽이 먼저 preventDefault 하고, 같은 노드의 capture 리스너는 모두
