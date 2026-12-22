@@ -47,7 +47,8 @@ public interface LeaderBankTransactionApi {
                     + "(적재 롤백, 응답을 끝까지 읽지 못함, 기억 기록 실패, 그 뒤 자동매칭을 껐다 켬) 다시 돌려준다. "
                     + "14일보다 오래된 입금과 직전 마지막 적재 거래보다 앞선(같은 시각 포함) 새 입금은 자동매칭하지 않고 검토 대기로 둔다. "
                     + "KB 입금은 입금자명이 있으면 이름이 같은 후보가 정확히 1건일 때만 자동매칭한다. "
-                    + "입금 뒤에 같은 금액의 수기 납부가 기록돼 있으면(KB 입금자명이 있으면 같은 이름의 회원이 낸 것만) 검토 대기로 둔다. "
+                    + "거래 시각 이후(시각이 없는 거래는 그날 0시부터) 기록한 같은 금액의 수기 납부가 정정되지 않고 남아 있으면"
+                    + "(KB 입금자명이 있으면 같은 이름의 회원이 낸 것만) 검토 대기로 둔다. "
                     + "인증정보는 API 호출에만 쓰고 저장하지 않는다.")
     @PostMapping("/leader/clubs/{clubId}/bank-transactions/sync")
     ResponseEntity<ApiResponse<SyncResultResponse>> sync(

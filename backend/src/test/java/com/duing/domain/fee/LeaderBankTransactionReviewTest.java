@@ -209,7 +209,7 @@ class LeaderBankTransactionReviewTest extends IntegrationTestBase {
                 """, clubId);
         // 매칭했다 취소한 거래는 행이 다시 쓰여 저장 위치가 바뀐다 — 순서가 저장 위치에 기대면(인덱스를 거꾸로 읽는 계획) 여기서 드러난다.
         jdbcTemplate.update("UPDATE bank_transaction SET match_status = 'MANUAL_MATCHED' WHERE club_id = ? AND id % 7 = 0", clubId);
-        jdbcTemplate.update("UPDATE bank_transaction SET match_status = 'PENDING' WHERE club_id = ?", clubId);
+        jdbcTemplate.update("UPDATE bank_transaction SET match_status = 'PENDING' WHERE club_id = ? AND match_status = 'MANUAL_MATCHED'", clubId);
         List<Integer> newestFirstIds = jdbcTemplate.queryForList(
                 "SELECT id FROM bank_transaction WHERE club_id = ? ORDER BY transaction_at DESC, id DESC",
                 Integer.class, clubId);
