@@ -45,7 +45,7 @@ public class GeneralBankTransactionReviewService implements BankTransactionRevie
     private static final String UNMATCH_REASON = "매칭취소";
 
     // 클라이언트 sort 는 파생 쿼리의 ORDER BY 에 덧붙으므로, 허용 목록 밖 속성은 SortWhitelist 가 400 으로 거부한다
-    // (응답에 없는 컬럼 정렬·오류 쿼리 차단). 고정 정렬(OrderByTransactionAtDesc)이 앞에 오므로 transactionAt 을
+    // (응답에 없는 컬럼 정렬·오류 쿼리 차단). 고정 정렬(OrderByTransactionAtDescIdDesc)이 앞에 오므로 transactionAt 을
     // 보내도 순서는 바뀌지 않는다 — 허용 값은 기존 클라이언트 호환용으로만 남긴다.
     private static final Set<String> ALLOWED_BANK_TRANSACTION_SORT = Set.of("transactionAt");
 
@@ -71,7 +71,7 @@ public class GeneralBankTransactionReviewService implements BankTransactionRevie
         SortWhitelist.assertAllowed(pageable.getSort(), ALLOWED_BANK_TRANSACTION_SORT);
         PageRequestGuard.assertOffsetWithinInt(pageable);
         Page<BankTransaction> page =
-                bankTransactionRepository.findByClubIdAndMatchStatusOrderByTransactionAtDesc(clubId, status, pageable);
+                bankTransactionRepository.findByClubIdAndMatchStatusOrderByTransactionAtDescIdDesc(clubId, status, pageable);
 
         // 매칭된(AUTO/MANUAL + matchedFeeBillId 존재) 거래의 매칭 회원 이름·회차를 한 번에 모아둔다(N+1 방지).
         // 총무가 입금자명(counterparty)과 대조해 오매칭을 잡도록 매칭 내역에 표시할 정보다.
