@@ -33,6 +33,7 @@ import com.duing.global.bank.dto.TransactionLookupCommand;
 import com.duing.global.bank.dto.TransactionLookupResult;
 import com.duing.global.bank.exception.BankApiException;
 import com.duing.global.crypto.FeeAccountCipher;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.restassured.RestAssured;
 import io.restassured.http.ContentType;
 import io.restassured.response.Response;
@@ -603,22 +604,92 @@ class BankTransactionSyncTest extends IntegrationTestBase {
     }
 
     @Test
-    @DisplayName("적재가 실패해 롤백되면 마지막 동기화 시각도 남지 않는다")
-    void doesNotRecordWhenPersistRollsBack() {
+    @DisplayName("거래 상대가 100자를 넘는 거래가 섞여도 100자까지만 저장해 모두 적재하고, 다시 동기화해도 중복되지 않는다")
+    void overlongCounterpartyIsTrimmedAndStored() {
+        Club club = saveEnabledClub("긴상대동아리");
+        Long clubId = club.getId();
+        User leader = joinAs(club, ClubMemberRole.LEADER);
+        LocalDateTime transactionAt = FixedClockConfig.TODAY.minusDays(1).atTime(9, 0);
+        // 컬럼은 글자(코드 포인트) 수로 세지만 자바 length() 는 이모지를 2로 센다 — 100번째 글자가 이모지여도 반쪽으로 잘리지 않아야 한다.
+        String exactlyHundred = "가".repeat(99) + "😀";
+        stubBankApiClient.transactionsToReturn = List.of(
+                deposit(transactionAt, 10000L, exactlyHundred + "나"),
+                deposit(transactionAt, 20000L, exactlyHundred),
+                deposit(transactionAt, 30000L, "홍길동"));
+
+        syncAs(tokenOf(leader), clubId)
+                .then().statusCode(HttpStatus.OK.value())
+                .body("data.newlyStored", equalTo(3));
+
+        assertThat(jdbcTemplate.queryForList(
+                "SELECT counterparty FROM bank_transaction WHERE club_id = ? ORDER BY amount", String.class, clubId))
+                .containsExactly(exactlyHundred, exactlyHundred, "홍길동");
+        // 회계 장부도 같은 트랜잭션에서 만들어진다.
+        assertThat(jdbcTemplate.queryForList(
+                "SELECT description FROM cashbook_entry WHERE club_id = ? ORDER BY amount", String.class, clubId))
+                .containsExactly(exactlyHundred, exactlyHundred, "홍길동");
+
+        // 해시는 자르기 전 원본으로 만들어 같은 거래가 다시 들어오지 않는다.
+        syncAs(tokenOf(leader), clubId)
+                .then().statusCode(HttpStatus.OK.value())
+                .body("data.newlyStored", equalTo(0));
+    }
+
+    @Test
+    @DisplayName("거래 상대나 원본 응답에 NUL 문자가 섞인 거래는 NUL 만 빼고 적재한다")
+    void nulCharacterIsRemovedAndStored() throws Exception {
+        Club club = saveEnabledClub("널문자동아리");
+        Long clubId = club.getId();
+        User leader = joinAs(club, ClubMemberRole.LEADER);
+        // 운영과 같이 ObjectMapper 로 직렬화한 원본. memo 는 NUL 이 아니라 역슬래시로 시작하는 글자 그대로라 남아야 한다.
+        String literalEscapeText = "\\u0000";
+        String rawJson = new ObjectMapper().writeValueAsString(
+                Map.of("counterparty", "홍\u0000길동", "memo", literalEscapeText, "description", "\\\u0000끝"));
+        stubBankApiClient.transactionsToReturn = List.of(new BankTransactionData(
+                FixedClockConfig.TODAY.minusDays(1).atTime(9, 0), 30000L, 100000L, "deposit", "홍\u0000길동",
+                "\\\u0000끝", "대구지점", literalEscapeText, rawJson));
+
+        syncAs(tokenOf(leader), clubId)
+                .then().statusCode(HttpStatus.OK.value())
+                .body("data.newlyStored", equalTo(1));
+
+        Map<String, Object> stored = jdbcTemplate.queryForMap("""
+                SELECT counterparty, raw_payload->>'counterparty' AS raw_counterparty,
+                       raw_payload->>'memo' AS raw_memo, raw_payload->>'description' AS raw_description
+                FROM bank_transaction WHERE club_id = ?
+                """, clubId);
+        assertThat(stored.get("counterparty")).isEqualTo("홍길동");
+        assertThat(stored.get("raw_counterparty")).isEqualTo("홍길동");
+        assertThat(stored.get("raw_memo")).isEqualTo(literalEscapeText);
+        assertThat(stored.get("raw_description")).isEqualTo("\\끝");
+    }
+
+    @Test
+    @DisplayName("그래도 저장하지 못하는 거래가 있으면 전부 롤백하고, 입력한 정보 탓이 아니라고 알리며 거래 내용 없이 로그를 남긴다")
+    void unstorableTransactionRollsBackWithClearMessage(CapturedOutput output) {
         Club club = saveEnabledClub("적재실패동아리");
         Long clubId = club.getId();
         User leader = joinAs(club, ClubMemberRole.LEADER);
-        // bank_transaction.counterparty 는 VARCHAR(100)(V63) — 101자 거래는 INSERT 에서 실패해 적재 트랜잭션 전체가 롤백된다.
+        LocalDateTime transactionAt = FixedClockConfig.TODAY.minusDays(1).atTime(9, 0);
+        // JSON 이 아닌 원본은 jsonb 변환에서 실패한다(SQLState 22P02).
         stubBankApiClient.transactionsToReturn = List.of(
-                deposit(FixedClockConfig.TODAY.minusDays(1).atTime(9, 0), 30000L, "가".repeat(101)));
+                deposit(transactionAt, 10000L, "김철수"),
+                new BankTransactionData(transactionAt, 30000L, 100000L, "deposit", "홍길동",
+                        "회비 입금", "대구지점", "메모", "JSON 아님"));
 
         syncAs(tokenOf(leader), clubId)
-                .then().statusCode(HttpStatus.BAD_REQUEST.value());   // 길이 초과(SQLState 22001) → GlobalExceptionHandler 400(#1860)
+                .then().statusCode(HttpStatus.INTERNAL_SERVER_ERROR.value())
+                .body("message", equalTo("은행에서 받은 거래 중 저장하지 못한 것이 있어 동기화하지 못했습니다. "
+                        + "입력한 비밀번호나 주민등록번호 문제가 아니니 총동아리연합회에 문의해주세요."));
 
         assertThat(lastSyncedAtOf(clubId)).isNull();
         Integer rowCount = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM bank_transaction WHERE club_id = ?", Integer.class, clubId);
         assertThat(rowCount).isZero();
+        assertThat(output.getAll().lines().filter(line -> line.contains("은행 거래 동기화 — 저장할 수 없는 거래")))
+                .singleElement().asString()
+                .contains("clubId=" + clubId, "transactionAt=" + transactionAt, "sqlState=22P02")
+                .doesNotContain("홍길동");
     }
 
     @Test

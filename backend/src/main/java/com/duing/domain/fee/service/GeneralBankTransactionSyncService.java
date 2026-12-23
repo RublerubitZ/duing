@@ -18,13 +18,16 @@ import com.duing.global.bank.dto.BankTransactionData;
 import com.duing.global.bank.dto.TransactionLookupCommand;
 import com.duing.global.bank.dto.TransactionLookupResult;
 import com.duing.global.crypto.FeeAccountCipher;
+import com.duing.global.exception.PostgresConstraintViolations;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -51,6 +54,12 @@ public class GeneralBankTransactionSyncService implements BankTransactionSyncSer
     private static final int MAX_LOOKBACK_DAYS = 30;
 
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
+
+    /** bank_transaction.counterparty 컬럼 길이(V63) — 장부 설명(cashbook_entry.description)도 같은 길이다. */
+    private static final int COUNTERPARTY_MAX_LENGTH = 100;
+
+    /** JSON 문자열 속 NUL 이스케이프. 앞의 역슬래시가 짝수 개일 때만 NUL 이다 — 홀수 개면 역슬래시로 시작하는 평범한 글자다. */
+    private static final Pattern JSON_NUL_ESCAPE = Pattern.compile("(?<!\\\\)((?:\\\\\\\\)*)\\\\u0000");
 
     private final ClubAuthService clubAuthService;
     private final BankMatchingAdminService bankMatchingAdminService;
@@ -205,11 +214,24 @@ public class GeneralBankTransactionSyncService implements BankTransactionSyncSer
             String matchStatus = isDeposit ? "PENDING" : "IGNORED";
             // BANK API 페이로드의 거래 시각은 KST 벽시계다(BankTransactionData 계약). 해시는 그 벽시계
             // 문자열 그대로 계산하고(멱등성 계약), 저장만 여기서 절대시각으로 변환한다.
-            int inserted = bankTransactionRepository.insertIgnoringConflict(
-                    clubId, bankCode, transaction.transactionAt().atZone(SEOUL).toInstant(),
-                    transaction.amount(), transaction.balance(), transaction.counterparty(),
-                    transactionType, matchStatus, null, transactionHash,
-                    transaction.rawJson());   // raw_payload 는 BANK API 응답 거래만 — 인증정보는 절대 들어가지 않는다
+            // 거래 상대·원본도 같다 — 해시는 받은 그대로, 저장만 컬럼이 받는 값으로 맞춘다.
+            int inserted;
+            try {
+                inserted = bankTransactionRepository.insertIgnoringConflict(
+                        clubId, bankCode, transaction.transactionAt().atZone(SEOUL).toInstant(),
+                        transaction.amount(), transaction.balance(), toStorableCounterparty(transaction.counterparty()),
+                        transactionType, matchStatus, null, transactionHash,
+                        toStorableRawJson(transaction.rawJson()));   // raw_payload 는 BANK API 응답 거래만 — 인증정보는 절대 들어가지 않는다
+            } catch (DataIntegrityViolationException storeFailure) {
+                String dataExceptionSqlState = PostgresConstraintViolations.dataExceptionSqlState(storeFailure);
+                if (dataExceptionSqlState == null) {
+                    throw storeFailure;
+                }
+                // 예외 메시지에는 거래 내용이 실릴 수 있어 넘기지 않는다 — 어느 거래인지 찾을 만큼만 남긴다.
+                log.error("은행 거래 동기화 — 저장할 수 없는 거래: clubId={}, transactionAt={}, sqlState={}",
+                        clubId, transaction.transactionAt(), dataExceptionSqlState);
+                throw new BankMatchingException.TransactionNotStorableException();
+            }
             if (inserted == 1) {
                 insertedHashes.add(transactionHash);
             }
@@ -223,6 +245,22 @@ public class GeneralBankTransactionSyncService implements BankTransactionSyncSer
         // 매칭은 트랜잭션 밖에서 수행하므로, 이번에 신규 적재된 PENDING 입금 엔티티(=매칭 후보)를 그대로 넘긴다.
         List<BankTransaction> newDeposits = findNewlyStoredDeposits(insertedHashes);
         return new PersistResult(insertedHashes.size(), newDeposits);
+    }
+
+    private static String toStorableCounterparty(String counterparty) {
+        if (counterparty == null) {
+            return null;
+        }
+        String withoutNul = counterparty.replace("\0", "");
+        // 컬럼은 글자(코드 포인트) 수로 센다 — length() 로 자르면 이모지가 반쪽으로 잘릴 수 있다.
+        return withoutNul.codePointCount(0, withoutNul.length()) <= COUNTERPARTY_MAX_LENGTH
+                ? withoutNul
+                : withoutNul.substring(0, withoutNul.offsetByCodePoints(0, COUNTERPARTY_MAX_LENGTH));
+    }
+
+    /** jsonb 는 NUL 이스케이프를 거부한다. */
+    private static String toStorableRawJson(String rawJson) {
+        return JSON_NUL_ESCAPE.matcher(rawJson).replaceAll("$1");
     }
 
     private List<BankTransaction> findNewlyStoredDeposits(List<String> insertedHashes) {

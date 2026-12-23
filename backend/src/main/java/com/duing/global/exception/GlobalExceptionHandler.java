@@ -301,7 +301,7 @@ public class GlobalExceptionHandler {
         String dataExceptionSqlState = PostgresConstraintViolations.dataExceptionSqlState(exception);
         if (dataExceptionSqlState != null) {
             // SQLState 클래스 22(NUL 문자·길이 초과 등)는 값 자체를 처리할 수 없어 재시도로 풀리지 않는다 —
-            // 사용자 입력이든 은행 거래 같은 외부 데이터든, 저장이든 검색어 같은 읽기든 같으므로 문구는
+            // 사용자 입력이든 외부 데이터든, 저장이든 검색어 같은 읽기든 같으므로 문구는
             // 중립으로 두고, 409 재시도 안내 대신 400(#1860). 서버가 만든 값의 결함도 이리 오지만
             // Hibernate SqlExceptionHelper 의 ERROR 로그(Sentry)는 그대로 남으므로 여기서는 warn 으로 둔다.
             log.warn("DB 데이터 예외 (400 변환): SQLState {}, {}", dataExceptionSqlState, rootCauseMessage(exception));
