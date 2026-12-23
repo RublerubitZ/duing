@@ -37,6 +37,17 @@ class ClubRecommendationPrompt {
     /** 계정 이름과 학번(이어진 숫자 8자리 이상). 주소처럼 생긴 계정은 앞에서 지워져 @ 만 남는다. */
     private static final Pattern PERSONAL_ID = Pattern.compile("@[\\w.]*|\\d{8,}");
 
+    /**
+     * 종교를 드러낼 수 있는 말(민감정보)과 등록된 종교 동아리 이름. 짧은 말은 다른 말에 우연히 들어 있지 않게 앞 글자를 본다(학'교회'관).
+     * shortcut: 적어 둔 낱말만 가린다, 새 종교 동아리가 등록되거나 빠진 표현이 보이면 더한다.
+     */
+    private static final Pattern RELIGIOUS_WORD = Pattern.compile(
+            "종교|기독|개신교|천주교|가톨릭|카톨릭|성당|불교|사찰|법회|템플스테이|이슬람|무슬림|힌두|유대교|통일교|신천지|증산도|대순진리|여호와"
+                    + "|하나님|하느님|예수|부처님|스님|목사님|신부님|수녀|신앙|예배|찬양|찬송|크리스천|크리스찬"
+                    + "|(?<!학)교회|(?<![가-힣])(?:성경|선교|기도|무교|불자|신자|절에|미사(?!일))"
+                    + "|christian|church|catholic|bible|\\b(?:ccc|ivf|sfc|ccm)\\b",
+            Pattern.CASE_INSENSITIVE);
+
     private final ObjectMapper objectMapper;
 
     private record Request(String student, List<Candidate> open, List<Candidate> closed) {}
@@ -57,11 +68,14 @@ class ClubRecommendationPrompt {
                 .collect(Collectors.joining(". "));
     }
 
-    /** 적은 문장에서 연락처·계정·학번을 지운다. 길이는 요청 검증이 먼저 막는다. */
+    /** 적은 문장에서 연락처·계정·학번을 지우고, 종교를 드러낼 수 있으면 거절한다. 길이는 요청 검증이 먼저 막는다. */
     static String sentenceOf(String wish) {
         String sentence = PERSONAL_ID.matcher(ContactRemover.remove(wish)).replaceAll("").strip();
         if (sentence.length() < MIN_WISH_LENGTH) {
             throw new ClubRecommendationException.WishTooShortException();
+        }
+        if (RELIGIOUS_WORD.matcher(sentence).find()) {
+            throw new ClubRecommendationException.ReligiousWishException();
         }
         return sentence;
     }

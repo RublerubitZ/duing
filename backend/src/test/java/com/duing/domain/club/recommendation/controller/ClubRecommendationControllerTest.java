@@ -345,6 +345,19 @@ class ClubRecommendationControllerTest extends IntegrationTestBase {
                 .body("data.remainingToday", equalTo(2));
     }
 
+    @Test
+    @DisplayName("종교를 드러낼 수 있는 글은 모델에 보내지 않고 400 으로 거절하며, 하루 횟수도 쓰지 않는다")
+    void refusesReligiousWish() {
+        saveClub("별무리", ClubCategory.HOBBY, "별을 봐요");
+
+        recommend(Map.of("wish", "기독교 동아리 찾아요")).statusCode(HttpStatus.BAD_REQUEST.value())
+                .body("code", equalTo("AI_RECOMMENDATION_RELIGIOUS_WISH"));
+
+        verify(aiTextClient, never()).embed(any(), anyList(), any());
+        verify(aiTextClient, never()).complete(any(), any(), any(), any());
+        recommend(Map.of("wish", "별 보기")).statusCode(HttpStatus.OK.value()).body("data.remainingToday", equalTo(2));
+    }
+
     private ValidatableResponse recommend(Object requestBody) {
         return RestAssured.given()
                 .header(HttpHeaders.AUTHORIZATION,

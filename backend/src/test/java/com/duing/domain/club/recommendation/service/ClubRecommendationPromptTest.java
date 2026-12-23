@@ -53,6 +53,25 @@ class ClubRecommendationPromptTest {
                 .isInstanceOf(ClubRecommendationException.WishTooShortException.class);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"기독교 동아리 찾아요", "교회 다니는 친구를 만나고 싶어요", "성경 공부 모임", "불교 동아리 있나요",
+            "성당 사람들과 봉사하고 싶어요", "종교 없는 사람도 되나요", "저는 무교예요", "CCC에 들어가고 싶어요", "ivf 어때요", "Bible study",
+            "주말에 절에 가고 싶어요", "미사 드리고 밥 먹는 모임", "선교 활동", "목사님 말씀 듣기"})
+    @DisplayName("종교를 드러낼 수 있는 문장은 보내지 않는다")
+    void refusesReligiousWish(String wish) {
+        assertThatThrownBy(() -> ClubRecommendationPrompt.sentenceOf(wish))
+                .isInstanceOf(ClubRecommendationException.ReligiousWishException.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"학교회관에서 모이는 곳", "대학교회계 공부", "여성경영 모임", "실무교육 받고 싶어요", "우선교육부터 받을래요",
+            "경기도로 여행 가요", "춤추기도 하고 노래도 해요", "미사일 모형 만들기", "이번 계절에 등산", "정부부처 취업 준비",
+            "버스 타고 여행", "환자 돕는 봉사"})
+    @DisplayName("종교 낱말이 다른 말에 우연히 들어 있으면 그대로 보낸다")
+    void keepsWishWithAccidentalMatch(String wish) {
+        assertThat(ClubRecommendationPrompt.sentenceOf(wish)).isEqualTo(wish);
+    }
+
     @Test
     @DisplayName("두 목록에 이어진 번호를 붙이고 이름·분류·소개 앞부분만 싣는다")
     void numbersBothLists() {

@@ -26,6 +26,15 @@ public class ClubRecommendationException extends ApplicationException {
         }
     }
 
+    public static class ReligiousWishException extends ClubRecommendationException {
+        // 이 문구는 서버 로그에도 남는다 — 종교 때문에 막혔다는 것을 적지 않는다.
+        private static final String MESSAGE = "이 글로는 AI 추천을 받을 수 없습니다. 탐색에서 찾아보세요.";
+
+        public ReligiousWishException() {
+            super(MESSAGE, HttpStatus.BAD_REQUEST, "AI_RECOMMENDATION_RELIGIOUS_WISH");
+        }
+    }
+
     public static class DisabledException extends ClubRecommendationException {
         private static final String MESSAGE = "지금은 AI 추천을 쓸 수 없습니다.";
 
