@@ -419,6 +419,29 @@ describe('실패', () => {
     expect(screen.getByRole('link', { name: '동아리 둘러보기' })).toHaveAttribute('href', '/clubs');
   });
 
+  it('종교에 관한 글은 탐색의 종교 분류로 안내하고 고쳐 적을 수 있다. 막힌 이유는 측정에 보내지 않는다', async () => {
+    failWith(400, 'AI_RECOMMENDATION_RELIGIOUS_WISH');
+    setUp().visit();
+    await writeWish('기독교 동아리 찾아요');
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: '종교에 관한 글은 AI로 보내지 않아요' }),
+    ).toHaveFocus();
+    expect(screen.getByRole('link', { name: '종교 동아리 보기' })).toHaveAttribute('href', '/clubs?category=RELIGION');
+    expect(capture).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: '다시 적기' }));
+    expect(await screen.findByRole('textbox', { name: '하고 싶은 것' })).toHaveValue('기독교 동아리 찾아요');
+  });
+
+  it('직접 적기 전에 종교 같은 내 정보는 적지 말라고 알려 준다', async () => {
+    setUp().visit();
+    fireEvent.click(screen.getByRole('button', { name: '하고 싶은 걸 직접 적어도 돼요' }));
+
+    expect(await screen.findByRole('dialog')).toHaveAccessibleDescription(
+      '이름·연락처·건강 상태·종교 같은 내 정보는 적지 마세요.',
+    );
+  });
+
   it('다시 시도는 같은 글을 다시 보낸다', async () => {
     failWith(502, 'AI_RECOMMENDATION_FAILED');
     setUp().visit();

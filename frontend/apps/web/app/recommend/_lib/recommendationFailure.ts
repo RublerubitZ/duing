@@ -5,15 +5,22 @@ import { sessionChangeMessageOf } from '@/app/_lib/authBoot';
 export type RecommendationFailure = {
   title: string;
   description: string;
-  /** retry = 같은 답으로 다시, rewrite = 글을 고쳐서 다시, null = 다시 눌러도 같다. */
-  action: 'retry' | 'rewrite' | null;
+  /** retry = 같은 답으로 다시, rewrite = 글을 고쳐서 다시, browseReligion = 탐색의 종교 분류로, null = 다시 눌러도 같다. */
+  action: 'retry' | 'rewrite' | 'browseReligion' | null;
 };
+
+const RELIGIOUS_WISH = 'AI_RECOMMENDATION_RELIGIOUS_WISH';
 
 const FAILURES: Record<string, RecommendationFailure> = {
   AI_RECOMMENDATION_WISH_TOO_SHORT: {
     title: '조금 더 적어 주세요',
     description: '하고 싶은 것을 2자 이상 적어 주세요.',
     action: 'rewrite',
+  },
+  [RELIGIOUS_WISH]: {
+    title: '종교에 관한 글은 AI로 보내지 않아요',
+    description: '종교 동아리는 탐색에서 볼 수 있어요. 종교 이야기를 빼면 AI가 찾아 드려요.',
+    action: 'browseReligion',
   },
   AI_RECOMMENDATION_DISABLED: {
     title: '지금은 AI 추천을 쓸 수 없어요',
@@ -48,6 +55,9 @@ const UNKNOWN_FAILURE: RecommendationFailure = {
 export function failureCodeOf(error: unknown): string {
   return error instanceof ApiError ? (error.code ?? String(error.status)) : 'UNKNOWN';
 }
+
+/** 종교 때문에 막힌 요청 — 그 사실도 종교를 드러내므로 이용 통계에 보내지 않는다. */
+export const isReligiousWish = (error: unknown) => failureCodeOf(error) === RELIGIOUS_WISH;
 
 export function describeFailure(error: unknown): RecommendationFailure {
   // 다른 탭에서 로그인 상태가 바뀌어 막힌 요청도 코드는 NETWORK 다.

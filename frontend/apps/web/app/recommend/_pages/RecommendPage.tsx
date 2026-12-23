@@ -20,7 +20,7 @@ import { FindingView } from '../_components/FindingView';
 import { MessageView } from '../_components/MessageView';
 import { RecommendationResult } from '../_components/RecommendationResult';
 import { WishDialog } from '../_components/WishDialog';
-import { describeFailure, failureCodeOf } from '../_lib/recommendationFailure';
+import { describeFailure, failureCodeOf, isReligiousWish } from '../_lib/recommendationFailure';
 
 const DAY_MS = 86_400_000;
 
@@ -32,6 +32,7 @@ function captureRequest(
   error: Error | null,
   payload: CreateClubRecommendationPayload,
 ) {
+  if (isReligiousWish(error)) return;
   captureEvent('ai_recommendation_requested', {
     method: 'wish' in payload ? 'wish' : 'cards',
     result_count: received?.recommendations.length ?? null,
@@ -153,8 +154,18 @@ function ClubFinder() {
       if (action !== null || !hasQuotaRefilled(failedAt, viewedAt)) {
         return (
           <MessageView title={title} description={description} takesFocus={hasActed}>
-            {action !== null && startOverButton}
+            {action !== null && action !== 'browseReligion' && startOverButton}
             {action === 'rewrite' && rewriteButton}
+            {action === 'browseReligion' && (
+              <>
+                <button type="button" onClick={openWish} className="btn btn-secondary min-h-[48px] text-base">
+                  다시 적기
+                </button>
+                <Link href="/clubs?category=RELIGION" className="btn btn-primary min-h-[48px] text-base">
+                  종교 동아리 보기
+                </Link>
+              </>
+            )}
             {action === 'retry' && (
               <button type="button" onClick={() => find(payload)} className="btn btn-primary min-h-[48px] text-base">
                 다시 시도

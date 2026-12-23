@@ -17,7 +17,7 @@ export function MessageView({ title, description, takesFocus, children }: Props)
     <section className="mx-auto grid min-h-[70dvh] max-w-[520px] place-content-center justify-items-center gap-6 px-5 text-center">
       <div className="grid gap-3">
         <ScreenHeading takesFocus={takesFocus}>{title}</ScreenHeading>
-        <p className="text-[15px] leading-relaxed text-charcoal-2">{description}</p>
+        <p className="break-keep text-[15px] leading-relaxed text-charcoal-2">{description}</p>
       </div>
       <div className="flex flex-wrap justify-center gap-2.5">{children}</div>
       <BrowseClubsLink />

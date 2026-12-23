@@ -64,7 +64,7 @@ export function WishDialog({ isOpen, initialWish, onWishChange, onClose, onSubmi
         <DialogHeader>
           <DialogTitle className="text-[22px] font-bold tracking-tightest">하고 싶은 걸 적어 주세요</DialogTitle>
           <DialogDescription className="text-sm">
-            이름·연락처·건강 상태 같은 내 정보는 적지 마세요.
+            이름·연락처·건강 상태·종교 같은 내 정보는 적지 마세요.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit}>
