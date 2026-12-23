@@ -12,7 +12,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public enum AiFeature {
 
-    RECRUITMENT_DRAFT("AI 초안", 2048, 3, 60),
+    RECRUITMENT_DRAFT("AI 초안", 2048, 3, 45),
     CLUB_RECOMMENDATION("AI 추천", 400, 3, 200);
 
     /** 로그 머리말. */
