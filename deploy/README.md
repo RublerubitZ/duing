@@ -246,7 +246,7 @@ UPDATE user_social_account account
 
 - **켜기 전에 처리방침 개정이 시행돼 있어야 한다** — 학생이 직접 적은 글이 Cloudflare 로 나간다.
 - 켜는 순서는 서버 먼저다: 서버 `.env` 에 `AI_RECOMMENDATION_ENABLED=true` 를 더하고 재기동 → 기동 로그에 `[AI] 활성. 동아리 추천 켜짐.` 이 찍힌 것을 본 뒤(`TRUE` 처럼 적으면 `꺼짐` 이다) → Vercel 운영 환경에 `NEXT_PUBLIC_AI_RECOMMENDATION_ENABLED=true` 를 넣고 Redeploy.
-- 끄는 순서는 화면 먼저다: Vercel 값을 비우고 Redeploy → 서버 값을 비우고 재기동. 급하면 서버만 꺼도 된다 — 화면에 "지금은 AI 추천을 쓸 수 없습니다." 가 뜬다.
+- 끄는 순서는 화면 먼저다: Vercel 값을 비우고 Redeploy → 서버 값을 비우고 재기동. 급하면 서버만 꺼도 된다 — 화면에 "지금은 AI 추천을 쓸 수 없어요" 가 뜬다.
 - 켠 뒤 서버를 AI 추천이 없는 이전 이미지로 되돌리면 추천이 405 를 받는다. 되돌리기 전에 Vercel 값을 비우고 Redeploy 한다.
 - 재기동 뒤 첫 추천은 동아리 글을 다시 읽느라 몇 초 더 걸린다. 로그 `[AI 추천] 동아리 목록 갱신` 으로 확인한다.
 
