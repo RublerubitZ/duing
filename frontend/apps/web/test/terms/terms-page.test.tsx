@@ -402,11 +402,11 @@ describe('TermsPage AI 동아리 추천 고지', () => {
     ).toBeInTheDocument();
     const transfer = within(articleOf('6. 개인정보의 국외 이전'));
     expect(
-      transfer.getByText(/추천을 요청할 때 .*Cloudflare로 전송되며, 국외 데이터센터에서 처리될 수 있습니다\. .*제28조의8 제1항 제3호 가목/),
+      transfer.getByText(/추천을 요청할 때 .*Cloudflare로 전송되며, 미국을 비롯해 Cloudflare 데이터센터가 있는 국가에서 처리될 수 있습니다\. 처리하는 국가는 요청마다 달라질 수 있습니다\. .*제28조의8 제1항 제3호 가목/),
     ).toBeInTheDocument();
     expect(
       transfer.getByText(
-        /^Cloudflare, Inc\..*AI 동아리 추천에서 고른 답·직접 적은 문장\(회원의 이름·학번·회원 식별번호·IP 주소는 함께 보내지 않음\).*보관하거나 AI 학습에 쓰지 않는다고 밝히고 있습니다$/,
+        /^Cloudflare, Inc\..*AI 동아리 추천에서 고른 답·직접 적은 문장\(회원의 이름·학번·회원 식별번호·IP 주소는 함께 보내지 않음\).*AI 학습에 쓰지 않고, 법적 의무 등 제한된 예외를 빼고는 보관하지 않는다고 밝히고 있습니다$/,
       ),
     ).toBeInTheDocument();
     expect(transfer.getByText(/AI 동아리 추천을 이용하지 않으면 .*이전되지 않으며, 다른 기능은 그대로/)).toBeInTheDocument();
