@@ -38,6 +38,7 @@ const ALLOWED_CORAL_TEXT: ReadonlyArray<AllowedMatch> = [
   { file: 'app/clubs/_components/ClubCard.tsx', count: 1, reason: ICON_ONLY },
   { file: 'app/clubs/_components/ClubListItem.tsx', count: 1, reason: ICON_ONLY },
   { file: 'app/clubs/_pages/ClubExplorePage.tsx', count: 1, reason: ICON_ONLY },
+  { file: 'app/recommend/_components/RecommendationResult.tsx', count: 2, reason: ICON_ONLY },
 ];
 
 const ALLOWED_SOLID_CORAL: ReadonlyArray<AllowedMatch> = [

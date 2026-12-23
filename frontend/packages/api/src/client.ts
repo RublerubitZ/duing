@@ -46,11 +46,13 @@ import type {
   BulkApproveJoinRequestsPayload,
   BulkApproveResult,
   ClubPhoto,
+  ClubRecommendation,
   ClubSearchParams,
   ClubStats,
   ClubSummary,
   RecordClubViewPayload,
   CreateClubPayload,
+  CreateClubRecommendationPayload,
   CreateRecruitmentAiDraftPayload,
   CreateRecruitmentPayload,
   LoginPayload,
@@ -254,6 +256,8 @@ export type DuingApiClient = {
     detail(clubId: number): Promise<ClubDetail>;
     /** 상세 조회 1건 기록(관심도 집계). 실패해도 화면에 영향을 주지 않는 fire-and-forget 용도다. */
     recordView(clubId: number, payload: RecordClubViewPayload): Promise<void>;
+    /** AI 동아리 추천. 저장하지 않고, 부를 때마다 하루 횟수를 쓴다. */
+    recommend(payload: CreateClubRecommendationPayload): Promise<ClubRecommendation>;
     create(payload: CreateClubPayload): Promise<number>;
     update(clubId: number, payload: UpdateClubPayload): Promise<ClubDetail>;
     updateStatus(clubId: number, payload: UpdateClubStatusPayload): Promise<void>;
@@ -987,6 +991,13 @@ export function createApiClient(options: CreateApiClientOptions): DuingApiClient
       detail: (clubId) => jsonOk<ClubDetail>(http.get(`clubs/${clubId}`)),
       recordView: (clubId, payload) =>
         jsonVoid(http.post(`clubs/${clubId}/views`, { json: payload })),
+      recommend: (payload) =>
+        jsonOk<ClubRecommendation>(
+          http.post('clubs/ai-recommendations', {
+            json: payload,
+            timeout: REQUEST_TIMEOUT_MS.aiRecommendation,
+          }),
+        ),
       create: (payload) =>
         jsonOk<number>(http.post('admin/clubs', { json: payload })),
       update: (clubId, payload) =>

@@ -25,6 +25,7 @@ import {
   SORT_SELECT_CLASS,
   staggerStyle,
 } from '../_lib/exploreUi';
+import { AiFinderLink, aiFinderRowClass } from './AiFinderLink';
 import { ClubCard } from './ClubCard';
 import { ClubExploreSkeleton } from './ClubExploreSkeleton';
 import { ClubListItem } from './ClubListItem';
@@ -55,7 +56,10 @@ export function ClubExploreFallback({ page }: { page: PageResponse<ClubSummary> 
                   관심사·요일·인원 규모로 필터링할 수 있어요.
                 </p>
               </div>
-              <div className="h-12 w-[360px] rounded-[14px] bg-graysoft animate-pulse motion-reduce:animate-none" />
+              <div className={aiFinderRowClass()}>
+                <div className="h-12 w-[360px] rounded-[14px] bg-graysoft animate-pulse motion-reduce:animate-none" />
+                <AiFinderLink className="h-12 rounded-md" />
+              </div>
             </div>
 
             {/* ClubExplorePage 의 같은 행 — 스코프 세그먼트('전체' 선택). 선택지·클래스는 exploreUi 공용 상수가 묶는다. */}
@@ -131,6 +135,8 @@ export function ClubExploreFallback({ page }: { page: PageResponse<ClubSummary> 
         <div className="sticky top-0 z-40 border-b border-line bg-cream/95 px-4 py-2.5 backdrop-blur sm:px-6">
           <div className="h-[46px] w-full rounded-[14px] bg-graysoft animate-pulse motion-reduce:animate-none" />
         </div>
+
+        <AiFinderLink className="mx-4 mt-3 flex min-h-[46px] rounded-md sm:mx-6" />
 
         {/* ClubExplorePage 의 같은 행 — 카테고리 레일('전체' 선택). 탭 클래스는 CATEGORY_TAB_CLASS 공용, 레일 틀은 손으로 맞춘다. */}
         <nav className="flex gap-5 overflow-x-auto overscroll-x-contain bg-cream px-4 [scrollbar-width:none] sm:px-6 [&::-webkit-scrollbar]:hidden">
