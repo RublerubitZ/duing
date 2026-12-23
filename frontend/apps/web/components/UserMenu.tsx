@@ -1,5 +1,6 @@
 'use client';
 
+import { useRef } from 'react';
 import Link from 'next/link';
 import type { Route } from 'next';
 import { useGuardedRouter } from '@/app/_lib/useGuardedRouter';
@@ -11,6 +12,7 @@ import { showKakaoLogoutNotice } from '@/app/_lib/kakaoLogoutNotice';
 import { clearOperatorLocalState } from '@/app/_lib/operatorLocalState';
 import { toRoute } from '@/app/_lib/route';
 import { useSeededAuthStatus } from '@/app/_lib/useSeededAuthStatus';
+import { confirmUnsavedBeforeLogout } from '@/app/_lib/useUnsavedChangesGuard';
 import { useToast } from '@/app/_components/toast/ToastProvider';
 import {
   DropdownMenu,
@@ -31,6 +33,7 @@ export function UserMenu({
   const logout = useLogout();
   const router = useGuardedRouter();
   const { addToast } = useToast();
+  const triggerRef = useRef<HTMLButtonElement>(null);
 
   if (status !== 'authenticated') return null;
 
@@ -57,6 +60,11 @@ export function UserMenu({
   ];
 
   const handleLogout = async () => {
+    if (!(await confirmUnsavedBeforeLogout())) {
+      // 누른 메뉴 항목은 이미 사라져 확인 창이 포커스를 되돌릴 자리가 없다.
+      triggerRef.current?.focus({ preventScroll: true });
+      return;
+    }
     try {
       await logout();
       clearOperatorLocalState();
@@ -84,6 +92,7 @@ export function UserMenu({
             모바일은 시안 24·66·13 에서 한 단계 키운 26·70·14(로그인/회원가입 알약과 같은 기하).
             테두리 없이 크림 헤더 위 흰 면으로만 분리된다. */}
         <button
+          ref={triggerRef}
           type="button"
           className="flex h-[26px] min-w-[70px] items-center justify-center rounded-full bg-paper px-3 text-[14px] font-semibold tracking-tightest text-ink-deep transition hover:bg-graysoft focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink md:h-[34px] md:px-5 md:text-[16px]"
         >

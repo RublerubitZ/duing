@@ -1,12 +1,13 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi, beforeEach } from 'vitest';
 
 import { ApiError, NETWORK_ERROR_MESSAGE } from '@duing/api';
 import { useAuthStore, type AuthStatus } from '@duing/stores';
 import type { UserRole } from '@duing/types';
 import { ToastProvider } from '@/app/_components/toast/ToastProvider';
 import { SESSION_USER_KEY } from '@/app/_lib/authBoot';
+import { useUnsavedChangesGuard } from '@/app/_lib/useUnsavedChangesGuard';
 
 // 로그아웃 실패 문구 — 리터럴로 적는다(상수를 import 하면 문구가 바뀌어도 통과한다).
 const SWITCHED_TEXT = '다른 탭에서 로그인 상태가 바뀌었어요. 이 화면에서는 저장되지 않아요.';
@@ -58,6 +59,11 @@ vi.mock('next/navigation', () => ({
 }));
 
 import { UserMenu } from '../../components/UserMenu';
+
+// 저장하지 않은 입력이 있는 화면을 흉내 낸다.
+function DirtyForm() {
+  return useUnsavedChangesGuard(true).leaveDialog;
+}
 
 function setStatus(status: AuthStatus) {
   act(() => useAuthStore.setState({ status }));
@@ -165,6 +171,65 @@ describe('UserMenu', () => {
     const remaining = operatorKeys.filter((operatorKey) => window.localStorage.getItem(operatorKey) !== null);
     expect(remaining).toEqual(succeeds ? [] : operatorKeys);
     for (const operatorKey of operatorKeys) window.localStorage.removeItem(operatorKey);
+  });
+
+  it('작성 중인 글이 있으면 로그아웃을 요청하기 전에 묻고, 계속 쓰기를 고르면 로그아웃하지 않는다', async () => {
+    setStatus('authenticated');
+    const user = userEvent.setup();
+    render(<DirtyForm />);
+    renderMenu();
+    const pressLogout = async () => {
+      await user.click(screen.getByRole('button', { name: /홍길동님/ }));
+      await user.click(screen.getByRole('menuitem', { name: '로그아웃' }));
+      await screen.findByRole('dialog', { name: '저장하지 않은 변경이 있어요' });
+    };
+
+    await pressLogout();
+    await user.click(screen.getByRole('button', { name: '계속 쓰기' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(mockLogout).not.toHaveBeenCalled();
+
+    await pressLogout();
+    expect(mockLogout).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: '로그아웃' }));
+    await waitFor(() => expect(mockLogout).toHaveBeenCalledTimes(1));
+  });
+
+  it('로그아웃을 묻는 창에서 계속 쓰기를 고르면 포커스가 메뉴 버튼으로 돌아온다 — 누른 메뉴 항목은 이미 사라졌다', async () => {
+    // jsdom 에는 애니메이션이 없다 — 메뉴의 animationName 을 열림·닫힘마다 다르게 돌려 Radix Presence 가 animationend 까지 메뉴를 남기게 한다.
+    const realGetComputedStyle = window.getComputedStyle.bind(window);
+    const computedStyleSpy = vi.spyOn(window, 'getComputedStyle').mockImplementation((element, pseudoElement) => {
+      const styles = realGetComputedStyle(element, pseudoElement);
+      if (element.getAttribute('role') !== 'menu') return styles;
+      return new Proxy(styles, {
+        get(target, property) {
+          if (property === 'animationName') return element.getAttribute('data-state') === 'closed' ? 'exit' : 'enter';
+          const value: unknown = Reflect.get(target, property);
+          return typeof value === 'function' ? value.bind(target) : value;
+        },
+      });
+    });
+    onTestFinished(() => computedStyleSpy.mockRestore());
+    setStatus('authenticated');
+    const user = userEvent.setup();
+    render(<DirtyForm />);
+    renderMenu();
+
+    await user.click(screen.getByRole('button', { name: /홍길동님/ }));
+    const menu = screen.getByRole('menu');
+    await user.click(screen.getByRole('menuitem', { name: '로그아웃' }));
+    await screen.findByRole('dialog', { name: '저장하지 않은 변경이 있어요' });
+    // jsdom 에는 AnimationEvent 가 없어 이름을 직접 단다.
+    const exitAnimationEnd = new Event('animationend');
+    Object.defineProperty(exitAnimationEnd, 'animationName', { value: 'exit' });
+    act(() => {
+      menu.dispatchEvent(exitAnimationEnd);
+    });
+    expect(menu).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '계속 쓰기' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: /홍길동님/ })).toHaveFocus());
+    expect(mockLogout).not.toHaveBeenCalled();
   });
 
   // 다른 탭 때문에 막혔으면 누를 때의 표지로 고른 문구(비면 로그아웃됨, 사용자가 있으면 못 함), 진짜 오프라인이면 지금 문구 그대로.

@@ -1,7 +1,12 @@
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { RecruitmentDetail } from '@duing/types';
+import { confirmUnsavedBeforeLogout } from '@/app/_lib/useUnsavedChangesGuard';
 import { RecruitmentForm } from '../../app/manage/clubs/[clubId]/recruitments/_components/RecruitmentForm';
+import {
+  clearRecruitmentDraft,
+  saveRecruitmentDraft,
+} from '@/app/manage/clubs/[clubId]/recruitments/_lib/recruitmentDraft';
 import { toBuilderQuestions } from '../../app/manage/clubs/[clubId]/recruitments/_components/QuestionBuilder';
 
 // 폼이 이탈 가드(useUnsavedChangesGuard)를 쓰면서 useRouter 컨텍스트를 요구한다 — 단독 렌더라 스텁한다.
@@ -552,9 +557,25 @@ describe('RecruitmentForm — 저장하지 않은 글의 이탈 경고', () => {
     expect(isUnloadBlocked()).toBe(true);
   });
 
-  it('일반 새 작성은 임시저장이 남으므로 묻지 않는다', () => {
+  it('일반 새 작성은 임시저장이 남으므로 새로고침은 묻지 않고, 임시저장까지 지우는 로그아웃은 묻는다', async () => {
     render(<RecruitmentForm mode="create" submitLabel="공개하기" onSubmit={vi.fn()} isPending={false} />);
+    await expect(confirmUnsavedBeforeLogout()).resolves.toBe(true);
     fireEvent.change(screen.getByPlaceholderText('모집 공고 제목을 입력하세요'), { target: { value: '10기' } });
     expect(isUnloadBlocked()).toBe(false);
+
+    const answer = confirmUnsavedBeforeLogout();
+    fireEvent.click(await screen.findByRole('button', { name: '계속 쓰기' }));
+    await expect(answer).resolves.toBe(false);
+  });
+
+  it('쓰던 임시저장을 이어 쓸지 고르기 전이어도 로그아웃은 묻는다', async () => {
+    const draftOwner = { userId: 7, clubId: 1 };
+    saveRecruitmentDraft(draftOwner, { title: '쓰던 모집' });
+    render(<RecruitmentForm mode="create" draftOwner={draftOwner} submitLabel="공개하기" onSubmit={vi.fn()} isPending={false} />);
+    clearRecruitmentDraft(draftOwner);
+
+    const answer = confirmUnsavedBeforeLogout();
+    fireEvent.click(await screen.findByRole('button', { name: '계속 쓰기' }));
+    await expect(answer).resolves.toBe(false);
   });
 });

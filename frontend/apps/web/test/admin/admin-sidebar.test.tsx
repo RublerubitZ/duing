@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll, afterEach, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, afterEach, beforeEach, onTestFinished, vi } from 'vitest';
 import type { ReactNode } from 'react';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -7,12 +7,14 @@ import { setupServer } from 'msw/node';
 import { http, HttpResponse } from 'msw';
 import { createApiClient } from '@duing/api';
 import { ApiClientProvider } from '@duing/hooks';
+import { setStorage } from '@duing/storage';
 import { useAuthStore } from '@duing/stores';
 import type { AdminPendingCounts } from '@duing/types';
 
 import { AdminSidebar } from '@/app/admin/_components/AdminSidebar';
 import { ADMIN_SECTIONS } from '@/app/admin/_lib/adminSections';
 import { ToastProvider } from '@/app/_components/toast/ToastProvider';
+import { useUnsavedChangesGuard } from '@/app/_lib/useUnsavedChangesGuard';
 
 /* ── 모듈 모킹 ─────────────────────────────────────────────── */
 const mockUsePathname = vi.fn(() => '/admin');
@@ -70,7 +72,12 @@ afterEach(() => {
 afterAll(() => server.close());
 beforeEach(() => mockUsePathname.mockReturnValue('/admin'));
 
-function renderSidebar() {
+// 저장하지 않은 입력이 있는 화면을 흉내 낸다.
+function DirtyForm() {
+  return useUnsavedChangesGuard(true).leaveDialog;
+}
+
+function renderSidebar(page: ReactNode = null) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
@@ -79,6 +86,7 @@ function renderSidebar() {
       <QueryClientProvider client={queryClient}>
         <ToastProvider>
           <AdminSidebar />
+          {page}
         </ToastProvider>
       </QueryClientProvider>
     </ApiClientProvider>,
@@ -202,6 +210,42 @@ describe('AdminSidebar', () => {
 
     expect(screen.getByRole('link', { name: '홈으로' })).toHaveAttribute('href', '/');
     expect(screen.getByRole('button', { name: '로그아웃' })).toBeInTheDocument();
+  });
+
+  it('작성 중인 글이 있으면 로그아웃을 요청하기 전에 묻고, 계속 쓰기를 고르면 로그아웃하지 않는다', async () => {
+    const logoutRequested = vi.fn();
+    server.use(
+      http.post('*/auth/logout', () => {
+        logoutRequested();
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    // 로그아웃이 토큰을 지울 저장소.
+    setStorage({ getItem: async () => null, setItem: async () => {}, removeItem: async () => {} });
+    // jsdom 은 하드 이동을 구현하지 않는다.
+    const hardReplaceSpy = vi.fn();
+    vi.stubGlobal('location', { ...window.location, replace: hardReplaceSpy });
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+    });
+    const user = userEvent.setup();
+    renderSidebar(<DirtyForm />);
+
+    await user.click(screen.getByRole('button', { name: '로그아웃' }));
+    await user.click(await screen.findByRole('button', { name: '계속 쓰기' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(logoutRequested).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: '로그아웃' }));
+    const dialog = await screen.findByRole('dialog', { name: '저장하지 않은 변경이 있어요' });
+    expect(logoutRequested).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole('button', { name: '로그아웃' }));
+    await waitFor(() => expect(hardReplaceSpy).toHaveBeenCalledWith('/'));
+    expect(logoutRequested).toHaveBeenCalledTimes(1);
+    // 이미 물었으니 문서를 떠날 때 브라우저가 다시 묻지 않는다.
+    const unloadEvent = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(unloadEvent);
+    expect(unloadEvent.defaultPrevented).toBe(false);
   });
 
   it('로그인 상태면 알림 종과 내 이름(마이페이지 링크)을 사이드바가 맡는다 — 콘솔에는 사이트 상단바가 없다', async () => {

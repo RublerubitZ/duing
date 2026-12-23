@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi, beforeAll, afterAll } from 'vitest';
 import { ApiError, NETWORK_ERROR_MESSAGE } from '@duing/api';
@@ -58,12 +58,18 @@ vi.mock('@duing/hooks', () => ({
 }) satisfies Partial<Record<keyof typeof import('@duing/hooks'), unknown>>);
 
 import { SESSION_USER_KEY } from '@/app/_lib/authBoot';
+import { useUnsavedChangesGuard } from '@/app/_lib/useUnsavedChangesGuard';
 import { ManageShell } from '@/app/manage/_components/ManageShell';
 
 // 로그아웃 후 이동은 window.location.replace(하드 이동)다 — jsdom 은 Location 을 재정의할 수 없어 전역을 스텁한다.
 const hardReplaceSpy = vi.fn();
 beforeAll(() => vi.stubGlobal('location', { ...window.location, replace: hardReplaceSpy }));
 afterAll(() => vi.unstubAllGlobals());
+
+// 저장하지 않은 입력이 있는 화면을 흉내 낸다.
+function DirtyForm() {
+  return useUnsavedChangesGuard(true).leaveDialog;
+}
 
 describe('ManageShell — 접기·푸터', () => {
   beforeEach(() => {
@@ -130,6 +136,27 @@ describe('ManageShell — 접기·푸터', () => {
     expect(window.sessionStorage.getItem('duing.kakao.logout-notice')).toBe('1');
     window.sessionStorage.clear();
     vi.unstubAllEnvs();
+  });
+
+  it('작성 중인 글이 있으면 로그아웃을 요청하기 전에 묻고, 계속 쓰기를 고르면 로그아웃하지 않는다', async () => {
+    const user = userEvent.setup();
+    render(<ManageShell currentClubId={1}><DirtyForm /></ManageShell>);
+
+    await user.click(screen.getByRole('button', { name: '로그아웃' }));
+    await user.click(await screen.findByRole('button', { name: '계속 쓰기' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(logoutSpy).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: '로그아웃' }));
+    const dialog = await screen.findByRole('dialog', { name: '저장하지 않은 변경이 있어요' });
+    expect(logoutSpy).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole('button', { name: '로그아웃' }));
+    await waitFor(() => expect(hardReplaceSpy).toHaveBeenCalledWith('/'));
+    expect(logoutSpy).toHaveBeenCalledTimes(1);
+    // 이미 물었으니 문서를 떠날 때 브라우저가 다시 묻지 않는다.
+    const unloadEvent = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(unloadEvent);
+    expect(unloadEvent.defaultPrevented).toBe(false);
   });
 
   // 다른 탭 때문에 막혔으면 누를 때의 표지로 고른 문구(비면 로그아웃됨, 사용자가 있으면 못 함), 진짜 오프라인이면 지금 문구 그대로.
