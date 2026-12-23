@@ -180,13 +180,14 @@ class LeaderRecruitmentAiDraftControllerTest extends IntegrationTestBase {
     }
 
     @Test
-    @DisplayName("무료 할당이 바닥나면 503 으로 다음 날을 안내한다")
+    @DisplayName("무료 할당이 바닥나면 503 으로 다시 채워지는 때와 늦어질 수 있음을 안내한다")
     void quotaExhaustedIsServiceUnavailable() {
         given(aiTextClient.complete(any(), anyString(), anyString(), any())).willThrow(new AiCallException(AiCallException.Reason.TOTAL_LIMIT));
 
         requestDraft(leader, club, "MEMBER", null)
                 .statusCode(HttpStatus.SERVICE_UNAVAILABLE.value())
-                .body("code", equalTo("AI_DRAFT_QUOTA_EXHAUSTED"));
+                .body("code", equalTo("AI_DRAFT_QUOTA_EXHAUSTED"))
+                .body("message", equalTo("준비된 AI 초안이 모두 쓰였습니다. 매일 오전 9시에 다시 채워지지만 늦어질 수 있습니다."));
     }
 
     @Test
