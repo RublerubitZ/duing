@@ -148,7 +148,7 @@ public class GeneralClubRecommendationService implements ClubRecommendationServi
                 eligibleClubs, openRecruitmentIdByClubId.keySet(), wishVectors, catalog.vectorByClubId());
     }
 
-    /** 종교는 카드에 없다 — 고르는 순간 믿음이 드러난다. 직접 적으면 찾을 수 있다. */
+    /** 종교는 카드에 없다 — 고르는 순간 믿음이 드러난다. 종교를 적은 글도 받지 않고, 화면이 탐색의 종교 분류로 안내한다. */
     private static Set<ClubCategory> excludedCategoriesOf(Choices choices) {
         Set<ClubCategory> excludedCategories = new HashSet<>();
         if (choices != null) {

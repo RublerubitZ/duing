@@ -56,7 +56,10 @@ class ClubRecommendationPromptTest {
     @ParameterizedTest
     @ValueSource(strings = {"기독교 동아리 찾아요", "교회 다니는 친구를 만나고 싶어요", "성경 공부 모임", "불교 동아리 있나요",
             "성당 사람들과 봉사하고 싶어요", "종교 없는 사람도 되나요", "저는 무교예요", "CCC에 들어가고 싶어요", "ivf 어때요", "Bible study",
-            "주말에 절에 가고 싶어요", "미사 드리고 밥 먹는 모임", "선교 활동", "목사님 말씀 듣기"})
+            "주말에 절에 가고 싶어요", "미사 드리고 밥 먹는 모임", "선교 활동", "목사님 말씀 듣기", "단기선교 가요", "새벽기도 모임",
+            "수요기도회", "영어성경 읽기", "비신자도 되나요", "타종교도 환영하나요", "우리교회 친구들", "대학교회에 다녀요", "그리스도인 모임",
+            "성가대 해 보고 싶어요", "가스펠 부르기", "할랄 음식 먹기", "절 다니는 모임", "큰스님 말씀", "목사가 꿈이에요", "CCC2기", "ＣＣＣ",
+            "대구 가톨릭 청년 모임", "성당동아리", "한국기독학생회", "gospel choir"})
     @DisplayName("종교를 드러낼 수 있는 문장은 보내지 않는다")
     void refusesReligiousWish(String wish) {
         assertThatThrownBy(() -> ClubRecommendationPrompt.sentenceOf(wish))
@@ -66,7 +69,10 @@ class ClubRecommendationPromptTest {
     @ParameterizedTest
     @ValueSource(strings = {"학교회관에서 모이는 곳", "대학교회계 공부", "여성경영 모임", "실무교육 받고 싶어요", "우선교육부터 받을래요",
             "경기도로 여행 가요", "춤추기도 하고 노래도 해요", "미사일 모형 만들기", "이번 계절에 등산", "정부부처 취업 준비",
-            "버스 타고 여행", "환자 돕는 봉사"})
+            "환자 돕는 봉사", "도예수업 듣고 싶어요", "공예수업", "연기독백 연습", "글쓰기독서토론", "악기독학", "세법회계 스터디",
+            "영문법회화", "영어비교회화", "통일교육 봉사", "통일교류", "신자유주의 토론", "신자전거 타기", "미사용 물건 나눔", "미사여구 없는 글",
+            "불자동차 만들기", "대구가톨릭대랑 연합", "성당못역 러닝", "성당동 근처", "신천지킴이 봉사", "크리스님처럼 춤추기", "신예배우 연기",
+            "이업종교류", "환불교환 앱 만들기", "그리스도 여행하고 싶어요", "모스크바 여행", "scccm 모임"})
     @DisplayName("종교 낱말이 다른 말에 우연히 들어 있으면 그대로 보낸다")
     void keepsWishWithAccidentalMatch(String wish) {
         assertThat(ClubRecommendationPrompt.sentenceOf(wish)).isEqualTo(wish);
