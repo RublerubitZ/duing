@@ -13,7 +13,8 @@ import { skipNextOverlayReclaim } from '@/app/_lib/backDismiss';
 import { cn } from '@/app/_lib/cn';
 import { deferKakaoLogoutNotice } from '@/app/_lib/kakaoLogoutNotice';
 import { clearOperatorLocalState } from '@/app/_lib/operatorLocalState';
-import { confirmUnsavedBeforeLogout, skipNextUnloadWarning } from '@/app/_lib/useUnsavedChangesGuard';
+import { useLogoutConfirm } from '@/app/_lib/useLogoutConfirm';
+import { skipNextUnloadWarning } from '@/app/_lib/useUnsavedChangesGuard';
 import { BrandMark } from '@/components/duing/BrandMark';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { LAST_CLUB_STORAGE_KEY } from '../_lib/lastClubStorage';
@@ -106,9 +107,10 @@ function ManageSidebarFooter({ collapsed }: { collapsed: boolean }) {
   const logout = useLogout();
   const { addToast } = useToast();
   const [loggingOut, setLoggingOut] = useState(false);
+  const { confirmBeforeLogout, logoutDialog } = useLogoutConfirm(me?.id);
 
   const handleLogout = async () => {
-    if (!(await confirmUnsavedBeforeLogout())) return;
+    if (!(await confirmBeforeLogout())) return;
     setLoggingOut(true);
     try {
       await logout();
@@ -190,6 +192,7 @@ function ManageSidebarFooter({ collapsed }: { collapsed: boolean }) {
       >
         <LogOut size={17} />
       </button>
+      {logoutDialog}
     </div>
   );
 }

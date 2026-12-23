@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
@@ -6,6 +6,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 // BankTabPanel 은 자동매칭 사용 가능 여부(useClubBankMatchingStatusQuery)로 동기화 노출을 사전 결정한다.
 // ClubFeesPage 가 마운트하는 전 회비 훅을 안전한 기본값으로 모킹한다.
 const mockMatchingStatus = vi.fn();
+const mockFeeAccount = vi.fn();
 
 const emptyPage = { content: [], page: 0, size: 20, totalElements: 0, totalPages: 0, hasNext: false };
 const idleQuery = { data: undefined, isLoading: false, error: null };
@@ -14,7 +15,7 @@ const idleMutation = { mutate: vi.fn(), isPending: false, error: null };
 vi.mock('@duing/hooks', () => ({
   useClubBankMatchingStatusQuery: (clubId: number) => mockMatchingStatus(clubId),
   useBankTransactionsQuery: () => ({ data: emptyPage, isLoading: false, error: null, fetchStatus: 'idle' }),
-  useClubFeeAccountQuery: () => idleQuery,
+  useClubFeeAccountQuery: () => mockFeeAccount(),
   useClubFeePoliciesQuery: () => ({ data: [], isLoading: false, error: null }),
   useClubFeeBillsQuery: () => ({ data: emptyPage, isLoading: false, error: null }),
   useClubFeeSummaryQuery: () => idleQuery,
@@ -59,6 +60,7 @@ describe('ClubFeesPage 거래 탭 게이팅', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockMatchingStatus.mockReturnValue({ data: { enabled: true }, isLoading: false, error: null });
+    mockFeeAccount.mockReturnValue(idleQuery);
   });
 
   it('자동매칭 미사용(enabled=false) 이면 안내 카드를 노출하고 동기화 버튼을 숨긴다', async () => {
@@ -114,5 +116,20 @@ describe('ClubFeesPage 거래 탭 게이팅', () => {
 
     expect(screen.getByRole('button', { name: '거래내역 동기화' })).toBeInTheDocument();
     expect(screen.getByText('검토할 입금 거래가 없습니다.')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['불러오는 중이면 실패로 단정하지 않는다', { data: undefined, isPending: true }, '회비 계좌 불러오는 중'],
+    ['불러오지 못했으면 확인하지 못했다고 알린다', { data: undefined, isPending: false }, '회비 계좌를 확인하지 못했어요'],
+    ['등록한 계좌가 없으면 없다고 알린다', { data: null, isPending: false }, '등록된 회비 계좌 없음'],
+  ])('동기화 창의 은행 자리 — 회비 계좌를 %s', async (_label, feeAccountQuery, bankText) => {
+    mockFeeAccount.mockReturnValue(feeAccountQuery);
+    const user = userEvent.setup();
+    render(<ClubFeesPage clubId={1} />);
+
+    await user.click(screen.getByRole('tab', { name: '거래' }));
+    await user.click(screen.getByRole('button', { name: '거래내역 동기화' }));
+
+    expect(within(screen.getByRole('dialog')).getByText(bankText)).toBeInTheDocument();
   });
 });

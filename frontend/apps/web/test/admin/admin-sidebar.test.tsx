@@ -248,6 +248,19 @@ describe('AdminSidebar', () => {
     expect(unloadEvent.defaultPrevented).toBe(false);
   });
 
+  it('임시저장한 모집 글이 있으면 로그아웃하기 전에 묻고, 취소하면 글을 그대로 둔다', async () => {
+    window.localStorage.setItem('duing:recruitment-draft:7:1', '1');
+    const user = userEvent.setup();
+    renderSidebar();
+
+    await user.click(screen.getByRole('button', { name: '로그아웃' }));
+    const dialog = await screen.findByRole('dialog', { name: '작성 중이던 모집 글이 있어요' });
+    await user.click(within(dialog).getByRole('button', { name: '취소' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    // 로그아웃 요청이 나가면 처리기 없는 요청이라 여기서 실패한다.
+    expect(window.localStorage.getItem('duing:recruitment-draft:7:1')).toBe('1');
+  });
+
   it('로그인 상태면 알림 종과 내 이름(마이페이지 링크)을 사이드바가 맡는다 — 콘솔에는 사이트 상단바가 없다', async () => {
     server.use(
       http.get('*/users/me', () => HttpResponse.json({ ok: true, data: { id: 1, name: '김총무', role: 'ADMIN' }, message: null })),

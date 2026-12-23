@@ -18,7 +18,7 @@ const OFFLINE_LOGOUT_TEXT =
   '로그아웃하지 못했습니다. 네트워크 연결 후 다시 시도하고 이 기기를 떠나지 마세요.';
 const mockLogout = vi.fn().mockResolvedValue(undefined);
 const mockRefresh = vi.fn();
-const mockMeData = vi.fn<() => { name: string; role?: UserRole } | undefined>(() => ({
+const mockMeData = vi.fn<() => { id?: number; name: string; role?: UserRole } | undefined>(() => ({
   name: '홍길동',
 }));
 const mockMyClubs = vi.fn<
@@ -81,7 +81,7 @@ describe('UserMenu', () => {
     mockLogout.mockReset().mockResolvedValue(undefined);
     window.localStorage.removeItem(SESSION_USER_KEY);
     mockRefresh.mockClear();
-    mockMeData.mockReturnValue({ name: '홍길동' });
+    mockMeData.mockReturnValue({ id: 1, name: '홍길동' });
     mockMyClubs.mockReturnValue([]);
   });
 
@@ -171,6 +171,31 @@ describe('UserMenu', () => {
     const remaining = operatorKeys.filter((operatorKey) => window.localStorage.getItem(operatorKey) !== null);
     expect(remaining).toEqual(succeeds ? [] : operatorKeys);
     for (const operatorKey of operatorKeys) window.localStorage.removeItem(operatorKey);
+  });
+
+  it('다른 화면에서 임시저장한 모집 글이 있으면 지우기 전에 묻고, 취소하면 로그인과 글을 그대로 둔다', async () => {
+    const draftKey = 'duing:recruitment-draft:1:7';
+    window.localStorage.setItem(draftKey, '1');
+    setStatus('authenticated');
+    const user = userEvent.setup();
+    renderMenu();
+    const pressLogout = async () => {
+      await user.click(screen.getByRole('button', { name: /홍길동님/ }));
+      await user.click(screen.getByRole('menuitem', { name: '로그아웃' }));
+      return screen.findByRole('dialog', { name: '작성 중이던 모집 글이 있어요' });
+    };
+
+    expect(await pressLogout()).toHaveTextContent('지금 로그아웃하면 새 모집 작성에 임시저장한 내용이 지워져요.');
+    await user.click(screen.getByRole('button', { name: '취소' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: /홍길동님/ })).toHaveFocus());
+    expect(mockLogout).not.toHaveBeenCalled();
+    expect(window.localStorage.getItem(draftKey)).toBe('1');
+
+    await pressLogout();
+    expect(mockLogout).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: '로그아웃' }));
+    await waitFor(() => expect(mockRefresh).toHaveBeenCalledTimes(1));
+    expect(window.localStorage.getItem(draftKey)).toBeNull();
   });
 
   it('작성 중인 글이 있으면 로그아웃을 요청하기 전에 묻고, 계속 쓰기를 고르면 로그아웃하지 않는다', async () => {

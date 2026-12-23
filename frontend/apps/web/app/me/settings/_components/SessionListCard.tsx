@@ -17,6 +17,7 @@ import { LOGOUT_BLOCKED_MESSAGE, sessionChangeMessageOf } from '@/app/_lib/authB
 import { skipNextOverlayReclaim } from '@/app/_lib/backDismiss';
 import { deferKakaoLogoutNotice } from '@/app/_lib/kakaoLogoutNotice';
 import { clearOperatorLocalState } from '@/app/_lib/operatorLocalState';
+import { hasRecruitmentDraft } from '@/app/manage/clubs/[clubId]/recruitments/_lib/recruitmentDraft';
 import { ListRowsSkeleton } from '@/components/loading/Skeleton';
 
 /**
@@ -87,7 +88,12 @@ function SessionRow({
   );
 }
 
-export function SessionListCard() {
+type SessionListCardProps = {
+  /** 모든 기기 로그아웃이 함께 지울 임시저장이 있는지 볼 회원. 회원 정보를 받기 전이면 undefined. */
+  userId: number | undefined;
+};
+
+export function SessionListCard({ userId }: SessionListCardProps) {
   const sessionsQuery = useMySessionsQuery();
   const revokeMutation = useRevokeSessionMutation();
   const logoutAllMutation = useLogoutAllMutation();
@@ -189,7 +195,7 @@ export function SessionListCard() {
         }
         description={
           confirmTarget === 'all'
-            ? '이 기기를 포함한 모든 기기에서 로그아웃돼요. 다시 로그인해야 해요.'
+            ? `이 기기를 포함한 모든 기기에서 로그아웃돼요. 다시 로그인해야 해요.${hasRecruitmentDraft(userId) ? ' 임시저장한 모집 글도 지워져요.' : ''}`
             : confirmTarget
               ? `${confirmTarget.label}에서 로그아웃돼요.`
               : undefined
