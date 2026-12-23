@@ -108,16 +108,16 @@ class AiDailyQuotaTest {
     }
 
     @Test
-    @DisplayName("추천은 한 사람 3번·전체 200번이고, 초안을 다 써도 줄지 않는다")
+    @DisplayName("추천은 한 사람 3번·전체 150번이고, 초안을 다 써도 줄지 않는다")
     void featuresDoNotShareCounts() {
         reserveTimes(1L, 3);
         assertThat(List.of(1, 2, 3)).map(attempt -> reserveRecommendation(1L).remaining()).containsExactly(2, 1, 0);
         assertRejected(AiFeature.CLUB_RECOMMENDATION, 1L, Reason.OWNER_LIMIT);
 
-        for (long userId = 2; userId <= 198; userId++) {
+        for (long userId = 2; userId <= 148; userId++) {
             reserveRecommendation(userId);
         }
-        assertRejected(AiFeature.CLUB_RECOMMENDATION, 199L, Reason.TOTAL_LIMIT);
+        assertRejected(AiFeature.CLUB_RECOMMENDATION, 149L, Reason.TOTAL_LIMIT);
         assertThatCode(() -> aiDailyQuota.reserve(AiFeature.RECRUITMENT_DRAFT, 2L)).doesNotThrowAnyException();
     }
 
