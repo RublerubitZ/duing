@@ -45,6 +45,19 @@ public class BankMatchingException extends ApplicationException {
     }
 
     /**
+     * 은행이 준 거래를 저장하지 못한 경우. 은행 조회는 이미 성공해 운영진의 입력 탓이 아니고 다시 시도해도 풀리지 않는다.
+     * 문구가 동기화 창의 인증정보 입력칸 아래에 뜨므로 입력 문제가 아님을 밝힌다.
+     */
+    public static class TransactionNotStorableException extends BankMatchingException {
+        private static final String MESSAGE = "은행에서 받은 거래 중 저장하지 못한 것이 있어 동기화하지 못했습니다. "
+                + "입력한 비밀번호나 주민등록번호 문제가 아니니 총동아리연합회에 문의해주세요.";
+
+        public TransactionNotStorableException() {
+            super(MESSAGE, HttpStatus.INTERNAL_SERVER_ERROR);
+        }
+    }
+
+    /**
      * 매칭 시점에 잠근 청구의 잔액이 입금액과 더 이상 일치하지 않는 경우(동시 분할 납부로 잔액이 변동).
      * 자동 매칭은 진행하지 않고 검토 큐로 보내야 하므로 409 로 매핑한다.
      */

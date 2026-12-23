@@ -169,6 +169,15 @@ describe('BankSyncDialog', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('은행 연동에 일시적으로 실패했습니다');
   });
 
+  // 이 문구는 인증정보 입력칸 바로 아래에 뜬다 — 뭉뚱그리면 운영진이 비밀번호를 잘못 넣은 줄 안다(#1866).
+  it('500(거래 저장 실패) ApiError 면 입력 문제가 아니라는 서버 문구를 그대로 노출한다', () => {
+    const storeFailureMessage =
+      '은행에서 받은 거래 중 저장하지 못한 것이 있어 동기화하지 못했습니다. 입력한 비밀번호나 주민등록번호 문제가 아니니 총동아리연합회에 문의해주세요.';
+    mockSyncError = new MockApiError(500, storeFailureMessage);
+    render(<BankSyncDialog clubId={1} bankLabel="신한" onClose={() => {}} />);
+    expect(screen.getByRole('alert')).toHaveTextContent(storeFailureMessage);
+  });
+
   // 스피너 svg 는 aria-hidden 이라, 전송 중 통지는 버튼 밖 sr-only role="status" 리전이 맡는다(#914).
   it('동기화 요청이 진행 중이면 보조기술에 "거래내역 동기화 중" 상태를 알린다', () => {
     mockSyncPending = true;
