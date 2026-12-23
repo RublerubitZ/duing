@@ -20,18 +20,18 @@ function articleOf(title: string): HTMLElement {
 // 개정일은 상수 하나로 두고 시행일은 개정일 + 7일(개정 고지 유예)로 산출한다 — 헤더·약관 부칙·처리방침 13조가
 // 같은 값을 쓰므로, 상수를 바꾸면 세 곳이 함께 움직여야 한다.
 describe('TermsPage 개정일·시행일', () => {
-  it('최종 개정일 2026-12-24 과 시행일 2026-12-31(개정일 + 7일)를 헤더에 나란히 보여준다', () => {
+  it('최종 개정일 2027-01-07 과 시행일 2027-01-14(개정일 + 7일)를 헤더에 나란히 보여준다', () => {
     render(<TermsPage />);
 
-    expect(screen.getByText(/최종 개정일: 2026-12-24/)).toBeInTheDocument();
-    expect(screen.getByText(/시행일: 2026-12-31/)).toBeInTheDocument();
+    expect(screen.getByText(/최종 개정일: 2027-01-07/)).toBeInTheDocument();
+    expect(screen.getByText(/시행일: 2027-01-14/)).toBeInTheDocument();
   });
 
   it('약관 부칙과 처리방침 13조가 같은 시행일로 "부터 시행합니다" 를 말한다', () => {
     render(<TermsPage />);
 
-    expect(screen.getAllByText(/2026-12-31부터 시행합니다/)).toHaveLength(2);
-    expect(screen.queryByText(/2026-12-21/)).not.toBeInTheDocument();
+    expect(screen.getAllByText(/2027-01-14부터 시행합니다/)).toHaveLength(2);
+    expect(screen.queryByText(/2026-12-31/)).not.toBeInTheDocument();
   });
 });
 
@@ -139,7 +139,7 @@ describe('TermsPage 처리 위탁·국외 이전·분석 쿠키 고지', () => {
     expect(transfer.getAllByText(/^Cloudflare, Inc\./)).toHaveLength(1);
     expect(
       transfer.getByText(
-        /^Cloudflare, Inc\.\(미국\) \/ 연락처: [^ ]+ \/ 이전 항목: 업로드 파일·데이터베이스 백업에 포함된 개인정보, 파일 요청 시 IP 주소·브라우저 정보.* \/ 이전 목적: 파일 저장·전송\(CDN\)·보안 \/ 보유·이용기간: 업로드 파일은 위탁계약 종료 시까지 보관되고, 데이터베이스 백업은 생성 후 30일이 지나면 삭제되며/,
+        /^Cloudflare, Inc\.\(미국\) \/ 연락처: [^ ]+ \/ 이전 항목: 업로드 파일·데이터베이스 백업에 포함된 개인정보, 파일 요청 시 IP 주소·브라우저 정보.* \/ 이전 목적: 파일 저장·전송\(CDN\)·보안, AI 동아리 추천 \/ 보유·이용기간: 업로드 파일은 위탁계약 종료 시까지 보관되고, 데이터베이스 백업은 생성 후 30일이 지나면 삭제되며/,
       ),
     ).toBeInTheDocument();
     expect(transfer.queryByText(/구체적인 기간은 .*의 정책에 따릅니다/)).not.toBeInTheDocument();
@@ -369,6 +369,55 @@ describe('TermsPage 카카오 로그인 연결 고지', () => {
     expect(
       within(articleOf('3. 개인정보의 보유 및 이용 기간')).getByText(
         '카카오 회원번호는 연결을 해제하거나 탈퇴하면 바로 지웁니다.',
+      ),
+    ).toBeInTheDocument();
+  });
+});
+
+// AI 동아리 추천은 회원이 적은 글이 국외 AI 로 나간다 — 켜기 전에 처리방침에 실려 있어야 한다(보호법 28조의8, 작성지침 2026.4 부록 1).
+describe('TermsPage AI 동아리 추천 고지', () => {
+  it('받는 항목·목적과 근거·보유 기간을 적고, 저장하지 않으며 민감정보를 적지 말라고 알린다', () => {
+    render(<TermsPage />);
+
+    expect(
+      within(articleOf('1. 수집하는 개인정보 항목')).getByText(
+        /^AI 동아리 추천\(선택, 이용한 경우\): 고른 활동과 질문의 답, 직접 적은 문장\(50자 이내\) — .*저장하지 않습니다\. 건강·종교 같은 민감정보와 이름·연락처는 적지 않도록 안내하며/,
+      ),
+    ).toBeInTheDocument();
+    const purpose = within(articleOf('2. 개인정보의 수집·이용 목적'));
+    expect(purpose.getByText(/^회원이 요청한 AI 동아리 추천\(.*가입·지원 심사에 쓰지 않습니다\)$/)).toBeInTheDocument();
+    expect(purpose.getByText(/AI 동아리 추천에서 고르거나 적은 내용은 .*제15조 제1항 제4호/)).toBeInTheDocument();
+    expect(
+      within(articleOf('3. 개인정보의 보유 및 이용 기간')).getByText(
+        'AI 동아리 추천에서 고르거나 적은 내용은 추천이 끝나면 두잉 서버에 남기지 않습니다.',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('Cloudflare 위탁과 국외 이전의 항목·시점·근거·학습에 쓰지 않음·이전되지 않는 방법을 적는다', () => {
+    render(<TermsPage />);
+
+    expect(
+      within(articleOf('5. 개인정보 처리의 위탁')).getByText(/^Cloudflare — .*AI 동아리 추천 처리\(Workers AI\)$/),
+    ).toBeInTheDocument();
+    const transfer = within(articleOf('6. 개인정보의 국외 이전'));
+    expect(
+      transfer.getByText(/추천을 요청할 때 .*Cloudflare로 전송되며, 국외 데이터센터에서 처리될 수 있습니다\. .*제28조의8 제1항 제3호 가목/),
+    ).toBeInTheDocument();
+    expect(
+      transfer.getByText(
+        /^Cloudflare, Inc\..*AI 동아리 추천에서 고른 답·직접 적은 문장\(회원의 이름·학번·회원 식별번호·IP 주소는 함께 보내지 않음\).*보관하거나 AI 학습에 쓰지 않는다고 밝히고 있습니다$/,
+      ),
+    ).toBeInTheDocument();
+    expect(transfer.getByText(/AI 동아리 추천을 이용하지 않으면 .*이전되지 않으며, 다른 기능은 그대로/)).toBeInTheDocument();
+  });
+
+  it('7조가 추천 결과가 부적절하거나 사실과 다를 때 알리는 방법을 적는다', () => {
+    render(<TermsPage />);
+
+    expect(
+      within(articleOf('7. 정보주체의 권리·의무 및 행사방법')).getByText(
+        /AI 동아리 추천의 결과가 부적절하거나 사실과 다르면 아래 연락처로 알려 주세요/,
       ),
     ).toBeInTheDocument();
   });
