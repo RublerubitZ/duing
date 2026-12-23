@@ -50,8 +50,9 @@ export function WishDialog({ isOpen, initialWish, onWishChange, onClose, onSubmi
         onClose();
       }}
     >
+      {/* ph-no-capture: "찾아보기"를 누른 기록 뒤에 이용 통계가 없으면 종교 문장이라 막힌 것이 드러난다. */}
       <DialogContent
-        className="w-[calc(100%-2rem)] max-w-[420px]"
+        className="ph-no-capture w-[calc(100%-2rem)] max-w-[420px]"
         onOpenAutoFocus={() => {
           hasNoOpenerRef.current = document.activeElement === document.body;
         }}

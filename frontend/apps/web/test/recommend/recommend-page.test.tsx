@@ -429,8 +429,29 @@ describe('실패', () => {
     ).toHaveFocus();
     expect(screen.getByRole('link', { name: '종교 동아리 보기' })).toHaveAttribute('href', '/clubs?category=RELIGION');
     expect(capture).not.toHaveBeenCalled();
+    // 자동 수집은 글자를 가려도 누른 요소의 순번을 보낸다 — 이 화면의 링크는 막혔을 때만 있어 순번만으로 드러난다.
+    expect(screen.getByRole('link', { name: '종교 동아리 보기' }).closest('.ph-no-capture')).not.toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '다시 적기' }));
     expect(await screen.findByRole('textbox', { name: '하고 싶은 것' })).toHaveValue('기독교 동아리 찾아요');
+    // 창에서 누른 "찾아보기"만 남아도, 뒤따르는 이용 통계가 없어 막힌 것이 드러난다.
+    expect(screen.getByRole('dialog')).toHaveClass('ph-no-capture');
+  });
+
+  it('종교에 관한 글로 막힌 뒤에도 카드로 찾을 수 있고, 받은 추천에는 남은 횟수가 그대로 있다', async () => {
+    answerWith([recruiting(1)], 2);
+    setUp().visit();
+    await writeWish('볼링 치고 싶어요');
+    await screen.findByRole('link', { name: '동아리1 지원하러 가기' });
+    fireEvent.click(screen.getByRole('button', { name: /다시 해 보기/ }));
+    failWith(400, 'AI_RECOMMENDATION_RELIGIOUS_WISH');
+    await writeWish('기독교 동아리 찾아요');
+    fireEvent.click(await screen.findByRole('button', { name: '받은 추천 보기' }));
+    expect(screen.getByText(/2번 더/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /다시 해 보기/ }));
+    await writeWish('기독교 동아리 찾아요');
+    fireEvent.click(await screen.findByRole('button', { name: '카드로 찾기' }));
+    expect(await screen.findByRole('heading', { level: 1, name: '끌리는 활동을 모아요' })).toBeInTheDocument();
   });
 
   it('직접 적기 전에 종교 같은 내 정보는 적지 말라고 알려 준다', async () => {

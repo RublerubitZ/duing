@@ -154,14 +154,15 @@ function ClubFinder() {
       if (action !== null || !hasQuotaRefilled(failedAt, viewedAt)) {
         return (
           <MessageView title={title} description={description} takesFocus={hasActed}>
-            {action !== null && action !== 'browseReligion' && startOverButton}
+            {action !== null && startOverButton}
             {action === 'rewrite' && rewriteButton}
             {action === 'browseReligion' && (
               <>
                 <button type="button" onClick={openWish} className="btn btn-secondary min-h-[48px] text-base">
                   다시 적기
                 </button>
-                <Link href="/clubs?category=RELIGION" className="btn btn-primary min-h-[48px] text-base">
+                {/* 누르지 않았는데 주소를 미리 부르면 막힌 이유가 접속 기록에 남는다. */}
+                <Link href="/clubs?category=RELIGION" prefetch={false} className="btn btn-primary min-h-[48px] text-base">
                   종교 동아리 보기
                 </Link>
               </>

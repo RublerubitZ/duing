@@ -91,13 +91,15 @@ export function useCreateClubRecommendationMutation(
     onError: (error, payload) => {
       const failedAt = Date.now();
       const isUsedUp = error instanceof ApiError && error.code === 'AI_RECOMMENDATION_USER_LIMIT';
+      // 400 은 횟수를 세기 전에 거절한 것이라 알던 횟수가 그대로 맞다.
+      const isUncounted = error instanceof ApiError && error.status === 400;
       queryClient.setQueryData<ClubRecommendationSession>(
         SESSION_KEY,
         (current) =>
           current && {
             ...current,
             isNothingFound: false,
-            remaining: isUsedUp ? { count: 0, knownAt: failedAt } : null,
+            remaining: isUsedUp ? { count: 0, knownAt: failedAt } : isUncounted ? current.remaining : null,
             failed: { payload, error, failedAt },
           },
       );
