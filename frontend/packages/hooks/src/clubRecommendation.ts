@@ -14,7 +14,7 @@ export type ClubRecommendationSession = {
   received: { recommendation: ClubRecommendation; receivedAt: number } | null;
   /** 마지막 요청이 한 곳도 찾지 못했는지. */
   isNothingFound: boolean;
-  /** 마지막 요청으로 안 오늘 남은 횟수와 그 시각(epoch ms). 실패하면 그 요청도 세었는지 알 수 없어 비운다. */
+  /** 마지막 요청으로 안 오늘 남은 횟수와 그 시각(epoch ms). 실패하면 그 요청도 세었는지 알 수 없어 비운다(세기 전에 거절한 400 은 빼고). */
   remaining: { count: number; knownAt: number } | null;
   /** 마지막 요청이 실패했으면 보낸 답과 까닭, 실패한 시각(epoch ms). */
   failed: { payload: CreateClubRecommendationPayload; error: Error; failedAt: number } | null;

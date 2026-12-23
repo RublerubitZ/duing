@@ -437,13 +437,16 @@ describe('실패', () => {
     expect(screen.getByRole('dialog')).toHaveClass('ph-no-capture');
   });
 
-  it('종교에 관한 글로 막힌 뒤에도 카드로 찾을 수 있고, 받은 추천에는 남은 횟수가 그대로 있다', async () => {
+  it.each([
+    'AI_RECOMMENDATION_RELIGIOUS_WISH',
+    'AI_RECOMMENDATION_WISH_TOO_SHORT',
+  ])('%s 로 거절된 뒤에도 카드로 찾을 수 있고, 받은 추천에는 남은 횟수가 그대로 있다', async (code) => {
     answerWith([recruiting(1)], 2);
     setUp().visit();
     await writeWish('볼링 치고 싶어요');
     await screen.findByRole('link', { name: '동아리1 지원하러 가기' });
     fireEvent.click(screen.getByRole('button', { name: /다시 해 보기/ }));
-    failWith(400, 'AI_RECOMMENDATION_RELIGIOUS_WISH');
+    failWith(400, code);
     await writeWish('기독교 동아리 찾아요');
     fireEvent.click(await screen.findByRole('button', { name: '받은 추천 보기' }));
     expect(screen.getByText(/2번 더/)).toBeInTheDocument();
