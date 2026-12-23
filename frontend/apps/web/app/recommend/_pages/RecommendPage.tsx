@@ -100,13 +100,13 @@ function ClubFinder() {
   function startOver() {
     setHasActed(true);
     setShelvedResult(session.received);
-    updateSession({ failed: null });
+    updateSession({ failed: null, isNothingFound: false });
   }
 
   function showReceived() {
     setHasActed(true);
     setShelvedResult(null);
-    updateSession({ failed: null });
+    updateSession({ failed: null, isNothingFound: false });
   }
 
   const openWish = () => updateSession({ isWishOpen: true });
@@ -138,6 +138,14 @@ function ClubFinder() {
       </button>
     );
 
+    const showReceivedButton = session.received !== null && (
+      <button type="button" onClick={showReceived} className="btn btn-secondary min-h-[48px] text-base">
+        받은 추천 보기
+      </button>
+    );
+    const { remaining } = session;
+    const remainingToday = remaining === null || hasQuotaRefilled(remaining.knownAt, viewedAt) ? null : remaining.count;
+
     if (session.failed !== null) {
       const { payload, error, failedAt } = session.failed;
       const { title, description, action } = describeFailure(error);
@@ -152,30 +160,13 @@ function ClubFinder() {
                 다시 시도
               </button>
             )}
-            {session.received !== null && session.received.recommendation.recommendations.length > 0 && (
-              <button type="button" onClick={showReceived} className="btn btn-secondary min-h-[48px] text-base">
-                받은 추천 보기
-              </button>
-            )}
+            {showReceivedButton}
           </MessageView>
         );
       }
     }
 
-    if (session.received === null || session.received === shelvedResult) {
-      return (
-        <CardDeck
-          takesFocus={hasActed}
-          isWishOpen={session.isWishOpen}
-          onWriteWish={openWish}
-          onComplete={(choices) => find({ choices })}
-        />
-      );
-    }
-
-    const { recommendation: received, receivedAt } = session.received;
-    const remainingToday = hasQuotaRefilled(receivedAt, viewedAt) ? null : received.remainingToday;
-    if (received.recommendations.length === 0) {
+    if (session.isNothingFound) {
       const isUsedUp = remainingToday === 0;
       return (
         <MessageView
@@ -189,12 +180,24 @@ function ClubFinder() {
         >
           {!isUsedUp && startOverButton}
           {!isUsedUp && rewriteButton}
+          {showReceivedButton}
         </MessageView>
+      );
+    }
+
+    if (session.received === null || session.received === shelvedResult) {
+      return (
+        <CardDeck
+          takesFocus={hasActed}
+          isWishOpen={session.isWishOpen}
+          onWriteWish={openWish}
+          onComplete={(choices) => find({ choices })}
+        />
       );
     }
     return (
       <RecommendationResult
-        recommendations={received.recommendations}
+        recommendations={session.received.recommendation.recommendations}
         remainingToday={remainingToday}
         isFresh={hasActed}
         onStartOver={startOver}

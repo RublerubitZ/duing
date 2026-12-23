@@ -1,4 +1,5 @@
 import { skipToken, useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ApiError } from '@duing/api';
 import type { ClubRecommendation, CreateClubRecommendationPayload } from '@duing/types';
 import { useApiClient } from './api-context';
 
@@ -9,14 +10,25 @@ import { useApiClient } from './api-context';
 export type ClubRecommendationSession = {
   wish: string;
   isWishOpen: boolean;
-  /** 마지막으로 받은 추천과 받은 시각(epoch ms). */
+  /** 마지막으로 받은 추천. 한 곳도 없던 결과로는 덮지 않는다. 받은 시각(epoch ms)이 있어 같은 추천을 또 받아도 새것으로 알아본다. */
   received: { recommendation: ClubRecommendation; receivedAt: number } | null;
+  /** 마지막 요청이 한 곳도 찾지 못했는지. */
+  isNothingFound: boolean;
+  /** 마지막 요청으로 안 오늘 남은 횟수와 그 시각(epoch ms). 실패하면 그 요청도 세었는지 알 수 없어 비운다. */
+  remaining: { count: number; knownAt: number } | null;
   /** 마지막 요청이 실패했으면 보낸 답과 까닭, 실패한 시각(epoch ms). */
   failed: { payload: CreateClubRecommendationPayload; error: Error; failedAt: number } | null;
 };
 
 const SESSION_KEY = ['club-recommendation'] as const;
-const EMPTY_SESSION: ClubRecommendationSession = { wish: '', isWishOpen: false, received: null, failed: null };
+const EMPTY_SESSION: ClubRecommendationSession = {
+  wish: '',
+  isWishOpen: false,
+  received: null,
+  isNothingFound: false,
+  remaining: null,
+  failed: null,
+};
 
 export function useClubRecommendationSession() {
   const queryClient = useQueryClient();
@@ -62,16 +74,34 @@ export function useCreateClubRecommendationMutation(
     mutationKey: SESSION_KEY,
     mutationFn: (payload: CreateClubRecommendationPayload) => client.clubs.recommend(payload),
     // 기다리다 다른 화면으로 가도 돌아오면 결과나 실패가 있게 여기서 남긴다. 그사이 로그아웃해 캐시가 비었으면 남기지 않는다.
-    onSuccess: (recommendation) =>
+    onSuccess: (recommendation) => {
+      const receivedAt = Date.now();
+      const isNothingFound = recommendation.recommendations.length === 0;
       queryClient.setQueryData<ClubRecommendationSession>(
         SESSION_KEY,
-        (current) => current && { ...current, received: { recommendation, receivedAt: Date.now() } },
-      ),
-    onError: (error, payload) =>
+        (current) =>
+          current && {
+            ...current,
+            received: isNothingFound ? current.received : { recommendation, receivedAt },
+            isNothingFound,
+            remaining: { count: recommendation.remainingToday, knownAt: receivedAt },
+          },
+      );
+    },
+    onError: (error, payload) => {
+      const failedAt = Date.now();
+      const isUsedUp = error instanceof ApiError && error.code === 'AI_RECOMMENDATION_USER_LIMIT';
       queryClient.setQueryData<ClubRecommendationSession>(
         SESSION_KEY,
-        (current) => current && { ...current, failed: { payload, error, failedAt: Date.now() } },
-      ),
+        (current) =>
+          current && {
+            ...current,
+            isNothingFound: false,
+            remaining: isUsedUp ? { count: 0, knownAt: failedAt } : null,
+            failed: { payload, error, failedAt },
+          },
+      );
+    },
     onSettled,
   });
 }

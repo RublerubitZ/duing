@@ -340,6 +340,8 @@ describe('결과', () => {
     await writeWish('별 보고 싶어요');
     fireEvent.click(await screen.findByRole('button', { name: '받은 추천 보기' }));
     expect(await screen.findByRole('link', { name: '동아리1 지원하러 가기' })).toBeInTheDocument();
+    // 실패한 요청도 횟수를 썼을 수 있어, 추천을 받을 때의 남은 횟수는 이제 맞지 않다.
+    expect(screen.queryByText(/번 더 할 수 있어요/)).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: '다시 해 보기' }));
     await screen.findByRole('heading', { level: 1, name: '끌리는 활동을 모아요' });
@@ -348,6 +350,21 @@ describe('결과', () => {
 
     expect(await screen.findByRole('link', { name: '동아리2 지원하러 가기' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: '동아리1 지원하러 가기' })).not.toBeInTheDocument();
+  });
+
+  it('다시 찾은 결과가 한 곳도 없어도 앞서 받은 추천으로 돌아갈 수 있고, 남은 횟수는 마지막 요청의 것이다', async () => {
+    await showResult([recruiting(1)], 1);
+    fireEvent.click(await screen.findByRole('button', { name: '다시 해 보기' }));
+    await screen.findByRole('heading', { level: 1, name: '끌리는 활동을 모아요' });
+    answerWith([], 0);
+    await writeWish('재미있는 거');
+    await screen.findByRole('heading', { level: 1, name: '맞는 동아리를 찾지 못했어요' });
+
+    fireEvent.click(screen.getByRole('button', { name: '받은 추천 보기' }));
+
+    expect(await screen.findByRole('link', { name: '동아리1 지원하러 가기' })).toBeInTheDocument();
+    expect(screen.getByText('오늘은 모두 썼어요. 다음 오전 9시에 다시 채워져요.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '다시 해 보기' })).not.toBeInTheDocument();
   });
 
   it('탐색으로 가는 길이 있다', async () => {
@@ -444,7 +461,7 @@ describe('실패', () => {
   });
 
   it('추천을 받아 둔 채 한도에 막혀도 받은 추천을 다시 볼 수 있다', async () => {
-    answerWith([recruiting(1)], 0);
+    answerWith([recruiting(1)], 1);
     const { visit, wrapper } = setUp();
     const firstVisit = visit();
     await writeWish('볼링 치고 싶어요');
@@ -466,6 +483,7 @@ describe('실패', () => {
 
     expect(await screen.findByRole('link', { name: '동아리1 지원하러 가기' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
+    expect(screen.getByText('오늘은 모두 썼어요. 다음 오전 9시에 다시 채워져요.')).toBeInTheDocument();
   });
 
   it('맞는 동아리가 없던 결과는 "받은 추천 보기"로 보이지 않는다', async () => {

@@ -13,7 +13,7 @@ import {
   useWriteRecommendationWish,
 } from '../src/clubRecommendation';
 
-const recommendation = { recommendations: [], remainingToday: 2 };
+const recommendation = { recommendations: [{ club: { id: 1 }, quote: null }], remainingToday: 2 };
 const server = setupServer(
   http.post('*/clubs/ai-recommendations', async () => {
     await delay(50);
