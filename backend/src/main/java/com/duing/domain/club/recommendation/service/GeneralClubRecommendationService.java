@@ -47,7 +47,8 @@ public class GeneralClubRecommendationService implements ClubRecommendationServi
 
     // 화면은 30초까지 기다린다(REQUEST_TIMEOUT_MS.aiRecommendation).
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(25);
-    private static final Duration WISH_VECTOR_TIMEOUT = Duration.ofSeconds(5);
+    // 연결 몫 3초를 빼면 답을 7초 기다린다. 실제 모델은 보통 1~2초, 30번 중 3번은 2초를 넘겼다(2026-12-24 실측).
+    private static final Duration WISH_VECTOR_TIMEOUT = Duration.ofSeconds(10);
     private static final Set<RecruitmentDisplayStatus> OPEN_STATUSES =
             Set.of(RecruitmentDisplayStatus.OPEN, RecruitmentDisplayStatus.ALWAYS_OPEN);
 

@@ -73,6 +73,23 @@ class GeneralClubRecommendationServiceTest {
         assertThat(aiDailyQuota.reserve(AiFeature.CLUB_RECOMMENDATION, 1L).remaining()).isEqualTo(2);
     }
 
+    @Test
+    @DisplayName("적은 글을 벡터로 바꿀 때 연결 몫 3초를 빼고도 답을 7초까지 기다린다 — 실제 모델은 2초를 자주 넘는다")
+    void waitsLongEnoughForWishVector() {
+        User student = UserFixture.unique();
+        ReflectionTestUtils.setField(student, "id", 1L);
+        given(aiTextClient.isEnabled()).willReturn(true);
+        given(userRepository.findById(1L)).willReturn(Optional.of(student));
+        given(clubRepository.findAllByStatus(ClubStatus.ACTIVE)).willReturn(List.of(ClubProfiles.club(7L, "별무리", "별")));
+        given(aiTextClient.embed(any(), anyList(), any())).willAnswer(invocation ->
+                invocation.<List<String>>getArgument(1).stream().map(text -> new float[] {text.length(), 1}).toList());
+        given(aiTextClient.complete(any(), anyString(), anyString(), any())).willReturn("{\"open\":[],\"closed\":[]}");
+
+        serviceWithSwitch("true").recommend(WISH);
+
+        verify(aiTextClient).embed(AiFeature.CLUB_RECOMMENDATION, List.of("별 보기"), Duration.ofSeconds(10));
+    }
+
     private GeneralClubRecommendationService serviceWithSwitch(String enabled) {
         ObjectMapper objectMapper = new ObjectMapper();
         return new GeneralClubRecommendationService(new AiRecommendationProperties(enabled), aiTextClient, aiDailyQuota,

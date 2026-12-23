@@ -9,6 +9,7 @@ import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.willAnswer;
 import static org.mockito.BDDMockito.willReturn;
@@ -180,7 +181,8 @@ class ClubRecommendationControllerTest extends IntegrationTestBase {
         recommend(WISH).statusCode(HttpStatus.OK.value())
                 .body("data.recommendations[0].club.activeRecruitment.displayStatus", equalTo("CLOSED"));
         assertThat(namesIn(sentRequest(), "closed")).containsExactly("별무리");
-        verify(aiTextClient, times(1)).embed(eq(AiFeature.CLUB_RECOMMENDATION), anyList(), eq(Duration.ofSeconds(10)));
+        // 글이 여럿인 호출이 목록 만들기다. 적은 글은 하나씩 보낸다.
+        verify(aiTextClient, times(1)).embed(eq(AiFeature.CLUB_RECOMMENDATION), argThat(texts -> texts.size() > 1), any());
     }
 
     @Test
