@@ -14,6 +14,7 @@ import {
   useApiClient,
   useClubListQuery,
   useFavoriteIdsQuery,
+  useWriteRecommendationWish,
 } from '@duing/hooks';
 import { isBackNavigationPending } from '@/app/_lib/backNavigationViewTransition';
 import { useEnteredFromSkeleton } from '@/app/_lib/useEnteredFromSkeleton';
@@ -22,17 +23,20 @@ import { useSeededAuthStatus } from '@/app/_lib/useSeededAuthStatus';
 import type { ClubDayOfWeek } from '@duing/types';
 
 import { AdSenseUnit } from '@/app/_components/AdSenseUnit';
+import { isAiRecommendationEnabled } from '@/app/_lib/aiRecommendation';
 import { cn } from '@/app/_lib/cn';
 import { SEARCH_KEYWORD_MAX_LENGTH } from '@/app/_lib/searchKeyword';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { Sparkle, SparkleFull } from '../../_components/Sparkle';
 import { COLLEGE_OPTIONS, collegeDisplayName } from '../../_lib/college';
 import { toRoute } from '../../_lib/route';
+import { AiFinderLink, aiFinderRowClass } from '../_components/AiFinderLink';
 import { ClubCard } from '../_components/ClubCard';
 import { ClubListSkeletonItems } from '../_components/ClubExploreSkeleton';
 import { ClubListItem } from '../_components/ClubListItem';
 import { summaryToClub } from '../_lib/clubAdapter';
 import { useIsMobileExplore } from '../_lib/useIsMobileExplore';
+import { WISH_MAX_LENGTH } from '../../recommend/_lib/wish';
 import { CLUB_SEARCH_PLACEHOLDER, DIVISIONS, SCOPE_CLUB_LABEL, type Division } from '../_lib/clubs';
 import { dayLabel, ORDER as DAY_ORDER } from '../_lib/activeDaysLabel';
 import {
@@ -382,24 +386,28 @@ export function ClubExplorePage() {
               </p>
             </div>
 
-            <form
-              onSubmit={handleSearchSubmit}
-              className="flex items-center gap-2 p-1 w-[360px] bg-paper rounded-[14px] border border-field focus-within:border-ink focus-within:ring-[3px] focus-within:ring-ink/15"
-            >
-              <div className="flex-1 flex items-center gap-2.5 px-3.5 py-2.5">
-                <Icon.search className="text-charcoal-3 w-[18px] h-[18px]" />
-                <input
-                  value={keywordDraft}
-                  maxLength={SEARCH_KEYWORD_MAX_LENGTH}
-                  onChange={(event) => setKeywordDraft(event.target.value)}
-                  placeholder={CLUB_SEARCH_PLACEHOLDER}
-                  aria-label="동아리 검색"
-                  className="flex-1 border-none outline-none text-sm bg-transparent"
-                  style={{ fontFamily: 'inherit' }}
-                />
-              </div>
-              <button type="submit" className="btn btn-primary btn-sm">검색</button>
-            </form>
+            {/* 검색 폼 옆 AI 추천 링크 — ClubExploreFallback 의 같은 행과 맞춘다. 좁은 폭에서는 제목이 눌리지 않게 폼 아래로 간다. */}
+            <div className={aiFinderRowClass()}>
+              <form
+                onSubmit={handleSearchSubmit}
+                className="flex items-center gap-2 p-1 w-[360px] bg-paper rounded-[14px] border border-field focus-within:border-ink focus-within:ring-[3px] focus-within:ring-ink/15"
+              >
+                <div className="flex-1 flex items-center gap-2.5 px-3.5 py-2.5">
+                  <Icon.search className="text-charcoal-3 w-[18px] h-[18px]" />
+                  <input
+                    value={keywordDraft}
+                    maxLength={SEARCH_KEYWORD_MAX_LENGTH}
+                    onChange={(event) => setKeywordDraft(event.target.value)}
+                    placeholder={CLUB_SEARCH_PLACEHOLDER}
+                    aria-label="동아리 검색"
+                    className="flex-1 border-none outline-none text-sm bg-transparent"
+                    style={{ fontFamily: 'inherit' }}
+                  />
+                </div>
+                <button type="submit" className="btn btn-primary btn-sm">검색</button>
+              </form>
+              <AiFinderLink className="h-12 rounded-md" />
+            </div>
           </div>
 
           <div className="flex gap-1.5 mb-4">
@@ -667,7 +675,7 @@ export function ClubExplorePage() {
                       <FavoriteEmptyState onBrowse={() => updateParams({ favorite: false, page: 1 })} />
                     )
                   ) : (
-                    <NoMatchEmptyState showsRegistrationLink={params.keyword !== '' && !params.favorite && !clubListQuery.isPlaceholderData} />
+                    <NoMatchEmptyState missedKeyword={params.favorite || clubListQuery.isPlaceholderData ? '' : params.keyword} />
                   )
                 )}
 
@@ -748,6 +756,8 @@ export function ClubExplorePage() {
             />
           </form>
         </div>
+
+        <AiFinderLink className="mx-4 mt-3 flex min-h-[46px] rounded-md sm:mx-6" />
 
         {/* overscroll-x-contain: 카테고리가 짧아 레일이 금세 스크롤 끝에 닿는데(390px 폭에서 20px 안팎,
             좁을수록 늘어남), 문서에 가로 스크롤이 없어 그 오버스크롤이 상위로 전파된다. iOS 에서는
@@ -832,7 +842,7 @@ export function ClubExplorePage() {
                     <FavoriteEmptyState onBrowse={() => updateParams({ favorite: false, page: 1 })} />
                   )
                 ) : (
-                  <NoMatchEmptyState showsRegistrationLink={params.keyword !== '' && !params.favorite && !clubListQuery.isPlaceholderData} />
+                  <NoMatchEmptyState missedKeyword={params.favorite || clubListQuery.isPlaceholderData ? '' : params.keyword} />
                 )
               )}
               {visibleClubs.length > 0 && (
@@ -1049,15 +1059,26 @@ function FavoriteEmptyState({ onBrowse }: { onBrowse: () => void }) {
 }
 
 /**
- * 조건 0건 — 검색어가 있을 때만 등록 신청으로 잇는다(호출부가 판정). 필터만으로 0건이면 '없는 동아리'가 아니라 조건 문제라,
+ * 조건 0건 — 검색어가 있을 때만 AI 추천(검색어를 직접 적기 칸에 채워 둔다)과 등록 신청으로 잇는다(호출부가 판정해 아니면
+ * 빈 값을 준다). 필터만으로 0건이면 '없는 동아리'가 아니라 조건 문제라,
  * 찜 필터 안 검색 0건은 '찜한 것 중에 없다'는 뜻이라 띄우지 않는다(스펙 §8-2). 새 검색어의 결과를 받는 동안(이전 0건 목록이
  * 자리를 지키는 동안)도 띄우지 않는다 — 결과가 있을 검색어에 링크가 깜빡인다. 비로그인은 미들웨어가 로그인 뒤 신청 화면으로 돌려보낸다.
  */
-function NoMatchEmptyState({ showsRegistrationLink }: { showsRegistrationLink: boolean }) {
+function NoMatchEmptyState({ missedKeyword }: { missedKeyword: string }) {
+  const writeRecommendationWish = useWriteRecommendationWish();
   return (
     <div>
       <p className="text-sm text-charcoal-2">조건에 맞는 동아리가 없어요.</p>
-      {showsRegistrationLink ? (
+      {missedKeyword !== '' && isAiRecommendationEnabled() ? (
+        <Link
+          href={toRoute('/recommend')}
+          onClick={() => writeRecommendationWish(missedKeyword.slice(0, WISH_MAX_LENGTH))}
+          className="btn btn-primary btn-sm mt-3 min-h-11"
+        >
+          AI로 찾아보기
+        </Link>
+      ) : null}
+      {missedKeyword !== '' ? (
         <p className="mt-1 text-[13px] text-charcoal-3">
           찾는 동아리가 없나요?{' '}
           <Link
