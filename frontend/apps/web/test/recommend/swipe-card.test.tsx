@@ -75,7 +75,7 @@ describe('밀기', () => {
   it('손이 조금 흔들린 누름은 누름이다', async () => {
     const { onSwipe, onAnswer, answer } = renderCard();
 
-    await dragBy(answer, 5);
+    await dragBy(answer, 9);
 
     expect(onAnswer).toHaveBeenCalledOnce();
     expect(onSwipe).not.toHaveBeenCalled();

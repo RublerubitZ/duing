@@ -71,6 +71,8 @@ function ClubFinder() {
   const [hasActed, setHasActed] = useState(isFinding);
   // 기다리는 중인지는 다음 렌더에야 바뀐다 — 빠르게 두 번 눌러 하루 3회 중 2회가 나가지 않게 바로 막는다.
   const isRequestingRef = useRef(false);
+  // "다시 해 보기"로 치워 둔 추천. 지우지 않는다 — 다시 찾다 실패하면 돌아갈 수 있어야 한다.
+  const [shelvedResult, setShelvedResult] = useState<typeof session.received>(null);
   // 밤새 열어 둔 탭에 "오늘은 모두 썼어요"가 남지 않게, 돌아올 때마다 시각을 다시 본다.
   const [viewedAt, setViewedAt] = useState(() => Date.now());
   useEffect(() => {
@@ -97,11 +99,13 @@ function ClubFinder() {
 
   function startOver() {
     setHasActed(true);
-    updateSession({ received: null, failed: null });
+    setShelvedResult(session.received);
+    updateSession({ failed: null });
   }
 
   function showReceived() {
     setHasActed(true);
+    setShelvedResult(null);
     updateSession({ failed: null });
   }
 
@@ -158,7 +162,7 @@ function ClubFinder() {
       }
     }
 
-    if (session.received === null) {
+    if (session.received === null || session.received === shelvedResult) {
       return (
         <CardDeck
           takesFocus={hasActed}
@@ -170,22 +174,28 @@ function ClubFinder() {
     }
 
     const { recommendation: received, receivedAt } = session.received;
+    const remainingToday = hasQuotaRefilled(receivedAt, viewedAt) ? null : received.remainingToday;
     if (received.recommendations.length === 0) {
+      const isUsedUp = remainingToday === 0;
       return (
         <MessageView
           title="맞는 동아리를 찾지 못했어요"
-          description="하고 싶은 활동을 넣어 다시 적어 보세요."
+          description={
+            isUsedUp
+              ? '오늘은 모두 썼어요. 다음 오전 9시에 다시 채워져요.'
+              : '하고 싶은 활동을 넣어 다시 적어 보세요.'
+          }
           takesFocus={hasActed}
         >
-          {startOverButton}
-          {rewriteButton}
+          {!isUsedUp && startOverButton}
+          {!isUsedUp && rewriteButton}
         </MessageView>
       );
     }
     return (
       <RecommendationResult
         recommendations={received.recommendations}
-        remainingToday={hasQuotaRefilled(receivedAt, viewedAt) ? null : received.remainingToday}
+        remainingToday={remainingToday}
         isFresh={hasActed}
         onStartOver={startOver}
       />

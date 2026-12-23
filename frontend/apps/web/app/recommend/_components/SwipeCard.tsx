@@ -10,7 +10,7 @@ import type { Side } from '../_lib/cardDeck';
 /** 이만큼 밀어야 고른 것으로 본다. */
 const SWIPE_DISTANCE = 90;
 /** 이보다 덜 움직인 것은 흔들린 누름이다. */
-const TAP_WOBBLE = 6;
+const TAP_WOBBLE = 10;
 const FLY_DISTANCE = 560;
 const FLY_ROTATION = 22;
 const STACK_TILT = [0, -4, 4];

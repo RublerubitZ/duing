@@ -109,6 +109,8 @@ describe('활동 카드', () => {
     expect(topTitle()).toBe('운동');
     expect(screen.getByText('끌리는 게 없었네요. 다시 보거나 직접 적어 보세요')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '되돌리기' })).not.toBeInTheDocument();
+    // 휴대폰에서 이 알림이 바로 그 "직접 적기" 버튼을 덮지 않게 자리를 비킨다.
+    expect(screen.getByRole('button', { name: '하고 싶은 걸 직접 적어도 돼요' }).closest('[data-bottom-bar]')).not.toBeNull();
   });
 
   it('되돌리기는 질문에서도 한 장씩 돌아간다', () => {

@@ -279,7 +279,7 @@ export function CardDeck({ takesFocus, isWishOpen, onWriteWish, onComplete }: Pr
       </div>
 
       {!isAsking && (
-        <div className="grid grid-cols-2 gap-2.5">
+        <div data-bottom-bar className="grid grid-cols-2 gap-2.5">
           <button
             type="button"
             aria-describedby={topCardTitleId}

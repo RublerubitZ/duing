@@ -285,6 +285,18 @@ describe('결과', () => {
     expect(await screen.findByRole('textbox', { name: '하고 싶은 것' })).toHaveValue('볼링 치고 싶어요');
   });
 
+  it('한 곳도 없고 오늘 횟수도 다 썼으면 다시 적으라고 하지 않고 언제 채워지는지 알려 준다', async () => {
+    await showResult([], 0);
+
+    expect(await screen.findByRole('heading', { name: '맞는 동아리를 찾지 못했어요' })).toBeInTheDocument();
+    expect(screen.getByText('오늘은 모두 썼어요. 다음 오전 9시에 다시 채워져요.')).toBeInTheDocument();
+    expect(screen.queryAllByRole('button')).toHaveLength(0);
+
+    returnToTabNextDay();
+
+    expect(screen.getByRole('button', { name: '다시 적기' })).toBeInTheDocument();
+  });
+
   it('찜은 이동하지 않고 찜만 한다', async () => {
     await showResult([recruiting(1), notRecruiting(3)]);
     const row = await screen.findByRole('listitem');
@@ -318,6 +330,24 @@ describe('결과', () => {
     fireEvent.click(await screen.findByRole('button', { name: '다시 해 보기' }));
 
     expect(await screen.findByRole('heading', { level: 1, name: '끌리는 활동을 모아요' })).toHaveFocus();
+  });
+
+  it('"다시 해 보기"로 다시 찾아 실패해도 앞서 받은 추천을 볼 수 있고, 성공하면 새 추천으로 바뀐다', async () => {
+    await showResult([recruiting(1)]);
+    fireEvent.click(await screen.findByRole('button', { name: '다시 해 보기' }));
+    await screen.findByRole('heading', { level: 1, name: '끌리는 활동을 모아요' });
+    failWith(502, 'AI_RECOMMENDATION_FAILED');
+    await writeWish('별 보고 싶어요');
+    fireEvent.click(await screen.findByRole('button', { name: '받은 추천 보기' }));
+    expect(await screen.findByRole('link', { name: '동아리1 지원하러 가기' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '다시 해 보기' }));
+    await screen.findByRole('heading', { level: 1, name: '끌리는 활동을 모아요' });
+    answerWith([recruiting(2)], 1);
+    await writeWish('별 보고 싶어요');
+
+    expect(await screen.findByRole('link', { name: '동아리2 지원하러 가기' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: '동아리1 지원하러 가기' })).not.toBeInTheDocument();
   });
 
   it('탐색으로 가는 길이 있다', async () => {
@@ -359,7 +389,7 @@ describe('실패', () => {
   it.each([
     [400, 'AI_RECOMMENDATION_WISH_TOO_SHORT', '조금 더 적어 주세요', ['카드로 찾기', '다시 적기']],
     [429, 'AI_RECOMMENDATION_USER_LIMIT', '오늘은 모두 썼어요', []],
-    [503, 'AI_RECOMMENDATION_QUOTA_EXHAUSTED', '오늘은 여기까지예요', []],
+    [503, 'AI_RECOMMENDATION_QUOTA_EXHAUSTED', '준비된 AI 추천이 모두 쓰였어요', ['카드로 찾기', '다시 시도']],
     [503, 'AI_RECOMMENDATION_DISABLED', '지금은 AI 추천을 쓸 수 없어요', []],
     [502, 'AI_RECOMMENDATION_FAILED', '추천을 가져오지 못했어요', ['카드로 찾기', '다시 시도']],
   ])('%d %s — 할 수 있는 일만 보이고 탐색으로 갈 수 있다', async (status, code, title, buttons) => {

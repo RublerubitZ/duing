@@ -25,10 +25,11 @@ const FAILURES: Record<string, RecommendationFailure> = {
     description: '다음 오전 9시에 다시 채워져요.',
     action: null,
   },
+  // Cloudflare 는 오전 9시가 지나도 한동안 계속 막을 때가 있어, 시각을 약속하지 않고 다시 눌러 볼 수 있게 한다.
   AI_RECOMMENDATION_QUOTA_EXHAUSTED: {
-    title: '오늘은 여기까지예요',
-    description: '오늘 준비된 AI 추천이 모두 쓰였어요. 다음 오전 9시에 다시 열려요.',
-    action: null,
+    title: '준비된 AI 추천이 모두 쓰였어요',
+    description: '매일 오전 9시에 다시 채워지는데, 늦어질 때도 있어요.',
+    action: 'retry',
   },
   NETWORK: {
     title: '추천을 가져오지 못했어요',
