@@ -39,13 +39,13 @@ class AiDailyQuotaTest {
     }
 
     @Test
-    @DisplayName("전체가 하루 60번을 다 쓰면 아직 쓰지 않은 동아리도 거절된다")
+    @DisplayName("전체가 하루 45번을 다 쓰면 아직 쓰지 않은 동아리도 거절된다")
     void totalLimitStopsEveryClub() {
-        for (long clubId = 1; clubId <= 20; clubId++) {
+        for (long clubId = 1; clubId <= 15; clubId++) {
             reserveTimes(clubId, 3);
         }
 
-        assertThatThrownBy(() -> aiDailyQuota.reserve(21L)).isInstanceOf(AiDraftException.QuotaExhaustedException.class);
+        assertThatThrownBy(() -> aiDailyQuota.reserve(16L)).isInstanceOf(AiDraftException.QuotaExhaustedException.class);
     }
 
     @Test
@@ -63,16 +63,16 @@ class AiDailyQuotaTest {
     @Test
     @DisplayName("돌려준 횟수는 동아리와 전체에서 모두 다시 쓸 수 있다")
     void releaseRestoresBothCounts() {
-        for (long clubId = 1; clubId <= 19; clubId++) {
+        for (long clubId = 1; clubId <= 14; clubId++) {
             reserveTimes(clubId, 3);
         }
-        reserveTimes(20L, 2);
-        AiDailyQuota.Reservation lastReservation = aiDailyQuota.reserve(20L);
+        reserveTimes(15L, 2);
+        AiDailyQuota.Reservation lastReservation = aiDailyQuota.reserve(15L);
 
         aiDailyQuota.release(lastReservation);
 
-        assertThatCode(() -> aiDailyQuota.reserve(20L)).doesNotThrowAnyException();
-        assertThatThrownBy(() -> aiDailyQuota.reserve(21L)).isInstanceOf(AiDraftException.QuotaExhaustedException.class);
+        assertThatCode(() -> aiDailyQuota.reserve(15L)).doesNotThrowAnyException();
+        assertThatThrownBy(() -> aiDailyQuota.reserve(16L)).isInstanceOf(AiDraftException.QuotaExhaustedException.class);
     }
 
     @Test

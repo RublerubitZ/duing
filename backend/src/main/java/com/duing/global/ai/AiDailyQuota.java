@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component;
  * AI 호출의 하루 횟수 — in-memory, 단일 인스턴스 전제(재시작하면 0부터 다시 센다).
  *
  * <p>과금을 막는 장치는 이것이 아니라 결제수단 없는 무료 계정이다. 이 상한은 재시작이 없는 하루 안에서 무료 할당
- * (하루 10,000 뉴런)을 넘지 않게 하는 보조 방어다 — 최악 129뉴런 × 60회 = 7,740.
+ * (하루 10,000 뉴런)을 넘지 않게 하는 보조 방어다 — 최악 129뉴런 × 45회 = 5,805.
  * 하루의 경계는 Cloudflare 와 같은 UTC 날짜(09:00 KST)다. 주입되는 시계가 서울 시간이라 UTC 로 바꿔 읽는다.
  */
 @Component
@@ -20,7 +20,7 @@ import org.springframework.stereotype.Component;
 public class AiDailyQuota {
 
     static final int CLUB_DAILY_LIMIT = 3;
-    static final int TOTAL_DAILY_LIMIT = 60;
+    static final int TOTAL_DAILY_LIMIT = 45;
 
     private final Clock clock;
     private final Map<Long, Integer> countByClub = new HashMap<>();
