@@ -33,8 +33,9 @@ public class AiDraftException extends ApplicationException {
 
     /** 앱 하루 상한 소진과 Cloudflare 무료 할당 소진(3036). 둘 다 모델이 실행되지 않았다. */
     public static class QuotaExhaustedException extends AiDraftException {
+        // Cloudflare 는 오전 9시(UTC 자정)가 지나도 한동안 계속 막을 때가 있어 시각을 약속하지 않는다.
         private static final String MESSAGE =
-                "하루에 준비된 AI 초안이 모두 쓰였습니다. 다음 오전 9시 이후 다시 시도해 주세요.";
+                "준비된 AI 초안이 모두 쓰였습니다. 매일 오전 9시에 다시 채워지지만 늦어질 수 있습니다.";
 
         public QuotaExhaustedException() {
             super(MESSAGE, HttpStatus.SERVICE_UNAVAILABLE, "AI_DRAFT_QUOTA_EXHAUSTED");
