@@ -220,7 +220,11 @@ describe('UserMenu', () => {
     await waitFor(() => expect(mockLogout).toHaveBeenCalledTimes(1));
   });
 
-  it('로그아웃을 묻는 창에서 계속 쓰기를 고르면 포커스가 메뉴 버튼으로 돌아온다 — 누른 메뉴 항목은 이미 사라졌다', async () => {
+  it.each([
+    ['계속 쓰기를 고르면', '계속 쓰기', 0],
+    ['로그아웃을 골랐는데 실패하면', '로그아웃', 1],
+  ])('로그아웃을 묻는 창에서 %s 포커스가 메뉴 버튼으로 돌아온다 — 누른 메뉴 항목은 이미 사라졌다', async (_label, answer, logoutCalls) => {
+    mockLogout.mockRejectedValue(new Error('network'));
     // jsdom 에는 애니메이션이 없다 — 메뉴의 animationName 을 열림·닫힘마다 다르게 돌려 Radix Presence 가 animationend 까지 메뉴를 남기게 한다.
     const realGetComputedStyle = window.getComputedStyle.bind(window);
     const computedStyleSpy = vi.spyOn(window, 'getComputedStyle').mockImplementation((element, pseudoElement) => {
@@ -252,9 +256,9 @@ describe('UserMenu', () => {
     });
     expect(menu).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: '계속 쓰기' }));
+    await user.click(screen.getByRole('button', { name: answer }));
     await waitFor(() => expect(screen.getByRole('button', { name: /홍길동님/ })).toHaveFocus());
-    expect(mockLogout).not.toHaveBeenCalled();
+    expect(mockLogout).toHaveBeenCalledTimes(logoutCalls);
   });
 
   // 다른 탭 때문에 막혔으면 누를 때의 표지로 고른 문구(비면 로그아웃됨, 사용자가 있으면 못 함), 진짜 오프라인이면 지금 문구 그대로.

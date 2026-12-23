@@ -61,11 +61,10 @@ export function UserMenu({
   ];
 
   const handleLogout = async () => {
-    if (!(await confirmBeforeLogout())) {
-      // 누른 메뉴 항목은 이미 사라져 확인 창이 포커스를 되돌릴 자리가 없다.
-      triggerRef.current?.focus({ preventScroll: true });
-      return;
-    }
+    const confirmed = await confirmBeforeLogout();
+    // 누른 메뉴 항목은 이미 사라져 확인 창이 포커스를 되돌릴 자리가 없다. 로그아웃이 실패하면 이 메뉴가 그대로 남는다.
+    triggerRef.current?.focus({ preventScroll: true });
+    if (!confirmed) return;
     try {
       await logout();
       clearOperatorLocalState();
