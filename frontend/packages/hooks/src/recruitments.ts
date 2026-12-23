@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
+  CreateRecruitmentAiDraftPayload,
   CreateRecruitmentPayload,
   RecruitmentClosedVia,
   RecruitmentClosedViaItem,
@@ -20,6 +21,15 @@ export function useCreateRecruitmentMutation(clubId: number) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: clubQueryKeys.recruitments(clubId) });
     },
+  });
+}
+
+/** AI 모집 초안 — 저장하지 않으므로 무효화할 캐시가 없다. */
+export function useCreateRecruitmentAiDraftMutation(clubId: number) {
+  const client = useApiClient();
+  return useMutation({
+    mutationFn: (payload: CreateRecruitmentAiDraftPayload) =>
+      client.recruitments.createAiDraft(clubId, payload),
   });
 }
 

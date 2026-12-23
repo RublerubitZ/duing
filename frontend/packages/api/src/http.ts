@@ -129,6 +129,8 @@ export const REQUEST_TIMEOUT_MS = {
    *  BE 최악 응답시간 ≈ 16.5s(첫 룸은 데드라인 예외 — 2회 시도 × (connect 3s + read 5s) + 백오프 0.5s)라
    *  default 10s 로는 stale-serving 응답이 도착하기 전에 끊긴다(2026-07-17 감사). */
   facilityOnDemand: 18_000,
+  /** AI 모집 초안 — 백엔드가 모델을 기다린다(connect 3s + read 25s). 실측 2~18초 */
+  aiDraft: 35_000,
 } as const;
 
 export function cleanParams<T extends object>(params: T | undefined): URLSearchParams {
