@@ -249,6 +249,13 @@ describe('AdminSidebar', () => {
   });
 
   it('임시저장한 모집 글이 있으면 로그아웃하기 전에 묻고, 취소하면 글을 그대로 둔다', async () => {
+    const logoutRequested = vi.fn();
+    server.use(
+      http.post('*/auth/logout', () => {
+        logoutRequested();
+        return new HttpResponse(null, { status: 503 });
+      }),
+    );
     window.localStorage.setItem('duing:recruitment-draft:7:1', '1');
     const user = userEvent.setup();
     renderSidebar();
@@ -257,7 +264,10 @@ describe('AdminSidebar', () => {
     const dialog = await screen.findByRole('dialog', { name: '작성 중이던 모집 글이 있어요' });
     await user.click(within(dialog).getByRole('button', { name: '취소' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    // 로그아웃 요청이 나가면 처리기 없는 요청이라 여기서 실패한다.
+    // 취소 답은 창이 닫힌 뒤에 온다 — 다시 눌러 창이 또 열린 때면 첫 답은 이미 처리됐다.
+    await user.click(screen.getByRole('button', { name: '로그아웃' }));
+    await screen.findByRole('dialog', { name: '작성 중이던 모집 글이 있어요' });
+    expect(logoutRequested).not.toHaveBeenCalled();
     expect(window.localStorage.getItem('duing:recruitment-draft:7:1')).toBe('1');
   });
 

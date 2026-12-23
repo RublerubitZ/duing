@@ -216,8 +216,7 @@ export function useUnsavedChangesGuard(
       if (leavingRef.current) return false;
       // 상단 메뉴는 같은 클릭에서 닫힌다(히스토리 엔트리는 없다) — 닫힌 다음에 연다.
       runAfterOverlayClose(() => {
-        // logoutOnly 는 임시저장이 곧 이 화면의 입력이다.
-        setLogoutLosesDraft(hasDraft && !logoutOnly);
+        setLogoutLosesDraft(hasDraft);
         setPendingLogout({ settle });
       });
       return true;
@@ -226,7 +225,7 @@ export function useUnsavedChangesGuard(
     return () => {
       logoutAskers.delete(askLogout);
     };
-  }, [guarding, logoutOnly]);
+  }, [guarding]);
 
   useEffect(() => {
     if (!guardsNavigation) return;
