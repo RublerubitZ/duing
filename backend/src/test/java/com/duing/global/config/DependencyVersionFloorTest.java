@@ -24,7 +24,7 @@ import org.junit.jupiter.params.provider.MethodSource;
  * 라인마다 달라서, 라인이 바뀌면(예: Boot 4 의 Tomcat 11) 숫자로는 하한보다 높지만 수정이 빠진 버전도 통과한다.
  * <ul>
  *   <li>같은 라인에서 BOM 관리 버전이 하한 이상이 되면 build.gradle.kts 의 오버라이드 줄과 여기 행을 함께 지운다.</li>
- *   <li>라인이 바뀌면 새 버전에 수정이 들어 있는지 OSV 에서 먼저 확인한다. 들어 있으면 둘 다 지우고, 빠져 있으면
+ *   <li>라인이 바뀌면 새 버전에 수정이 들어 있는지 OSV 와 각 저장소의 보안 권고에서 먼저 확인한다. 들어 있으면 둘 다 지우고, 빠져 있으면
  *       새 라인의 수정판으로 오버라이드와 이 행의 하한을 함께 올린다.</li>
  * </ul>
  *
@@ -51,9 +51,9 @@ class DependencyVersionFloorTest {
                         LogManager.class.getPackage().getImplementationVersion()),
                 Arguments.of("Tomcat", "10.1.63", "ServerInfo.getServerNumber()",
                         ServerInfo.getServerNumber()),
-                Arguments.of("Jackson", "2.21.7", "jackson-databind PackageVersion.VERSION",
+                Arguments.of("Jackson", "2.21.10", "jackson-databind PackageVersion.VERSION",
                         PackageVersion.VERSION.toString()),
-                Arguments.of("pgjdbc", "42.7.13", "DriverInfo.DRIVER_VERSION", pgjdbcVersion),
+                Arguments.of("pgjdbc", "42.7.15", "DriverInfo.DRIVER_VERSION", pgjdbcVersion),
                 Arguments.of("httpclient5", "5.6.4", "HttpClients 패키지 Implementation-Version",
                         httpClient5Version),
                 Arguments.of("httpcore5", "5.4.3", "HttpVersion 패키지 Implementation-Version",
