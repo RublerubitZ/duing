@@ -43,7 +43,9 @@ public class ClubRecommendationException extends ApplicationException {
     }
 
     public static class QuotaExhaustedException extends ClubRecommendationException {
-        private static final String MESSAGE = "오늘 준비된 AI 추천이 모두 쓰였습니다. 다음 오전 9시에 다시 열립니다.";
+        // Cloudflare 는 오전 9시(UTC 자정)가 지나도 한동안 계속 막을 때가 있어 시각을 약속하지 않는다.
+        private static final String MESSAGE =
+                "준비된 AI 추천이 모두 쓰였습니다. 매일 오전 9시에 다시 채워지지만 늦어질 수 있습니다.";
 
         public QuotaExhaustedException() {
             super(MESSAGE, HttpStatus.SERVICE_UNAVAILABLE, "AI_RECOMMENDATION_QUOTA_EXHAUSTED");
