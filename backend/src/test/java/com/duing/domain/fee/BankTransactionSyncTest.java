@@ -612,9 +612,10 @@ class BankTransactionSyncTest extends IntegrationTestBase {
         LocalDateTime transactionAt = FixedClockConfig.TODAY.minusDays(1).atTime(9, 0);
         // 컬럼은 글자(코드 포인트) 수로 세지만 자바 length() 는 이모지를 2로 센다 — 100번째 글자가 이모지여도 반쪽으로 잘리지 않아야 한다.
         String exactlyHundred = "가".repeat(99) + "😀";
+        // 앞의 둘은 100자 뒤만 다르다 — 해시를 자른 값으로 만들면 같은 거래로 보여 하나가 조용히 빠진다.
         stubBankApiClient.transactionsToReturn = List.of(
                 deposit(transactionAt, 10000L, exactlyHundred + "나"),
-                deposit(transactionAt, 20000L, exactlyHundred),
+                deposit(transactionAt, 10000L, exactlyHundred),
                 deposit(transactionAt, 30000L, "홍길동"));
 
         syncAs(tokenOf(leader), clubId)
@@ -629,7 +630,6 @@ class BankTransactionSyncTest extends IntegrationTestBase {
                 "SELECT description FROM cashbook_entry WHERE club_id = ? ORDER BY amount", String.class, clubId))
                 .containsExactly(exactlyHundred, exactlyHundred, "홍길동");
 
-        // 해시는 자르기 전 원본으로 만들어 같은 거래가 다시 들어오지 않는다.
         syncAs(tokenOf(leader), clubId)
                 .then().statusCode(HttpStatus.OK.value())
                 .body("data.newlyStored", equalTo(0));
@@ -688,8 +688,9 @@ class BankTransactionSyncTest extends IntegrationTestBase {
         assertThat(rowCount).isZero();
         assertThat(output.getAll().lines().filter(line -> line.contains("은행 거래 동기화 — 저장할 수 없는 거래")))
                 .singleElement().asString()
-                .contains("clubId=" + clubId, "transactionAt=" + transactionAt, "sqlState=22P02")
-                .doesNotContain("홍길동");
+                .contains("clubId=" + clubId, "transactionAt=" + transactionAt, "sqlState=22P02");
+        // 스택트레이스로도 새지 않게 출력 전체를 본다.
+        assertThat(output.getAll()).doesNotContain("홍길동").doesNotContain("JSON 아님");
     }
 
     @Test
