@@ -282,7 +282,7 @@ export function SettingsPage() {
               <KakaoLinkSetting
                 Row={SettingsRow}
                 isAdmin={user && user.role === 'ADMIN'}
-                isMemberError={meQuery.isError}
+                isMemberError={hydrated && meQuery.isError}
               />
             )}
           </SettingsCard>
