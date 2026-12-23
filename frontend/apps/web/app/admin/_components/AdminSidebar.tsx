@@ -13,7 +13,8 @@ import { skipNextOverlayReclaim } from '@/app/_lib/backDismiss';
 import { cn } from '@/app/_lib/cn';
 import { clearOperatorLocalState } from '@/app/_lib/operatorLocalState';
 import { useHydrated } from '@/app/_lib/useHydrated';
-import { confirmUnsavedBeforeLogout, skipNextUnloadWarning } from '@/app/_lib/useUnsavedChangesGuard';
+import { useLogoutConfirm } from '@/app/_lib/useLogoutConfirm';
+import { skipNextUnloadWarning } from '@/app/_lib/useUnsavedChangesGuard';
 import { BrandMark } from '@/components/duing/BrandMark';
 import { AdminNavContent } from './AdminNavContent';
 
@@ -111,9 +112,10 @@ export function AdminSidebarActions({ collapsed = false }: { collapsed?: boolean
   const myName = hydrated ? me?.name : undefined;
   const { addToast } = useToast();
   const [loggingOut, setLoggingOut] = useState(false);
+  const { confirmBeforeLogout, logoutDialog } = useLogoutConfirm(me?.id);
 
   const handleLogout = async () => {
-    if (!(await confirmUnsavedBeforeLogout())) return;
+    if (!(await confirmBeforeLogout())) return;
     setLoggingOut(true);
     try {
       await logout();
@@ -193,6 +195,7 @@ export function AdminSidebarActions({ collapsed = false }: { collapsed?: boolean
       >
         <LogOut size={19} />
       </button>
+      {logoutDialog}
     </div>
   );
 }

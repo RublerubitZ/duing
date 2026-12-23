@@ -100,6 +100,23 @@ describe('SettingsPage logout', () => {
     expect(window.sessionStorage.getItem('duing.kakao.logout-notice')).toBe('1');
   });
 
+  it.each([
+    ['내 임시저장이 있으면 함께 지워진다고 알린다', 'duing:recruitment-draft:1:7', '이 기기에서 로그아웃돼요. 임시저장한 모집 글도 지워져요.'],
+    ['다른 사용자의 것이면 말하지 않는다', 'duing:recruitment-draft:2:7', '이 기기에서 로그아웃돼요.'],
+  ])('로그아웃 확인 창 — %s', async (_label, draftKey, description) => {
+    window.localStorage.setItem(draftKey, '1');
+    const user = userEvent.setup();
+    render(
+      <ToastProvider>
+        <SettingsPage />
+      </ToastProvider>,
+    );
+
+    await user.click(screen.getByRole('button', { name: '로그아웃' }));
+    expect(within(screen.getByRole('dialog')).getByText(description)).toBeInTheDocument();
+    window.localStorage.removeItem(draftKey);
+  });
+
   // 다른 탭 때문에 막혔으면 누를 때의 표지로 고른 문구(비면 로그아웃됨, 사용자가 있으면 못 함), 진짜 오프라인이면 지금 문구 그대로.
   // 표지는 로그아웃을 누를 때의 공유 표지 — 막혔으면 그 값으로 다시 판정한다(사용자가 있으면 로그아웃되지 않았다).
   it.each<[string, string, string | null, string]>([

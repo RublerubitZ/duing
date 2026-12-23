@@ -92,7 +92,7 @@ function stubSessions(sessions: MySession[]) {
 // 실제 화면처럼 세션이 정리되면 카드가 먼저 내려간다(/me 가드).
 function GuardedSessionListCard() {
   const status = useAuthStore((state) => state.status);
-  return status === 'unauthenticated' ? null : <SessionListCard />;
+  return status === 'unauthenticated' ? null : <SessionListCard userId={1} />;
 }
 
 function renderCard() {
@@ -313,6 +313,16 @@ describe('SessionListCard', () => {
     await user.click(screen.getByRole('button', { name: '모든 기기에서 로그아웃' }));
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: '모두 로그아웃' }));
     await waitFor(() => expect(logoutAllCalled).toBe(true));
+  });
+
+  it('임시저장한 모집 글이 있으면 모든 기기 로그아웃 확인 창이 함께 지워진다고 알린다', async () => {
+    window.localStorage.setItem('duing:recruitment-draft:1:7', '1');
+    stubSessions(SESSIONS);
+    const user = userEvent.setup();
+    renderCard();
+    await user.click(await screen.findByRole('button', { name: '모든 기기에서 로그아웃' }));
+    expect(screen.getByRole('dialog')).toHaveTextContent('임시저장한 모집 글도 지워져요.');
+    window.localStorage.removeItem('duing:recruitment-draft:1:7');
   });
 
   it('개별 기기 로그아웃도 확인을 거친다', async () => {

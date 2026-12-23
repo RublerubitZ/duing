@@ -21,6 +21,7 @@ vi.mock('@duing/hooks', () => ({
       college: 'IT_ENGINEERING',
       major: '컴퓨터정보공학부',
     } : undefined,
+    isError: !mockMeLoaded,
   }),
   useMyApplicationsQuery: () => ({ data: [] }),
   useMyClubsQuery: () => ({ data: [] }),
@@ -36,8 +37,12 @@ vi.mock('@/app/me/settings/_components/PhoneChangeDialog', () => ({ PhoneChangeD
 vi.mock('@/app/me/settings/_components/WithdrawAccountDialog', () => ({ WithdrawAccountDialog: () => null }));
 vi.mock('@/app/me/settings/_components/SessionListCard', () => ({ SessionListCard: () => null }));
 vi.mock('@/app/me/settings/_components/KakaoLinkSetting', () => ({
-  KakaoLinkSetting: ({ isAdmin }: { isAdmin: boolean | undefined }) => (
-    <div data-testid="kakao-link-setting" data-is-admin={String(isAdmin)} />
+  KakaoLinkSetting: ({ isAdmin, isMemberError }: { isAdmin: boolean | undefined; isMemberError: boolean }) => (
+    <div
+      data-testid="kakao-link-setting"
+      data-is-admin={String(isAdmin)}
+      data-is-member-error={String(isMemberError)}
+    />
   ),
 }));
 
@@ -86,7 +91,7 @@ describe('SettingsPage', () => {
     expect(screen.getByTestId('kakao-link-setting')).toBeInTheDocument();
   });
 
-  it('카카오 로그인 행에 관리자 여부를 넘기고, 회원 정보를 받기 전에는 정하지 않는다', () => {
+  it('카카오 로그인 행에 관리자 여부를 넘기고, 회원 정보를 받지 못했으면 정하지 않고 실패를 알린다', () => {
     vi.stubEnv('NEXT_PUBLIC_KAKAO_REST_API_KEY', 'test-rest-api-key');
     const { unmount } = renderPage();
     expect(screen.getByTestId('kakao-link-setting')).toHaveAttribute('data-is-admin', 'false');
@@ -100,6 +105,7 @@ describe('SettingsPage', () => {
     mockMeLoaded = false;
     renderPage();
     expect(screen.getByTestId('kakao-link-setting')).toHaveAttribute('data-is-admin', 'undefined');
+    expect(screen.getByTestId('kakao-link-setting')).toHaveAttribute('data-is-member-error', 'true');
   });
 
   it('카카오 로그인이 꺼져 있으면 카카오 로그인 행이 없다', () => {

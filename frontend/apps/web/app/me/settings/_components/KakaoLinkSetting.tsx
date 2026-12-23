@@ -26,13 +26,15 @@ type Props = {
   Row: ComponentType<{ label: string; value: ReactNode; action?: ReactNode }>;
   /** 총동연 관리자 계정은 서버가 카카오 로그인·연결을 막는다 — 이미 연결한 계정의 해제만 남긴다. 회원 정보를 받기 전이면 undefined. */
   isAdmin: boolean | undefined;
+  /** 회원 정보 조회가 실패했는가 — 관리자인지 몰라 연결하기를 낼 수 없으니 그 사정을 알린다. */
+  isMemberError: boolean;
 };
 
 /**
  * 설정의 "카카오 로그인" 행. 연결 전에는 연결하기(카카오를 다녀온 뒤 비밀번호 확인), 연결 뒤에는 연결일과 해제.
  * 해제는 접근 수단을 줄이는 쪽이라 비밀번호를 묻지 않고 확인만 받는다.
  */
-export function KakaoLinkSetting({ Row, isAdmin }: Props) {
+export function KakaoLinkSetting({ Row, isAdmin, isMemberError }: Props) {
   const kakaoLinkQuery = useKakaoLinkQuery();
   const unlinkMutation = useUnlinkKakaoMutation();
   const { addToast } = useToast();
@@ -98,6 +100,8 @@ export function KakaoLinkSetting({ Row, isAdmin }: Props) {
         연결하기
       </button>
     );
+  } else if (linkStatus && isMemberError) {
+    value = '확인하지 못했습니다';
   }
 
   return (

@@ -159,6 +159,19 @@ describe('ManageShell — 접기·푸터', () => {
     expect(unloadEvent.defaultPrevented).toBe(false);
   });
 
+  it('임시저장한 모집 글이 있으면 로그아웃하기 전에 묻는다', async () => {
+    window.localStorage.setItem('duing:recruitment-draft:7:1', '1');
+    const user = userEvent.setup();
+    render(<ManageShell currentClubId={1}>본문</ManageShell>);
+
+    await user.click(screen.getByRole('button', { name: '로그아웃' }));
+    const dialog = await screen.findByRole('dialog', { name: '작성 중이던 모집 글이 있어요' });
+    expect(logoutSpy).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole('button', { name: '로그아웃' }));
+    await waitFor(() => expect(hardReplaceSpy).toHaveBeenCalledWith('/'));
+    expect(window.localStorage.getItem('duing:recruitment-draft:7:1')).toBeNull();
+  });
+
   // 다른 탭 때문에 막혔으면 누를 때의 표지로 고른 문구(비면 로그아웃됨, 사용자가 있으면 못 함), 진짜 오프라인이면 지금 문구 그대로.
   // 표지는 로그아웃을 누를 때의 공유 표지 — 막혔으면 그 값으로 다시 판정한다(사용자가 있으면 로그아웃되지 않았다).
   it.each<[string, string, string | null, string]>([

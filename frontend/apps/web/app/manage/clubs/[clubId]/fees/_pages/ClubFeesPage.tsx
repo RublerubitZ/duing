@@ -178,7 +178,7 @@ function BankTabPanel({ clubId }: BankTabPanelProps) {
     isLoading: isStatusLoading,
     isError: isStatusError,
   } = useClubBankMatchingStatusQuery(clubId);
-  const { data: feeAccount } = useClubFeeAccountQuery(clubId);
+  const { data: feeAccount, isPending: isFeeAccountPending } = useClubFeeAccountQuery(clubId);
 
   // 사용 가능 여부가 확정되기 전에는 동기화 버튼을 노출하지 않는다 — 미연동인데 잠깐 버튼이 보였다 사라지는 깜빡임 방지.
   if (isStatusLoading) {
@@ -212,10 +212,12 @@ function BankTabPanel({ clubId }: BankTabPanelProps) {
     );
   }
 
-  // 계좌가 없거나(null) 불러오지 못했으면 은행 라벨을 알 수 없다 — 동기화 모달은 빈 상태에서도 열 수 있으나
+  // 계좌가 없거나(null) 불러오는 중·불러오지 못했으면 은행 라벨을 알 수 없다 — 동기화 모달은 빈 상태에서도 열 수 있으나
   // 라벨 자리에는 안내 문구를 보여준다.
-  const missingBankLabel = feeAccount === null ? '등록된 회비 계좌 없음' : '회비 계좌를 확인하지 못했어요';
-  const syncBankLabel = feeAccount ? bankLabel(feeAccount.bank) : missingBankLabel;
+  let syncBankLabel = '회비 계좌를 확인하지 못했어요';
+  if (feeAccount) syncBankLabel = bankLabel(feeAccount.bank);
+  else if (feeAccount === null) syncBankLabel = '등록된 회비 계좌 없음';
+  else if (isFeeAccountPending) syncBankLabel = '회비 계좌 불러오는 중';
 
   return (
     <div className="space-y-6">

@@ -168,6 +168,22 @@ describe('useUnsavedChangesGuard', () => {
     await user.click(screen.getByRole('link', { name: '대시보드' }));
     await user.click(screen.getByRole('button', { name: '나가기' }));
     await expect(confirmUnsavedBeforeLogout()).resolves.toBe(true);
+    // 다른 화면의 임시저장은 버리기로 한 적이 없다 — 그것은 묻는다.
+    await expect(confirmUnsavedBeforeLogout((settle) => settle(false))).resolves.toBe(false);
+  });
+
+  it.each([
+    ['일반 폼', false],
+    ['새 모집 작성(logoutOnly) — 다른 동아리의 임시저장일 수 있다', true],
+  ])('쓰던 입력과 임시저장이 함께 있으면 창 하나로 둘 다 사라진다고 묻는다 — %s', async (_label, logoutOnly) => {
+    const askDraft = vi.fn();
+    const user = userEvent.setup();
+    render(<Probe dirty logoutOnly={logoutOnly} />);
+    const answer = confirmUnsavedBeforeLogout(askDraft);
+    expect(await screen.findByRole('dialog')).toHaveTextContent('지금 로그아웃하면 입력한 내용과 임시저장한 모집 글이 사라져요.');
+    await user.click(screen.getByRole('button', { name: '로그아웃' }));
+    await expect(answer).resolves.toBe(true);
+    expect(askDraft).not.toHaveBeenCalled();
   });
 
   it('logoutOnly 는 새로고침·링크는 그대로 보내고 로그아웃만 묻는다', async () => {

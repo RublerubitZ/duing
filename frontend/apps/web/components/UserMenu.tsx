@@ -11,8 +11,8 @@ import { logoutBlockedMessageOf } from '@/app/_lib/authBoot';
 import { showKakaoLogoutNotice } from '@/app/_lib/kakaoLogoutNotice';
 import { clearOperatorLocalState } from '@/app/_lib/operatorLocalState';
 import { toRoute } from '@/app/_lib/route';
+import { useLogoutConfirm } from '@/app/_lib/useLogoutConfirm';
 import { useSeededAuthStatus } from '@/app/_lib/useSeededAuthStatus';
-import { confirmUnsavedBeforeLogout } from '@/app/_lib/useUnsavedChangesGuard';
 import { useToast } from '@/app/_components/toast/ToastProvider';
 import {
   DropdownMenu,
@@ -34,6 +34,7 @@ export function UserMenu({
   const router = useGuardedRouter();
   const { addToast } = useToast();
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const { confirmBeforeLogout, logoutDialog } = useLogoutConfirm(meQuery.data?.id);
 
   if (status !== 'authenticated') return null;
 
@@ -60,11 +61,10 @@ export function UserMenu({
   ];
 
   const handleLogout = async () => {
-    if (!(await confirmUnsavedBeforeLogout())) {
-      // 누른 메뉴 항목은 이미 사라져 확인 창이 포커스를 되돌릴 자리가 없다.
-      triggerRef.current?.focus({ preventScroll: true });
-      return;
-    }
+    const confirmed = await confirmBeforeLogout();
+    // 누른 메뉴 항목은 이미 사라져 확인 창이 포커스를 되돌릴 자리가 없다. 로그아웃이 실패하면 이 메뉴가 그대로 남는다.
+    triggerRef.current?.focus({ preventScroll: true });
+    if (!confirmed) return;
     try {
       await logout();
       clearOperatorLocalState();
@@ -86,49 +86,52 @@ export function UserMenu({
   };
 
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        {/* 시안의 로그인 상태 트리거는 아바타 없는 흰 알약 "이름님" — PC 높이 34·좌우 20·SemiBold 16,
-            모바일은 시안 24·66·13 에서 한 단계 키운 26·70·14(로그인/회원가입 알약과 같은 기하).
-            테두리 없이 크림 헤더 위 흰 면으로만 분리된다. */}
-        <button
-          ref={triggerRef}
-          type="button"
-          className="flex h-[26px] min-w-[70px] items-center justify-center rounded-full bg-paper px-3 text-[14px] font-semibold tracking-tightest text-ink-deep transition hover:bg-graysoft focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink md:h-[34px] md:px-5 md:text-[16px]"
-        >
-          {userName}님
-        </button>
-      </DropdownMenuTrigger>
-      {/* 폭 고정 → 하한만 고정. "운영진 콘솔 · {동아리명}" 은 길이가 제각각이라 240 까지 늘리고 그 너머는 말줄임. */}
-      <DropdownMenuContent align="end" sideOffset={8} className="min-w-[160px] max-w-[240px] p-0">
-        {menuItems.map((item) => (
-          <DropdownMenuItem
-            key={item.label}
-            asChild
-            className="rounded-none border-b border-line px-4 py-3 text-[13.5px] font-semibold text-ink-deep"
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          {/* 시안의 로그인 상태 트리거는 아바타 없는 흰 알약 "이름님" — PC 높이 34·좌우 20·SemiBold 16,
+              모바일은 시안 24·66·13 에서 한 단계 키운 26·70·14(로그인/회원가입 알약과 같은 기하).
+              테두리 없이 크림 헤더 위 흰 면으로만 분리된다. */}
+          <button
+            ref={triggerRef}
+            type="button"
+            className="flex h-[26px] min-w-[70px] items-center justify-center rounded-full bg-paper px-3 text-[14px] font-semibold tracking-tightest text-ink-deep transition hover:bg-graysoft focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink md:h-[34px] md:px-5 md:text-[16px]"
           >
-            {/* asChild 라 아이템의 flex 가 이 Link 에 얹힌다 — truncate 는 flex 컨테이너가 아니라
-                안쪽 텍스트 상자에 걸어야 말줄임이 산다. */}
-            <Link href={item.href} className="min-w-0">
-              <span className="truncate">{item.label}</span>
-            </Link>
-          </DropdownMenuItem>
-        ))}
-        {isAdmin && (
+            {userName}님
+          </button>
+        </DropdownMenuTrigger>
+        {/* 폭 고정 → 하한만 고정. "운영진 콘솔 · {동아리명}" 은 길이가 제각각이라 240 까지 늘리고 그 너머는 말줄임. */}
+        <DropdownMenuContent align="end" sideOffset={8} className="min-w-[160px] max-w-[240px] p-0">
+          {menuItems.map((item) => (
+            <DropdownMenuItem
+              key={item.label}
+              asChild
+              className="rounded-none border-b border-line px-4 py-3 text-[13.5px] font-semibold text-ink-deep"
+            >
+              {/* asChild 라 아이템의 flex 가 이 Link 에 얹힌다 — truncate 는 flex 컨테이너가 아니라
+                  안쪽 텍스트 상자에 걸어야 말줄임이 산다. */}
+              <Link href={item.href} className="min-w-0">
+                <span className="truncate">{item.label}</span>
+              </Link>
+            </DropdownMenuItem>
+          ))}
+          {isAdmin && (
+            <DropdownMenuItem
+              asChild
+              className="rounded-none border-b border-line px-4 py-3 text-[13.5px] font-semibold text-ink-deep"
+            >
+              <Link href={toRoute('/admin')}>총동연 콘솔</Link>
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem
-            asChild
-            className="rounded-none border-b border-line px-4 py-3 text-[13.5px] font-semibold text-ink-deep"
+            onSelect={handleLogout}
+            className="rounded-none px-4 py-3 text-[13.5px] font-bold text-danger"
           >
-            <Link href={toRoute('/admin')}>총동연 콘솔</Link>
+            로그아웃
           </DropdownMenuItem>
-        )}
-        <DropdownMenuItem
-          onSelect={handleLogout}
-          className="rounded-none px-4 py-3 text-[13.5px] font-bold text-danger"
-        >
-          로그아웃
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {logoutDialog}
+    </>
   );
 }

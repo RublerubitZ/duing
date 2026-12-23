@@ -72,6 +72,18 @@ export function loadRecruitmentDraft(owner: DraftOwner): RecruitmentDraft | null
   }
 }
 
+/** 이 사용자의 임시저장이 동아리를 가리지 않고 하나라도 있는가 — 누구인지 모르면(me 로딩·실패) 있는 것은 모두 센다. */
+export function hasRecruitmentDraft(userId: number | undefined): boolean {
+  if (typeof window === 'undefined') return false;
+  const ownerPrefix =
+    userId === undefined ? RECRUITMENT_DRAFT_KEY_PREFIX : `${RECRUITMENT_DRAFT_KEY_PREFIX}${userId}:`;
+  try {
+    return Object.keys(window.localStorage).some((storedKey) => storedKey.startsWith(ownerPrefix));
+  } catch {
+    return false;
+  }
+}
+
 // 임시저장을 지우거나 대기 중인 자동 저장을 무효화할 때마다 오르는 세대(문서·탭마다 하나).
 // 그 전에 걸린 자동 저장 타이머가 뒤늦게 돌아 임시저장을 다시 쓰지 않게 한다.
 let clearGeneration = 0;

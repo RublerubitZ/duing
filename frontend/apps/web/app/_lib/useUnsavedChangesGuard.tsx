@@ -25,6 +25,7 @@ type GuardOptions = {
   logoutOnly?: boolean;
 };
 
+type SettleLogout = (confirmed: boolean) => void;
 type PendingLeave = { kind: 'href'; href: Route } | { kind: 'back' };
 // 뒤로가기로 연 확인 창의 결과 — stay·leave 는 창 엔트리 회수 뒤 할 일(아래 effect), away 는 히스토리로 이미 다른 주소에 닿아 묻지 않고 보낸 것,
 // stranded 는 나가기로 했지만 돌아갈 곳이 없어 남은 것(탭의 첫 페이지) — 새로고침·링크는 다시 묻고 뒤로가기는 묻지 않는다.
@@ -38,12 +39,12 @@ const BACK_LEAVE_GRACE_MS = 1000;
 // 지금 더러운 가드들의 이탈 확인 열기 — 앵커 클릭처럼 먼저 등록된 가드가 묻는다(같은 클릭의 다음 가드는 defaultPrevented 로 건너뛴다).
 // 창을 열면 true, 이미 나가기로 보낸 이동이 로딩 중이라 묻지 않으면 false.
 const leaveRequesters = new Set<(href: Route) => boolean>();
-// 지금 더러운 가드들의 로그아웃 확인 열기 — 답은 settle 로 돌려준다. 위와 같이 먼저 등록된 가드가 묻는다.
-const logoutAskers = new Set<(settle: (confirmed: boolean) => void) => void>();
+// 지금 더러운 가드들의 로그아웃 확인 열기 — 답은 settle 로 돌려준다. 반환값과 묻는 순서는 위와 같다.
+const logoutAskers = new Set<(settle: SettleLogout, hasDraft: boolean) => boolean>();
 let skipsNextUnloadWarning = false;
 
 // 방금 닫은 오버레이(시트·확인 창)의 엔트리 회수(back)가 끝난 뒤에 부른다. 닫힘 커밋과 회수 back() 은 이 타이머보다 먼저 끝난다.
-function runAfterOverlayClose(run: () => void) {
+export function runAfterOverlayClose(run: () => void) {
   window.setTimeout(() => {
     runAfterOverlayTraversal(run, !hasPendingSelfTraversal());
   }, 0);
@@ -64,10 +65,15 @@ export function requestGuardedNavigation(href: Route): boolean {
 /**
  * 로그아웃을 서버에 요청하기 전에 부른다 — 저장하지 않은 입력이 있으면 확인 창을 열고 답을 돌려준다(없으면 바로 true).
  * 요청한 뒤에 물으면 취소해도 이미 로그아웃돼 저장할 수 없고, /me 는 세션이 사라지는 순간 폼이 내려가 묻지도 못한다.
+ * 로그아웃이 지울 임시저장이 있으면 askDraft 를 넘긴다 — 화면에 쓰던 입력이 없을 때 대신 묻는다(useLogoutConfirm).
  */
-export function confirmUnsavedBeforeLogout(): Promise<boolean> {
-  const [askLogout] = logoutAskers;
-  return askLogout === undefined ? Promise.resolve(true) : new Promise(askLogout);
+export function confirmUnsavedBeforeLogout(askDraft?: (settle: SettleLogout) => void): Promise<boolean> {
+  return new Promise((settle) => {
+    const [askLogout] = logoutAskers;
+    if (askLogout?.(settle, askDraft !== undefined)) return;
+    if (askDraft === undefined) settle(true);
+    else askDraft(settle);
+  });
 }
 
 /** 로그아웃을 마치고 문서를 떠나기 직전에 부른다 — confirmUnsavedBeforeLogout 이 이미 물었으니 브라우저 경고를 한 번 건너뛴다. */
@@ -104,7 +110,9 @@ export function useUnsavedChangesGuard(
 ): { leaveDialog: ReactNode } {
   const router = useGuardedRouter();
   const [pendingLeave, setPendingLeave] = useState<PendingLeave | null>(null);
-  const [pendingLogout, setPendingLogout] = useState<{ settle: (confirmed: boolean) => void } | null>(null);
+  const [pendingLogout, setPendingLogout] = useState<{ settle: SettleLogout } | null>(null);
+  // 창과 함께 비우지 않는다 — 닫히는 동안 문구가 바뀐다.
+  const [logoutLosesDraft, setLogoutLosesDraft] = useState(false);
   // 뒤로가기로 연 확인 창이 닫힌 뒤 할 일 — 창 엔트리 회수(back)가 끝난 다음에 한다(아래 effect).
   const [backOutcome, setBackOutcome] = useState<BackOutcome | null>(null);
   const guarding = isDirty && backOutcome !== 'leave' && backOutcome !== 'away';
@@ -203,11 +211,15 @@ export function useUnsavedChangesGuard(
 
   useEffect(() => {
     if (!guarding) return;
-    const askLogout = (settle: (confirmed: boolean) => void) => {
+    const askLogout = (settle: SettleLogout, hasDraft: boolean) => {
       // 나가기로 보낸 이동이 로딩 중이면 이미 버리기로 한 입력이다.
-      if (leavingRef.current) settle(true);
+      if (leavingRef.current) return false;
       // 상단 메뉴는 같은 클릭에서 닫힌다(히스토리 엔트리는 없다) — 닫힌 다음에 연다.
-      else runAfterOverlayClose(() => setPendingLogout({ settle }));
+      runAfterOverlayClose(() => {
+        setLogoutLosesDraft(hasDraft);
+        setPendingLogout({ settle });
+      });
+      return true;
     };
     logoutAskers.add(askLogout);
     return () => {
@@ -313,7 +325,7 @@ export function useUnsavedChangesGuard(
       <ConfirmDialog
         open={pendingLogout !== null}
         title="저장하지 않은 변경이 있어요"
-        description="지금 로그아웃하면 입력한 내용이 사라져요."
+        description={`지금 로그아웃하면 입력한 내용${logoutLosesDraft ? '과 임시저장한 모집 글' : ''}이 사라져요.`}
         confirmLabel="로그아웃"
         cancelLabel="계속 쓰기"
         onCancel={() => settleLogout(false)}
