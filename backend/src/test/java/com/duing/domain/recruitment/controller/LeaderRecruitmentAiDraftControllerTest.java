@@ -3,7 +3,9 @@ package com.duing.domain.recruitment.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willReturn;
 import static org.mockito.Mockito.never;
@@ -21,13 +23,15 @@ import com.duing.domain.clubmember.entity.ClubMemberRole;
 import com.duing.domain.clubmember.repository.ClubMemberRepository;
 import com.duing.domain.user.entity.User;
 import com.duing.domain.user.repository.UserRepository;
-import com.duing.global.ai.AiDraftException;
+import com.duing.global.ai.AiCallException;
+import com.duing.global.ai.AiFeature;
 import com.duing.global.ai.AiTextClient;
 import com.duing.global.auth.JwtTokenProvider;
 import io.restassured.RestAssured;
 import io.restassured.http.ContentType;
 import io.restassured.response.ValidatableResponse;
 import jakarta.persistence.EntityManagerFactory;
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -75,7 +79,8 @@ class LeaderRecruitmentAiDraftControllerTest extends IntegrationTestBase {
         club = saveActiveClub("초안동아리");
         clubMemberRepository.save(ClubMember.asLeader(club, leader));
         given(aiTextClient.isEnabled()).willReturn(true);
-        given(aiTextClient.complete(anyString(), anyString())).willReturn(MODEL_OUTPUT);
+        given(aiTextClient.complete(eq(AiFeature.RECRUITMENT_DRAFT), anyString(), anyString(), eq(Duration.ofSeconds(28))))
+                .willReturn(MODEL_OUTPUT);
     }
 
     @Test
@@ -95,7 +100,7 @@ class LeaderRecruitmentAiDraftControllerTest extends IntegrationTestBase {
     @DisplayName("모델을 기다리는 동안 트랜잭션도 영속성 컨텍스트도 열려 있지 않다 — DB 연결을 쥐지 않는다")
     void doesNotHoldDatabaseConnectionDuringCall() {
         AtomicBoolean isHoldingConnection = new AtomicBoolean(true);
-        given(aiTextClient.complete(anyString(), anyString())).willAnswer(invocation -> {
+        given(aiTextClient.complete(any(), anyString(), anyString(), any())).willAnswer(invocation -> {
             isHoldingConnection.set(TransactionSynchronizationManager.isActualTransactionActive()
                     || TransactionSynchronizationManager.hasResource(entityManagerFactory));
             return MODEL_OUTPUT;
@@ -128,7 +133,7 @@ class LeaderRecruitmentAiDraftControllerTest extends IntegrationTestBase {
                 .when().post(AI_DRAFT_PATH, club.getId())
                 .then().statusCode(HttpStatus.UNAUTHORIZED.value());
 
-        verify(aiTextClient, never()).complete(anyString(), anyString());
+        verify(aiTextClient, never()).complete(any(), anyString(), anyString(), any());
     }
 
     @Test
@@ -152,20 +157,20 @@ class LeaderRecruitmentAiDraftControllerTest extends IntegrationTestBase {
         requestDraft(officer, club, "MEMBER", null)
                 .statusCode(HttpStatus.TOO_MANY_REQUESTS.value())
                 .body("code", equalTo("AI_DRAFT_CLUB_LIMIT"));
-        verify(aiTextClient, times(3)).complete(anyString(), anyString());
+        verify(aiTextClient, times(3)).complete(any(), anyString(), anyString(), any());
     }
 
     @Test
     @DisplayName("혼잡으로 못 만든 요청은 횟수를 돌려받고, 만들었지만 쓸 수 없던 요청은 횟수를 쓴다")
     void refundsOnlyWhenModelDidNotRun() {
-        given(aiTextClient.complete(anyString(), anyString())).willThrow(new AiDraftException.FailedException(true));
+        given(aiTextClient.complete(any(), anyString(), anyString(), any())).willThrow(new AiCallException(AiCallException.Reason.NOT_EXECUTED));
         for (int count = 0; count < 4; count++) {
             requestDraft(leader, club, "MEMBER", null)
                     .statusCode(HttpStatus.BAD_GATEWAY.value())
                     .body("code", equalTo("AI_DRAFT_FAILED"));
         }
 
-        willReturn("초안이 아닌 글").given(aiTextClient).complete(anyString(), anyString());
+        willReturn("초안이 아닌 글").given(aiTextClient).complete(any(), anyString(), anyString(), any());
         for (int count = 0; count < 3; count++) {
             requestDraft(leader, club, "MEMBER", null)
                     .statusCode(HttpStatus.BAD_GATEWAY.value())
@@ -177,7 +182,7 @@ class LeaderRecruitmentAiDraftControllerTest extends IntegrationTestBase {
     @Test
     @DisplayName("무료 할당이 바닥나면 503 으로 다시 채워지는 때와 늦어질 수 있음을 안내한다")
     void quotaExhaustedIsServiceUnavailable() {
-        given(aiTextClient.complete(anyString(), anyString())).willThrow(new AiDraftException.QuotaExhaustedException());
+        given(aiTextClient.complete(any(), anyString(), anyString(), any())).willThrow(new AiCallException(AiCallException.Reason.TOTAL_LIMIT));
 
         requestDraft(leader, club, "MEMBER", null)
                 .statusCode(HttpStatus.SERVICE_UNAVAILABLE.value())

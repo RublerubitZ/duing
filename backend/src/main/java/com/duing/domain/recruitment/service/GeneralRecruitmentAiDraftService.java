@@ -7,12 +7,15 @@ import com.duing.domain.clubmember.entity.ClubMember;
 import com.duing.domain.clubmember.entity.ClubMemberRole;
 import com.duing.domain.clubmember.service.ClubAuthService;
 import com.duing.domain.recruitment.entity.TargetRole;
+import com.duing.domain.recruitment.exception.AiDraftException;
 import com.duing.domain.recruitment.exception.RecruitmentException;
 import com.duing.domain.recruitment.service.dto.command.CreateRecruitmentAiDraftCommand;
 import com.duing.domain.recruitment.service.dto.query.RecruitmentAiDraftQuery;
+import com.duing.global.ai.AiCallException;
 import com.duing.global.ai.AiDailyQuota;
-import com.duing.global.ai.AiDraftException;
+import com.duing.global.ai.AiFeature;
 import com.duing.global.ai.AiTextClient;
+import java.time.Duration;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -23,6 +26,9 @@ import org.springframework.stereotype.Service;
 @Service
 @RequiredArgsConstructor
 public class GeneralRecruitmentAiDraftService implements RecruitmentAiDraftService {
+
+    // 연결 3초 + 응답 25초. 화면은 35초까지 기다린다(REQUEST_TIMEOUT_MS.aiDraft).
+    private static final Duration CALL_TIMEOUT = Duration.ofSeconds(28);
 
     private final AiTextClient aiTextClient;
     private final AiDailyQuota aiDailyQuota;
@@ -46,16 +52,25 @@ public class GeneralRecruitmentAiDraftService implements RecruitmentAiDraftServi
                 .orElseThrow(ClubException.ClubNotFoundException::new);
         String userMessage = recruitmentAiDraftPrompt.userMessage(club, createCommand);
 
-        AiDailyQuota.Reservation reservation = aiDailyQuota.reserve(createCommand.clubId());
         String modelOutput;
         try {
-            modelOutput = aiTextClient.complete(RecruitmentAiDraftPrompt.SYSTEM, userMessage);
-        } catch (AiDraftException callFailure) {
+            modelOutput = completeWithinQuota(createCommand.clubId(), userMessage);
+        } catch (AiCallException callFailure) {
+            throw AiDraftException.from(callFailure);
+        }
+        return recruitmentAiDraftParser.parse(modelOutput);
+    }
+
+    private String completeWithinQuota(Long clubId, String userMessage) {
+        AiDailyQuota.Reservation reservation = aiDailyQuota.reserve(AiFeature.RECRUITMENT_DRAFT, clubId);
+        try {
+            return aiTextClient.complete(
+                    AiFeature.RECRUITMENT_DRAFT, RecruitmentAiDraftPrompt.SYSTEM, userMessage, CALL_TIMEOUT);
+        } catch (AiCallException callFailure) {
             if (callFailure.isRefundable()) {
                 aiDailyQuota.release(reservation);
             }
             throw callFailure;
         }
-        return recruitmentAiDraftParser.parse(modelOutput);
     }
 }

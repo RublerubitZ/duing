@@ -29,7 +29,6 @@ import com.duing.domain.clubmember.entity.ClubMemberRole;
 import com.duing.domain.clubmember.repository.ClubMemberRepository;
 import com.duing.domain.clubmember.repository.OperatorActivityRow;
 import com.duing.domain.clubmember.service.ClubAuthService;
-import com.duing.domain.recruitment.entity.RecruitmentDisplayStatus;
 import com.duing.domain.recruitment.repository.ClubActiveRecruitmentRow;
 import com.duing.domain.recruitment.repository.RecruitmentRepository;
 import com.duing.domain.recruitment.service.RecruitmentService;
@@ -165,10 +164,7 @@ public class GeneralClubService implements ClubService {
             if (row == null) {
                 return summary;
             }
-            RecruitmentDisplayStatus displayStatus = RecruitmentDisplayStatus.resolve(
-                    row.status(), row.startDate(), row.endDate(), today);
-            return summary.withActiveRecruitment(new ClubSummaryQuery.ActiveRecruitmentSummary(
-                    row.recruitmentId(), displayStatus, row.startDate(), row.endDate()));
+            return summary.withActiveRecruitment(ClubSummaryQuery.ActiveRecruitmentSummary.of(row, today));
         });
     }
 

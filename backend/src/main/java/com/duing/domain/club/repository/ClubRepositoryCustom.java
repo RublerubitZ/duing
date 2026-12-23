@@ -6,6 +6,8 @@ import com.duing.domain.club.service.dto.query.ClubSearchCondition;
 import com.duing.domain.club.service.dto.query.ClubSignalSummaryQuery;
 import com.duing.domain.club.service.dto.query.ClubStatsQuery;
 import com.duing.domain.club.service.dto.query.ClubSummaryQuery;
+import java.util.Collection;
+import java.util.List;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
@@ -13,6 +15,9 @@ public interface ClubRepositoryCustom {
 
     /** 탐색 목록 전용 조회 — 카드가 쓰는 컬럼만 읽는다(대표 모집은 서비스에서 별도 조회로 채운다). */
     Page<ClubSummaryQuery> findByCondition(ClubSearchCondition condition, Pageable pageable);
+
+    /** 운영 중인 동아리의 요약을 id 로 읽는다 — 순서는 보장하지 않고, 대표 모집은 비어 있다. */
+    List<ClubSummaryQuery> findActiveSummariesByIds(Collection<Long> clubIds);
 
     Page<AdminClubSummaryQuery> findByAdminCondition(AdminClubSearchCondition condition, Pageable pageable);
 

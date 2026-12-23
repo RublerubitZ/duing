@@ -3,6 +3,7 @@ package com.duing.domain.club.service.dto.query;
 import com.duing.domain.club.entity.ClubCategory;
 import com.duing.domain.club.entity.ClubStatus;
 import com.duing.domain.recruitment.entity.RecruitmentDisplayStatus;
+import com.duing.domain.recruitment.repository.ClubActiveRecruitmentRow;
 import com.duing.domain.user.entity.College;
 import java.time.LocalDate;
 import java.util.List;
@@ -30,7 +31,14 @@ public record ClubSummaryQuery(
             RecruitmentDisplayStatus displayStatus,
             LocalDate startDate,
             LocalDate endDate
-    ) {}
+    ) {
+        public static ActiveRecruitmentSummary of(ClubActiveRecruitmentRow recruitment, LocalDate today) {
+            return new ActiveRecruitmentSummary(recruitment.recruitmentId(),
+                    RecruitmentDisplayStatus.resolve(
+                            recruitment.status(), recruitment.startDate(), recruitment.endDate(), today),
+                    recruitment.startDate(), recruitment.endDate());
+        }
+    }
 
     public ClubSummaryQuery withActiveRecruitment(ActiveRecruitmentSummary recruitmentSummary) {
         return new ClubSummaryQuery(id, name, category, division, college, department, logoUrl, logoThumbnailUrl,

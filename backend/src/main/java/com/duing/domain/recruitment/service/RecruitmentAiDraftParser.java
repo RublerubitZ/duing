@@ -1,9 +1,9 @@
 package com.duing.domain.recruitment.service;
 
 import com.duing.domain.recruitment.entity.QuestionType;
+import com.duing.domain.recruitment.exception.AiDraftException;
 import com.duing.domain.recruitment.service.dto.query.RecruitmentAiDraftQuery;
 import com.duing.domain.recruitment.service.dto.query.RecruitmentAiDraftQuery.QuestionDraft;
-import com.duing.global.ai.AiDraftException;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -95,6 +95,6 @@ class RecruitmentAiDraftParser {
 
     private static AiDraftException unusable(String reason) {
         log.warn("[AI 초안] 결과를 쓸 수 없음 — {}", reason);
-        return new AiDraftException.FailedException(false);
+        return new AiDraftException.FailedException();
     }
 }

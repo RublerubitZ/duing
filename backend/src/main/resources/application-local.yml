@@ -40,3 +40,5 @@ kakao:
 # 로컬은 AI 를 부르지 않는 스텁이 기본이다. 실제 모델로 확인하려면 .env 에 AI_PROVIDER=workers-ai 와 키 2개를 넣는다.
 ai:
   provider: ${AI_PROVIDER:stub}
+  recommendation:
+    enabled: ${AI_RECOMMENDATION_ENABLED:true}

@@ -43,7 +43,8 @@ cp .env.example .env   # backend 에서 가져온 .env.example 복사 → DB/JWT
 - `DUING_FRONTEND_REVALIDATE_SECRET=...`(동아리 탐색 정각·상세 변경 시·매일 00:05 재생성 트리거, 32바이트 이상 — Vercel `REVALIDATE_SECRET` 과 같은 값. 비우면 트리거만 꺼지고 부팅은 정상)
 - `CLUB_REGISTRATION_ENC_KEY=...`(동아리 등록 신청 명단·지도교수 암호화 키, `openssl rand -base64 32` — 비거나 32바이트가 아니면 백엔드가 기동에 실패한다. `FEE_ACCOUNT_ENC_KEY` 와 다른 값. 바꾸거나 잃으면 저장된 명단을 풀 수 없으니 **바꾸지 않는다**. 서버를 잃으면 `.env` 도 함께 사라지므로 이 키와 `FEE_ACCOUNT_ENC_KEY` 의 사본을 서버 밖에 하나 두되, DB 백업(R2)과 같은 곳에는 두지 않는다)
 - `KAKAO_PROVIDER`·`KAKAO_REST_API_KEY`·`KAKAO_CLIENT_SECRET`·`KAKAO_REDIRECT_URI`·`KAKAO_LINK_TICKET_SECRET`(카카오 로그인, 선택 — 비우면 꺼진 채로 기동한다. 아래 "카카오 로그인 — 켜기·끄기·롤백 때")
-- `AI_PROVIDER`·`WORKERS_AI_ACCOUNT_ID`·`WORKERS_AI_API_TOKEN`(AI 모집 초안, 선택 — 비우면 꺼진 채로 기동한다. 아래 "AI 모집 초안 — 켜기·끄기")
+- `AI_PROVIDER`·`WORKERS_AI_ACCOUNT_ID`·`WORKERS_AI_API_TOKEN`(AI 모집 초안·동아리 추천, 선택 — 비우면 둘 다 꺼진 채로 기동한다. 아래 "AI 모집 초안 — 켜기·끄기")
+- `AI_RECOMMENDATION_ENABLED`(AI 동아리 추천, 선택 — 위 세 값에 더해 `true` 여야 켜진다. 아래 "AI 동아리 추천 — 켜기·끄기")
 - `DB_POOL_MAX_SIZE=10`(**10 을 넘기지 말 것** — Supabase 세션 풀러 한도 15 에서 백업·관리도구 몫 5 를 남긴다. 15 로 올리면 04:15 백업이 실패한다, 2026-09-20 실사고)
 - `BACKEND_IMAGE=ghcr.io/rublerubitz/duing-backend:<tag>`
 
@@ -233,11 +234,22 @@ UPDATE user_social_account account
 | `WORKERS_AI_ACCOUNT_ID` | 전용 계정의 계정 ID(32자리 16진수) |
 | `WORKERS_AI_API_TOKEN` | 위 권한의 API 토큰 |
 
-- 값이 비거나 틀리면 기동은 하되 AI 초안만 꺼지고 기동 로그에 `[AI 초안] 설정 오류` ERROR 가 남는다.
-- 켜는 순서는 서버 먼저다: 서버 `.env` 에 값을 넣고 재기동 → 기동 로그에 `[AI 초안] 활성.` 이 찍힌 것을 본 뒤 → Vercel 운영 환경에 `NEXT_PUBLIC_AI_DRAFT_ENABLED=true` 를 넣고 Redeploy.
-- 끄는 순서는 화면 먼저다: Vercel 값을 비우고 Redeploy → 서버 `AI_PROVIDER` 를 비우고 재기동. 급하면 서버만 꺼도 된다 — 버튼을 누르면 "지금은 AI 초안을 쓸 수 없습니다." 가 뜬다.
+- 값이 비거나 틀리면 기동은 하되 AI 기능(초안·추천)만 꺼지고 기동 로그에 `[AI] 설정 오류` ERROR 가 남는다.
+- 켜는 순서는 서버 먼저다: 서버 `.env` 에 값을 넣고 재기동 → 기동 로그에 `[AI] 활성.` 이 찍힌 것을 본 뒤 → Vercel 운영 환경에 `NEXT_PUBLIC_AI_DRAFT_ENABLED=true` 를 넣고 Redeploy.
+- 끄는 순서는 화면 먼저다: Vercel 값을 비우고 Redeploy → 서버 `AI_PROVIDER` 를 비우고 재기동(**동아리 추천도 함께 꺼진다** — 추천을 켜 두었으면 그 화면부터 끈다). 급하면 서버만 꺼도 된다 — 버튼을 누르면 "지금은 AI 초안을 쓸 수 없습니다." 가 뜬다.
 - 켠 뒤 서버를 AI 초안이 없는 이전 이미지로 되돌리면 버튼이 404 를 받는다. 되돌리기 전에 Vercel 값을 비우고 Redeploy 한다.
-- `[AI 초안] 호출 거절(HTTP 401·403·404)` ERROR 는 토큰이 만료·폐기됐거나 Cloudflare 가 모델을 내리거나 유료 전용으로 바꾼 것이다. 기능만 실패하고 과금되지는 않는다. 모델은 0원 계산의 근거라 설정이 아니라 코드 상수다 — 바꾸려면 계산과 품질을 다시 확인하는 PR 이 필요하다.
+- `[AI 초안] 호출 거절(HTTP 401·403·404)`(추천은 `[AI 추천]`) ERROR 는 토큰이 만료·폐기됐거나 Cloudflare 가 모델을 내리거나 유료 전용으로 바꾼 것이다. 기능만 실패하고 과금되지는 않는다. 모델은 0원 계산의 근거라 설정이 아니라 코드 상수다 — 바꾸려면 계산과 품질을 다시 확인하는 PR 이 필요하다.
+
+### AI 동아리 추천 — 켜기·끄기
+
+모집 초안과 같은 계정·값을 쓰고 스위치만 따로다. 하루 상한은 한 사람 3회, 전체 150회다. 무료 할당을 초안과 나눠 쓰므로 바닥나면 두 기능이 함께 멈춘다(과금은 없다). Cloudflare 문서에는 오전 9시(UTC 자정)에 다시 찬다고 되어 있지만 그 뒤에도 한동안 막혀 있을 때가 있다(2026-12-23 에는 오후 3시 18분에도 429·4006 이었고, 쓴 지 24시간쯤 지난 다음 날 새벽에는 풀려 있었다). 우리 설정 문제가 아니므로 기다린다.
+
+- **켜기 전에 처리방침 개정이 시행돼 있어야 한다** — 학생이 직접 적은 글이 Cloudflare 로 나간다.
+- 켜는 순서는 서버 먼저다: 서버 `.env` 에 `AI_RECOMMENDATION_ENABLED=true` 를 더하고 재기동 → 기동 로그에 `[AI] 활성. 동아리 추천 켜짐.` 이 찍힌 것을 본 뒤(`TRUE` 처럼 적으면 `꺼짐` 이다) → Vercel 운영 환경에 `NEXT_PUBLIC_AI_RECOMMENDATION_ENABLED=true` 를 넣고 Redeploy.
+- 끄는 순서는 화면 먼저다: Vercel 값을 비우고 Redeploy → 서버 값을 비우고 재기동. 급하면 서버만 꺼도 된다 — 화면에 "지금은 AI 추천을 쓸 수 없어요" 가 뜬다.
+- 켠 뒤 서버를 AI 추천이 없는 이전 이미지로 되돌리면 추천이 405 를 받는다. 되돌리기 전에 Vercel 값을 비우고 Redeploy 한다.
+- 종교를 드러낼 수 있는 글은 AI 로 보내지 않고 탐색의 종교 분류로 안내한다. 낱말 목록으로 가리므로, 새 종교 동아리를 등록하면 그 이름을 목록에 더하는 PR 이 필요하다.
+- 재기동 뒤 첫 추천은 동아리 글을 다시 읽느라 몇 초 더 걸린다. 로그 `[AI 추천] 동아리 목록 갱신` 으로 확인한다.
 
 ### 내 동아리 일정·모집 마감 기록 — 롤백 때 (#1810·V141 이후 이미지에서 이전 이미지로 되돌릴 때)
 

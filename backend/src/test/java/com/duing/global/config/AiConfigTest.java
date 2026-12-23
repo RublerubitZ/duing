@@ -1,17 +1,30 @@
 package com.duing.global.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.duing.global.ai.AiProperties;
+import com.duing.global.ai.AiRecommendationProperties;
 import com.duing.global.ai.AiTextClient;
 import com.duing.global.ai.DisabledAiTextClient;
 import com.duing.global.ai.StubAiTextClient;
 import com.duing.global.ai.WorkersAiTextClient;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.IOException;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.time.Duration;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.mock.env.MockEnvironment;
+import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.RestClient;
 
 class AiConfigTest {
 
@@ -77,6 +90,35 @@ class AiConfigTest {
         assertThat(clientOf(new AiProperties("", null, null), null, "prod").isEnabled()).isFalse();
     }
 
+    @Test
+    @Timeout(10)
+    @DisplayName("응답이 멈추면 준 시간 안에 끊는다")
+    void stalledResponseIsCutWithinTimeout() throws IOException {
+        try (ServerSocket silentServer = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+            RestClient restClient = AiConfig.restClientWithTimeout(Duration.ofSeconds(4));
+            long startedAt = System.nanoTime();
+
+            assertThatThrownBy(() -> restClient.get()
+                    .uri("http://127.0.0.1:" + silentServer.getLocalPort()).retrieve().toBodilessEntity())
+                    .isInstanceOf(ResourceAccessException.class);
+
+            assertThat(Duration.ofNanos(System.nanoTime() - startedAt)).isLessThan(Duration.ofSeconds(4));
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"'', false", "false, false", "yes, false", "true, true"})
+    @DisplayName("추천은 값이 true 일 때만 켜진다 — 빈 값으로 두어도 기동한다")
+    void recommendationIsOffByDefault(String enabled, boolean expected) {
+        new ApplicationContextRunner().withUserConfiguration(RecommendationPropertiesConfig.class)
+                .withPropertyValues("ai.recommendation.enabled=" + enabled)
+                .run(context -> assertThat(context.getBean(AiRecommendationProperties.class).isOn()).isEqualTo(expected));
+    }
+
+    @EnableConfigurationProperties(AiRecommendationProperties.class)
+    static class RecommendationPropertiesConfig {
+    }
+
     private static void assertTurnedOff(AiProperties aiProperties, String storageEndpoint) {
         assertThat(AiConfig.findProblem(aiProperties, false, storageEndpoint)).isPresent();
         assertThat(clientOf(aiProperties, storageEndpoint, "prod")).isInstanceOf(DisabledAiTextClient.class);
@@ -85,6 +127,7 @@ class AiConfigTest {
     private static AiTextClient clientOf(AiProperties aiProperties, String storageEndpoint, String... profiles) {
         MockEnvironment environment = new MockEnvironment();
         environment.setActiveProfiles(profiles);
-        return new AiConfig().aiTextClient(aiProperties, environment, new ObjectMapper(), storageEndpoint);
+        return new AiConfig().aiTextClient(
+                aiProperties, new AiRecommendationProperties("true"), environment, new ObjectMapper(), storageEndpoint);
     }
 }

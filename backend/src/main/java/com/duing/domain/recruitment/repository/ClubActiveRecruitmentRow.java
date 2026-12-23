@@ -1,6 +1,7 @@
 package com.duing.domain.recruitment.repository;
 
 import com.duing.domain.recruitment.entity.RecruitmentStatus;
+import com.duing.domain.recruitment.entity.TargetRole;
 import java.time.LocalDate;
 
 /**
@@ -12,5 +13,6 @@ public record ClubActiveRecruitmentRow(
         Long recruitmentId,
         RecruitmentStatus status,
         LocalDate startDate,
-        LocalDate endDate
+        LocalDate endDate,
+        TargetRole targetRole
 ) {}

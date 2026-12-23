@@ -131,7 +131,8 @@ public class RecruitmentRepositoryImpl implements RecruitmentRepositoryCustom {
                         recruitment.id,
                         recruitment.status,
                         recruitment.startDate,
-                        recruitment.endDate
+                        recruitment.endDate,
+                        recruitment.targetRole
                 )
                 .from(recruitment)
                 .where(recruitment.club.id.in(clubIds))
@@ -149,7 +150,8 @@ public class RecruitmentRepositoryImpl implements RecruitmentRepositoryCustom {
                     row.get(recruitment.id),
                     row.get(recruitment.status),
                     row.get(recruitment.startDate),
-                    row.get(recruitment.endDate)
+                    row.get(recruitment.endDate),
+                    row.get(recruitment.targetRole)
             ));
         }
         return picked;
