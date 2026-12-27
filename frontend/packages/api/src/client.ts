@@ -408,8 +408,7 @@ export type DuingApiClient = {
   };
   drafts: {
     get(recruitmentId: number): Promise<ApplicationDraft>;
-    /** keepalive — 문서가 내려가는 중(새로고침·탭 닫기)에도 요청이 끝나게 한다. */
-    upsert(recruitmentId: number, payload: UpsertDraftPayload, options?: { keepalive?: boolean }): Promise<void>;
+    upsert(recruitmentId: number, payload: UpsertDraftPayload): Promise<void>;
     remove(recruitmentId: number): Promise<void>;
   };
   notices: {
@@ -1197,12 +1196,10 @@ export function createApiClient(options: CreateApiClientOptions): DuingApiClient
     drafts: {
       get: (recruitmentId) =>
         jsonOk<ApplicationDraft>(http.get(`recruitments/${recruitmentId}/draft`)),
-      upsert: (recruitmentId, payload, { keepalive = false } = {}) =>
+      // keepalive — 저장이 떠 있는 동안 새로고침·탭 닫기로 문서가 내려가도 요청이 끝나게 한다.
+      upsert: (recruitmentId, payload) =>
         jsonVoid(
-          http.put(`recruitments/${recruitmentId}/draft`, {
-            json: payload,
-            keepalive: keepalive && fitsKeepaliveBody(payload),
-          }),
+          http.put(`recruitments/${recruitmentId}/draft`, { json: payload, keepalive: fitsKeepaliveBody(payload) }),
         ),
       remove: (recruitmentId) =>
         jsonVoid(http.delete(`recruitments/${recruitmentId}/draft`)),

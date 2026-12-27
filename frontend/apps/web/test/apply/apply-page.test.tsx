@@ -8,7 +8,7 @@ import { setupServer } from 'msw/node';
 import { delay, http, HttpResponse } from 'msw';
 import type { PathParams } from 'msw';
 import type { DraftAnswer, RecruitmentDetail, RecruitmentQuestionItem, UpsertDraftPayload } from '@duing/types';
-import { createApiClient } from '@duing/api';
+import { createApiClient, registerConnectivityAdapter } from '@duing/api';
 import { ApiClientProvider, applicationQueryKeys, clubQueryKeys, draftQueryKeys, recruitmentQueryKeys } from '@duing/hooks';
 
 import { applyClubDetail } from './apply-club.data';
@@ -1995,7 +1995,7 @@ describe('ApplyForm — 화면이 가려질 때 자동저장', () => {
   // 문서가 내려가면 타이머·다음 태스크는 돌지 않는다 — 이벤트 처리와 이어지는 마이크로태스크 안에서 요청이 나가야 한다.
   it('가려지면 타이머를 기다리지 않고 요청을 보낸다', async () => {
     const user = userEvent.setup();
-    renderForm();
+    const { queryClient } = renderForm();
     await user.type(screen.getByRole('textbox', { name: /지원 동기/ }), '열정');
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
     vi.useFakeTimers();
@@ -2007,6 +2007,60 @@ describe('ApplyForm — 화면이 가려질 때 자동저장', () => {
       vi.useRealTimers();
       fetchSpy.mockRestore();
     }
+    // 이 PUT 이 다음 테스트의 핸들러에 잡히지 않게 끝까지 기다린다.
+    await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+  });
+
+  // 떠 있는 디바운스 저장과 같은 답은 가려질 때 다시 보내지 않는다 — 그 저장 자체가 문서가 내려가도 끝나야 한다.
+  it('디바운스 저장도 keepalive 로 보낸다', async () => {
+    const keepaliveFlags: boolean[] = [];
+    server.use(
+      http.put(`*/recruitments/${RECRUITMENT_ID}/draft`, ({ request }) => {
+        keepaliveFlags.push(request.keepalive);
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderForm();
+
+    await user.type(screen.getByRole('textbox', { name: /지원 동기/ }), '열정');
+    await waitFor(() => expect(keepaliveFlags).toEqual([true]), { timeout: 4000 });
+  });
+
+  // Safari 는 문서가 내려갈 때 visibilitychange 가 오지 않을 수 있다. pagehide 는 아직 visible 일 때 온다.
+  it('pagehide 만 와도 보내고, 바로 이어 가려짐이 와도 한 번만 보낸다', async () => {
+    const draftBodies: UpsertDraftPayload[] = [];
+    server.use(recordDraftSave(draftBodies));
+    const user = userEvent.setup();
+    const { queryClient } = renderForm();
+    await user.type(screen.getByRole('textbox', { name: /지원 동기/ }), '열정');
+
+    // 두 이벤트 사이에 렌더가 끼지 않게 한 act 로 묶는다 — 문서가 내려갈 때와 같은 순서다.
+    act(() => {
+      window.dispatchEvent(new Event('pagehide'));
+      expect(queryClient.getMutationCache().getAll()).toHaveLength(1);
+      changeVisibility('hidden');
+    });
+    expect(queryClient.getMutationCache().getAll()).toHaveLength(1);
+    await waitFor(() => expect(draftBodies).toEqual([{ answers: [{ questionId: TEXT_QUESTION_ID, values: ['열정'] }] }]));
+  });
+
+  // 메인 스레드가 바빠 2초를 넘긴 채 가려지면 WebKit 은 React 렌더(타이머 정리)보다 밀린 타이머를 먼저 돌린다.
+  it('가려질 때 보낸 직후 밀린 디바운스 타이머가 렌더보다 먼저 돌아도 같은 답을 한 번만 보낸다', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const { queryClient } = renderForm();
+    try {
+      fireEvent.change(screen.getByRole('textbox', { name: /지원 동기/ }), { target: { value: '열정' } });
+      act(() => {
+        vi.advanceTimersByTime(1999);
+        changeVisibility('hidden');
+        vi.advanceTimersByTime(1);
+      });
+      expect(queryClient.getMutationCache().getAll()).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+    await waitFor(() => expect(queryClient.isMutating()).toBe(0));
   });
 
   it('열기만 했거나 300자를 넘긴 답이 있으면 가려져도 보내지 않는다', async () => {
@@ -2183,6 +2237,24 @@ describe('자동저장 — 보내는 때와 재전송', () => {
     expect(await screen.findByText(/^마지막 저장 /, {}, { timeout: 7000 })).toBeInTheDocument();
     expect(draftPutCount).toBe(2);
   }, 15_000);
+
+  // 응답을 기다리지 않고 실패하면 오류 → 저장 중 → 오류가 한 렌더로 합쳐진다 — 그래도 재시도 타이머가 다시 걸려야 한다.
+  it('오프라인처럼 곧바로 실패해도 2초마다 다시 보낸다', async () => {
+    let draftPutAttempts = 0;
+    registerConnectivityAdapter((request) => {
+      if (request?.method !== 'PUT') return true;
+      draftPutAttempts += 1;
+      return false;
+    });
+    try {
+      const user = userEvent.setup();
+      renderForm();
+      await user.type(screen.getByRole('textbox', { name: /지원 동기/ }), '열정');
+      await waitFor(() => expect(draftPutAttempts).toBe(3), { timeout: 8000 });
+    } finally {
+      registerConnectivityAdapter(null);
+    }
+  }, 12_000);
 
   // 재시도 저장 중에 오류 문구가 빠지면 모바일 상단 바가 둘째 줄을 잃어 2초마다 높이가 바뀌고, 입력 중인 칸이 밀린다.
   it('오류 뒤 다시 저장하는 동안에도 오류 문구와 둘째 줄 배치를 그대로 두고 옆에 스피너를 띄운다', async () => {
