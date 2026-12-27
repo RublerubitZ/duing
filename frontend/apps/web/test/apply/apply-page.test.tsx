@@ -22,6 +22,7 @@ vi.mock('next/navigation', () => ({
   useParams: () => ({ recruitmentId: '42' }),
 }));
 
+import { ToastProvider } from '@/app/_components/toast/ToastProvider';
 import { hasPendingSelfTraversal } from '@/app/_lib/backDismiss';
 import { ApplyForm } from '@/app/apply/[recruitmentId]/_components/ApplyForm';
 import ApplyPage from '@/app/apply/[recruitmentId]/page';
@@ -219,7 +220,9 @@ function renderForm(opts: RecruitmentDetailMockOpts = {}, { restoredDraft = fals
   function Wrapper({ children }: { children: ReactNode }) {
     return (
       <ApiClientProvider client={apiClient}>
-        <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+        <QueryClientProvider client={queryClient}>
+          <ToastProvider>{children}</ToastProvider>
+        </QueryClientProvider>
       </ApiClientProvider>
     );
   }
@@ -2941,15 +2944,15 @@ describe('ApplyForm — 문구·시각', () => {
 });
 
 describe('ApplyForm — 포커스·스크롤 후속', () => {
-  type MediaQueryStubOptions = { desktop: boolean };
+  type MediaQueryStubOptions = { desktop: boolean; short?: boolean };
 
-  /** jsdom 에는 matchMedia 가 없다 — 1024px 이상 여부만 정해 스텁한다. 걷기는 호출처가 Reflect.deleteProperty 로. */
-  function stubDesktopMediaQuery({ desktop }: MediaQueryStubOptions) {
+  /** jsdom 에는 matchMedia 가 없다 — 1024px 이상·높이 400px 이하 여부만 정해 스텁한다. 걷기는 호출처가 Reflect.deleteProperty 로. */
+  function stubDesktopMediaQuery({ desktop, short = false }: MediaQueryStubOptions) {
     Object.defineProperty(window, 'matchMedia', {
       configurable: true,
       writable: true,
       value: (query: string) => ({
-        matches: query === '(min-width: 1024px)' && desktop,
+        matches: (query === '(min-width: 1024px)' && desktop) || (query === '(max-height: 400px)' && short),
         media: query,
         onchange: null,
         addListener: () => undefined,
@@ -3123,6 +3126,61 @@ describe('ApplyForm — 포커스·스크롤 후속', () => {
         Reflect.deleteProperty(window, 'matchMedia');
       }
     });
+  });
+
+  describe('짧은 화면의 임시저장 실패 알림', () => {
+    afterEach(() => {
+      Reflect.deleteProperty(window, 'matchMedia');
+    });
+
+    /** 자동저장이 늘 500 으로 실패하게 하고 몇 번 보냈는지 센다. */
+    function mockFailingDraftSave() {
+      const draftSave = { count: 0 };
+      server.use(
+        http.put(`*/recruitments/${RECRUITMENT_ID}/draft`, () => {
+          draftSave.count += 1;
+          return HttpResponse.json({ ok: false, data: null, message: '일시적인 오류가 발생했습니다.' }, { status: 500 });
+        }),
+      );
+      return draftSave;
+    }
+
+    it('상단 바가 흐름에 놓이는 화면이면 실패로 바뀔 때 토스트로 한 번만 알리고, 낭독 영역은 비워 두 번 읽히지 않게 한다', async () => {
+      stubDesktopMediaQuery({ desktop: false, short: true });
+      const draftSave = mockFailingDraftSave();
+      const user = userEvent.setup();
+      renderForm();
+
+      await user.type(screen.getByRole('textbox', { name: /지원 동기/ }), '열정');
+      expect(await screen.findByRole('alert', {}, { timeout: 4000 })).toHaveTextContent(AUTOSAVE_FAILED_TEXT);
+      expect(screen.getByTestId('apply-autosave-announcer')).toBeEmptyDOMElement();
+      expect(within(screen.getByRole('banner')).getByText(AUTOSAVE_FAILED_TEXT)).toBeInTheDocument();
+
+      // 떠 있는 동안은 토스트가 같은 문구를 스스로 거른다 — 닫은 뒤 다시 실패할 때 새로 뜨지 않는지 본다.
+      await user.click(screen.getByRole('button', { name: '알림 닫기' }));
+      await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+      const failedCountAtClose = draftSave.count;
+      await waitFor(() => expect(draftSave.count).toBe(failedCountAtClose + 2), { timeout: 7000 });
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(screen.getByTestId('apply-autosave-announcer')).toBeEmptyDOMElement();
+    }, 15_000);
+
+    it.each([
+      ['높이가 400px 를 넘으면', { desktop: false, short: false }],
+      ['폭이 1024px 이상이면', { desktop: true, short: true }],
+    ])('%s 토스트 없이 낭독 영역으로만 알린다', async (_screenSize, mediaQueries) => {
+      stubDesktopMediaQuery(mediaQueries);
+      mockFailingDraftSave();
+      const user = userEvent.setup();
+      renderForm();
+
+      await user.type(screen.getByRole('textbox', { name: /지원 동기/ }), '열정');
+      await waitFor(
+        () => expect(screen.getByTestId('apply-autosave-announcer')).toHaveTextContent(AUTOSAVE_FAILED_TEXT),
+        { timeout: 4000 },
+      );
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    }, 10_000);
   });
 
   describe('제출 확인 창이 닫힐 때 포커스', () => {
