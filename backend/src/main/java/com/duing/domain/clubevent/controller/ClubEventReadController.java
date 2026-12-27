@@ -4,6 +4,7 @@ import com.duing.domain.clubevent.api.ClubEventReadApi;
 import com.duing.domain.clubevent.controller.dto.response.ClubEventCardResponse;
 import com.duing.domain.clubevent.controller.dto.response.ClubEventDetailResponse;
 import com.duing.domain.clubevent.service.ClubEventService;
+import com.duing.domain.clubmember.entity.ClubMember;
 import com.duing.domain.clubmember.service.ClubAuthService;
 import com.duing.global.auth.UserPrincipal;
 import com.duing.global.response.ApiResponse;
@@ -30,8 +31,9 @@ public class ClubEventReadController implements ClubEventReadApi {
             Long clubId, LocalDate from, LocalDate to,
             @AuthenticationPrincipal UserPrincipal currentUser
     ) {
-        clubAuthService.requireActiveMember(currentUser.id(), clubId);
-        return ResponseEntity.ok(ApiResponse.success(eventService.listWindow(clubId, from, to)));
+        ClubMember viewer = clubAuthService.requireActiveMember(currentUser.id(), clubId);
+        return ResponseEntity.ok(ApiResponse.success(
+                eventService.listWindow(clubId, from, to, viewer.canManageClub())));
     }
 
     @Override
@@ -39,7 +41,8 @@ public class ClubEventReadController implements ClubEventReadApi {
             Long clubId, Long eventId,
             @AuthenticationPrincipal UserPrincipal currentUser
     ) {
-        clubAuthService.requireActiveMember(currentUser.id(), clubId);
-        return ResponseEntity.ok(ApiResponse.success(eventService.getDetail(clubId, eventId)));
+        ClubMember viewer = clubAuthService.requireActiveMember(currentUser.id(), clubId);
+        return ResponseEntity.ok(ApiResponse.success(
+                eventService.getDetail(clubId, eventId, viewer.canManageClub())));
     }
 }

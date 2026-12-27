@@ -14,10 +14,10 @@ public interface ClubEventService {
     Long create(CreateClubEventCommand command);
     void update(UpdateClubEventCommand command);
     void delete(Long clubId, Long eventId);
-    List<ClubEventCardResponse> listWindow(Long clubId, LocalDate from, LocalDate to);
+    List<ClubEventCardResponse> listWindow(Long clubId, LocalDate from, LocalDate to, boolean managerView);
     List<AdminClubEventCardResponse> listWindowForAdmin(LocalDate from, LocalDate to);
     List<AdminClubEventCardResponse> listWindowForMyClubs(Long userId, LocalDate from, LocalDate to);
-    ClubEventDetailResponse getDetail(Long clubId, Long eventId);
+    ClubEventDetailResponse getDetail(Long clubId, Long eventId, boolean managerView);
     List<PublicClubEventCardResponse> listPublicWindow(LocalDate from, LocalDate to);
     PublicClubEventDetailResponse getPublicDetail(Long eventId);
 

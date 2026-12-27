@@ -10,6 +10,10 @@ import com.duing.domain.clubevent.exception.ClubEventException;
 import com.duing.domain.clubevent.repository.ClubEventRepository;
 import com.duing.domain.clubevent.service.dto.command.CreateClubEventCommand;
 import com.duing.domain.clubevent.service.dto.command.UpdateClubEventCommand;
+import com.duing.domain.promotion.entity.ClubPromotionActionType;
+import com.duing.domain.promotion.entity.ClubPromotionAdminAction;
+import com.duing.domain.promotion.entity.ClubPromotionTargetType;
+import com.duing.domain.promotion.repository.ClubPromotionAdminActionRepository;
 import com.duing.domain.user.entity.User;
 import com.duing.domain.user.repository.UserRepository;
 import com.duing.global.file.UploadedObjectService;
@@ -19,6 +23,7 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,6 +42,7 @@ public class GeneralClubEventService implements ClubEventService {
     private final UserRepository userRepository;
     private final ClubEventWriter eventWriter;
     private final UploadedObjectService uploadedObjectService;
+    private final ClubPromotionAdminActionRepository adminActionRepository;
     private final Clock clock;
 
     @Override
@@ -68,10 +74,10 @@ public class GeneralClubEventService implements ClubEventService {
     }
 
     @Override
-    public List<ClubEventCardResponse> listWindow(Long clubId, LocalDate from, LocalDate to) {
+    public List<ClubEventCardResponse> listWindow(Long clubId, LocalDate from, LocalDate to, boolean managerView) {
         Window window = resolveWindow(from, to);
         return eventRepository.findWindow(clubId, window.from(), window.to()).stream()
-                .map(ClubEventCardResponse::from)
+                .map(event -> ClubEventCardResponse.from(event, managerView))
                 .toList();
     }
 
@@ -104,7 +110,7 @@ public class GeneralClubEventService implements ClubEventService {
     }
 
     @Override
-    public ClubEventDetailResponse getDetail(Long clubId, Long eventId) {
+    public ClubEventDetailResponse getDetail(Long clubId, Long eventId, boolean managerView) {
         ClubEvent event = eventRepository.findById(eventId)
                 .orElseThrow(ClubEventException.ClubEventNotFoundException::new);
         if (!event.getClubId().equals(clubId)) {
@@ -112,7 +118,23 @@ public class GeneralClubEventService implements ClubEventService {
         }
         // created_by 는 users 외래키라 비는 경우는 탈퇴(soft delete)뿐이다 — 이름 자리만 응답에서 채운다.
         User creator = userRepository.findById(event.getCreatedBy()).orElse(null);
-        return ClubEventDetailResponse.from(event, creator);
+        return ClubEventDetailResponse.from(event, creator, managerView ? managementOf(event) : null);
+    }
+
+    // 내린 사유와 고친 사유를 따로 찾는다 — 마지막 조치 하나만 보면 내린 뒤 고쳤을 때 내린 사유가 사라진다.
+    private ClubEventDetailResponse.Management managementOf(ClubEvent event) {
+        Optional<ClubPromotionAdminAction> latestHide = event.getPublicHiddenAt() == null
+                ? Optional.empty() : latestAction(event, ClubPromotionActionType.HIDE);
+        Optional<ClubPromotionAdminAction> latestEdit = latestAction(event, ClubPromotionActionType.EDIT);
+        return new ClubEventDetailResponse.Management(event.isPublicEvent(),
+                event.getPublicHiddenAt(), latestHide.map(ClubPromotionAdminAction::getReason).orElse(null),
+                latestEdit.map(ClubPromotionAdminAction::getCreatedAt).orElse(null),
+                latestEdit.map(ClubPromotionAdminAction::getReason).orElse(null));
+    }
+
+    private Optional<ClubPromotionAdminAction> latestAction(ClubEvent event, ClubPromotionActionType action) {
+        return adminActionRepository.findFirstByTargetTypeAndTargetIdAndActionOrderByIdDesc(
+                ClubPromotionTargetType.EVENT, event.getId(), action);
     }
 
     @Override

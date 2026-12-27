@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.duing.domain.clubevent.repository.ClubEventRepository;
+import com.duing.domain.promotion.repository.ClubPromotionAdminActionRepository;
 import com.duing.domain.user.repository.UserRepository;
 import com.duing.global.file.UploadedObjectService;
 import java.time.Clock;
@@ -43,10 +44,11 @@ class GeneralClubEventServiceKstWindowTest {
         Clock fixedClock = Clock.fixed(kstToday.atStartOfDay(SEOUL).toInstant(), SEOUL);
         GeneralClubEventService service =
                 new GeneralClubEventService(eventRepository, userRepository,
-                        mock(ClubEventWriter.class), mock(UploadedObjectService.class), fixedClock);
+                        mock(ClubEventWriter.class), mock(UploadedObjectService.class),
+                        mock(ClubPromotionAdminActionRepository.class), fixedClock);
         when(eventRepository.findWindow(eq(CLUB_ID), any(), any())).thenReturn(List.of());
 
-        service.listWindow(CLUB_ID, null, null);
+        service.listWindow(CLUB_ID, null, null, false);
 
         ArgumentCaptor<LocalDateTime> fromCaptor = ArgumentCaptor.forClass(LocalDateTime.class);
         ArgumentCaptor<LocalDateTime> toCaptor = ArgumentCaptor.forClass(LocalDateTime.class);
@@ -62,7 +64,8 @@ class GeneralClubEventServiceKstWindowTest {
         Clock fixedClock = Clock.fixed(kstToday.atStartOfDay(SEOUL).toInstant(), SEOUL);
         GeneralClubEventService service =
                 new GeneralClubEventService(eventRepository, userRepository,
-                        mock(ClubEventWriter.class), mock(UploadedObjectService.class), fixedClock);
+                        mock(ClubEventWriter.class), mock(UploadedObjectService.class),
+                        mock(ClubPromotionAdminActionRepository.class), fixedClock);
         when(eventRepository.findWindowMyClubs(eq(USER_ID), any(), any())).thenReturn(List.of());
 
         service.listWindowForMyClubs(USER_ID, null, null);
