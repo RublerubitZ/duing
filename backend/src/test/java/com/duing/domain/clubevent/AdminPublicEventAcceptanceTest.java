@@ -133,16 +133,25 @@ class AdminPublicEventAcceptanceTest extends PublicClubEventTestBase {
     }
 
     @Test
-    @DisplayName("내리는 사유가 200자를 넘으면 400 이고, 행사는 공개 그대로이며 기록도 남지 않는다")
-    void rejectsTooLongHideReason() {
+    @DisplayName("사유가 200자를 넘으면 수정·내리기·삭제 모두 400 이고, 행사도 기록도 바뀌지 않는다")
+    void rejectsTooLongReason() {
         Long eventId = createPublicEvent("정기공연");
+        String tooLongReason = "가".repeat(201);
 
-        changeHidden(adminToken, eventId, Map.of("hidden", true, "reason", "가".repeat(201)))
+        // DB 길이 초과도 400 이라 상태 코드만으로는 입력 검증이 걸렸는지 알 수 없다 — 문구까지 본다.
+        changeHidden(adminToken, eventId, Map.of("hidden", true, "reason", tooLongReason))
                 .statusCode(HttpStatus.BAD_REQUEST.value())
-                // DB 길이 초과도 400 이라 상태 코드만으로는 입력 검증이 걸렸는지 알 수 없다.
+                .body("message", containsString("사유는 200자 이하여야 합니다."));
+        edit(adminToken, eventId, Map.of("title", "바꾼 제목", "reason", tooLongReason))
+                .statusCode(HttpStatus.BAD_REQUEST.value())
+                .body("message", containsString("사유는 200자 이하여야 합니다."));
+        delete(adminToken, eventId, Map.of("reason", tooLongReason))
+                .statusCode(HttpStatus.BAD_REQUEST.value())
                 .body("message", containsString("사유는 200자 이하여야 합니다."));
 
-        assertPublicDetail(eventId, HttpStatus.OK);
+        RestAssured.given().when().get("/api/v1/public-events/" + eventId).then()
+                .statusCode(HttpStatus.OK.value())
+                .body("data.title", equalTo("정기공연"));
         assertThat(actions(eventId)).isEmpty();
     }
 
