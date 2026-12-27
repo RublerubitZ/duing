@@ -85,8 +85,9 @@ public class GeneralAdminPublicEventService implements AdminPublicEventService {
     }
 
     // 부원 전용 일정은 총동연이 손댈 수 없다 — 공개 여부는 잠근 뒤에 본다.
-    // 폐쇄는 동아리 행부터 잠가 순서가 반대지만, 조치 기록의 club 외래키 잠금(KEY SHARE)은 그 잠금(FOR NO KEY UPDATE)을
-    // 기다리지 않아 교착이 되지 않는다(GeneralClubClosureService 의 잠금 순서 주석과 같은 이유).
+    // 동아리 폐쇄와 겹쳐도 엇갈리지 않는다 — 행사와 포스터 파일은 폐쇄도 같은 순서(행사 → 파일)로 잠그고
+    // (GeneralClubEventService#removeAllOnClubClosure 의 flush), 폐쇄가 먼저 잠근 동아리 행(FOR NO KEY UPDATE)은
+    // 조치 기록의 club 외래키 잠금(KEY SHARE)을 막지 않는다.
     private ClubEvent lockPublicEvent(Long eventId) {
         return eventRepository.findByIdForUpdate(eventId)
                 .filter(ClubEvent::isPublicEvent)

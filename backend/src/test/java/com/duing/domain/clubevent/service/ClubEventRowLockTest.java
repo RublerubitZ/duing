@@ -8,10 +8,16 @@ import com.duing.common.fixture.ClubFixture;
 import com.duing.common.fixture.UserFixture;
 import com.duing.domain.club.repository.ClubRepository;
 import com.duing.domain.clubevent.exception.ClubEventException;
+import com.duing.domain.clubevent.repository.ClubEventRepository;
 import com.duing.domain.clubevent.service.dto.command.ChangePublicEventHiddenCommand;
 import com.duing.domain.clubevent.service.dto.command.CreateClubEventCommand;
+import com.duing.domain.clubevent.service.dto.command.DeletePublicEventByAdminCommand;
 import com.duing.domain.clubevent.service.dto.command.UpdateClubEventCommand;
 import com.duing.domain.user.repository.UserRepository;
+import com.duing.global.file.FilePurpose;
+import com.duing.global.file.entity.UploadedObject;
+import com.duing.global.file.repository.UploadedObjectRepository;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -32,15 +38,20 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 총동연 내리기가 커밋되기 직전에 들어온 다른 쓰기가 내린 표시를 옛 값으로 덮지 않는지 본다.
+ * 총동연 내리기가 커밋되기 직전에 들어온 다른 쓰기가 내린 표시를 옛 값으로 덮지 않는지,
+ * 폐쇄와 행사 삭제가 행사·포스터 행을 서로 반대 순서로 잠가 교착하지 않는지 본다.
  * 기법은 ClubWritePathsRowLockTest 와 같다 — 경쟁 트랜잭션이 행을 쥔 채 멈춘 사이 요청을 보내고, 풀린 뒤의 결과로 판정한다.
  */
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest
 class ClubEventRowLockTest extends IntegrationTestBase {
 
+    private static final String POSTER_KEY = "global-event/cover/lock.jpg";
+
     @Autowired ClubEventService clubEventService;
     @Autowired AdminPublicEventService adminPublicEventService;
+    @Autowired ClubEventRepository clubEventRepository;
+    @Autowired UploadedObjectRepository uploadedObjectRepository;
     @Autowired ClubRepository clubRepository;
     @Autowired UserRepository userRepository;
     @Autowired TransactionTemplate transactionTemplate;
@@ -55,9 +66,12 @@ class ClubEventRowLockTest extends IntegrationTestBase {
         adminId = userRepository.save(UserFixture.admin()).getId();
         clubId = clubRepository.save(ClubFixture.academic("겹침 동아리")).getId();
         jdbcTemplate.update("UPDATE club SET status = 'ACTIVE' WHERE id = ?", clubId);
+        // 추적 행이 있어야 포스터를 놓을 때 그 행을 실제로 잠근다.
+        uploadedObjectRepository.save(
+                UploadedObject.pending(POSTER_KEY, FilePurpose.GLOBAL_EVENT_COVER, adminId, Instant.now()));
         LocalDateTime startAt = LocalDate.now(ZoneId.of("Asia/Seoul")).plusDays(3).atTime(19, 0);
         eventId = clubEventService.create(new CreateClubEventCommand(clubId, adminId, "정기공연", "설명",
-                startAt, startAt.plusHours(2), "대강당", true, "/files/stub/global-event/cover/lock.jpg", null));
+                startAt, startAt.plusHours(2), "대강당", true, "/files/stub/" + POSTER_KEY, null));
     }
 
     private void hide() {
@@ -107,9 +121,31 @@ class ClubEventRowLockTest extends IntegrationTestBase {
         assertThat(actionCount()).isZero();
     }
 
+    @Test
+    @DisplayName("총동연이 행사를 지우는 도중 동아리가 폐쇄돼도 둘 다 끝나고, 행사는 지워지고 포스터를 놓으며 기록은 한 줄이다")
+    void adminDeleteAndClubClosureDoNotDeadlock() throws Exception {
+        // 삭제가 행사 행만 잠그고 포스터 행은 아직 잠그지 않은 틈에 폐쇄가 들어온다.
+        Outcome outcome = requestWhileRivalHolds(
+                () -> clubEventRepository.findByIdForUpdate(eventId).orElseThrow(),
+                () -> adminPublicEventService.delete(new DeletePublicEventByAdminCommand(eventId, adminId, "사유")),
+                () -> clubEventService.removeAllOnClubClosure(clubId));
+
+        assertThat(outcome.rivalFailure()).as("총동연 삭제").isNull();
+        assertThat(outcome.requestFailure()).as("동아리 폐쇄").isNull();
+        assertThat(eventRow().get("deleted_at")).isNotNull();
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT status FROM uploaded_object WHERE storage_key = ?", String.class, POSTER_KEY)).isEqualTo("RELEASED");
+        assertThat(actionCount()).isEqualTo(1);
+    }
+
     private record Outcome(Throwable rivalFailure, Throwable requestFailure) {}
 
     private Outcome requestWhileRivalHolds(Runnable rivalWork, Runnable request) throws Exception {
+        return requestWhileRivalHolds(rivalWork, () -> { }, request);
+    }
+
+    /** rivalRest 는 요청이 잠금 대기에 들어간 뒤 경쟁 트랜잭션이 커밋 전에 이어서 할 일이다. */
+    private Outcome requestWhileRivalHolds(Runnable rivalWork, Runnable rivalRest, Runnable request) throws Exception {
         CountDownLatch rivalHoldsLock = new CountDownLatch(1);
         CountDownLatch rivalMayCommit = new CountDownLatch(1);
         ExecutorService executor = Executors.newFixedThreadPool(2);
@@ -119,6 +155,7 @@ class ClubEventRowLockTest extends IntegrationTestBase {
                 transaction.flush();
                 rivalHoldsLock.countDown();
                 awaitQuietly(rivalMayCommit);
+                rivalRest.run();
             })));
             assertThat(rivalHoldsLock.await(15, TimeUnit.SECONDS)).as("경쟁 트랜잭션이 잠금을 쥔 채 멈춤").isTrue();
             Future<Throwable> requesting = executor.submit(capture(request));
