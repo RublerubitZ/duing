@@ -681,6 +681,7 @@ export function isWebLoginRequest(request: Request): boolean {
 }
 
 // 브라우저는 keepalive 요청의 본문 합이 64KiB(65,536바이트)를 넘으면 거부한다 — 여유를 두고 이보다 크면 keepalive 없이 보낸다.
+// 한도는 문서가 띄운 keepalive 요청 전체(분석 전송 포함)가 나눠 써, 이 검사를 통과하고도 드물게 곧바로 실패할 수 있다 — 호출처가 다시 보낸다.
 const KEEPALIVE_BODY_MAX_BYTES = 60_000;
 const fitsKeepaliveBody = (payload: unknown): boolean =>
   new TextEncoder().encode(JSON.stringify(payload)).length <= KEEPALIVE_BODY_MAX_BYTES;

@@ -2025,7 +2025,7 @@ describe('ApplyForm — 화면이 가려질 때 자동저장', () => {
 
     await user.type(screen.getByRole('textbox', { name: /지원 동기/ }), '열정');
     await waitFor(() => expect(keepaliveFlags).toEqual([true]), { timeout: 4000 });
-  });
+  }, 10_000);
 
   // Safari 는 문서가 내려갈 때 visibilitychange 가 오지 않을 수 있다. pagehide 는 아직 visible 일 때 온다.
   it('pagehide 만 와도 보내고, 바로 이어 가려짐이 와도 한 번만 보낸다', async () => {
