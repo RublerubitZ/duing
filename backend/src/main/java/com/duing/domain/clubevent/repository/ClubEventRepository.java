@@ -36,6 +36,16 @@ public interface ClubEventRepository extends JpaRepository<ClubEvent, Long> {
     @Query(SELECT_PUBLIC_EVENT + " AND e.id = :eventId")
     Optional<PublicClubEventRow> findPublicById(@Param("eventId") Long eventId);
 
+    /** 동아리 운영 중단·재개 때 다시 만들 공개 상세 — 지난 행사는 24시간 주기와 브라우저 재조회에 맡긴다. */
+    @Query("""
+        SELECT e.id FROM ClubEvent e
+        WHERE e.clubId = :clubId
+          AND e.publicEvent = TRUE
+          AND e.publicHiddenAt IS NULL
+          AND e.endAt >= :now
+    """)
+    List<Long> findUnfinishedPublicEventIds(@Param("clubId") Long clubId, @Param("now") LocalDateTime now);
+
     List<ClubEvent> findAllByClubId(Long clubId);
 
     @Query("""

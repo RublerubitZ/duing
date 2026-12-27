@@ -1,5 +1,6 @@
 package com.duing.global.frontend;
 
+import com.duing.global.frontend.event.ClubPublicEventChangedEvent;
 import com.duing.global.frontend.event.ClubPublicPageChangedEvent;
 import com.duing.global.monitoring.event.ClubClosedEvent;
 import com.duing.global.monitoring.event.ClubStatusChangedEvent;
@@ -21,13 +22,14 @@ import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
- * 동아리 상세가 바뀐 커밋 뒤 프론트에 그 상세({@code /clubs/{id}}) 재생성을 요청한다(#1356) — ISR 서버 HTML 에
- * 숨김·삭제·수정을 바로 반영한다. 브라우저는 원래 마운트 재요청으로 최신을 보므로 크롤러·JS 없는 첫 화면이 대상이다.
+ * 동아리 상세가 바뀐 커밋 뒤 프론트에 그 상세({@code /clubs/{id}}) 재생성을 요청한다(#1356) — 공개 행사 상세
+ * ({@code /events/{id}})도 같은 방식이다. ISR 서버 HTML 에 숨김·삭제·수정을 바로 반영한다. 브라우저는 원래 마운트
+ * 재요청으로 최신을 보므로 크롤러·JS 없는 첫 화면이 대상이다.
  *
  * <p>커밋 뒤(AFTER_COMMIT)에만 받아 롤백된 변경은 요청하지 않고, {@code @Async} 전용 실행기라 커밋한 요청 스레드를
  * 막지 않는다({@link FrontendRevalidationAsyncConfig}). 연속 실패 집계·Slack 알림 없이 보낸다 — 실패는 요청기의 WARN
  * 뿐이고, 상세는 프론트의 자체 재생성 주기가 상한이다. 요청기는 던지지 않으므로 비동기 예외 핸들러(ERROR→Sentry)로 새지
- * 않는다. 세 이벤트 모두 발행은 반드시 {@code @Transactional} 안에서 한다 — 밖이면 {@code fallbackExecution=false} 라
+ * 않는다. 네 이벤트 모두 발행은 반드시 {@code @Transactional} 안에서 한다 — 밖이면 {@code fallbackExecution=false} 라
  * 로그 없이 버려진다(알림·카운터도 없어 드러나지 않는다).
  *
  * <p>같은 상세는 최소 간격(기본 60초)에 한 번만 요청한다 — 요청마다 Vercel 재생성(재검증 라우트·warm-up 렌더)이
@@ -44,12 +46,13 @@ import org.springframework.transaction.event.TransactionalEventListener;
 public class ClubPublicPageRevalidationListener {
 
     private static final String CLUB_DETAIL_PATH_PREFIX = "/clubs/";
+    private static final String EVENT_DETAIL_PATH_PREFIX = "/events/";
 
     private final FrontendRevalidator frontendRevalidator;
     private final Clock clock;
     private final Duration minInterval;
     private final BiConsumer<Duration, Runnable> delayedRunner;
-    // 키는 한 번이라도 바뀐 동아리 수만큼(수백)이라 만료 없이 둔다.
+    // 키는 한 번이라도 바뀐 동아리·공개 행사 수만큼(수백)이라 만료 없이 둔다.
     private final Map<String, Instant> lastRequestedAtByPath = new ConcurrentHashMap<>();
     private final Map<String, Instant> trailingRunAtByPath = new ConcurrentHashMap<>();
 
@@ -77,25 +80,31 @@ public class ClubPublicPageRevalidationListener {
     @Async(FrontendRevalidationAsyncConfig.EXECUTOR_BEAN_NAME)
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onClubPublicPageChanged(ClubPublicPageChangedEvent event) {
-        revalidateClubDetail(event.clubId());
+        revalidate(CLUB_DETAIL_PATH_PREFIX + event.clubId());
     }
 
     /** 승인·거절·운영중단·재개 — 공개 여부가 바뀐다. 운영 이벤트 record 는 바꾸지 않고 그대로 구독한다. */
     @Async(FrontendRevalidationAsyncConfig.EXECUTOR_BEAN_NAME)
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onClubStatusChanged(ClubStatusChangedEvent event) {
-        revalidateClubDetail(event.clubId());
+        revalidate(CLUB_DETAIL_PATH_PREFIX + event.clubId());
     }
 
     /** 폐쇄는 비공개(운영중단·거절) 상태에서만 시작돼 대개 같은 셸이지만, 앞선 상태 전이 요청이 유실됐다면 여기서 바로잡는다. */
     @Async(FrontendRevalidationAsyncConfig.EXECUTOR_BEAN_NAME)
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onClubClosed(ClubClosedEvent event) {
-        revalidateClubDetail(event.clubId());
+        revalidate(CLUB_DETAIL_PATH_PREFIX + event.clubId());
     }
 
-    private void revalidateClubDetail(Long clubId) {
-        String path = CLUB_DETAIL_PATH_PREFIX + clubId;
+    /** 공개 행사 상세도 같은 최소 간격 규칙을 쓴다 — 경로가 달라 같은 번호의 동아리 상세와 간격이 섞이지 않는다. */
+    @Async(FrontendRevalidationAsyncConfig.EXECUTOR_BEAN_NAME)
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void onClubPublicEventChanged(ClubPublicEventChangedEvent event) {
+        revalidate(EVENT_DETAIL_PATH_PREFIX + event.eventId());
+    }
+
+    private void revalidate(String path) {
         Instant now = clock.instant();
         Instant trailingRunAt = trailingRunAtByPath.get(path);
         if (trailingRunAt != null && now.isBefore(trailingRunAt.plus(minInterval))) {
