@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
 import { useSelectedLayoutSegment, useSelectedLayoutSegments } from 'next/navigation';
 
+import { isNavigationPending, subscribeNavigationPending } from '@/app/_lib/backDismiss';
 import { parsePositiveIdParam } from '@/app/_lib/idParam';
 
 import { ClubsRouteAnnouncer } from './ClubsRouteAnnouncer';
@@ -46,6 +47,13 @@ type Props = {
  *   (clubs-native-back.webkit E2E 가 확인). 다만 상세 맨 아래에서 세게 튕길 때 고정된 목록이 화면에 잠깐 비쳤다(시뮬레이터 녹화) —
  *   그래서 래퍼 안에 목록을 덮는 불투명 크림 막(after:)을 둔다. 목록은 그 아래에서 계속 그려진다.
  *   md 이상은 스냅숏 깜박임 보고가 없어 그대로 display:none 이다.
+ * - 상세에서 이동이 시작되면(이동 예약 — backDismiss) 그려 둔 목록을 display:none 으로 걷는다. iOS Safari 는 스와이프 백 뒤 돌아온 화면의
+ *   렌더 트리가 그 엔트리를 떠날 때 스냅숏의 절반을 넘어야 스냅숏을 걷고, 못 넘으면 3초 동안 멈춘 그림이 남는다(WebKit
+ *   ViewGestureController). 목록 밖(지원서·로그인·회원 화면)으로 나갔다 뒤로 오면 목록 없이 상세만 그려져(위 '새로 마운트하지 않는다')
+ *   떠날 때 크기(목록+상세)의 0.16~0.44배였다(2026-12-27 운영 측정). 걷어 두면 스냅숏 크기가 상세만큼이라 돌아온 화면과 같다.
+ *   예약이 풀리면(커밋·뒤로가기·failsafe) 다시 그려 둔다 — 목록 노드는 그대로다.
+ *   ponytail: 걷은 화면이 한 번 그려진 뒤에 주소가 바뀌어야 스냅숏 크기에 반영된다 — 프리페치가 끝난 링크는 그 전에 커밋될 수 있다.
+ *   iPhone 에서 그런 길이 여전히 멈추면, 목록 없이 돌아온 상세에 떠날 때만큼 빈 요소를 채워 문턱을 넘긴다.
  * - 상세(modal)는 children 래퍼 뒤에 문서 흐름으로 그린다(고정 오버레이 아님 — iOS 문서 스크롤·툴바 접힘 유지).
  * 루트 data-clubs-slot(list·page·intercepted)과 숨은 목록 래퍼의 data-clubs-hidden-list 는 테스트·QA 가 인터셉트와 전체 페이지를
  * 가르는 표식이다. 마지막 자식은 라우트 공지 영역(ClubsRouteAnnouncer)이다.
@@ -63,6 +71,7 @@ export function ClubsSlotFrame({ children, modal }: Props) {
   // 직전 커밋에 목록이 마운트돼 있었는지 — 렌더에서 읽고 커밋 뒤에 갱신한다.
   const listMountedRef = useRef(false);
   const keepsHiddenList = intercepted && childIsList && listMountedRef.current;
+  const navigationPending = useSyncExternalStore(subscribeNavigationPending, isNavigationPending, () => false);
   const rendersChildren = !intercepted || keepsHiddenList;
   const slotState = intercepted ? 'intercepted' : childIsList ? 'list' : 'page';
 
@@ -75,7 +84,7 @@ export function ClubsSlotFrame({ children, modal }: Props) {
       {rendersChildren && (
         <div
           inert={keepsHiddenList}
-          className={keepsHiddenList ? HIDDEN_LIST_CLASS : undefined}
+          className={keepsHiddenList ? (navigationPending ? 'hidden' : HIDDEN_LIST_CLASS) : undefined}
           data-clubs-hidden-list={keepsHiddenList ? 'true' : undefined}
         >
           {children}

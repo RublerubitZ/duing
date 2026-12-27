@@ -9,7 +9,7 @@ import { createApiClient } from '@duing/api';
 import { ApiClientProvider } from '@duing/hooks';
 
 import { ToastProvider } from '@/app/_components/toast/ToastProvider';
-import { clearNavigationPending } from '@/app/_lib/backDismiss';
+import { clearNavigationPending, markNavigationPending } from '@/app/_lib/backDismiss';
 
 /**
  * ClubsSlotFrame 판별 매트릭스(스펙 P1 §3.2 표·§5) — modal 경로(useSelectedLayoutSegments('modal'))·children 세그먼트로 children 을
@@ -385,6 +385,42 @@ describe('ClubsSlotFrame — 판별 매트릭스(스펙 P1 §3.2)', () => {
     expect(lastChild).toHaveAttribute('role', 'status');
     expect(lastChild).toHaveClass('sr-only');
     expect(lastChild).not.toHaveAttribute('aria-live');
+  });
+});
+
+// iOS Safari 는 스와이프 백 뒤 돌아온 화면의 렌더 트리가 떠날 때 스냅숏의 절반을 넘어야 스냅숏을 걷는다(못 넘으면 3초 멈춘 그림).
+// 그려 둔 숨은 목록이 떠나는 순간의 크기에 들어가면, 목록 없이 돌아오는 화면(지원서·로그인에서 뒤로)이 그 절반에 못 미친다.
+describe('ClubsSlotFrame — 이동이 시작되면 숨은 목록을 걷는다(스와이프 백 스냅숏 크기)', () => {
+  it('인터셉트 상세에서 이동이 예약되면 숨은 목록을 display:none 으로 걷고, 예약이 풀리면 다시 그려 둔다 — 목록 노드는 그대로다', () => {
+    navigationStore.set(LIST);
+    renderFrame();
+    navigateTo(intercepted('5', []));
+    const listWrapper = screen.getByTestId('list-probe').parentElement;
+    expectKeptHidden(listWrapper);
+
+    act(() => markNavigationPending());
+
+    expect(listWrapper).toHaveClass('hidden');
+    expect(listWrapper).not.toHaveClass('max-md:fixed');
+    expect(listWrapper).toHaveAttribute('data-clubs-hidden-list', 'true');
+    expect(listWrapper).toHaveAttribute('inert');
+
+    act(() => clearNavigationPending());
+
+    expectKeptHidden(listWrapper);
+    expect(listWrapper).not.toHaveClass('hidden');
+    expect(screen.getByTestId('list-probe').parentElement).toBe(listWrapper);
+    expect(mountCounts.list).toBe(1);
+  });
+
+  it('보이는 목록은 이동이 예약돼도 그대로 그린다', () => {
+    navigationStore.set(LIST);
+    renderFrame();
+
+    act(() => markNavigationPending());
+
+    expect(screen.getByTestId('list-probe').parentElement).not.toHaveClass('hidden');
+    expect(document.querySelector('[data-clubs-hidden-list]')).toBeNull();
   });
 });
 
