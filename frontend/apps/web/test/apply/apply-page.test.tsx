@@ -203,9 +203,9 @@ function mockClubDetailHandler() {
   return http.get('*/clubs/:clubId', () => HttpResponse.json({ ok: true, data: applyClubDetail, message: null }));
 }
 
-function mockEligibilityHandler(status: number, message: string | null = null) {
+function mockEligibilityHandler(status: number, message: string | null = null, code?: string) {
   return http.get(`*/recruitments/${RECRUITMENT_ID}/applications/eligibility`, () =>
-    HttpResponse.json({ ok: status < 300, data: null, message }, { status }),
+    HttpResponse.json({ ok: status < 300, data: null, message, code }, { status }),
   );
 }
 
@@ -841,6 +841,27 @@ describe('ApplyPage — 지원 가능 여부 딥링크 가드', () => {
     // makeRecruitment() 의 clubId 고정값(1)에 대응하는 동아리 상세로 돌아가는 링크.
     const backLink = screen.getByRole('link', { name: '동아리 페이지로 돌아가기' });
     expect(backLink).toHaveAttribute('href', '/clubs/1');
+  });
+
+  it('이미 지원한 모집이면 내 지원서 목록으로 가는 링크를 함께 보여준다', async () => {
+    server.use(mockEligibilityHandler(409, '이미 지원한 모집 공고입니다.', 'APPLICATION_ALREADY_SUBMITTED'));
+    renderApplyPage();
+
+    expect(await screen.findByRole('link', { name: '내 지원서 보기' })).toHaveAttribute('href', '/me/applications');
+    expect(screen.getByRole('link', { name: '동아리 페이지로 돌아가기' })).toHaveAttribute('href', '/clubs/1');
+  });
+
+  it.each([
+    ['마감된 모집 공고에는 지원할 수 없습니다.', 'RECRUITMENT_CLOSED'],
+    // 이미 소속도 같은 409 인데 코드가 없다 — 상태 코드만 보면 낸 적 없는 지원서로 보내게 된다.
+    ['이미 해당 동아리 소속이라 일반 모집에는 지원할 수 없습니다.', undefined],
+  ])('이미 지원이 아닌 거절(%s)에는 내 지원서 링크를 두지 않는다', async (message, code) => {
+    server.use(mockEligibilityHandler(409, message, code));
+    renderApplyPage();
+
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '동아리 페이지로 돌아가기' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: '내 지원서 보기' })).not.toBeInTheDocument();
   });
 
   // 확정 거절 목록 밖의 실패라 '데이터 없음' 조건만 막는다 — 그 조건이 빠지면 자격을 확인하지 못한 폼이 열린다.

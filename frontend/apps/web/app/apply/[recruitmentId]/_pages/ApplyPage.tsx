@@ -134,9 +134,17 @@ export function ApplyPage() {
         <p role="alert" className="rounded-[10px] bg-coral/5 px-4 py-3 text-center text-sm text-coral-deep">
           {blockedMessage}
         </p>
-        <Link href={toRoute(`/clubs/${recruitment.clubId}`)} className="btn btn-secondary">
-          동아리 페이지로 돌아가기
-        </Link>
+        <div className="flex flex-wrap justify-center gap-2">
+          {/* 제출 직후 뒤로 가기로도 이 화면에 온다 — 방금 낸 지원서로 가는 길을 둔다. */}
+          {eligibility.error instanceof ApiError && eligibility.error.code === 'APPLICATION_ALREADY_SUBMITTED' && (
+            <Link href={toRoute('/me/applications')} className="btn btn-primary">
+              내 지원서 보기
+            </Link>
+          )}
+          <Link href={toRoute(`/clubs/${recruitment.clubId}`)} className="btn btn-secondary">
+            동아리 페이지로 돌아가기
+          </Link>
+        </div>
       </div>
     );
   }
