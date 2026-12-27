@@ -134,7 +134,10 @@ export function ApplyForm({ recruitment, recruitmentId, questionItems, initialAn
     !isClosed && settledAutosaveStatus.kind === 'error' ? settledAutosaveStatus.message : '';
   // 상단 바가 흐름에 있으면 스크롤한 자리에서 실패 문구가 안 보여 토스트로 알린다. 토스트도 스스로 읽히므로(role="alert") 이때 낭독 영역은 비운다.
   // 실패로 바뀐 순간의 화면으로 정한다 — 렌더마다 재면 화면을 돌렸을 때 이미 알린 실패가 낭독 영역으로 또 읽힌다.
-  const isFailureToasted = useMemo(() => autosaveFailure !== '' && isStaticHeaderViewport(), [autosaveFailure]);
+  const isFailureToasted = useMemo(
+    () => addToast !== null && autosaveFailure !== '' && isStaticHeaderViewport(),
+    [addToast, autosaveFailure],
+  );
   useEffect(() => {
     if (isFailureToasted) addToast?.(autosaveFailure, { variant: 'error' });
   }, [isFailureToasted, autosaveFailure, addToast]);

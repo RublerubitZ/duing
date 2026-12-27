@@ -209,7 +209,12 @@ function mockEligibilityHandler(status: number, message: string | null = null, c
   );
 }
 
-function renderForm(opts: RecruitmentDetailMockOpts = {}, { restoredDraft = false }: { restoredDraft?: boolean } = {}) {
+type RenderFormOptions = { restoredDraft?: boolean; withToastProvider?: boolean };
+
+function renderForm(
+  opts: RecruitmentDetailMockOpts = {},
+  { restoredDraft = false, withToastProvider = true }: RenderFormOptions = {},
+) {
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: { retry: false, refetchOnWindowFocus: false },
@@ -221,7 +226,7 @@ function renderForm(opts: RecruitmentDetailMockOpts = {}, { restoredDraft = fals
     return (
       <ApiClientProvider client={apiClient}>
         <QueryClientProvider client={queryClient}>
-          <ToastProvider>{children}</ToastProvider>
+          {withToastProvider ? <ToastProvider>{children}</ToastProvider> : children}
         </QueryClientProvider>
       </ApiClientProvider>
     );
@@ -3185,6 +3190,19 @@ describe('ApplyForm — 포커스·스크롤 후속', () => {
       expect(screen.queryByRole('alert')).not.toBeInTheDocument();
       expect(screen.getByTestId('apply-autosave-announcer')).toBeEmptyDOMElement();
     }, 15_000);
+
+    it('토스트를 띄울 수 없으면(프로바이더 밖) 짧은 화면이어도 낭독 영역으로 알린다', async () => {
+      stubDesktopMediaQuery({ desktop: false, short: true });
+      mockFailingDraftSave();
+      const user = userEvent.setup();
+      renderForm({}, { withToastProvider: false });
+
+      await user.type(screen.getByRole('textbox', { name: /지원 동기/ }), '열정');
+      await waitFor(
+        () => expect(screen.getByTestId('apply-autosave-announcer')).toHaveTextContent(AUTOSAVE_FAILED_TEXT),
+        { timeout: 4000 },
+      );
+    }, 10_000);
 
     it.each([
       ['높이가 400px 를 넘으면', { desktop: false, short: false }],
