@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
 import { useSelectedLayoutSegment, useSelectedLayoutSegments } from 'next/navigation';
 
 import { isNavigationPending, subscribeNavigationPending } from '@/app/_lib/backDismiss';
@@ -17,6 +17,10 @@ const PASSTHROUGH_SEGMENT = '(passthrough)';
 const HIDDEN_LIST_CLASS =
   'max-md:fixed max-md:inset-0 max-md:-z-10 max-md:overflow-clip md:hidden [&_*]:![view-transition-name:none] ' +
   'max-md:after:absolute max-md:after:inset-0 max-md:after:z-50 max-md:after:bg-cream';
+
+// 예약은 Next 가 주소를 바꾸는 insertion effect 안에서 풀린다 — 그 자리에서 바로 통지를 받아 다시 그리면 dev 콘솔에 React 오류가 찍힌다.
+const subscribeNavigationPendingDeferred = (listener: () => void) =>
+  subscribeNavigationPending(() => queueMicrotask(listener));
 
 type Props = {
   children: ReactNode;
@@ -52,18 +56,16 @@ type Props = {
  *   ViewGestureController). 목록 밖(지원서·로그인·회원 화면)으로 나갔다 뒤로 오면 목록 없이 상세만 그려져(위 '새로 마운트하지 않는다')
  *   떠날 때 크기(목록+상세)의 0.16~0.44배였다(2026-12-27 운영 측정). 걷어 두면 스냅숏 크기가 상세만큼이라 돌아온 화면과 같다.
  *   예약이 풀리면(커밋·뒤로가기·failsafe) 다시 그려 둔다 — 목록 노드는 그대로다.
- *   ponytail: 걷은 화면이 한 번 그려진 뒤에 주소가 바뀌어야 스냅숏 크기에 반영된다 — 프리페치가 끝난 링크는 그 전에 커밋될 수 있다.
- *   iPhone 에서 그런 길이 여전히 멈추면, 목록 없이 돌아온 상세에 떠날 때만큼 빈 요소를 채워 문턱을 넘긴다.
- *   남는 길 — 예약 없이 떠나는 '앞으로 가기', 8초(예약 failsafe)를 넘겨 커밋되는 이동. 예약 중에 스와이프 백하면 목록이 걷힌 채라
- *   위 '숨기는 방식'의 처방(검색 바 층 유지)이 그 한 번은 빠진다.
+ *   스냅숏 크기는 주소가 바뀔 때 Safari 가 들고 있던 값이고 그 값은 레이아웃이 끝날 때 갱신된다(WebKit 소스 판독) — 프리페치가 끝난
+ *   링크는 걷은 뒤 한 프레임도 없이 커밋될 수 있어, 걷는 커밋에서 레이아웃을 한 번 강제한다.
+ *   ponytail: iPhone 에서 여전히 멈추면, 목록 없이 돌아온 상세에 떠날 때만큼 빈 요소를 채워 문턱을 넘긴다.
+ *   남는 길 — 예약 없이 떠나는 이동('앞으로 가기', 같은 탭에서 문서째 넘어가는 외부 링크), 8초(예약 failsafe)를 넘겨 커밋되는 이동,
+ *   예약이 일찍 풀리는 경우(오버레이를 닫으며 나가는 이동의 popstate). 예약 중에 스와이프 백하면 목록이 걷힌 채라 위 '숨기는 방식'의
+ *   처방(검색 바 층 유지)이 그 한 번은 빠지고, 분야 줄의 가로 스크롤 위치가 처음으로 돌아간다.
  * - 상세(modal)는 children 래퍼 뒤에 문서 흐름으로 그린다(고정 오버레이 아님 — iOS 문서 스크롤·툴바 접힘 유지).
  * 루트 data-clubs-slot(list·page·intercepted)과 숨은 목록 래퍼의 data-clubs-hidden-list 는 테스트·QA 가 인터셉트와 전체 페이지를
  * 가르는 표식이다. 마지막 자식은 라우트 공지 영역(ClubsRouteAnnouncer)이다.
  */
-// 예약은 Next 가 주소를 바꾸는 insertion effect 안에서 풀린다 — 그 자리에서 바로 다시 그리라고 하면 React 가 막는다(dev 콘솔 오류).
-const subscribeNavigationPendingDeferred = (listener: () => void) =>
-  subscribeNavigationPending(() => queueMicrotask(listener));
-
 export function ClubsSlotFrame({ children, modal }: Props) {
   const modalPath = useSelectedLayoutSegments('modal');
   const modalLeaf = modalPath[modalPath.length - 1];
@@ -83,6 +85,11 @@ export function ClubsSlotFrame({ children, modal }: Props) {
   const collapsesHiddenList = keepsHiddenList && navigationPending && keptHiddenRef.current;
   const rendersChildren = !intercepted || keepsHiddenList;
   const slotState = intercepted ? 'intercepted' : childIsList ? 'list' : 'page';
+
+  useLayoutEffect(() => {
+    // 값은 쓰지 않는다 — 읽는 것만으로 레이아웃이 돌아 걷은 크기가 Safari 에 전해진다.
+    if (collapsesHiddenList) void document.documentElement.offsetHeight;
+  }, [collapsesHiddenList]);
 
   useEffect(() => {
     listMountedRef.current = rendersChildren && childIsList;

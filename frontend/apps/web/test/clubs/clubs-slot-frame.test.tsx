@@ -2,7 +2,7 @@ import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
-import { StrictMode, useEffect, useSyncExternalStore, type ComponentProps, type ReactNode } from 'react';
+import { StrictMode, useEffect, useInsertionEffect, useSyncExternalStore, type ComponentProps, type ReactNode } from 'react';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { createApiClient } from '@duing/api';
@@ -429,6 +429,48 @@ describe('ClubsSlotFrame — 이동이 시작되면 숨은 목록을 걷는다(�
 
     expectKeptHidden(listWrapper);
     expect(classHistory.filter((className) => className.split(' ').includes('hidden'))).toEqual([]);
+  });
+
+  it('걷는 커밋에서 레이아웃을 한 번 읽는다 — 걷은 크기가 주소가 바뀌기 전에 Safari 에 전해지게', async () => {
+    navigationStore.set(LIST);
+    renderFrame();
+    navigateTo(intercepted('5', []));
+    const readLayout = vi.spyOn(document.documentElement, 'offsetHeight', 'get');
+
+    await act(async () => markNavigationPending());
+    expect(readLayout).toHaveBeenCalledTimes(1);
+
+    await act(async () => clearNavigationPending());
+    expect(readLayout).toHaveBeenCalledTimes(1);
+    readLayout.mockRestore();
+  });
+
+  it('Next 처럼 insertion effect 안에서 예약이 풀려도 React 오류를 내지 않고 목록을 다시 그려 둔다', async () => {
+    // Next 는 주소를 바꾸는 pushState 를 insertion effect 에서 부르고, 예약은 그 안에서 풀린다.
+    function CommitClearsPendingProbe() {
+      useNavigation();
+      useInsertionEffect(() => {
+        clearNavigationPending();
+      });
+      return <p data-testid="modal-probe">인터셉트 상세</p>;
+    }
+    navigationStore.set(LIST);
+    render(
+      <ClubsSlotFrame modal={<CommitClearsPendingProbe />}>
+        <ChildrenProbe />
+      </ClubsSlotFrame>,
+    );
+    navigateTo(intercepted('5', []));
+    const listWrapper = screen.getByTestId('list-probe').parentElement;
+    await act(async () => markNavigationPending());
+    expect(listWrapper).toHaveClass('hidden');
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    await act(async () => navigationStore.set(intercepted('6', [])));
+
+    expect(consoleError).not.toHaveBeenCalled();
+    consoleError.mockRestore();
+    expectKeptHidden(listWrapper);
   });
 
   it('보이는 목록은 이동이 예약돼도 그대로 그린다', async () => {
