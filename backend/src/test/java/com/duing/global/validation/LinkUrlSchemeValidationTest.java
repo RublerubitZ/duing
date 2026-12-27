@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.duing.domain.club.controller.dto.request.CreateClubRequest;
 import com.duing.domain.club.entity.ClubCategory;
+import com.duing.domain.clubevent.controller.dto.request.CreateClubEventRequest;
+import com.duing.domain.clubevent.controller.dto.request.UpdateClubEventRequest;
 import com.duing.domain.notice.controller.dto.request.CreateNoticeRequest;
 import com.duing.domain.notice.controller.dto.request.UpdateNoticeRequest;
 import com.duing.domain.promotion.controller.dto.request.CreatePromotionRequest;
@@ -18,6 +20,7 @@ import jakarta.validation.Validation;
 import jakarta.validation.Validator;
 import jakarta.validation.ValidatorFactory;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.Set;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -90,6 +93,22 @@ class LinkUrlSchemeValidationTest {
         assertThat(hasViolationOn(validator.validate(promotionRequest("https://duings.com")), "suggestedLinkUrl")).isFalse();
         assertThat(hasViolationOn(validator.validate(promotionRequest("")), "suggestedLinkUrl")).isFalse();
         assertThat(hasViolationOn(validator.validate(promotionRequest(null)), "suggestedLinkUrl")).isFalse();
+    }
+
+    @Test
+    @DisplayName("Create·UpdateClubEventRequest: linkUrl 의 javascript: 스킴은 거부, http(s)/빈값/null 은 허용된다")
+    void clubEventLinkUrlScheme() {
+        LocalDateTime startAt = LocalDateTime.now().plusDays(1);
+        for (String allowed : new String[] {"https://duings.com", "", null}) {
+            assertThat(hasViolationOn(validator.validate(new CreateClubEventRequest(
+                    "제목", "설명", startAt, startAt.plusHours(1), "장소", true, null, allowed)), "linkUrl")).isFalse();
+            assertThat(hasViolationOn(validator.validate(new UpdateClubEventRequest(
+                    null, null, null, null, null, null, null, allowed)), "linkUrl")).isFalse();
+        }
+        assertThat(hasViolationOn(validator.validate(new CreateClubEventRequest(
+                "제목", "설명", startAt, startAt.plusHours(1), "장소", true, null, JAVASCRIPT_URL)), "linkUrl")).isTrue();
+        assertThat(hasViolationOn(validator.validate(new UpdateClubEventRequest(
+                null, null, null, null, null, null, null, JAVASCRIPT_URL)), "linkUrl")).isTrue();
     }
 
     @Test

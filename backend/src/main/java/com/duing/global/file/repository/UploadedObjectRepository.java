@@ -74,8 +74,8 @@ public interface UploadedObjectRepository extends JpaRepository<UploadedObject, 
      * <p>club.logo_thumbnail_url(V133)은 서버가 만든 로고 썸네일 — 업로드 API 를 거치지 않지만 같은 LOGO 추적 행으로 기록되므로
      * 여기서도 참조로 센다(원본 URL 을 재사용한 경우는 logo_url 절이 이미 잡는다).
      *
-     * <p>soft-delete 행: 이 스캔이 삭제 시 해제(#1153)를 다루는 다섯 곳(club·club_photo(+소속 club)·notice·promotion·
-     * global_event)은 {@code deleted_at IS NULL} 만 참조로 센다 — 복구(undelete) 경로가 없는 테이블만이며, 복구 기능을
+     * <p>soft-delete 행: 이 스캔이 삭제 시 해제(#1153)를 다루는 여섯 곳(club·club_photo(+소속 club)·notice·promotion·
+     * global_event·club_event)은 {@code deleted_at IS NULL} 만 참조로 센다 — 복구(undelete) 경로가 없는 테이블만이며, 복구 기능을
      * 붙이는 쪽이 이 조건을 되돌려야 한다. promotion_request(삭제 경로 없음)·federation_inquiry_attachment(보관기간까지
      * 첨부가 살아 있어야 함)는 soft-delete 행도 참조로 센다(보수적).
      * ponytail: 후보(≤500/시)에 대해서만 실행되는 접미 LIKE seq scan — 후보가 상한을 상시 채우면 전용 참조 테이블로.
@@ -92,6 +92,7 @@ public interface UploadedObjectRepository extends JpaRepository<UploadedObject, 
                 OR EXISTS (SELECT 1 FROM promotion WHERE deleted_at IS NULL AND banner_image_url LIKE '%/' || :key)
                 OR EXISTS (SELECT 1 FROM promotion_request WHERE suggested_banner_image_url LIKE '%/' || :key)
                 OR EXISTS (SELECT 1 FROM global_event WHERE deleted_at IS NULL AND cover_image_url LIKE '%/' || :key)
+                OR EXISTS (SELECT 1 FROM club_event WHERE deleted_at IS NULL AND poster_image_url LIKE '%/' || :key)
                 OR EXISTS (SELECT 1 FROM federation_inquiry_attachment WHERE storage_key = :key)
             """, nativeQuery = true)
     boolean isReferenced(@Param("key") String storageKey);

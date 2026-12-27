@@ -10,6 +10,7 @@ import com.duing.domain.clubevent.service.dto.command.CreateClubEventCommand;
 import com.duing.domain.clubevent.service.dto.command.UpdateClubEventCommand;
 import com.duing.domain.user.entity.User;
 import com.duing.domain.user.repository.UserRepository;
+import com.duing.global.file.UploadedObjectService;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -31,17 +32,14 @@ public class GeneralClubEventService implements ClubEventService {
 
     private final ClubEventRepository eventRepository;
     private final UserRepository userRepository;
+    private final ClubEventWriter eventWriter;
+    private final UploadedObjectService uploadedObjectService;
     private final Clock clock;
 
     @Override
     @Transactional
     public Long create(CreateClubEventCommand command) {
-        ClubEvent event = ClubEvent.create(
-                command.clubId(), command.title(), command.description(),
-                command.startAt(), command.endAt(), command.location(),
-                command.createdBy()
-        );
-        return eventRepository.save(event).getId();
+        return eventWriter.create(command).getId();
     }
 
     @Override
@@ -52,8 +50,7 @@ public class GeneralClubEventService implements ClubEventService {
         if (!event.getClubId().equals(command.clubId())) {
             throw new ClubEventException.CrossClubAccessException();
         }
-        event.update(command.title(), command.description(),
-                command.startAt(), command.endAt(), command.location());
+        eventWriter.edit(event, command);
     }
 
     @Override
@@ -64,7 +61,7 @@ public class GeneralClubEventService implements ClubEventService {
         if (!event.getClubId().equals(clubId)) {
             throw new ClubEventException.CrossClubAccessException();
         }
-        eventRepository.delete(event);
+        eventWriter.delete(event);
     }
 
     @Override
@@ -94,7 +91,10 @@ public class GeneralClubEventService implements ClubEventService {
     @Override
     @Transactional
     public void removeAllOnClubClosure(Long clubId) {
-        eventRepository.deleteAll(eventRepository.findAllByClubId(clubId));
+        List<ClubEvent> events = eventRepository.findAllByClubId(clubId);
+        eventRepository.deleteAll(events);
+        // 한 번에 넘겨 키를 사전순으로 잠근다(UploadedObjectService#activate 의 교착 방지 규칙과 같다).
+        uploadedObjectService.release(events.stream().map(ClubEvent::getPosterImageUrl).toArray(String[]::new));
     }
 
     @Override

@@ -38,4 +38,16 @@ public class ClubEventException extends ApplicationException {
             super("다른 동아리의 일정에 접근할 수 없습니다.", HttpStatus.FORBIDDEN);
         }
     }
+
+    public static class PublicContentRequiredException extends ClubEventException {
+        public PublicContentRequiredException() {
+            super("공개 행사에는 장소·설명·포스터가 모두 있어야 합니다.", HttpStatus.BAD_REQUEST);
+        }
+    }
+
+    public static class InvalidPosterException extends ClubEventException {
+        public InvalidPosterException() {
+            super("포스터 이미지를 다시 올려 주세요.", HttpStatus.BAD_REQUEST);
+        }
+    }
 }

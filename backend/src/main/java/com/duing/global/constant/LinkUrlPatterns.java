@@ -5,10 +5,11 @@ package com.duing.global.constant;
  * 빈 문자열("미입력"/"비우기" 시맨틱)을 허용하고, 값이 있으면 http(s) 절대 URL 만 통과시킨다 —
  * javascript:/data: 등 스크립트 스킴이 저장된 뒤 렌더 시점에 저장형 XSS 가 되는 것을 DTO 단계에서 막는다.
  *
- * <p>같은 계약을 쓰는 필드 7곳:
+ * <p>같은 계약을 쓰는 필드 9곳:
  * 홍보 배너 생성·수정({@code linkUrl}), 홍보 요청 생성({@code suggestedLinkUrl}),
- * 공지 생성·수정({@code linkUrl}), 총동연 행사 생성·수정({@code linkUrl}).
- * 길이 상한은 도메인마다 달라(공지·홍보 2000자 / 행사 500자) 각 DTO 에 남는다.
+ * 공지 생성·수정({@code linkUrl}), 총동연 행사 생성·수정({@code linkUrl}),
+ * 동아리 일정 생성·수정({@code linkUrl}).
+ * 길이 상한은 도메인마다 달라(공지·홍보 2000자 / 행사·동아리 일정 500자) 각 DTO 에 남는다.
  *
  * <p><b>여기에 넣으면 안 되는 것</b><br>
  * 모집 공고의 {@code externalFormUrl} 은 이 패턴을 쓰지 않는다. "EXTERNAL 모드일 때만 필수" 조건을

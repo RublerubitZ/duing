@@ -5,6 +5,7 @@ import com.duing.global.entity.BaseEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import lombok.AccessLevel;
 import lombok.Builder;
@@ -28,6 +29,11 @@ public class ClubEvent extends BaseEntity {
     @Column(name = "end_at",   nullable = false) private LocalDateTime endAt;
     @Column(length = 200)                       private String location;
     @Column(name = "created_by", nullable = false) private Long createdBy;
+    @Column(name = "is_public", nullable = false) private boolean publicEvent;
+    @Column(name = "poster_image_url", length = 500) private String posterImageUrl;
+    @Column(name = "link_url", length = 500)     private String linkUrl;
+    /** 총동연이 공개를 내린 시각. 값이 있으면 운영진이 공개를 다시 켜도 보이지 않는다. */
+    @Column(name = "public_hidden_at")           private Instant publicHiddenAt;
 
     @Builder(access = AccessLevel.PRIVATE)
     private ClubEvent(Long clubId, String title, String description,
@@ -66,6 +72,25 @@ public class ClubEvent extends BaseEntity {
         if (startAt != null) this.startAt = startAt;
         if (endAt != null) this.endAt = endAt;
         if (location != null) this.location = blankToNull(location);
+    }
+
+    /**
+     * 공개 설정을 바꾼다. null 은 유지, 빈 문자열은 비우기다. {@link #create}·{@link #update} 뒤에 항상 불러
+     * 저장될 최종 값으로 공개 규칙(장소·설명·포스터 필수)을 검사한다.
+     */
+    public void updatePublicSettings(Boolean publicEvent, String posterImageUrl, String linkUrl) {
+        if (publicEvent != null) this.publicEvent = publicEvent;
+        if (posterImageUrl != null) this.posterImageUrl = blankToNull(posterImageUrl);
+        if (linkUrl != null) this.linkUrl = blankToNull(linkUrl);
+        if (this.publicEvent && (blankToNull(location) == null || blankToNull(description) == null
+                || this.posterImageUrl == null)) {
+            throw new ClubEventException.PublicContentRequiredException();
+        }
+    }
+
+    /** 일정 자체의 공개 여부. 동아리가 운영 중인지는 조회 쿼리가 함께 본다. */
+    public boolean isOpenToPublic() {
+        return publicEvent && publicHiddenAt == null;
     }
 
     private static void validatePeriod(LocalDateTime start, LocalDateTime end) {
