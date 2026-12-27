@@ -7,6 +7,7 @@ import { ApiError } from '@duing/api';
 import { useLinkKakaoMutation, useLoginMutation } from '@duing/hooks';
 import { loginSchema } from '@duing/schemas';
 import { cn } from '@/app/_lib/cn';
+import { parsePositiveIdParam } from '@/app/_lib/idParam';
 import { toReturnRoute, toRoute } from '@/app/_lib/route';
 import { ButtonSpinner } from '@/components/loading/Spinner';
 import { captureEvent } from '@/app/_lib/analytics';
@@ -131,8 +132,9 @@ function LoginForm() {
   const signupHref = validatedNext
     ? toRoute(`/signup?next=${encodeURIComponent(validatedNext)}`)
     : toRoute('/signup');
-  // '지원하기'를 누른 비로그인 방문 — 왜 로그인 화면이 나왔는지 알려 준다.
-  const returnsToApply = validatedNext?.startsWith('/apply/') ?? false;
+  // 로그인 뒤 돌아갈 곳이 지원서 작성 화면일 때 — 왜 로그인 화면이 나왔는지 알려 준다.
+  const applyIdParam = validatedNext?.match(/^\/apply\/([^/?#]+)(?:[?#]|$)/)?.[1];
+  const returnsToApply = applyIdParam !== undefined && parsePositiveIdParam(applyIdParam) !== null;
 
   const [studentId, setStudentId] = useState('');
   const [password, setPassword] = useState('');
