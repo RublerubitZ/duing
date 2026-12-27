@@ -14,7 +14,9 @@ import com.duing.domain.club.entity.ClubStatus;
 import com.duing.domain.club.repository.ClubRepository;
 import com.duing.domain.club.service.ClubService;
 import com.duing.domain.club.service.dto.command.UpdateClubStatusCommand;
+import com.duing.domain.clubevent.service.AdminPublicEventService;
 import com.duing.domain.clubevent.service.ClubEventService;
+import com.duing.domain.clubevent.service.dto.command.ChangePublicEventHiddenCommand;
 import com.duing.domain.clubevent.service.dto.command.CreateClubEventCommand;
 import com.duing.domain.clubevent.service.dto.command.UpdateClubEventCommand;
 import com.duing.domain.user.repository.UserRepository;
@@ -46,6 +48,7 @@ class ClubEventRevalidationIntegrationTest extends IntegrationTestBase {
     @MockitoBean FrontendRevalidator frontendRevalidator;
 
     @Autowired ClubEventService clubEventService;
+    @Autowired AdminPublicEventService adminPublicEventService;
     @Autowired ClubService clubService;
     @Autowired ClubRepository clubRepository;
     @Autowired UserRepository userRepository;
@@ -125,5 +128,32 @@ class ClubEventRevalidationIntegrationTest extends IntegrationTestBase {
 
         clubService.updateStatus(new UpdateClubStatusCommand(clubId, ClubStatus.ACTIVE, null, adminId));
         verifyRequested(upcomingId);
+    }
+
+    @Test
+    @DisplayName("총동연이 내리거나 되돌리면 상세 재생성을 요청한다")
+    void hideAndRestoreRequestRefresh() {
+        Long eventId = createEvent(true, 3);
+        verifyRequested(eventId);
+        adminPublicEventService.changeHidden(new ChangePublicEventHiddenCommand(eventId, adminId, true, "사유"));
+        verifyRequested(eventId);
+        adminPublicEventService.changeHidden(new ChangePublicEventHiddenCommand(eventId, adminId, false, null));
+        verifyRequested(eventId);
+    }
+
+    @Test
+    @DisplayName("총동연이 내린 행사는 동아리 운영을 중단할 때 재생성을 요청하지 않는다")
+    void clubDeactivationSkipsHiddenEvents() {
+        Long hiddenId = createEvent(true, 3);
+        verifyRequested(hiddenId);
+        adminPublicEventService.changeHidden(new ChangePublicEventHiddenCommand(hiddenId, adminId, true, "사유"));
+        verifyRequested(hiddenId);
+        Long visibleId = createEvent(true, 4);
+        verifyRequested(visibleId);
+
+        clubService.updateStatus(new UpdateClubStatusCommand(clubId, ClubStatus.INACTIVE, null, adminId));
+
+        verify(frontendRevalidator, timeout(ASYNC_WAIT_MS)).revalidateWithoutAlert("/events/" + visibleId);
+        verifyNotRequested(hiddenId);
     }
 }

@@ -43,4 +43,10 @@ public class PromotionException extends ApplicationException {
                   HttpStatus.UNPROCESSABLE_ENTITY);
         }
     }
+
+    public static class ReasonRequiredException extends PromotionException {
+        public ReasonRequiredException() {
+            super("사유를 입력해 주세요.", HttpStatus.BAD_REQUEST);
+        }
+    }
 }

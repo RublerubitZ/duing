@@ -1,14 +1,16 @@
 package com.duing.domain.clubevent.repository;
 
 import com.duing.domain.clubevent.entity.ClubEvent;
+import jakarta.persistence.LockModeType;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-public interface ClubEventRepository extends JpaRepository<ClubEvent, Long> {
+public interface ClubEventRepository extends JpaRepository<ClubEvent, Long>, ClubEventRepositoryCustom {
 
     /**
      * 공개 행사의 조건은 여기 하나다(별칭 e = ClubEvent, c = Club). 동아리 상태는 공개한 뒤 운영 중단된 동아리를 가린다.
@@ -45,6 +47,14 @@ public interface ClubEventRepository extends JpaRepository<ClubEvent, Long> {
           AND e.endAt >= :now
     """)
     List<Long> findUnfinishedPublicEventIds(@Param("clubId") Long clubId, @Param("now") LocalDateTime now);
+
+    /**
+     * 일정을 바꾸는 모든 쓰기의 첫 조회. 저장이 모든 열을 덮어쓰므로, 잠그지 않으면 운영진 수정과 총동연 내리기가
+     * 겹칠 때 내린 표시가 조용히 지워진다. 그 트랜잭션 안에서 이 행의 첫 조회여야 한다.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT e FROM ClubEvent e WHERE e.id = :eventId")
+    Optional<ClubEvent> findByIdForUpdate(@Param("eventId") Long eventId);
 
     List<ClubEvent> findAllByClubId(Long clubId);
 

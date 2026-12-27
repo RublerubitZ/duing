@@ -93,6 +93,21 @@ public class ClubEvent extends BaseEntity {
         return publicEvent && publicHiddenAt == null;
     }
 
+    /** 총동연이 공개를 내린다 — 부원에게는 부원 일정으로 그대로 보인다. */
+    public void hideFromPublic(Instant hiddenAt) {
+        if (publicHiddenAt != null) {
+            throw new ClubEventException.HiddenStateUnchangedException();
+        }
+        this.publicHiddenAt = hiddenAt;
+    }
+
+    public void restoreToPublic() {
+        if (publicHiddenAt == null) {
+            throw new ClubEventException.HiddenStateUnchangedException();
+        }
+        this.publicHiddenAt = null;
+    }
+
     private static void validatePeriod(LocalDateTime start, LocalDateTime end) {
         if (start == null || end == null) {
             throw new ClubEventException.InvalidPeriodException();

@@ -50,4 +50,10 @@ public class ClubEventException extends ApplicationException {
             super("포스터 이미지를 다시 올려 주세요.", HttpStatus.BAD_REQUEST);
         }
     }
+
+    public static class HiddenStateUnchangedException extends ClubEventException {
+        public HiddenStateUnchangedException() {
+            super("이미 처리된 행사입니다. 새로고침한 뒤 다시 확인해 주세요.", HttpStatus.CONFLICT);
+        }
+    }
 }

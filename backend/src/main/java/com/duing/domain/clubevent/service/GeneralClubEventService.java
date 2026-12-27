@@ -48,7 +48,7 @@ public class GeneralClubEventService implements ClubEventService {
     @Override
     @Transactional
     public void update(UpdateClubEventCommand command) {
-        ClubEvent event = eventRepository.findById(command.eventId())
+        ClubEvent event = eventRepository.findByIdForUpdate(command.eventId())
                 .orElseThrow(ClubEventException.ClubEventNotFoundException::new);
         if (!event.getClubId().equals(command.clubId())) {
             throw new ClubEventException.CrossClubAccessException();
@@ -59,7 +59,7 @@ public class GeneralClubEventService implements ClubEventService {
     @Override
     @Transactional
     public void delete(Long clubId, Long eventId) {
-        ClubEvent event = eventRepository.findById(eventId)
+        ClubEvent event = eventRepository.findByIdForUpdate(eventId)
                 .orElseThrow(ClubEventException.ClubEventNotFoundException::new);
         if (!event.getClubId().equals(clubId)) {
             throw new ClubEventException.CrossClubAccessException();
