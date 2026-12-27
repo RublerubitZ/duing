@@ -76,8 +76,10 @@ export function ClubDetailTabs({ club, photos, membership, introFooter }: Props)
       }}
     >
       {/* 모바일에서 탭이 넘치면 가로 스크롤 — 래퍼가 overflow 를 맡는다.
-          TabsList 는 w-max+min-w-full 로 평소엔 전체폭 레일, 넘칠 때만 콘텐츠폭. 데스크탑(md+)은 기존 그대로. */}
-      <div className="mb-8 overflow-x-auto md:overflow-visible">
+          TabsList 는 w-max+min-w-full 로 평소엔 전체폭 레일, 넘칠 때만 콘텐츠폭. 데스크탑(md+)은 기존 그대로.
+          두 글자 탭은 폭이 26px 이라 모바일에서 누르는 영역만 좌우 10px 씩(간격 20px 의 절반) 넓힌다 — 래퍼의 -mx·px 는
+          양 끝 탭의 넓힌 영역이 overflow 에 잘리지 않게 하는 자리이고, 탭 위치는 그대로다. */}
+      <div className="mb-8 overflow-x-auto max-md:-mx-2.5 max-md:px-2.5 md:overflow-visible">
         <TabsList className="w-max min-w-full gap-5 md:gap-8">
           {tabs.map((tab) => (
             // 공용 TabsTrigger 의 활성 보더는 끄고(레이아웃용 투명 보더는 유지) 활성 표시는
@@ -85,7 +87,7 @@ export function ClubDetailTabs({ club, photos, membership, introFooter }: Props)
             <TabsTrigger
               key={tab.key}
               value={tab.key}
-              className="relative shrink-0 data-[state=active]:border-transparent"
+              className="relative shrink-0 data-[state=active]:border-transparent max-md:before:absolute max-md:before:-inset-x-2.5 max-md:before:inset-y-0"
             >
               {tab.label}
               {tab.key === activeTab && <TabIndicator layoutId="club-detail-tab" />}
