@@ -34,8 +34,9 @@ repositories {
     mavenCentral()
 }
 
-// 6.12 뒤의 6.x 는 보안 수정이 있는 모듈만 올라온다 — jpa 6.12.3(core 6.12.2)이 정렬 HQL 인젝션 수정판(GHSA-3rx4-26mp-6828·GHSA-f9hj-r2mf-xmh2)이고 apt 는 6.12 가 마지막이라 버전을 나눈다.
-val queryDslVersion = "6.12.3"
+// 6.12 뒤의 6.x 는 보안 수정이 있는 모듈만 올라온다 — jpa 6.12.3(core 6.12.2)이 정렬 HQL 인젝션 수정판(GHSA-3rx4-26mp-6828·GHSA-f9hj-r2mf-xmh2),
+// jpa 6.12.4(core 는 6.12.2 그대로)가 INSERT 컬럼 경로·CASE 상수 수정판(GHSA-gxvr-5hwx-7cq7·GHSA-3x8m-57rg-pp62)이고 apt 는 6.12 가 마지막이라 버전을 나눈다.
+val queryDslVersion = "6.12.4"
 val queryDslAptVersion = "6.12"
 
 dependencies {
