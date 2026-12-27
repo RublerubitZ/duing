@@ -207,6 +207,7 @@ function expectKeptHidden(listWrapper: HTMLElement | null) {
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks(); // 단언이 실패해도 스파이가 다음 테스트로 새지 않게
   navigationStore.set(LIST);
   routerMock.replace.mockReset();
   mountCounts.list = 0;
@@ -435,7 +436,7 @@ describe('ClubsSlotFrame — 이동이 시작되면 숨은 목록을 걷는다(�
     navigationStore.set(LIST);
     renderFrame();
     navigateTo(intercepted('5', []));
-    const readLayout = vi.spyOn(document.documentElement, 'offsetHeight', 'get');
+    const readLayout = vi.spyOn(document.documentElement, 'offsetTop', 'get');
 
     await act(async () => markNavigationPending());
     expect(readLayout).toHaveBeenCalledTimes(1);

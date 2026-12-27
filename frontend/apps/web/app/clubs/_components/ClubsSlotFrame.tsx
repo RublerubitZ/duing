@@ -61,7 +61,7 @@ type Props = {
  *   ponytail: iPhone 에서 여전히 멈추면, 목록 없이 돌아온 상세에 떠날 때만큼 빈 요소를 채워 문턱을 넘긴다.
  *   남는 길 — 예약 없이 떠나는 이동('앞으로 가기', 같은 탭에서 문서째 넘어가는 외부 링크), 8초(예약 failsafe)를 넘겨 커밋되는 이동,
  *   예약이 일찍 풀리는 경우(오버레이를 닫으며 나가는 이동의 popstate). 예약 중에 스와이프 백하면 목록이 걷힌 채라 위 '숨기는 방식'의
- *   처방(검색 바 층 유지)이 그 한 번은 빠지고, 분야 줄의 가로 스크롤 위치가 처음으로 돌아간다.
+ *   처방(검색 바 층 유지)이 그 한 번은 빠진다.
  * - 상세(modal)는 children 래퍼 뒤에 문서 흐름으로 그린다(고정 오버레이 아님 — iOS 문서 스크롤·툴바 접힘 유지).
  * 루트 data-clubs-slot(list·page·intercepted)과 숨은 목록 래퍼의 data-clubs-hidden-list 는 테스트·QA 가 인터셉트와 전체 페이지를
  * 가르는 표식이다. 마지막 자식은 라우트 공지 영역(ClubsRouteAnnouncer)이다.
@@ -88,7 +88,8 @@ export function ClubsSlotFrame({ children, modal }: Props) {
 
   useLayoutEffect(() => {
     // 값은 쓰지 않는다 — 읽는 것만으로 레이아웃이 돌아 걷은 크기가 Safari 에 전해진다.
-    if (collapsesHiddenList) void document.documentElement.offsetHeight;
+    // offsetTop 이어야 한다: WebKit 은 offsetHeight·getBoundingClientRect 를 읽는 요소 쪽만 보고 건너뛰어, 고정 래퍼만 바뀐 이 커밋에서는 돌지 않는다(2026-12-28 WebKit 27.2 실측).
+    if (collapsesHiddenList) void document.documentElement.offsetTop;
   }, [collapsesHiddenList]);
 
   useEffect(() => {
