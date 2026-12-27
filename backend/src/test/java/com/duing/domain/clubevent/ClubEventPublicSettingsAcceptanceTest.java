@@ -90,6 +90,19 @@ class ClubEventPublicSettingsAcceptanceTest extends PublicClubEventTestBase {
     }
 
     @Test
+    @DisplayName("운영진이 공개 행사의 포스터를 외부 주소로 바꾸면 400 이고 저장된 포스터는 그대로다")
+    void rejectsExternalPosterOnUpdate() {
+        String posterUrl = uploadPoster();
+        Long eventId = createEvent(publicEventBody("정기공연", kstDay(3), kstDay(3).plusHours(2), posterUrl));
+
+        patchEvent(eventId, Map.of("posterImageUrl", "https://evil.example.com/a.jpg"))
+                .statusCode(HttpStatus.BAD_REQUEST.value())
+                .body("message", equalTo(POSTER_MESSAGE));
+
+        assertThat(eventRow(eventId)).containsEntry("poster_image_url", posterUrl);
+    }
+
+    @Test
     @DisplayName("공개 필드를 모르는 옛 화면의 저장은 부원 전용 일정으로 남는다")
     void oldRequestStaysPrivate() {
         Long eventId = createEvent(Map.of("title", "정기 모임",

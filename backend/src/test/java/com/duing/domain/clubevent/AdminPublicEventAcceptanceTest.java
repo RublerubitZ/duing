@@ -2,6 +2,7 @@ package com.duing.domain.clubevent;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.everyItem;
@@ -129,6 +130,20 @@ class AdminPublicEventAcceptanceTest extends PublicClubEventTestBase {
         changeHidden(adminToken, eventId, Map.of("hidden", true)).statusCode(HttpStatus.BAD_REQUEST.value());
         edit(adminToken, eventId, Map.of("title", "바꾼 제목")).statusCode(HttpStatus.BAD_REQUEST.value());
         delete(adminToken, eventId, Map.of()).statusCode(HttpStatus.BAD_REQUEST.value());
+    }
+
+    @Test
+    @DisplayName("내리는 사유가 200자를 넘으면 400 이고, 행사는 공개 그대로이며 기록도 남지 않는다")
+    void rejectsTooLongHideReason() {
+        Long eventId = createPublicEvent("정기공연");
+
+        changeHidden(adminToken, eventId, Map.of("hidden", true, "reason", "가".repeat(201)))
+                .statusCode(HttpStatus.BAD_REQUEST.value())
+                // DB 길이 초과도 400 이라 상태 코드만으로는 입력 검증이 걸렸는지 알 수 없다.
+                .body("message", containsString("사유는 200자 이하여야 합니다."));
+
+        assertPublicDetail(eventId, HttpStatus.OK);
+        assertThat(actions(eventId)).isEmpty();
     }
 
     @Test
