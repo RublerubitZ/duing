@@ -1927,6 +1927,133 @@ describe('ApplyPage — 화면을 떠날 때 자동저장', () => {
   });
 });
 
+describe('ApplyForm — 화면이 가려질 때 자동저장', () => {
+  function changeVisibility(visibilityState: DocumentVisibilityState) {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: visibilityState });
+    fireEvent(document, new Event('visibilitychange'));
+  }
+  afterEach(() => {
+    Reflect.deleteProperty(document, 'visibilityState');
+  });
+
+  it('입력 뒤 2초 안에 가려지면 마지막 답을 keepalive 로 바로 보내고, 남은 타이머가 같은 답을 다시 보내지 않는다', async () => {
+    const draftBodies: UpsertDraftPayload[] = [];
+    const keepaliveFlags: boolean[] = [];
+    server.use(
+      http.put<PathParams, UpsertDraftPayload>(`*/recruitments/${RECRUITMENT_ID}/draft`, async ({ request }) => {
+        keepaliveFlags.push(request.keepalive);
+        draftBodies.push(await request.json());
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderForm();
+
+    await user.type(screen.getByRole('textbox', { name: /지원 동기/ }), '마지막 문장');
+    changeVisibility('hidden');
+    // 기본 대기 1초 — 2초 디바운스가 보낸 것이면 여기서 걸린다.
+    await waitFor(() => expect(draftBodies).toHaveLength(1));
+    expect(draftBodies).toEqual([{ answers: [{ questionId: TEXT_QUESTION_ID, values: ['마지막 문장'] }] }]);
+    expect(keepaliveFlags).toEqual([true]);
+
+    changeVisibility('visible');
+    expect(await within(screen.getByRole('banner')).findByText(/^마지막 저장 /)).toBeInTheDocument();
+    changeVisibility('hidden');
+    await new Promise((resolve) => setTimeout(resolve, 2500));
+    expect(draftBodies).toHaveLength(1);
+  }, 10_000);
+
+  // 문서가 내려가면 타이머·다음 태스크는 돌지 않는다 — 이벤트 처리와 이어지는 마이크로태스크 안에서 요청이 나가야 한다.
+  it('가려지면 타이머를 기다리지 않고 요청을 보낸다', async () => {
+    const user = userEvent.setup();
+    renderForm();
+    await user.type(screen.getByRole('textbox', { name: /지원 동기/ }), '열정');
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    vi.useFakeTimers();
+    try {
+      changeVisibility('hidden');
+      for (let microtask = 0; microtask < 50; microtask += 1) await Promise.resolve();
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it('열기만 했거나 300자를 넘긴 답이 있으면 가려져도 보내지 않는다', async () => {
+    const draftBodies: UpsertDraftPayload[] = [];
+    server.use(recordDraftSave(draftBodies));
+    const { queryClient } = renderForm();
+
+    changeVisibility('hidden');
+    expect(queryClient.isMutating()).toBe(0);
+    changeVisibility('visible');
+    fireEvent.change(screen.getByRole('textbox', { name: /지원 동기/ }), { target: { value: 'a'.repeat(301) } });
+    changeVisibility('hidden');
+    expect(queryClient.isMutating()).toBe(0);
+    expect(draftBodies).toHaveLength(0);
+  });
+
+  it('가려질 때 보낸 저장이 실패하면 오류를 알리고 2초 뒤 다시 보내 저장한다', async () => {
+    let draftPutCount = 0;
+    server.use(
+      http.put(`*/recruitments/${RECRUITMENT_ID}/draft`, () => {
+        draftPutCount += 1;
+        return draftPutCount === 1
+          ? HttpResponse.json({ ok: false, data: null, message: '일시적인 오류가 발생했습니다.' }, { status: 500 })
+          : new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderForm();
+
+    await user.type(screen.getByRole('textbox', { name: /지원 동기/ }), '열정');
+    changeVisibility('hidden');
+    const header = screen.getByRole('banner');
+    expect(await within(header).findByText(AUTOSAVE_FAILED_TEXT)).toBeInTheDocument();
+    expect(draftPutCount).toBe(1);
+    expect(await within(header).findByText(/^마지막 저장 /, {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(draftPutCount).toBe(2);
+  }, 10_000);
+
+  it('저장 중에 고친 답은 가려질 때 진행 중 저장 뒤로 줄 세워 한 번 보낸다', async () => {
+    const putEvents: string[] = [];
+    let releaseFirstPut: () => void = () => {};
+    const firstPutGate = new Promise<void>((resolve) => {
+      releaseFirstPut = resolve;
+    });
+    server.use(
+      http.put<PathParams, UpsertDraftPayload>(`*/recruitments/${RECRUITMENT_ID}/draft`, async ({ request }) => {
+        const savedText = (await request.json()).answers[0]?.values[0];
+        putEvents.push(`${savedText} 시작`);
+        if (savedText === '첫') await firstPutGate;
+        putEvents.push(`${savedText} 끝`);
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderForm();
+    const textarea = screen.getByRole('textbox', { name: /지원 동기/ });
+
+    await user.type(textarea, '첫');
+    await waitFor(() => expect(putEvents).toEqual(['첫 시작']), { timeout: 4000 });
+    await user.type(textarea, '째');
+    changeVisibility('hidden');
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(putEvents).toEqual(['첫 시작']);
+    // 줄 선 채 앱을 한 번 더 오가도 같은 답을 또 줄 세우지 않는다.
+    changeVisibility('visible');
+    changeVisibility('hidden');
+
+    releaseFirstPut();
+    // 기본 대기 1초 — 진행 중 저장이 끝난 뒤 디바운스(2초)를 다시 기다리지 않는다.
+    await waitFor(() => expect(putEvents).toEqual(['첫 시작', '첫 끝', '첫째 시작', '첫째 끝']));
+    expect(await within(screen.getByRole('banner')).findByText(/^마지막 저장 /)).toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, 2500));
+    expect(putEvents).toEqual(['첫 시작', '첫 끝', '첫째 시작', '첫째 끝']);
+  }, 15_000);
+});
+
 describe('자동저장 — 보내는 때와 재전송', () => {
   it('임시저장이 있는 지원서를 열기만 하면 PUT 을 보내지 않는다', async () => {
     let draftPutCount = 0;

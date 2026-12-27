@@ -408,7 +408,8 @@ export type DuingApiClient = {
   };
   drafts: {
     get(recruitmentId: number): Promise<ApplicationDraft>;
-    upsert(recruitmentId: number, payload: UpsertDraftPayload): Promise<void>;
+    /** keepalive — 문서가 내려가는 중(새로고침·탭 닫기)에도 요청이 끝나게 한다. */
+    upsert(recruitmentId: number, payload: UpsertDraftPayload, options?: { keepalive?: boolean }): Promise<void>;
     remove(recruitmentId: number): Promise<void>;
   };
   notices: {
@@ -679,6 +680,11 @@ const WEB_LOGIN_PATHS = ['/auth/web/login', '/auth/web/kakao/login', '/auth/kaka
 export function isWebLoginRequest(request: Request): boolean {
   return request.method === 'POST' && WEB_LOGIN_PATHS.some((loginPath) => request.url.endsWith(loginPath));
 }
+
+// 브라우저는 keepalive 요청의 본문 합이 64KiB(65,536바이트)를 넘으면 거부한다 — 여유를 두고 이보다 크면 keepalive 없이 보낸다.
+const KEEPALIVE_BODY_MAX_BYTES = 60_000;
+const fitsKeepaliveBody = (payload: unknown): boolean =>
+  new TextEncoder().encode(JSON.stringify(payload)).length <= KEEPALIVE_BODY_MAX_BYTES;
 
 export function createApiClient(options: CreateApiClientOptions): DuingApiClient {
   const { baseUrl } = options;
@@ -1191,8 +1197,13 @@ export function createApiClient(options: CreateApiClientOptions): DuingApiClient
     drafts: {
       get: (recruitmentId) =>
         jsonOk<ApplicationDraft>(http.get(`recruitments/${recruitmentId}/draft`)),
-      upsert: (recruitmentId, payload) =>
-        jsonVoid(http.put(`recruitments/${recruitmentId}/draft`, { json: payload })),
+      upsert: (recruitmentId, payload, { keepalive = false } = {}) =>
+        jsonVoid(
+          http.put(`recruitments/${recruitmentId}/draft`, {
+            json: payload,
+            keepalive: keepalive && fitsKeepaliveBody(payload),
+          }),
+        ),
       remove: (recruitmentId) =>
         jsonVoid(http.delete(`recruitments/${recruitmentId}/draft`)),
     },

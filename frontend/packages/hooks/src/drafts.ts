@@ -42,7 +42,8 @@ export function useApplicationDraftMutation(recruitmentId: number) {
   const client = useApiClient();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (payload: UpsertDraftPayload) => client.drafts.upsert(recruitmentId, payload),
+    mutationFn: ({ keepalive, ...payload }: UpsertDraftPayload & { keepalive?: boolean }) =>
+      client.drafts.upsert(recruitmentId, payload, { keepalive }),
     // 같은 모집의 저장은 앞의 것이 끝난 뒤 이어서 보낸다 — 떠날 때 저장이 진행 중 저장과 겹쳐 늦게 끝난 옛 답이 새 답을 덮지 않게.
     scope: { id: draftSaveScopeId(recruitmentId) },
     // 자동저장은 입력이 멈출 때마다 반복 발화한다. 여기서 invalidate 하면 지원서 화면에 떠 있는

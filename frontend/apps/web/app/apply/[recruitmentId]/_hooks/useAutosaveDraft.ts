@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError } from '@duing/api';
 import { useApplicationDraftMutation } from '@duing/hooks';
 import type { DraftAnswer } from '@duing/types';
@@ -33,56 +33,37 @@ export function useAutosaveDraft(
   const [autosaveStatus, setAutosaveStatus] = useState<AutosaveStatus>({ kind: 'idle' });
   // 서버에 이미 있거나(마운트 시드·저장 성공) 다시 보내도 결과가 같은(400·404·300자 넘침) 답변 직렬화 — 같으면 보내지 않는다.
   const lastSerializedRef = useRef<string | null>(null);
-  // 언마운트 정리 함수는 마운트 때 한 번만 걸린다 — 떠나는 순간의 값은 렌더마다 갱신하는 ref 로 읽는다.
-  const latestRef = useRef({ answers, enabled, statusKind: autosaveStatus.kind });
+  const debounceTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // 언마운트 정리 함수·가려짐 리스너는 마운트 때 한 번만 걸린다 — 떠나는 순간의 값은 렌더마다 갱신하는 ref 로 읽는다.
+  const latest = {
+    answers,
+    enabled,
+    statusKind: autosaveStatus.kind,
+    savingAnswers: mutation.isPending ? mutation.variables.answers : null,
+  };
+  const latestRef = useRef(latest);
 
   useEffect(() => {
-    latestRef.current = { answers, enabled, statusKind: autosaveStatus.kind };
+    latestRef.current = latest;
   });
 
-  // 화면을 떠나면 디바운스가 지운 마지막 입력을 한 번 보낸다 — 저장 중이어도 scope 가 진행 중 저장 뒤로 줄 세운다.
-  useEffect(
-    () => () => {
-      const { answers: leavingAnswers, enabled: leavingEnabled, statusKind } = latestRef.current;
-      const serialized = JSON.stringify(leavingAnswers);
-      if (!leavingEnabled || statusKind === 'closed') return;
-      if (lastSerializedRef.current === null || serialized === lastSerializedRef.current) return;
-      if (hasOverflowAnswer(leavingAnswers)) return;
-      // 알릴 화면이 없어 실패는 삼키고, 끝나면 관찰자를 떼어 MutationCache 가 치우게 한다(붙어 있으면 답 전문이 남는다).
-      void saveOnLeave({ answers: leavingAnswers }).catch(() => undefined).finally(resetLeaveSave);
-    },
-    [saveOnLeave, resetLeaveSave],
-  );
+  // 디바운스를 기다리지 않고 보내야 할 답(없으면 null) — 떠날 때와 가려질 때가 같은 조건을 쓴다.
+  const readUnsavedAnswers = useCallback((): DraftAnswer[] | null => {
+    const { answers: latestAnswers, enabled: latestEnabled, statusKind } = latestRef.current;
+    if (!latestEnabled || statusKind === 'closed') return null;
+    if (lastSerializedRef.current === null || JSON.stringify(latestAnswers) === lastSerializedRef.current) return null;
+    return hasOverflowAnswer(latestAnswers) ? null : latestAnswers;
+  }, []);
 
-  useEffect(() => {
-    const serialized = JSON.stringify(answers);
-    // 첫 실행 값 = 마운트 시드다. 열기만 해서는 저장하지 않는다 — 저장 시각이 방문 시각이 되고,
-    // 조회가 실패한 채 열린 폼이면 빈 답이 서버 초안을 덮는다(RecruitmentForm 의 initialDraftSnapshot 과 같은 방식).
-    if (lastSerializedRef.current === null) {
-      lastSerializedRef.current = serialized;
-      return;
-    }
-    // 저장 중엔 타이머를 걸지 않는다 — PUT 이 겹치면 늦게 끝난 옛 내용이 새 내용을 덮을 수 있다.
-    // 끝나서 kind 가 바뀌면 이 effect 가 그때의 답으로 다시 돈다.
-    if (!enabled || autosaveStatus.kind === 'closed' || autosaveStatus.kind === 'saving') return;
-    if (serialized === lastSerializedRef.current) return;
-
-    const timer = setTimeout(() => {
-      // 넘친 값(한글 조합 중·옛 초안)은 보내도 400 이다 — 보내지 않고 알린 뒤, 다른 값으로 바뀌면 그 값을 저장한다.
-      if (hasOverflowAnswer(answers)) {
-        setAutosaveStatus({
-          kind: 'error',
-          message: `${TEXT_ANSWER_MAX_LENGTH}자를 넘은 답변이 있어 임시저장하지 않았어요. ${TEXT_ANSWER_MAX_LENGTH}자 이내로 줄여주세요.`,
-        });
-        lastSerializedRef.current = serialized;
-        return;
-      }
+  const save = useCallback(
+    (answersToSave: DraftAnswer[], options?: { keepalive: boolean }) => {
+      const serialized = JSON.stringify(answersToSave);
       setAutosaveStatus((current) => ({
         kind: 'saving',
         previous: current.kind === 'saving' ? current.previous : current,
       }));
       mutate(
-        { answers },
+        { answers: answersToSave, ...options },
         {
           onSuccess: () => {
             lastSerializedRef.current = serialized;
@@ -105,10 +86,65 @@ export function useAutosaveDraft(
           },
         },
       );
+    },
+    [mutate],
+  );
+
+  // 화면을 떠나면 디바운스가 지운 마지막 입력을 한 번 보낸다 — 저장 중이어도 scope 가 진행 중 저장 뒤로 줄 세운다.
+  useEffect(
+    () => () => {
+      const leavingAnswers = readUnsavedAnswers();
+      if (leavingAnswers === null) return;
+      // 알릴 화면이 없어 실패는 삼키고, 끝나면 관찰자를 떼어 MutationCache 가 치우게 한다(붙어 있으면 답 전문이 남는다).
+      void saveOnLeave({ answers: leavingAnswers }).catch(() => undefined).finally(resetLeaveSave);
+    },
+    [saveOnLeave, resetLeaveSave, readUnsavedAnswers],
+  );
+
+  // 새로고침·탭 닫기·앱 전환은 언마운트 없이 문서만 내려간다 — 가려지는 순간 보내고, keepalive 로 문서가 사라져도 끝나게 한다.
+  // 화면이 다시 보일 수 있어 디바운스 저장과 같은 길(save)로 보낸다 — 저장 상태 표시와 실패 뒤 재시도가 그대로 이어진다.
+  useEffect(() => {
+    const saveWhenHidden = () => {
+      if (document.visibilityState !== 'hidden') return;
+      const hiddenAnswers = readUnsavedAnswers();
+      // 보내는 중인 답과 같으면 또 줄 세우지 않는다 — 느린 회선에서 앱을 오갈 때마다 쌓이면 새 답의 저장이 그 뒤로 밀린다.
+      if (hiddenAnswers === null || hiddenAnswers === latestRef.current.savingAnswers) return;
+      clearTimeout(debounceTimerRef.current);
+      save(hiddenAnswers, { keepalive: true });
+    };
+    document.addEventListener('visibilitychange', saveWhenHidden);
+    return () => document.removeEventListener('visibilitychange', saveWhenHidden);
+  }, [readUnsavedAnswers, save]);
+
+  useEffect(() => {
+    const serialized = JSON.stringify(answers);
+    // 첫 실행 값 = 마운트 시드다. 열기만 해서는 저장하지 않는다 — 저장 시각이 방문 시각이 되고,
+    // 조회가 실패한 채 열린 폼이면 빈 답이 서버 초안을 덮는다(RecruitmentForm 의 initialDraftSnapshot 과 같은 방식).
+    if (lastSerializedRef.current === null) {
+      lastSerializedRef.current = serialized;
+      return;
+    }
+    // 저장 중엔 타이머를 걸지 않는다 — PUT 이 겹치면 늦게 끝난 옛 내용이 새 내용을 덮을 수 있다.
+    // 끝나서 상태가 바뀌면 이 effect 가 그때의 답으로 다시 돈다.
+    if (!enabled || autosaveStatus.kind === 'closed' || autosaveStatus.kind === 'saving') return;
+    if (serialized === lastSerializedRef.current) return;
+
+    debounceTimerRef.current = setTimeout(() => {
+      // 넘친 값(한글 조합 중·옛 초안)은 보내도 400 이다 — 보내지 않고 알린 뒤, 다른 값으로 바뀌면 그 값을 저장한다.
+      if (hasOverflowAnswer(answers)) {
+        setAutosaveStatus({
+          kind: 'error',
+          message: `${TEXT_ANSWER_MAX_LENGTH}자를 넘은 답변이 있어 임시저장하지 않았어요. ${TEXT_ANSWER_MAX_LENGTH}자 이내로 줄여주세요.`,
+        });
+        lastSerializedRef.current = serialized;
+        return;
+      }
+      save(answers);
     }, 2000);
 
-    return () => clearTimeout(timer);
-  }, [answers, enabled, recruitmentId, mutate, autosaveStatus.kind]);
+    return () => clearTimeout(debounceTimerRef.current);
+    // kind 가 아니라 상태 객체를 본다 — 곧바로 실패하면(오프라인 등) 오류 → 저장 중 → 오류가 한 렌더로 합쳐져, kind 만 보면 재시도 타이머가 다시 걸리지 않는다.
+  }, [answers, enabled, recruitmentId, save, autosaveStatus]);
 
   return autosaveStatus;
 }
