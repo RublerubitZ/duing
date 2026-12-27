@@ -40,7 +40,7 @@ cp .env.example .env   # backend 에서 가져온 .env.example 복사 → DB/JWT
 - `AUTH_HINT_SECRET=...`(웹 Middleware UX 힌트 서명용, 최소 32바이트이며 `JWT_SECRET`과 다른 값)
 - `AUTH_HINT_COOKIE_DOMAIN=.duings.com`(`.env.example` 는 빈 값이니 새 서버에도 이 값을 넣는다) — #1350 부터 운영 힌트 Cookie Domain 은 코드 상수라 앱이 이 값을 쓰지 않는다. 그러나 #1350 이전 이미지는 이 값을 기본값 없이 읽고 정확히 `.duings.com` 인지 검사하므로, 줄이 없거나 값이 다르면 그 이미지로의 롤백(같은 `.env` 를 쓰는 자동 롤백 포함)이 기동에 실패한다. **지우거나 바꾸지 않는다**
 - `SENTRY_DSN=...`(운영 필수 — 빈 값이면 Sentry 비활성)
-- `DUING_FRONTEND_REVALIDATE_SECRET=...`(동아리 탐색 정각·상세 변경 시·매일 00:05 재생성 트리거, 32바이트 이상 — Vercel `REVALIDATE_SECRET` 과 같은 값. 비우면 트리거만 꺼지고 부팅은 정상)
+- `DUING_FRONTEND_REVALIDATE_SECRET=...`(동아리 탐색 정각·상세 변경 시·매일 00:05, 공개 행사 상세 변경 시 재생성 트리거, 32바이트 이상 — Vercel `REVALIDATE_SECRET` 과 같은 값. 비우면 트리거만 꺼지고 부팅은 정상)
 - `CLUB_REGISTRATION_ENC_KEY=...`(동아리 등록 신청 명단·지도교수 암호화 키, `openssl rand -base64 32` — 비거나 32바이트가 아니면 백엔드가 기동에 실패한다 — CD 는 `FEE_ACCOUNT_ENC_KEY` 와 함께 설정 교체 전에 검사해 멈춘다. `FEE_ACCOUNT_ENC_KEY` 와 다른 값. 바꾸거나 잃으면 저장된 명단을 풀 수 없으니 **바꾸지 않는다**. 서버를 잃으면 `.env` 도 함께 사라지므로 이 키와 `FEE_ACCOUNT_ENC_KEY` 의 사본을 서버 밖에 하나 두되, DB 백업(R2)과 같은 곳에는 두지 않는다)
 - `KAKAO_PROVIDER`·`KAKAO_REST_API_KEY`·`KAKAO_CLIENT_SECRET`·`KAKAO_REDIRECT_URI`·`KAKAO_LINK_TICKET_SECRET`(카카오 로그인, 선택 — 비우면 꺼진 채로 기동한다. 아래 "카카오 로그인 — 켜기·끄기·롤백 때")
 - `DB_POOL_MAX_SIZE=10`(**10 을 넘기지 말 것** — Supabase 세션 풀러 한도 15 에서 백업·관리도구 몫 5 를 남긴다. 15 로 올리면 04:15 백업이 실패한다, 2026-09-20 실사고)
@@ -54,7 +54,7 @@ cp .env.example .env   # backend 에서 가져온 .env.example 복사 → DB/JWT
 셋 다 세션 Cookie). `.duings.com` Domain을 사용하는
 `auth_hint`는 Next.js Middleware의 로그인·역할별 리다이렉트 UX 전용이며 API 인증·권한 자료가 아니다.
 
-Vercel에는 동아리 탐색(정각)·상세(변경 시·매일 00:05) 재생성 트리거용 `REVALIDATE_SECRET` 도 Production 환경변수로
+Vercel에는 동아리 탐색(정각)·상세(변경 시·매일 00:05)와 공개 행사 상세(변경 시) 재생성 트리거용 `REVALIDATE_SECRET` 도 Production 환경변수로
 등록한다. 백엔드 `.env` 의 `DUING_FRONTEND_REVALIDATE_SECRET` 과 같은 값이다(생성: `openssl rand -base64 48`). Vercel
 환경변수는 다음 배포부터 반영되므로 등록 뒤 재배포한다. 이 경로는 Vercel Firewall 사용자 규칙
 `내부 재검증 — 백엔드 서버 외 차단 (#1364)` 이 백엔드 서버 고정 IP 밖에서 오는 요청을 403 으로 막는다(서버 IP 를 바꾸면

@@ -277,6 +277,7 @@ duing:
         enabled: ${DUING_CLUB_LOGO_THUMBNAIL_BACKFILL_ENABLED:false}
   # 프론트 재생성 트리거(FrontendRevalidator) — 매시 정각 ClubMetricRefreshJob 이 /clubs 재생성을, 동아리 상세가 바뀐
   # 커밋 뒤에는 ClubPublicPageRevalidationListener 가, 매일 00:05 에는 ClubDetailDailyRevalidationJob 이 /clubs/<id> 재생성을 요청한다.
+  # 공개 행사가 바뀐 커밋 뒤에는 ClubPublicPageRevalidationListener 가 /events/<id> 재생성도 요청한다.
   # 비밀값이 비면 비활성(로컬·CI 기본). 운영 값은 서버 .env 의 DUING_FRONTEND_REVALIDATE_SECRET
   # (= Vercel REVALIDATE_SECRET)로만 주입한다.
   frontend:

@@ -39,8 +39,11 @@ import org.springframework.transaction.event.TransactionalEventListener;
  * 예정 시각에서 간격이 지난 뒤의 변경이 다시 요청한다 — 그 사이 최신 반영은 그 주기가 상한이다.
  *
  * <p>목록({@code /clubs})은 함께 부르지 않는다 — 정각 재생성이 1시간 안에 반영하고, 변경마다 목록까지 다시 만들면 정각
- * 정렬 흐름과 섞인다. 공개 여부로 거르지 않는다 — 비공개(승인 대기·거절) 동아리는 페이지가 같은 셸을 다시 그릴 뿐이라
- * 낭비가 렌더 1회이고, 상태 전이 요청이 유실됐을 때는 다음 변경이 바로잡는다.
+ * 정렬 흐름과 섞인다. 동아리 상세는 공개 여부로 거르지 않는다 — 비공개(승인 대기·거절) 동아리는 페이지가 같은 셸을 다시
+ * 그릴 뿐이라 낭비가 렌더 1회이고, 상태 전이 요청이 유실됐을 때는 다음 변경이 바로잡는다. 공개 행사는 발행하는 곳이
+ * 거른다 — 생성·수정·삭제는 변경 전이나 후에 공개 상태인 행사만({@code ClubEventWriter}, 동아리가 운영 중인지는 보지
+ * 않는다), 총동연의 내리기·다시 공개는 매번({@code GeneralAdminPublicEventService}), 동아리가 운영 중이 되거나 운영 중이
+ * 아니게 될 때는 끝나지 않은 공개 행사만({@code ClubPublicEventStatusListener}) 보낸다.
  */
 @Component
 public class ClubPublicPageRevalidationListener {
@@ -52,11 +55,14 @@ public class ClubPublicPageRevalidationListener {
     private final Clock clock;
     private final Duration minInterval;
     private final BiConsumer<Duration, Runnable> delayedRunner;
-    // 키는 한 번이라도 바뀐 동아리·공개 행사 수만큼(수백)이라 만료 없이 둔다.
+    // 키는 한 번이라도 바뀐 동아리(수백)와 공개 행사 수만큼이다. 행사 키는 재기동까지 계속 늘지만 한 해 수십 건이라 만료 없이 둔다.
     private final Map<String, Instant> lastRequestedAtByPath = new ConcurrentHashMap<>();
     private final Map<String, Instant> trailingRunAtByPath = new ConcurrentHashMap<>();
 
-    /** {@code minInterval} 은 통합 테스트가 0 으로 꺼서 발행 지점마다 요청이 나가는지를 그대로 센다. */
+    /**
+     * {@code minInterval} 은 통합 테스트가 0 으로 꺼서 발행 지점마다 요청이 나가는지를 그대로 센다.
+     * 설정 키 이름은 club-detail 이지만 공개 행사 상세에도 같은 값을 쓴다.
+     */
     @Autowired
     public ClubPublicPageRevalidationListener(
             FrontendRevalidator frontendRevalidator,

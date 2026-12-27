@@ -23,7 +23,8 @@ import org.springframework.web.client.RestClientException;
 /**
  * 프론트(Next.js) 페이지 재생성 요청기 — 백엔드 데이터가 바뀐 공개 페이지를 그 직후 다시 만들게 한다. 호출부는 넷이다:
  * 추천순 정각 셔플에 맞춘 동아리 탐색({@code /clubs} — {@code ClubMetricRefreshJob} 이 {@link #revalidate}),
- * 상세가 바뀐 커밋 뒤의 동아리 상세({@code /clubs/{id}} — 전용 실행기에서 {@link #revalidateWithoutAlert}, #1356),
+ * 상세가 바뀐 커밋 뒤의 동아리 상세·공개 행사 상세({@code /clubs/{id}}·{@code /events/{id}} —
+ * {@code ClubPublicPageRevalidationListener} 가 전용 실행기에서 {@link #revalidateWithoutAlert}, #1356),
  * 매일 00:05 진행 중이거나 최근(어제·그제) 마감한 모집이 있는 동아리 상세({@code ClubDetailDailyRevalidationJob} 이
  * {@link #revalidateWithoutAlert}), 기동 뒤 로고 썸네일 백필이 썸네일을 반영한 공개 동아리 상세({@code ClubLogoThumbnailBackfillRunner}
  * 가 썸네일 실행기 스레드에서 {@link #revalidateWithoutAlert}).
@@ -43,7 +44,7 @@ import org.springframework.web.client.RestClientException;
  * 건너뜀)·실패 중 하나이고, 앞의 둘이 아니면 전부 실패다 — warm-up 실패는 지운 뒤 다시 그리지 못한 것이라 그 요청이
  * 오류 화면을 받는다. 경로별 연속 실패가 {@value #FAILURE_ALERT_THRESHOLD}회에 처음 닿을 때 Slack 으로 한 번 알리고
  * (이어지는 실패는 조용), 그 뒤 성공하면 복구를 한 번 알린다. 비활성은 세지 않는다. 세는 것은 정각 {@link #revalidate}
- * 뿐이다 — 상세({@link #revalidateWithoutAlert})는 동아리마다 드물게 불려 "연속" 의 의미가 없고, 비밀값·설정 오류
+ * 뿐이다 — 상세({@link #revalidateWithoutAlert})는 동아리·행사마다 드물게 불려 "연속" 의 의미가 없고, 비밀값·설정 오류
  * (401·503)는 정각 신호가 잡으므로 세지도 알리지도 않고 WARN 만 남긴다. 카운터는 메모리라 재기동하면
  * 0 부터다 — 알림 뒤 재기동하면 복구 알림이 오지 않으므로 배포 뒤 첫 정각 warm-up INFO 로 확인한다. 알림 전송 실패는
  * 재전송하지 않는다(알림은 손실 허용). 알림은 이 스레드에서 직접 보낸다 — 이벤트를 발행하면 트랜잭션 없는 스케줄러
@@ -98,8 +99,8 @@ public class FrontendRevalidator {
     public void logStatus() {
         if (enabled) {
             log.info("[프론트 재생성 트리거] 활성 — 정각 잡(DUING_CLUB_METRIC_ENABLED, 운영 기본 활성)이 켜져 있으면 "
-                    + "매시 정각 /clubs 재생성을 요청한다. 동아리 상세가 바뀐 커밋 뒤에는 정각 잡과 무관하게 "
-                    + "/clubs/<id> 재생성을 요청한다. 매일 00:05 에는 진행 중이거나 최근 마감한 모집이 있는 "
+                    + "매시 정각 /clubs 재생성을 요청한다. 동아리 상세나 공개 행사가 바뀐 커밋 뒤에는 정각 잡과 무관하게 "
+                    + "/clubs/<id>·/events/<id> 재생성을 요청한다. 매일 00:05 에는 진행 중이거나 최근 마감한 모집이 있는 "
                     + "동아리 상세 재생성을 요청한다(DUING_CLUB_DETAIL_DAILY_REVALIDATE_ENABLED, 운영 기본 활성).");
         } else {
             log.warn("[프론트 재생성 트리거] 비활성 — DUING_FRONTEND_REVALIDATE_SECRET 미설정·32바이트 미만이거나 "
@@ -122,7 +123,7 @@ public class FrontendRevalidator {
 
     /**
      * {@link #revalidate} 와 같은 요청·warm-up 을 하되 연속 실패를 세지도 알리지도 않는다 — 실패는 WARN 만 남는다.
-     * 변경 이벤트로 드물게 불리는 동아리 상세용이다(#1356). 매일 00:05 잡({@code ClubDetailDailyRevalidationJob})도
+     * 변경 이벤트로 드물게 불리는 동아리 상세·공개 행사 상세용이다(#1356). 매일 00:05 잡({@code ClubDetailDailyRevalidationJob})도
      * 대상 동아리마다 한 번씩 부른다. 비활성이면 즉시 반환. 절대 예외를 던지지 않는다.
      */
     public void revalidateWithoutAlert(String path) {
