@@ -148,6 +148,7 @@ public class SecurityConfig {
                         // "/api/v1/federation/**" 와일드카드는 쓰지 않는다). 비밀문의 경로는 여전히 인증을 요구한다.
                         .requestMatchers(HttpMethod.POST, "/api/v1/federation/faqs/*/feedback").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/global-events", "/api/v1/global-events/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/public-events", "/api/v1/public-events/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/promotions").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/public-activities", "/api/v1/public-activities/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/facilities", "/api/v1/facilities/**").permitAll()

@@ -3,11 +3,38 @@ package com.duing.domain.clubevent.repository;
 import com.duing.domain.clubevent.entity.ClubEvent;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface ClubEventRepository extends JpaRepository<ClubEvent, Long> {
+
+    /**
+     * 공개 행사의 조건은 여기 하나다(별칭 e = ClubEvent, c = Club). 동아리 상태는 공개한 뒤 운영 중단된 동아리를 가린다.
+     * c.deletedAt 은 아래 findWindowAllClubs 와 같은 이유로 명시하고, 일정은 FROM 루트라 생략한다.
+     */
+    String PUBLIC_EVENT_CONDITION = """
+            e.publicEvent = TRUE
+            AND e.publicHiddenAt IS NULL
+            AND c.status = com.duing.domain.club.entity.ClubStatus.ACTIVE
+            AND c.deletedAt IS NULL
+            """;
+
+    String SELECT_PUBLIC_EVENT = """
+            SELECT new com.duing.domain.clubevent.repository.PublicClubEventRow(
+                       e.id, c.id, c.name, c.logoUrl, c.logoThumbnailUrl, e.title, e.description,
+                       e.startAt, e.endAt, e.location, e.posterImageUrl, e.linkUrl)
+            FROM ClubEvent e JOIN Club c ON c.id = e.clubId
+            WHERE
+            """ + PUBLIC_EVENT_CONDITION;
+
+    // 창과 겹치면 나온다 — 며칠 이어지는 전시가 창 시작 전에 시작했다고 빠지지 않게.
+    @Query(SELECT_PUBLIC_EVENT + " AND e.endAt >= :from AND e.startAt <= :to ORDER BY e.startAt ASC, e.id ASC")
+    List<PublicClubEventRow> findPublicWindow(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
+
+    @Query(SELECT_PUBLIC_EVENT + " AND e.id = :eventId")
+    Optional<PublicClubEventRow> findPublicById(@Param("eventId") Long eventId);
 
     List<ClubEvent> findAllByClubId(Long clubId);
 

@@ -10,13 +10,14 @@ public record GlobalEventCardResponse(
         LocalDateTime startAt,
         LocalDateTime endAt,
         String location,
-        GlobalEventCategory category
+        GlobalEventCategory category,
+        String coverImageUrl
 ) {
     public static GlobalEventCardResponse from(GlobalEvent event) {
         return new GlobalEventCardResponse(
                 event.getId(), event.getTitle(),
                 event.getStartAt(), event.getEndAt(),
-                event.getLocation(), event.getCategory()
+                event.getLocation(), event.getCategory(), event.getCoverImageUrl()
         );
     }
 }

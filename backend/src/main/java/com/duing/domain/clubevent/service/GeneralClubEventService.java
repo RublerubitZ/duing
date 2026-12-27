@@ -3,6 +3,8 @@ package com.duing.domain.clubevent.service;
 import com.duing.domain.clubevent.controller.dto.response.AdminClubEventCardResponse;
 import com.duing.domain.clubevent.controller.dto.response.ClubEventCardResponse;
 import com.duing.domain.clubevent.controller.dto.response.ClubEventDetailResponse;
+import com.duing.domain.clubevent.controller.dto.response.PublicClubEventCardResponse;
+import com.duing.domain.clubevent.controller.dto.response.PublicClubEventDetailResponse;
 import com.duing.domain.clubevent.entity.ClubEvent;
 import com.duing.domain.clubevent.exception.ClubEventException;
 import com.duing.domain.clubevent.repository.ClubEventRepository;
@@ -27,6 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class GeneralClubEventService implements ClubEventService {
 
     private static final int DEFAULT_PAST_DAYS = 30;
+    private static final int PUBLIC_PAST_DAYS = 180;
     private static final int DEFAULT_FUTURE_DAYS = 180;
     private static final int MAX_WINDOW_DAYS = 400;
 
@@ -109,9 +112,29 @@ public class GeneralClubEventService implements ClubEventService {
         return ClubEventDetailResponse.from(event, creator);
     }
 
+    @Override
+    public List<PublicClubEventCardResponse> listPublicWindow(LocalDate from, LocalDate to) {
+        Window window = resolveWindow(from, to, PUBLIC_PAST_DAYS);
+        return eventRepository.findPublicWindow(window.from(), window.to()).stream()
+                .map(PublicClubEventCardResponse::from)
+                .toList();
+    }
+
+    /** 공개가 아니면 이유(비공개·내림·운영 중단)를 가리지 않고 404 다. */
+    @Override
+    public PublicClubEventDetailResponse getPublicDetail(Long eventId) {
+        return eventRepository.findPublicById(eventId)
+                .map(PublicClubEventDetailResponse::from)
+                .orElseThrow(ClubEventException.ClubEventNotFoundException::new);
+    }
+
     private Window resolveWindow(LocalDate from, LocalDate to) {
+        return resolveWindow(from, to, DEFAULT_PAST_DAYS);
+    }
+
+    private Window resolveWindow(LocalDate from, LocalDate to, int defaultPastDays) {
         LocalDate today = LocalDate.now(clock);
-        LocalDate fromDate = from != null ? from : today.minusDays(DEFAULT_PAST_DAYS);
+        LocalDate fromDate = from != null ? from : today.minusDays(defaultPastDays);
         LocalDate toDate   = to   != null ? to   : today.plusDays(DEFAULT_FUTURE_DAYS);
         if (toDate.isBefore(fromDate)) {
             throw new ClubEventException.InvalidWindowException();
