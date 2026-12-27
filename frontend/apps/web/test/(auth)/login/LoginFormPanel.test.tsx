@@ -296,6 +296,28 @@ describe('LoginFormPanel', () => {
     expect(screen.getByRole('link', { name: '회원가입' })).toHaveAttribute('href', '/signup');
   });
 
+  // 동아리 상세에서 '지원하기'를 누른 비로그인 사용자가 왜 로그인 화면이 나왔는지 알 수 있어야 한다.
+  it('지원서 작성으로 돌아갈 방문이면 로그인 뒤 이어진다고 안내한다', () => {
+    mockSearchParams = new URLSearchParams({ next: '/apply/12' });
+    renderLoginForm();
+
+    expect(screen.getByText('로그인하면 지원서 작성으로 이어져요.')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['next 없음', null],
+    ['다른 내부 경로', '/me'],
+    ['이름만 비슷한 경로', '/applyfoo/12'],
+    ['외부 주소', 'https://evil.com/apply/1'],
+    ['프로토콜 상대경로', '//evil.com/apply/1'],
+  ])('지원서 작성으로 돌아가지 않으면 안내하지 않는다 — %s', (_label, nextParam) => {
+    mockSearchParams = new URLSearchParams(nextParam === null ? {} : { next: nextParam });
+    renderLoginForm();
+
+    expect(screen.getByText('학번과 비밀번호로 로그인할 수 있어요.')).toBeInTheDocument();
+    expect(screen.queryByText(/지원서 작성으로 이어져요/)).not.toBeInTheDocument();
+  });
+
   it('서버 검증 오류는 필드명이 섞인 원문 대신 입력 확인 문구로 대체한다', async () => {
     server.use(
       http.post(`${BASE}/auth/web/login`, () =>
