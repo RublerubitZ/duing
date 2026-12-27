@@ -54,10 +54,16 @@ type Props = {
  *   예약이 풀리면(커밋·뒤로가기·failsafe) 다시 그려 둔다 — 목록 노드는 그대로다.
  *   ponytail: 걷은 화면이 한 번 그려진 뒤에 주소가 바뀌어야 스냅숏 크기에 반영된다 — 프리페치가 끝난 링크는 그 전에 커밋될 수 있다.
  *   iPhone 에서 그런 길이 여전히 멈추면, 목록 없이 돌아온 상세에 떠날 때만큼 빈 요소를 채워 문턱을 넘긴다.
+ *   남는 길 — 예약 없이 떠나는 '앞으로 가기', 8초(예약 failsafe)를 넘겨 커밋되는 이동. 예약 중에 스와이프 백하면 목록이 걷힌 채라
+ *   위 '숨기는 방식'의 처방(검색 바 층 유지)이 그 한 번은 빠진다.
  * - 상세(modal)는 children 래퍼 뒤에 문서 흐름으로 그린다(고정 오버레이 아님 — iOS 문서 스크롤·툴바 접힘 유지).
  * 루트 data-clubs-slot(list·page·intercepted)과 숨은 목록 래퍼의 data-clubs-hidden-list 는 테스트·QA 가 인터셉트와 전체 페이지를
  * 가르는 표식이다. 마지막 자식은 라우트 공지 영역(ClubsRouteAnnouncer)이다.
  */
+// 예약은 Next 가 주소를 바꾸는 insertion effect 안에서 풀린다 — 그 자리에서 바로 다시 그리라고 하면 React 가 막는다(dev 콘솔 오류).
+const subscribeNavigationPendingDeferred = (listener: () => void) =>
+  subscribeNavigationPending(() => queueMicrotask(listener));
+
 export function ClubsSlotFrame({ children, modal }: Props) {
   const modalPath = useSelectedLayoutSegments('modal');
   const modalLeaf = modalPath[modalPath.length - 1];
@@ -71,12 +77,16 @@ export function ClubsSlotFrame({ children, modal }: Props) {
   // 직전 커밋에 목록이 마운트돼 있었는지 — 렌더에서 읽고 커밋 뒤에 갱신한다.
   const listMountedRef = useRef(false);
   const keepsHiddenList = intercepted && childIsList && listMountedRef.current;
-  const navigationPending = useSyncExternalStore(subscribeNavigationPending, isNavigationPending, () => false);
+  const navigationPending = useSyncExternalStore(subscribeNavigationPendingDeferred, isNavigationPending, () => false);
+  // 목록 카드를 눌러 상세로 들어오는 커밋도 예약이 선 채다 — 이미 숨겨 둔 목록만 걷는다(막 숨기는 목록을 걷었다 다시 그리지 않는다).
+  const keptHiddenRef = useRef(false);
+  const collapsesHiddenList = keepsHiddenList && navigationPending && keptHiddenRef.current;
   const rendersChildren = !intercepted || keepsHiddenList;
   const slotState = intercepted ? 'intercepted' : childIsList ? 'list' : 'page';
 
   useEffect(() => {
     listMountedRef.current = rendersChildren && childIsList;
+    keptHiddenRef.current = keepsHiddenList;
   });
 
   return (
@@ -84,7 +94,7 @@ export function ClubsSlotFrame({ children, modal }: Props) {
       {rendersChildren && (
         <div
           inert={keepsHiddenList}
-          className={keepsHiddenList ? (navigationPending ? 'hidden' : HIDDEN_LIST_CLASS) : undefined}
+          className={keepsHiddenList ? (collapsesHiddenList ? 'hidden' : HIDDEN_LIST_CLASS) : undefined}
           data-clubs-hidden-list={keepsHiddenList ? 'true' : undefined}
         >
           {children}
