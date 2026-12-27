@@ -322,6 +322,8 @@ describe('LoginFormPanel', () => {
     ['숫자가 아닌 id', '/apply/abc'],
     ['지원서 아래 다른 경로', '/apply/12/extra'],
     ['상위로 빠지는 경로', '/apply/../me'],
+    ['쿼리에 지원서 주소가 든 다른 경로', '/me?from=/apply/12'],
+    ['0 으로 시작하는 id', '/apply/012'],
   ])('지원서 작성으로 돌아가지 않으면 안내하지 않는다 — %s', (_label, nextParam) => {
     mockSearchParams = new URLSearchParams(nextParam === null ? {} : { next: nextParam });
     renderLoginForm();
