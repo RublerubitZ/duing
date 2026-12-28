@@ -191,6 +191,8 @@ describe('가입 요청(모바일) — 선택 승인', () => {
 
     await userEvent.click(checkbox('전체 선택'));
     expect(bulkBar()).toHaveTextContent('2명 선택');
+    // 화면 아래에 보이는 바는 읽는 순서도 목록 뒤다.
+    expect(requestList().compareDocumentPosition(screen.getByText('2명 선택'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 
     await userEvent.click(checkbox('김철수 선택'));
     expect(checkbox('전체 선택')).toBePartiallyChecked();
@@ -211,8 +213,8 @@ describe('가입 요청(모바일) — 선택 승인', () => {
     expect(bulkBar()).toContainElement(screen.getByRole('alert'));
     expect(checkbox('홍길동 선택')).toBeChecked();
 
-    // 선택을 풀었다가 다시 골라도 지난 실패 문구가 따라오지 않는다.
-    await userEvent.click(screen.getByRole('button', { name: '선택 해제' }));
+    // 체크를 풀었다가 다시 골라도 지난 실패 문구가 따라오지 않는다.
+    await userEvent.click(checkbox('홍길동 선택'));
     await userEvent.click(checkbox('김철수 선택'));
     expect(bulkBar()).toHaveTextContent('1명 선택');
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();

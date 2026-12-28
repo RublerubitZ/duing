@@ -74,20 +74,16 @@ function JoinRequestsView({ clubId }: { clubId: number }) {
     listRef.current?.focus({ preventScroll: true });
   }
 
-  function clearSelection() {
-    setSelectedIds(new Set());
-    // 남겨 두면 다음에 고를 때 지난 실패 문구가 다시 보인다.
-    setBulkError(null);
-  }
-
   function changeStatus(nextStatus: JoinRequestStatus) {
     setStatus(nextStatus);
     // 상태를 넘나들면 앞 탭의 선택·상세가 남아 남의 목록에 붙는다.
-    clearSelection();
+    setSelectedIds(new Set());
     setDetailId(null);
   }
 
   function toggleSelect(joinRequestId: number) {
+    // 남겨 두면 다시 고를 때 지난 실패 문구가 따라온다.
+    setBulkError(null);
     setSelectedIds((prev) => {
       const next = new Set(prev);
       if (next.has(joinRequestId)) next.delete(joinRequestId);
@@ -97,6 +93,7 @@ function JoinRequestsView({ clubId }: { clubId: number }) {
   }
 
   function toggleAll() {
+    setBulkError(null);
     setSelectedIds((prev) => {
       const everyVisibleSelected =
         requests.length > 0 && requests.every((each) => prev.has(each.joinRequestId));
@@ -197,7 +194,7 @@ function JoinRequestsView({ clubId }: { clubId: number }) {
           </button>
           <button
             type="button"
-            onClick={clearSelection}
+            onClick={() => setSelectedIds(new Set())}
             className="btn btn-ghost btn-sm"
           >
             선택 해제
@@ -227,7 +224,9 @@ function JoinRequestsView({ clubId }: { clubId: number }) {
         >
           <div
             ref={listRef}
-            {...(isBelowMd && { role: 'group', 'aria-label': '가입 요청 목록', tabIndex: -1 })}
+            role={isBelowMd ? 'group' : undefined}
+            aria-label={isBelowMd ? '가입 요청 목록' : undefined}
+            tabIndex={isBelowMd ? -1 : undefined}
             className="min-w-0 outline-none"
           >
             {isBelowMd && requests.length > 0 ? (
@@ -281,7 +280,7 @@ function JoinRequestsView({ clubId }: { clubId: number }) {
           pending={bulkApprove.isPending}
           error={bulkError}
           onApprove={approveSelected}
-          onClear={clearSelection}
+          onClear={() => setSelectedIds(new Set())}
         />
       )}
 
@@ -289,7 +288,7 @@ function JoinRequestsView({ clubId }: { clubId: number }) {
         <BulkApproveResultDialog
           result={bulkResult.result}
           names={bulkResult.names}
-          onFocusList={focusList}
+          onFocusList={isBelowMd ? focusList : undefined}
           onClose={() => setBulkResult(null)}
         />
       )}

@@ -306,7 +306,7 @@ function JoinRequestPhoneValue({
             onClick={copy}
             // 보이는 라벨이 복사 ↔ 복사됨 으로 바뀌므로 접근가능 이름도 같이 바꾼다.
             aria-label={copied ? '연락처 복사됨' : '연락처 복사'}
-            className="-my-2 inline-flex min-h-11 items-center gap-1 max-md:min-w-11 max-md:justify-center rounded-md px-1.5 py-0.5 text-xs font-medium text-charcoal-2 transition-colors hover:bg-sage-tint hover:text-ink"
+            className="-my-2 inline-flex min-h-11 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium text-charcoal-2 transition-colors hover:bg-sage-tint hover:text-ink max-md:min-w-11 max-md:justify-center"
           >
             {copied ? '복사됨' : '복사'}
           </button>

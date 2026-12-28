@@ -78,6 +78,8 @@ describe('가입 요청 페이지 — 목록', () => {
     expect(screen.getAllByText('ABCD1234').length).toBeGreaterThan(0);
     expect(screen.getAllByText('12기').length).toBeGreaterThan(0);
     expect(screen.getAllByText('2026.08.01').length).toBeGreaterThan(0);
+    // 목록 묶음 이름은 초점을 받는 모바일에만 있다.
+    expect(screen.queryByRole('group', { name: '가입 요청 목록' })).not.toBeInTheDocument();
   });
 
   it('요청이 없으면 빈 상태를 안내한다', async () => {

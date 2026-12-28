@@ -17,8 +17,8 @@ type BulkApproveResultDialogProps = {
   // 제출 시점 스냅샷이라 갱신으로 목록에서 빠진 요청도 이름이 남는다.
   names: ReadonlyMap<number, string>;
   onClose: () => void;
-  // 눌렀던 승인 버튼은 이미 사라졌다 — 창이 닫힌 뒤 초점을 둘 곳으로 옮긴다.
-  onFocusList: () => void;
+  // 모바일만 — 눌렀던 승인 버튼이 사라져, 창이 닫힌 뒤 초점을 목록으로 옮긴다.
+  onFocusList?: () => void;
 };
 
 /**
@@ -36,6 +36,7 @@ export function BulkApproveResultDialog({
       <DialogContent
         className="w-[calc(100%-2rem)] max-w-md"
         onCloseAutoFocus={(event) => {
+          if (!onFocusList) return;
           event.preventDefault();
           onFocusList();
         }}
