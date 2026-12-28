@@ -17,12 +17,12 @@ export const DOUBLE_TAP_MS = 300;
 
 /**
  * 모바일에서 창이 막 열렸으면 참 — 확정이 이때는 아무 일도 하지 않는다. 누른 버튼 자리에 확정 버튼이 겹쳐 뜨면
- * 두 번 두드린 것만으로 승인·운영 중단이 나간다. 창이 열릴 때 마운트되는 것에 기댄다.
+ * 두 번 두드린 것만으로 승인·운영 중단이 나간다. 창이 열릴 때 마운트되는 것에 기댄다. 절댓값은 아래와 같은 이유다.
  */
 export function useJustOpenedOnMobile(): () => boolean {
   const isBelowMd = useIsBelowMd();
   const [openedAt] = useState(() => Date.now());
-  return () => isBelowMd && Date.now() - openedAt < DOUBLE_TAP_MS;
+  return () => isBelowMd && Math.abs(Date.now() - openedAt) < DOUBLE_TAP_MS;
 }
 
 /**
