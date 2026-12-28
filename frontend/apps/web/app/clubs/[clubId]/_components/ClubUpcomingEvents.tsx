@@ -8,7 +8,7 @@ import { eventBadge, publicEventWindow, splitByEnd } from '@/app/_lib/publicEven
 import { toRoute } from '@/app/_lib/route';
 import { formatEventRange } from '@/app/notices/_lib/eventFormat';
 
-/** 다가오는 공개 행사가 있을 때만 나온다. 곁들이는 칸이라 조회가 실패해도 조용히 비운다. */
+/** 다가오는 공개 행사가 있을 때만, 가까운 3개까지 나온다. 곁들이는 칸이라 조회가 실패해도 조용히 비운다. */
 export function ClubUpcomingEvents({ clubId }: { clubId: number }) {
   const now = new Date();
   const { data: publicEvents = [] } = usePublicEventListQuery(publicEventWindow(todayKstDateString(now)));
@@ -19,7 +19,7 @@ export function ClubUpcomingEvents({ clubId }: { clubId: number }) {
     <section aria-label="다가오는 행사" className="mb-6 md:mb-8">
       <h2 className="mb-3 text-base font-bold text-ink">다가오는 행사</h2>
       <ul className="space-y-2">
-        {upcoming.map((event) => (
+        {upcoming.slice(0, 3).map((event) => (
           <li key={event.id}>
             <Link
               href={toRoute(`/events/${event.id}`)}

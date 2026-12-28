@@ -60,6 +60,20 @@ describe('동아리 상세 — 다가오는 행사', () => {
     expect(links.map((link) => link.getAttribute('href'))).toEqual(['/events/1', '/events/3']);
   });
 
+  it('네 개여도 가까운 세 개만 보인다', async () => {
+    respond = () => HttpResponse.json({ ok: true, message: null, data: [
+      event(4, 7, '겨울 공연', '2027-08-01'),
+      event(3, 7, '여름 공연', '2027-06-01'),
+      event(1, 7, '정기공연', '2027-03-13'),
+      event(2, 7, '봄 전시', '2027-04-02'),
+    ] });
+    renderSection();
+
+    const region = await screen.findByRole('region', { name: '다가오는 행사' });
+    const links = within(region).getAllByRole('link');
+    expect(links.map((link) => link.getAttribute('href'))).toEqual(['/events/1', '/events/2', '/events/3']);
+  });
+
   it.each([
     ['행사가 없으면', () => HttpResponse.json({ ok: true, message: null, data: [] })],
     ['조회가 실패하면', () => new HttpResponse(null, { status: 400 })],
