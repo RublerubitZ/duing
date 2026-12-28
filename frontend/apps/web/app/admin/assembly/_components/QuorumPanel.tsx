@@ -13,6 +13,9 @@ import { Field } from '@/app/_components/Field';
 import { useToast } from '@/app/_components/toast/ToastProvider';
 import { extractErrorMessage } from '@/app/_lib/extractErrorMessage';
 import { parseCount } from '../_lib/assemblyForms';
+import { AssemblyClosePanel } from './AssemblyClosePanel';
+import { QuorumReachedNotice } from './QuorumReachedNotice';
+import { ResultImagePanel } from './ResultImagePanel';
 import { FIELDSET_CLASS, FormActions, FormMessage, INPUT_CLASS, PanelCard } from './assemblyUi';
 
 const QUICK_STEPS = [
@@ -152,6 +155,8 @@ export function QuorumPanel({ assembly }: { assembly: AdminAssembly }) {
           </div>
         )}
 
+        <QuorumReachedNotice assembly={assembly} />
+
         <form onSubmit={handleSubmit} className="mt-6">
           <fieldset disabled={saveMutation.isPending} className={FIELDSET_CLASS}>
             <Field id="quorum-current" label="현재 인원">
@@ -222,6 +227,9 @@ export function QuorumPanel({ assembly }: { assembly: AdminAssembly }) {
           </fieldset>
         </form>
       </PanelCard>
+
+      <AssemblyClosePanel notices={assembly.notices} />
+      <ResultImagePanel assembly={assembly} />
 
       <PanelCard title="변경 이력" description="최근 50건까지 보입니다.">
         {quorumHistory.length === 0 ? (

@@ -10,14 +10,24 @@ import { cn } from '@/app/_lib/cn';
 import { toRoute } from '@/app/_lib/route';
 import { Accordion } from '@/components/Accordion';
 import { ListRowsSkeleton } from '@/components/loading/Skeleton';
+import { AgendaVoteResult } from '../_components/AgendaVoteResult';
 import { AssemblyHero } from '../_components/AssemblyHero';
+import { AssemblyProgress } from '../_components/AssemblyProgress';
 import { QueryErrorNotice } from '../_components/QueryErrorNotice';
+import { parseAgendaItem } from '../_lib/agendaVote';
+import {
+  assemblySteps,
+  fullTextTitle,
+  isAssemblyClosed,
+  isFullTextNotice,
+} from '../_lib/assemblyProgress';
 import { PLAIN_TEXT_CLASS } from '../_lib/assemblyUi';
 import {
   formatAssemblyDateTime,
   formatCount,
   hasSponsorship,
   liveStreamHref,
+  quorumReachedTime,
   TO_BE_ANNOUNCED,
 } from '../_lib/assemblyView';
 import { isFinishedDonation } from '../_lib/donationView';
@@ -35,6 +45,7 @@ export function AssemblyPage() {
         info={assembly?.info}
         quorum={assembly?.quorum}
         liveHref={liveStreamHref(assembly?.notices ?? [])}
+        quorumReachedAt={quorumReachedTime(assembly?.notices ?? [])}
         isLoading={assemblyQuery.isPending}
         isStale={assemblyQuery.isError}
       />
@@ -55,13 +66,28 @@ export function AssemblyPage() {
 }
 
 function AssemblyContent({ assembly }: { assembly: AssemblyPublic }) {
-  const { info, quorum, sponsorship, prepaids, notices, faqs, donations } = assembly;
+  const { info, quorum, sponsorship, prepaids, faqs, donations } = assembly;
+  const fullTexts = assembly.notices.filter(isFullTextNotice);
+  const notices = assembly.notices.filter((notice) => !isFullTextNotice(notice));
+  const isClosed = isAssemblyClosed(notices);
   const showSponsorship = hasSponsorship(sponsorship);
   const openDonationCount = donations.filter((donation) => !isFinishedDonation(donation)).length;
 
   return (
     <>
-      <div className="grid grid-cols-2 gap-3 md:gap-5">
+      {isClosed && (
+        <Link
+          href={toRoute('/assembly/taxi')}
+          className={cn(SUMMARY_LINK_CLASS, 'mb-3 bg-ink hover:bg-ink-deep md:mb-5')}
+        >
+          <h2 className="text-[17px] !text-cream md:text-[20px]">집으로 가는 길 택시팟</h2>
+          <p className="break-keep text-[13.5px] text-cream md:text-[15px]">
+            집에 가는 교통비도 졸업생이 후원해요. 영수증을 꼭 챙겨 주세요.
+          </p>
+        </Link>
+      )}
+      <AssemblyProgress steps={assemblySteps(info.agenda, notices)} />
+      <div className="mt-3 grid grid-cols-2 gap-3 md:mt-5 md:gap-5">
         <Link href={toRoute('/assembly/taxi')} className={SUMMARY_LINK_CLASS}>
           <h2 className="text-[17px] md:text-[20px]">택시팟</h2>
           <p className="break-keep text-[13.5px] text-charcoal-2 md:text-[15px]">
@@ -81,17 +107,46 @@ function AssemblyContent({ assembly }: { assembly: AssemblyPublic }) {
       <Section id="agenda" title="상정 안건">
         {info.agenda.length > 0 ? (
           <ol className="card divide-y divide-line px-5">
-            {info.agenda.map((agendaItem, index) => (
-              <li key={`${index}-${agendaItem}`} className="flex gap-4 py-4 text-[15px]">
-                <span className="shrink-0 font-bold tabular-nums text-ink">{index + 1}</span>
-                <span className={cn('min-w-0 text-ink-deep', PLAIN_TEXT_CLASS)}>{agendaItem}</span>
-              </li>
-            ))}
+            {info.agenda.map((agendaItem, index) => {
+              const { title, vote } = parseAgendaItem(agendaItem);
+              return (
+                <li key={`${index}-${title}`} className="flex gap-4 py-4 text-[15px]">
+                  <span className="shrink-0 font-bold tabular-nums text-ink">{index + 1}</span>
+                  <div className="min-w-0 flex-1">
+                    <p className={cn('text-ink-deep', PLAIN_TEXT_CLASS)}>{title}</p>
+                    {vote && <AgendaVoteResult vote={vote} />}
+                  </div>
+                </li>
+              );
+            })}
           </ol>
         ) : (
           <p className="card p-5 text-[15px] text-charcoal-2">{TO_BE_ANNOUNCED}</p>
         )}
       </Section>
+
+      {fullTexts.length > 0 && (
+        <Section id="full-text" title="선언문·결의문">
+          <div className="card divide-y divide-line px-5">
+            {fullTexts.map((fullText) => (
+              <details key={fullText.id} className="group">
+                <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-4 py-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ink [&::-webkit-details-marker]:hidden">
+                  <span className={cn('min-w-0 text-[16px] font-bold text-ink-deep', PLAIN_TEXT_CLASS)}>
+                    {fullTextTitle(fullText)}
+                  </span>
+                  <span aria-hidden className="shrink-0 text-[13.5px] font-semibold text-ink">
+                    <span className="group-open:hidden">전문 보기</span>
+                    <span className="hidden group-open:inline">접기</span>
+                  </span>
+                </summary>
+                <p className={cn('pb-6 text-[15px] leading-[1.75] text-charcoal', PLAIN_TEXT_CLASS)}>
+                  {fullText.body}
+                </p>
+              </details>
+            ))}
+          </div>
+        </Section>
+      )}
 
       <Section id="guide" title="참석 안내">
         <dl className="card divide-y divide-line px-5">

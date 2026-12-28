@@ -4,7 +4,16 @@ import { formatAssemblyDateTime, formatCount, quorumProgress } from '../_lib/ass
 import { StaleNotice } from './QueryErrorNotice';
 
 /** 진초록 띠 위의 정족수 — 이 화면에서 가장 큰 글자는 지금 모인 사람 수다. */
-export function QuorumStatus({ quorum, isStale }: { quorum: AssemblyQuorum; isStale: boolean }) {
+export function QuorumStatus({
+  quorum,
+  reachedTime,
+  isStale,
+}: {
+  quorum: AssemblyQuorum;
+  /** 개회 정족수를 채운 시각(`20:05`) — 관리자가 공지하기 전에는 null. */
+  reachedTime: string | null;
+  isStale: boolean;
+}) {
   const progress = quorumProgress(quorum);
   return (
     <section aria-labelledby="assembly-quorum" className="min-w-0">
@@ -54,6 +63,11 @@ export function QuorumStatus({ quorum, isStale }: { quorum: AssemblyQuorum; isSt
         </p>
       )}
 
+      {reachedTime !== null && (
+        <p className="mt-2 text-[15px] font-semibold tabular-nums text-cream md:text-[17px]">
+          개회 정족수 충족 {reachedTime}
+        </p>
+      )}
       {quorum.updatedAt && quorum.current > 0 && (
         <p className="mt-1.5 text-[12.5px] tabular-nums text-sage-soft">
           {formatAssemblyDateTime(quorum.updatedAt)} 업데이트

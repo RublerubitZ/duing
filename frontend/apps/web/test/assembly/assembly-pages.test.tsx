@@ -162,6 +162,54 @@ describe('/assembly', () => {
     expect(liveLink).toHaveAttribute('target', '_blank');
   });
 
+  it('표결한 안건은 상태와 표수를, 정족수 충족 공지가 있으면 그 시각을 보인다', async () => {
+    assembly = {
+      ...EMPTY_ASSEMBLY,
+      info: {
+        ...EMPTY_ASSEMBLY.info,
+        agenda: [
+          '규탄 결의 [찬성 1400 · 반대 3 · 기권 0 · 가결]',
+          '권한 위임',
+          '회칙 개정 [찬성 0 · 반대 0 · 기권 0 · 표결 중]',
+          '예산 심의 [찬성 0 · 반대 0 · 기권 0 · 가결]',
+        ],
+      },
+      quorum: { current: 1440, target: 1433, updatedAt: '2026-12-28T20:10:00' },
+      notices: [{ id: 4, title: '개회 정족수 충족', body: '12월 28일 (월) 20:05에 1,435명이 모여 개회 정족수 1,433명을 채웠습니다.', createdAt: '2026-12-28T20:06:00', updatedAt: '2026-12-28T20:06:00' }],
+    };
+    renderPage(<AssemblyPage />);
+
+    const [voted, notVoted, voting, passedWithoutCount] = within(
+      (await screen.findByRole('heading', { name: '상정 안건' })).closest('section')!,
+    ).getAllByRole('listitem');
+    expect(voted).toHaveTextContent('규탄 결의가결찬성1,400표반대3표기권0표');
+    expect(notVoted).toHaveTextContent(/^2권한 위임$/);
+    expect(voting).toHaveTextContent('회칙 개정표결 진행 중표결이 끝나면 결과를 알려 드려요.');
+    expect(voting).not.toHaveTextContent('0표');
+    expect(passedWithoutCount).toHaveTextContent(/^4예산 심의가결$/);
+    expect(screen.getByText('개회 정족수 충족 20:05')).toBeInTheDocument();
+  });
+
+  it('폐회하면 귀가 안내를 보이고, 전문은 공지와 따로 모은다', async () => {
+    const at = { createdAt: '2026-12-28T21:00:00', updatedAt: '2026-12-28T21:00:00' };
+    assembly = {
+      ...EMPTY_ASSEMBLY,
+      notices: [
+        { id: 6, title: '[전문] 시국선언문', body: '선언 내용', ...at },
+        { id: 5, title: '폐회', body: '12월 28일 (월) 21:00에 학생총회를 마쳤습니다.', ...at },
+      ],
+    };
+    renderPage(<AssemblyPage />);
+
+    expect(await screen.findByRole('link', { name: /집으로 가는 길 택시팟/ })).toHaveAttribute('href', '/assembly/taxi');
+    const fullTexts = screen.getByRole('heading', { name: '선언문·결의문' }).closest('section')!;
+    expect(within(fullTexts).getByText('시국선언문')).toBeInTheDocument();
+    const notices = screen.getByRole('heading', { name: '공지' }).closest('section')!;
+    expect(within(notices).getAllByRole('listitem')).toHaveLength(1);
+    const progress = screen.getByRole('heading', { name: '진행 단계' }).closest('section')!;
+    expect(within(progress).getByText('폐회')).toHaveAttribute('aria-current', 'step');
+  });
+
   it('받은 뒤 갱신이 실패하면 마지막 값을 두고 작게 알린다', async () => {
     assembly = { ...EMPTY_ASSEMBLY, quorum: { current: 300, target: 1000, updatedAt: null } };
     const queryClient = renderPage(<AssemblyPage />);

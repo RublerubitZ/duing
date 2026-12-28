@@ -2,6 +2,7 @@ import type {
   AdminAssemblyDonation,
   AdminAssemblyInfo,
   AdminAssemblyPrepaid,
+  AdminAssemblyQuorumHistory,
   AdminAssemblySponsorship,
   AssemblyDonationCategory,
   AssemblyDonationStatus,
@@ -11,6 +12,12 @@ import type {
   UpdateAdminAssemblySponsorshipPayload,
 } from '@duing/types';
 
+import {
+  formatAgendaItem,
+  parseAgendaItem,
+  type AgendaVoteStatus,
+} from '@/app/assembly/_lib/agendaVote';
+
 export type ParsedForm<TPayload> = { payload: TPayload } | { error: string };
 
 /** 0 이상의 정수만 받는다. 빈칸·소수·음수·글자는 null. */
@@ -19,6 +26,9 @@ export function parseCount(text: string): number | null {
   return /^\d+$/.test(trimmed) ? Number(trimmed) : null;
 }
 
+/** 서버가 주는 변경 이력 건수. */
+const QUORUM_HISTORY_LIMIT = 50;
+
 const countText = (count: number | null) => (count === null ? '' : String(count));
 const textOrNull = (text: string) => text.trim() || null;
 
@@ -26,7 +36,56 @@ const textOrNull = (text: string) => text.trim() || null;
 const toLocalInput = (wallClock: string | null) => wallClock?.slice(0, 16) ?? '';
 const toWallClock = (localInput: string) => (localInput ? `${localInput.slice(0, 16)}:00` : null);
 
-export type AgendaLine = { id: number; text: string };
+/** voteStatus 가 '' 이면 표결 전 — 표수는 저장하지 않는다. */
+export type AgendaLine = {
+  id: number;
+  text: string;
+  voteStatus: AgendaVoteStatus | '';
+  approve: string;
+  against: string;
+  abstain: string;
+};
+
+export function newAgendaLine(id: number, agendaItem = ''): AgendaLine {
+  const { title, vote } = parseAgendaItem(agendaItem);
+  return {
+    id,
+    text: title,
+    voteStatus: vote?.status ?? '',
+    approve: String(vote?.approve ?? 0),
+    against: String(vote?.against ?? 0),
+    abstain: String(vote?.abstain ?? 0),
+  };
+}
+
+function toAgendaItem(line: AgendaLine): string | null {
+  const title = line.text.trim();
+  if (line.voteStatus === '' || title === '') return title;
+  if (line.voteStatus === 'VOTING') {
+    return formatAgendaItem(title, { status: 'VOTING', approve: 0, against: 0, abstain: 0 });
+  }
+  const approve = parseCount(line.approve);
+  const against = parseCount(line.against);
+  const abstain = parseCount(line.abstain);
+  if (approve === null || against === null || abstain === null) return null;
+  return formatAgendaItem(title, { status: line.voteStatus, approve, against, abstain });
+}
+
+/**
+ * 지금 이어지는 충족 상태가 시작된 기록 — 잘못 적었다 고친 값이나 옛 목표 기준 기록은 건너뛴다.
+ * 이력은 최신 50건뿐이라, 끝까지 모두 충족이면 시작을 알 수 없어 null 이다.
+ */
+export function findQuorumReached(
+  history: readonly AdminAssemblyQuorumHistory[],
+): AdminAssemblyQuorumHistory | null {
+  const firstShortIndex = history.findIndex(
+    ({ current, target }) => target === null || current < target,
+  );
+  if (firstShortIndex === -1) {
+    return history.length < QUORUM_HISTORY_LIMIT ? (history.at(-1) ?? null) : null;
+  }
+  return history[firstShortIndex - 1] ?? null;
+}
 
 export type AssemblyInfoForm = {
   slogan: string;
@@ -47,21 +106,31 @@ export function toInfoForm(info: AdminAssemblyInfo): AssemblyInfoForm {
     entryStartsAt: toLocalInput(info.entryStartsAt),
     place: info.place ?? '',
     eligibility: info.eligibility ?? '',
-    agenda: info.agenda.map((text, index) => ({ id: index, text })),
+    agenda: info.agenda.map((agendaItem, index) => newAgendaLine(index, agendaItem)),
     entryGuide: info.entryGuide ?? '',
   };
 }
 
-export function toInfoPayload(form: AssemblyInfoForm): UpdateAdminAssemblyInfoPayload {
+export function parseInfoForm(form: AssemblyInfoForm): ParsedForm<UpdateAdminAssemblyInfoPayload> {
+  const agenda: string[] = [];
+  for (const [index, line] of form.agenda.entries()) {
+    const agendaItem = toAgendaItem(line);
+    if (agendaItem === null) {
+      return { error: `안건 ${index + 1}의 표수는 0 이상의 숫자로 입력해주세요.` };
+    }
+    if (agendaItem !== '') agenda.push(agendaItem);
+  }
   return {
-    slogan: textOrNull(form.slogan),
-    message: textOrNull(form.message),
-    startsAt: toWallClock(form.startsAt),
-    entryStartsAt: toWallClock(form.entryStartsAt),
-    place: textOrNull(form.place),
-    eligibility: textOrNull(form.eligibility),
-    agenda: form.agenda.map((line) => line.text.trim()).filter((text) => text !== ''),
-    entryGuide: textOrNull(form.entryGuide),
+    payload: {
+      slogan: textOrNull(form.slogan),
+      message: textOrNull(form.message),
+      startsAt: toWallClock(form.startsAt),
+      entryStartsAt: toWallClock(form.entryStartsAt),
+      place: textOrNull(form.place),
+      eligibility: textOrNull(form.eligibility),
+      agenda,
+      entryGuide: textOrNull(form.entryGuide),
+    },
   };
 }
 
@@ -195,7 +264,9 @@ export function toDonationForm(donation: AdminAssemblyDonation | null): Donation
 
 const isHttpsUrlOrEmpty = (text: string) => /^$|^https:\/\/\S+$/.test(text.trim());
 
-export function parseDonationForm(form: DonationForm): ParsedForm<SaveAdminAssemblyDonationPayload> {
+export function parseDonationForm(
+  form: DonationForm,
+): ParsedForm<SaveAdminAssemblyDonationPayload> {
   const title = form.title.trim();
   const content = form.content.trim();
   if (!title || !content) return { error: '제목과 후원 내용을 입력해주세요.' };
