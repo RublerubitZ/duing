@@ -239,7 +239,7 @@ class AssemblyConcurrencyTest extends IntegrationTestBase {
 
     private Long createPot(String token) {
         return taxiService.create(token, new CreateTaxiPotCommand("정문", "역",
-                LocalDateTime.now(ZoneId.of("Asia/Seoul")).minusHours(2), "https://open.kakao.com/o/a", null));
+                LocalDateTime.now(ZoneId.of("Asia/Seoul")).minusHours(2), 12_300, "https://open.kakao.com/o/a", null));
     }
 
     private String status(long potId) {

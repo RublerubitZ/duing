@@ -41,6 +41,7 @@ export function TaxiPotForm({ directions, onClose }: Props) {
       origin: '',
       destination: '',
       departAt: '',
+      fare: '',
       openChatUrl: '',
       note: '',
     },
@@ -95,6 +96,26 @@ export function TaxiPotForm({ directions, onClose }: Props) {
           max={toKstInputValue(now)}
           className={ASSEMBLY_INPUT_CLASS}
           {...register('departAt')}
+        />
+      </Field>
+      <Field
+        id="taxi-fare"
+        label="교통비 (원)"
+        required
+        error={errors.fare?.message}
+        hint={
+          <p className="mt-1 text-[12.5px] text-charcoal-3">
+            영수증에 나온 금액 가운데 내가 실제로 낸 돈을 적어 주세요. 누구나 볼 수 있어요.
+          </p>
+        }
+      >
+        <input
+          id="taxi-fare"
+          inputMode="numeric"
+          autoComplete="off"
+          maxLength={9}
+          className={ASSEMBLY_INPUT_CLASS}
+          {...register('fare')}
         />
       </Field>
       <Field

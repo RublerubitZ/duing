@@ -92,7 +92,8 @@ export function SponsorsPage() {
                   교통비·금전 모금
                 </h2>
                 <p className="mb-4 mt-1.5 break-keep text-[14px] text-charcoal-2">
-                  졸업생이 참여하는 모금이에요. 현장에서 받아 가는 후원과는 달라요.
+                  졸업생이 참여하는 모금이에요. 현장에서 받아 가는 후원과 달라요. 두잉은 모금을 운영하거나
+                  보증하지 않아요.
                 </p>
                 <DonationList label="교통비·금전 모금 목록" donations={fundraisings} onOpen={openDetail} />
               </section>

@@ -455,6 +455,7 @@ describe('택시팟', () => {
     direction: 'TO_HOME',
     transport: 'TAXI',
     departAt: '2026-12-28T21:00:00',
+    fare: null,
     note: null,
     status: 'OPEN',
     currentMembers: 1,

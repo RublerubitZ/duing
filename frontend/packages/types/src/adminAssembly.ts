@@ -159,6 +159,7 @@ export type AdminAssemblyTaxiPot = {
   direction: AssemblyRideDirection;
   transport: AssemblyTransport;
   departAt: KstWallClockString;
+  fare: number | null;
   note: string | null;
   status: AdminAssemblyTaxiPotStatus;
   currentMembers: number;

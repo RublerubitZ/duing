@@ -2,7 +2,7 @@ import type { TaxiPot } from '@duing/types';
 
 import { cn } from '@/app/_lib/cn';
 import { PLAIN_TEXT_CLASS } from '../_lib/assemblyUi';
-import { formatAssemblyDateTime, RIDE_DIRECTION_LABELS, TRANSPORT_LABELS } from '../_lib/assemblyView';
+import { formatAssemblyDateTime, formatCount, RIDE_DIRECTION_LABELS, TRANSPORT_LABELS } from '../_lib/assemblyView';
 
 /** 택시팟의 경로·방향·교통수단·탄 시각·메모 — 목록과 내 택시팟 카드가 같이 쓴다. */
 export function TaxiPotRoute({ taxiPot }: { taxiPot: TaxiPot }) {
@@ -17,6 +17,9 @@ export function TaxiPotRoute({ taxiPot }: { taxiPot: TaxiPot }) {
         <br />
         {formatAssemblyDateTime(taxiPot.departAt)} 탑승
       </p>
+      {taxiPot.fare ? (
+        <p className="mt-1.5 text-[16px] font-bold tabular-nums text-ink-deep">교통비 {formatCount(taxiPot.fare)}원</p>
+      ) : null}
       {taxiPot.note && (
         <p className={cn('mt-2 text-[14px] text-charcoal-2', PLAIN_TEXT_CLASS)}>{taxiPot.note}</p>
       )}

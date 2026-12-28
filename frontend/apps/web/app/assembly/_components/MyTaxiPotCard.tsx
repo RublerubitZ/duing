@@ -113,5 +113,5 @@ function guide({ isCreator, isMatched }: { isCreator: boolean; isMatched: boolea
   if (!isMatched) return '매칭되면 상대에게 이 링크가 공개돼요. 이 화면을 열어 두면 매칭됐을 때 바로 알려 드려요.';
   return isCreator
     ? '카카오톡 오픈채팅에서 교통비를 이야기해 주세요.'
-    : '이 브라우저를 닫기 전에 채팅방에 들어가 주세요. 교통비는 채팅에서 정하면 돼요.';
+    : '이 브라우저를 닫기 전에 채팅방에 들어가 주세요. 교통비는 채팅에서 이야기해 주세요.';
 }

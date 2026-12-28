@@ -15,7 +15,7 @@ export function DonationCard({ donation, onOpen }: Props) {
       className={cn(
         'relative rounded-lg p-5 transition',
         // 끝난 후원은 흰 면을 걷어 받을 수 있는 후원과 구분한다 — 글자는 흐리게 하지 않는다.
-        finished ? 'border border-line' : 'bg-paper shadow-1 hover:shadow-2',
+        finished ? 'border border-line' : 'bg-paper shadow-1 hover:shadow-2 forced-colors:border',
       )}
     >
       <DonationBadges donation={donation} />

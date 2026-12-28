@@ -35,6 +35,8 @@ public class AssemblyTaxiPot {
     @Column(nullable = false, length = 10)             private AssemblyTransport transport;
     /** 탄 시각(KST 벽시계). */
     @Column(name = "depart_at", nullable = false)      private LocalDateTime departAt;
+    /** 재학생이 적은 교통비(원). 이 칸이 생기기 전에 올라온 글은 null. */
+    private Integer fare;
     @Column(name = "open_chat_url", nullable = false, length = 200) private String openChatUrl;
     @Column(length = 200)                              private String note;
     @Enumerated(EnumType.STRING)
@@ -49,6 +51,7 @@ public class AssemblyTaxiPot {
         pot.direction = creator.getDirection();
         pot.transport = creator.getTransport();
         pot.departAt = command.departAt();
+        pot.fare = command.fare();
         pot.openChatUrl = command.openChatUrl().trim();
         pot.note = command.note() == null || command.note().isBlank() ? null : command.note().trim();
         pot.status = AssemblyTaxiPotStatus.OPEN;
