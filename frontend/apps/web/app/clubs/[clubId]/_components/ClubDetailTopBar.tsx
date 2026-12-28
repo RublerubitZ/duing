@@ -10,8 +10,9 @@ import { ArrowLeft, Check, Share } from '@/components/duing/Icon';
 import { FavoriteToggleButton } from '../../../_components/FavoriteToggleButton';
 import { useShareLink } from '@/app/_lib/useShareLink';
 
-const ROUND =
-  'grid h-9 w-9 place-items-center rounded-full bg-cream/85 text-ink shadow-1 backdrop-blur transition active:scale-95';
+// 보이는 원은 36px 로 두고 가상 요소로 누르는 영역만 44px 로 넓힌다. 찜·공유 간격(gap-2=8px)을 4px 씩 나눠 써 서로 겹치지 않는다.
+const HIT_AREA = 'relative before:absolute before:-inset-1';
+const ROUND = `${HIT_AREA} grid h-9 w-9 place-items-center rounded-full bg-cream/85 text-ink shadow-1 backdrop-blur transition active:scale-95`;
 
 export function ClubDetailTopBar({ clubId }: { clubId: number }) {
   const router = useGuardedRouter();
@@ -34,7 +35,7 @@ export function ClubDetailTopBar({ clubId }: { clubId: number }) {
         <FavoriteToggleButton
           clubId={clubId}
           size="md"
-          className="h-9 w-9 bg-cream/85 text-ink shadow-1 backdrop-blur hover:bg-cream"
+          className={`${HIT_AREA} h-9 w-9 bg-cream/85 text-ink shadow-1 backdrop-blur hover:bg-cream`}
         />
         <button type="button" onClick={share} aria-label={copied ? '링크 복사됨' : '공유'} className={ROUND}>
           {copied ? <Check size={18} /> : <Share size={17} />}

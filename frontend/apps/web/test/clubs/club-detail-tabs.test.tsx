@@ -269,6 +269,22 @@ describe('ClubDetailTabs', () => {
     expect(introTab.querySelector('[data-tab-indicator]')).toBeNull();
   });
 
+  // jsdom 은 크기를 재지 못한다 — 26px 폭 탭을 간격(20px) 안에서 좌우 10px 씩 넓힌 클래스를 잠근다(26+10×2=46).
+  it('모바일에서 탭의 누르는 영역만 좌우로 넓히고, 양 끝 탭의 넓힌 영역이 스크롤 래퍼에 잘리지 않는다', () => {
+    render(
+      <ClubDetailTabs
+        club={{ ...baseClub, description: '본문', faqs: [{ question: 'q', answer: 'a', order: 0 }] }}
+        photos={[]}
+      />,
+    );
+    for (const tab of screen.getAllByRole('tab')) {
+      expect(tab).toHaveClass('px-0', 'max-md:before:absolute', 'max-md:before:inset-y-0', 'max-md:before:-inset-x-2.5');
+    }
+    const tabList = screen.getByRole('tablist');
+    expect(tabList).toHaveClass('gap-5', 'md:gap-8');
+    expect(tabList.parentElement).toHaveClass('overflow-x-auto', 'max-md:-mx-2.5', 'max-md:px-2.5');
+  });
+
   it('탭이 뒤늦게 생겨도(사진 도착) 활성 탭과 패널이 비지 않는다', () => {
     // controlled 전환 회귀 가드 — 첫 렌더에 탭이 하나도 없던 동아리에 활동 탭만 늦게 붙는 경우,
     // 저장된 선택값('intro')이 목록에 없으면 활성 트리거도 패널도 없는 빈 화면이 된다.
