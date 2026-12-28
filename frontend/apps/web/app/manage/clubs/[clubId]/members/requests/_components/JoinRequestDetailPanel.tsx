@@ -13,6 +13,7 @@ import { ButtonSpinner } from '@/components/loading/Spinner';
 import { LoadingGate } from '@/components/loading/LoadingGate';
 import { X } from '@/components/duing/Icon';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
+import { ConfirmDialog } from '@/app/_components/ConfirmDialog';
 import { useToast } from '@/app/_components/toast/ToastProvider';
 import { cn } from '@/app/_lib/cn';
 import { extractErrorMessage } from '@/app/_lib/extractErrorMessage';
@@ -53,6 +54,7 @@ export function JoinRequestDetailPanel({
   const decideJoinRequest = useDecideJoinRequestMutation(clubId);
   const { addToast } = useToast();
   const [error, setError] = useState<string | null>(null);
+  const [confirmingReject, setConfirmingReject] = useState(false);
   const isBelowMd = useIsBelowMd();
   // 닫힘 처리는 마지막 렌더의 함수로 불린다 — 상태로 두면 닫기 직전의 변경이 반영되지 않는다.
   const decidedRef = useRef(false);
@@ -60,7 +62,9 @@ export function JoinRequestDetailPanel({
   const joinRequest = detailQuery.data ?? null;
   const pending = decideJoinRequest.isPending;
   const displayName = joinRequest?.userName ?? (isBelowMd ? userName : undefined);
-  const hasActions = joinRequest !== null && (error !== null || joinRequest.status === 'PENDING');
+  // 거절 실패는 확인 창 안에 보인다 — 여기에도 그리면 창 뒤에 같은 문구가 겹친다.
+  const panelError = confirmingReject ? null : error;
+  const hasActions = joinRequest !== null && (panelError !== null || joinRequest.status === 'PENDING');
   const title = displayName ? `${displayName} 상세` : '가입 요청 상세';
 
   async function decide(status: 'APPROVED' | 'REJECTED') {
@@ -83,13 +87,16 @@ export function JoinRequestDetailPanel({
       disabled={pending}
       className="btn btn-primary btn-sm flex-1 max-md:min-h-12 max-md:flex-[1.4] max-md:text-sm"
     >
-      {pending && <ButtonSpinner />}승인
+      {pending && !confirmingReject && <ButtonSpinner />}승인
     </button>
   );
   const rejectButton = (
     <button
       type="button"
-      onClick={() => decide('REJECTED')}
+      onClick={() => {
+        setError(null);
+        setConfirmingReject(true);
+      }}
       disabled={pending}
       className="btn btn-sm flex-1 btn-danger-quiet max-md:min-h-12 max-md:border max-md:border-danger/30 max-md:text-sm"
     >
@@ -167,9 +174,9 @@ export function JoinRequestDetailPanel({
 
       {hasActions && (
         <div className="space-y-5 px-5 pb-5 max-md:sticky max-md:bottom-0 max-md:space-y-3 max-md:border-t max-md:border-line max-md:bg-card max-md:pb-[calc(0.75rem+env(safe-area-inset-bottom))] max-md:pt-3">
-          {error && (
+          {panelError && (
             <p role="alert" className="rounded-md bg-coral/5 px-3 py-2 text-sm text-coral-deep">
-              {error}
+              {panelError}
             </p>
           )}
 
@@ -190,6 +197,23 @@ export function JoinRequestDetailPanel({
             </div>
           )}
         </div>
+      )}
+
+      {joinRequest && (
+        <ConfirmDialog
+          open={confirmingReject}
+          title={`${joinRequest.userName} 님의 가입 요청을 거절할까요?`}
+          description="되돌릴 수 없으며, 다시 가입하려면 가입 링크로 새로 요청해야 합니다."
+          confirmLabel="거절"
+          busyLabel="가입 요청 거절 중"
+          isPending={pending}
+          errorMessage={error}
+          onConfirm={() => decide('REJECTED')}
+          onCancel={() => {
+            setConfirmingReject(false);
+            setError(null);
+          }}
+        />
       )}
     </>
   );

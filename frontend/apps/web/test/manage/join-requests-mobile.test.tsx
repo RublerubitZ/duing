@@ -99,6 +99,12 @@ async function openDetail() {
   return sheet;
 }
 
+/** 상세 시트의 거절을 눌러 확인 창을 띄운다. */
+async function askReject(sheet: HTMLElement) {
+  await userEvent.click(within(sheet).getByRole('button', { name: '거절' }));
+  return screen.findByRole('dialog', { name: '홍길동 님의 가입 요청을 거절할까요?' });
+}
+
 /** 승인 요청을 붙잡아 둔다 — 돌려준 함수를 부르면 서버가 답한다. */
 function holdDecision(respond: () => Response) {
   let release = () => {};
@@ -302,7 +308,7 @@ describe('가입 요청(모바일) — 상세 시트', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
-  it('거절하면 거절로 보내고 시트를 닫는다', async () => {
+  it('거절은 확인 창에서 한 번 더 눌러야 보내고, 처리되면 시트까지 닫고 초점을 목록으로 옮긴다', async () => {
     let decisionBody: unknown = null;
     server.use(
       http.patch(`${LIST_URL}/1`, async ({ request: httpRequest }) => {
@@ -313,9 +319,47 @@ describe('가입 요청(모바일) — 상세 시트', () => {
     );
     await renderPage();
     const sheet = await openDetail();
-    await userEvent.click(within(sheet).getByRole('button', { name: '거절' }));
+    const confirm = await askReject(sheet);
+    expect(decisionBody).toBeNull();
+
+    await userEvent.click(within(confirm).getByRole('button', { name: '거절' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(decisionBody).toMatchObject({ status: 'REJECTED' });
+    expect(mockAddToast).toHaveBeenCalledWith('가입 요청을 거절했습니다.');
+    await waitFor(() => expect(requestList()).toHaveFocus());
+  });
+
+  it('거절 확인 창은 취소·뒤로 가기로 그 창만 닫히고, 초점이 거절 버튼으로 돌아간다', async () => {
+    let sent = false;
+    server.use(
+      http.patch(`${LIST_URL}/1`, () => {
+        sent = true;
+        return json({ result: 'REJECTED' });
+      }),
+    );
+    await renderPage();
+    const sheet = await openDetail();
+
+    await userEvent.click(within(await askReject(sheet)).getByRole('button', { name: '취소' }));
+    await waitFor(() => expect(within(sheet).getByRole('button', { name: '거절' })).toHaveFocus());
+
+    await askReject(sheet);
+    await pressBack();
+    expect(screen.getByRole('dialog', { name: '홍길동 상세' })).toBeInTheDocument();
+    expect(sent).toBe(false);
+  });
+
+  it('거절에 실패하면 확인 창 안에만 서버 문구를 보이고, 취소하면 지운다', async () => {
+    server.use(http.patch(`${LIST_URL}/1`, () => conflict('이미 처리된 요청입니다.')));
+    await renderPage();
+    const sheet = await openDetail();
+    const confirm = await askReject(sheet);
+    await userEvent.click(within(confirm).getByRole('button', { name: '거절' }));
+
+    expect(await within(confirm).findByRole('alert')).toHaveTextContent('이미 처리된 요청입니다.');
+    expect(within(sheet).queryByText('이미 처리된 요청입니다.')).not.toBeInTheDocument();
+    await userEvent.click(within(confirm).getByRole('button', { name: '취소' }));
+    expect(screen.queryByText('이미 처리된 요청입니다.')).not.toBeInTheDocument();
   });
 
   it('보내는 중에 화면이 넓어져도 옆 패널의 버튼은 잠겨 있다', async () => {

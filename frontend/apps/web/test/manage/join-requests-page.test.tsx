@@ -143,6 +143,34 @@ describe('가입 요청 페이지 — 상세와 단건 처리', () => {
     expect(mockAddToast).toHaveBeenCalledWith('가입 요청을 승인했습니다.');
   });
 
+  it('거절은 확인 창에서 한 번 더 눌러야 처리된다', async () => {
+    let listed = pendingFixture;
+    let decisionBody: unknown = null;
+    server.use(
+      http.get(`*/clubs/${CLUB_ID}/join-requests`, () => json(listed)),
+      http.get(`*/clubs/${CLUB_ID}/join-requests/1`, () =>
+        json({ ...pendingFixture[0], phoneMasked: null, rejectReason: null, reviewedAt: null }),
+      ),
+      http.patch(`*/clubs/${CLUB_ID}/join-requests/1`, async ({ request: httpRequest }) => {
+        decisionBody = await httpRequest.json();
+        listed = pendingFixture.slice(1);
+        return json({ result: 'REJECTED' });
+      }),
+    );
+    renderPage();
+
+    await userEvent.click(await screen.findByRole('button', { name: '홍길동 상세' }));
+    const panel = await screen.findByRole('complementary', { name: '홍길동 상세' });
+    await userEvent.click(await within(panel).findByRole('button', { name: '거절' }));
+    const confirm = await screen.findByRole('dialog', { name: '홍길동 님의 가입 요청을 거절할까요?' });
+    expect(decisionBody).toBeNull();
+
+    await userEvent.click(within(confirm).getByRole('button', { name: '거절' }));
+    await waitFor(() => expect(screen.queryByText('홍길동')).not.toBeInTheDocument());
+    expect(decisionBody).toMatchObject({ status: 'REJECTED' });
+    expect(mockAddToast).toHaveBeenCalledWith('가입 요청을 거절했습니다.');
+  });
+
   it('번호 열람이 한도를 넘으면 서버 문구를 그대로 보여주고 마스킹을 유지한다', async () => {
     server.use(
       http.get(`*/clubs/${CLUB_ID}/join-requests`, () => json(pendingFixture)),
