@@ -96,6 +96,19 @@ describe('ConsoleMobileHeader', () => {
     expect(tabs.getByRole('link', { name: /^회비\s*3\s*건 처리 대기$/ })).not.toHaveAttribute('aria-current');
   });
 
+  it('건수가 늦게 붙어 탭이 밀려도 지금 탭을 다시 보이는 자리로 당긴다', () => {
+    const offsetLeft = vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockReturnValue(100);
+    const withoutCount = TABS.map((tab) => ({ ...tab, count: undefined }));
+    const { rerender } = render(<ConsoleMobileHeader {...baseProps} expanded tabs={withoutCount} tabsLabel="운영" />);
+    const strip = screen.getByRole('navigation', { name: '운영 화면 이동' });
+    expect(strip.scrollLeft).toBe(100);
+
+    offsetLeft.mockReturnValue(130);
+    rerender(<ConsoleMobileHeader {...baseProps} expanded tabs={TABS} tabsLabel="운영" />);
+    expect(strip.scrollLeft).toBe(130);
+    offsetLeft.mockRestore();
+  });
+
   it('탭이 하나뿐이거나 큰 제목이 없는 화면이면 탭 줄을 두지 않는다', () => {
     const { rerender } = render(<ConsoleMobileHeader {...baseProps} expanded tabs={TABS.slice(0, 1)} tabsLabel="설정" />);
     expect(screen.queryByRole('navigation')).not.toBeInTheDocument();

@@ -109,13 +109,14 @@ export function ConsoleMobileHeader({
 
   // 지금 탭을 가운데로 당긴다. scrollIntoView 는 창의 세로 스크롤까지 움직일 수 있어 줄의 가로 위치만 바꾼다.
   const stripRef = useRef<HTMLElement>(null);
-  const activeTabHref = tabs.find((tab) => tab.active)?.href;
+  // 건수가 늦게 붙거나 탭이 끼어들면 줄 길이가 달라지므로 그때도 다시 당긴다.
+  const stripKey = tabs.map((tab) => [tab.href, tab.active, tab.count].join()).join(' ');
   useLayoutEffect(() => {
     const strip = stripRef.current;
     const activeTab = strip?.querySelector<HTMLElement>('[aria-current="page"]');
     if (!strip || !activeTab) return;
     strip.scrollLeft = activeTab.offsetLeft - (strip.clientWidth - activeTab.offsetWidth) / 2;
-  }, [activeTabHref, tabs.length]);
+  }, [stripKey]);
 
   return (
     <>
