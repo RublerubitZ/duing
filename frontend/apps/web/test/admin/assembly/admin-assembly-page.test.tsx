@@ -337,6 +337,8 @@ describe('안내', () => {
     expect(screen.queryByLabelText('안건 1 찬성 표수')).not.toBeInTheDocument();
 
     await user.selectOptions(screen.getByLabelText('안건 1 표결 상태'), '표결 중');
+    expect(screen.queryByLabelText('안건 1 찬성 표수')).not.toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('안건 1 표결 상태'), '가결');
     const approve = screen.getByLabelText('안건 1 찬성 표수');
     await user.clear(approve);
     await user.click(screen.getByRole('button', { name: '저장' }));
@@ -347,7 +349,7 @@ describe('안내', () => {
     await user.click(screen.getByRole('button', { name: '저장' }));
     await waitFor(() => expect(bodies).toHaveLength(1));
     expect(bodies[0]?.agenda).toEqual([
-      '회칙 개정 [찬성 1400 · 반대 0 · 기권 0 · 표결 중]',
+      '회칙 개정 [찬성 1400 · 반대 0 · 기권 0 · 가결]',
       '예산 심의 [찬성 5 · 반대 1 · 기권 2 · 부결]',
     ]);
   });

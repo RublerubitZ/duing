@@ -167,18 +167,26 @@ describe('/assembly', () => {
       ...EMPTY_ASSEMBLY,
       info: {
         ...EMPTY_ASSEMBLY.info,
-        agenda: ['규탄 결의 [찬성 1400 · 반대 3 · 기권 0 · 가결]', '권한 위임'],
+        agenda: [
+          '규탄 결의 [찬성 1400 · 반대 3 · 기권 0 · 가결]',
+          '권한 위임',
+          '회칙 개정 [찬성 0 · 반대 0 · 기권 0 · 표결 중]',
+          '예산 심의 [찬성 0 · 반대 0 · 기권 0 · 가결]',
+        ],
       },
       quorum: { current: 1440, target: 1433, updatedAt: '2026-12-28T20:10:00' },
       notices: [{ id: 4, title: '개회 정족수 충족', body: '12월 28일 (월) 20:05에 1,435명이 모여 개회 정족수 1,433명을 채웠습니다.', createdAt: '2026-12-28T20:06:00', updatedAt: '2026-12-28T20:06:00' }],
     };
     renderPage(<AssemblyPage />);
 
-    const [voted, notVoted] = within(
+    const [voted, notVoted, voting, passedWithoutCount] = within(
       (await screen.findByRole('heading', { name: '상정 안건' })).closest('section')!,
     ).getAllByRole('listitem');
     expect(voted).toHaveTextContent('규탄 결의가결찬성1,400표반대3표기권0표');
     expect(notVoted).toHaveTextContent(/^2권한 위임$/);
+    expect(voting).toHaveTextContent('회칙 개정표결 진행 중표결이 끝나면 결과를 알려 드려요.');
+    expect(voting).not.toHaveTextContent('0표');
+    expect(passedWithoutCount).toHaveTextContent(/^4예산 심의가결$/);
     expect(screen.getByText('개회 정족수 충족 20:05')).toBeInTheDocument();
   });
 

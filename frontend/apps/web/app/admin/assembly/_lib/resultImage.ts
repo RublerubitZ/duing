@@ -1,6 +1,10 @@
 import type { AdminAssembly } from '@duing/types';
 
-import { AGENDA_VOTE_STATUS_LABELS, parseAgendaItem } from '@/app/assembly/_lib/agendaVote';
+import {
+  AGENDA_VOTE_STATUS_LABELS,
+  hasVoteCounts,
+  parseAgendaItem,
+} from '@/app/assembly/_lib/agendaVote';
 import {
   formatAssemblyDateTime,
   formatCount,
@@ -50,11 +54,9 @@ export function resultLines({ info, quorum, notices }: AdminAssembly): Line[] {
       return [
         line(`${index + 1}. ${title}`, 38, 700, CREAM, 64),
         line(
-          vote?.status === 'VOTING'
-            ? AGENDA_VOTE_STATUS_LABELS.VOTING
-            : vote
-              ? `${AGENDA_VOTE_STATUS_LABELS[vote.status]} · 찬성 ${formatCount(vote.approve)} · 반대 ${formatCount(vote.against)} · 기권 ${formatCount(vote.abstain)}`
-              : '표결 전',
+          vote
+            ? `${AGENDA_VOTE_STATUS_LABELS[vote.status]}${hasVoteCounts(vote) ? ` · 찬성 ${formatCount(vote.approve)} · 반대 ${formatCount(vote.against)} · 기권 ${formatCount(vote.abstain)}` : ''}`
+            : '표결 전',
           38,
           600,
           MUTED,
