@@ -17,6 +17,8 @@ import type { AdminUserDetail } from '@duing/types';
 import { useToast } from '@/app/_components/toast/ToastProvider';
 import { ArrowRight, Info } from '@/components/duing/Icon';
 import { clubMemberRoleLabel } from '@/app/_lib/clubMemberRoleLabel';
+import { cn } from '@/app/_lib/cn';
+import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
 import { ListRowsSkeleton } from '@/components/loading/Skeleton';
 import { ButtonSpinner } from '@/components/loading/Spinner';
 import {
@@ -28,6 +30,7 @@ import {
 } from '@/components/ui/sheet';
 
 import { ErrorState } from '../../_components/ErrorState';
+import { SIDE_SHEET_MOBILE_CLASS, useDoubleTapGuard } from '../../_lib/confirmDialogMobile';
 import { ADMIN_USER_ACTION_LABEL } from '../_lib/userActionLabels';
 import { UserStatusBadge } from './UserStatusBadge';
 
@@ -41,9 +44,6 @@ const NOTE_LENGTH_HINT_FROM = NOTE_MAX_LENGTH - 50;
 
 // 접힌 상태에서 보여줄 운영 기록 건수. 서버가 최근 20건을 함께 내려주므로 펼치는 데 추가 조회가 없다.
 const COLLAPSED_ACTION_COUNT = 3;
-
-// 위험 작업 버튼은 공용 파괴적 액션 변형(.btn-danger)을 쓴다 — 색을 화면에서 직접 칠하지 않는다.
-const DANGER_BUTTON_CLASS = 'btn btn-sm btn-danger shrink-0';
 
 /**
  * 정지를 막아야 하는 대상이면 그 사유를, 아니면 null 을 돌려준다.
@@ -132,7 +132,7 @@ export function AdminUserDetailSheetContent({
             <span className="text-[17px] font-bold text-ink">{detail.name}</span>
             <UserStatusBadge status={detail.status} />
           </div>
-          <p className="mt-0.5 text-[12px] text-charcoal-3">{detail.studentId}</p>
+          <p className="mt-0.5 text-[12px] text-charcoal-3 max-md:text-[13px]">{detail.studentId}</p>
         </div>
       </div>
 
@@ -147,7 +147,7 @@ export function AdminUserDetailSheetContent({
                   type="button"
                   onClick={onRevealPhone}
                   disabled={isRevealingPhone}
-                  className="inline-flex items-center gap-1 rounded-md border border-line px-2 py-0.5 text-[11px] font-semibold text-charcoal-2 transition-colors hover:bg-graysoft disabled:opacity-50"
+                  className="inline-flex items-center gap-1 rounded-md border border-line px-2 py-0.5 text-[11px] font-semibold text-charcoal-2 transition-colors hover:bg-graysoft disabled:opacity-50 max-md:min-h-11 max-md:px-3 max-md:text-[13px]"
                 >
                   {isRevealingPhone && <ButtonSpinner />}번호 확인
                 </button>
@@ -165,7 +165,7 @@ export function AdminUserDetailSheetContent({
 
         <SectionLabel className="mt-6">가입 동아리 · {detail.clubs.length}개</SectionLabel>
         {detail.clubs.length === 0 ? (
-          <p className="text-[12.5px] text-charcoal-3">가입한 동아리가 없습니다</p>
+          <p className="text-[12.5px] text-charcoal-3 max-md:text-[13px]">가입한 동아리가 없습니다</p>
         ) : (
           <ul className="flex flex-col gap-2">
             {detail.clubs.map((club) => (
@@ -186,11 +186,11 @@ export function AdminUserDetailSheetContent({
                       {club.clubName}
                     </span>
                     {/* hover 배경(graysoft)에서 charcoal-3 은 4.01:1 로 AA 에 못 미친다. */}
-                    <span className="block text-[11.5px] text-charcoal-2">
+                    <span className="block text-[11.5px] text-charcoal-2 max-md:text-[13px]">
                       가입 {formatDateKst(club.joinedAt)}
                     </span>
                   </span>
-                  <span className="rounded-full bg-graysoft px-2 py-0.5 text-[11px] font-semibold text-charcoal-2">
+                  <span className="rounded-full bg-graysoft px-2 py-0.5 text-[11px] font-semibold text-charcoal-2 max-md:text-xs">
                     {clubMemberRoleLabel(club.role)}
                   </span>
                   {/* 이동 가능하다는 신호 — 링크 전체가 클릭 대상이라 화살표는 장식이다. */}
@@ -216,7 +216,7 @@ export function AdminUserDetailSheetContent({
         />
         <div className="mt-1.5 flex items-center justify-between gap-2">
           {/* 작업자가 탈퇴하면 백엔드가 수정 시각만 남기고 이름을 null 로 내린다 — 조치 이력과 같은 문구로 받는다. */}
-          <span className="text-[11px] text-charcoal-2">
+          <span className="text-[11px] text-charcoal-2 max-md:text-[13px]">
             {noteUpdatedAt
               ? `최종 수정 ${noteUpdatedAt} · ${detail.adminNoteUpdatedBy ?? '알 수 없음'}`
               : ''}
@@ -226,7 +226,7 @@ export function AdminUserDetailSheetContent({
             {showNoteLength && (
               <span
                 id="admin-note-length"
-                className={`text-[11px] ${isNoteOverLimit ? 'text-danger' : 'text-charcoal-2'}`}
+                className={`text-[11px] max-md:text-[13px] ${isNoteOverLimit ? 'text-danger' : 'text-charcoal-2'}`}
               >
                 {note.length}/{NOTE_MAX_LENGTH}
               </span>
@@ -244,7 +244,7 @@ export function AdminUserDetailSheetContent({
 
         <SectionLabel className="mt-6">최근 운영 기록</SectionLabel>
         {detail.recentActions.length === 0 ? (
-          <p className="text-[12.5px] text-charcoal-3">기록이 없습니다</p>
+          <p className="text-[12.5px] text-charcoal-3 max-md:text-[13px]">기록이 없습니다</p>
         ) : (
           <ul className="flex flex-col">
             {visibleActions.map((entry, index) => (
@@ -257,14 +257,14 @@ export function AdminUserDetailSheetContent({
                   {index < visibleActions.length - 1 && <span className="w-0.5 flex-1 bg-line" />}
                 </div>
                 <div className={index < visibleActions.length - 1 ? 'pb-3' : ''}>
-                  <p className="text-[12.5px] font-semibold text-ink">
+                  <p className="text-[12.5px] font-semibold text-ink max-md:text-[13px]">
                     {ADMIN_USER_ACTION_LABEL[entry.action] ?? entry.action}
                   </p>
                   {/* 사유를 필수로 받으면서 어디에도 보여주지 않으면 받는 의미가 없다. */}
                   {entry.reason && (
-                    <p className="mt-0.5 text-[12px] text-charcoal-2">{entry.reason}</p>
+                    <p className="mt-0.5 text-[12px] text-charcoal-2 max-md:text-[13px]">{entry.reason}</p>
                   )}
-                  <p className="mt-0.5 text-[11px] text-charcoal-3">
+                  <p className="mt-0.5 text-[11px] text-charcoal-3 max-md:text-[13px]">
                     {entry.actorName ?? '알 수 없음'} · {formatDateTimeKst(entry.at)}
                   </p>
                 </div>
@@ -287,7 +287,7 @@ export function AdminUserDetailSheetContent({
         {/* 위험 작업은 패널 맨 아래에 둔다 — 정보를 읽는 흐름 중간에 파괴적 버튼이 끼면 스크롤하다
             잘못 누르기 쉽고, 조치는 정보를 다 확인한 뒤에 하는 일이라 순서도 그쪽이 맞다. */}
         <div className="mt-6 overflow-hidden rounded-2xl border border-danger/25">
-          <p className="pill-coral flex items-center gap-1.5 px-4 py-2.5 text-[12.5px] font-bold">
+          <p className="pill-coral flex items-center gap-1.5 px-4 py-2.5 text-[12.5px] font-bold max-md:text-[13px]">
             <Info aria-hidden size={15} />
             위험 작업
           </p>
@@ -350,7 +350,7 @@ const SectionLabel = ({
 }: {
   children: React.ReactNode;
   className?: string;
-}) => <p className={`mb-2.5 text-[12px] font-bold text-charcoal-2 ${className}`}>{children}</p>;
+}) => <p className={`mb-2.5 text-[12px] font-bold text-charcoal-2 max-md:text-[13px] ${className}`}>{children}</p>;
 
 const Field = ({
   label,
@@ -362,8 +362,8 @@ const Field = ({
   span2?: boolean;
 }) => (
   <div className={`rounded-xl border border-line bg-cream px-3 py-2 ${span2 ? 'col-span-2' : ''}`}>
-    <dt className="text-[10.5px] text-charcoal-2">{label}</dt>
-    <dd className="mt-0.5 text-[12.5px] font-semibold text-ink">{children}</dd>
+    <dt className="text-[10.5px] text-charcoal-2 max-md:text-[13px]">{label}</dt>
+    <dd className="mt-0.5 text-[12.5px] font-semibold text-ink max-md:text-[13px]">{children}</dd>
   </div>
 );
 
@@ -383,26 +383,35 @@ const DangerRow = ({
   disabledReason?: string | null;
   /** 되돌리는 조치(정지 해제)는 false — 위험 작업 영역 안이어도 파괴적 강조를 쓰지 않는다. */
   destructive?: boolean;
-}) => (
-  <div className="flex items-center gap-3">
-    <div className="flex-1">
-      <p className="text-[13px] font-bold text-ink">{title}</p>
-      {/* 사유는 title 툴팁이 아니라 화면 텍스트로 둔다 — 잠긴 버튼은 포커스를 받지 못해
-          툴팁이 키보드·스크린리더에 닿지 않는다. 잠근 이유는 잠근 사실만큼 중요하다. */}
-      <p className={`mt-0.5 text-[11.5px] ${disabledReason ? 'text-danger' : 'text-charcoal-2'}`}>
-        {disabledReason ?? description}
-      </p>
+}) => {
+  const isBelowMd = useIsBelowMd();
+  return (
+    <div className="flex items-center gap-3">
+      <div className="flex-1">
+        <p className="text-[13px] font-bold text-ink">{title}</p>
+        {/* 사유는 title 툴팁이 아니라 화면 텍스트로 둔다 — 잠긴 버튼은 포커스를 받지 못해
+            툴팁이 키보드·스크린리더에 닿지 않는다. 잠근 이유는 잠근 사실만큼 중요하다. */}
+        <p className={`mt-0.5 text-[11.5px] max-md:text-[13px] ${disabledReason ? 'text-danger' : 'text-charcoal-2'}`}>
+          {disabledReason ?? description}
+        </p>
+      </div>
+      <button
+        type="button"
+        onClick={onAction}
+        disabled={disabledReason !== null}
+        // 위험 작업은 공용 파괴적 변형을 쓴다 — 색을 화면에서 직접 칠하지 않는다.
+        // 모바일에서 확인 창을 여는 버튼은 약한 빨강, 확정만 진한 빨강이다(콘솔 공통).
+        className={cn(
+          'btn btn-sm shrink-0',
+          !destructive && 'btn-secondary',
+          destructive && (isBelowMd ? 'btn-danger-quiet border border-danger/30 bg-paper' : 'btn-danger'),
+        )}
+      >
+        {actionLabel}
+      </button>
     </div>
-    <button
-      type="button"
-      onClick={onAction}
-      disabled={disabledReason !== null}
-      className={destructive ? DANGER_BUTTON_CLASS : 'btn btn-sm btn-secondary shrink-0'}
-    >
-      {actionLabel}
-    </button>
-  </div>
-);
+  );
+};
 
 type Props = {
   userId: number;
@@ -423,6 +432,7 @@ export function AdminUserDetailSheet({
 }: Props) {
   const { addToast } = useToast();
   const currentUserId = useAuthStore((state) => state.user?.id ?? null);
+  const doubleTapGuard = useDoubleTapGuard();
   const detailQuery = useAdminUserDetailQuery(userId);
   const revealPhone = useAdminUserPhoneMutation();
   const saveNote = useAdminUserNoteMutation();
@@ -449,7 +459,11 @@ export function AdminUserDetailSheet({
         if (!open) onClose();
       }}
     >
-      <SheetContent side="right" className="w-full max-w-[460px] overflow-hidden px-5 py-5">
+      <SheetContent
+        side="right"
+        {...doubleTapGuard}
+        className={cn('w-full max-w-[460px] overflow-hidden px-5 py-5', SIDE_SHEET_MOBILE_CLASS)}
+      >
         <SheetHeader className="sr-only">
           <SheetTitle>회원 상세</SheetTitle>
           <SheetDescription>회원의 계정 정보·가입 동아리·조치 이력을 확인합니다.</SheetDescription>
