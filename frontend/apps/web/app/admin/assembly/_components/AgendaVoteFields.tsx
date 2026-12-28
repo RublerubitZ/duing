@@ -7,13 +7,10 @@ import { FormMessage, INPUT_CLASS } from './assemblyUi';
 export function AgendaVoteFields({
   line,
   agendaNumber,
-  attendeeCount,
   onChange,
 }: {
   line: AgendaLine;
   agendaNumber: number;
-  /** 현황에 저장된 현재 인원 — 표수를 잘못 적었는지 견줘 본다. */
-  attendeeCount: number;
   onChange: (changes: Partial<AgendaLine>) => void;
 }) {
   const changeStatus = (voteStatus: AgendaLine['voteStatus']) => {
@@ -27,7 +24,8 @@ export function AgendaVoteFields({
     (total, { key }) => total + (parseCount(line[key]) ?? 0),
     0,
   );
-  const isOverAttendees = attendeeCount > 0 && voteTotal > attendeeCount;
+  const enteredTotal = parseCount(line.total);
+  const isTotalMismatched = enteredTotal !== null && enteredTotal !== voteTotal;
 
   return (
     <div className="mt-2 grid grid-cols-2 gap-2 md:grid-cols-4">
@@ -62,6 +60,21 @@ export function AgendaVoteFields({
         ))}
       {isDecidedStatus(line.voteStatus) && (
         <label className="col-span-2 flex min-w-0 items-center gap-2 text-[13px] text-charcoal-2">
+          <span className="shrink-0">총 투표수</span>
+          <input
+            aria-label={`안건 ${agendaNumber} 총 투표수`}
+            inputMode="numeric"
+            autoComplete="off"
+            maxLength={6}
+            value={line.total}
+            onFocus={(event) => event.target.select()}
+            onChange={(event) => onChange({ total: event.target.value })}
+            className={INPUT_CLASS}
+          />
+        </label>
+      )}
+      {isDecidedStatus(line.voteStatus) && (
+        <label className="col-span-2 flex min-w-0 items-center gap-2 text-[13px] text-charcoal-2">
           <span className="shrink-0">의결 시각</span>
           <input
             type="time"
@@ -73,14 +86,14 @@ export function AgendaVoteFields({
         </label>
       )}
       {isDecidedStatus(line.voteStatus) && (
-        <p className="col-span-2 self-center text-[13px] tabular-nums text-charcoal-2">
-          총 {formatCount(voteTotal)}표
+        <p className="col-span-full break-keep text-[13px] tabular-nums text-charcoal-2">
+          표의 합 {formatCount(voteTotal)}표 · 총 투표수를 비워 두면 표의 합으로 계산해요.
         </p>
       )}
-      {isDecidedStatus(line.voteStatus) && isOverAttendees && (
+      {isDecidedStatus(line.voteStatus) && isTotalMismatched && (
         <div className="col-span-full">
           <FormMessage tone="notice">
-            {`안건 ${agendaNumber}의 표가 현재 인원 ${formatCount(attendeeCount)}명보다 많아요. 저장하기 전에 표수를 확인해주세요.`}
+            {`안건 ${agendaNumber}의 표의 합이 총 투표수와 달라요. 저장하기 전에 확인해주세요.`}
           </FormMessage>
         </div>
       )}
