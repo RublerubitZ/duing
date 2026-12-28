@@ -34,6 +34,7 @@ pnpm build        # 모든 워크스페이스 빌드
 pnpm lint         # 모든 워크스페이스 lint
 pnpm typecheck    # 모든 워크스페이스 tsc --noEmit
 pnpm test         # 모든 워크스페이스 test
+pnpm storybook    # 공용·도메인 컴포넌트 개발·확인 (http://localhost:6006)
 pnpm gen:api      # 백엔드 /v3/api-docs → packages/api 의 TS 타입 자동 생성 (백엔드 부팅 필요)
 ```
 
@@ -60,6 +61,7 @@ frontend/
 │       │   ├── providers.tsx
 │       │   └── layout.tsx
 │       ├── components/               # 앱 전역 공용 UI (Header, Footer 등)
+│       ├── stories/                  # Storybook 스토리 — Foundation / Common / Layout / Domain
 │       └── utils/                    # 앱 전역 유틸 (cn 등)
 └── packages/                         # RN 공유 가능한 비즈니스 로직
     ├── types/                        # 백엔드 도메인 타입
