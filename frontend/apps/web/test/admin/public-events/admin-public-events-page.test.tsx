@@ -295,3 +295,80 @@ describe('총동연 — 동아리 행사 관리', () => {
     expect(dialog.getByRole('textbox', { name: /사유/ })).toHaveValue('중복 등록');
   });
 });
+
+describe('총동연 — 동아리 행사 관리, 쪽이 사라질 때', () => {
+  // 서버처럼 20건씩 자른다. id 가 큰 행사가 앞이라 마지막 쪽에는 '행사 1' 이 남는다.
+  let stored: AdminPublicEvent[] = [];
+  const store = (count: number) => {
+    stored = Array.from({ length: count }, (_, index) => makeEvent({ id: count - index, title: `행사 ${count - index}번` }));
+  };
+  const servePages = () =>
+    server.use(
+      http.get(BASE, ({ request }) => {
+        const page = Number(new URL(request.url).searchParams.get('page') ?? 0);
+        return HttpResponse.json({
+          ok: true,
+          message: null,
+          data: {
+            content: stored.slice(page * 20, (page + 1) * 20), page, size: 20,
+            totalElements: stored.length, totalPages: Math.ceil(stored.length / 20), hasNext: false,
+          },
+        });
+      }),
+    );
+  const goToPage = async (pageNumber: string) => userEvent.click(await screen.findByRole('button', { name: pageNumber }));
+  const currentPage = () => screen.getByRole('navigation', { name: '페이지' }).querySelector('[aria-current="page"]')?.textContent;
+
+  it('마지막 쪽의 하나 남은 행사를 지우면 앞 쪽 목록이 보인다', async () => {
+    store(21);
+    servePages();
+    server.use(
+      http.post(`${BASE}/:eventId/delete`, ({ params }) => {
+        stored = stored.filter((event) => event.id !== Number(params.eventId));
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    renderPage();
+    await goToPage('2');
+    const dialog = await openAction('행사 1번', '삭제');
+    await userEvent.type(dialog.getByRole('textbox', { name: /사유/ }), '중복 등록');
+    await userEvent.click(dialog.getByRole('button', { name: '삭제' }));
+
+    expect(await screen.findByRole('row', { name: /행사 21번/ })).toBeInTheDocument();
+    // 머리글 줄과 행사 20건.
+    expect(screen.getAllByRole('row')).toHaveLength(21);
+  });
+
+  it('첫 쪽이 아니라 남은 마지막 쪽으로 간다', async () => {
+    store(41);
+    servePages();
+    const queryClient = renderPage();
+    await goToPage('3');
+    await row('행사 1번');
+    stored = stored.slice(0, 40);
+    await act(() => queryClient.invalidateQueries());
+
+    await row('행사 2번');
+    expect(currentPage()).toBe('2');
+  });
+
+  it('받아 둔 옛 목록이 쪽이 없다고 해도, 다시 받는 동안에는 고른 쪽에 머문다', async () => {
+    store(21);
+    servePages();
+    const queryClient = renderPage();
+    await goToPage('2');
+    await row('행사 1번');
+    const removed = stored.slice(20);
+    stored = stored.slice(0, 20);
+    await act(() => queryClient.invalidateQueries());
+    await row('행사 21번');
+
+    // 행사가 다시 늘어 2쪽이 생겼다 — 2쪽 자리에는 '1쪽뿐' 이라던 응답이 남아 있다.
+    stored = [...stored, ...removed];
+    await act(() => queryClient.invalidateQueries());
+    await goToPage('2');
+
+    await row('행사 1번');
+    expect(currentPage()).toBe('2');
+  });
+});

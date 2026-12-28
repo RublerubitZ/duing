@@ -40,6 +40,14 @@ export function AdminPublicEventsPage() {
     setPage(next);
   };
 
+  const totalPages = listQuery.data?.totalPages ?? 0;
+  const isSettled = listQuery.fetchStatus === 'idle';
+  // 마지막 쪽의 하나 남은 행사를 지우면 그 쪽이 사라진다 — 쪽 버튼도 함께 없어져 빈 화면에 갇히므로 남은 마지막 쪽으로 옮긴다.
+  // 다시 받는 중에는 옮기지 않는다 — 받아 둔 옛 목록이 '그런 쪽은 없다' 고 하면 방금 고른 쪽에서 튕긴다.
+  useEffect(() => {
+    if (isSettled && totalPages > 0 && page > totalPages - 1) setPage(totalPages - 1);
+  }, [isSettled, totalPages, page]);
+
   const open = async (action: ModerationAction, event: AdminPublicEvent) => {
     // 작성 창은 초점을 가두지 않는다 — 가려진 줄 버튼이 키보드로 눌려도 적던 내용을 지우지 않게.
     if (opened) return;
@@ -99,7 +107,7 @@ export function AdminPublicEventsPage() {
       {listQuery.data && (
         <AdminPublicEventsTable events={listQuery.data.content} onAction={open} />
       )}
-      <Pagination page={page} totalPages={listQuery.data?.totalPages ?? 0} onChange={goToPage} />
+      <Pagination page={page} totalPages={totalPages} onChange={goToPage} />
 
       {opened?.action === 'view' && <PublicEventViewDialog event={opened.event} onClose={close} />}
       {opened?.action === 'edit' && <PublicEventEditDialog event={opened.event} onClose={close} />}
