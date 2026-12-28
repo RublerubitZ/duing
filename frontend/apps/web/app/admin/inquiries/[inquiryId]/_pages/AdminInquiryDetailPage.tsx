@@ -524,7 +524,10 @@ export function AdminInquiryDetailPage({ inquiryId }: Props) {
             type="button"
             onClick={() => setIsCloseDialogOpen(true)}
             disabled={changeStatusMutation.isPending}
-            className="btn btn-sm btn-danger disabled:opacity-50"
+            className={cn(
+              'btn btn-sm disabled:opacity-50',
+              isBelowMd ? 'btn-danger-quiet border border-danger/30 bg-paper' : 'btn-danger',
+            )}
           >
             종료
           </button>
@@ -537,7 +540,7 @@ export function AdminInquiryDetailPage({ inquiryId }: Props) {
             type="button"
             onClick={() => setIsCloseDialogOpen(true)}
             disabled={changeStatusMutation.isPending}
-            className="btn btn-danger"
+            className="btn btn-danger-quiet border border-danger/30"
           >
             종료
           </button>
