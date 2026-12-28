@@ -330,6 +330,35 @@ describe('/assembly/verify', () => {
     expect(screen.queryByAltText('올릴 학생증 사진 미리보기')).not.toBeInTheDocument();
   });
 
+  it('바꾸려던 사진을 읽지 못하면 앞서 고른 사진도 보내지 않는다', async () => {
+    compressStudentCardMock
+      .mockResolvedValueOnce(new Blob(['first'], { type: 'image/jpeg' }))
+      .mockRejectedValueOnce(new Error('이 사진은 읽을 수 없어요.'));
+    const submitted = vi.fn();
+    server.use(
+      http.post('*/assembly/verification', () => {
+        submitted();
+        return ok({ status: 'PENDING', recoveryCode: 'ABCD-EFGH-2345' }, 201);
+      }),
+    );
+    const user = userEvent.setup();
+    renderPage(<VerifyPage />);
+
+    const form = await screen.findByRole('form', { name: '재학생 인증 신청' });
+    await user.type(within(form).getByLabelText(/이름/), '홍길동');
+    await user.type(within(form).getByLabelText(/학번/), '20201234');
+    await user.click(within(form).getByRole('checkbox'));
+    await user.upload(screen.getByTestId('student-card-input'), new File(['a'], 'a.png', { type: 'image/png' }));
+    await screen.findByAltText('올릴 학생증 사진 미리보기');
+    await user.upload(screen.getByTestId('student-card-input'), new File(['b'], 'b.heic', { type: 'image/heic' }));
+    await screen.findByText('이 사진은 읽을 수 없어요.');
+    await user.click(within(form).getByRole('button', { name: '인증 신청' }));
+
+    expect(await screen.findByText('학생증 사진을 골라 주세요.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '사진 고르기' })).toHaveFocus();
+    expect(submitted).not.toHaveBeenCalled();
+  });
+
   it('신청하면 줄인 사진을 보내고, 저장했다고 할 때까지 복구 코드를 남긴다', async () => {
     compressStudentCardMock.mockResolvedValue(new Blob(['small'], { type: 'image/jpeg' }));
     let submittedContentType: string | null = null;

@@ -122,11 +122,12 @@ export function TaxiPotPanel() {
                     <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
                       {/* 서버가 이 주소만 받지만, 링크로 여는 자리라 한 번 더 확인한다. */}
                       {taxiPot.openChatUrl?.startsWith('https://open.kakao.com/') ? (
+                        // ph-no-capture — 채팅방 주소가 클릭 자동 수집(href)에 실리지 않게 한다.
                         <a
                           href={taxiPot.openChatUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex min-h-11 items-center font-semibold text-ink underline"
+                          className="ph-no-capture inline-flex min-h-11 items-center font-semibold text-ink underline"
                         >
                           오픈채팅 열기
                         </a>

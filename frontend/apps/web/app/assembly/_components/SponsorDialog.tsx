@@ -116,7 +116,7 @@ export function SponsorDialog({ taxiPot, sponsoredTaxiPot, open, onClose, onClos
                   placeholder="010-1234-5678"
                   className={ASSEMBLY_INPUT_CLASS}
                   {...register('contact', {
-                    onChange: (event) => setValue('contact', formatPhone(event.target.value)),
+                    onChange: (event) => setValue('contact', formatPhone(event.target.value.replace(/^\s*\+82[\s-]*0?/, '0'))),
                   })}
                 />
               </Field>
