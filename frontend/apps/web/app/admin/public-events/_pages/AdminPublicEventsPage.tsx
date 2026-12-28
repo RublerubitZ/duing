@@ -33,7 +33,15 @@ export function AdminPublicEventsPage() {
   const close = () => setOpened(null);
   const latestClick = useRef(0);
 
+  // 탭·검색·페이지가 모두 지나는 길 — refetch 는 끝난 때의 목록을 돌려주므로, 바뀐 목록의 옛 행으로 수정 창이 열리지 않게 기다리던 열기를 버린다.
+  const goToPage = (next: number) => {
+    latestClick.current += 1;
+    setPage(next);
+  };
+
   const open = async (action: ModerationAction, event: AdminPublicEvent) => {
+    // 작성 창은 초점을 가두지 않는다 — 가려진 줄 버튼이 키보드로 눌려도 적던 내용을 지우지 않게.
+    if (opened) return;
     const click = ++latestClick.current;
     if (action !== 'edit') {
       setOpened({ action, event });
@@ -61,7 +69,7 @@ export function AdminPublicEventsPage() {
             aria-pressed={status === tab}
             onClick={() => {
               setStatus(tab);
-              setPage(0);
+              goToPage(0);
             }}
             className={`rounded-full px-3 py-1.5 text-[13px] font-semibold transition-colors ${
               status === tab ? 'bg-ink text-paper' : 'text-charcoal-2 hover:bg-graysoft'
@@ -78,7 +86,7 @@ export function AdminPublicEventsPage() {
         value={clubNameInput}
         onChange={(changeEvent) => {
           setClubNameInput(changeEvent.target.value);
-          setPage(0);
+          goToPage(0);
         }}
         className="mb-5 w-full max-w-xs rounded-md border border-field bg-paper px-3 py-2 text-sm outline-none focus:border-ink focus:ring-1 focus:ring-ink"
       />
@@ -87,10 +95,10 @@ export function AdminPublicEventsPage() {
       {listQuery.isError && (
         <p className="py-12 text-center text-[13px] text-coral-deep">목록을 불러오지 못했습니다.</p>
       )}
-      {listQuery.isSuccess && (
+      {listQuery.data && (
         <AdminPublicEventsTable events={listQuery.data.content} onAction={open} />
       )}
-      <Pagination page={page} totalPages={listQuery.data?.totalPages ?? 0} onChange={setPage} />
+      <Pagination page={page} totalPages={listQuery.data?.totalPages ?? 0} onChange={goToPage} />
 
       {opened?.action === 'view' && <PublicEventViewDialog event={opened.event} onClose={close} />}
       {opened?.action === 'edit' && <PublicEventEditDialog event={opened.event} onClose={close} />}

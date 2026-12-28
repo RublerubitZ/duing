@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { setupServer } from 'msw/node';
@@ -203,6 +203,45 @@ describe('총동연 — 동아리 행사 관리', () => {
 
     expect(await screen.findByText('목록을 불러오지 못했습니다.')).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    // 받아 둔 표는 남아 있어 바로 다시 누를 수 있다.
+    expect((await row('정기공연')).getByRole('button', { name: '수정' })).toBeInTheDocument();
+  });
+
+  it('다시 받는 동안 받아 둔 다른 탭으로 바꾸면 수정 창을 열지 않는다', async () => {
+    renderPage();
+    await row('정기공연');
+    await userEvent.click(screen.getByRole('button', { name: '공개 중' }));
+    await waitFor(() => expect(listQueries).toHaveLength(2));
+    await row('정기공연');
+    await userEvent.click(screen.getByRole('button', { name: '전체' }));
+    const event = await row('정기공연');
+
+    let respond = () => {};
+    const held = new Promise<void>((resolve) => {
+      respond = resolve;
+    });
+    serveList([makeEvent({ title: '정기공연(장소 변경)', location: '대강당' })], held);
+    await userEvent.click(event.getByRole('button', { name: '수정' }));
+    await userEvent.click(screen.getByRole('button', { name: '공개 중' }));
+    respond();
+
+    // 전체 탭에 새 목록이 와 있으면 '수정' 이 기다리던 응답은 끝난 것이다.
+    await userEvent.click(screen.getByRole('button', { name: '전체' }));
+    await row('장소 변경');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('수정 창에 가려진 줄 버튼이 키보드로 눌려도 적던 내용이 남는다', async () => {
+    renderPage();
+    const dialog = await openAction('정기공연', '수정');
+    await userEvent.type(dialog.getByRole('textbox', { name: /사유/ }), '장소 표기 수정');
+    const coveredDelete = (await row('정기공연')).getByRole('button', { name: '삭제' });
+    act(() => coveredDelete.focus());
+    await userEvent.keyboard('{Enter}');
+
+    expect(screen.queryByRole('dialog', { name: '행사를 지울까요?' })).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: '행사 수정' })).toBeInTheDocument();
+    expect(dialog.getByRole('textbox', { name: /사유/ })).toHaveValue('장소 표기 수정');
   });
 
   it('다시 받는 동안 다른 창을 열면 수정 창이 그 창을 바꿔치지 않는다', async () => {

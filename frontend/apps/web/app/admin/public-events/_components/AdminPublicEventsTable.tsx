@@ -42,12 +42,12 @@ export function AdminPublicEventsTable({ events, onAction }: Props) {
               <Td>
                 <ImageWithFallback src={event.posterImageUrl} alt="" loading="lazy" className="aspect-[3/4] w-10 overflow-hidden rounded" />
               </Td>
-              <Td>
+              <Td className="min-w-[160px]">
                 <button type="button" className="break-keep text-left font-semibold text-ink hover:underline [overflow-wrap:anywhere]">
                   {event.title}
                 </button>
               </Td>
-              <Td>{event.clubName}</Td>
+              <Td className="min-w-[96px]">{event.clubName}</Td>
               <Td className="whitespace-nowrap tabular-nums">{formatEventRange(event.startAt, event.endAt)}</Td>
               <Td className="whitespace-nowrap">
                 <span className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold ${PUBLIC_EVENT_STATUS_BADGE_CLASS[event.status]}`}>
