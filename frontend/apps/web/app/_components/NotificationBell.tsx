@@ -10,14 +10,20 @@ import { NotificationSheet } from './NotificationSheet';
 // 가시성(inline-flex lg:hidden / hidden lg:inline-flex)만 각자 덧붙인다.
 // 히트 영역은 원으로 유지한다(시안 슬롯은 PC 34·모바일 24 로 터치 최소 크기에 못 미친다) — 글리프만 시안 크기다.
 // 보이는 원은 40px 로 두고(상단바 높이가 변하지 않게), 터치로 누르는 좁은 폭 링크만 가상 요소로 누르는 영역을 44px 로 넓힌다.
-// 포커스 링은 옆 콘솔 버튼들과 같은 ink 링이다.
-const bellButtonClass =
-  'relative items-center justify-center rounded-full text-ink-deep outline-none hover:bg-graysoft focus-visible:ring-2 focus-visible:ring-ink';
+// 포커스 링은 옆 버튼들과 같은 색이다(밝은 바탕 ink, 운영진 콘솔의 진한 바탕 sage).
+const bellButtonClass = 'relative items-center justify-center rounded-full outline-none focus-visible:ring-2';
+const bellToneClass = {
+  light: 'text-ink-deep hover:bg-graysoft focus-visible:ring-ink',
+  dark: 'text-cream hover:bg-white/10 focus-visible:ring-sage',
+} as const;
 
 export function NotificationBell({
   initialAuthenticated = null,
+  onDark = false,
 }: {
   initialAuthenticated?: boolean | null;
+  /** 진한 바탕 위에 둔다(운영진 콘솔). */
+  onDark?: boolean;
 } = {}) {
   const isAuthenticated = useSeededAuthStatus(initialAuthenticated) === 'authenticated';
   const [open, setOpen] = useState(false);
@@ -26,6 +32,7 @@ export function NotificationBell({
   if (!isAuthenticated) return null;
 
   const unreadCount = unreadCountQuery.data?.count ?? 0;
+  const triggerClass = `${bellButtonClass} ${onDark ? bellToneClass.dark : bellToneClass.light}`;
 
   return (
     <>
@@ -33,7 +40,7 @@ export function NotificationBell({
       <Link
         href="/notifications"
         aria-label={`알림 ${unreadCount}개`}
-        className={`${bellButtonClass} inline-flex h-10 w-10 before:absolute before:-inset-0.5 before:content-[''] lg:hidden`}
+        className={`${triggerClass} inline-flex h-10 w-10 before:absolute before:-inset-0.5 before:content-[''] lg:hidden`}
       >
         <BellGlyph unreadCount={unreadCount} />
       </Link>
@@ -45,7 +52,7 @@ export function NotificationBell({
         aria-label={`알림 ${unreadCount}개`}
         aria-haspopup="dialog"
         aria-expanded={open}
-        className={`${bellButtonClass} hidden h-10 w-10 lg:inline-flex`}
+        className={`${triggerClass} hidden h-10 w-10 lg:inline-flex`}
       >
         <BellGlyph unreadCount={unreadCount} />
       </button>

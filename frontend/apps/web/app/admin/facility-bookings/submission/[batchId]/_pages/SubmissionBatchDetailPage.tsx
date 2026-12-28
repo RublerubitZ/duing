@@ -28,6 +28,7 @@ import {
   batchFacilityLabel,
   batchTitle,
   deriveBatchStatus,
+  submissionListRoute,
   type SubmissionBatchStatus,
 } from '../../_lib/submissionBatches';
 import { useSubmissionBatchActions } from '../../_lib/useSubmissionBatchActions';
@@ -35,10 +36,8 @@ import { SUBMISSION_STATUS_LABELS, submissionBlockVisual } from '../../_lib/subm
 import { bookingTimeLabel } from '@/app/_lib/bookingDisplay';
 import { ArrowLeft } from '@/components/duing/Icon';
 
-// 진행 중(REVIEWING) 배치는 '제출 대기' 탭에서 들어오므로 그리로, 완료·취소는 '제출 이력' 탭으로 돌아간다(감사 #5).
-// 상태를 모르는 로딩 전·404 와 취소 직후(취소됐으므로 이력)는 archive 폴백.
+// 불러오지 못했을 때와 취소 직후(취소됐으므로 이력)에 간다 — 위쪽 링크는 submissionListRoute 가 정한다.
 const ARCHIVE_ROUTE = toRoute('/admin/facility-bookings?tab=archive');
-const READY_ROUTE = toRoute('/admin/facility-bookings?tab=ready');
 /**
  * 상세 Sheet 가 제출번호를 소개하는 문구 — 예약의 업무 상태가 아니라 "이 목록과의 관계"를 말한다.
  * 취소된 목록은 학교에 실제 제출된 것이 아니므로 '제출됨'으로 읽히지 않게 관계로만 서술한다.
@@ -79,7 +78,6 @@ export function SubmissionBatchDetailPage({ batchId }: Props) {
 
   const detail = detailQuery.data;
   const backToReady = detail !== undefined && deriveBatchStatus(detail.batch) === 'REVIEWING';
-  const backRoute = backToReady ? READY_ROUTE : ARCHIVE_ROUTE;
   const backLabel = backToReady ? '제출 대기 목록' : '제출 이력 목록';
 
   // 완료 결과 Dialog(제외 목록)의 예약일·동아리 라벨 소스 — 페이지 레벨에서 유지한다(데이터 없으면 null → 예약번호 폴백).
@@ -106,7 +104,7 @@ export function SubmissionBatchDetailPage({ batchId }: Props) {
   return (
     <main className="max-w-layout mx-auto px-4 py-10 sm:px-6 md:px-10">
       <div className="mb-6">
-        <Link href={backRoute} className="inline-flex items-center gap-1 text-[13px] text-charcoal-2 hover:text-ink">
+        <Link href={submissionListRoute(detail?.batch)} className="inline-flex items-center gap-1 text-[13px] text-charcoal-2 hover:text-ink">
           <ArrowLeft size={14} aria-hidden />
           {backLabel}
         </Link>

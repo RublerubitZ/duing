@@ -2,16 +2,22 @@
 
 import { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
-import { NotificationBell } from '@/app/_components/NotificationBell';
+import { useAdminPendingCountsQuery, useSubmissionBatchDetailQuery } from '@duing/hooks';
+import { ConsoleMobileHeader, type ConsoleMobileHeaderProps } from '@/app/_components/ConsoleMobileHeader';
 import { skipNextOverlayReclaim } from '@/app/_lib/backDismiss';
+import { consoleTabLabel, resolveConsoleRoute } from '@/app/_lib/consoleRoutes';
+import { parsePositiveIdParam } from '@/app/_lib/idParam';
+import { toRoute } from '@/app/_lib/route';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
-import { ADMIN_SECTIONS, ADMIN_STANDALONE_SECTIONS, isStandaloneSectionActive } from '../_lib/adminSections';
-import { AdminNavContent, resolveActiveSectionHref } from './AdminNavContent';
+import { ADMIN_ROUTES, SUBMISSION_BATCH_PATH } from '../_lib/adminRoutes';
+import { ADMIN_SECTIONS } from '../_lib/adminSections';
+import { submissionListRoute } from '../facility-bookings/submission/_lib/submissionBatches';
+import { AdminNavContent, badgeOf } from './AdminNavContent';
 import { AdminSidebarActions } from './AdminSidebar';
 
 /**
- * 모바일(md 미만) 어드민 섹션 내비 — 상단바 햄버거로 좌측 Sheet 드로어를 연다.
- * 데스크탑은 AdminSidebar(aside)가 담당하므로 상단바는 md:hidden.
+ * 모바일(md 미만) 어드민 헤더와 섹션 내비 — 헤더의 햄버거로 좌측 Sheet 드로어를 연다.
+ * 데스크탑은 AdminSidebar(aside)가 담당한다. 화면 이름과 뒤로는 경로 표, 이동 탭은 같은 묶음의 메뉴에서 온다.
  *
  * 드로어는 SheetPortal 로 .duing 스코프 밖(body)에 렌더되므로, 데스크탑 사이드바와
  * 폰트·헤딩 처리를 맞추기 위해 SheetContent 에 `duing` 클래스를 다시 부여하고
@@ -30,45 +36,41 @@ export function AdminMobileBar() {
     setDrawerOpen(false);
   }, [pathname]);
 
-  const activeHref = resolveActiveSectionHref(pathname);
-  // 단독 메뉴(대시보드·주간 브리핑)를 먼저 본다 — 사이드바 활성 판정과 같은 규칙이라 /admin 제목은 '대시보드'다.
-  const activeTitle =
-    ADMIN_STANDALONE_SECTIONS.find((section) => isStandaloneSectionActive(section, pathname))?.title ??
-    ADMIN_SECTIONS.find((section) => section.href === activeHref)?.title;
+  const { data: pendingCounts } = useAdminPendingCountsQuery();
+  const route = resolveConsoleRoute(ADMIN_ROUTES, pathname);
+  const group = ADMIN_SECTIONS.find((section) => section.href === route?.path)?.group;
+  const header: ConsoleMobileHeaderProps = {
+    tone: 'admin',
+    // 로고 파일에서 첫 글자(두) 자리만 보이게 자른다.
+    logo: (
+      <span className="grid h-full w-full place-items-center bg-sage-mist">
+        <span className="h-[15px] w-[14px] bg-[url('/duing-logo.svg')] bg-[length:auto_15px] bg-left bg-no-repeat" />
+      </span>
+    ),
+    owner: '총동연 관리자',
+    title: route?.title,
+    backHref: route?.back && toRoute(route.back),
+    expanded: route?.expanded,
+    tabs: ADMIN_SECTIONS.filter((section) => section.group === group).map((section) => ({
+      href: toRoute(section.href),
+      label: consoleTabLabel(section.title),
+      active: section.href === route?.path,
+      count: badgeOf(section, pendingCounts),
+    })),
+    tabsLabel: group,
+    menuLabel: '관리 메뉴 열기',
+    onOpenMenu: () => setDrawerOpen(true),
+  };
+  const submissionBatchId =
+    route?.path === SUBMISSION_BATCH_PATH ? parsePositiveIdParam(pathname.split('/')[4] ?? '') : null;
 
   return (
     <>
-      <div className="no-print md:hidden sticky top-0 z-30 flex items-center gap-3 bg-paper px-4 py-2.5">
-        <button
-          type="button"
-          onClick={() => setDrawerOpen(true)}
-          aria-label="관리 메뉴 열기"
-          className="-ml-1 rounded-md p-1 text-ink"
-        >
-          <svg
-            width="22"
-            height="22"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            aria-hidden
-          >
-            <path d="M4 7h16M4 12h16M4 17h16" />
-          </svg>
-        </button>
-        <div className="min-w-0 leading-tight">
-          <div className="text-xs text-charcoal-3">총동연 관리자</div>
-          <div className="truncate text-[14px] font-semibold text-ink">
-            {activeTitle ?? '관리 콘솔'}
-          </div>
-        </div>
-        {/* 사이트 상단바가 없으므로 알림은 이 바가 맡는다. */}
-        <div className="ml-auto shrink-0">
-          <NotificationBell />
-        </div>
-      </div>
+      {submissionBatchId === null ? (
+        <ConsoleMobileHeader {...header} />
+      ) : (
+        <SubmissionBatchMobileHeader {...header} batchId={submissionBatchId} />
+      )}
 
       <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
         <SheetContent
@@ -103,4 +105,10 @@ export function AdminMobileBar() {
       </Sheet>
     </>
   );
+}
+
+/** 제출 목록 상세의 뒤로는 제출 상태에 따라 갈린다 — 이 화면에서만 마운트해 다른 화면에 요청이 늘지 않게 한다. */
+function SubmissionBatchMobileHeader({ batchId, ...header }: ConsoleMobileHeaderProps & { batchId: number }) {
+  const { data: detail } = useSubmissionBatchDetailQuery(batchId);
+  return <ConsoleMobileHeader {...header} backHref={submissionListRoute(detail?.batch)} />;
 }

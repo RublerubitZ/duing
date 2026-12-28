@@ -1,6 +1,8 @@
 import { parseKstInstant, todayKstDateString } from '@duing/hooks';
 import type { SubmissionAuditEntry, SubmissionBatchSummary } from '@duing/types';
 
+import { toRoute } from '@/app/_lib/route';
+
 export type SubmissionBatchStatus = 'REVIEWING' | 'COMPLETED' | 'CANCELLED';
 
 /** 배지 3종 파생 — cancelled/completed 는 BE 행잠금으로 상호 배타(§4.2/4.3). 취소가 우선 표기. */
@@ -9,6 +11,17 @@ export function deriveBatchStatus(batch: SubmissionBatchSummary): SubmissionBatc
   if (batch.completed) return 'COMPLETED';
   return 'REVIEWING';
 }
+
+/**
+ * 배치 상세에서 돌아갈 목록 — 진행 중(REVIEWING)은 '제출 대기' 탭에서 들어오므로 그리로, 완료·취소는 '제출 이력' 탭으로(감사 #5).
+ * 상태를 모르는 로딩 전·404 는 제출 이력이다. 본문 링크와 모바일 헤더의 뒤로가 함께 쓴다.
+ */
+export const submissionListRoute = (batch: SubmissionBatchSummary | undefined) =>
+  toRoute(
+    batch !== undefined && deriveBatchStatus(batch) === 'REVIEWING'
+      ? '/admin/facility-bookings?tab=ready'
+      : '/admin/facility-bookings?tab=archive',
+  );
 
 // badgeClass 는 globals.css .pill 변형(목업 SubBadge 매핑): 제출 대기=sky · 제출 완료=solid · 취소=outline.
 // REVIEWING 라벨은 '제출 대기' — 검토할 대상이 없는 상태라 '검토 중'은 오독을 부른다(개편 스펙 §1).

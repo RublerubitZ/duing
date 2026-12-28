@@ -12,6 +12,7 @@ import { useAuthStore } from '@duing/stores';
 import { AdminMobileBar } from '@/app/admin/_components/AdminMobileBar';
 import { ToastProvider } from '@/app/_components/toast/ToastProvider';
 import { SESSION_USER_KEY } from '@/app/_lib/authBoot';
+import { ADMIN_SECTIONS } from '@/app/admin/_lib/adminSections';
 
 // 로그아웃 실패 문구 — 리터럴로 적는다(상수를 import 하면 문구가 바뀌어도 통과한다).
 const SWITCHED_TEXT = '다른 탭에서 로그인 상태가 바뀌었어요. 이 화면에서는 저장되지 않아요.';
@@ -93,21 +94,65 @@ function render(ui: ReactElement) {
 
 describe('AdminMobileBar', () => {
   it.each([
-    ['/admin', '대시보드'],
-    ['/admin/weekly-briefing', '주간 브리핑'],
-    ['/admin/clubs/3', '동아리 관리'],
-    ['/admin/unknown', '관리 콘솔'],
-  ])('%s 의 모바일 제목은 %s 다 — 단독 메뉴와 섹션을 같은 판정으로 읽는다', (pathname, title) => {
+    ['/admin', '대시보드', null],
+    ['/admin/clubs/3', '동아리 상세', '/admin/clubs'],
+    ['/admin/clubs/3/member-history', '동아리 권한 변경 이력', '/admin/clubs/3'],
+  ])('%s 의 화면 이름은 %s, 뒤로는 %s 다', (pathname, title, back) => {
     mockUsePathname.mockReturnValue(pathname);
     render(<AdminMobileBar />);
+    expect(screen.getByText('총동연 관리자')).toBeInTheDocument();
     expect(screen.getByText(title)).toBeInTheDocument();
+    const backLink = screen.queryByRole('link', { name: '뒤로' });
+    if (back === null) expect(backLink).not.toBeInTheDocument();
+    else expect(backLink).toHaveAttribute('href', back);
   });
 
-  it('모바일 상단 바는 인쇄에서 숨긴다', () => {
-    render(<AdminMobileBar />);
-    expect(screen.getByRole('button', { name: '관리 메뉴 열기' }).parentElement).toHaveClass(
-      'no-print',
+  it('이동 탭은 같은 묶음의 메뉴 전부이고 처리 대기 건수를 붙인다', async () => {
+    server.use(
+      http.get('*/admin/pending-counts', () =>
+        HttpResponse.json({ ok: true, data: { clubApproval: 4, facilityBooking: 0 }, message: null }),
+      ),
     );
+    mockUsePathname.mockReturnValue('/admin/clubs');
+    render(<AdminMobileBar />);
+    const tabs = within(screen.getByRole('navigation', { name: '동아리 화면 이동' }));
+    expect(await tabs.findByRole('link', { name: /^동아리\s*4\s*건 처리 대기$/ })).toHaveAttribute('aria-current', 'page');
+    expect(tabs.getAllByRole('link').map((tab) => tab.getAttribute('href'))).toEqual(
+      ADMIN_SECTIONS.filter((section) => section.group === '동아리').map((section) => section.href),
+    );
+    expect(tabs.getAllByText(/건 처리 대기/)).toHaveLength(1);
+  });
+
+  it.each(['/admin', '/admin/weekly-briefing', '/admin/clubs/3'])('%s 에는 이동 탭이 없다', (pathname) => {
+    mockUsePathname.mockReturnValue(pathname);
+    render(<AdminMobileBar />);
+    expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
+  });
+
+  it('제출 목록 상세의 뒤로는 제출 상태를 따른다 — 진행 중이면 제출 대기 탭', async () => {
+    server.use(
+      http.get('*/admin/facility-bookings/submission/7', () =>
+        HttpResponse.json({
+          ok: true,
+          data: { batch: { batchId: 7, completed: false, cancelled: false }, bookings: [], audits: [] },
+          message: null,
+        }),
+      ),
+    );
+    mockUsePathname.mockReturnValue('/admin/facility-bookings/submission/7');
+    render(<AdminMobileBar />);
+    // 받기 전에는 제출 이력, 받은 뒤에 갈린다.
+    expect(screen.getByRole('link', { name: '뒤로' })).toHaveAttribute('href', '/admin/facility-bookings?tab=archive');
+    await waitFor(() =>
+      expect(screen.getByRole('link', { name: '뒤로' })).toHaveAttribute('href', '/admin/facility-bookings?tab=ready'),
+    );
+  });
+
+  it('제출 목록 번호가 잘못된 주소면 조회하지 않고 제출 이력으로 돌아간다', () => {
+    // 처리기를 두지 않았으므로 조회하면 MSW 가 실패시킨다.
+    mockUsePathname.mockReturnValue('/admin/facility-bookings/submission/abc');
+    render(<AdminMobileBar />);
+    expect(screen.getByRole('link', { name: '뒤로' })).toHaveAttribute('href', '/admin/facility-bookings?tab=archive');
   });
 
   it('로그인 상태면 상단 바가 알림 종을 맡는다 — 콘솔에는 사이트 상단바가 없다', async () => {
