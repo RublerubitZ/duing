@@ -60,6 +60,9 @@ const VOTE_SUFFIX =
 
 const DISCUSSING_SUFFIX = ` [${AGENDA_VOTE_STATUS_LABELS.DISCUSSING}]`;
 
+const withoutDiscussingSuffix = (text: string) =>
+  text.endsWith(DISCUSSING_SUFFIX) ? text.slice(0, -DISCUSSING_SUFFIX.length) : text;
+
 const STATUS_BY_LABEL = Object.fromEntries(
   Object.entries(AGENDA_VOTE_STATUS_LABELS).map(([status, label]) => [label, status]),
 ) as Record<string, AgendaVoteStatus>;
@@ -69,7 +72,7 @@ const STATUS_BY_LABEL = Object.fromEntries(
 export function parseAgendaItem(text: string): { title: string; vote: AgendaVote | null } {
   if (text.endsWith(DISCUSSING_SUFFIX)) {
     return {
-      title: text.slice(0, -DISCUSSING_SUFFIX.length),
+      title: withoutDiscussingSuffix(text),
       vote: { status: 'DISCUSSING', approve: 0, against: 0, abstain: 0, invalid: 0, decidedAt: null },
     };
   }
@@ -77,7 +80,8 @@ export function parseAgendaItem(text: string): { title: string; vote: AgendaVote
   const status = STATUS_BY_LABEL[match?.[6] ?? ''];
   if (!match || !status) return { title: text, vote: null };
   return {
-    title: text.slice(0, match.index),
+    // 이 상태를 모르는 옛 관리자 화면에서 표결로 넘기면 발언 중 표시가 제목에 남는다.
+    title: withoutDiscussingSuffix(text.slice(0, match.index)),
     vote: {
       status,
       approve: Number(match[3]),
