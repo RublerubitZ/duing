@@ -1,11 +1,11 @@
-import type { ClubMember } from '@duing/types';
-import { useState } from 'react';
 import { fn } from 'storybook/test';
 
 import { MemberTable } from '@/app/manage/clubs/[clubId]/members/_components/MemberTable';
 
 import preview from '../../.storybook/preview';
-import { desktop, mobile } from '../viewports';
+import { desktop, mobile } from '../shared';
+
+import type { ClubMember } from '@duing/types';
 
 const leader: ClubMember = {
   memberId: 1,
@@ -45,23 +45,6 @@ const meta = preview.meta({
     onToggleSelect: fn(),
     onToggleAll: fn(),
     onOpenDetail: fn(),
-  },
-  render: function SelectableMembers({ selectedIds, onToggleSelect, ...props }) {
-    const [selected, setSelected] = useState(selectedIds);
-    return (
-      <MemberTable
-        {...props}
-        selectedIds={selected}
-        onToggleSelect={(memberId) => {
-          onToggleSelect(memberId);
-          setSelected((current) =>
-            current.has(memberId)
-              ? new Set([...current].filter((id) => id !== memberId))
-              : new Set([...current, memberId]),
-          );
-        }}
-      />
-    );
   },
 });
 

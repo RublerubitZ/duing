@@ -1,10 +1,11 @@
-import type { BookingStatus } from '@duing/types';
-
 import { BookingStatusBadge } from '@/app/_components/BookingStatusBadge';
 import { StatusPill } from '@/app/_components/StatusPill';
 import { UserStatusBadge } from '@/app/admin/users/_components/UserStatusBadge';
 
 import preview from '../../.storybook/preview';
+import { noControls } from '../shared';
+
+import type { BookingStatus } from '@duing/types';
 
 const PILL_CLASSES = [
   '', 'pill-solid', 'pill-outline', 'pill-warm', 'pill-warm-outline', 'pill-coral', 'pill-berry', 'pill-sky',
@@ -16,6 +17,7 @@ const meta = preview.meta({ component: StatusPill, args: { label: '모집 중', 
 export const Default = meta.story({});
 
 export const Variants = meta.story({
+  parameters: noControls,
   render: () => (
     <div className="flex flex-wrap gap-2">
       {PILL_CLASSES.map((className) => (
@@ -26,6 +28,7 @@ export const Variants = meta.story({
 });
 
 export const Booking = meta.story({
+  parameters: noControls,
   render: () => (
     <div className="flex flex-wrap gap-3">
       {BOOKING_STATUSES.map((status) => (
@@ -36,6 +39,7 @@ export const Booking = meta.story({
 });
 
 export const UserAccount = meta.story({
+  parameters: noControls,
   render: () => (
     <div className="flex gap-3">
       <UserStatusBadge status="ACTIVE" />

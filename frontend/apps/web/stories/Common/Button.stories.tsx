@@ -33,7 +33,14 @@ const meta = preview.type<{ args: ButtonArgs }>().meta({
   ),
 });
 
-export const Primary = meta.story({});
+export const Primary = meta.story({
+  // 두잉 CSS 가 실제로 적용됐는지 확인한다 — 깨지면 다른 스토리의 모양도 믿을 수 없다.
+  play: async ({ canvas }) => {
+    const button = canvas.getByRole('button', { name: '지원하기' });
+    await expect(getComputedStyle(button).backgroundColor).toBe('rgb(31, 74, 54)');
+    await expect(getComputedStyle(button).fontFamily).toContain('Pretendard');
+  },
+});
 export const Secondary = meta.story({ args: { variant: 'btn-secondary' } });
 export const Ghost = meta.story({ args: { variant: 'btn-ghost' } });
 export const Danger = meta.story({ args: { variant: 'btn-danger', label: '삭제' } });
@@ -42,12 +49,3 @@ export const Big = meta.story({ args: { size: 'btn-big' } });
 export const Small = meta.story({ args: { size: 'btn-sm' } });
 export const Disabled = meta.story({ args: { disabled: true } });
 export const Loading = meta.story({ args: { loading: true } });
-
-// 두잉 CSS 가 실제로 적용됐는지 확인한다 — 깨지면 다른 스토리의 모양도 믿을 수 없다.
-export const CssCheck = meta.story({
-  play: async ({ canvas }) => {
-    const button = canvas.getByRole('button', { name: '지원하기' });
-    await expect(getComputedStyle(button).backgroundColor).toBe('rgb(31, 74, 54)');
-    await expect(getComputedStyle(button).fontFamily).toContain('Pretendard');
-  },
-});

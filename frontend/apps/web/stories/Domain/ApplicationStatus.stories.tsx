@@ -2,10 +2,11 @@ import { fn } from 'storybook/test';
 
 import { ApplyRow } from '@/app/me/applications/_components/ApplyRow';
 import { StatusBadge } from '@/app/me/applications/_components/StatusBadge';
-import type { App, AppStatus } from '@/app/me/applications/_constants/data';
 
 import preview from '../../.storybook/preview';
-import { desktop, mobile } from '../viewports';
+import { desktop, mobile, noControls } from '../shared';
+
+import type { App, AppStatus } from '@/app/me/applications/_constants/data';
 
 const STATUSES: AppStatus[] = [
   'applied', 'interview-pending', 'interview-scheduled', 'passed', 'failed', 'closed-unresolved', 'deactivation-ended',
@@ -51,6 +52,7 @@ export const Rejected = meta.story({
   },
 });
 export const Badges = meta.story({
+  parameters: noControls,
   render: () => (
     <div className="flex flex-wrap gap-2">
       {STATUSES.map((status) => (

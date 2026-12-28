@@ -1,6 +1,7 @@
 import { DashboardCard } from '@/components/dashboard/DashboardCard';
 
 import preview from '../../.storybook/preview';
+import { noControls } from '../shared';
 
 const meta = preview.meta({
   component: DashboardCard,
@@ -18,4 +19,4 @@ export const ErrorState = meta.story({ name: 'Error', args: { isError: true, isE
 export const PartialError = meta.story({ args: { isError: true } });
 
 // 가장 단순한 카드는 .card 클래스 하나로 쓴다.
-export const Plain = meta.story({ render: () => <div className="card p-4 text-sm">흰 면으로만 가르는 카드</div> });
+export const Plain = meta.story({ parameters: noControls, render: () => <div className="card p-4 text-sm">흰 면으로만 가르는 카드</div> });

@@ -5,6 +5,7 @@ import { EmptyState } from '@/app/admin/_components/EmptyState';
 import { ErrorState as LoadErrorState } from '@/app/admin/_components/ErrorState';
 
 import preview from '../../.storybook/preview';
+import { noControls } from '../shared';
 
 const meta = preview.meta({
   component: EmptyState,
@@ -29,9 +30,11 @@ export const WithAction = meta.story({
   },
 });
 export const ErrorState = meta.story({
+  parameters: noControls,
   name: 'Error',
   render: () => <LoadErrorState message="목록을 불러오지 못했습니다." onRetry={fn()} />,
 });
 export const InlineError = meta.story({
+  parameters: noControls,
   render: () => <LoadErrorState variant="inline" message="일부 집계를 불러오지 못했습니다." onRetry={fn()} />,
 });

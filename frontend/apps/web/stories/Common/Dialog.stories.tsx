@@ -3,7 +3,7 @@ import { expect, fn, screen } from 'storybook/test';
 import { ConfirmDialog } from '@/app/_components/ConfirmDialog';
 
 import preview from '../../.storybook/preview';
-import { mobile } from '../viewports';
+import { mobile } from '../shared';
 
 const meta = preview.meta({
   component: ConfirmDialog,

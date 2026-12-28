@@ -1,9 +1,10 @@
-import type { Notification } from '@duing/types';
 import { fn } from 'storybook/test';
 
 import { NotificationItem } from '@/app/_components/NotificationItem';
 
 import preview from '../../.storybook/preview';
+
+import type { Notification } from '@duing/types';
 
 const notification: Notification = {
   source: 'PERSONAL',

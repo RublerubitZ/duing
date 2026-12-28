@@ -1,12 +1,9 @@
-import { todayKstDateString } from '@duing/hooks/datetime';
-import type { StudentRecruitmentProjection } from '@duing/types';
-
 import { ClubRecruitmentCard } from '@/app/clubs/[clubId]/_components/ClubRecruitmentCard';
 
 import preview from '../../.storybook/preview';
+import { daysFromToday } from '../shared';
 
-// D-day 는 오늘을 기준으로 계산된다 — 날짜를 박아 두면 시간이 지나 마감으로 바뀐다.
-const daysFromToday = (days: number) => todayKstDateString(new Date(Date.now() + days * 86_400_000));
+import type { StudentRecruitmentProjection } from '@duing/types';
 
 const recruitment: StudentRecruitmentProjection = {
   id: 10,

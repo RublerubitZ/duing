@@ -3,7 +3,7 @@ import { useState, type ComponentProps } from 'react';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 
 import preview from '../../.storybook/preview';
-import { mobile } from '../viewports';
+import { mobile } from '../shared';
 
 type Props = Pick<ComponentProps<typeof SheetContent>, 'side' | 'hideClose' | 'busy'>;
 

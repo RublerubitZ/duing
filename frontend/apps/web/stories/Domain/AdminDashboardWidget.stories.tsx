@@ -1,11 +1,11 @@
-import type { AdminFeeClubDetail, DashboardTaskGroup } from '@duing/types';
-
 import { FeeKpiCards } from '@/app/admin/fees/_components/FeeKpiCards';
 import { DashboardTaskGroupList } from '@/app/manage/_components/dashboard/DashboardTaskGroupList';
 import { DashboardCard } from '@/components/dashboard/DashboardCard';
 
 import preview from '../../.storybook/preview';
-import { desktop, mobile } from '../viewports';
+import { desktop, mobile, noControls } from '../shared';
+
+import type { AdminFeeClubDetail, DashboardTaskGroup } from '@duing/types';
 
 const groups: DashboardTaskGroup[] = [
   {
@@ -85,5 +85,5 @@ const meta = preview.meta({
 
 export const TasksDesktop = meta.story({ globals: desktop });
 export const TasksMobile = meta.story({ globals: mobile });
-export const FeeSummaryDesktop = meta.story({ globals: desktop, render: () => <FeeKpiCards detail={feeDetail} /> });
-export const FeeSummaryMobile = meta.story({ globals: mobile, render: () => <FeeKpiCards detail={feeDetail} /> });
+export const FeeSummaryDesktop = meta.story({ parameters: noControls, globals: desktop, render: () => <FeeKpiCards detail={feeDetail} /> });
+export const FeeSummaryMobile = meta.story({ parameters: noControls, globals: mobile, render: () => <FeeKpiCards detail={feeDetail} /> });

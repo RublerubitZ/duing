@@ -2,8 +2,8 @@ import preview from '../../.storybook/preview';
 
 // DESIGN.md 의 타입 스케일(Font Guide) 표. Medium 500 은 쓰지 않는다.
 const TYPE_SCALE = [
-  { style: 'Display / XL', className: 'text-[72px] font-extrabold tracking-tightest leading-[1.28]' },
-  { style: 'Display / L', className: 'text-[64px] font-extrabold tracking-tightest leading-[1.28]' },
+  { style: 'Display / XL', className: 'type-display text-[72px] tracking-tightest' },
+  { style: 'Display / L', className: 'type-display text-[64px] tracking-tightest' },
   { style: 'Heading / H1', className: 'text-[48px] font-bold tracking-tightest leading-[1.1]' },
   { style: 'Heading / H2', className: 'text-[36px] font-bold tracking-tightest leading-[1.1]' },
   { style: 'Heading / H3', className: 'text-[28px] font-bold tracking-tightest leading-[1.1]' },

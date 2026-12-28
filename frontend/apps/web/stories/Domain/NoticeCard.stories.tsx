@@ -1,9 +1,10 @@
-import type { NoticeCardItem } from '@duing/types';
 import { fn } from 'storybook/test';
 
 import { ClubNoticeCard } from '@/app/clubs/[clubId]/member/_components/ClubNoticeCard';
 
 import preview from '../../.storybook/preview';
+
+import type { NoticeCardItem } from '@duing/types';
 
 const notice: NoticeCardItem = {
   id: 1,

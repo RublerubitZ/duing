@@ -1,10 +1,11 @@
-import type { JoinRequestSummary } from '@duing/types';
 import { fn } from 'storybook/test';
 
 import { JoinRequestTable } from '@/app/manage/clubs/[clubId]/members/requests/_components/JoinRequestTable';
 
 import preview from '../../.storybook/preview';
-import { desktop, mobile } from '../viewports';
+import { desktop, mobile } from '../shared';
+
+import type { JoinRequestSummary } from '@duing/types';
 
 const request: JoinRequestSummary = {
   joinRequestId: 1,

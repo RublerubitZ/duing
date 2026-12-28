@@ -1,11 +1,13 @@
 import { useState } from 'react';
-import type { College, Grade } from '@duing/types';
 
 import { CollegeSelect } from '@/app/_components/CollegeSelect';
 import { Field } from '@/app/_components/Field';
 import { GradeSelect } from '@/app/_components/GradeSelect';
 
 import preview from '../../.storybook/preview';
+import { noControls } from '../shared';
+
+import type { College, Grade } from '@duing/types';
 
 const meta = preview.meta({
   component: GradeSelect,
@@ -31,6 +33,7 @@ export const GradeField = meta.story({
 });
 
 export const CollegeField = meta.story({
+  parameters: noControls,
   render: function CollegeStory() {
     const [college, setCollege] = useState<College | ''>('IT_ENGINEERING');
     return (

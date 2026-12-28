@@ -22,7 +22,8 @@ const meta = preview.meta({
   ),
 });
 
-export const Default = meta.story({
+export const Default = meta.story({});
+export const SwitchTab = meta.story({
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole('tab', { name: '마감' }));
     await expect(canvas.getByText('마감한 공고 12건')).toBeVisible();

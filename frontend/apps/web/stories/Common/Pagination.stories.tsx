@@ -23,7 +23,8 @@ const meta = preview.meta({
   },
 });
 
-export const Default = meta.story({
+export const Default = meta.story({});
+export const ChangePage = meta.story({
   play: async ({ args, canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole('button', { name: '다음' }));
     await expect(args.onChange).toHaveBeenCalledWith(1);
