@@ -288,9 +288,12 @@ const PREVIEW_LABEL: Record<ClubDetail['status'], string> = {
   INACTIVE: '재활성하면 탐색 화면에 이렇게 보여요',
 };
 
+const REGISTRATION_ALERT_CLASS = 'rounded-md bg-coral/10 px-3 py-2 text-[13px] text-coral-deep';
+
 function RegistrationBody({ club, registration }: { club: ClubDetail; registration: AdminClubRegistration }) {
   const advisor = advisorCell(registration);
-  // 총동연이 접수 뒤 분과·카테고리를 바꿀 수 있어, 신청 때가 아니라 지금 동아리 값으로 본다.
+  const isUnderReview = club.status === 'PENDING_APPROVAL';
+  // 총동연이 접수 뒤 분과·카테고리를 바꿀 수 있어 지금 동아리 값으로 본다. 중앙 여부만 신청 값이다 — 명단을 받았는지를 가른다.
   const isReligionNow = isReligionRegistration({
     centralClub: registration.centralClub,
     category: club.category,
@@ -353,10 +356,11 @@ function RegistrationBody({ club, registration }: { club: ClubDetail; registrati
               <InfoItem label="종교 명단 별도 동의" value="받음" />
             ) : null}
           </dl>
-          {isReligionNow && registration.sensitiveConsent === false ? (
-            <p role="alert" className={REGISTRATION_ALERT_CLASS}>
-              지금 분과·카테고리는 종교인데, 신청할 때 명단의 종교 정보 별도 동의를 받지 않았어요.
-              {club.status === 'PENDING_APPROVAL' ? ' 승인하기 전에 신청자에게 확인해 주세요.' : null}
+          {/* 파기 뒤에는 확인할 명단이 없다. 심사가 끝난 뒤에는 사실만 남기고, 끼어들어 읽히는 alert 도 아니다. */}
+          {isReligionNow && registration.sensitiveConsent === false && !registration.purged ? (
+            <p role={isUnderReview ? 'alert' : undefined} className={REGISTRATION_ALERT_CLASS}>
+              지금 분과·카테고리는 종교인데, 신청할 때 명단의 종교 정보 별도 동의를 받지 않았습니다.
+              {isUnderReview ? ' 승인하기 전에 신청자가 명단의 모든 분에게 따로 동의를 받았는지 확인해 주세요.' : null}
             </p>
           ) : null}
         </div>
@@ -370,7 +374,7 @@ function RegistrationBody({ club, registration }: { club: ClubDetail; registrati
 
       <RegistrationBylaws registration={registration} />
       {/* 명단 오류 안내는 심사 중일 때만 승인·거절 버튼을 말한다 — 심사가 끝난 뒤(접힌 본문)에는 버튼이 없다. */}
-      <RegistrationRoster registration={registration} isUnderReview={club.status === 'PENDING_APPROVAL'} />
+      <RegistrationRoster registration={registration} isUnderReview={isUnderReview} />
     </div>
   );
 }
@@ -445,7 +449,6 @@ function RegistrationBylaws({ registration }: { registration: AdminClubRegistrat
   );
 }
 
-const REGISTRATION_ALERT_CLASS = 'rounded-md bg-coral/10 px-3 py-2 text-[13px] text-coral-deep';
 // 명단 스크롤 상자의 이름(aria-labelledby)이 가리키는 제목.
 const ROSTER_HEADING_ID = 'admin-club-registration-roster-heading';
 

@@ -408,7 +408,7 @@ describe('AdminClubDetailPage — 학생 등록 신청 자료(읽기)', () => {
     const section = await findSection();
 
     expect(within(section).getByRole('alert')).toHaveTextContent(
-      '지금 분과·카테고리는 종교인데, 신청할 때 명단의 종교 정보 별도 동의를 받지 않았어요. 승인하기 전에 신청자에게 확인해 주세요.',
+      '지금 분과·카테고리는 종교인데, 신청할 때 명단의 종교 정보 별도 동의를 받지 않았습니다. 승인하기 전에 신청자가 명단의 모든 분에게 따로 동의를 받았는지 확인해 주세요.',
     );
     expect(within(section).queryByText('종교 명단 별도 동의')).not.toBeInTheDocument();
   });
@@ -428,9 +428,31 @@ describe('AdminClubDetailPage — 학생 등록 신청 자료(읽기)', () => {
     renderPage();
     const section = await findSection();
 
-    const alert = within(section).getByRole('alert');
-    expect(alert).toHaveTextContent('지금 분과·카테고리는 종교인데, 신청할 때 명단의 종교 정보 별도 동의를 받지 않았어요.');
-    expect(alert).not.toHaveTextContent('승인하기 전에');
+    // 접힌 details 안이다 — 역할 대신 글자로 찾는다. 끝난 심사의 사실 문장이라 끼어들어 읽히는 alert 도 아니다.
+    const notice = within(section).getByText(/명단의 종교 정보 별도 동의를 받지 않았습니다\./);
+    expect(notice).not.toHaveTextContent('승인하기 전에');
+    expect(notice).not.toHaveAttribute('role');
+  });
+
+  it('명단을 파기한 신청에는 별도 동의가 없었다고 경고하지 않는다 — 확인할 명단이 없다', async () => {
+    server.use(
+      http.get('*/admin/clubs/1', () => clubResponse({ ...PENDING_CLUB, division: '종교', category: 'RELIGION' })),
+      http.get('*/admin/clubs/1/registration', () =>
+        registrationResponse({
+          ...REGISTRATION,
+          members: null,
+          advisor: null,
+          purged: true,
+          purgedAt: '2027-02-13T19:45:00Z',
+          sensitiveConsent: false,
+        }),
+      ),
+    );
+    renderPage();
+    const section = await findSection();
+
+    expect(within(section).getByText('보관 기간이 지나 명단·지도교수 정보를 파기했습니다.')).toBeInTheDocument();
+    expect(within(section).queryByText(/별도 동의/)).not.toBeInTheDocument();
   });
 
   it.each<{ label: string; club: Partial<ClubDetail>; registration: Partial<AdminClubRegistration> }>([
