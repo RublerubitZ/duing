@@ -87,7 +87,9 @@ export function ClubDetailTabs({ club, photos, membership, introFooter }: Props)
             <TabsTrigger
               key={tab.key}
               value={tab.key}
-              className="relative shrink-0 data-[state=active]:border-transparent max-md:before:absolute max-md:before:-inset-x-2.5 max-md:before:inset-y-0"
+              // 스크롤로 밀려난 탭도 넓힌 영역의 끝 조각으로 선택될 수 있어, 누른 탭을 보이는 자리로 들인다(jsdom 에는 scrollIntoView 가 없다).
+              onClick={(event) => event.currentTarget.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })}
+              className="relative shrink-0 data-[state=active]:border-transparent max-md:before:absolute max-md:before:-inset-x-2.5 max-md:before:inset-y-0 max-md:before:content-['']"
             >
               {tab.label}
               {tab.key === activeTab && <TabIndicator layoutId="club-detail-tab" />}

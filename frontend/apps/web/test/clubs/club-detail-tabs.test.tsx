@@ -278,11 +278,38 @@ describe('ClubDetailTabs', () => {
       />,
     );
     for (const tab of screen.getAllByRole('tab')) {
-      expect(tab).toHaveClass('px-0', 'max-md:before:absolute', 'max-md:before:inset-y-0', 'max-md:before:-inset-x-2.5');
+      expect(tab).toHaveClass('px-0', 'max-md:before:absolute', 'max-md:before:inset-y-0', 'max-md:before:-inset-x-2.5', "max-md:before:content-['']");
     }
     const tabList = screen.getByRole('tablist');
     expect(tabList).toHaveClass('gap-5', 'md:gap-8');
     expect(tabList.parentElement).toHaveClass('overflow-x-auto', 'max-md:-mx-2.5', 'max-md:px-2.5');
+  });
+
+  it('탭을 누르면 그 탭을 스크롤 영역 안으로 들이고, 첫 렌더에서는 스크롤하지 않는다', async () => {
+    // jsdom 에는 scrollIntoView 가 없다 — 테스트 동안만 두고 원래대로 되돌린다.
+    const originalScrollIntoView = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollIntoView');
+    const scrollIntoView = vi.fn((_options?: boolean | ScrollIntoViewOptions) => {});
+    HTMLElement.prototype.scrollIntoView = scrollIntoView;
+    try {
+      render(
+        <ClubDetailTabs
+          club={{ ...baseClub, description: '본문', faqs: [{ question: 'q', answer: 'a', order: 0 }] }}
+          photos={[]}
+        />,
+      );
+      expect(scrollIntoView).not.toHaveBeenCalled();
+
+      const qnaTab = screen.getByRole('tab', { name: 'Q&A' });
+      await userEvent.click(qnaTab);
+
+      expect(qnaTab).toHaveAttribute('data-state', 'active');
+      expect(scrollIntoView).toHaveBeenCalledTimes(1);
+      expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' });
+      expect(scrollIntoView.mock.contexts[0]).toBe(qnaTab);
+    } finally {
+      if (originalScrollIntoView === undefined) Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
+      else Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', originalScrollIntoView);
+    }
   });
 
   it('탭이 뒤늦게 생겨도(사진 도착) 활성 탭과 패널이 비지 않는다', () => {
