@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { setupServer } from 'msw/node';
@@ -71,7 +71,7 @@ afterEach(() => {
 });
 afterAll(() => server.close());
 
-async function renderPage() {
+async function renderPage(readyText = '홍길동') {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
@@ -84,7 +84,7 @@ async function renderPage() {
       </QueryClientProvider>
     </ApiClientProvider>,
   );
-  await screen.findByText('홍길동');
+  await screen.findByText(readyText);
 }
 
 const checkbox = (name: string) => screen.getByRole('checkbox', { name });
@@ -105,7 +105,7 @@ async function askReject(sheet: HTMLElement) {
   return screen.findByRole('dialog', { name: '홍길동 님의 가입 요청을 거절할까요?' });
 }
 
-/** 승인 요청을 붙잡아 둔다 — 돌려준 함수를 부르면 서버가 답한다. */
+/** 승인·거절 요청을 붙잡아 둔다 — 돌려준 함수를 부르면 서버가 답한다. */
 function holdDecision(respond: () => Response) {
   let release = () => {};
   const held = new Promise<void>((resolve) => {
@@ -161,11 +161,15 @@ describe('가입 요청(모바일) — 카드 목록', () => {
     expect(screen.getByRole('button', { name: '대기 2' })).toHaveAttribute('aria-pressed', 'false');
   });
 
-  it('요청이 없으면 전과 같은 빈 상태를 안내하고 칩에 0 을 붙이지 않는다', async () => {
+  it('요청이 없으면 전과 같은 빈 상태를 안내하고 대기 칩에 0 을 붙이지 않는다', async () => {
     await renderPage();
     await userEvent.click(screen.getByRole('button', { name: '거절' }));
     expect(await screen.findByText('거절된 가입 요청이 없어요')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '거절' })).toBeInTheDocument();
+
+    cleanup();
+    pending = [];
+    await renderPage('대기 중인 가입 요청이 없어요');
+    expect(screen.getByRole('button', { name: '대기' })).toHaveAttribute('aria-pressed', 'true');
   });
 });
 
@@ -360,6 +364,23 @@ describe('가입 요청(모바일) — 상세 시트', () => {
     expect(within(sheet).queryByText('이미 처리된 요청입니다.')).not.toBeInTheDocument();
     await userEvent.click(within(confirm).getByRole('button', { name: '취소' }));
     expect(screen.queryByText('이미 처리된 요청입니다.')).not.toBeInTheDocument();
+  });
+
+  it('거절을 보내는 동안에는 Esc·뒤로 가기로 확인 창도 시트도 닫히지 않는다', async () => {
+    const release = holdDecision(() => conflict('이미 처리된 요청입니다.'));
+    await renderPage();
+    const sheet = await openDetail();
+    const confirm = await askReject(sheet);
+    await userEvent.click(within(confirm).getByRole('button', { name: '거절' }));
+    await waitFor(() => expect(confirm).toHaveAttribute('aria-busy', 'true'));
+
+    await userEvent.keyboard('{Escape}');
+    await pressBack();
+    expect(confirm).toBeInTheDocument();
+    expect(sheet).toBeInTheDocument();
+
+    release();
+    expect(await within(confirm).findByRole('alert')).toHaveTextContent('이미 처리된 요청입니다.');
   });
 
   it('보내는 중에 화면이 넓어져도 옆 패널의 버튼은 잠겨 있다', async () => {
