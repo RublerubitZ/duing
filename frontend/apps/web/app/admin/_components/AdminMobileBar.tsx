@@ -12,6 +12,7 @@ import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { ADMIN_ROUTES, CLUBS_PATH, SUBMISSION_BATCH_PATH } from '../_lib/adminRoutes';
 import { ADMIN_SECTIONS } from '../_lib/adminSections';
 import { submissionListRoute } from '../facility-bookings/submission/_lib/submissionBatches';
+import { AdminUserCountsSummary } from '../users/_components/AdminUserKpis';
 import { AdminNavContent, badgeOf } from './AdminNavContent';
 import { AdminSidebarActions } from './AdminSidebar';
 
@@ -57,6 +58,8 @@ export function AdminMobileBar() {
         currentSection?.pendingCountKey && pendingCounts?.[currentSection.pendingCountKey],
       ),
     }),
+    // 요약만 따로 마운트해 이 화면에서만 건수를 받는다 — 헤더째 갈아 끼우면 이동 탭의 초점과 가로 위치가 풀린다.
+    ...(route?.path === '/admin/users' && { summary: <AdminUserCountsSummary /> }),
     ...(route?.path === CLUBS_PATH && { action: { href: toRoute('/admin/clubs/new'), label: '새 동아리' } }),
     backHref: route?.back && toRoute(route.back),
     expanded: route?.expanded,

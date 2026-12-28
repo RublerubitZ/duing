@@ -14,18 +14,36 @@ import { useAdminUserSearchQuery } from '@duing/hooks';
 // 건수만 필요하므로 행은 최소로 받는다 — 목록 조회와 캐시 키가 갈려 서로를 덮지 않는다.
 const COUNT_ONLY = { page: 0, size: 1 } as const;
 
-export function AdminUserKpis() {
+/** 숫자 카드·모바일 알약·모바일 헤더가 함께 읽는다 — 인자가 같아 조회는 화면에 둘뿐이다. */
+export function useAdminUserCounts() {
   const totalQuery = useAdminUserSearchQuery(COUNT_ONLY, { allowEmptyQuery: true });
   const suspendedQuery = useAdminUserSearchQuery(
     { ...COUNT_ONLY, status: 'SUSPENDED' },
     { allowEmptyQuery: true },
   );
+  return { totalQuery, suspendedQuery };
+}
+
+/** 모바일 헤더의 한 줄 요약 — 숫자 카드처럼 못 가져온 값은 0 이 아니라 — 로 적는다. */
+export function AdminUserCountsSummary() {
+  const { totalQuery, suspendedQuery } = useAdminUserCounts();
+  if (totalQuery.isPending || suspendedQuery.isPending) return null;
+  const total = totalQuery.isError ? '—' : `${totalQuery.data.totalElements.toLocaleString('ko-KR')}명`;
+  const suspendedCount = suspendedQuery.isError ? null : suspendedQuery.data.totalElements;
+  const suspended =
+    suspendedCount === null ? '—' : suspendedCount === 0 ? '없음' : `${suspendedCount.toLocaleString('ko-KR')}명`;
+  return `전체 ${total} · 이용 정지 ${suspended}`;
+}
+
+export function AdminUserKpis() {
+  const { totalQuery, suspendedQuery } = useAdminUserCounts();
 
   return (
     // 상태 필터 칩과 같은 낱말("이용 정지")을 쓰므로 목록에 이름을 붙여 둘을 구분한다.
     // 넓은 화면에서 4칸 격자를 쓰는 것은 빈 카드를 만들려는 게 아니라 카드 폭을 잡기 위해서다 —
     // 2칸 격자로 두면 카드 하나가 화면 절반을 차지해 숫자 하나에 빈 여백이 붙는다.
-    <ul aria-label="회원 현황 요약" className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+    // 모바일에서는 헤더 요약과 상태 알약이 같은 숫자를 보여 감춘다.
+    <ul aria-label="회원 현황 요약" className="mb-5 grid grid-cols-2 gap-3 max-md:hidden sm:grid-cols-4">
       <KpiCard
         label="전체 회원"
         sub="재학생 계정"
