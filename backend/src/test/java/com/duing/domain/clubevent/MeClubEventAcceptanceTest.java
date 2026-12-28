@@ -157,6 +157,24 @@ class MeClubEventAcceptanceTest extends IntegrationTestBase {
     }
 
     @Test
+    @DisplayName("창 시작 전에 시작해 창 안에서 끝나는 일정은 나오고, 창 전에 끝났거나 창 뒤에 시작하는 일정은 빠진다")
+    void windowUsesOverlap() {
+        LocalDate from = LocalDate.now().plusDays(10);
+        LocalDate to = from.plusDays(27);
+        Club club = saveClub("밴드부", ClubStatus.ACTIVE);
+        join(club, ClubMemberRole.MEMBER);
+        Long crossingEventId = saveEvent(club.getId(), "합숙", from.minusDays(2).atTime(9, 0), from.plusDays(1).atTime(18, 0));
+        saveEvent(club.getId(), "창 전에 끝난 회의", from.minusDays(1).atTime(19, 0), from.minusDays(1).atTime(21, 0));
+        saveEvent(club.getId(), "창 뒤에 시작하는 공연", to.plusDays(1).atTime(9, 0), to.plusDays(1).atTime(11, 0));
+
+        RestAssured.given()
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + viewerToken)
+                .when().get("/api/v1/me/club-events?from=" + from + "&to=" + to)
+                .then().statusCode(HttpStatus.OK.value())
+                .body("data.id", contains(crossingEventId.intValue()));
+    }
+
+    @Test
     @DisplayName("from 이 to 보다 늦으면 400 을 반환한다")
     void reversedWindowIsBadRequest() {
         LocalDate from = LocalDate.now().plusDays(10);
@@ -198,8 +216,11 @@ class MeClubEventAcceptanceTest extends IntegrationTestBase {
     }
 
     private Long saveEvent(Long clubId, String title, LocalDateTime startAt) {
-        ClubEvent event = ClubEvent.create(clubId, title, "설명",
-                startAt, startAt.plusHours(2), "대강당", eventCreatorId);
+        return saveEvent(clubId, title, startAt, startAt.plusHours(2));
+    }
+
+    private Long saveEvent(Long clubId, String title, LocalDateTime startAt, LocalDateTime endAt) {
+        ClubEvent event = ClubEvent.create(clubId, title, "설명", startAt, endAt, "대강당", eventCreatorId);
         return eventRepository.save(event).getId();
     }
 }
