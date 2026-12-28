@@ -174,6 +174,7 @@ describe('/assembly', () => {
           '회칙 개정 [찬성 0 · 반대 0 · 기권 0 · 표결 중]',
           '예산 심의 [찬성 0 · 반대 0 · 기권 0 · 가결]',
           '감사 선임 [상정·발언 중]',
+          '세칙 개정 (개표 중) [찬성 0 · 반대 0 · 기권 0 · 표결 중]',
         ],
       },
       quorum: { current: 1440, target: 1433, updatedAt: '2026-12-28T20:10:00' },
@@ -181,7 +182,7 @@ describe('/assembly', () => {
     };
     renderPage(<AssemblyPage />);
 
-    const [voted, notVoted, voting, passedWithoutCount, discussing] = within(
+    const [voted, notVoted, voting, passedWithoutCount, discussing, counting] = within(
       (await screen.findByRole('heading', { name: '상정 안건' })).closest('section')!,
     ).getAllByRole('listitem');
     expect(voted).toHaveTextContent('규탄 결의가결98.9% 찬성총 1,416표찬성1,400표반대3표기권0표무효13표');
@@ -191,6 +192,7 @@ describe('/assembly', () => {
     expect(passedWithoutCount).toHaveTextContent(/^4예산 심의가결$/);
     expect(discussing).toHaveTextContent('감사 선임상정·발언 중자유 발언 시간이에요. 표결은 아직 시작하지 않았어요.');
     expect(discussing).not.toHaveTextContent('0표');
+    expect(counting).toHaveTextContent(/^6세칙 개정개표 진행 중개표가 끝나면 결과를 알려 드려요\.$/);
     expect(screen.getByText('정족수 충족 20:05')).toBeInTheDocument();
     const records = screen.getByRole('heading', { name: '총회 기록' }).nextElementSibling;
     expect(records).toHaveTextContent(/^20:05정족수 충족20:501안건 가결$/);

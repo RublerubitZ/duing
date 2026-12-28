@@ -52,7 +52,7 @@ const AGENDA_STEP_OFFSET = 3;
 
 export type AssemblyStep = {
   label: string;
-  /** 단계의 상태(개회 대기·발언 중·표결 중·가결·부결). */
+  /** 단계의 상태(개회 대기·발언 중·표결 중·개표 중·가결·부결). */
   detail: string | null;
   isReached: boolean;
   isCurrent: boolean;
@@ -89,7 +89,7 @@ export function assemblySteps(
     })),
     { label: '폐회', detail: null, isReached: isClosed },
   ];
-  // 발언·표결 중인 안건이 있으면 거기가 지금이다. 없으면 마지막으로 지난 단계.
+  // 발언·표결·개표 중인 안건이 있으면 거기가 지금이다. 없으면 마지막으로 지난 단계.
   const activeIndex = isClosed
     ? -1
     : votes.findIndex((vote) => vote !== null && !isDecidedStatus(vote.status));

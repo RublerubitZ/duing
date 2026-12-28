@@ -6,6 +6,7 @@ import {
   totalVotes,
   VOTE_COUNT_FIELDS,
   type AgendaVote,
+  type AgendaVoteStatus,
 } from '../_lib/agendaVote';
 import { formatCount } from '../_lib/assemblyView';
 
@@ -16,6 +17,11 @@ const VOTE_COLORS = {
   abstain: 'bg-field',
   invalid: 'border border-field bg-line',
 } as const;
+
+const IN_PROGRESS_LABELS: Partial<Record<AgendaVoteStatus, string>> = {
+  VOTING: '표결 진행 중',
+  COUNTING: '개표 진행 중',
+};
 
 /** 안건 아래 표결 결과 — 표수는 관리자가 적은 값 그대로고, 비율은 전체 투표수로 나눈다. */
 export function AgendaVoteResult({ vote }: { vote: AgendaVote }) {
@@ -28,7 +34,7 @@ export function AgendaVoteResult({ vote }: { vote: AgendaVote }) {
           vote.status === 'PASSED' ? 'bg-ink text-paper' : 'bg-graysoft text-charcoal',
         )}
       >
-        {vote.status === 'VOTING' ? '표결 진행 중' : AGENDA_VOTE_STATUS_LABELS[vote.status]}
+        {IN_PROGRESS_LABELS[vote.status] ?? AGENDA_VOTE_STATUS_LABELS[vote.status]}
       </p>
       {vote.status === 'DISCUSSING' && (
         <p className="mt-2 break-keep text-[14px] text-charcoal-2">
@@ -38,6 +44,11 @@ export function AgendaVoteResult({ vote }: { vote: AgendaVote }) {
       {vote.status === 'VOTING' && (
         <p className="mt-2 break-keep text-[14px] text-charcoal-2">
           표결이 끝나면 결과를 알려 드려요.
+        </p>
+      )}
+      {vote.status === 'COUNTING' && (
+        <p className="mt-2 break-keep text-[14px] text-charcoal-2">
+          개표가 끝나면 결과를 알려 드려요.
         </p>
       )}
       {hasVoteCounts(vote) && (
