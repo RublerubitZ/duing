@@ -32,6 +32,7 @@ public class AssemblyRateLimiter {
     static final int SPONSOR_TRY_PER_IP = 60;
     static final int SPONSOR_MATCH_PER_CONTACT_HOURLY = 10;
     static final int SPONSOR_MATCH_PER_IP_HOURLY = 60;
+    static final int SPONSOR_INTENT_PER_IP_HOURLY = 60;
 
     private static final Duration MINUTE = Duration.ofMinutes(1);
     private static final Duration HOUR = Duration.ofHours(1);
@@ -62,6 +63,10 @@ public class AssemblyRateLimiter {
     public void recordSponsorMatch(String clientIp, String contact, LocalDateTime now) {
         assertAndRecord("sponsor-match-contact:" + contact, SPONSOR_MATCH_PER_CONTACT_HOURLY, HOUR, now);
         assertAndRecord("sponsor-match-ip:" + ClientIpKeys.normalize(clientIp), SPONSOR_MATCH_PER_IP_HOURLY, HOUR, now);
+    }
+
+    public void recordSponsorIntent(String clientIp, LocalDateTime now) {
+        assertAndRecord("sponsor-intent-ip:" + ClientIpKeys.normalize(clientIp), SPONSOR_INTENT_PER_IP_HOURLY, HOUR, now);
     }
 
     private void assertAndRecord(String windowKey, int limit, Duration window, LocalDateTime now) {

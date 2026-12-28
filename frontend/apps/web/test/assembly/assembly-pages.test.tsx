@@ -8,7 +8,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 import { createApiClient } from '@duing/api';
 import { ApiClientProvider, assemblyQueryKeys } from '@duing/hooks';
-import type { AssemblyDonation, AssemblyPublic, AssemblyVerification, MyTaxiPot, TaxiPot } from '@duing/types';
+import type { AssemblyDonation, AssemblyPublic, AssemblySponsorIntent, AssemblyVerification, MyTaxiPot, TaxiPot } from '@duing/types';
 
 const { compressPhotoMock } = vi.hoisted(() => ({ compressPhotoMock: vi.fn() }));
 vi.mock('@/app/assembly/_lib/compressPhoto', () => ({ compressPhoto: compressPhotoMock }));
@@ -56,6 +56,7 @@ let verifications: AssemblyVerification[];
 let taxiPots: TaxiPot[];
 let myTaxiPots: MyTaxiPot[];
 let sponsoredTaxiPots: MyTaxiPot[];
+let sponsorIntent: AssemblySponsorIntent;
 let listRequestCount: number;
 
 const server = setupServer(
@@ -67,6 +68,7 @@ const server = setupServer(
   }),
   http.get('*/assembly/taxi-pots/mine', () => ok(myTaxiPots)),
   http.get('*/assembly/taxi-pots/sponsored', () => ok(sponsoredTaxiPots)),
+  http.get('*/assembly/sponsor-intent', () => ok(sponsorIntent)),
 );
 
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
@@ -77,6 +79,7 @@ beforeEach(() => {
   taxiPots = [TAXI_POT];
   myTaxiPots = [];
   sponsoredTaxiPots = [];
+  sponsorIntent = { count: 0, mine: false };
   listRequestCount = 0;
   URL.createObjectURL = vi.fn(() => 'blob:preview');
   URL.revokeObjectURL = vi.fn();
@@ -280,6 +283,28 @@ describe('/assembly/taxi', () => {
     expect(screen.queryByRole('heading', { name: '재학생이에요' })).not.toBeInTheDocument();
     expect(screen.queryByRole('form', { name: '택시팟 올리기' })).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: '졸업생이에요' })).toBeInTheDocument();
+  });
+
+  it('졸업생이 후원 의사를 밝히면 재학생에게 인원이 보이고, 거두면 사라진다', async () => {
+    server.use(
+      http.post('*/assembly/sponsor-intent', () => {
+        sponsorIntent = { count: 1, mine: true };
+        return new HttpResponse(null, { status: 204 });
+      }),
+      http.delete('*/assembly/sponsor-intent', () => {
+        sponsorIntent = { count: 0, mine: false };
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderPage(<TaxiPage />);
+
+    await user.click(await screen.findByRole('button', { name: '후원 의사 밝히기' }));
+    expect(await screen.findByText('졸업생 1명이 후원할 글을 기다리고 있어요.')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '후원 의사 거두기' }));
+    expect(await screen.findByRole('button', { name: '후원 의사 밝히기' })).toBeInTheDocument();
+    expect(screen.queryByText(/후원할 글을 기다리고 있어요/)).not.toBeInTheDocument();
   });
 
   it('후원 폼은 이름·연락처·동의가 없으면 보내지 않는다', async () => {

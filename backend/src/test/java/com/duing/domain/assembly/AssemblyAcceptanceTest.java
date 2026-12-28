@@ -584,6 +584,39 @@ class AssemblyAcceptanceTest extends IntegrationTestBase {
     }
 
     @Test
+    @DisplayName("후원 의사는 브라우저마다 한 명으로 하루만 세고, 후원을 해도 남으며, 거두면 빠진다")
+    void sponsorIntentIsCountedOncePerBrowser() {
+        String url = "/api/v1/assembly/sponsor-intent";
+        Response declared = RestAssured.post(url);
+        declared.then().statusCode(204);
+        assertThat(declared.getHeader(HttpHeaders.SET_COOKIE)).contains("HttpOnly", "Secure", "SameSite=Lax");
+        member(declared).post(url).then().statusCode(204);
+        RestAssured.post(url).then().statusCode(204);
+        // 우리가 발급하지 않은 값은 새 토큰으로 바꾼다.
+        assertThat(RestAssured.given().cookie(AssemblyCookie.INTENT_NAME, "known-value")
+                .header(HttpHeaders.ORIGIN, "http://localhost:3000").post(url).getCookie(AssemblyCookie.INTENT_NAME))
+                .isNotEqualTo("known-value");
+        RestAssured.get(url).then().body("data.count", equalTo(3)).body("data.mine", equalTo(false));
+
+        long potId = createPot(approvedMember("김하나", "20261111")).jsonPath().getLong("data");
+        member(declared).contentType(ContentType.JSON)
+                .body(Map.of("name", "박졸업", "contact", "01012345678", "consent", true))
+                .post("/api/v1/assembly/taxi-pots/" + potId + "/sponsor").then().statusCode(200);
+        member(declared).get(url).then().body("data.count", equalTo(3)).body("data.mine", equalTo(true));
+
+        RestAssured.given().cookies(declared.getCookies()).header(HttpHeaders.ORIGIN, "https://evil.example")
+                .delete(url).then().statusCode(403);
+        member(declared).delete(url).then().statusCode(204);
+        member(declared).get(url).then().body("data.count", equalTo(2)).body("data.mine", equalTo(false));
+
+        jdbcTemplate.update("UPDATE assembly_sponsor_intent SET created_at = created_at - INTERVAL '25 hours'");
+        RestAssured.get(url).then().body("data.count", equalTo(0));
+        jdbcTemplate.update("UPDATE assembly_sponsor_intent SET created_at = created_at - INTERVAL '7 days'");
+        purgeJob.purge();
+        assertThat(count("assembly_sponsor_intent")).isZero();
+    }
+
+    @Test
     @DisplayName("재학생 인증 쿠키로 보내는 쓰기 요청은 허용된 출처가 아니면 거절된다")
     void cookieWritesRequireAllowedOrigin() {
         Response creator = approvedMember("김하나", "20261111");

@@ -83,6 +83,15 @@ export function useSponsoredTaxiPotsQuery() {
   });
 }
 
+export function useSponsorIntentQuery() {
+  const client = useApiClient();
+  return useQuery({
+    queryKey: assemblyQueryKeys.sponsorIntent(),
+    queryFn: () => client.assembly.sponsorIntent.get(),
+    ...LIVE_QUERY_OPTIONS,
+  });
+}
+
 // 인증·택시팟은 서로 물려 있다(후원 409·승인 취소·인증 삭제) — 성공이든 실패든 총회 조회를 모두 다시 받는다.
 // 콜백이 재조회를 기다리지 않도록 프로미스는 돌려주지 않는다.
 function useInvalidateAssembly() {
@@ -163,5 +172,17 @@ export function useCancelTaxiSponsorshipMutation() {
   return useMutation({
     mutationFn: (taxiPotId: number) => client.assembly.taxiPots.cancelSponsorship(taxiPotId),
     onSettled: invalidateAssembly,
+  });
+}
+
+/** true = 후원 의사 밝히기, false = 거두기. */
+export function useSponsorIntentMutation() {
+  const client = useApiClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (declared: boolean) =>
+      declared ? client.assembly.sponsorIntent.declare() : client.assembly.sponsorIntent.withdraw(),
+    // 버튼이 새 상태로 바뀔 때까지 잠겨 있도록 재조회를 기다린다.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: assemblyQueryKeys.sponsorIntent() }),
   });
 }
