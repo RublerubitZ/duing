@@ -178,8 +178,7 @@ export function CashbookPanel({ clubId, headingRef }: CashbookPanelProps) {
             <option key={code} value={code}>{cashbookCategoryLabel(code)}</option>
           ))}
         </select>
-        {/* 아이폰은 빈 날짜 칸이 빈 상자로 보여 둘을 구분할 수 없다 — 모바일에만 이름을 보인다(접근 이름은 aria-label).
-            appearance-none: 아이폰의 기본 날짜 칸은 폭 100% 에 안쪽 여백을 더해 화면 밖으로 넘친다. */}
+        {/* 아이폰은 빈 날짜 칸이 빈 상자로 보여 둘을 구분할 수 없다 — 모바일에만 이름을 보인다(접근 이름은 aria-label). */}
         <div className="md:contents max-md:w-[calc(50%-0.25rem)] max-md:space-y-1">
           <span aria-hidden className="block text-xs font-semibold text-charcoal-2 md:hidden">시작일</span>
           <input
@@ -190,7 +189,7 @@ export function CashbookPanel({ clubId, headingRef }: CashbookPanelProps) {
               setFromDate(event.target.value);
               setPage(0);
             }}
-            className="rounded-md border border-field px-3 py-1.5 text-sm outline-none focus-visible:border-ink focus-visible:ring-1 focus-visible:ring-ink max-md:min-h-11 max-md:w-full max-md:appearance-none"
+            className="rounded-md border border-field px-3 py-1.5 text-sm outline-none focus-visible:border-ink focus-visible:ring-1 focus-visible:ring-ink max-md:min-h-11 max-md:w-full"
           />
         </div>
         <div className="md:contents max-md:w-[calc(50%-0.25rem)] max-md:space-y-1">
@@ -203,7 +202,7 @@ export function CashbookPanel({ clubId, headingRef }: CashbookPanelProps) {
               setToDate(event.target.value);
               setPage(0);
             }}
-            className="rounded-md border border-field px-3 py-1.5 text-sm outline-none focus-visible:border-ink focus-visible:ring-1 focus-visible:ring-ink max-md:min-h-11 max-md:w-full max-md:appearance-none"
+            className="rounded-md border border-field px-3 py-1.5 text-sm outline-none focus-visible:border-ink focus-visible:ring-1 focus-visible:ring-ink max-md:min-h-11 max-md:w-full"
           />
         </div>
         <input

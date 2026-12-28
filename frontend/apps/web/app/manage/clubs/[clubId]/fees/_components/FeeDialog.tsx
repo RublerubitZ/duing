@@ -33,7 +33,7 @@ export function FeeDialogContent({ title, description, busy, children }: FeeDial
       busy={busy}
       // transform-none: 0 만큼 옮긴 transform 도 안쪽 fixed 확인 창(납부 기록 취소)을 시트에 가둔다.
       // scroll-p*: 오류 칸으로 초점이 갈 때 위아래에 붙은 줄에 가려지지 않게 한다.
-      className="max-w-md max-md:inset-x-0 max-md:bottom-0 max-md:top-auto max-md:block max-md:max-h-[90dvh] max-md:max-w-none max-md:transform-none max-md:scroll-pb-[calc(6rem+env(safe-area-inset-bottom))] max-md:scroll-pt-20 max-md:overflow-y-auto max-md:overscroll-contain max-md:rounded-b-none max-md:rounded-t-xl max-md:border-x-0 max-md:border-b-0 max-md:p-0 max-md:data-[state=closed]:duration-300 max-md:data-[state=closed]:slide-out-to-bottom max-md:data-[state=open]:slide-in-from-bottom max-md:data-[state=closed]:zoom-out-100 max-md:data-[state=open]:zoom-in-100"
+      className="max-w-md max-md:inset-x-0 max-md:bottom-0 max-md:top-auto max-md:block max-md:max-h-[90dvh] max-md:max-w-none max-md:transform-none max-md:scroll-pb-[calc(6rem+env(safe-area-inset-bottom))] max-md:scroll-pt-20 max-md:overflow-y-auto max-md:overscroll-contain max-md:rounded-b-none max-md:rounded-t-xl max-md:border-x-0 max-md:border-b-0 max-md:p-0 max-md:data-[state=open]:slide-in-from-bottom max-md:data-[state=open]:zoom-in-100"
     >
       {/* 모바일에서는 머리말 상자를 풀어야 제목 줄이 시트 전체를 기준으로 붙는다. */}
       <DialogHeader className="max-md:contents">
@@ -52,9 +52,8 @@ export function FeeDialogContent({ title, description, busy, children }: FeeDial
         <DialogDescription className="text-sm text-charcoal-2 max-md:px-5 max-md:pb-4">{description}</DialogDescription>
       </DialogHeader>
 
-      {/* space-y 가 아니라 gap — space-y 는 안쪽 fixed 확인 창에도 위 여백을 얹는다. 아래 여백은 버튼 줄이 있으면 그 줄이 갖는다.
-          날짜 칸: 아이폰의 기본 모양은 폭 100% 에 안쪽 여백을 더해 시트 밖으로 넘치고, 모양을 없애면 빈 칸이 납작해진다. */}
-      <div className="md:contents max-md:flex max-md:flex-col max-md:gap-4 max-md:px-5 max-md:pb-[calc(1.25rem+env(safe-area-inset-bottom))] max-md:has-[[data-fee-dialog-footer]]:pb-0 max-md:[&_input[type=date]]:min-h-[46px] max-md:[&_input[type=date]]:appearance-none">
+      {/* space-y 가 아니라 gap — space-y 는 안쪽 fixed 확인 창에도 위 여백을 얹는다. 아래 여백은 버튼 줄이 있으면 그 줄이 갖는다. */}
+      <div className="md:contents max-md:flex max-md:flex-col max-md:gap-4 max-md:px-5 max-md:pb-[calc(1.25rem+env(safe-area-inset-bottom))] max-md:has-[[data-fee-dialog-footer]]:pb-0">
         {children}
       </div>
     </DialogContent>
