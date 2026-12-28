@@ -94,7 +94,7 @@ export function AdminForceCloseDialog({
         <div>
           <label
             htmlFor="force-close-reason"
-            className="mb-1.5 block text-[12.5px] font-semibold text-charcoal-2"
+            className="mb-1.5 block text-[12.5px] font-semibold max-md:text-[13px] text-charcoal-2"
           >
             마감 사유 (선택)
           </label>

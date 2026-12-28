@@ -96,13 +96,14 @@ beforeEach(() => {
     removeEventListener: (_type: string, listener: () => void) => widthListeners.delete(listener),
   }));
 });
-afterEach(async () => {
-  // 내려가는 창은 300ms 동안 문서의 누름을 삼킨다 — 다음 테스트의 첫 누름까지 먹지 않게 먼저 내리고 기다린다.
+afterEach(() => {
+  // 내려간 창이 남긴 '누름 삼키기' 는 때가 지난 뒤 첫 누름에서 떨어진다 — 시계를 되감는 다음 테스트로 넘기지 않는다.
   cleanup();
+  passDoubleTapWindow();
+  fireEvent.click(document.body);
   server.resetHandlers();
   vi.useRealTimers();
   vi.unstubAllGlobals();
-  await new Promise((resolve) => setTimeout(resolve, 320));
 });
 afterAll(() => server.close());
 
@@ -226,6 +227,38 @@ describe('모집 상세 — 모바일', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: /이준호/ }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    passDoubleTapWindow();
+    fireEvent.click(screen.getByRole('button', { name: /이준호/ }));
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('막 열린 지원서도 Esc 로는 닫히고, 화면을 돌려도 열린 채다', async () => {
+    const user = userEvent.setup();
+    renderPage(<AdminRecruitmentDetailPage recruitmentId={71} />);
+    await user.click(await screen.findByRole('button', { name: /이준호/ }));
+    await screen.findByText('지원 동기를 적어 주세요.');
+
+    resizeTo(true);
+    resizeTo(false);
+    expect(screen.getByText('지원 동기를 적어 주세요.')).toBeInTheDocument();
+
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('삼킨 누름은 문서에서 듣는 이동 감지에도 닿지 않는다', async () => {
+    const heard = vi.fn();
+    document.addEventListener('click', heard, true);
+    const user = userEvent.setup();
+    renderPage(<AdminRecruitmentDetailPage recruitmentId={71} />);
+    await user.click(await screen.findByRole('button', { name: /이준호/ }));
+    const sheet = await screen.findByRole('dialog');
+    heard.mockClear();
+
+    fireEvent.click(within(sheet).getByRole('button', { name: '닫기' }));
+    document.removeEventListener('click', heard, true);
+    expect(heard).not.toHaveBeenCalled();
   });
 
   it('강제 마감은 막 열렸을 때 두 번 눌러도 나가지 않고, 그 뒤 사유와 함께 한 번 나간다', async () => {
@@ -250,13 +283,16 @@ describe('모집 상세 — 모바일', () => {
     await waitFor(() => expect(closeRequests).toEqual([{ reason: '방치된 모집' }]));
   });
 
-  it('데스크탑 폭에서는 막 열린 창도 바로 눌린다', async () => {
+  it('데스크탑 폭에서는 막 열리거나 닫힌 직후에도 바로 눌린다', async () => {
     isDesktop = true;
     const user = userEvent.setup();
     renderPage(<AdminRecruitmentDetailPage recruitmentId={71} />);
     expect(await screen.findByRole('table')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '강제 마감' }));
 
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '취소' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: '강제 마감' }));
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '강제 마감' }));
     await waitFor(() => expect(closeRequests).toHaveLength(1));
   });

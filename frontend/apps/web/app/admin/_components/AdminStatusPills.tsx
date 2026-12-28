@@ -5,7 +5,7 @@ import { cn } from '@/app/_lib/cn';
 /** 모바일(768px 미만)의 상태 알약 — 넘치면 화면 끝까지 가로로 미는 한 줄. 데스크탑 모양이 다른 필터도 이 값만 함께 쓴다. */
 export const MOBILE_PILL_ROW_CLASS =
   'max-md:-mx-4 max-md:flex-nowrap max-md:gap-2 max-md:overflow-x-auto max-md:px-4 max-md:py-1 max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden';
-export const MOBILE_PILL_CLASS = 'max-md:min-h-11 max-md:shrink-0 max-md:px-4';
+export const MOBILE_PILL_CLASS = 'max-md:min-h-11 max-md:shrink-0 max-md:px-4 max-md:text-[13px]';
 
 type Props<TValue extends string> = {
   /** count 는 이름 옆에 붙는 건수 — 0 이면 그리지 않는다. */
