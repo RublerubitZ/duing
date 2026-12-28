@@ -23,6 +23,8 @@ import io.restassured.RestAssured;
 import io.restassured.http.ContentType;
 import io.restassured.response.Response;
 import io.restassured.specification.RequestSpecification;
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.HashMap;
@@ -47,6 +49,9 @@ class AssemblyAcceptanceTest extends IntegrationTestBase {
 
     private static final byte[] JPEG = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0, 16, 'J', 'F', 'I', 'F', 0, 1, 2};
     private static final String CHAT_URL = "https://open.kakao.com/o/sAbCdEf";
+
+    private static final String BOUNDARY = "assembly-test-boundary";
+    private static final String MULTIPART = "multipart/form-data; boundary=" + BOUNDARY;
 
     @LocalServerPort int port;
     @Autowired UserRepository userRepository;
@@ -459,14 +464,25 @@ class AssemblyAcceptanceTest extends IntegrationTestBase {
     }
 
     private RequestSpecification memberMultipart(Response issued, String name, String studentId) {
-        return member(issued).multiPart("name", name, "text/plain; charset=UTF-8").multiPart("studentId", studentId)
-                .multiPart("consent", "true").multiPart("photo", "card.jpg", JPEG, "image/jpeg");
+        return member(issued).contentType(MULTIPART).body(multipartBody(name, studentId, true, JPEG));
     }
 
     private Response applyRequest(String name, String studentId, boolean consent, byte[] photo) {
-        return RestAssured.given().multiPart("name", name, "text/plain; charset=UTF-8").multiPart("studentId", studentId)
-                .multiPart("consent", String.valueOf(consent)).multiPart("photo", "card.jpg", photo, "image/jpeg")
+        return RestAssured.given().contentType(MULTIPART).body(multipartBody(name, studentId, consent, photo))
                 .post("/api/v1/assembly/verification");
+    }
+
+    // RestAssured 의 multiPart() 는 길이 없이(chunked) 보내 본문 크기 필터가 413 으로 막는다 — 브라우저처럼 길이를 싣도록 직접 만든다.
+    private static byte[] multipartBody(String name, String studentId, boolean consent, byte[] photo) {
+        ByteArrayOutputStream body = new ByteArrayOutputStream();
+        Map.of("name", name, "studentId", studentId, "consent", String.valueOf(consent)).forEach((field, value) ->
+                body.writeBytes(("--" + BOUNDARY + "\r\nContent-Disposition: form-data; name=\"" + field + "\"\r\n\r\n"
+                        + value + "\r\n").getBytes(StandardCharsets.UTF_8)));
+        body.writeBytes(("--" + BOUNDARY + "\r\nContent-Disposition: form-data; name=\"photo\"; filename=\"card.jpg\"\r\n"
+                + "Content-Type: image/jpeg\r\n\r\n").getBytes(StandardCharsets.UTF_8));
+        body.writeBytes(photo);
+        body.writeBytes(("\r\n--" + BOUNDARY + "--\r\n").getBytes(StandardCharsets.UTF_8));
+        return body.toByteArray();
     }
 
     private Response apply(String name, String studentId) {
