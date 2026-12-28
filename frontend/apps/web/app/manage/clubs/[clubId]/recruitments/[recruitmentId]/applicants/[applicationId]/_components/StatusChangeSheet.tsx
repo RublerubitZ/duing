@@ -49,6 +49,7 @@ export function StatusChangeSheet({
       <SheetDialogContent
         title={`${applicantName} 상태 변경`}
         description={notice ?? '바꿀 상태를 고르세요.'}
+        descriptionClassName={notice ? undefined : 'sr-only'}
         busy={isPending}
       >
         <ul className="-mx-3">
