@@ -46,6 +46,10 @@ export function AdminInquiryCloseDialog({ isPending, errorMessage, onConfirm, on
       <DialogContent
         className={cn('max-w-sm', CONFIRM_DIALOG_MOBILE_CLASS)}
         busy={isPending}
+        // 화면 아래 고정 바에서 연다 — 두 번 두드린 두 번째는 가운데 창의 바깥이라 창이 뜨자마자 닫힌다.
+        onPointerDownOutside={(event) => {
+          if (justOpened()) event.preventDefault();
+        }}
       >
         <DialogHeader>
           <DialogTitle>문의를 종료할까요?</DialogTitle>

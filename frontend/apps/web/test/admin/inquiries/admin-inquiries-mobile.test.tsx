@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactElement, ReactNode } from 'react';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { setupServer } from 'msw/node';
@@ -228,6 +228,22 @@ describe('1:1 문의 상세 — 모바일', () => {
         { path: '/admin/federation/inquiries/7/answer', body: { content: '평일 저녁에 쓸 수 있어요. 신청서를 내 주세요.' } },
       ]),
     );
+  });
+
+  it('종료 — 막 열린 창은 바깥을 눌러도 닫히지 않고, 그 뒤에는 닫힌다', async () => {
+    const user = userEvent.setup();
+    renderPage(<AdminInquiryDetailPage inquiryId={7} />);
+    await user.click(await screen.findByRole('button', { name: '종료' }));
+    await screen.findByRole('dialog');
+    // Radix 는 창을 연 누름을 바깥 누름으로 받지 않으려고 다음 틱에 듣기 시작한다.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+
+    fireEvent.pointerDown(document.body);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+    passDoubleTapWindow();
+    fireEvent.pointerDown(document.body);
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
   it('종료 — 막 열린 창의 확정은 무시하고, 사유와 함께 종료하면 바뀐 상태가 적힌 첫 줄로 초점이 간다', async () => {
