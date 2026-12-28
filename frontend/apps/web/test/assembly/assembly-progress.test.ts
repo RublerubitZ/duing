@@ -75,6 +75,12 @@ describe('leadingShareText', () => {
 });
 
 describe('안건 글 왕복', () => {
+  it('옛 화면에서 표결로 넘겨 제목에 남은 발언 중 표시는 떼고 읽는다', () => {
+    const { title, vote } = parseAgendaItem(`${DISCUSSING} [찬성 0 · 반대 0 · 기권 0 · 표결 중]`);
+    expect(title).toBe('권한 위임');
+    expect(vote?.status).toBe('VOTING');
+  });
+
   it('무효를 모르는 앞 버전도 표결 결과는 읽는다', () => {
     const previousSuffix =
       /\s*(?:\((\d{2}:\d{2}) 의결\) )?\[찬성 (\d+) · 반대 (\d+) · 기권 (\d+) · (표결 중|가결|부결)\]$/;
