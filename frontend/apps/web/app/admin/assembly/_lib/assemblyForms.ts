@@ -44,6 +44,7 @@ export type AgendaLine = {
   approve: string;
   against: string;
   abstain: string;
+  invalid: string;
   /** 의결 시각 `HH:MM` — 비워 두면 총회 기록에 나오지 않는다. */
   decidedAt: string;
 };
@@ -57,6 +58,7 @@ export function newAgendaLine(id: number, agendaItem = ''): AgendaLine {
     approve: String(vote?.approve ?? 0),
     against: String(vote?.against ?? 0),
     abstain: String(vote?.abstain ?? 0),
+    invalid: String(vote?.invalid ?? 0),
     decidedAt: vote?.decidedAt ?? '',
   };
 }
@@ -70,18 +72,21 @@ function toAgendaItem(line: AgendaLine): string | null {
       approve: 0,
       against: 0,
       abstain: 0,
+      invalid: 0,
       decidedAt: null,
     });
   }
   const approve = parseCount(line.approve);
   const against = parseCount(line.against);
   const abstain = parseCount(line.abstain);
-  if (approve === null || against === null || abstain === null) return null;
+  const invalid = parseCount(line.invalid);
+  if (approve === null || against === null || abstain === null || invalid === null) return null;
   return formatAgendaItem(title, {
     status: line.voteStatus,
     approve,
     against,
     abstain,
+    invalid,
     decidedAt: line.decidedAt || null,
   });
 }

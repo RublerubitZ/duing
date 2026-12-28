@@ -372,11 +372,16 @@ describe('안내', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('안건 1의 표수는 0 이상의 숫자로');
     expect(bodies).toHaveLength(0);
 
-    await user.type(approve, '1400');
+    await user.type(approve, '14000');
+    expect(await screen.findByText(/안건 1의 표가 현재 인원 [\d,]+명보다 많아요/)).toBeInTheDocument();
+    await user.clear(approve);
+    await user.type(approve, '300');
+    expect(screen.queryByText(/보다 많아요/)).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('안건 1 무효 표수'), { target: { value: '7' } });
     await user.click(screen.getByRole('button', { name: '저장' }));
     await waitFor(() => expect(bodies).toHaveLength(1));
     expect(bodies[0]?.agenda).toEqual([
-      '회칙 개정 (20:50 의결) [찬성 1400 · 반대 0 · 기권 0 · 가결]',
+      '회칙 개정 (무효 7) (20:50 의결) [찬성 300 · 반대 0 · 기권 0 · 가결]',
       '예산 심의 [찬성 5 · 반대 1 · 기권 2 · 부결]',
     ]);
   });

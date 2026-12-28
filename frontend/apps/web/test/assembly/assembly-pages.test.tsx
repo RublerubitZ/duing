@@ -169,7 +169,7 @@ describe('/assembly', () => {
       info: {
         ...EMPTY_ASSEMBLY.info,
         agenda: [
-          '규탄 결의 (20:50 의결) [찬성 1400 · 반대 3 · 기권 0 · 가결]',
+          '규탄 결의 (무효 13) (20:50 의결) [찬성 1400 · 반대 3 · 기권 0 · 가결]',
           '권한 위임',
           '회칙 개정 [찬성 0 · 반대 0 · 기권 0 · 표결 중]',
           '예산 심의 [찬성 0 · 반대 0 · 기권 0 · 가결]',
@@ -183,7 +183,7 @@ describe('/assembly', () => {
     const [voted, notVoted, voting, passedWithoutCount] = within(
       (await screen.findByRole('heading', { name: '상정 안건' })).closest('section')!,
     ).getAllByRole('listitem');
-    expect(voted).toHaveTextContent('규탄 결의가결찬성1,400표반대3표기권0표');
+    expect(voted).toHaveTextContent('규탄 결의가결98.9% 찬성총 1,416표찬성1,400표반대3표기권0표무효13표');
     expect(notVoted).toHaveTextContent(/^2권한 위임$/);
     expect(voting).toHaveTextContent('회칙 개정표결 진행 중표결이 끝나면 결과를 알려 드려요.');
     expect(voting).not.toHaveTextContent('0표');

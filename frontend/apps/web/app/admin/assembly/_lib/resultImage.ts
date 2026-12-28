@@ -3,7 +3,10 @@ import type { AdminAssembly } from '@duing/types';
 import {
   AGENDA_VOTE_STATUS_LABELS,
   hasVoteCounts,
+  leadingShareText,
   parseAgendaItem,
+  totalVotes,
+  VOTE_COUNT_FIELDS,
 } from '@/app/assembly/_lib/agendaVote';
 import { OPENED_NOTICE_TITLE } from '@/app/assembly/_lib/assemblyProgress';
 import {
@@ -55,16 +58,30 @@ export function resultLines({ info, quorum, notices }: AdminAssembly): Line[] {
         ]),
     ...info.agenda.flatMap((agendaItem, index) => {
       const { title, vote } = parseAgendaItem(agendaItem);
+      const countedVote = vote && hasVoteCounts(vote) ? vote : null;
+      const leadingShare = countedVote && leadingShareText(countedVote);
       return [
         line(`${index + 1}. ${title}`, 38, 700, CREAM, 64),
         line(
           vote
-            ? `${AGENDA_VOTE_STATUS_LABELS[vote.status]}${hasVoteCounts(vote) ? ` · 찬성 ${formatCount(vote.approve)} · 반대 ${formatCount(vote.against)} · 기권 ${formatCount(vote.abstain)}` : ''}`
+            ? [AGENDA_VOTE_STATUS_LABELS[vote.status], leadingShare].filter(Boolean).join(' · ')
             : '표결 전',
-          38,
+          44,
+          800,
+          CREAM,
+          14,
+        ),
+        line(
+          countedVote
+            ? [
+                ...VOTE_COUNT_FIELDS.map(({ key, label }) => `${label} ${formatCount(countedVote[key])}`),
+                `총 ${formatCount(totalVotes(countedVote))}표`,
+              ].join(' · ')
+            : '',
+          34,
           600,
           MUTED,
-          14,
+          6,
         ),
       ];
     }),
