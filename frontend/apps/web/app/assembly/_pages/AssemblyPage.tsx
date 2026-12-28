@@ -17,6 +17,7 @@ import { QueryErrorNotice } from '../_components/QueryErrorNotice';
 import { parseAgendaItem } from '../_lib/agendaVote';
 import {
   assemblySteps,
+  assemblyTimeline,
   fullTextTitle,
   isAssemblyClosed,
   isAssemblyOpened,
@@ -93,7 +94,10 @@ function AssemblyContent({ assembly }: { assembly: AssemblyPublic }) {
           </p>
         </Link>
       )}
-      <AssemblyProgress steps={assemblySteps(info.agenda, notices, quorum)} />
+      <AssemblyProgress
+        steps={assemblySteps(info.agenda, notices, quorum)}
+        records={assemblyTimeline(info.agenda, notices)}
+      />
       <div className="mt-3 grid grid-cols-2 gap-3 md:mt-5 md:gap-5">
         <Link href={toRoute('/assembly/taxi')} className={SUMMARY_LINK_CLASS}>
           <h2 className="text-[17px] md:text-[20px]">택시팟</h2>

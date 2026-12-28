@@ -1,7 +1,7 @@
 import type { AssemblyPost, AssemblyQuorum } from '@duing/types';
 
 import { AGENDA_VOTE_STATUS_LABELS, parseAgendaItem } from './agendaVote';
-import { QUORUM_REACHED_NOTICE_TITLE } from './assemblyView';
+import { noticeTime, QUORUM_REACHED_NOTICE_TITLE } from './assemblyView';
 
 type NoticeTitle = Pick<AssemblyPost, 'title'>;
 
@@ -24,6 +24,28 @@ export const isFullTextNotice = ({ title }: NoticeTitle) => title.startsWith(FUL
 
 export const fullTextTitle = ({ title }: NoticeTitle) =>
   title.slice(FULL_TEXT_PREFIX.length).trim() || '전문';
+
+export type AssemblyRecord = { time: string; label: string };
+
+/** 시각이 적힌 일만 진행 순서대로 — 안건은 상정 순서를 따른다. */
+export function assemblyTimeline(
+  agenda: readonly string[],
+  notices: readonly Pick<AssemblyPost, 'title' | 'body'>[],
+): AssemblyRecord[] {
+  const records = [
+    { time: noticeTime(notices, QUORUM_REACHED_NOTICE_TITLE), label: '정족수 충족' },
+    { time: noticeTime(notices, OPENED_NOTICE_TITLE), label: '개회 선언' },
+    ...agenda.map((agendaItem, index) => {
+      const { vote } = parseAgendaItem(agendaItem);
+      return {
+        time: vote?.decidedAt ?? null,
+        label: vote ? `${index + 1}안건 ${AGENDA_VOTE_STATUS_LABELS[vote.status]}` : '',
+      };
+    }),
+    { time: noticeTime(notices, CLOSED_NOTICE_TITLE), label: '폐회' },
+  ];
+  return records.flatMap(({ time, label }) => (time === null ? [] : [{ time, label }]));
+}
 
 /** 안건 앞의 단계 수 — 입장·정족수 충족·개회. */
 const AGENDA_STEP_OFFSET = 3;

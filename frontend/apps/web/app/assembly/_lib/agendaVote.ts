@@ -6,6 +6,8 @@ export type AgendaVote = {
   approve: number;
   against: number;
   abstain: number;
+  /** 의결한 시각(`20:50`) — 적지 않았거나 표결 중이면 null. */
+  decidedAt: string | null;
 };
 
 export const AGENDA_VOTE_STATUS_LABELS: Record<AgendaVoteStatus, string> = {
@@ -18,30 +20,34 @@ export const AGENDA_VOTE_STATUS_LABELS: Record<AgendaVoteStatus, string> = {
 export const hasVoteCounts = ({ status, approve, against, abstain }: AgendaVote) =>
   status !== 'VOTING' && approve + against + abstain > 0;
 
-const VOTE_SUFFIX = /\s*\[찬성 (\d+) · 반대 (\d+) · 기권 (\d+) · (표결 중|가결|부결)\]$/;
+// 시각은 대괄호 앞에 둔다 — 시각을 모르는 옛 화면이 열려 있어도 표결 결과는 그대로 읽힌다.
+const VOTE_SUFFIX =
+  /\s*(?:\((\d{2}:\d{2}) 의결\) )?\[찬성 (\d+) · 반대 (\d+) · 기권 (\d+) · (표결 중|가결|부결)\]$/;
 
 const STATUS_BY_LABEL = Object.fromEntries(
   Object.entries(AGENDA_VOTE_STATUS_LABELS).map(([status, label]) => [label, status]),
 ) as Record<string, AgendaVoteStatus>;
 
-// shortcut: 표결 결과를 안건 글 끝에 `[찬성 1 · 반대 0 · 기권 0 · 가결]` 로 적어 보관한다(총회 중 서버 재기동을 피하려고).
+// shortcut: 표결 결과를 안건 글 끝에 `(20:50 의결) [찬성 1 · 반대 0 · 기권 0 · 가결]` 로 적어 보관한다(총회 중 서버 재기동을 피하려고).
 // 표결 종류가 늘거나 집계가 필요해지면 서버에 칸을 따로 만든다.
 export function parseAgendaItem(text: string): { title: string; vote: AgendaVote | null } {
   const match = VOTE_SUFFIX.exec(text);
-  const status = STATUS_BY_LABEL[match?.[4] ?? ''];
+  const status = STATUS_BY_LABEL[match?.[5] ?? ''];
   if (!match || !status) return { title: text, vote: null };
   return {
     title: text.slice(0, match.index),
     vote: {
       status,
-      approve: Number(match[1]),
-      against: Number(match[2]),
-      abstain: Number(match[3]),
+      approve: Number(match[2]),
+      against: Number(match[3]),
+      abstain: Number(match[4]),
+      decidedAt: match[1] ?? null,
     },
   };
 }
 
 export function formatAgendaItem(title: string, vote: AgendaVote | null): string {
   if (!vote) return title;
-  return `${title} [찬성 ${vote.approve} · 반대 ${vote.against} · 기권 ${vote.abstain} · ${AGENDA_VOTE_STATUS_LABELS[vote.status]}]`;
+  const decidedAt = vote.decidedAt ? ` (${vote.decidedAt} 의결)` : '';
+  return `${title}${decidedAt} [찬성 ${vote.approve} · 반대 ${vote.against} · 기권 ${vote.abstain} · ${AGENDA_VOTE_STATUS_LABELS[vote.status]}]`;
 }
