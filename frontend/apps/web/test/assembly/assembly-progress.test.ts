@@ -5,7 +5,7 @@ import { formatAgendaItem, leadingShareText, parseAgendaItem } from '@/app/assem
 import { assemblySteps, assemblyTimeline } from '@/app/assembly/_lib/assemblyProgress';
 
 const VOTED = '규탄 결의 [찬성 1400 · 반대 3 · 기권 0 · 가결]';
-const TIMED = '권한 위임 (무효 2) (21:02 의결) [찬성 9 · 반대 1 · 기권 0 · 부결]';
+const TIMED = '권한 위임 (총 15) (무효 2) (21:02 의결) [찬성 9 · 반대 1 · 기권 0 · 부결]';
 const VOTING = '권한 위임 [찬성 0 · 반대 0 · 기권 0 · 표결 중]';
 const DISCUSSING = '권한 위임 [상정·발언 중]';
 const COUNTING = '권한 위임 (개표 중) [찬성 0 · 반대 0 · 기권 0 · 표결 중]';
@@ -71,8 +71,22 @@ describe('leadingShareText', () => {
     ['표가 없으면 적지 않는다', [0, 0, 0, 0], null],
   ])('%s', (_name, [approve = 0, against = 0, abstain = 0, invalid = 0], expected) => {
     expect(
-      leadingShareText({ status: 'PASSED', approve, against, abstain, invalid, decidedAt: null }),
+      leadingShareText({ status: 'PASSED', approve, against, abstain, invalid, total: null, decidedAt: null }),
     ).toBe(expected);
+  });
+});
+
+describe('총 투표수', () => {
+  const vote = { status: 'PASSED', approve: 1300, against: 100, abstain: 30, invalid: 13, decidedAt: null } as const;
+
+  it('적어 둔 총 투표수로 나눈다', () => {
+    expect(leadingShareText({ ...vote, total: 1500 })).toBe('86.7% 찬성');
+    expect(leadingShareText({ ...vote, total: null })).toBe('90.1% 찬성');
+  });
+
+  it('찬성만 있어도 총 투표수에 못 미치면 100% 가 아니다', () => {
+    const onlyApprove = { ...vote, against: 0, abstain: 0, invalid: 0 };
+    expect(leadingShareText({ ...onlyApprove, total: 1301 })).toBe('99.9% 찬성');
   });
 });
 
@@ -99,7 +113,7 @@ describe('안건 글 왕복', () => {
   it('의결 시각은 안건 제목에 섞이지 않는다', () => {
     expect(parseAgendaItem(TIMED)).toEqual({
       title: '권한 위임',
-      vote: { status: 'REJECTED', approve: 9, against: 1, abstain: 0, invalid: 2, decidedAt: '21:02' },
+      vote: { status: 'REJECTED', approve: 9, against: 1, abstain: 0, invalid: 2, total: 15, decidedAt: '21:02' },
     });
   });
 

@@ -7,6 +7,8 @@ export type AgendaVote = {
   against: number;
   abstain: number;
   invalid: number;
+  /** 관리자가 적은 총 투표수 — 적지 않았으면 null 이고 표의 합을 쓴다. */
+  total: number | null;
   /** 의결한 시각(`20:50`) — 적지 않았거나 표결 중이면 null. */
   decidedAt: string | null;
 };
@@ -24,7 +26,7 @@ export const isDecidedStatus = (status: AgendaVoteStatus | '') =>
   status === 'PASSED' || status === 'REJECTED';
 
 /** 표수를 보여도 되는지 — 의결 전이거나 표수를 세지 않은(모두 0) 의결은 0표가 결과로 읽히지 않게 상태만 보인다. */
-export const hasVoteCounts = (vote: AgendaVote) => isDecidedStatus(vote.status) && totalVotes(vote) > 0;
+export const hasVoteCounts = (vote: AgendaVote) => isDecidedStatus(vote.status) && sumVotes(vote) > 0;
 
 /** 표 종류와 이름 — 화면·결과 이미지·관리자 입력이 같은 순서를 쓴다. */
 export const VOTE_COUNT_FIELDS = [
@@ -34,14 +36,17 @@ export const VOTE_COUNT_FIELDS = [
   { key: 'invalid', label: '무효' },
 ] as const;
 
-/** 기권·무효까지 더한 전체 투표수 — 비율의 분모다. */
-export const totalVotes = ({
+/** 기권·무효까지 더한 표의 합. */
+export const sumVotes = ({
   approve,
   against,
   abstain,
   invalid,
 }: Pick<AgendaVote, 'approve' | 'against' | 'abstain' | 'invalid'>) =>
   approve + against + abstain + invalid;
+
+/** 총 투표수 — 비율의 분모다. */
+export const totalVotes = (vote: AgendaVote) => vote.total ?? sumVotes(vote);
 
 /** 가장 많은 표의 비율(`90.1% 찬성`) — 1위가 둘 이상이거나 표가 없으면 null. */
 export function leadingShareText(vote: AgendaVote): string | null {
@@ -55,9 +60,9 @@ export function leadingShareText(vote: AgendaVote): string | null {
   return `${highest === total ? 100 : Math.min(percent, 99.9)}% ${leader.label}`;
 }
 
-// 무효·시각은 대괄호 앞에 이 순서로 둔다 — 이 칸을 모르는 옛 화면이 열려 있어도 표결 결과는 그대로 읽힌다.
+// 총 투표수·무효·시각은 대괄호 앞에 이 순서로 둔다 — 이 칸을 모르는 옛 화면이 열려 있어도 표결 결과는 그대로 읽힌다.
 const VOTE_SUFFIX =
-  /\s*(?:\(무효 (\d+)\) )?(?:\((\d{2}:\d{2}) 의결\) )?\[찬성 (\d+) · 반대 (\d+) · 기권 (\d+) · (표결 중|가결|부결)\]$/;
+  /\s*(?:\(총 (\d+)\) )?(?:\(무효 (\d+)\) )?(?:\((\d{2}:\d{2}) 의결\) )?\[찬성 (\d+) · 반대 (\d+) · 기권 (\d+) · (표결 중|가결|부결)\]$/;
 
 const DISCUSSING_SUFFIX = ` [${AGENDA_VOTE_STATUS_LABELS.DISCUSSING}]`;
 
@@ -74,17 +79,17 @@ const STATUS_BY_LABEL = Object.fromEntries(
   Object.entries(AGENDA_VOTE_STATUS_LABELS).map(([status, label]) => [label, status]),
 ) as Record<string, AgendaVoteStatus>;
 
-// shortcut: 표결 결과를 안건 글 끝에 `(무효 1) (20:50 의결) [찬성 1 · 반대 0 · 기권 0 · 가결]` 로 적어 보관한다(총회 중 서버 재기동을 피하려고).
+// shortcut: 표결 결과를 안건 글 끝에 `(총 2) (무효 1) (20:50 의결) [찬성 1 · 반대 0 · 기권 0 · 가결]` 로 적어 보관한다(총회 중 서버 재기동을 피하려고).
 // 표결 종류가 늘거나 집계가 필요해지면 서버에 칸을 따로 만든다.
 export function parseAgendaItem(text: string): { title: string; vote: AgendaVote | null } {
   if (text.endsWith(DISCUSSING_SUFFIX)) {
     return {
       title: withoutStatusMarks(text),
-      vote: { status: 'DISCUSSING', approve: 0, against: 0, abstain: 0, invalid: 0, decidedAt: null },
+      vote: { status: 'DISCUSSING', approve: 0, against: 0, abstain: 0, invalid: 0, total: null, decidedAt: null },
     };
   }
   const match = VOTE_SUFFIX.exec(text);
-  const status = STATUS_BY_LABEL[match?.[6] ?? ''];
+  const status = STATUS_BY_LABEL[match?.[7] ?? ''];
   if (!match || !status) return { title: text, vote: null };
   const markedTitle = text.slice(0, match.index);
   return {
@@ -92,11 +97,12 @@ export function parseAgendaItem(text: string): { title: string; vote: AgendaVote
     title: withoutStatusMarks(markedTitle),
     vote: {
       status: status === 'VOTING' && markedTitle.endsWith(COUNTING_MARK) ? 'COUNTING' : status,
-      approve: Number(match[3]),
-      against: Number(match[4]),
-      abstain: Number(match[5]),
-      invalid: Number(match[1] ?? 0),
-      decidedAt: match[2] ?? null,
+      approve: Number(match[4]),
+      against: Number(match[5]),
+      abstain: Number(match[6]),
+      invalid: Number(match[2] ?? 0),
+      total: match[1] === undefined ? null : Number(match[1]),
+      decidedAt: match[3] ?? null,
     },
   };
 }
@@ -107,7 +113,8 @@ export function formatAgendaItem(title: string, vote: AgendaVote | null): string
   if (vote.status === 'COUNTING') {
     return formatAgendaItem(`${title}${COUNTING_MARK}`, { ...vote, status: 'VOTING' });
   }
+  const total = vote.total === null ? '' : ` (총 ${vote.total})`;
   const invalid = vote.invalid > 0 ? ` (무효 ${vote.invalid})` : '';
   const decidedAt = vote.decidedAt ? ` (${vote.decidedAt} 의결)` : '';
-  return `${title}${invalid}${decidedAt} [찬성 ${vote.approve} · 반대 ${vote.against} · 기권 ${vote.abstain} · ${AGENDA_VOTE_STATUS_LABELS[vote.status]}]`;
+  return `${title}${total}${invalid}${decidedAt} [찬성 ${vote.approve} · 반대 ${vote.against} · 기권 ${vote.abstain} · ${AGENDA_VOTE_STATUS_LABELS[vote.status]}]`;
 }
