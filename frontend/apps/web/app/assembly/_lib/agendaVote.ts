@@ -1,5 +1,5 @@
 /** 상정 전은 null 로 둔다. 가결 여부는 의사정족수·회칙에 따라 달라 계산하지 않고 관리자가 고른다. */
-export type AgendaVoteStatus = 'DISCUSSING' | 'VOTING' | 'PASSED' | 'REJECTED';
+export type AgendaVoteStatus = 'DISCUSSING' | 'VOTING' | 'COUNTING' | 'PASSED' | 'REJECTED';
 
 export type AgendaVote = {
   status: AgendaVoteStatus;
@@ -14,6 +14,7 @@ export type AgendaVote = {
 export const AGENDA_VOTE_STATUS_LABELS: Record<AgendaVoteStatus, string> = {
   DISCUSSING: '상정·발언 중',
   VOTING: '표결 중',
+  COUNTING: '개표 중',
   PASSED: '가결',
   REJECTED: '부결',
 };
@@ -60,8 +61,14 @@ const VOTE_SUFFIX =
 
 const DISCUSSING_SUFFIX = ` [${AGENDA_VOTE_STATUS_LABELS.DISCUSSING}]`;
 
-const withoutDiscussingSuffix = (text: string) =>
-  text.endsWith(DISCUSSING_SUFFIX) ? text.slice(0, -DISCUSSING_SUFFIX.length) : text;
+// '표결 중' 앞에 덧붙인다 — 개표를 모르는 옛 화면이 열려 있어도 표결 중으로 읽혀 진행 단계가 뒤로 가지 않는다.
+const COUNTING_MARK = ` (${AGENDA_VOTE_STATUS_LABELS.COUNTING})`;
+
+const withoutStatusMarks = (text: string) =>
+  [COUNTING_MARK, DISCUSSING_SUFFIX].reduce(
+    (title, mark) => (title.endsWith(mark) ? title.slice(0, -mark.length) : title),
+    text,
+  );
 
 const STATUS_BY_LABEL = Object.fromEntries(
   Object.entries(AGENDA_VOTE_STATUS_LABELS).map(([status, label]) => [label, status]),
@@ -72,18 +79,19 @@ const STATUS_BY_LABEL = Object.fromEntries(
 export function parseAgendaItem(text: string): { title: string; vote: AgendaVote | null } {
   if (text.endsWith(DISCUSSING_SUFFIX)) {
     return {
-      title: withoutDiscussingSuffix(text),
+      title: withoutStatusMarks(text),
       vote: { status: 'DISCUSSING', approve: 0, against: 0, abstain: 0, invalid: 0, decidedAt: null },
     };
   }
   const match = VOTE_SUFFIX.exec(text);
   const status = STATUS_BY_LABEL[match?.[6] ?? ''];
   if (!match || !status) return { title: text, vote: null };
+  const markedTitle = text.slice(0, match.index);
   return {
-    // 이 상태를 모르는 옛 관리자 화면에서 표결로 넘기면 발언 중 표시가 제목에 남는다.
-    title: withoutDiscussingSuffix(text.slice(0, match.index)),
+    // 이 상태를 모르는 옛 관리자 화면에서 다음으로 넘기면 발언 중·개표 중 표시가 제목에 남는다.
+    title: withoutStatusMarks(markedTitle),
     vote: {
-      status,
+      status: status === 'VOTING' && markedTitle.endsWith(COUNTING_MARK) ? 'COUNTING' : status,
       approve: Number(match[3]),
       against: Number(match[4]),
       abstain: Number(match[5]),
@@ -96,6 +104,9 @@ export function parseAgendaItem(text: string): { title: string; vote: AgendaVote
 export function formatAgendaItem(title: string, vote: AgendaVote | null): string {
   if (!vote) return title;
   if (vote.status === 'DISCUSSING') return `${title}${DISCUSSING_SUFFIX}`;
+  if (vote.status === 'COUNTING') {
+    return formatAgendaItem(`${title}${COUNTING_MARK}`, { ...vote, status: 'VOTING' });
+  }
   const invalid = vote.invalid > 0 ? ` (무효 ${vote.invalid})` : '';
   const decidedAt = vote.decidedAt ? ` (${vote.decidedAt} 의결)` : '';
   return `${title}${invalid}${decidedAt} [찬성 ${vote.approve} · 반대 ${vote.against} · 기권 ${vote.abstain} · ${AGENDA_VOTE_STATUS_LABELS[vote.status]}]`;
