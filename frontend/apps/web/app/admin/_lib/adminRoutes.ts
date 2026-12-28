@@ -3,7 +3,7 @@ import type { ConsoleRoute } from '@/app/_lib/consoleRoutes';
 /** 뒤로가 제출 상태에 따라 달라지는 한 화면 — AdminMobileBar 가 배치 상세를 읽어 정한다. */
 export const SUBMISSION_BATCH_PATH = '/admin/facility-bookings/submission/[batchId]';
 
-/** 헤더에 승인 대기 건수와 '새 동아리' 버튼을 두는 화면 — AdminMobileBar 가 채운다. */
+/** 헤더에 '새 동아리' 버튼을 두는 화면 — AdminMobileBar 가 채운다. */
 export const CLUBS_PATH = '/admin/clubs';
 
 /** 총동연 콘솔 화면 표 — 화면을 더하면 여기에도 한 줄을 넣는다(빠지면 console-routes 테스트가 알려 준다). */
