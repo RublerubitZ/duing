@@ -144,6 +144,50 @@ class AssemblyAcceptanceTest extends IntegrationTestBase {
     }
 
     @Test
+    @DisplayName("후원을 등록하면 바로 공개되고, 관리자 메모와 숨긴 후원은 공개 조회에 나오지 않는다")
+    void donationsArePublishedWithoutAdminMemo() {
+        Map<String, Object> donation = donation("핫팩 200개", true);
+        donation.put("categories", List.of("WARM", "SNACK", "WARM"));
+        donation.put("adminMemo", "연락처 확인함");
+        long donationId = admin().body(donation).post("/api/v1/admin/assembly/donations")
+                .then().statusCode(201).extract().jsonPath().getLong("data");
+        admin().body(donation("숨긴 후원", false)).post("/api/v1/admin/assembly/donations").then().statusCode(201);
+
+        String published = RestAssured.get("/api/v1/assembly").then().statusCode(200)
+                .body("data.donations.title", contains("핫팩 200개"))
+                .body("data.donations[0].categories", contains("SNACK", "WARM"))
+                .body("data.donations[0].status", equalTo("NEEDS_CHECK"))
+                .extract().asString();
+        assertThat(published).doesNotContain("adminMemo", "연락처 확인함");
+        admin().get("/api/v1/admin/assembly").then()
+                .body("data.donations", hasSize(2)).body("data.donations[0].adminMemo", equalTo("연락처 확인함"));
+
+        admin().body(Map.of("status", "SOLD_OUT")).put("/api/v1/admin/assembly/donations/" + donationId + "/status")
+                .then().statusCode(204);
+        RestAssured.get("/api/v1/assembly").then()
+                .body("data.donations[0].status", equalTo("SOLD_OUT")).body("data.donations[0].title", equalTo("핫팩 200개"));
+
+        admin().body(donation("핫팩 150개", true)).put("/api/v1/admin/assembly/donations/" + donationId).then().statusCode(204);
+        RestAssured.get("/api/v1/assembly").then().body("data.donations[0].title", equalTo("핫팩 150개"));
+        admin().delete("/api/v1/admin/assembly/donations/" + donationId).then().statusCode(204);
+        RestAssured.get("/api/v1/assembly").then().body("data.donations", hasSize(0));
+    }
+
+    @Test
+    @DisplayName("후원은 분류가 없거나 링크가 https 가 아니면 저장되지 않고, 관리자만 등록한다")
+    void donationIsValidated() {
+        Map<String, Object> withoutCategory = donation("후원", true);
+        withoutCategory.put("categories", List.of());
+        admin().body(withoutCategory).post("/api/v1/admin/assembly/donations").then().statusCode(400);
+        Map<String, Object> scriptLink = donation("후원", true);
+        scriptLink.put("sourceUrl", "javascript:alert(1)");
+        admin().body(scriptLink).post("/api/v1/admin/assembly/donations").then().statusCode(400);
+        admin().body(Map.of("status", "ENDED")).put("/api/v1/admin/assembly/donations/999/status").then().statusCode(404);
+        RestAssured.given().header(HttpHeaders.AUTHORIZATION, "Bearer " + studentToken).contentType(ContentType.JSON)
+                .body(donation("후원", true)).post("/api/v1/admin/assembly/donations").then().statusCode(403);
+    }
+
+    @Test
     @DisplayName("총회 관리자 API 는 비로그인 401, 일반 학생 403 이고 재학생 인증 쿠키로도 열리지 않는다")
     void adminApiRequiresAdminRole() {
         Response applied = apply("김학생", "20261234");
@@ -654,6 +698,11 @@ class AssemblyAcceptanceTest extends IntegrationTestBase {
         body.put("expectedCurrent", expectedCurrent);
         body.put("expectedTarget", expectedTarget);
         return body;
+    }
+
+    private static Map<String, Object> donation(String title, boolean visible) {
+        return new HashMap<>(Map.of("title", title, "categories", List.of("WARM"), "content", "핫팩 200개",
+                "status", "NEEDS_CHECK", "visible", visible));
     }
 
     private static Map<String, Object> prepaid(String store, int total, int remaining, boolean visible) {

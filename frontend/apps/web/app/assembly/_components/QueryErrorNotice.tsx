@@ -10,9 +10,9 @@ export function QueryErrorNotice({ message, onRetry }: { message: string; onRetr
   );
 }
 
-export function StaleNotice() {
+export function StaleNotice({ className = 'text-coral-deep' }: { className?: string }) {
   return (
-    <p role="status" className="text-[12.5px] text-coral-deep">
+    <p role="status" className={`text-[12.5px] ${className}`}>
       최신 정보를 불러오지 못했어요.
     </p>
   );

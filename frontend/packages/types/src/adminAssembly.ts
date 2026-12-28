@@ -1,4 +1,9 @@
-import type { AssemblyRideDirection, AssemblyTransport } from './assembly';
+import type {
+  AssemblyDonation,
+  AssemblyDonationStatus,
+  AssemblyRideDirection,
+  AssemblyTransport,
+} from './assembly';
 import type { KstWallClockString } from './datetime';
 
 // 학생총회 관리자(총동연) — GET /admin/assembly 와 하위 처리 API. 공개 화면 타입은 assembly.ts 가 따로 갖는다.
@@ -63,6 +68,23 @@ export type AdminAssemblyPrepaid = {
 
 export type SaveAdminAssemblyPrepaidPayload = Omit<AdminAssemblyPrepaid, 'id' | 'updatedAt'>;
 
+export type AdminAssemblyDonation = AssemblyDonation & {
+  /** 관리자만 본다. 비어 있으면 응답에 없다. */
+  adminMemo?: string;
+  visible: boolean;
+};
+
+/** 전체 교체 — 빈 값은 null 로 보낸다. */
+export type SaveAdminAssemblyDonationPayload = Omit<
+  AdminAssemblyDonation,
+  'id' | 'updatedAt' | 'adminMemo'
+> & { adminMemo: string | null };
+
+export type ChangeAdminAssemblyDonationStatusPayload = {
+  donationId: number;
+  status: AssemblyDonationStatus;
+};
+
 export type AdminAssemblyPostType = 'NOTICE' | 'FAQ';
 
 export type AdminAssemblyPost = {
@@ -89,6 +111,7 @@ export type AdminAssembly = {
   prepaids: AdminAssemblyPrepaid[];
   notices: AdminAssemblyPost[];
   faqs: AdminAssemblyPost[];
+  donations: AdminAssemblyDonation[];
 };
 
 export type AdminAssemblyVerificationStatus = 'PENDING' | 'APPROVED' | 'REJECTED';

@@ -8,13 +8,14 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 import { createApiClient } from '@duing/api';
 import { ApiClientProvider, assemblyQueryKeys } from '@duing/hooks';
-import type { AssemblyPublic, AssemblyVerification, MyTaxiPot, TaxiPot } from '@duing/types';
+import type { AssemblyDonation, AssemblyPublic, AssemblyVerification, MyTaxiPot, TaxiPot } from '@duing/types';
 
 const { compressPhotoMock } = vi.hoisted(() => ({ compressPhotoMock: vi.fn() }));
 vi.mock('@/app/assembly/_lib/compressPhoto', () => ({ compressPhoto: compressPhotoMock }));
 
 import { ToastProvider } from '@/app/_components/toast/ToastProvider';
 import { AssemblyPage } from '@/app/assembly/_pages/AssemblyPage';
+import { SponsorsPage } from '@/app/assembly/_pages/SponsorsPage';
 import { TaxiPage } from '@/app/assembly/_pages/TaxiPage';
 import { VerifyPage } from '@/app/assembly/_pages/VerifyPage';
 
@@ -34,6 +35,12 @@ const EMPTY_ASSEMBLY: AssemblyPublic = {
   prepaids: [],
   notices: [],
   faqs: [],
+  donations: [],
+};
+const DONATION: AssemblyDonation = {
+  id: 1, title: '커피 후원', donor: '대구대학교 졸업생', categories: ['DRINK'], content: '아메리카노 100잔',
+  period: null, pickupPlace: '정문 카페', pickupTime: '오늘 16시부터', pickupMethod: null, caution: '한 사람에 한 잔',
+  story: '<b>후배님들 응원해요</b>', status: 'ONGOING', sourceUrl: null, inquiryUrl: null, updatedAt: '2026-12-28T15:00:00',
 };
 const TAXI_POT: TaxiPot = {
   id: 3, origin: '정문', destination: '반월당역', direction: 'TO_HOME', transport: 'TAXI', departAt: '2026-12-28T19:00:00', note: null,
@@ -142,6 +149,61 @@ describe('/assembly', () => {
 
     expect(await screen.findByText('최신 정보를 불러오지 못했어요.')).toBeInTheDocument();
     expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '30');
+  });
+});
+
+describe('/assembly/sponsors', () => {
+  const donations: AssemblyDonation[] = [
+    { ...DONATION, id: 5, title: '간식 나눔', categories: ['SNACK', 'WARM'], status: 'ENDED' },
+    { ...DONATION, id: 3, title: '키링 나눔', categories: ['GOODS'], status: 'NEEDS_CHECK' },
+    { ...DONATION, id: 4, title: '교통비 모금', categories: ['MONEY'], status: 'NEEDS_CHECK', inquiryUrl: 'https://open.kakao.com/o/abc', sourceUrl: 'javascript:alert(1)' },
+    DONATION,
+  ];
+  const titlesIn = (list: HTMLElement) => within(list).getAllByRole('heading').map(({ textContent }) => textContent);
+
+  it('받을 수 있는 후원부터 보이고, 금전 모금은 물품과 다른 목록에 있다', async () => {
+    assembly = { ...EMPTY_ASSEMBLY, donations };
+    renderPage(<SponsorsPage />);
+
+    const goods = await screen.findByRole('list', { name: '후원 목록' });
+    expect(titlesIn(goods)).toEqual(['커피 후원', '키링 나눔', '간식 나눔']);
+    expect(titlesIn(screen.getByRole('list', { name: '교통비·금전 모금 목록' }))).toEqual(['교통비 모금']);
+    expect(screen.getAllByText('출처: 에브리타임 게시글')).toHaveLength(4);
+  });
+
+  it('분류를 고르면 여러 분류에 걸친 후원도 함께 보인다', async () => {
+    assembly = { ...EMPTY_ASSEMBLY, donations };
+    const user = userEvent.setup();
+    renderPage(<SponsorsPage />);
+    await screen.findByRole('list', { name: '후원 목록' });
+
+    await user.click(screen.getByRole('button', { name: '방한용품' }));
+    expect(titlesIn(screen.getByRole('list', { name: '후원 목록' }))).toEqual(['간식 나눔']);
+    expect(screen.queryByRole('list', { name: '교통비·금전 모금 목록' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '기타' }));
+    expect(screen.getByText('이 분류의 후원이 아직 없어요.')).toBeInTheDocument();
+  });
+
+  it('상세는 원문을 글자 그대로 보이고, https 가 아닌 링크는 열지 않는다', async () => {
+    assembly = { ...EMPTY_ASSEMBLY, donations };
+    const user = userEvent.setup();
+    renderPage(<SponsorsPage />);
+
+    await user.click(await screen.findByRole('button', { name: '교통비 모금 상세 내용 보기' }));
+    const dialog = within(screen.getByRole('dialog', { name: '교통비 모금' }));
+    expect(dialog.getByText('<b>후배님들 응원해요</b>')).toBeInTheDocument();
+    expect(dialog.getByText('한 사람에 한 잔')).toBeInTheDocument();
+    expect(dialog.getByRole('link', { name: '문의하기 (새 창)' })).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(dialog.queryByRole('link', { name: /원문 게시글 보기/ })).not.toBeInTheDocument();
+  });
+
+  it('서버가 아직 후원 목록을 주지 않아도 화면이 깨지지 않는다', async () => {
+    const { donations: _omitted, ...beforeDonations } = EMPTY_ASSEMBLY;
+    server.use(http.get('*/assembly', () => ok(beforeDonations)));
+    renderPage(<SponsorsPage />);
+
+    expect(await screen.findByText('아직 등록된 후원이 없어요.')).toBeInTheDocument();
   });
 });
 

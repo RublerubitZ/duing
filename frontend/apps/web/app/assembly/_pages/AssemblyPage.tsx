@@ -12,7 +12,6 @@ import { Accordion } from '@/components/Accordion';
 import { ListRowsSkeleton } from '@/components/loading/Skeleton';
 import { AssemblyHero } from '../_components/AssemblyHero';
 import { QueryErrorNotice } from '../_components/QueryErrorNotice';
-import { QuorumCard } from '../_components/QuorumCard';
 import { PLAIN_TEXT_CLASS } from '../_lib/assemblyUi';
 import {
   formatAssemblyDateTime,
@@ -20,65 +19,61 @@ import {
   hasSponsorship,
   TO_BE_ANNOUNCED,
 } from '../_lib/assemblyView';
+import { isFinishedDonation } from '../_lib/donationView';
 
 const SUMMARY_LINK_CLASS =
-  'card flex min-h-11 flex-col gap-1.5 p-4 transition hover:shadow-2 md:p-6';
+  'card flex min-h-11 flex-col gap-1.5 p-4 transition hover:shadow-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink md:p-6';
 
 export function AssemblyPage() {
   const assemblyQuery = useAssemblyQuery();
   const assembly = assemblyQuery.data;
 
   return (
-    <main className="mx-auto max-w-layout px-4 pb-16 sm:px-6 md:px-10 md:pb-24">
-      <AssemblyHero info={assembly?.info} isLoading={assemblyQuery.isPending} />
-      {assembly ? (
-        <AssemblyContent assembly={assembly} isStale={assemblyQuery.isError} />
-      ) : assemblyQuery.isError ? (
-        <QueryErrorNotice
-          message="총회 정보를 불러오지 못했어요."
-          onRetry={() => void assemblyQuery.refetch()}
-        />
-      ) : (
-        <ListRowsSkeleton rows={3} rowClassName="h-[150px]" label="총회 현황 불러오는 중" />
-      )}
+    <main className="pb-16 md:pb-24">
+      <AssemblyHero
+        info={assembly?.info}
+        quorum={assembly?.quorum}
+        isLoading={assemblyQuery.isPending}
+        isStale={assemblyQuery.isError}
+      />
+      <div className="mx-auto max-w-layout px-4 pt-4 sm:px-6 md:px-10 md:pt-6">
+        {assembly ? (
+          <AssemblyContent assembly={assembly} />
+        ) : assemblyQuery.isError ? (
+          <QueryErrorNotice
+            message="총회 정보를 불러오지 못했어요."
+            onRetry={() => void assemblyQuery.refetch()}
+          />
+        ) : (
+          <ListRowsSkeleton rows={2} rowClassName="h-[120px]" label="총회 안내 불러오는 중" />
+        )}
+      </div>
     </main>
   );
 }
 
-function AssemblyContent({ assembly, isStale }: { assembly: AssemblyPublic; isStale: boolean }) {
-  const { info, quorum, sponsorship, prepaids, notices, faqs } = assembly;
+function AssemblyContent({ assembly }: { assembly: AssemblyPublic }) {
+  const { info, quorum, sponsorship, prepaids, notices, faqs, donations } = assembly;
   const showSponsorship = hasSponsorship(sponsorship);
-  const benefitHref = prepaids.length > 0 ? '#prepaid' : showSponsorship ? '#sponsorship' : null;
-  const benefitLines = [
-    prepaids.length > 0 && `선결제 ${formatCount(prepaids.length)}건`,
-    sponsorship.currentAmount > 0 && `후원 ${formatCount(sponsorship.currentAmount)}원`,
-  ].filter((line) => line !== false);
-  const benefitSummary = (
-    <>
-      <h2 className="text-[16px] md:text-[17px]">선결제·후원</h2>
-      <p className="text-[13.5px] tabular-nums text-charcoal-2">
-        {benefitHref === null ? TO_BE_ANNOUNCED : benefitLines.join(' · ') || '자세히 보기'}
-      </p>
-    </>
-  );
+  const openDonationCount = donations.filter((donation) => !isFinishedDonation(donation)).length;
 
   return (
     <>
-      <div className="grid gap-3 md:grid-cols-[1.6fr_1fr] md:gap-5">
-        <QuorumCard quorum={quorum} isStale={isStale} />
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-1 md:gap-5">
-          <Link href={toRoute('/assembly/taxi')} className={SUMMARY_LINK_CLASS}>
-            <h2 className="text-[16px] md:text-[17px]">택시팟</h2>
-            <p className="break-keep text-[13.5px] text-charcoal-2">졸업생이 재학생의 교통비를 후원해요</p>
-          </Link>
-          {benefitHref === null ? (
-            <div className="card flex flex-col gap-1.5 p-4 md:p-6">{benefitSummary}</div>
-          ) : (
-            <a href={benefitHref} className={SUMMARY_LINK_CLASS}>
-              {benefitSummary}
-            </a>
-          )}
-        </div>
+      <div className="grid grid-cols-2 gap-3 md:gap-5">
+        <Link href={toRoute('/assembly/taxi')} className={SUMMARY_LINK_CLASS}>
+          <h2 className="text-[17px] md:text-[20px]">택시팟</h2>
+          <p className="break-keep text-[13.5px] text-charcoal-2 md:text-[15px]">
+            졸업생이 재학생의 교통비를 후원해요
+          </p>
+        </Link>
+        <Link href={toRoute('/assembly/sponsors')} className={SUMMARY_LINK_CLASS}>
+          <h2 className="text-[17px] md:text-[20px]">후원 안내</h2>
+          <p className="break-keep text-[13.5px] tabular-nums text-charcoal-2 md:text-[15px]">
+            {openDonationCount > 0
+              ? `졸업생·동문의 후원 ${formatCount(openDonationCount)}건`
+              : '졸업생·동문의 후원을 모았어요'}
+          </p>
+        </Link>
       </div>
 
       <Section id="agenda" title="상정 안건">

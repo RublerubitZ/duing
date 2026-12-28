@@ -7,6 +7,7 @@ import { extractErrorMessage } from '@/app/_lib/extractErrorMessage';
 import { ErrorState } from '@/app/admin/_components/ErrorState';
 import { LoadingGate } from '@/components/loading/LoadingGate';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { DonationPanel } from '../_components/DonationPanel';
 import { InfoPanel } from '../_components/InfoPanel';
 import { PostsPanel } from '../_components/PostsPanel';
 import { PrepaidPanel } from '../_components/PrepaidPanel';
@@ -18,7 +19,8 @@ import { VerificationPanel } from '../_components/VerificationPanel';
 const TABS = [
   { value: 'quorum', label: '현황' },
   { value: 'info', label: '안내' },
-  { value: 'support', label: '선결제·후원' },
+  { value: 'donations', label: '후원 목록' },
+  { value: 'support', label: '선결제·금액' },
   { value: 'posts', label: '공지·FAQ' },
   { value: 'verifications', label: '재학생 인증' },
   { value: 'taxi', label: '택시팟' },
@@ -62,7 +64,7 @@ export function AdminAssemblyPage() {
         </TabsContent>
 
         {/* 입력이 있는 탭은 떼지 않고 숨기기만 한다 — 다른 탭을 보고 와도 작성 중인 내용이 남는다. */}
-        {(['quorum', 'info', 'support', 'posts'] as const).map((value) => (
+        {(['quorum', 'info', 'donations', 'support', 'posts'] as const).map((value) => (
           <TabsContent
             key={value}
             value={value}
@@ -83,6 +85,8 @@ export function AdminAssemblyPage() {
               <QuorumPanel assembly={assembly} />
             ) : value === 'info' ? (
               <InfoPanel info={assembly.info} />
+            ) : value === 'donations' ? (
+              <DonationPanel donations={assembly.donations} />
             ) : value === 'support' ? (
               <>
                 <PrepaidPanel prepaids={assembly.prepaids} />

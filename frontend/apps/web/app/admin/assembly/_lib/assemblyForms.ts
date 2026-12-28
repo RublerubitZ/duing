@@ -1,7 +1,11 @@
 import type {
+  AdminAssemblyDonation,
   AdminAssemblyInfo,
   AdminAssemblyPrepaid,
   AdminAssemblySponsorship,
+  AssemblyDonationCategory,
+  AssemblyDonationStatus,
+  SaveAdminAssemblyDonationPayload,
   SaveAdminAssemblyPrepaidPayload,
   UpdateAdminAssemblyInfoPayload,
   UpdateAdminAssemblySponsorshipPayload,
@@ -143,6 +147,78 @@ export function parsePrepaidForm(form: PrepaidForm): ParsedForm<SaveAdminAssembl
       totalQuantity,
       remainingQuantity,
       usageGuide: textOrNull(form.usageGuide),
+      visible: form.visible,
+    },
+  };
+}
+
+/** 글 칸 — 저장할 때 빈칸은 null 이 된다. */
+export type DonationTextField =
+  | 'title'
+  | 'donor'
+  | 'content'
+  | 'period'
+  | 'pickupPlace'
+  | 'pickupTime'
+  | 'pickupMethod'
+  | 'caution'
+  | 'story'
+  | 'sourceUrl'
+  | 'inquiryUrl'
+  | 'adminMemo';
+
+export type DonationForm = Record<DonationTextField, string> & {
+  categories: AssemblyDonationCategory[];
+  status: AssemblyDonationStatus;
+  visible: boolean;
+};
+
+export function toDonationForm(donation: AdminAssemblyDonation | null): DonationForm {
+  return {
+    title: donation?.title ?? '',
+    donor: donation?.donor ?? '',
+    categories: donation?.categories ?? [],
+    content: donation?.content ?? '',
+    period: donation?.period ?? '',
+    pickupPlace: donation?.pickupPlace ?? '',
+    pickupTime: donation?.pickupTime ?? '',
+    pickupMethod: donation?.pickupMethod ?? '',
+    caution: donation?.caution ?? '',
+    story: donation?.story ?? '',
+    status: donation?.status ?? 'NEEDS_CHECK',
+    sourceUrl: donation?.sourceUrl ?? '',
+    inquiryUrl: donation?.inquiryUrl ?? '',
+    adminMemo: donation?.adminMemo ?? '',
+    visible: donation?.visible ?? true,
+  };
+}
+
+const isHttpsUrlOrEmpty = (text: string) => /^$|^https:\/\/\S+$/.test(text.trim());
+
+export function parseDonationForm(form: DonationForm): ParsedForm<SaveAdminAssemblyDonationPayload> {
+  const title = form.title.trim();
+  const content = form.content.trim();
+  if (!title || !content) return { error: '제목과 후원 내용을 입력해주세요.' };
+  if (form.categories.length === 0) return { error: '분류를 하나 이상 골라주세요.' };
+  if (!isHttpsUrlOrEmpty(form.sourceUrl) || !isHttpsUrlOrEmpty(form.inquiryUrl)) {
+    return { error: '링크는 https:// 로 시작하는 주소로 입력해주세요.' };
+  }
+  return {
+    payload: {
+      title,
+      donor: textOrNull(form.donor),
+      categories: form.categories,
+      content,
+      period: textOrNull(form.period),
+      pickupPlace: textOrNull(form.pickupPlace),
+      pickupTime: textOrNull(form.pickupTime),
+      pickupMethod: textOrNull(form.pickupMethod),
+      caution: textOrNull(form.caution),
+      story: textOrNull(form.story),
+      status: form.status,
+      sourceUrl: textOrNull(form.sourceUrl),
+      inquiryUrl: textOrNull(form.inquiryUrl),
+      adminMemo: textOrNull(form.adminMemo),
       visible: form.visible,
     },
   };
