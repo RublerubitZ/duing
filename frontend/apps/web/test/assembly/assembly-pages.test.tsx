@@ -169,7 +169,7 @@ describe('/assembly', () => {
       info: {
         ...EMPTY_ASSEMBLY.info,
         agenda: [
-          '규탄 결의 [찬성 1400 · 반대 3 · 기권 0 · 가결]',
+          '규탄 결의 (20:50 의결) [찬성 1400 · 반대 3 · 기권 0 · 가결]',
           '권한 위임',
           '회칙 개정 [찬성 0 · 반대 0 · 기권 0 · 표결 중]',
           '예산 심의 [찬성 0 · 반대 0 · 기권 0 · 가결]',
@@ -189,6 +189,8 @@ describe('/assembly', () => {
     expect(voting).not.toHaveTextContent('0표');
     expect(passedWithoutCount).toHaveTextContent(/^4예산 심의가결$/);
     expect(screen.getByText('정족수 충족 20:05')).toBeInTheDocument();
+    const records = screen.getByRole('heading', { name: '총회 기록' }).nextElementSibling;
+    expect(records).toHaveTextContent(/^20:05정족수 충족20:501안건 가결$/);
   });
 
   it('충족을 공지한 뒤에는 개회 전에 인원이 줄어도 개회 대기로 보인다', async () => {
@@ -237,7 +239,7 @@ describe('/assembly', () => {
     const notices = screen.getByRole('heading', { name: '공지' }).closest('section')!;
     expect(within(notices).getAllByRole('listitem')).toHaveLength(1);
     const progress = screen.getByRole('heading', { name: '진행 단계' }).closest('section')!;
-    expect(within(progress).getByText('폐회')).toHaveAttribute('aria-current', 'step');
+    expect(within(progress).getByText('폐회', { selector: '[aria-current=step]' })).toBeInTheDocument();
   });
 
   it('받은 뒤 갱신이 실패하면 마지막 값을 두고 작게 알린다', async () => {
