@@ -7,12 +7,13 @@ import {
   useApproveAdminAssemblyVerificationMutation,
   useRejectAdminAssemblyVerificationMutation,
 } from '@duing/hooks';
-import type { AdminAssemblyVerification } from '@duing/types';
+import type { AdminAssemblyPhotoKind, AdminAssemblyVerification } from '@duing/types';
 
 import { Field } from '@/app/_components/Field';
 import { cn } from '@/app/_lib/cn';
 import { extractErrorMessage } from '@/app/_lib/extractErrorMessage';
 import { ErrorState } from '@/app/admin/_components/ErrorState';
+import { RIDE_DIRECTION_LABELS, TRANSPORT_LABELS } from '@/app/assembly/_lib/assemblyView';
 import { ButtonSpinner, Spinner } from '@/components/loading/Spinner';
 import {
   Dialog,
@@ -26,8 +27,26 @@ import { FormMessage, INPUT_CLASS } from './assemblyUi';
 const REJECT_PRESETS = [
   '사진이 흐려서 확인할 수 없습니다.',
   '이름이나 학번이 학생증과 다릅니다.',
-  '학생증 사진이 아닙니다.',
+  '학생증에 학교·학과·학번·재학 상태가 모두 보이지 않습니다.',
+  '영수증에서 이용한 교통수단을 확인할 수 없습니다.',
+  '총회 현장 사진이 아닙니다.',
 ] as const;
+
+/** 사진마다 관리자가 확인할 것 — 모두 체크해야 승인할 수 있다. */
+function photoChecks({ direction, transport }: AdminAssemblyVerification) {
+  const checks: { kind: AdminAssemblyPhotoKind; label: string; check: string }[] = [
+    {
+      kind: 'STUDENT_CARD',
+      label: '학생증',
+      check: '학교·학과·학번·재학 상태가 보이고, 이름과 학번이 신청과 같아요',
+    },
+    { kind: 'RECEIPT', label: '영수증', check: `${TRANSPORT_LABELS[transport]} 이용 영수증이에요` },
+  ];
+  if (direction === 'TO_SCHOOL') {
+    checks.push({ kind: 'VENUE', label: '총회 현장', check: '총회 현장 사진이에요' });
+  }
+  return checks;
+}
 
 type Props = {
   target: AdminAssemblyVerification;
@@ -45,14 +64,15 @@ export function VerificationReviewDialog({ target, open, onClose, onNext, onProc
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   // null 이면 승인·거절 버튼, 문자열이면 거절 사유 입력 단계다.
   const [rejectReason, setRejectReason] = useState<string | null>(null);
-  // 사진이 화면에 뜬 신청만 승인할 수 있다 — 연달아 누르다 다음 사람을 보지도 않고 승인하는 일을 막는다.
-  const [seenPhotoId, setSeenPhotoId] = useState<number | null>(null);
+  // 사진마다 확인을 눌러야 승인할 수 있다 — 연달아 누르다 다음 사람을 보지도 않고 승인하는 일을 막는다.
+  const [checkedKinds, setCheckedKinds] = useState<ReadonlySet<AdminAssemblyPhotoKind>>(new Set());
+  const checks = photoChecks(target);
   const [lastResult, setLastResult] = useState<string | null>(null);
 
   const resetStep = () => {
     setErrorMessage(null);
     setRejectReason(null);
-    setSeenPhotoId(null);
+    setCheckedKinds(new Set());
   };
 
   const callbacksFor = (resultLabel: string) => ({
@@ -99,6 +119,7 @@ export function VerificationReviewDialog({ target, open, onClose, onNext, onProc
             {target.name} · <span className="tabular-nums">{target.studentId}</span>
           </DialogTitle>
           <DialogDescription>
+            {RIDE_DIRECTION_LABELS[target.direction]} · {TRANSPORT_LABELS[target.transport]} ·{' '}
             {formatDateTimeKst(target.createdAt)} 신청 · 승인하거나 거절하면 사진이 바로 삭제됩니다.
           </DialogDescription>
         </DialogHeader>
@@ -106,12 +127,28 @@ export function VerificationReviewDialog({ target, open, onClose, onNext, onProc
           {lastResult}
         </p>
 
-        <StudentIdPhoto
-          key={target.id}
-          verificationId={target.id}
-          compact={rejectReason !== null}
-          onShown={() => setSeenPhotoId(target.id)}
-        />
+        <div className={cn('grid gap-3', rejectReason !== null && 'grid-cols-3')}>
+          {checks.map(({ kind, label, check }) => (
+            <VerificationPhoto
+              key={`${target.id}-${kind}`}
+              verificationId={target.id}
+              kind={kind}
+              label={label}
+              check={check}
+              checked={checkedKinds.has(kind)}
+              onCheck={(checked) =>
+                setCheckedKinds((previous) => {
+                  const next = new Set(previous);
+                  if (checked) next.add(kind);
+                  else next.delete(kind);
+                  return next;
+                })
+              }
+              compact={rejectReason !== null}
+              disabled={isPending}
+            />
+          ))}
+        </div>
 
         {errorMessage && <FormMessage tone="error">{errorMessage}</FormMessage>}
 
@@ -128,7 +165,7 @@ export function VerificationReviewDialog({ target, open, onClose, onNext, onProc
             <button
               type="button"
               onClick={approve}
-              disabled={isPending || seenPhotoId !== target.id}
+              disabled={isPending || checks.some(({ kind }) => !checkedKinds.has(kind))}
               className="btn btn-primary min-h-12 text-base"
             >
               {approveMutation.isPending && <ButtonSpinner />}승인
@@ -220,17 +257,28 @@ export function VerificationReviewDialog({ target, open, onClose, onNext, onProc
 }
 
 /** 인증이 필요한 사진이라 blob 으로 받아 object URL 로만 그린다. 닫거나 다음 신청으로 넘어가면 바로 폐기한다. */
-function StudentIdPhoto({
+function VerificationPhoto({
   verificationId,
+  kind,
+  label,
+  check,
+  checked,
+  onCheck,
   compact,
-  onShown,
+  disabled,
 }: {
   verificationId: number;
+  kind: AdminAssemblyPhotoKind;
+  label: string;
+  check: string;
+  checked: boolean;
+  onCheck: (checked: boolean) => void;
   /** 거절 사유를 쓰는 동안에는 사진을 줄여 '거절하기'까지 한 화면에 둔다. */
   compact: boolean;
-  onShown: () => void;
+  disabled: boolean;
 }) {
-  const photoQuery = useAdminAssemblyVerificationPhotoQuery(verificationId);
+  const photoQuery = useAdminAssemblyVerificationPhotoQuery(verificationId, kind);
+  const [isShown, setIsShown] = useState(false);
   const [objectUrl, setObjectUrl] = useState<string | null>(null);
   const [isBroken, setIsBroken] = useState(false);
 
@@ -246,10 +294,11 @@ function StudentIdPhoto({
     return (
       <ErrorState
         variant="inline"
-        message="사진을 불러오지 못했어요."
+        message={`${label} 사진을 불러오지 못했어요.`}
         onRetry={() => {
           setIsBroken(false);
           setObjectUrl(null);
+          setIsShown(false);
           void photoQuery.refetch();
         }}
       />
@@ -257,26 +306,44 @@ function StudentIdPhoto({
   }
 
   return (
-    <div
-      className={cn(
-        'grid place-items-center overflow-hidden rounded-md bg-graysoft',
-        !compact && 'min-h-[40dvh]',
-      )}
-    >
-      {objectUrl ? (
-        // eslint-disable-next-line @next/next/no-img-element -- 인증으로 받은 blob object URL 이라 next/image 를 쓸 수 없다.
-        <img
-          src={objectUrl}
-          alt="신청한 학생증 사진"
-          draggable={false}
-          onLoad={onShown}
-          onError={() => setIsBroken(true)}
-          className={cn('w-full object-contain', compact ? 'max-h-[20dvh]' : 'max-h-[52dvh]')}
-        />
-      ) : (
-        <span role="status" aria-label="사진 불러오는 중" className="text-charcoal-3">
-          <Spinner size={24} />
-        </span>
+    <div className="min-w-0">
+      <p className="mb-1 text-[13px] font-semibold text-ink-deep">{label}</p>
+      <div
+        className={cn(
+          'grid place-items-center overflow-hidden rounded-md bg-graysoft',
+          compact ? 'min-h-[12dvh]' : 'min-h-[30dvh]',
+        )}
+      >
+        {objectUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element -- 인증으로 받은 blob object URL 이라 next/image 를 쓸 수 없다.
+          <img
+            src={objectUrl}
+            alt={`신청한 ${label} 사진`}
+            draggable={false}
+            onLoad={() => setIsShown(true)}
+            onError={() => setIsBroken(true)}
+            className={cn(
+              'ph-no-capture w-full object-contain',
+              compact ? 'max-h-[12dvh]' : 'max-h-[60dvh]',
+            )}
+          />
+        ) : (
+          <span role="status" aria-label={`${label} 사진 불러오는 중`} className="text-charcoal-3">
+            <Spinner size={24} />
+          </span>
+        )}
+      </div>
+      {!compact && (
+        <label className="mt-1 flex min-h-11 cursor-pointer items-center gap-2.5 text-[13.5px] font-semibold text-ink">
+          <input
+            type="checkbox"
+            checked={checked}
+            disabled={!isShown || disabled}
+            onChange={(event) => onCheck(event.target.checked)}
+            className="h-5 w-5 shrink-0 accent-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+          />
+          {check}
+        </label>
       )}
     </div>
   );

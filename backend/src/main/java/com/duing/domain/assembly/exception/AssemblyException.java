@@ -1,5 +1,6 @@
 package com.duing.domain.assembly.exception;
 
+import com.duing.domain.assembly.entity.AssemblyPhotoKind;
 import com.duing.global.exception.ApplicationException;
 import org.springframework.http.HttpStatus;
 
@@ -62,20 +63,26 @@ public class AssemblyException extends ApplicationException {
     }
 
     public static final class InvalidPhotoException extends AssemblyException {
-        public InvalidPhotoException() {
-            super("학생증 사진은 JPG·PNG·WEBP 형식이어야 합니다.", HttpStatus.BAD_REQUEST);
+        public InvalidPhotoException(AssemblyPhotoKind kind) {
+            super(kind.getLabel() + " 사진은 JPG·PNG·WEBP 형식이어야 합니다.", HttpStatus.BAD_REQUEST);
+        }
+    }
+
+    public static final class VenuePhotoRequiredException extends AssemblyException {
+        public VenuePhotoRequiredException() {
+            super("학교로 온 길은 총회 현장 사진이 필요합니다.", HttpStatus.BAD_REQUEST);
         }
     }
 
     public static final class PhotoTooLargeException extends AssemblyException {
-        public PhotoTooLargeException() {
-            super("학생증 사진은 512KB 이하여야 합니다.", HttpStatus.PAYLOAD_TOO_LARGE);
+        public PhotoTooLargeException(AssemblyPhotoKind kind) {
+            super(kind.getLabel() + " 사진은 512KB 이하여야 합니다.", HttpStatus.PAYLOAD_TOO_LARGE);
         }
     }
 
     public static final class PhotoNotFoundException extends AssemblyException {
         public PhotoNotFoundException() {
-            super("학생증 사진이 없습니다. 이미 처리된 신청일 수 있습니다.", HttpStatus.NOT_FOUND);
+            super("사진이 없습니다. 이미 처리된 신청일 수 있습니다.", HttpStatus.NOT_FOUND);
         }
     }
 
@@ -109,12 +116,6 @@ public class AssemblyException extends ApplicationException {
         }
     }
 
-    public static final class TaxiPotDepartedException extends AssemblyException {
-        public TaxiPotDepartedException() {
-            super("출발 시간이 지난 택시팟입니다.", HttpStatus.CONFLICT);
-        }
-    }
-
     public static final class AlreadyInTaxiPotException extends AssemblyException {
         public AlreadyInTaxiPotException() {
             super("이미 진행 중인 택시팟이 있습니다.", HttpStatus.CONFLICT);
@@ -123,7 +124,7 @@ public class AssemblyException extends ApplicationException {
 
     public static final class InvalidDepartureException extends AssemblyException {
         public InvalidDepartureException() {
-            super("출발 시간은 지금부터 48시간 안으로 정해 주세요.", HttpStatus.BAD_REQUEST);
+            super("탄 시각은 최근 7일 안의 지난 시각으로 입력해 주세요.", HttpStatus.BAD_REQUEST);
         }
     }
 

@@ -76,7 +76,7 @@ export function SponsorDialog({ taxiPot, sponsoredTaxiPot, open, onClose, onClos
             <div role="status">
               <DialogTitle className="text-[22px]">매칭됐어요</DialogTitle>
               <DialogDescription className="mt-2 break-keep text-[14px] text-charcoal-2">
-                이 브라우저를 닫기 전에 채팅방에 들어가 주세요. 만날 곳과 택시비는 채팅에서 정하면 돼요.
+                이 브라우저를 닫기 전에 채팅방에 들어가 주세요. 교통비는 채팅에서 정하면 돼요.
               </DialogDescription>
             </div>
             <div>
@@ -90,7 +90,7 @@ export function SponsorDialog({ taxiPot, sponsoredTaxiPot, open, onClose, onClos
           </>
         ) : (
           <>
-            <DialogTitle className="text-[20px]">이 재학생의 택시를 후원할까요?</DialogTitle>
+            <DialogTitle className="text-[20px]">이 재학생의 교통비를 후원할까요?</DialogTitle>
             <DialogDescription className="break-keep text-[14px] text-charcoal-2">
               후원하면 바로 1:1로 매칭되고, 재학생의 카카오톡 오픈채팅 링크가 열려요.
             </DialogDescription>

@@ -1,5 +1,6 @@
 package com.duing.domain.assembly.service;
 
+import com.duing.domain.assembly.entity.AssemblyPhotoKind;
 import com.duing.domain.assembly.entity.AssemblyVerification;
 import com.duing.domain.assembly.entity.AssemblyVerificationPhoto;
 import com.duing.domain.assembly.entity.AssemblyVerificationStatus;
@@ -43,8 +44,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class GeneralAssemblyVerificationService implements AssemblyVerificationService {
 
-    // shortcut: 대기 중 사진이 최대 150MB 까지만 DB 에 쌓인다(1건 512KB 이하). 관리자가 처리하면 바로 줄어든다. 더 필요하면 비공개 버킷으로.
-    static final int MAX_PENDING = 300;
+    // shortcut: 대기 중 사진이 최대 150MB 까지만 DB 에 쌓인다(1건 512KB 이하 3장). 관리자가 처리하면 바로 줄어든다. 더 필요하면 비공개 버킷으로.
+    static final int MAX_PENDING = 100;
 
     private static final String APPROVED_STUDENT_CONSTRAINT = "uk_assembly_verification_approved_student";
 
@@ -77,10 +78,13 @@ public class GeneralAssemblyVerificationService implements AssemblyVerificationS
         String token = tokenGenerator.generate();
         String recoveryCode = generateRecoveryCode();
         AssemblyVerification verification = verificationRepository.save(AssemblyVerification.request(
-                command.name(), command.studentId(), tokenGenerator.hash(token),
+                command.name(), command.studentId(), command.direction(), command.transport(),
+                tokenGenerator.hash(token),
                 tokenGenerator.hash(normalizeRecoveryCode(recoveryCode)), Instant.now(seoulClock)));
-        photoRepository.save(AssemblyVerificationPhoto.create(
-                verification.getId(), command.photoContentType(), command.photo()));
+        photoRepository.saveAll(command.photos().stream()
+                .map(photo -> AssemblyVerificationPhoto.create(
+                        verification.getId(), photo.kind(), photo.contentType(), photo.content()))
+                .toList());
         return new IssuedAssemblyVerificationQuery(token, recoveryCode, AssemblyVerificationQuery.from(verification));
     }
 
@@ -108,7 +112,6 @@ public class GeneralAssemblyVerificationService implements AssemblyVerificationS
         AssemblyVerification verification = findByToken(token)
                 .orElseThrow(AssemblyException.VerificationNotFoundException::new);
         verificationRepository.lockForDelete(verification.getId());
-        participantRepository.releaseDeparted(verification.getId(), LocalDateTime.now(seoulClock));
         if (participantRepository.findByVerificationIdAndActiveTrue(verification.getId()).isPresent()) {
             throw new AssemblyException.AlreadyInTaxiPotException();
         }
@@ -139,10 +142,10 @@ public class GeneralAssemblyVerificationService implements AssemblyVerificationS
     }
 
     @Override
-    public AssemblyPhotoQuery getPhoto(Long verificationId, Long adminId) {
-        AssemblyVerificationPhoto photo = photoRepository.findById(verificationId)
+    public AssemblyPhotoQuery getPhoto(Long verificationId, AssemblyPhotoKind kind, Long adminId) {
+        AssemblyVerificationPhoto photo = photoRepository.findByVerificationIdAndKind(verificationId, kind)
                 .orElseThrow(AssemblyException.PhotoNotFoundException::new);
-        log.info("[학생총회] 학생증 사진 열람 — adminId={}, verificationId={}", adminId, verificationId);
+        log.info("[학생총회] 인증 사진 열람 — adminId={}, verificationId={}, kind={}", adminId, verificationId, kind);
         return new AssemblyPhotoQuery(photo.getContentType(), photo.getContent());
     }
 
@@ -158,8 +161,7 @@ public class GeneralAssemblyVerificationService implements AssemblyVerificationS
             // token_hash 가 UNIQUE 라 새 신청 행을 먼저 지운 뒤 옮긴다. purgeById 가 영속성 컨텍스트를 비우므로 승인 행은 그 뒤에 읽는다.
             Long approvedId = alreadyApproved.get().getId();
             verificationRepository.purgeById(verificationId);
-            lock(approvedId).takeOver(verification.getTokenHash(), verification.getRecoveryHash(), verification.getName(),
-                    adminId, now);
+            lock(approvedId).takeOver(verification, adminId, now);
             return;
         }
         verification.approve(adminId, now);
@@ -172,14 +174,14 @@ public class GeneralAssemblyVerificationService implements AssemblyVerificationS
             }
             throw violation;
         }
-        photoRepository.deletePhoto(verificationId);
+        photoRepository.deletePhotos(verificationId);
     }
 
     @Override
     @Transactional
     public void reject(Long verificationId, Long adminId, String reason) {
         lock(verificationId).reject(adminId, reason, Instant.now(seoulClock));
-        photoRepository.deletePhoto(verificationId);
+        photoRepository.deletePhotos(verificationId);
     }
 
     private AssemblyVerification lock(Long verificationId) {

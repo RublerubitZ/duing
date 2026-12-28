@@ -9,6 +9,7 @@ import com.duing.domain.assembly.controller.dto.request.UpdateAssemblyPostReques
 import com.duing.domain.assembly.controller.dto.request.UpdateAssemblyQuorumRequest;
 import com.duing.domain.assembly.controller.dto.request.UpdateAssemblySponsorshipRequest;
 import com.duing.domain.assembly.entity.AssemblyTaxiPotStatus;
+import com.duing.domain.assembly.entity.AssemblyPhotoKind;
 import com.duing.domain.assembly.entity.AssemblyVerificationStatus;
 import com.duing.domain.assembly.service.dto.query.AdminAssemblyQuery;
 import com.duing.domain.assembly.service.dto.query.AdminAssemblyVerificationQuery;
@@ -93,10 +94,10 @@ public interface AdminAssemblyApi {
             @RequestParam(required = false) AssemblyVerificationStatus status,
             @RequestParam(defaultValue = "0") @Min(0) int page, @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size);
 
-    @Operation(summary = "학생증 사진 (ADMIN)")
-    @GetMapping("/admin/assembly/verifications/{verificationId}/photo")
+    @Operation(summary = "학생증·영수증·총회 현장 사진 (ADMIN)")
+    @GetMapping("/admin/assembly/verifications/{verificationId}/photos/{kind}")
     ResponseEntity<byte[]> getPhoto(
-            @PathVariable Long verificationId,
+            @PathVariable Long verificationId, @PathVariable AssemblyPhotoKind kind,
             @Parameter(hidden = true) @AuthenticationPrincipal UserPrincipal currentUser);
 
     @Operation(summary = "재학생 인증 승인 — 사진을 즉시 지운다 (ADMIN)")

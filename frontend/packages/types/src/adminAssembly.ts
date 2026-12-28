@@ -1,3 +1,4 @@
+import type { AssemblyRideDirection, AssemblyTransport } from './assembly';
 import type { KstWallClockString } from './datetime';
 
 // 학생총회 관리자(총동연) — GET /admin/assembly 와 하위 처리 API. 공개 화면 타입은 assembly.ts 가 따로 갖는다.
@@ -96,6 +97,8 @@ export type AdminAssemblyVerification = {
   id: number;
   name: string;
   studentId: string;
+  direction: AssemblyRideDirection;
+  transport: AssemblyTransport;
   status: AdminAssemblyVerificationStatus;
   rejectReason: string | null;
   /** 승인·거절하면 사진이 바로 지워져 false 가 된다. */
@@ -104,6 +107,8 @@ export type AdminAssemblyVerification = {
   reviewedAt: KstWallClockString | null;
   reviewedByName: string | null;
 };
+
+export type AdminAssemblyPhotoKind = 'STUDENT_CARD' | 'RECEIPT' | 'VENUE';
 
 export type AdminAssemblyVerificationListParams = {
   status?: AdminAssemblyVerificationStatus;
@@ -120,7 +125,7 @@ export type AdminAssemblyTaxiPotMember = {
   /** 후원 졸업생만 있다. */
   contact: string | null;
   role: 'CREATOR' | 'SPONSOR';
-  /** 지금 자리를 차지하는지. 후원 취소뿐 아니라 글 취소·종료, 출발 뒤 정리 때도 false 가 된다. */
+  /** 지금 자리를 차지하는지. 후원 취소뿐 아니라 글 취소·종료 때도 false 가 된다. */
   active: boolean;
 };
 
@@ -128,6 +133,8 @@ export type AdminAssemblyTaxiPot = {
   id: number;
   origin: string;
   destination: string;
+  direction: AssemblyRideDirection;
+  transport: AssemblyTransport;
   departAt: KstWallClockString;
   note: string | null;
   status: AdminAssemblyTaxiPotStatus;

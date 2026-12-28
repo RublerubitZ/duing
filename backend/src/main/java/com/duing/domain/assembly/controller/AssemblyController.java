@@ -5,10 +5,14 @@ import com.duing.domain.assembly.controller.dto.request.CreateTaxiPotRequest;
 import com.duing.domain.assembly.controller.dto.request.RecoverAssemblyVerificationRequest;
 import com.duing.domain.assembly.controller.dto.request.SponsorTaxiPotRequest;
 import com.duing.domain.assembly.controller.dto.response.RequestedVerificationResponse;
+import com.duing.domain.assembly.entity.AssemblyPhotoKind;
+import com.duing.domain.assembly.entity.AssemblyRideDirection;
+import com.duing.domain.assembly.entity.AssemblyTransport;
 import com.duing.domain.assembly.exception.AssemblyException;
 import com.duing.domain.assembly.service.AssemblyContentService;
 import com.duing.domain.assembly.service.AssemblyTaxiService;
 import com.duing.domain.assembly.service.AssemblyVerificationService;
+import com.duing.domain.assembly.service.dto.command.AssemblyPhotoCommand;
 import com.duing.domain.assembly.service.dto.command.RequestAssemblyVerificationCommand;
 import com.duing.domain.assembly.service.dto.query.AssemblyOverviewQuery;
 import com.duing.domain.assembly.service.dto.query.AssemblyVerificationQuery;
@@ -21,6 +25,7 @@ import com.duing.global.response.ApiResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
@@ -49,7 +54,8 @@ public class AssemblyController implements AssemblyApi {
 
     @Override
     public ResponseEntity<ApiResponse<RequestedVerificationResponse>> requestVerification(
-            String name, String studentId, boolean consent, MultipartFile photo, String token,
+            String name, String studentId, boolean consent, AssemblyRideDirection direction, AssemblyTransport transport,
+            MultipartFile studentCardPhoto, MultipartFile receiptPhoto, MultipartFile venuePhoto, String token,
             HttpServletRequest httpRequest, HttpServletResponse httpResponse) {
         if (!consent) {
             throw new AssemblyException.ConsentRequiredException();
@@ -60,16 +66,18 @@ public class AssemblyController implements AssemblyApi {
         if (!studentId.matches("\\d{8}")) {
             throw new AssemblyException.InvalidApplicantException("학번은 8자리 숫자여야 합니다.");
         }
-        if (photo.getSize() > MAX_PHOTO_BYTES) {
-            throw new AssemblyException.PhotoTooLargeException();
-        }
-        byte[] photoBytes = readBytes(photo);
-        String contentType = FileUploadPolicy.detectImageContentType(photoBytes);
-        if (contentType == null) {
-            throw new AssemblyException.InvalidPhotoException();
+        List<AssemblyPhotoCommand> photos = new ArrayList<>(List.of(
+                readPhoto(AssemblyPhotoKind.STUDENT_CARD, studentCardPhoto),
+                readPhoto(AssemblyPhotoKind.RECEIPT, receiptPhoto)));
+        // 집으로 간 길에는 현장 사진이 필요 없다 — 보내도 저장하지 않는다.
+        if (direction == AssemblyRideDirection.TO_SCHOOL) {
+            if (venuePhoto == null) {
+                throw new AssemblyException.VenuePhotoRequiredException();
+            }
+            photos.add(readPhoto(AssemblyPhotoKind.VENUE, venuePhoto));
         }
         IssuedAssemblyVerificationQuery issued = verificationService.request(new RequestAssemblyVerificationCommand(
-                name, studentId, contentType, photoBytes, token, httpRequest.getRemoteAddr()));
+                name, studentId, direction, transport, photos, token, httpRequest.getRemoteAddr()));
         AssemblyCookie.issue(httpResponse, AssemblyCookie.NAME, issued.token());
         return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore())
                 .body(ApiResponse.success(
@@ -141,11 +149,23 @@ public class AssemblyController implements AssemblyApi {
         return ResponseEntity.noContent().build();
     }
 
-    private static byte[] readBytes(MultipartFile photo) {
+    private static AssemblyPhotoCommand readPhoto(AssemblyPhotoKind kind, MultipartFile photo) {
+        if (photo.getSize() > MAX_PHOTO_BYTES) {
+            throw new AssemblyException.PhotoTooLargeException(kind);
+        }
+        byte[] content = readBytes(kind, photo);
+        String contentType = FileUploadPolicy.detectImageContentType(content);
+        if (contentType == null) {
+            throw new AssemblyException.InvalidPhotoException(kind);
+        }
+        return new AssemblyPhotoCommand(kind, contentType, content);
+    }
+
+    private static byte[] readBytes(AssemblyPhotoKind kind, MultipartFile photo) {
         try {
             return photo.getBytes();
         } catch (IOException unreadable) {
-            throw new AssemblyException.InvalidPhotoException();
+            throw new AssemblyException.InvalidPhotoException(kind);
         }
     }
 }

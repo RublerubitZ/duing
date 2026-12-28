@@ -24,7 +24,7 @@ export function VerifyPage() {
       <AssemblyBackLink href="/assembly/taxi" label="택시팟" />
       <h1 className="mt-1 text-[28px] md:text-[40px]">재학생 인증</h1>
       <p className="mt-2.5 break-keep text-[14px] text-charcoal-2 md:text-[16px]">
-        택시비 후원을 받고 싶은 재학생만 필요해요. 두잉 회원이 아니어도 신청할 수 있어요. 후원하는 졸업생은 인증하지 않아도 돼요.
+        교통비 후원을 받고 싶은 재학생만 필요해요. 두잉 회원이 아니어도 신청할 수 있어요. 후원하는 졸업생은 인증하지 않아도 돼요.
       </p>
       <p className="mt-2 break-keep text-[13px] text-charcoal-3">
         카카오톡·에브리타임 안에서 연 화면과 사파리·크롬은 인증이 따로 저장돼요. 계속 쓸 브라우저에서 신청해 주세요.

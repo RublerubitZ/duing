@@ -53,7 +53,7 @@ export function VerificationStatusCard({ verification, isStale }: Props) {
         )}
         <p className="mt-2 break-keep text-[14px] text-charcoal-2">
           {status === 'APPROVED'
-            ? '학생증 사진은 삭제됐어요. 이제 택시팟을 올릴 수 있어요.'
+            ? '올린 사진은 삭제됐어요. 이제 택시팟을 올릴 수 있어요.'
             : status === 'REJECTED'
               ? '아래에서 다시 신청할 수 있어요.'
               : '운영팀이 확인하면 이 화면이 저절로 바뀌어요. 닫았다가 같은 브라우저로 다시 와도 괜찮아요.'}

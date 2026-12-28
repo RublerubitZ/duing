@@ -8,8 +8,7 @@ import {
   useSponsoredTaxiPotQuery,
   useTaxiPotListQuery,
 } from '@duing/hooks';
-import { parseKstInstant } from '@duing/hooks/datetime';
-import type { MyTaxiPot, TaxiPot, TaxiPotSort } from '@duing/types';
+import type { TaxiPot, TaxiPotSort } from '@duing/types';
 
 import { runAfterOverlayTraversal } from '@/app/_lib/afterOverlayTraversal';
 import { hasPendingSelfTraversal } from '@/app/_lib/backDismiss';
@@ -25,17 +24,12 @@ import { TaxiPotRoute } from '../_components/TaxiPotRoute';
 import { TAXI_MONEY_NOTICE } from '../_lib/assemblyUi';
 
 const SORT_OPTIONS: ReadonlyArray<{ value: TaxiPotSort; label: string }> = [
-  { value: 'DEPARTURE', label: '출발 임박순' },
+  { value: 'OLDEST', label: '먼저 올린 순' },
   { value: 'LATEST', label: '최신순' },
 ];
 
-/** 마지막 조회 시각과 견준다 — 폴링마다 다시 판정된다. 출발이 지난 택시팟은 새로 올리기·후원을 막지 않는다. */
-function isDeparted(taxiPot: MyTaxiPot | null, checkedAt: number): boolean {
-  return taxiPot !== null && parseKstInstant(taxiPot.departAt).getTime() <= checkedAt;
-}
-
 export function TaxiPage() {
-  const [sort, setSort] = useState<TaxiPotSort>('DEPARTURE');
+  const [sort, setSort] = useState<TaxiPotSort>('OLDEST');
   const [formOpen, setFormOpen] = useState(false);
   // 닫히는 동안에도 내용이 남도록 대상과 열림을 나눠 둔다.
   const [sponsorTarget, setSponsorTarget] = useState<TaxiPot | null>(null);
@@ -47,16 +41,13 @@ export function TaxiPage() {
   const myTaxiPotQuery = useMyTaxiPotQuery({ enabled: isApproved });
   // 승인이 취소되면 조회가 꺼져도 캐시가 남는다 — 승인 상태일 때만 본다.
   const myTaxiPot = isApproved ? (myTaxiPotQuery.data ?? null) : null;
-  const myTaxiPotDeparted = isDeparted(myTaxiPot, myTaxiPotQuery.dataUpdatedAt);
-  const hasActiveTaxiPot = myTaxiPot !== null && !myTaxiPotDeparted;
   // 올린 택시팟이 있는지 확인한 뒤에만(undefined = 아직 모름) 올리기를 연다 — 한 번에 하나만 올릴 수 있다.
-  const canCreate = isApproved && myTaxiPotQuery.data !== undefined && !hasActiveTaxiPot;
+  const canCreate = isApproved && myTaxiPotQuery.data !== undefined && myTaxiPot === null;
 
   const sponsoredQuery = useSponsoredTaxiPotQuery();
   const sponsoredTaxiPot = sponsoredQuery.data ?? null;
-  const sponsoredDeparted = isDeparted(sponsoredTaxiPot, sponsoredQuery.dataUpdatedAt);
   // 후원 중인지 확인하지 못해도 막지 않는다 — 한 명당 한 건은 서버가 409 로 알려 준다.
-  const canSponsor = sponsoredTaxiPot === null || sponsoredDeparted;
+  const canSponsor = sponsoredTaxiPot === null;
 
   const listQuery = useTaxiPotListQuery(sort);
 
@@ -79,9 +70,12 @@ export function TaxiPage() {
       <AssemblyBackLink href="/assembly" label="학생총회" />
       <h1 className="mt-1 text-[28px] md:text-[40px]">택시팟</h1>
       <p className="mt-2.5 break-keep text-[15px] font-semibold text-ink-deep md:text-[17px]">
-        재학생의 귀갓길 택시비를 졸업생이 1:1로 후원해요.
+        재학생이 쓴 교통비를 졸업생이 1:1로 후원해요.
       </p>
       <p className="mt-1.5 break-keep text-[13px] text-charcoal-3">{TAXI_MONEY_NOTICE}</p>
+      <p className="mt-1.5 break-keep text-[13px] text-charcoal-3">
+        올라온 글은 운영팀이 학생증과 영수증을 확인했어요.
+      </p>
 
       <div className="mt-5 space-y-3">
         {verificationQuery.isError && verificationQuery.data === undefined && (
@@ -103,21 +97,17 @@ export function TaxiPage() {
           />
         )}
         {sponsoredTaxiPot && (
-          <MyTaxiPotCard
-            key={`sponsored-${sponsoredTaxiPot.id}`}
-            taxiPot={sponsoredTaxiPot}
-            hasDeparted={sponsoredDeparted}
-          />
+          <MyTaxiPotCard key={`sponsored-${sponsoredTaxiPot.id}`} taxiPot={sponsoredTaxiPot} />
         )}
         {myTaxiPot && (
-          <MyTaxiPotCard key={`created-${myTaxiPot.id}`} taxiPot={myTaxiPot} hasDeparted={myTaxiPotDeparted} />
+          <MyTaxiPotCard key={`created-${myTaxiPot.id}`} taxiPot={myTaxiPot} />
         )}
         {formOpen && canCreate ? (
           <TaxiPotForm onClose={() => setFormOpen(false)} />
         ) : (
           <TaxiPathCards
             verification={verificationQuery.data}
-            showStudentPath={!hasActiveTaxiPot}
+            showStudentPath={myTaxiPot === null}
             showAlumniPath={canSponsor}
             canCreate={canCreate}
             onCreate={() => setFormOpen(true)}

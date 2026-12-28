@@ -379,10 +379,10 @@ describe('TermsPage 비회원 재학생 인증', () => {
     render(<TermsPage />);
 
     const addedItem = /비회원 재학생 인증.*2026-12-28 추가/;
-    expect(within(articleOf('1. 수집하는 개인정보 항목')).getByText(addedItem)).toHaveTextContent('이름, 학번, 학생증 사진');
+    expect(within(articleOf('1. 수집하는 개인정보 항목')).getByText(addedItem)).toHaveTextContent('영수증 사진, 총회 현장 사진');
     expect(within(articleOf('2. 개인정보의 수집·이용 목적')).getByText(addedItem)).toHaveTextContent('재학생 확인');
     expect(within(articleOf('3. 개인정보의 보유 및 이용 기간')).getByText(addedItem)).toHaveTextContent(
-      '학생증 사진은 승인·거절 즉시 삭제하고, 이름·학번과 인증·택시팟 이용 기록은 신청 7일 뒤 자동 삭제합니다.',
+      '학생증·영수증·총회 현장 사진은 승인·거절 즉시 삭제하고, 이름·학번과 인증·택시팟 이용 기록은 신청 7일 뒤 자동 삭제합니다.',
     );
   });
 

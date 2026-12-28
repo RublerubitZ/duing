@@ -27,6 +27,10 @@ public class AssemblyVerification {
     @Column(nullable = false, length = 30)               private String name;
     @Column(name = "student_id", nullable = false, length = 8) private String studentId;
     @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 10)               private AssemblyRideDirection direction;
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 10)               private AssemblyTransport transport;
+    @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 10)               private AssemblyVerificationStatus status;
     @Column(name = "token_hash", nullable = false, length = 64) private String tokenHash;
     @Column(name = "recovery_hash", nullable = false, length = 64) private String recoveryHash;
@@ -36,11 +40,13 @@ public class AssemblyVerification {
     @Column(name = "consented_at", nullable = false)     private Instant consentedAt;
     @Column(name = "created_at", nullable = false)       private Instant createdAt;
 
-    public static AssemblyVerification request(String name, String studentId, String tokenHash, String recoveryHash,
-                                               Instant now) {
+    public static AssemblyVerification request(String name, String studentId, AssemblyRideDirection direction,
+                                               AssemblyTransport transport, String tokenHash, String recoveryHash, Instant now) {
         AssemblyVerification verification = new AssemblyVerification();
         verification.name = name.trim();
         verification.studentId = studentId;
+        verification.direction = direction;
+        verification.transport = transport;
         verification.status = AssemblyVerificationStatus.PENDING;
         verification.tokenHash = tokenHash;
         verification.recoveryHash = recoveryHash;
@@ -76,10 +82,12 @@ public class AssemblyVerification {
     }
 
     /** 쿠키를 잃고 다시 신청한 같은 학번 — 새 신청의 토큰·복구 코드를 이 승인 행으로 옮겨 참여 중인 택시팟을 잇는다. */
-    public void takeOver(String nextTokenHash, String nextRecoveryHash, String nextName, Long reviewerId, Instant now) {
-        this.tokenHash = nextTokenHash;
-        this.recoveryHash = nextRecoveryHash;
-        this.name = nextName;
+    public void takeOver(AssemblyVerification next, Long reviewerId, Instant now) {
+        this.tokenHash = next.tokenHash;
+        this.recoveryHash = next.recoveryHash;
+        this.name = next.name;
+        this.direction = next.direction;
+        this.transport = next.transport;
         this.reviewedBy = reviewerId;
         this.reviewedAt = now;
     }

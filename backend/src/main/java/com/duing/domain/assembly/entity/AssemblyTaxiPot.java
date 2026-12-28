@@ -29,7 +29,11 @@ public class AssemblyTaxiPot {
     private Long id;
     @Column(nullable = false, length = 60)             private String origin;
     @Column(nullable = false, length = 60)             private String destination;
-    /** KST 벽시계. */
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 10)             private AssemblyRideDirection direction;
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 10)             private AssemblyTransport transport;
+    /** 탄 시각(KST 벽시계). */
     @Column(name = "depart_at", nullable = false)      private LocalDateTime departAt;
     @Column(name = "open_chat_url", nullable = false, length = 200) private String openChatUrl;
     @Column(length = 200)                              private String note;
@@ -38,10 +42,12 @@ public class AssemblyTaxiPot {
     @Column(name = "close_reason", length = 100)       private String closeReason;
     @Column(name = "created_at", nullable = false)     private Instant createdAt;
 
-    public static AssemblyTaxiPot create(CreateTaxiPotCommand command, Instant now) {
+    public static AssemblyTaxiPot create(CreateTaxiPotCommand command, AssemblyVerification creator, Instant now) {
         AssemblyTaxiPot pot = new AssemblyTaxiPot();
         pot.origin = command.origin().trim();
         pot.destination = command.destination().trim();
+        pot.direction = creator.getDirection();
+        pot.transport = creator.getTransport();
         pot.departAt = command.departAt();
         pot.openChatUrl = command.openChatUrl().trim();
         pot.note = command.note() == null || command.note().isBlank() ? null : command.note().trim();
@@ -50,16 +56,11 @@ public class AssemblyTaxiPot {
         return pot;
     }
 
-    public void match(LocalDateTime now) {
+    public void match() {
         switch (status) {
             case MATCHED -> throw new AssemblyException.TaxiPotAlreadyMatchedException();
             case CANCELLED, CLOSED -> throw new AssemblyException.TaxiPotClosedException();
-            case OPEN -> {
-                if (!departAt.isAfter(now)) {
-                    throw new AssemblyException.TaxiPotDepartedException();
-                }
-                this.status = AssemblyTaxiPotStatus.MATCHED;
-            }
+            case OPEN -> this.status = AssemblyTaxiPotStatus.MATCHED;
         }
     }
 

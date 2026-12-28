@@ -16,6 +16,7 @@ import { extractErrorMessage } from '@/app/_lib/extractErrorMessage';
 import { ErrorState } from '@/app/admin/_components/ErrorState';
 import { LoadingGate } from '@/components/loading/LoadingGate';
 import { Pagination } from '@/components/Pagination';
+import { RIDE_DIRECTION_LABELS, TRANSPORT_LABELS } from '@/app/assembly/_lib/assemblyView';
 import { Badge, INPUT_CLASS, PanelCard, StatusFilter, type BadgeTone } from './assemblyUi';
 
 const PAGE_SIZE = 20;
@@ -100,12 +101,16 @@ export function TaxiPotPanel() {
                         {STATUS_BADGE[taxiPot.status].label}
                       </Badge>
                     </div>
-                    <p className="mt-1 tabular-nums">{formatDateTimeKst(taxiPot.departAt)} 출발</p>
+                    <p className="mt-1 tabular-nums">
+                      {RIDE_DIRECTION_LABELS[taxiPot.direction]} ·{' '}
+                      {TRANSPORT_LABELS[taxiPot.transport]} · {formatDateTimeKst(taxiPot.departAt)}{' '}
+                      탑승
+                    </p>
                     {taxiPot.note && <p className="mt-1 whitespace-pre-line">{taxiPot.note}</p>}
                     {taxiPot.closeReason && (
                       <p className="mt-1">종료 사유: {taxiPot.closeReason}</p>
                     )}
-                    {/* active 는 출발 뒤 자리를 비울 때도 false 가 돼 후원 취소의 근거가 못 된다.
+                    {/* active 는 글이 취소·종료될 때도 false 가 돼 후원 취소의 근거가 못 된다.
                         참여 순서라, 후원을 기다리는 글이거나 뒤에 다른 후원자가 있으면 취소한 후원이다. */}
                     <ul className="mt-2 space-y-1">
                       {taxiPot.members.map((member, index) => (

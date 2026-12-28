@@ -4,7 +4,6 @@ import com.duing.domain.assembly.entity.AssemblyTaxiPot;
 import com.duing.domain.assembly.entity.AssemblyTaxiPotStatus;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
-import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -23,8 +22,7 @@ public interface AssemblyTaxiPotRepository extends JpaRepository<AssemblyTaxiPot
     @Query("SELECT pot FROM AssemblyTaxiPot pot WHERE pot.id = :potId")
     Optional<AssemblyTaxiPot> findByIdForUpdate(@Param("potId") Long potId);
 
-    List<AssemblyTaxiPot> findByStatusInAndDepartAtAfter(Collection<AssemblyTaxiPotStatus> statuses, LocalDateTime now,
-                                                         Pageable pageable);
+    List<AssemblyTaxiPot> findByStatusIn(Collection<AssemblyTaxiPotStatus> statuses, Pageable pageable);
 
     Page<AssemblyTaxiPot> findByStatus(AssemblyTaxiPotStatus status, Pageable pageable);
 

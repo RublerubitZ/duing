@@ -1,6 +1,7 @@
 import type { KyInstance, ResponsePromise } from 'ky';
 import type {
   AdminAssembly,
+  AdminAssemblyPhotoKind,
   AdminAssemblyTaxiPot,
   AdminAssemblyTaxiPotListParams,
   AdminAssemblyVerification,
@@ -35,7 +36,7 @@ export type AdminAssemblyApi = {
     params: AdminAssemblyVerificationListParams,
   ): Promise<PageResponse<AdminAssemblyVerification>>;
   // 원본 이미지 바이트(비 ApiResponse) — 승인·거절 뒤에는 지워져 404.
-  verificationPhoto(verificationId: number): Promise<Blob>;
+  verificationPhoto(verificationId: number, kind: AdminAssemblyPhotoKind): Promise<Blob>;
   approveVerification(verificationId: number): Promise<void>;
   rejectVerification(verificationId: number, reason: string): Promise<void>;
   taxiPots(params: AdminAssemblyTaxiPotListParams): Promise<PageResponse<AdminAssemblyTaxiPot>>;
@@ -68,8 +69,8 @@ export function createAdminAssemblyApi(deps: {
       jsonOk<PageResponse<AdminAssemblyVerification>>(
         http.get('admin/assembly/verifications', { searchParams: cleanParams(params) }),
       ),
-    verificationPhoto: (verificationId) =>
-      blobOk(http.get(`admin/assembly/verifications/${verificationId}/photo`)),
+    verificationPhoto: (verificationId, kind) =>
+      blobOk(http.get(`admin/assembly/verifications/${verificationId}/photos/${kind}`)),
     approveVerification: (verificationId) =>
       jsonVoid(http.post(`admin/assembly/verifications/${verificationId}/approve`)),
     rejectVerification: (verificationId, reason) =>

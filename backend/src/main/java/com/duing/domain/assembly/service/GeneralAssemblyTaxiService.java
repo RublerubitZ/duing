@@ -42,9 +42,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class GeneralAssemblyTaxiService implements AssemblyTaxiService {
 
     private static final int LIST_LIMIT = 200;
-    private static final Duration MAX_AHEAD = Duration.ofHours(48);
-    // 출발 직후 서로를 찾는 동안에도 오픈채팅 링크를 볼 수 있게 한다.
-    private static final Duration LINK_GRACE = Duration.ofHours(1);
+    // 연·월을 잘못 고른 입력만 거른다.
+    private static final Duration MAX_RIDE_AGE = Duration.ofDays(7);
     private static final String ACTIVE_MEMBER_CONSTRAINT = "uk_assembly_taxi_active_member";
     private static final String ACTIVE_SPONSOR_CONSTRAINT = "uk_assembly_taxi_active_sponsor";
     private static final String CREATOR = "CREATOR";
@@ -59,10 +58,11 @@ public class GeneralAssemblyTaxiService implements AssemblyTaxiService {
 
     @Override
     public List<TaxiPotQuery> list(boolean latestFirst) {
-        Sort order = latestFirst ? Sort.by("id").descending() : Sort.by("departAt", "id").ascending();
-        return potRepository.findByStatusInAndDepartAtAfter(
-                        List.of(AssemblyTaxiPotStatus.OPEN, AssemblyTaxiPotStatus.MATCHED),
-                        LocalDateTime.now(seoulClock), PageRequest.of(0, LIST_LIMIT, order)).stream()
+        // OPEN 이 MATCHED 보다 앞에 온다 — 매칭된 글이 목록 상한을 채워 기다리는 글을 밀어내지 않게.
+        Sort order = Sort.by("status").descending()
+                .and(latestFirst ? Sort.by("id").descending() : Sort.by("id").ascending());
+        return potRepository.findByStatusIn(
+                        List.of(AssemblyTaxiPotStatus.OPEN, AssemblyTaxiPotStatus.MATCHED), PageRequest.of(0, LIST_LIMIT, order)).stream()
                 .map(TaxiPotQuery::from)
                 .toList();
     }
@@ -71,7 +71,7 @@ public class GeneralAssemblyTaxiService implements AssemblyTaxiService {
     public MyTaxiPotQuery getMine(String token) {
         return verificationService.findApproved(token)
                 .flatMap(member -> participantRepository.findByVerificationIdAndActiveTrue(member.getId()))
-                .flatMap(this::findVisiblePot)
+                .flatMap(this::findPot)
                 .map(pot -> MyTaxiPotQuery.of(pot, CREATOR,
                         participantRepository.findActiveSponsorName(pot.getId()).orElse(null)))
                 .orElse(null);
@@ -83,11 +83,10 @@ public class GeneralAssemblyTaxiService implements AssemblyTaxiService {
         AssemblyVerification member = requireApproved(token);
         LocalDateTime now = LocalDateTime.now(seoulClock);
         rateLimiter.recordTaxiWrite(member.getId(), now);
-        if (!command.departAt().isAfter(now) || command.departAt().isAfter(now.plus(MAX_AHEAD))) {
+        if (command.departAt().isAfter(now) || command.departAt().isBefore(now.minus(MAX_RIDE_AGE))) {
             throw new AssemblyException.InvalidDepartureException();
         }
-        participantRepository.releaseDeparted(member.getId(), now);
-        AssemblyTaxiPot pot = potRepository.save(AssemblyTaxiPot.create(command, Instant.now(seoulClock)));
+        AssemblyTaxiPot pot = potRepository.save(AssemblyTaxiPot.create(command, member, Instant.now(seoulClock)));
         takeSeat(AssemblyTaxiParticipant.creator(pot.getId(), member.getId(), Instant.now(seoulClock)));
         return pot.getId();
     }
@@ -109,12 +108,10 @@ public class GeneralAssemblyTaxiService implements AssemblyTaxiService {
         LocalDateTime now = LocalDateTime.now(seoulClock);
         rateLimiter.recordSponsorTry(command.clientIp(), command.contact(), now);
         AssemblyTaxiPot pot = lock(potId);
-        participantRepository.releaseDepartedSponsor(command.contact(), now);
-        if (findSponsorship(command.currentToken()).flatMap(this::findPot)
-                .filter(current -> current.getDepartAt().isAfter(now)).isPresent()) {
+        if (findSponsorship(command.currentToken()).isPresent()) {
             throw new AssemblyException.AlreadyInTaxiPotException();
         }
-        pot.match(now);
+        pot.match();
         String token = tokenGenerator.generate();
         takeSeat(AssemblyTaxiParticipant.sponsor(
                 potId, command.name(), command.contact(), tokenGenerator.hash(token), Instant.now(seoulClock)));
@@ -125,7 +122,7 @@ public class GeneralAssemblyTaxiService implements AssemblyTaxiService {
     @Override
     public MyTaxiPotQuery getSponsored(String sponsorToken) {
         return findSponsorship(sponsorToken)
-                .flatMap(sponsorship -> findVisiblePot(sponsorship)
+                .flatMap(sponsorship -> findPot(sponsorship)
                         .map(pot -> MyTaxiPotQuery.of(pot, SPONSOR, sponsorship.getSponsorName())))
                 .orElse(null);
     }
@@ -137,9 +134,6 @@ public class GeneralAssemblyTaxiService implements AssemblyTaxiService {
         AssemblyTaxiParticipant sponsorship = findSponsorship(sponsorToken)
                 .filter(found -> found.getPotId().equals(potId))
                 .orElseThrow(AssemblyException.TaxiPotNotFoundException::new);
-        if (!pot.getDepartAt().isAfter(LocalDateTime.now(seoulClock))) {
-            throw new AssemblyException.TaxiPotDepartedException();
-        }
         pot.reopen();
         participantRepository.deactivate(sponsorship.getId());
     }
@@ -180,11 +174,6 @@ public class GeneralAssemblyTaxiService implements AssemblyTaxiService {
 
     private Optional<AssemblyTaxiPot> findPot(AssemblyTaxiParticipant participant) {
         return potRepository.findById(participant.getPotId());
-    }
-
-    private Optional<AssemblyTaxiPot> findVisiblePot(AssemblyTaxiParticipant participant) {
-        LocalDateTime visibleAfter = LocalDateTime.now(seoulClock).minus(LINK_GRACE);
-        return findPot(participant).filter(pot -> pot.getDepartAt().isAfter(visibleAfter));
     }
 
     private void takeSeat(AssemblyTaxiParticipant participant) {

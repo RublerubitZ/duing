@@ -10,6 +10,7 @@ import com.duing.domain.assembly.controller.dto.request.UpdateAssemblyPostReques
 import com.duing.domain.assembly.controller.dto.request.UpdateAssemblyQuorumRequest;
 import com.duing.domain.assembly.controller.dto.request.UpdateAssemblySponsorshipRequest;
 import com.duing.domain.assembly.entity.AssemblyTaxiPotStatus;
+import com.duing.domain.assembly.entity.AssemblyPhotoKind;
 import com.duing.domain.assembly.entity.AssemblyVerificationStatus;
 import com.duing.domain.assembly.service.AssemblyContentService;
 import com.duing.domain.assembly.service.AssemblyTaxiService;
@@ -105,8 +106,8 @@ public class AdminAssemblyController implements AdminAssemblyApi {
     }
 
     @Override
-    public ResponseEntity<byte[]> getPhoto(Long verificationId, UserPrincipal currentUser) {
-        AssemblyPhotoQuery photo = verificationService.getPhoto(verificationId, currentUser.id());
+    public ResponseEntity<byte[]> getPhoto(Long verificationId, AssemblyPhotoKind kind, UserPrincipal currentUser) {
+        AssemblyPhotoQuery photo = verificationService.getPhoto(verificationId, kind, currentUser.id());
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(photo.contentType()))
                 .cacheControl(CacheControl.noStore())

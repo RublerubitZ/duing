@@ -1,6 +1,8 @@
 import type { KyInstance, ResponsePromise } from 'ky';
 import type {
   AssemblyPublic,
+  AssemblyRideDirection,
+  AssemblyTransport,
   AssemblyVerification,
   CreateTaxiPotPayload,
   MyTaxiPot,
@@ -12,6 +14,18 @@ import type {
 } from '@duing/types';
 import { REQUEST_TIMEOUT_MS } from '../http';
 
+/** 사진(Blob)이 있어 DOM 타입이 없는 @duing/types 대신 여기 둔다. */
+export type SubmitAssemblyVerificationPayload = {
+  name: string;
+  studentId: string;
+  direction: AssemblyRideDirection;
+  transport: AssemblyTransport;
+  studentCardPhoto: Blob;
+  receiptPhoto: Blob;
+  /** 집으로 간 길이면 null. */
+  venuePhoto: Blob | null;
+};
+
 /**
  * 학생총회 공개 API(비로그인). 재학생 인증은 HttpOnly 쿠키라 클라이언트가 값을 다루지 않는다 —
  * http 인스턴스의 credentials: include 로 실린다. 미인증은 401 이 아니라 403 이라 세션 갱신 흐름을 타지 않는다.
@@ -20,12 +34,8 @@ export type AssemblyApi = {
   get(): Promise<AssemblyPublic>;
   verification: {
     me(): Promise<AssemblyVerification>;
-    /** 학생증 사진을 함께 올리는 multipart 신청. photo 는 512KB 이하 이미지. */
-    submit(payload: {
-      name: string;
-      studentId: string;
-      photo: Blob;
-    }): Promise<SubmitAssemblyVerificationResult>;
+    /** 사진을 함께 올리는 multipart 신청. 사진은 한 장에 512KB 이하 이미지. */
+    submit(payload: SubmitAssemblyVerificationPayload): Promise<SubmitAssemblyVerificationResult>;
     recover(payload: RecoverAssemblyVerificationPayload): Promise<AssemblyVerification>;
     remove(): Promise<void>;
   };
@@ -56,12 +66,16 @@ export function createAssemblyApi(deps: {
     get: () => jsonOk<AssemblyPublic>(http.get('assembly')),
     verification: {
       me: () => jsonOk<AssemblyVerification>(http.get('assembly/verification/me')),
-      submit: ({ name, studentId, photo }) => {
+      submit: ({ name, studentId, direction, transport, studentCardPhoto, receiptPhoto, venuePhoto }) => {
         const body = new FormData();
         body.append('name', name);
         body.append('studentId', studentId);
         body.append('consent', 'true');
-        body.append('photo', photo, 'student-card.jpg');
+        body.append('direction', direction);
+        body.append('transport', transport);
+        body.append('studentCardPhoto', studentCardPhoto, 'student-card.jpg');
+        body.append('receiptPhoto', receiptPhoto, 'receipt.jpg');
+        if (venuePhoto) body.append('venuePhoto', venuePhoto, 'venue.jpg');
         return jsonOk<SubmitAssemblyVerificationResult>(
           http.post('assembly/verification', { body, timeout: REQUEST_TIMEOUT_MS.upload }),
         );

@@ -12,7 +12,7 @@ afterAll(() => server.close());
 const client = createApiClient({ baseUrl: 'http://localhost:8080/api/v1', authTransport: 'cookie' });
 
 describe('assembly', () => {
-  it('재학생 인증은 쿠키를 싣고 multipart 로 이름·학번·동의·사진을 보낸다', async () => {
+  it('재학생 인증은 쿠키를 싣고 multipart 로 이름·학번·방향·교통수단·동의·사진을 보내고, 없는 현장 사진은 싣지 않는다', async () => {
     let submitted: FormData | null = null;
     let credentials: RequestCredentials | null = null;
     server.use(
@@ -29,14 +29,20 @@ describe('assembly', () => {
     const result = await client.assembly.verification.submit({
       name: '홍길동',
       studentId: '20201234',
-      photo: new Blob(['jpeg'], { type: 'image/jpeg' }),
+      direction: 'TO_HOME',
+      transport: 'TRAIN',
+      studentCardPhoto: new Blob(['jpeg'], { type: 'image/jpeg' }),
+      receiptPhoto: new Blob(['jpeg'], { type: 'image/jpeg' }),
+      venuePhoto: null,
     });
 
     expect(result.recoveryCode).toBe('ABCD-EFGH-2345');
     expect(credentials).toBe('include');
     const fields = Object.fromEntries(submitted ?? []);
-    expect(fields).toMatchObject({ name: '홍길동', studentId: '20201234', consent: 'true' });
-    expect(fields.photo).toMatchObject({ name: 'student-card.jpg', type: 'image/jpeg' });
+    expect(fields).toMatchObject({ name: '홍길동', studentId: '20201234', direction: 'TO_HOME', transport: 'TRAIN', consent: 'true' });
+    expect(fields.studentCardPhoto).toMatchObject({ name: 'student-card.jpg', type: 'image/jpeg' });
+    expect(fields.receiptPhoto).toMatchObject({ name: 'receipt.jpg', type: 'image/jpeg' });
+    expect(fields).not.toHaveProperty('venuePhoto');
   });
 
   it('참여 중인 택시팟이 없으면(200 + null) 오류가 아니라 null 이다', async () => {
