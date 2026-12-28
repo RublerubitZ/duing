@@ -8,7 +8,8 @@ import { ClubLogo } from '../../_components/ClubLogo';
 import { ConsoleMobileHeader } from '../../_components/ConsoleMobileHeader';
 import { consoleTabLabel, resolveConsoleRoute } from '../../_lib/consoleRoutes';
 import { toRoute } from '../../_lib/route';
-import { APPLICANT_DETAIL_PATH, MANAGE_ROUTES } from '../_lib/manageRoutes';
+import { APPLICANT_DETAIL_PATH, JOIN_REQUESTS_PATH, MANAGE_ROUTES } from '../_lib/manageRoutes';
+import { JoinRequestsHeaderSummary } from './JoinRequestsHeaderSummary';
 import { useManageNavGroups } from './ManageNav';
 
 type Props = {
@@ -43,6 +44,7 @@ export function ManageMobileHeader({ club, onOpenMenu }: Props) {
       }
       owner={club.clubName}
       title={route?.title}
+      summary={route?.path === JOIN_REQUESTS_PATH ? <JoinRequestsHeaderSummary clubId={club.clubId} /> : undefined}
       backHref={backPath && toRoute(backPath)}
       expanded={route?.expanded}
       // 지금 열 수 없는 화면은 뺀다 — 이유는 메뉴가 알려 준다.

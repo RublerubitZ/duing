@@ -28,6 +28,8 @@ export type ConsoleMobileHeaderProps = {
   owner: string;
   /** 화면 이름. 경로 표에 없는 화면이면 비운다. */
   title?: string;
+  /** 큰 제목 아래 한 줄 요약. 아직 값이 없어도 넘기면 줄 자리를 지킨다. */
+  summary?: ReactNode;
   /** 한 단계 위 화면. 메뉴 화면이면 비운다. */
   backHref?: Route;
   /** 한 줄 아래에 큰 제목과 이동 탭을 둔다. */
@@ -46,6 +48,7 @@ const TONE_CLASS = {
     button: 'hover:bg-white/10 focus-visible:ring-sage',
     owner: 'text-cream/75',
     expanded: 'bg-gradient-to-b from-console to-console-deep text-cream',
+    summary: 'text-cream/80',
     tab: 'text-cream/80 focus-visible:ring-sage',
     activeTab: 'text-white',
     activeBar: 'bg-sage',
@@ -55,6 +58,7 @@ const TONE_CLASS = {
     button: 'hover:bg-graysoft focus-visible:ring-ink',
     owner: 'text-charcoal-3',
     expanded: 'bg-paper text-ink-deep',
+    summary: 'text-charcoal-2',
     tab: 'text-charcoal-2 focus-visible:ring-ink',
     activeTab: 'text-ink',
     activeBar: 'bg-ink',
@@ -75,6 +79,7 @@ export function ConsoleMobileHeader({
   logo,
   owner,
   title,
+  summary,
   backHref,
   expanded = false,
   tabs = [],
@@ -105,6 +110,8 @@ export function ConsoleMobileHeader({
       setTitleHidden(false);
     };
   }, []);
+  // 요약이 있으면 아래 여백은 요약이 갖는다.
+  const titleGap = tabs.length > 1 ? 'pb-2' : 'pb-[18px]';
   const showsTitleInBar = title !== undefined && (!expanded || titleHidden);
 
   // 지금 탭을 가운데로 당긴다. scrollIntoView 는 창의 세로 스크롤까지 움직일 수 있어 줄의 가로 위치만 바꾼다.
@@ -155,10 +162,13 @@ export function ConsoleMobileHeader({
         <div className={cn('no-print overflow-hidden rounded-b-lg md:hidden', color.expanded)}>
           <p
             ref={bigTitleRef}
-            className={cn('px-4 pt-0.5 text-[22px] font-bold leading-snug', tabs.length > 1 ? 'pb-2' : 'pb-[18px]')}
+            className={cn('px-4 pt-0.5 text-[22px] font-bold leading-snug', summary === undefined && titleGap)}
           >
             {title}
           </p>
+          {summary !== undefined && (
+            <p className={cn('box-content min-h-5 px-4 text-[13px] leading-5', titleGap, color.summary)}>{summary}</p>
+          )}
           {tabs.length > 1 && (
             <nav
               ref={stripRef}

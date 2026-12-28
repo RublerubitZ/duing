@@ -11,12 +11,14 @@ vi.mock('next/navigation', () => ({
 
 const mockRecruitmentDetail = vi.fn(() => ({ data: undefined }) as { data: unknown });
 const mockClubRecruitments = vi.fn(() => ({ data: undefined }) as { data: unknown });
+const mockJoinRequests = vi.fn((_clubId: number, _status: string): { isSuccess: boolean; data?: unknown[] } => ({ isSuccess: false }));
 vi.mock('@duing/hooks', () => ({
   useRecruitmentDetailQuery: () => mockRecruitmentDetail(),
   useClubRecruitmentsQuery: () => mockClubRecruitments(),
   useManagedClubsQuery: () => ({ data: undefined }),
   useClubFacilityBookingsQuery: () => ({ data: undefined, isError: false }),
   useUnreadCountQuery: () => ({ data: undefined }),
+  useJoinRequestsQuery: (clubId: number, status: string) => mockJoinRequests(clubId, status),
 }) satisfies Partial<Record<keyof typeof import('@duing/hooks'), unknown>>);
 
 import { resolveConsoleRoute } from '@/app/_lib/consoleRoutes';
@@ -48,6 +50,7 @@ const backHref = () => screen.getByRole('link', { name: '뒤로' }).getAttribute
 beforeEach(() => {
   mockRecruitmentDetail.mockReturnValue({ data: undefined });
   mockClubRecruitments.mockReturnValue({ data: undefined });
+  mockJoinRequests.mockReset().mockReturnValue({ isSuccess: false });
 });
 
 describe('ManageMobileHeader — 이동 탭', () => {
@@ -100,6 +103,34 @@ describe('ManageMobileHeader — 뒤로', () => {
   it('다른 상세에는 쿼리를 붙이지 않는다', () => {
     renderAt(`${CLUB_PATH}/recruitments/10`, 'tab=info');
     expect(backHref()).toBe(`${CLUB_PATH}/recruitments`);
+  });
+});
+
+describe('ManageMobileHeader — 가입 요청 요약', () => {
+  const summary = () => screen.queryByText(/승인을 기다리는 사람/);
+
+  it('대기 중인 요청 수를 큰 제목 아래에 보여준다', () => {
+    mockJoinRequests.mockReturnValue({ isSuccess: true, data: [{}, {}] });
+    renderAt(`${CLUB_PATH}/members/requests`);
+    expect(summary()).toHaveTextContent('승인을 기다리는 사람 2명');
+    expect(mockJoinRequests).toHaveBeenCalledWith(1, 'PENDING');
+  });
+
+  it('대기가 없으면 없다고 알린다', () => {
+    mockJoinRequests.mockReturnValue({ isSuccess: true, data: [] });
+    renderAt(`${CLUB_PATH}/members/requests`);
+    expect(summary()).toHaveTextContent('승인을 기다리는 사람이 없어요');
+  });
+
+  it('불러오지 못했으면 이전 목록이 남아 있어도 인원을 말하지 않는다', () => {
+    mockJoinRequests.mockReturnValue({ isSuccess: false, data: [{}, {}] });
+    renderAt(`${CLUB_PATH}/members/requests`);
+    expect(summary()).not.toBeInTheDocument();
+  });
+
+  it('다른 화면에서는 조회하지 않는다', () => {
+    renderAt(`${CLUB_PATH}/members`);
+    expect(mockJoinRequests).not.toHaveBeenCalled();
   });
 });
 
