@@ -18,7 +18,7 @@ export function AdminBottomBar({ label, error, children }: Props) {
         aria-hidden
         className={cn(
           'md:hidden',
-          error ? 'h-[calc(5rem+env(safe-area-inset-bottom))]' : 'h-[calc(2.5rem+env(safe-area-inset-bottom))]',
+          error ? 'h-[calc(6.5rem+env(safe-area-inset-bottom))]' : 'h-[calc(2.5rem+env(safe-area-inset-bottom))]',
         )}
       />
       <div

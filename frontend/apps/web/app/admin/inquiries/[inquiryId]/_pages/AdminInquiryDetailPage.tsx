@@ -1,6 +1,7 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { MouseEvent } from 'react';
 import Link from 'next/link';
 
 import { ApiError } from '@duing/api';
@@ -66,12 +67,21 @@ export function AdminInquiryDetailPage({ inquiryId }: Props) {
   const isBelowMd = useIsBelowMd();
   // 고정 바의 버튼으로 폼을 열면 바가 사라지고 폼은 화면 아래쪽에 생긴다 → 답변 칸으로 초점을 한 번 옮겨 보이게 한다.
   const shouldFocusAnswerRef = useRef(false);
+  const formOpenedFromBarAtRef = useRef(0);
   const focusAnswerOnce = (answerInput: HTMLTextAreaElement | null) => {
     if (!answerInput || !shouldFocusAnswerRef.current) return;
     shouldFocusAnswerRef.current = false;
+    formOpenedFromBarAtRef.current = Date.now();
     answerInput.focus();
   };
-  const editOpenedFromBarAtRef = useRef(0);
+  // 시작하지 못했으면 표시를 지운다 — 남겨 두면 나중에 다른 관리자가 시작한 폼으로 초점이 튄다.
+  useEffect(() => {
+    if (ctaError) shouldFocusAnswerRef.current = false;
+  }, [ctaError]);
+  // 바가 있던 자리에 폼의 버튼(저장·되돌리기·종료 등)이 올 수 있다 — 바를 두 번 두드린 두 번째 누름을 흘려보낸다.
+  const ignoreSecondTap = (event: MouseEvent) => {
+    if (Date.now() - formOpenedFromBarAtRef.current < DOUBLE_TAP_MS) event.stopPropagation();
+  };
 
   const inquiry = detailQuery.data;
 
@@ -299,7 +309,7 @@ export function AdminInquiryDetailPage({ inquiryId }: Props) {
     ((inquiry.status === 'RECEIVED' && !isAnswerFormOpen) || (inquiry.status === 'ANSWERED' && !isEditingAnswer));
 
   return (
-    <main className="max-w-layout mx-auto px-4 sm:px-6 md:px-10 py-10">
+    <main className="max-w-layout mx-auto px-4 sm:px-6 md:px-10 py-10" onClickCapture={ignoreSecondTap}>
       <header className="mb-6 flex items-center gap-3 max-md:sr-only">
         <Link href={toRoute('/admin/inquiries')} className="inline-flex items-center gap-1 text-[13px] text-charcoal-2 hover:text-ink max-md:hidden">
           <ArrowLeft size={14} aria-hidden />
@@ -435,11 +445,7 @@ export function AdminInquiryDetailPage({ inquiryId }: Props) {
             </button>
             <button
               type="button"
-              onClick={() => {
-                // 고정 바의 '답변 수정' 을 두 번 두드린 두 번째가 여기 떨어지면 고치지 않은 답변이 저장된다.
-                if (Date.now() - editOpenedFromBarAtRef.current < DOUBLE_TAP_MS) return;
-                void handleUpdateAnswer();
-              }}
+              onClick={handleUpdateAnswer}
               disabled={updateAnswerMutation.isPending || editAnswerContent.trim().length === 0}
               className="btn btn-primary btn-sm"
             >
@@ -560,7 +566,6 @@ export function AdminInquiryDetailPage({ inquiryId }: Props) {
               type="button"
               onClick={() => {
                 shouldFocusAnswerRef.current = true;
-                editOpenedFromBarAtRef.current = Date.now();
                 startEditAnswer();
               }}
               className="btn btn-primary"

@@ -104,6 +104,7 @@ const renderPage = (page: ReactElement) => {
       </ApiClientProvider>
     </QueryClientProvider>,
   );
+  return queryClient;
 };
 const passDoubleTapWindow = () => vi.setSystemTime(Date.now() + 400);
 const resizeTo = (desktop: boolean) => {
@@ -169,18 +170,22 @@ describe('1:1 문의 상세 — 모바일', () => {
     expect(screen.getByRole('button', { name: '종료' })).toBeInTheDocument();
   });
 
-  it('접수 — 답변 작성을 시작하지 못하면 까닭을 바 안에 보인다', async () => {
+  it('접수 — 답변 작성을 시작하지 못하면 까닭을 바 안에 보이고, 나중에 다른 관리자가 시작한 폼으로 초점이 튀지 않는다', async () => {
     server.use(
       http.patch('*/admin/federation/inquiries/7/status', () =>
         HttpResponse.json({ ok: false, message: '권한이 없습니다.', data: null }, { status: 403 }),
       ),
     );
     const user = userEvent.setup();
-    renderPage(<AdminInquiryDetailPage inquiryId={7} />);
+    const queryClient = renderPage(<AdminInquiryDetailPage inquiryId={7} />);
 
     await user.click(await screen.findByRole('button', { name: '답변 작성' }));
 
     expect(await within(screen.getByRole('region')).findByRole('alert')).toHaveTextContent('권한이 없습니다.');
+
+    inquiry = { ...inquiry, status: 'IN_PROGRESS' };
+    await act(() => queryClient.invalidateQueries());
+    expect(await answerInput()).not.toHaveFocus();
   });
 
   it('답변중인 문의를 열면 바 없이 폼이 보이고 초점을 옮기지 않는다', async () => {
@@ -209,7 +214,7 @@ describe('1:1 문의 상세 — 모바일', () => {
     expect(document.activeElement).toHaveTextContent('이준호 (20269102) · 2026.12.27 14:20 답변완료');
   });
 
-  it('답변완료 — 바에서 답변 수정을 두 번 두드려도 저장되지 않고, 그 뒤에는 고친 글이 저장된다', async () => {
+  it('답변완료 — 바에서 답변 수정을 두 번 두드려도 폼의 버튼이 눌리지 않고, 그 뒤에는 고친 글이 저장된다', async () => {
     inquiry = makeInquiry({ status: 'ANSWERED', answer: ANSWER });
     const user = userEvent.setup();
     renderPage(<AdminInquiryDetailPage inquiryId={7} />);
@@ -218,7 +223,11 @@ describe('1:1 문의 상세 — 모바일', () => {
     expect(queryBar()).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: '저장' }));
+    await user.click(screen.getByRole('button', { name: '종료' }));
+    await user.click(screen.getByRole('button', { name: '취소' }));
     expect(changes).toEqual([]);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(await answerInput()).toBeInTheDocument();
 
     passDoubleTapWindow();
     await user.type(await answerInput(), ' 신청서를 내 주세요.');
@@ -228,6 +237,18 @@ describe('1:1 문의 상세 — 모바일', () => {
         { path: '/admin/federation/inquiries/7/answer', body: { content: '평일 저녁에 쓸 수 있어요. 신청서를 내 주세요.' } },
       ]),
     );
+  });
+
+  it('종료 — 화면 폭이 바뀌어도 열린 창과 적던 사유가 남는다', async () => {
+    const user = userEvent.setup();
+    renderPage(<AdminInquiryDetailPage inquiryId={7} />);
+    await user.click(await screen.findByRole('button', { name: '종료' }));
+    await user.type(await screen.findByRole('textbox', { name: /종료 사유/ }), '전화로 안내함');
+
+    resizeTo(true);
+    expect(screen.getByRole('textbox', { name: /종료 사유/ })).toHaveValue('전화로 안내함');
+    resizeTo(false);
+    expect(screen.getByRole('textbox', { name: /종료 사유/ })).toHaveValue('전화로 안내함');
   });
 
   it('종료 — 막 열린 창은 바깥을 눌러도 닫히지 않고, 그 뒤에는 닫힌다', async () => {
