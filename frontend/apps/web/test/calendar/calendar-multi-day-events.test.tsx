@@ -1,4 +1,5 @@
-import { act, render, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { setupServer } from 'msw/node';
@@ -69,21 +70,27 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.useRealTimers();
+  server.resetHandlers();
   act(() => useAuthStore.setState(useAuthStore.getInitialState(), true));
 });
 afterAll(() => server.close());
 
+function renderCalendar(renderedTodayIso = '2026-02-01') {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const { container } = render(
+    <QueryClientProvider client={queryClient}>
+      <ApiClientProvider client={apiClient}>
+        <CalendarPage renderedTodayIso={renderedTodayIso} />
+      </ApiClientProvider>
+    </QueryClientProvider>,
+  );
+  const chips = (title: string) => container.querySelectorAll(`.cal-chip[title="${title}"]`);
+  return { container, chips };
+}
+
 describe('캘린더 — 여러 날 일정', () => {
   it('열리는 날마다 칸에 나오고(다음 달 칸까지), 건수는 일정 수로 센다', async () => {
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const { container } = render(
-      <QueryClientProvider client={queryClient}>
-        <ApiClientProvider client={apiClient}>
-          <CalendarPage renderedTodayIso="2026-02-01" />
-        </ApiClientProvider>
-      </QueryClientProvider>,
-    );
-    const chips = (title: string) => container.querySelectorAll(`.cal-chip[title="${title}"]`);
+    const { container, chips } = renderCalendar();
 
     // 2026년 2월 격자는 2/1 ~ 3/14 다 — 전시는 2/26 부터 마지막 칸까지 17칸.
     await waitFor(() => expect(chips('봄 전시')).toHaveLength(17));
@@ -96,6 +103,45 @@ describe('캘린더 — 여러 날 일정', () => {
     expect(count('이번 달 전체 일정')).toBe('2건');
     expect(count('행사·일정')).toBe('1건');
     expect(count('동아리 일정')).toBe('1건');
+  });
+
+  it.each([
+    ['총동연 행사', '박람회', 1, '2.10(화) ~ 2.12(목) · 10:00–18:00'],
+    ['동아리 행사', '봄 전시', 1, '2.26(목) ~ 3.20(금) · 10:00–18:00'],
+  ])('%s — 둘째 날 칸에서 열어도 날짜 패널과 상세 창에 전체 기간이 나온다', async (_label, title, dayIndex, period) => {
+    const { chips } = renderCalendar();
+    await waitFor(() => expect(chips(title).length).toBeGreaterThan(dayIndex));
+    await userEvent.click(chips(title)[dayIndex]!);
+
+    const row = within(screen.getByRole('dialog', { name: '선택한 날짜 일정' })).getByRole('button', { name: new RegExp(title) });
+    expect(within(row).getByText(period)).toBeInTheDocument();
+    await userEvent.click(row);
+    expect(within(await screen.findByRole('dialog', { name: title })).getByText(period)).toBeInTheDocument();
+  });
+
+  it('하루짜리 일정은 패널에 시각만, 상세 창에 날짜와 시각이 나온다', async () => {
+    server.use(http.get(`${BASE}/global-events`, overlapping([{ ...fair, title: '특강', endAt: '2026-02-10T18:00:00' }])));
+    const { chips } = renderCalendar();
+    await waitFor(() => expect(chips('특강')).toHaveLength(1));
+    await userEvent.click(chips('특강')[0]!);
+
+    const row = within(screen.getByRole('dialog', { name: '선택한 날짜 일정' })).getByRole('button', { name: /특강/ });
+    expect(within(row).getByText('10:00–18:00')).toBeInTheDocument();
+    await userEvent.click(row);
+    expect(within(await screen.findByRole('dialog', { name: '특강' })).getByText('2026-02-10 · 10:00–18:00')).toBeInTheDocument();
+  });
+
+  it("오늘 이미 이어지고 있는 일정은 '다가오는 일정' 에 전체 기간이 나온다", async () => {
+    vi.setSystemTime(new Date('2026-02-11T12:00:00+09:00'));
+    const { container } = renderCalendar('2026-02-11');
+
+    const card = await waitFor(() => {
+      const found = [...container.querySelectorAll<HTMLElement>('.cal-upcoming article')].find((article) => within(article).queryByText('박람회'));
+      if (!found) throw new Error('박람회 카드가 없다');
+      return found;
+    });
+    expect(within(card).getByText('2.10(화) ~ 2.12(목) · 10:00–18:00')).toBeInTheDocument();
+    expect(within(card).queryByText('10:00–18:00')).not.toBeInTheDocument();
   });
 });
 

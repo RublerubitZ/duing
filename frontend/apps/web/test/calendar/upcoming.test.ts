@@ -144,6 +144,15 @@ describe('toUpcomingView', () => {
     expect(toUpcomingView(makeEvent({ date: '2026-08-10' }), today).periodLabel).toBeNull();
   });
 
+  it('첫날 사본은 기간 라벨과 시각을, 이어지는 날 사본은 시각 자리에 전체 기간을 준다', () => {
+    const period = '8.3(월) ~ 8.5(수) · 10:00–18:00';
+    const firstDay = toUpcomingView(makeEvent({ date: today, span: 3, time: '10:00–18:00', period }), today);
+    expect([firstDay.periodLabel, firstDay.timeLabel]).toEqual(['8/3 ~ 8/5', '10:00–18:00']);
+
+    const laterDay = toUpcomingView(makeEvent({ date: today, time: '10:00–18:00', period }), today);
+    expect([laterDay.periodLabel, laterDay.timeLabel]).toEqual([null, period]);
+  });
+
   it('종류 라벨과 시각을 그대로 넘긴다', () => {
     const view = toUpcomingView(makeEvent({ date: '2026-08-31', kind: 'deadline', time: '23:59' }), today);
     expect(view.kindLabel).toBe('모집 마감');

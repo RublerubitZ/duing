@@ -66,7 +66,8 @@ export function toUpcomingView(event: CalEvent, todayIso: string): UpcomingView 
     periodLabel:
       span >= 2 ? `${shortDate(event.date)} ~ ${shortDate(addDaysIso(event.date, span - 1))}` : null,
     kindLabel: KIND_LABEL[event.kind],
-    timeLabel: event.time,
+    // 오늘 이미 이어지고 있는 일정은 첫날이 아닌 사본(span 없음)이 온다 — 시각만 주면 오늘 하루의 시각으로 읽힌다.
+    timeLabel: span >= 2 ? event.time : (event.period ?? event.time),
     accent: ACCENT[event.accent],
   };
 }

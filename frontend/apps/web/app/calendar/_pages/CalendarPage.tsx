@@ -742,10 +742,11 @@ export function CalendarPage({ renderedTodayIso }: Props) {
                       onMouseLeave={(mouseEvent) => { mouseEvent.currentTarget.style.background = 'transparent'; }}
                     >
                       <div style={{
-                        minWidth: 60, paddingTop: 2,
+                        // 전체 기간은 세 줄로 접는다 — 한 줄로 두면 칸이 넓어져 제목이 눌린다.
+                        minWidth: 60, maxWidth: event.period ? 84 : undefined, paddingTop: 2,
                         fontVariantNumeric: 'tabular-nums', fontSize: 12.5, fontWeight: 700,
                         color: 'var(--charcoal-2)',
-                      }}>{event.time}</div>
+                      }}>{event.period ?? event.time}</div>
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
                           <span style={{

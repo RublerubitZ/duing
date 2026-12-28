@@ -80,12 +80,12 @@ export function UpcomingCards({ events, todayIso }: Props) {
             {/* Footer */}
             <div style={{
               paddingTop: 12,
-              display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+              display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8,
               fontSize: 12, color: 'var(--charcoal-3)',
             }}>
               <span style={{ fontVariantNumeric: 'tabular-nums', fontWeight: 600 }}>{view.timeLabel}</span>
               <span style={{
-                display: 'inline-flex', alignItems: 'center', gap: 4,
+                display: 'inline-flex', alignItems: 'center', gap: 4, flexShrink: 0,
                 color: 'var(--ink)', fontWeight: 700,
               }}>
                 자세히 <Icon.arrowRight style={{ width: 12, height: 12 }} />

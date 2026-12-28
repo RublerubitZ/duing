@@ -82,7 +82,7 @@ export function EventDetailModal({ event, open, onClose, isAdmin }: Props) {
               {event.title}
             </DialogPrimitive.Title>
             <p className="mt-2 text-[12.5px] text-charcoal-3 tabular-nums">
-              {event.date} · {event.time}
+              {event.period ?? `${event.date} · ${event.time}`}
             </p>
             {event.place && (
               <p className="mt-1 flex items-center gap-1 text-[13px] text-charcoal-2">

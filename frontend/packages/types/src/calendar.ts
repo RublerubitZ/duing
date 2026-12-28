@@ -18,6 +18,8 @@ export type CalEvent = {
   sourceClubId?: number;
   title: string;
   time: string;
+  /** 이틀 이상 이어지는 일정에만 있는 전체 기간 표기 — 날마다 펼친 사본은 date 가 그날이라 원래 기간을 여기서만 알 수 있다. */
+  period?: string;
   place: string;
   club: string | null;
   accent: AccentKey;
