@@ -111,13 +111,13 @@ describe('입력 검증', () => {
 describe('mosaicBlocks', () => {
   it('빠르게 그은 선도 끊기지 않고 덮는다', () => {
     const { size, blocks } = mosaicBlocks({ x: 100, y: 500 }, { x: 1500, y: 500 }, 1600, 1000);
-    expect(size).toBe(40);
-    const columns = new Set(blocks.filter(({ y }) => y === 480).map(({ x }) => x / size));
-    for (let column = 2; column <= 37; column += 1) expect(columns).toContain(column);
+    const row = Math.floor(500 / size) * size;
+    const columns = new Set(blocks.filter(({ y }) => y === row).map(({ x }) => x / size));
+    for (let column = Math.floor(100 / size); column <= Math.floor(1500 / size); column += 1) expect(columns).toContain(column);
   });
 
   it('사진 밖으로 나가지 않는다', () => {
-    const { size, blocks } = mosaicBlocks({ x: -30, y: -30 }, { x: 330, y: 230 }, 300, 200);
+    const { blocks } = mosaicBlocks({ x: -30, y: -30 }, { x: 330, y: 230 }, 300, 200);
     expect(blocks.length).toBeGreaterThan(0);
     for (const { x, y } of blocks) {
       expect(x).toBeGreaterThanOrEqual(0);
@@ -125,6 +125,5 @@ describe('mosaicBlocks', () => {
       expect(x).toBeLessThan(300);
       expect(y).toBeLessThan(200);
     }
-    expect(size).toBe(8);
   });
 });

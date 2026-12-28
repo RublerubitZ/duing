@@ -1,7 +1,7 @@
-/** 긴 변을 이만큼으로 나눈 칸 하나가 모자이크 한 칸이다 — 1600px 사진에서 40px 라 글자 한 자보다 크다. */
-const BLOCKS_PER_LONG_EDGE = 40;
+/** 긴 변을 이만큼으로 나눈 칸 하나가 모자이크 한 칸이다 — 번호만 크게 잘라 올려도 글자 모양이 남지 않게 크게 잡는다. */
+const BLOCKS_PER_LONG_EDGE = 24;
 /** 손가락 자국의 반지름(칸). */
-const BRUSH_RADIUS_BLOCKS = 1.5;
+const BRUSH_RADIUS_BLOCKS = 1;
 
 type Point = { x: number; y: number };
 

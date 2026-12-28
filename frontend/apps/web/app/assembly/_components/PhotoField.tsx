@@ -13,6 +13,7 @@ type Props = {
   guide: string;
   error: string | undefined;
   disabled: boolean;
+  hidden: boolean;
   buttonRef: Ref<HTMLButtonElement>;
   onChange: (photo: Blob) => void;
   /** 새 사진을 읽지 못했다 — 앞서 고른 사진도 비워야 엉뚱한 사진이 올라가지 않는다. */
@@ -21,7 +22,7 @@ type Props = {
 };
 
 /** 사진 한 장 고르기·미리보기·모자이크로 가리기. */
-export function PhotoField({ id, label, guide, error, disabled, buttonRef, onChange, onFail, onBusyChange }: Props) {
+export function PhotoField({ id, label, guide, error, disabled, hidden, buttonRef, onChange, onFail, onBusyChange }: Props) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [original, setOriginal] = useState<Blob | null>(null);
   const [photo, setPhoto] = useState<Blob | null>(null);
@@ -64,7 +65,7 @@ export function PhotoField({ id, label, guide, error, disabled, buttonRef, onCha
   };
 
   return (
-    <div role="group" aria-labelledby={`${id}-label`} aria-describedby={`${id}-guide ${id}-error`}>
+    <div hidden={hidden} role="group" aria-labelledby={`${id}-label`} aria-describedby={`${id}-guide ${id}-error`}>
       <p id={`${id}-label`} className="mb-1.5 text-sm font-semibold text-ink">
         {label} 사진 <span className="text-coral-deep">*</span>
       </p>

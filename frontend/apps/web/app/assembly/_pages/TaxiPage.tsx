@@ -74,7 +74,7 @@ export function TaxiPage() {
       </p>
       <p className="mt-1.5 break-keep text-[13px] text-charcoal-3">{TAXI_MONEY_NOTICE}</p>
       <p className="mt-1.5 break-keep text-[13px] text-charcoal-3">
-        올라온 글은 운영팀이 학생증과 영수증을 확인했어요.
+        글쓴이의 학생증과 영수증은 운영팀이 확인했고, 구간·시각은 학생이 직접 적었어요.
       </p>
 
       <div className="mt-5 space-y-3">

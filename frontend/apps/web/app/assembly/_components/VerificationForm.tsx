@@ -18,7 +18,7 @@ import { PhotoField } from './PhotoField';
 
 const CONSENT_ITEMS: ReadonlyArray<ConsentItem> = [
   { label: '수집 주체', value: '두잉 운영팀' },
-  { label: '수집 항목', value: '이름, 학번, 학생증 사진(학교·학과·학번·재학 상태), 이용한 교통수단과 방향, 영수증 사진, 총회 현장 사진(학교로 가는 길만), 택시팟에 등록하는 오픈채팅 링크' },
+  { label: '수집 항목', value: '이름, 학번, 학생증 사진(학교·학과·학번·재학 상태), 이용한 교통수단과 방향, 영수증 사진, 총회 현장 사진(학교로 가는 길만), 택시팟에 적는 구간·탄 시각·메모·오픈채팅 링크' },
   { label: '이용 목적', value: '택시팟 글을 올리는 재학생과 교통비 이용 내역 확인' },
   {
     label: '보유 기간',
@@ -71,8 +71,7 @@ export function VerificationForm({ onSubmitted }: { onSubmitted: (recoveryCode: 
     defaultValues: { name: '', studentId: '', consent: false },
   });
   const direction = watch('direction');
-  // 집으로 가는 길에는 현장 사진이 필요 없다 — 방향을 고르기 전에는 두 장만 보여 준다.
-  const photoFields = PHOTO_FIELDS.filter(({ name }) => name !== 'venuePhoto' || direction === 'TO_SCHOOL');
+  const needsVenuePhoto = direction === 'TO_SCHOOL';
 
   const submit = ({ consent: _consent, venuePhoto, ...values }: VerificationFormValues) => {
     if (submitMutation.isPending) return;
@@ -88,7 +87,7 @@ export function VerificationForm({ onSubmitted }: { onSubmitted: (recoveryCode: 
   // 사진 칸은 등록된 입력이 아니라 오류로 포커스가 가지 않는다 — 사진만 빠졌으면 버튼이 먹통처럼 보인다.
   const focusMissingPhoto = (formErrors: FieldErrors<VerificationFormValues>) => {
     if (formErrors.name || formErrors.studentId || formErrors.direction || formErrors.transport) return;
-    const missing = photoFields.find(({ name }) => formErrors[name]);
+    const missing = PHOTO_FIELDS.find(({ name }) => formErrors[name]);
     if (missing) photoButtonRefs.current[missing.name]?.focus();
   };
 
@@ -124,9 +123,11 @@ export function VerificationForm({ onSubmitted }: { onSubmitted: (recoveryCode: 
         radio={register('transport')}
       />
 
-      {photoFields.map(({ name, id, label, guide }) => (
+      {PHOTO_FIELDS.map(({ name, id, label, guide }) => (
+        // 현장 사진 칸은 떼지 않고 숨긴다 — 방향을 되돌렸을 때 미리보기 없이 앞서 고른 사진이 전송되지 않게.
         <PhotoField
           key={name}
+          hidden={name === 'venuePhoto' && !needsVenuePhoto}
           id={id}
           label={label}
           guide={guide}
