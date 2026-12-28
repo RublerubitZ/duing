@@ -83,6 +83,10 @@ import type {
   CreateGlobalEventPayload,
   GlobalEventCategoryStats,
   UpdateGlobalEventPayload,
+  AdminPublicEvent,
+  AdminPublicEventSearchParams,
+  ChangePublicEventHiddenPayload,
+  EditPublicEventPayload,
   BankMatchingOverview,
   AdminFacilityBookingSummary,
   AdminFacilityBookingDetail,
@@ -224,6 +228,13 @@ export type AdminApi = {
     update(eventId: number, payload: UpdateGlobalEventPayload): Promise<void>;
     remove(eventId: number): Promise<void>;
     categoryStats(): Promise<GlobalEventCategoryStats>;
+  };
+  /** 동아리가 공개를 켠 행사만. 부원 전용 일정은 404 다. 이미 처리된 행사면 409. */
+  publicEvents: {
+    list(params: AdminPublicEventSearchParams): Promise<PageResponse<AdminPublicEvent>>;
+    edit(eventId: number, payload: EditPublicEventPayload): Promise<void>;
+    changeHidden(eventId: number, payload: ChangePublicEventHiddenPayload): Promise<void>;
+    remove(eventId: number, reason: string): Promise<void>;
   };
   reports: {
     list(params: AdminReportSearchParams): Promise<PageResponse<AdminReportSummary>>;
@@ -526,6 +537,18 @@ export function createAdminApi(deps: {
         );
         return wrapper.distribution;
       },
+    },
+    publicEvents: {
+      list: (params) =>
+        jsonOk<PageResponse<AdminPublicEvent>>(
+          http.get('admin/public-events', { searchParams: cleanParams(params) }),
+        ),
+      edit: (eventId, payload) =>
+        jsonVoid(http.patch(`admin/public-events/${eventId}`, { json: payload })),
+      changeHidden: (eventId, payload) =>
+        jsonVoid(http.patch(`admin/public-events/${eventId}/hidden`, { json: payload })),
+      remove: (eventId, reason) =>
+        jsonVoid(http.post(`admin/public-events/${eventId}/delete`, { json: { reason } })),
     },
     reports: {
       list: (params) =>

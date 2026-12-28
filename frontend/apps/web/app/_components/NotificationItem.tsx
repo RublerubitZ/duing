@@ -25,6 +25,7 @@ import {
   MessageSquareX,
   Receipt,
   Sparkles,
+  Ticket,
   TriangleAlert,
 } from 'lucide-react';
 import { formatRelativeTime } from '@duing/hooks/datetime';
@@ -83,6 +84,9 @@ const TYPE_VISUALS: Record<NotificationType, Visual> = {
   CLUB_REGISTRATION_RECEIVED: { label: '등록 신청', Icon: Building2, tone: TONE.recruitment },
   CLUB_REGISTRATION_APPROVED: { label: '등록 신청', Icon: BadgeCheck, tone: TONE.recruitment },
   CLUB_REGISTRATION_REJECTED: { label: '등록 신청', Icon: CircleX, tone: TONE.attention },
+  // 동아리 공개 행사 — 새 행사 소식(부원·찜한 사람)과 총동연의 수정·내리기·삭제(운영진).
+  CLUB_PUBLIC_EVENT: { label: '행사', Icon: Ticket, tone: TONE.recruitment },
+  CLUB_PROMOTION_MODERATED: { label: '홍보', Icon: Megaphone, tone: TONE.attention },
 };
 
 const BROADCAST_VISUAL: Visual = { label: '공지', Icon: Megaphone, tone: TONE.notice };

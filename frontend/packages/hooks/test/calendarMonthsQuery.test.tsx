@@ -54,6 +54,7 @@ function makeGlobalEvent(id: number, startAt: string): GlobalEventCard {
     endAt: startAt,
     location: '학생회관',
     category: 'FESTIVAL',
+    coverImageUrl: null,
   };
 }
 

@@ -13,6 +13,7 @@ export type GlobalEventCard = {
   endAt: string;
   location: string | null;
   category: GlobalEventCategory;
+  coverImageUrl: string | null;
 };
 
 export type GlobalEventDetail = {
