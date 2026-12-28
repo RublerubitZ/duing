@@ -108,7 +108,8 @@ describe('동아리 일정 목록 — 공개 상태', () => {
     expect(screen.queryByDisplayValue('옛 제목')).not.toBeInTheDocument();
   });
 
-  it('상세를 받는 동안 수정을 한 번 더 눌러도 창이 열린다', async () => {
+  // 상세가 느리게 오는 동안을 만든다 — 돌려준 함수를 부르면 상세가 도착한다.
+  const holdDetail = () => {
     let releaseDetail: () => void = () => {};
     const detailGate = new Promise<void>((resolve) => {
       releaseDetail = resolve;
@@ -119,12 +120,90 @@ describe('동아리 일정 목록 — 공개 상태', () => {
         return envelope(detail);
       }),
     );
+    return releaseDetail;
+  };
+
+  it('상세를 받는 동안 수정을 한 번 더 눌러도 창이 열린다', async () => {
+    const releaseDetail = holdDetail();
     renderPage(<ClubMemberEventsPage />);
     const rows = await screen.findAllByRole('listitem');
     await userEvent.dblClick(within(rows[0]!).getByRole('button', { name: '수정' }));
     releaseDetail();
 
     expect(await publicSwitch()).toBeChecked();
+  });
+
+  const settle = async (queryClient: QueryClient) => {
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    // 조회 결과는 다음 타이머에 화면으로 온다 — 그려진 뒤를 본다.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+  };
+
+  it('수정을 기다리는 동안 그 줄의 수정 버튼만 바쁨으로 알린다', async () => {
+    const releaseDetail = holdDetail();
+    renderPage(<ClubMemberEventsPage />);
+    await screen.findAllByRole('listitem');
+    const [firstEdit, secondEdit] = screen.getAllByRole('button', { name: '수정' });
+    await userEvent.click(firstEdit!);
+
+    expect(firstEdit).toHaveAttribute('aria-busy', 'true');
+    expect(secondEdit).not.toHaveAttribute('aria-busy');
+    releaseDetail();
+    await publicSwitch();
+    expect(firstEdit).not.toHaveAttribute('aria-busy');
+  });
+
+  it('수정을 기다리다 삭제를 누르면 지운 일정의 수정 창이 뜨지 않는다', async () => {
+    const releaseDetail = holdDetail();
+    let events = [card(1, '정기공연', 'PUBLIC'), card(2, '내려간 공연', 'HIDDEN')];
+    server.use(
+      http.get('*/clubs/7/events', () => envelope(events)),
+      http.delete('*/clubs/7/events/1', () => {
+        events = events.slice(1);
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const queryClient = createQueryClient();
+    renderPage(<ClubMemberEventsPage />, true, queryClient);
+    const row = within((await screen.findAllByRole('listitem'))[0]!);
+    await userEvent.click(row.getByRole('button', { name: '수정' }));
+    await userEvent.click(row.getByRole('button', { name: '삭제' }));
+    await userEvent.click(within(await screen.findByRole('dialog', { name: '일정을 삭제할까요?' })).getByRole('button', { name: '삭제' }));
+    await waitFor(() => expect(screen.queryByText('정기공연')).not.toBeInTheDocument());
+    releaseDetail();
+    await settle(queryClient);
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('수정을 기다리다 일정 추가를 누르면 작성 창만 뜬다', async () => {
+    const releaseDetail = holdDetail();
+    const queryClient = createQueryClient();
+    renderPage(<ClubMemberEventsPage />, true, queryClient);
+    const rows = await screen.findAllByRole('listitem');
+    await userEvent.click(within(rows[0]!).getByRole('button', { name: '수정' }));
+    await userEvent.click(screen.getByRole('button', { name: '일정 추가' }));
+    releaseDetail();
+    await settle(queryClient);
+
+    expect(screen.getAllByRole('dialog').map((dialog) => dialog.getAttribute('aria-label'))).toEqual(['일정 추가']);
+  });
+
+  it.each([
+    ['삭제', (row: HTMLElement) => within(row).getByRole('button', { name: '삭제' })],
+    ['일정 추가', () => screen.getByRole('button', { name: '일정 추가' })],
+    ['다른 일정의 수정', () => screen.getAllByRole('button', { name: '수정' })[1]!],
+  ])('이미 열린 수정 창은 뒤의 %s 버튼이 키보드로 눌려도 적던 내용이 남는다', async (_label, findCoveredButton) => {
+    const queryClient = createQueryClient();
+    renderPage(<ClubMemberEventsPage />, true, queryClient);
+    const row = (await screen.findAllByRole('listitem'))[0]!;
+    await userEvent.click(within(row).getByRole('button', { name: '수정' }));
+    await userEvent.type(await screen.findByDisplayValue('정기공연'), ' 앙코르');
+    act(() => findCoveredButton(row).focus());
+    await userEvent.keyboard('{Enter}');
+    await settle(queryClient);
+
+    expect(screen.getByDisplayValue('정기공연 앙코르')).toBeInTheDocument();
   });
 
   it('상세를 받지 못하면 한 번 안내하고 목록을 다시 받으며, 다시 누르면 창이 열린다', async () => {

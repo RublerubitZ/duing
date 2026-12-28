@@ -59,7 +59,16 @@ export function ClubEventList({ clubId, opensPublicCompose = false }: Props) {
     );
   }
 
+  // 상세를 받는 중이라 수정 창이 아직 없다.
+  const isOpeningEditor = editing !== null && !editingDetail;
+  // 나중에 누른 것이 이긴다 — 두면 지운 일정이나 작성 창 위로 수정 창이 뒤늦게 뜬다.
+  const cancelOpeningEditor = () => {
+    if (isOpeningEditor) setEditing(null);
+  };
+
   const startEditing = (event: Event) => {
+    // 작성 창은 초점을 가두지 않는다 — 가려진 다른 줄의 수정이 키보드로 눌려도 적던 내용을 지우지 않게.
+    if (editing && !isOpeningEditor) return;
     // 이미 여는 중이면 그대로 둔다 — 받고 있는 상세를 지우면 요청이 취소되고, 같은 일정이라 다시 그리지도 않아 창이 열리지 않는다.
     if (editing?.id === event.id) return;
     // 수정 창은 처음 받은 값으로만 칸을 채운다 — 캐시의 옛 상세로 열면 그사이 바뀐 공개 여부·총동연 수정을 되돌려 저장한다.
@@ -85,7 +94,10 @@ export function ClubEventList({ clubId, opensPublicCompose = false }: Props) {
         {canPostEvent && (
           <button
             type="button"
-            onClick={() => setCompose('member')}
+            onClick={() => {
+              cancelOpeningEditor();
+              setCompose('member');
+            }}
             className="rounded-lg bg-ink px-4 py-2 text-sm font-medium text-white hover:bg-ink/90"
           >
             일정 추가
@@ -106,8 +118,12 @@ export function ClubEventList({ clubId, opensPublicCompose = false }: Props) {
               event={event}
               canEdit={permissions.canEditEvent}
               canDelete={permissions.canDeleteEvent}
+              isOpeningEditor={isOpeningEditor && editing.id === event.id}
               onEdit={() => startEditing(event)}
-              onDelete={() => setDeleting(event)}
+              onDelete={() => {
+                cancelOpeningEditor();
+                setDeleting(event);
+              }}
             />
           ))}
         </ul>
