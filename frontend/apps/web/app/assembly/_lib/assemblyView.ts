@@ -1,5 +1,6 @@
 import { formatDateTimeKst, kstDateTimeFormatter, parseKstInstant } from '@duing/hooks/datetime';
 import type {
+  AssemblyPost,
   AssemblyQuorum,
   AssemblyRideDirection,
   AssemblySponsorship,
@@ -49,6 +50,29 @@ export function formatAssemblyDateTime(value: string): string {
 
 export function formatCount(value: number): string {
   return value.toLocaleString('ko-KR');
+}
+
+const YOUTUBE_VIDEO_URL =
+  /https:\/\/(?:(?:www\.|m\.)?youtube\.com\/(?:live\/|watch\?v=)|youtu\.be\/)[\w-]+/;
+
+/** 공지 본문에 적힌 유튜브 영상 주소 — 중계 주소가 바뀌면 관리자가 공지만 고치면 된다. 없으면 null. */
+export function liveStreamHref(notices: readonly Pick<AssemblyPost, 'body'>[]): string | null {
+  for (const { body } of notices) {
+    const videoUrl = YOUTUBE_VIDEO_URL.exec(body)?.[0];
+    if (videoUrl) return videoUrl;
+  }
+  return null;
+}
+
+/** 관리자 '현황' 탭이 올리는 공지 제목 — 공개 화면은 이 제목으로 충족 시각을 찾는다. */
+export const QUORUM_REACHED_NOTICE_TITLE = '개회 정족수 충족';
+
+/** 정족수 충족 공지 본문의 첫 `HH:MM` — 공지를 내리거나 고치면 화면도 따라간다. 없으면 null. */
+export function quorumReachedTime(
+  notices: readonly Pick<AssemblyPost, 'title' | 'body'>[],
+): string | null {
+  const notice = notices.find(({ title }) => title === QUORUM_REACHED_NOTICE_TITLE);
+  return notice ? (/\d{1,2}:\d{2}/.exec(notice.body)?.[0] ?? null) : null;
 }
 
 export function hasSponsorship(sponsorship: AssemblySponsorship): boolean {

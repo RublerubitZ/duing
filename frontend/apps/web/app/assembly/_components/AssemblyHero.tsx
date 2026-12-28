@@ -19,12 +19,16 @@ const DEFAULT_SLOGAN = '모이면, 시작됩니다.';
 type Props = {
   info: AssemblyInfo | undefined;
   quorum: AssemblyQuorum | undefined;
+  /** 유튜브 생중계 주소 — 없으면 버튼을 그리지 않는다. */
+  liveHref: string | null;
+  /** 개회 정족수를 채운 시각 — 공지 전에는 null. */
+  quorumReachedAt: string | null;
   isLoading: boolean;
   isStale: boolean;
 };
 
 /** 페이지에 한 번뿐인 진초록 띠 — 이름·슬로건·일시와 정족수를 한 면에 모은다. */
-export function AssemblyHero({ info, quorum, isLoading, isStale }: Props) {
+export function AssemblyHero({ info, quorum, liveHref, quorumReachedAt, isLoading, isStale }: Props) {
   const [expanded, setExpanded] = useState(false);
   const message = info?.message ?? null;
   const collapsible =
@@ -77,8 +81,19 @@ export function AssemblyHero({ info, quorum, isLoading, isStale }: Props) {
               <HeroFact label="장소" value={info.place} />
             </dl>
           )}
+          {liveHref !== null && (
+            <a
+              href={liveHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn btn-secondary mt-5 min-h-12 w-full text-[16px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cream sm:w-auto sm:px-7"
+            >
+              생중계 보기
+              <span className="sr-only"> (유튜브, 새 창)</span>
+            </a>
+          )}
         </header>
-        {quorum && <QuorumStatus quorum={quorum} isStale={isStale} />}
+        {quorum && <QuorumStatus quorum={quorum} reachedTime={quorumReachedAt} isStale={isStale} />}
         {isLoading && (
           <div
             role="status"

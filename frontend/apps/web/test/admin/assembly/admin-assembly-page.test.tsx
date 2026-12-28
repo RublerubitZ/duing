@@ -9,7 +9,14 @@ import { adminQueryKeys, ApiClientProvider } from '@duing/hooks';
 import type { AdminAssembly, AdminAssemblyDonation, AdminAssemblyTaxiPot, AdminAssemblyVerification } from '@duing/types';
 
 import { ToastProvider } from '@/app/_components/toast/ToastProvider';
+import { createResultImage } from '@/app/admin/assembly/_lib/resultImage';
 import { AdminAssemblyPage } from '@/app/admin/assembly/_pages/AdminAssemblyPage';
+
+// jsdom 에는 캔버스가 없다.
+vi.mock('@/app/admin/assembly/_lib/resultImage', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/app/admin/assembly/_lib/resultImage')>()),
+  createResultImage: vi.fn(),
+}));
 
 vi.mock('next/navigation', () => ({
   usePathname: () => '/admin/assembly',
@@ -185,7 +192,168 @@ describe('현황 — 정족수', () => {
   });
 });
 
+describe('현황 — 정족수 충족 시각', () => {
+  const entry = (id: number, current: number, time: string) => ({
+    id,
+    current,
+    target: 500,
+    changedByName: '관리자',
+    changedAt: `2026-12-28T${time}:00`,
+  });
+
+  it('처음 채운 시각을 공지로 올리고, 올린 뒤에는 다시 묻지 않는다', async () => {
+    const bodies: { title: string; body: string }[] = [];
+    // 19:40 의 5000 은 잘못 적고 바로 고친 값이다.
+    const quorumHistory = [
+      entry(5, 520, '20:20'),
+      entry(4, 501, '20:05'),
+      entry(3, 480, '19:41'),
+      entry(2, 5000, '19:40'),
+      entry(1, 470, '19:30'),
+    ];
+    assembly = makeAssembly({ quorumHistory });
+    server.use(
+      http.post('*/admin/assembly/posts', async ({ request }) => {
+        const post = (await request.json()) as { title: string; body: string };
+        bodies.push(post);
+        assembly = makeAssembly({
+          quorumHistory,
+          notices: [{ id: 9, ...post, visible: true, createdAt: '2026-12-28T20:21:00', updatedAt: '2026-12-28T20:21:00' }],
+        });
+        return ok({ id: 9 });
+      }),
+    );
+    const user = renderPage();
+    await user.click(await screen.findByRole('button', { name: '충족 시각 공지하기' }));
+
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: '충족 시각 공지하기' })).not.toBeInTheDocument(),
+    );
+    expect(bodies).toEqual([
+      {
+        type: 'NOTICE',
+        title: '개회 정족수 충족',
+        body: '12월 28일 (월) 20:05에 501명이 모여 개회 정족수 500명을 채웠습니다.',
+        visible: true,
+      },
+    ]);
+  });
+
+  it('이력 50건이 모두 채운 뒤 기록이면 처음 시각을 지어내지 않는다', async () => {
+    assembly = makeAssembly({
+      quorumHistory: Array.from({ length: 50 }, (_, index) => entry(100 - index, 600, '21:00')),
+    });
+    renderPage();
+    await screen.findByLabelText('현재 인원');
+    expect(screen.queryByRole('button', { name: '충족 시각 공지하기' })).not.toBeInTheDocument();
+  });
+});
+
+describe('현황 — 결과 이미지', () => {
+  it('만든 뒤 표결 결과가 바뀌면 옛 이미지를 감추고 다시 만들게 한다', async () => {
+    vi.mocked(createResultImage).mockResolvedValue(new Blob(['png']));
+    const user = renderPage();
+    await user.click(await screen.findByRole('button', { name: '이미지 만들기' }));
+    expect(await screen.findByRole('link', { name: '이미지 저장' })).toBeInTheDocument();
+
+    assembly = makeAssembly({
+      info: { ...makeAssembly().info, agenda: ['회칙 개정 [찬성 5 · 반대 1 · 기권 2 · 가결]'] },
+    });
+    await refetchAssembly();
+    expect(await screen.findByText(/이미지를 다시 만들어 주세요/)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: '이미지 저장' })).not.toBeInTheDocument();
+  });
+});
+
+describe('현황 — 폐회', () => {
+  it('확인을 거쳐야 폐회를 공지한다', async () => {
+    const bodies: { title: string; body: string }[] = [];
+    server.use(
+      http.post('*/admin/assembly/posts', async ({ request }) => {
+        bodies.push((await request.json()) as { title: string; body: string });
+        return ok({ id: 9 });
+      }),
+    );
+    const user = renderPage();
+    await user.click(await screen.findByRole('button', { name: '폐회 공지하기' }));
+    expect(bodies).toHaveLength(0);
+    await user.click(await screen.findByRole('button', { name: '공지하기' }));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]).toMatchObject({
+      title: '폐회',
+      body: expect.stringMatching(/\d{2}:\d{2}에 학생총회를 마쳤습니다\.$/),
+    });
+  });
+});
+
 describe('안내', () => {
+  it('저장하는 사이 다른 관리자가 바꿨으면 멈추고 알린 뒤, 다시 누르면 저장한다', async () => {
+    const bodies: { agenda: string[] }[] = [];
+    server.use(
+      http.put('*/admin/assembly/info', async ({ request }) => {
+        bodies.push((await request.json()) as { agenda: string[] });
+        return noContent();
+      }),
+    );
+    const user = renderPage();
+    await user.click(await screen.findByRole('tab', { name: '안내' }));
+    await user.type(await screen.findByLabelText('장소'), ' 앞');
+    assembly = makeAssembly({
+      info: { ...makeAssembly().info, agenda: ['회칙 개정 [찬성 5 · 반대 1 · 기권 2 · 가결]'] },
+    });
+
+    await user.click(screen.getByRole('button', { name: '저장' }));
+    expect(await screen.findByText(/다른 관리자가 안내를 바꿨어요/)).toBeInTheDocument();
+    expect(bodies).toHaveLength(0);
+    expect(screen.getByLabelText('장소')).toHaveValue('성산홀 앞');
+
+    // 안내를 본 뒤에 또 바뀐 값도 모르고 덮지 않는다.
+    assembly = makeAssembly({
+      info: { ...makeAssembly().info, agenda: ['회칙 개정 [찬성 9 · 반대 1 · 기권 2 · 가결]'] },
+    });
+    await user.click(screen.getByRole('button', { name: '저장' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: '저장' })).toBeEnabled());
+    expect(bodies).toHaveLength(0);
+
+    await user.click(screen.getByRole('button', { name: '저장' }));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+  });
+
+  it('안건에 표결 상태와 표수를 적어 저장하고, 숫자가 아니면 보내지 않는다', async () => {
+    const bodies: { agenda: string[] }[] = [];
+    assembly = makeAssembly({
+      info: { ...makeAssembly().info, agenda: ['회칙 개정', '예산 심의 [찬성 5 · 반대 1 · 기권 2 · 부결]'] },
+    });
+    server.use(
+      http.put('*/admin/assembly/info', async ({ request }) => {
+        bodies.push((await request.json()) as { agenda: string[] });
+        return noContent();
+      }),
+    );
+    const user = renderPage();
+    await user.click(await screen.findByRole('tab', { name: '안내' }));
+    expect(await screen.findByLabelText('안건 2')).toHaveValue('예산 심의');
+    expect(screen.getByLabelText('안건 2 반대 표수')).toHaveValue('1');
+    expect(screen.queryByLabelText('안건 1 찬성 표수')).not.toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText('안건 1 표결 상태'), '표결 중');
+    expect(screen.queryByLabelText('안건 1 찬성 표수')).not.toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('안건 1 표결 상태'), '가결');
+    const approve = screen.getByLabelText('안건 1 찬성 표수');
+    await user.clear(approve);
+    await user.click(screen.getByRole('button', { name: '저장' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('안건 1의 표수는 0 이상의 숫자로');
+    expect(bodies).toHaveLength(0);
+
+    await user.type(approve, '1400');
+    await user.click(screen.getByRole('button', { name: '저장' }));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]?.agenda).toEqual([
+      '회칙 개정 [찬성 1400 · 반대 0 · 기권 0 · 가결]',
+      '예산 심의 [찬성 5 · 반대 1 · 기권 2 · 부결]',
+    ]);
+  });
+
   it('작성 중에 재조회가 와도, 다른 탭에 다녀와도 입력을 덮지 않는다', async () => {
     const bodies: unknown[] = [];
     server.use(
