@@ -28,11 +28,10 @@ export function useAdminUserCounts() {
 export function AdminUserCountsSummary() {
   const { totalQuery, suspendedQuery } = useAdminUserCounts();
   if (totalQuery.isPending || suspendedQuery.isPending) return null;
-  const total = totalQuery.isError ? '—' : `${totalQuery.data.totalElements.toLocaleString('ko-KR')}명`;
-  const suspendedCount = suspendedQuery.isError ? null : suspendedQuery.data.totalElements;
-  const suspended =
-    suspendedCount === null ? '—' : suspendedCount === 0 ? '없음' : `${suspendedCount.toLocaleString('ko-KR')}명`;
-  return `전체 ${total} · 이용 정지 ${suspended}`;
+  const countText = (query: typeof totalQuery) =>
+    query.isSuccess ? `${query.data.totalElements.toLocaleString('ko-KR')}명` : '—';
+  const hasNoSuspended = suspendedQuery.isSuccess && suspendedQuery.data.totalElements === 0;
+  return `전체 ${countText(totalQuery)} · 이용 정지 ${hasNoSuspended ? '없음' : countText(suspendedQuery)}`;
 }
 
 export function AdminUserKpis() {

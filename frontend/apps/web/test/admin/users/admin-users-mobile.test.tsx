@@ -206,13 +206,15 @@ describe('회원 목록 — 모바일', () => {
     await waitFor(() => expect(screen.getByTestId('header-summary')).toHaveTextContent('전체 3,012명 · 이용 정지 —'));
   });
 
-  it('상태와 관리자만 알약은 주소로 간다', async () => {
+  it('상태와 관리자만 알약, 쪽수는 주소로 간다', async () => {
     const user = userEvent.setup();
     renderPage();
     await user.click(await screen.findByRole('button', { name: '이용 정지 1' }));
     expect(navigation.replace).toHaveBeenLastCalledWith('/admin/users?status=SUSPENDED', { scroll: false });
     await user.click(screen.getByRole('button', { name: '관리자만' }));
     expect(navigation.replace).toHaveBeenLastCalledWith('/admin/users?role=ADMIN', { scroll: false });
+    await user.click(screen.getByRole('button', { name: '다음' }));
+    expect(navigation.replace).toHaveBeenLastCalledWith('/admin/users?page=2', { scroll: false });
   });
 });
 
@@ -228,6 +230,7 @@ describe('회원 상세 시트 — 모바일', () => {
     fireEvent.click(within(sheet).getByRole('button', { name: '닫기' }));
     await pressOutside();
     expect(screen.getByRole('dialog', { name: '회원 상세' })).toBeInTheDocument();
+    expect(revealPhone).toBeEnabled();
 
     passDoubleTapWindow();
     expect(actions).toHaveLength(0);
@@ -257,6 +260,8 @@ describe('회원 상세 시트 — 모바일', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: '취소' }));
     await pressOutside();
     expect(screen.getByRole('dialog', { name: title })).toBeInTheDocument();
+    // 나갔다면 보내는 중이라 꺼져 있다 — 요청이 도착하는 때와 무관하게 가른다.
+    expect(within(dialog).getByRole('button', { name: confirmName })).toBeEnabled();
     expect(actions).toHaveLength(0);
 
     passDoubleTapWindow();

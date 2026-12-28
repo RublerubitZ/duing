@@ -59,6 +59,8 @@ const server = setupServer(
     HttpResponse.json({ ok: true, data: { id: 1, name: '김총무', role: 'ADMIN' }, message: null }),
   ),
   http.get('*/notifications/unread-count', () => HttpResponse.json({ ok: true, data: { count: 2 }, message: null })),
+  // 회원 관리 헤더의 요약.
+  http.get('*/admin/users', () => HttpResponse.json({ ok: true, data: { content: [], totalElements: 1 }, message: null })),
 );
 // 로그아웃 후 이동은 window.location.replace(하드 이동)다 — jsdom 은 Location 을 재정의할 수 없어 전역을 스텁한다.
 const hardReplaceSpy = vi.fn();

@@ -227,8 +227,8 @@ export function AdminUsersPage() {
           <AdminUserStatusFilter
             value={statusFilter}
             onChange={(next) => syncQuery(next, 0, roleFilter)}
-            totalCount={showsPillCounts ? totalQuery.data?.totalElements : undefined}
-            suspendedCount={showsPillCounts ? suspendedQuery.data?.totalElements : undefined}
+            totalCount={showsPillCounts && totalQuery.isSuccess ? totalQuery.data.totalElements : undefined}
+            suspendedCount={showsPillCounts && suspendedQuery.isSuccess ? suspendedQuery.data.totalElements : undefined}
           />
           <button
             type="button"

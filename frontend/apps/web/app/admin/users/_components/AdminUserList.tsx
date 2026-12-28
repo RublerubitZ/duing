@@ -1,13 +1,12 @@
 'use client';
 
-import { ChevronRight } from 'lucide-react';
-
 import {
   COLLEGE_DISPLAY_NAME,
   GRADE_DISPLAY_NAME,
   isCollege,
   type AdminUserSearchResult,
 } from '@duing/types';
+import { ChevronRight } from 'lucide-react';
 
 import { USER_ROLE_LABEL } from './AdminUsersTable';
 import { UserStatusBadge } from './UserStatusBadge';
@@ -45,7 +44,7 @@ export function AdminUserList({ items, onOpenDetail }: Props) {
               <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <span className="text-[15px] font-semibold leading-snug text-ink-deep">{user.name}</span>
                 {user.status === 'SUSPENDED' && <UserStatusBadge status={user.status} />}
-                {user.role !== 'STUDENT' && (
+                {user.role && user.role !== 'STUDENT' && (
                   <span className="rounded-full bg-ink px-2 py-0.5 text-xs font-semibold text-paper">
                     {/* 모르는 역할 값도 표처럼 원문으로 보인다. */}
                     {USER_ROLE_LABEL[user.role] ?? user.role}
