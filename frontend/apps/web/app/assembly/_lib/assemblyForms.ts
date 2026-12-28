@@ -30,7 +30,7 @@ export const taxiPotFormSchema = z.object({
   fare: z
     .string()
     .trim()
-    .regex(/^[\d,]*\d[\d,]*$/, '교통비를 숫자로 입력해 주세요.')
+    .regex(/^(\d+|\d{1,3}(,\d{3})+)$/, '교통비를 숫자로 입력해 주세요.')
     .refine((value) => fareAmount(value) >= 1 && fareAmount(value) <= MAX_FARE, '1원부터 1,000,000원까지 입력할 수 있어요.'),
   openChatUrl: z
     .string()
