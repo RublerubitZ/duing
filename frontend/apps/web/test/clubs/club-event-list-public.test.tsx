@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { setupServer } from 'msw/node';
 import { http, HttpResponse } from 'msw';
 import { createApiClient } from '@duing/api';
-import { ApiClientProvider } from '@duing/hooks';
+import { ApiClientProvider, clubEventKeys } from '@duing/hooks';
 import type { ClubEventCard, ClubEventDetail, MyClubMembership } from '@duing/types';
 
 const navigation = vi.hoisted(() => ({ search: '' }));
@@ -57,8 +57,9 @@ const membership = (canPostEvent: boolean): MyClubMembership => ({
   },
 });
 
-function renderPage(page: React.ReactNode, canPostEvent = true) {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+const createQueryClient = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+function renderPage(page: React.ReactNode, canPostEvent = true, queryClient = createQueryClient()) {
   return render(
     <QueryClientProvider client={queryClient}>
       <ApiClientProvider client={apiClient}>
@@ -87,6 +88,40 @@ describe('동아리 일정 목록 — 공개 상태', () => {
 
     expect(await publicSwitch()).toBeChecked();
     expect(screen.getByRole('img', { name: '행사 포스터' })).toHaveAttribute('src', detail.posterImageUrl);
+  });
+
+  it('그사이 바뀐 행사는 캐시의 옛 상세가 아니라 새로 받은 값으로 수정 창을 연다', async () => {
+    const queryClient = createQueryClient();
+    queryClient.setQueryData<ClubEventDetail>(clubEventKeys.detail(7, 1), {
+      ...detail, title: '옛 제목', publicStatus: 'PRIVATE', posterImageUrl: null,
+      management: { isPublic: false, hiddenAt: null, hiddenReason: null, lastEditedAt: null, lastEditReason: null },
+    });
+    renderPage(<ClubMemberEventsPage />, true, queryClient);
+    const rows = await screen.findAllByRole('listitem');
+    await userEvent.click(within(rows[0]!).getByRole('button', { name: '수정' }));
+
+    expect(await publicSwitch()).toBeChecked();
+    expect(screen.getByDisplayValue('정기공연')).toBeInTheDocument();
+    expect(screen.queryByDisplayValue('옛 제목')).not.toBeInTheDocument();
+  });
+
+  it('상세를 받는 동안 수정을 한 번 더 눌러도 창이 열린다', async () => {
+    let releaseDetail: () => void = () => {};
+    const detailGate = new Promise<void>((resolve) => {
+      releaseDetail = resolve;
+    });
+    server.use(
+      http.get('*/clubs/7/events/1', async () => {
+        await detailGate;
+        return envelope(detail);
+      }),
+    );
+    renderPage(<ClubMemberEventsPage />);
+    const rows = await screen.findAllByRole('listitem');
+    await userEvent.dblClick(within(rows[0]!).getByRole('button', { name: '수정' }));
+    releaseDetail();
+
+    expect(await publicSwitch()).toBeChecked();
   });
 
   it('?compose=public 으로 들어오면 공개가 켜진 작성 창을 열고 주소에서 그 값을 지운다', async () => {

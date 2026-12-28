@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useClubEventDetailQuery, useClubEventListQuery, useRemoveClubEventMutation } from '@duing/hooks';
+import { useQueryClient } from '@tanstack/react-query';
+import { clubEventKeys, useClubEventDetailQuery, useClubEventListQuery, useRemoveClubEventMutation } from '@duing/hooks';
 import type { ClubEventCard as Event } from '@duing/types';
 import { ConfirmDialog } from '@/app/_components/ConfirmDialog';
 import { ListRowsSkeleton } from '@/components/loading/Skeleton';
@@ -16,6 +17,7 @@ type Props = {
 };
 
 export function ClubEventList({ clubId, opensPublicCompose = false }: Props) {
+  const queryClient = useQueryClient();
   const { permissions } = useMembership();
   const { data: events = [], isLoading } = useClubEventListQuery(clubId);
   const removeMutation = useRemoveClubEventMutation(clubId);
@@ -32,6 +34,7 @@ export function ClubEventList({ clubId, opensPublicCompose = false }: Props) {
     if (!opensPublicCompose) return;
     // 창보다 주소를 먼저 정리한다 — 남겨 두면 새로고침·뒤로가기마다 창이 다시 열리고, 창이 열린 뒤에 바꾸면 이탈 판정
     // (useFormModalClose 의 openedPath)이 다른 페이지로 간 것으로 읽는다.
+    // null 을 넘겨도 되는 전제 — Next 는 history 를 Router 의 effect 에서 감싸 하이드레이션 커밋에서 먼저 돌면 라우터 상태가 지워지지만, 이 컴포넌트는 MemberAccessGuard 가 멤버십 응답 뒤에 마운트해 그 뒤에 돈다.
     window.history.replaceState(null, '', window.location.pathname);
     if (canPostEvent) setCompose('public');
   }, [opensPublicCompose, canPostEvent]);
@@ -43,6 +46,14 @@ export function ClubEventList({ clubId, opensPublicCompose = false }: Props) {
       </section>
     );
   }
+
+  const startEditing = (event: Event) => {
+    // 이미 여는 중이면 그대로 둔다 — 받고 있는 상세를 지우면 요청이 취소되고, 같은 일정이라 다시 그리지도 않아 창이 열리지 않는다.
+    if (editing?.id === event.id) return;
+    // 수정 창은 처음 받은 값으로만 칸을 채운다 — 캐시의 옛 상세로 열면 그사이 바뀐 공개 여부·총동연 수정을 되돌려 저장한다.
+    queryClient.removeQueries({ queryKey: clubEventKeys.detail(clubId, event.id) });
+    setEditing(event);
+  };
 
   const confirmDelete = () => {
     if (!deleting) return;
@@ -83,7 +94,7 @@ export function ClubEventList({ clubId, opensPublicCompose = false }: Props) {
               event={event}
               canEdit={permissions.canEditEvent}
               canDelete={permissions.canDeleteEvent}
-              onEdit={() => setEditing(event)}
+              onEdit={() => startEditing(event)}
               onDelete={() => setDeleting(event)}
             />
           ))}
