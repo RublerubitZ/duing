@@ -205,15 +205,37 @@ describe('처리 요청 상세 — 모바일', () => {
     expect(screen.getAllByRole('button')).toEqual([within(bar).getByRole('button', { name: '신고 처리' })]);
   });
 
-  it('처리된 요청 — 처리자·일시·메모를 보여 주고 고정 바가 없다', async () => {
+  it.each([
+    { name: '신고', page: <AdminReportDetailPage reportId={2} />, badge: '해결' },
+    { name: '홍보 요청', page: <AdminPromotionRequestDetailPage requestId={3} />, badge: '수락' },
+    { name: '회장 승계', page: <AdminSuccessionDetailPage requestId={4} />, badge: '승인' },
+  ])('처리된 $name — 처리자·일시·메모를 보여 주고 고정 바가 없다', async ({ page, badge }) => {
+    report = { ...report, status: 'RESOLVED', actionNote: '확인했습니다.', ...HANDLED };
+    promotion = { ...promotion, status: 'ACCEPTED', actionNote: '확인했습니다.', ...HANDLED };
     succession = { ...succession, status: 'APPROVED', actionNote: '확인했습니다.', ...HANDLED };
-    renderPage(<AdminSuccessionDetailPage requestId={4} />);
+    renderPage(page);
 
     expect(await screen.findByText('총동연 관리자 (ID: 1)')).toBeInTheDocument();
-    ['승인', '2026.12.27 11:00', '확인했습니다.', '(없음)'].forEach((text) =>
-      expect(screen.getByText(text)).toBeInTheDocument(),
-    );
+    [badge, '2026.12.27 11:00', '확인했습니다.'].forEach((text) => expect(screen.getByText(text)).toBeInTheDocument());
     expect(screen.queryByRole('region')).not.toBeInTheDocument();
+  });
+
+  it('홍보 요청 — 제안 배너 원본과 제안 링크를 새 탭으로 연다', async () => {
+    promotion = {
+      ...promotion,
+      suggestedBannerImageUrl: 'https://example.com/banner.png',
+      suggestedLinkUrl: 'https://example.com/concert',
+    };
+    renderPage(<AdminPromotionRequestDetailPage requestId={3} />);
+
+    const original = await screen.findByRole('link', { name: '원본 보기' });
+    const suggestedLink = screen.getByRole('link', { name: 'https://example.com/concert' });
+    expect(original).toHaveAttribute('href', 'https://example.com/banner.png');
+    expect(suggestedLink).toHaveAttribute('href', 'https://example.com/concert');
+    [original, suggestedLink].forEach((link) => {
+      expect(link).toHaveAttribute('target', '_blank');
+      expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    });
   });
 
   it('홍보 요청 — 안전하지 않은 제안 주소는 링크로 만들지 않는다', async () => {
@@ -243,14 +265,16 @@ describe('처리 요청 상세 — 모바일', () => {
     expect(document.activeElement).toHaveTextContent(head);
   });
 
-  it('창이 막 열렸을 때의 확정은 무시한다 — 고정 바를 두 번 두드려도 처리되지 않는다', async () => {
+  it('창이 막 열렸을 때의 확정과 취소는 무시한다 — 고정 바를 두 번 두드려도 처리되거나 닫히지 않는다', async () => {
     const user = userEvent.setup();
     renderPage(<AdminReportDetailPage reportId={2} />);
     await user.click(await screen.findByRole('button', { name: '신고 처리' }));
     const submitButton = await screen.findByRole('button', { name: '해결로 처리' });
 
     await user.click(submitButton);
+    await user.click(screen.getByRole('button', { name: '취소' }));
     expect(decisions).toEqual([]);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
 
     passDoubleTapWindow();
     await user.click(submitButton);

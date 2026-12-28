@@ -97,7 +97,6 @@ export function AdminReportDetailPage({ reportId }: Props) {
             ...(report.handledAt ? [{ label: '처리 일시', value: formatDateTimeKst(report.handledAt) }] : []),
           ]}
           actionNote={report.actionNote}
-          isActionable={report.status === 'PENDING'}
         />
       ) : (
         <div className="rounded-xl bg-paper p-6 space-y-5 forced-colors:border">

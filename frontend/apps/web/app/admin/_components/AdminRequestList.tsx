@@ -33,7 +33,7 @@ export function AdminRequestList({ items, emptyText }: Props) {
         <li key={item.id}>
           <Link
             href={item.href}
-            className="block rounded-lg bg-paper p-4 text-[13px] text-charcoal-2 outline-none [overflow-wrap:anywhere] focus-visible:ring-2 focus-visible:ring-ink forced-colors:border"
+            className="block rounded-lg bg-paper p-4 text-[13px] text-charcoal-2 [overflow-wrap:anywhere] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink forced-colors:border"
           >
             <span className="flex items-start justify-between gap-3">
               <span className="min-w-0 break-keep text-[15px] font-semibold leading-snug text-ink-deep">

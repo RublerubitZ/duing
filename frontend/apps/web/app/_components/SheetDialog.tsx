@@ -19,7 +19,6 @@ type SheetDialogContentProps = {
   description: ReactNode;
   /** 요청이 나가 있는 동안 닫기를 막는다(DialogContent busy). */
   busy: boolean;
-  className?: string;
   descriptionClassName?: string;
   children: ReactNode;
 };
@@ -34,7 +33,6 @@ export function SheetDialogContent({
   title,
   description,
   busy,
-  className,
   descriptionClassName,
   children,
 }: SheetDialogContentProps) {
@@ -44,10 +42,7 @@ export function SheetDialogContent({
       busy={busy}
       // transform-none: 0 만큼 옮긴 transform 도 안쪽 fixed 확인 창(납부 기록 취소)을 시트에 가둔다.
       // scroll-p*: 오류 칸으로 초점이 갈 때 위아래에 붙은 줄에 가려지지 않게 한다.
-      className={cn(
-        'max-w-md max-md:inset-x-0 max-md:bottom-0 max-md:top-auto max-md:block max-md:max-h-[90dvh] max-md:max-w-none max-md:transform-none max-md:scroll-pb-[calc(6rem+env(safe-area-inset-bottom))] max-md:scroll-pt-20 max-md:overflow-y-auto max-md:overscroll-contain max-md:rounded-b-none max-md:rounded-t-xl max-md:border-x-0 max-md:border-b-0 max-md:p-0 max-md:data-[state=open]:slide-in-from-bottom max-md:data-[state=open]:zoom-in-100',
-        className,
-      )}
+      className="max-w-md max-md:inset-x-0 max-md:bottom-0 max-md:top-auto max-md:block max-md:max-h-[90dvh] max-md:max-w-none max-md:transform-none max-md:scroll-pb-[calc(6rem+env(safe-area-inset-bottom))] max-md:scroll-pt-20 max-md:overflow-y-auto max-md:overscroll-contain max-md:rounded-b-none max-md:rounded-t-xl max-md:border-x-0 max-md:border-b-0 max-md:p-0 max-md:data-[state=open]:slide-in-from-bottom max-md:data-[state=open]:zoom-in-100"
     >
       {/* 모바일에서는 머리말 상자를 풀어야 제목 줄이 시트 전체를 기준으로 붙는다. */}
       <DialogHeader className="max-md:contents">

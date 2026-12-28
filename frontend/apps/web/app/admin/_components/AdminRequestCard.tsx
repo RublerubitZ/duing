@@ -20,8 +20,6 @@ type Props = {
   facts?: readonly { label: string; value: string }[];
   /** 처리한 사람이 남긴 메모. */
   actionNote?: string | null;
-  /** 아래 고정 바로 처리할 수 있는 상태 — 처리되면 그 바가 사라진다. */
-  isActionable: boolean;
   /** 본문 아래 이미지·링크. */
   children?: ReactNode;
 };
@@ -36,18 +34,17 @@ export function AdminRequestCard({
   body,
   facts = [],
   actionNote,
-  isActionable,
   children,
 }: Props) {
   const headRef = useRef<HTMLDivElement>(null);
-  const wasActionableRef = useRef(isActionable);
+  const shownStatusRef = useRef(badge.label);
 
-  // 처리하면 누른 버튼이 바와 함께 사라져 초점이 body 로 빠진다 → 새 상태가 적힌 첫 줄로 옮긴다.
+  // 처리하면 누른 버튼이 사라져 초점이 body 로 빠진다 → 새 상태가 적힌 첫 줄로 옮긴다.
   useEffect(() => {
-    const isJustProcessed = wasActionableRef.current && !isActionable;
-    wasActionableRef.current = isActionable;
-    if (isJustProcessed && document.activeElement === document.body) headRef.current?.focus({ preventScroll: true });
-  }, [isActionable]);
+    if (shownStatusRef.current === badge.label) return;
+    shownStatusRef.current = badge.label;
+    if (document.activeElement === document.body) headRef.current?.focus({ preventScroll: true });
+  }, [badge.label]);
 
   return (
     <article className="space-y-4 rounded-lg bg-paper p-5 text-sm text-ink [overflow-wrap:anywhere] forced-colors:border">

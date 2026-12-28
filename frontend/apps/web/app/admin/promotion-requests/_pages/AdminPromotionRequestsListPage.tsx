@@ -81,7 +81,7 @@ function AdminPromotionRequestsList({ initialStatus }: { initialStatus: Promotio
       <div className="mb-5 max-md:mb-3 max-md:flex max-md:min-h-11 max-md:items-center max-md:justify-between max-md:gap-3">
         {isBelowMd && (
           <p className="text-[13px] text-charcoal-2">
-            {listQuery.isSuccess && `${listQuery.data.totalElements.toLocaleString()}건`}
+            {listQuery.isSuccess && `${listQuery.data.totalElements.toLocaleString('ko-KR')}건`}
           </p>
         )}
         <AdminPromotionRequestsFilterBar

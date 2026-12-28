@@ -104,7 +104,6 @@ export function AdminSuccessionDetailPage({ requestId }: Props) {
             ...(succession.handledAt ? [{ label: '처리 일시', value: formatDateTimeKst(succession.handledAt) }] : []),
           ]}
           actionNote={succession.actionNote}
-          isActionable={succession.status === 'PENDING'}
         />
       ) : (
         <div className="rounded-xl bg-paper p-6 space-y-5 forced-colors:border">

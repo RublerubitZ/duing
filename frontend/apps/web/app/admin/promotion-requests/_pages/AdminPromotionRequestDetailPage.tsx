@@ -106,7 +106,6 @@ export function AdminPromotionRequestDetailPage({ requestId }: Props) {
             ...(request.handledAt ? [{ label: '처리 일시', value: formatDateTimeKst(request.handledAt) }] : []),
           ]}
           actionNote={request.actionNote}
-          isActionable={request.status === 'PENDING'}
         >
           {request.suggestedBannerImageUrl && (
             <div>

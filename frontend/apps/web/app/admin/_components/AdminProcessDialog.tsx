@@ -117,7 +117,10 @@ export function AdminProcessDialog<TStatus extends string>({
         <SheetDialogFooter status={isPending ? pendingLabel : null}>
           <button
             type="button"
-            onClick={onCancel}
+            onClick={() => {
+              // 고정 바의 왼쪽을 두 번 두드리면 두 번째가 여기 떨어져 창이 뜨자마자 닫힌다.
+              if (!justOpened()) onCancel();
+            }}
             disabled={isPending}
             className="btn btn-ghost btn-sm max-md:border max-md:border-line"
           >
