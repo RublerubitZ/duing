@@ -18,7 +18,7 @@ export function EventComposeEntry() {
 
   if (managedClubs.length === 1) {
     return (
-      <Link href={composeHref(firstClub.clubId)} className="btn btn-primary btn-sm shrink-0">
+      <Link href={composeHref(firstClub.clubId)} className="btn btn-primary btn-sm shrink-0 max-md:min-h-11">
         행사 올리기
       </Link>
     );
@@ -26,7 +26,7 @@ export function EventComposeEntry() {
 
   return (
     <>
-      <button type="button" onClick={() => setIsChoosing(true)} className="btn btn-primary btn-sm shrink-0">
+      <button type="button" onClick={() => setIsChoosing(true)} className="btn btn-primary btn-sm shrink-0 max-md:min-h-11">
         행사 올리기
       </button>
       <Dialog open={isChoosing} onOpenChange={setIsChoosing}>

@@ -25,7 +25,7 @@ export function ClubUpcomingEvents({ clubId }: { clubId: number }) {
               href={toRoute(`/events/${event.id}`)}
               className="flex items-center gap-3 rounded-[14px] bg-paper p-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ink forced-colors:border"
             >
-              <ImageWithFallback src={event.posterImageUrl} alt="" className="aspect-[3/4] w-12 shrink-0 overflow-hidden rounded-md" />
+              <ImageWithFallback src={event.posterImageUrl} alt="" loading="lazy" className="aspect-[3/4] w-12 shrink-0 overflow-hidden rounded-md" />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[15px] font-semibold text-ink">{event.title}</span>
                 <span className="mt-0.5 block truncate text-[12.5px] text-charcoal-3">

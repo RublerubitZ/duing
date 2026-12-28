@@ -77,7 +77,7 @@ export function EventsPage() {
                   void publicEvents.refetch({ cancelRefetch: false });
                   void globalEvents.refetch({ cancelRefetch: false });
                 }}
-                className="font-semibold underline"
+                className="relative font-semibold underline before:absolute before:-inset-3"
               >
                 {isRetrying ? '다시 불러오는 중' : '다시 시도'}
               </button>
@@ -102,7 +102,7 @@ export function EventsPage() {
                   <button
                     type="button"
                     onClick={() => setVisiblePastCount((count) => count + PAST_STEP)}
-                    className="btn btn-secondary btn-sm"
+                    className="btn btn-secondary btn-sm max-md:min-h-11"
                   >
                     더 보기
                   </button>

@@ -128,8 +128,8 @@ export function PublicEventDetailPage() {
                 </ClubLogo>
               </span>
               <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-ink">{event.clubName}</span>
-              <FavoriteToggleButton clubId={event.clubId} />
-              <Link href={toRoute(`/clubs/${event.clubId}`)} className="btn btn-secondary btn-sm shrink-0">
+              <FavoriteToggleButton clubId={event.clubId} className="relative before:absolute before:-inset-0.5" />
+              <Link href={toRoute(`/clubs/${event.clubId}`)} className="btn btn-secondary btn-sm shrink-0 max-md:min-h-11">
                 동아리 보기
               </Link>
             </section>
