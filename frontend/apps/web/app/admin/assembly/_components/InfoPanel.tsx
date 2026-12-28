@@ -85,14 +85,8 @@ export function InfoPanel({ info }: { info: AdminAssemblyInfo }) {
       setErrorMessage('최신 내용을 확인하지 못해 저장하지 않았어요. 다시 시도해주세요.');
       return;
     }
-    // 바뀐 내용이 도착하면 아래 안내(changedByOther)가 나온다. 안내를 보고 다시 누른 저장은 그대로 보낸다.
-    if (
-      draft &&
-      !changedByOther &&
-      JSON.stringify(latest.data.info) !== JSON.stringify(draft.base)
-    ) {
-      return;
-    }
+    // 누를 때 화면이 알던 값(info)과 다르면 멈춘다 — 새 값이 도착해 아래 안내가 나오고, 보고 다시 누르면 저장된다.
+    if (JSON.stringify(latest.data.info) !== JSON.stringify(info)) return;
     saveMutation.mutate(parsed.payload, {
       onSuccess: () => {
         discard();

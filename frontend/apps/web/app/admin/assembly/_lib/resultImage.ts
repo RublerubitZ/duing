@@ -50,9 +50,11 @@ export function resultLines({ info, quorum, notices }: AdminAssembly): Line[] {
       return [
         line(`${index + 1}. ${title}`, 38, 700, CREAM, 64),
         line(
-          vote
-            ? `${AGENDA_VOTE_STATUS_LABELS[vote.status]} · 찬성 ${formatCount(vote.approve)} · 반대 ${formatCount(vote.against)} · 기권 ${formatCount(vote.abstain)}`
-            : '표결 전',
+          vote?.status === 'VOTING'
+            ? AGENDA_VOTE_STATUS_LABELS.VOTING
+            : vote
+              ? `${AGENDA_VOTE_STATUS_LABELS[vote.status]} · 찬성 ${formatCount(vote.approve)} · 반대 ${formatCount(vote.against)} · 기권 ${formatCount(vote.abstain)}`
+              : '표결 전',
           38,
           600,
           MUTED,
@@ -99,7 +101,8 @@ export async function createResultImage(assembly: AdminAssembly): Promise<Blob> 
   const { fontFamily } = getComputedStyle(document.body);
   const lines = resultLines(assembly);
   const fontOf = ({ size, weight }: Line) => `${weight} ${size}px ${fontFamily}`;
-  await Promise.all(lines.map((line) => document.fonts.load(fontOf(line), line.text)));
+  // 글꼴을 못 받아도 기기 글꼴로 그린다.
+  await Promise.allSettled(lines.map((line) => document.fonts.load(fontOf(line), line.text)));
 
   const rows = lines.flatMap((line) => {
     context.font = fontOf(line);
