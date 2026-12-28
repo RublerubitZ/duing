@@ -35,7 +35,8 @@ type Props = {
   registrationQuery: UseQueryResult<AdminClubRegistration | null, unknown>;
 };
 
-const HEADING_ID = 'admin-club-registration-heading';
+/** 구역 제목 — 운영 상태 카드가 재심사 뒤 여기로 초점을 보낸다. */
+export const REGISTRATION_HEADING_ID = 'admin-club-registration-heading';
 
 // 학생 신청용 창 설명 — STATUS_ACTIONS 의 기본 설명(거절: '동아리장은 정보를 보완해 재심사…')은 총동연이 만든 동아리 기준이라 덮는다.
 // 버튼 순서는 시안대로 거절 → 승인이다 — 공용 STATUS_ACTIONS(승인 → 거절, 목록 화면이 쓴다)는 그대로 두고
@@ -180,11 +181,11 @@ export function AdminClubRegistrationSection({ club, registrationQuery }: Props)
     // 조회 중에도 자리를 잡지 않는다(대부분의 동아리는 학생 신청이 아니라 빈 자리가 깜빡인다).
     if (!registrationQuery.isError) return null;
     return (
-      <section aria-labelledby={HEADING_ID} className="rounded-lg bg-white p-5 forced-colors:border">
-        <h2 id={HEADING_ID} className="text-[15px] font-semibold text-ink">신청 자료</h2>
+      <section aria-labelledby={REGISTRATION_HEADING_ID} className="rounded-lg bg-white p-5 forced-colors:border">
+        <h2 id={REGISTRATION_HEADING_ID} className="text-[15px] font-semibold text-ink">신청 자료</h2>
         <div role="alert" className="mt-2 text-[13px] text-coral-deep">
           <p>신청 자료를 불러오지 못했습니다.</p>
-          <button type="button" onClick={() => void registrationQuery.refetch()} className="btn btn-ghost btn-sm mt-1.5">
+          <button type="button" onClick={() => void registrationQuery.refetch()} className="btn btn-ghost btn-sm mt-1.5 max-md:min-h-11">
             다시 시도
           </button>
         </div>
@@ -194,10 +195,10 @@ export function AdminClubRegistrationSection({ club, registrationQuery }: Props)
 
   const isUnderReview = club.status === 'PENDING_APPROVAL';
   return (
-    <section aria-labelledby={HEADING_ID} className="space-y-4 rounded-lg bg-white p-5 forced-colors:border">
+    <section aria-labelledby={REGISTRATION_HEADING_ID} className="space-y-4 rounded-lg bg-white p-5 forced-colors:border">
       <div className="flex flex-wrap items-center gap-2">
         {/* 승인·거절 뒤 포커스가 오는 자리 — 선례 WeeklyReviewSection 제목(tabIndex -1 + outline-none). */}
-        <h2 ref={headingRef} id={HEADING_ID} tabIndex={-1} className="text-[15px] font-semibold text-ink outline-none">
+        <h2 ref={headingRef} id={REGISTRATION_HEADING_ID} tabIndex={-1} className="text-[15px] font-semibold text-ink outline-none">
           신청 자료
         </h2>
         {/* 구분 · 신청 일시 · 신청자 한 줄(시안). PC 에서는 제목 줄 오른쪽 끝, 좁은 화면에서는 제목 아래로 내려간다. */}
@@ -228,7 +229,7 @@ export function AdminClubRegistrationSection({ club, registrationQuery }: Props)
                 registration.requester ? `${registration.requester.name} 님이` : '신청자가'
               } 운영진 콘솔을 쓸 수 있어요.`}
             </p>
-            <div className="ml-auto flex gap-2">
+            <div className="ml-auto flex gap-2 max-md:w-full max-md:[&>button]:min-h-12 max-md:[&>button]:flex-1">
               {REGISTRATION_REVIEW_ACTIONS.map((statusAction) => (
                 <button
                   key={statusAction.nextStatus}
@@ -264,7 +265,7 @@ export function AdminClubRegistrationSection({ club, registrationQuery }: Props)
       ) : (
         // 승인·반려 뒤에는 접어 둔다 — 요약 줄에 처리일·결과와 파기 예정일(파기 뒤에는 파기 사실)을 보인다.
         <details>
-          <summary className="cursor-pointer text-[13px] text-charcoal-2 hover:text-ink">
+          <summary className="cursor-pointer text-[13px] text-charcoal-2 hover:text-ink max-md:py-3">
             {registrationSummaryText(registration, club.status)}
           </summary>
           <div className="mt-4">
@@ -291,7 +292,8 @@ function RegistrationBody({ club, registration }: { club: ClubDetail; registrati
   const advisor = advisorCell(registration);
   return (
     <div className="space-y-5">
-      <div className="grid gap-5 md:grid-cols-[minmax(0,1fr)_300px]">
+      {/* grid-cols-1 = minmax(0,1fr) — 없으면 줄바꿈하지 않는 미리보기 카드의 이름이 모바일에서 칸을 상자 밖까지 넓힌다. */}
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-[minmax(0,1fr)_300px]">
         <div className="space-y-4">
           <div className="space-y-2">
             <h3 id={REQUIREMENT_CHECKS_TITLE_ID} className="text-[13px] font-semibold text-ink">요건 점검</h3>
@@ -391,7 +393,7 @@ function RegistrationBylaws({ registration }: { registration: AdminClubRegistrat
             // 보이는 글자는 시안대로 '전체 보기' — 접근 이름에는 무엇을 펴는지 붙인다(보이는 글자를 포함한다).
             aria-label={isExpanded ? '회칙 접기' : '회칙 전체 보기'}
             onClick={() => setIsExpanded((wasExpanded) => !wasExpanded)}
-            className="btn btn-ghost btn-sm ml-auto"
+            className="btn btn-ghost btn-sm ml-auto max-md:min-h-11"
           >
             {isExpanded ? '접기' : '전체 보기'}
           </button>
@@ -473,7 +475,7 @@ function RegistrationRoster({
   const members = registration.members ?? [];
   return (
     <div className="space-y-2">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex items-center justify-between gap-2 max-md:[&>button]:min-h-11 max-md:[&>button]:shrink-0">
         <div className="flex flex-wrap items-baseline gap-x-1.5">
           {/* 제목은 시안대로 '회원 명단'이다 — 아래 실제 가입 회원 섹션의 제목은 '회원 n명'이다. */}
           <h3 id={ROSTER_HEADING_ID} className="text-[13px] font-semibold text-ink">{`회원 명단 ${members.length}명`}</h3>

@@ -19,11 +19,13 @@ import { collegeDisplayName } from '@/app/_lib/college';
 import { clubMemberRoleLabel } from '@/app/_lib/clubMemberRoleLabel';
 import { tagLabel } from '@/app/_lib/tags';
 import { useDebouncedValue } from '@/app/_lib/useDebouncedValue';
+import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
 import { ClubInfoForm } from '@/app/manage/clubs/[clubId]/info/_components/ClubInfoForm';
 import { cn } from '../../../../_lib/cn';
 import { ClubLogo } from '../../../../_components/ClubLogo';
 import { STATUS_BADGE_CLASS, STATUS_LABEL } from '../../_lib/clubStatus';
 import { AdminAssignLeaderCard } from '../_components/AdminAssignLeaderCard';
+import { AdminClubOperationCard } from '../_components/AdminClubOperationCard';
 import { AdminClubRegistrationSection } from '../_components/AdminClubRegistrationSection';
 import { ArrowLeft } from '@/components/duing/Icon';
 
@@ -93,6 +95,7 @@ export function AdminClubDetailPage({ clubId }: Props) {
   // 섹션의 isGone 과 같은 조건 — 다시 받기가 404 로 실패해도 쿼리에 직전 data 가 남아, data 만 보면 제목 옆 배지가 남는다.
   const isRegistrationGone = registrationQuery.error instanceof ApiError && registrationQuery.error.status === 404;
   const updateMutation = useAdminUpdateClubMutation(clubId);
+  const isBelowMd = useIsBelowMd();
 
   const [editing, setEditing] = useState(false);
   const [memberSearch, setMemberSearch] = useState('');
@@ -151,22 +154,22 @@ export function AdminClubDetailPage({ clubId }: Props) {
                 </span>
               )}
             </div>
-            <div className="ml-auto flex items-center gap-3">
+            <div className="ml-auto flex items-center gap-3 max-md:ml-0 max-md:w-full max-md:flex-wrap max-md:gap-2">
               <Link
                 href={`/admin/clubs/${clubId}/activity-log`}
-                className="text-[13px] text-ink hover:underline"
+                className="text-[13px] text-ink hover:underline max-md:inline-flex max-md:min-h-11 max-md:items-center max-md:rounded-full max-md:bg-paper max-md:px-4"
               >
                 활동 이력
               </Link>
               <Link
                 href={`/admin/clubs/${clubId}/join-codes`}
-                className="text-[13px] text-ink hover:underline"
+                className="text-[13px] text-ink hover:underline max-md:inline-flex max-md:min-h-11 max-md:items-center max-md:rounded-full max-md:bg-paper max-md:px-4"
               >
                 가입 링크
               </Link>
               <Link
                 href={`/admin/clubs/${clubId}/member-history`}
-                className="text-[13px] text-ink hover:underline"
+                className="text-[13px] text-ink hover:underline max-md:inline-flex max-md:min-h-11 max-md:items-center max-md:rounded-full max-md:bg-paper max-md:px-4"
               >
                 권한 변경 이력
               </Link>
@@ -201,24 +204,38 @@ export function AdminClubDetailPage({ clubId }: Props) {
                 <button
                   type="button"
                   onClick={() => setEditing(true)}
-                  className="btn btn-primary text-[13px]"
+                  // 모바일은 글자 버튼 — 운영 상태 카드의 버튼이 이 화면의 주 버튼이다.
+                  className="btn btn-primary text-[13px] max-md:-my-2 max-md:-mr-3 max-md:min-h-11 max-md:bg-transparent max-md:px-3 max-md:py-0 max-md:text-ink max-md:underline max-md:underline-offset-4"
                 >
                   수정
                 </button>
               </div>
-              <dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-3">
-                <div>
+              <dl className="grid grid-cols-1 gap-x-6 gap-y-2 text-sm md:grid-cols-3">
+                <div className="max-md:grid max-md:grid-cols-[72px_minmax(0,1fr)] max-md:items-baseline max-md:py-1">
                   <dt className="text-[11px] font-semibold text-charcoal-3">카테고리</dt>
                   <dd className="text-charcoal">{CATEGORY_LABEL[club.category] ?? club.category}</dd>
                 </div>
                 {club.division && (
-                  <div>
+                  <div className="max-md:grid max-md:grid-cols-[72px_minmax(0,1fr)] max-md:items-baseline max-md:py-1">
                     <dt className="text-[11px] font-semibold text-charcoal-3">분류</dt>
                     <dd className="text-charcoal">{club.division}</dd>
                   </div>
                 )}
+                {/* 모바일은 회원 목록이 한참 아래라 회장과 인원을 여기서 먼저 보인다. */}
+                {isBelowMd && (
+                  <>
+                    <div className="max-md:grid max-md:grid-cols-[72px_minmax(0,1fr)] max-md:items-baseline max-md:py-1">
+                      <dt className="text-[11px] font-semibold text-charcoal-3">회장</dt>
+                      <dd className="text-charcoal">{membersQuery.data ? (currentLeaderName ?? '회장 정보 없음') : '—'}</dd>
+                    </div>
+                    <div className="max-md:grid max-md:grid-cols-[72px_minmax(0,1fr)] max-md:items-baseline max-md:py-1">
+                      <dt className="text-[11px] font-semibold text-charcoal-3">회원</dt>
+                      <dd className="text-charcoal">{membersQuery.data ? `${membersQuery.data.length}명` : '—'}</dd>
+                    </div>
+                  </>
+                )}
                 {club.tags.length > 0 && (
-                  <div className="col-span-2 sm:col-span-3">
+                  <div className="md:col-span-3">
                     <dt className="text-[11px] font-semibold text-charcoal-3">태그</dt>
                     <dd className="flex flex-wrap gap-1 mt-0.5">
                       {club.tags.map((tag) => (
@@ -233,7 +250,7 @@ export function AdminClubDetailPage({ clubId }: Props) {
                   </div>
                 )}
                 {club.description && (
-                  <div className="col-span-2 sm:col-span-3">
+                  <div className="md:col-span-3">
                     <dt className="text-[11px] font-semibold text-charcoal-3">설명</dt>
                     <dd>
                       <ClubDescription description={club.description} />
@@ -252,6 +269,14 @@ export function AdminClubDetailPage({ clubId }: Props) {
                 )}
               </dl>
             </section>
+
+            {isBelowMd && (
+              <AdminClubOperationCard
+                club={club}
+                registrationQuery={registrationQuery}
+                isClubStale={detailQuery.isFetching || detailQuery.isError}
+              />
+            )}
 
             {/* 회원 */}
             <section data-pagination-anchor="" className="rounded-lg border border-line bg-graysoft p-5 space-y-4 scroll-mt-16 md:scroll-mt-6">
@@ -273,7 +298,7 @@ export function AdminClubDetailPage({ clubId }: Props) {
                   }}
                   placeholder="이름·학번·전공 검색"
                   aria-label="회원 검색"
-                  className="w-full max-w-[240px] rounded-md border border-field bg-white px-3 py-1.5 text-sm focus:border-ink focus:ring-[3px] focus:ring-ink/15 focus:outline-none"
+                  className="w-full max-w-[240px] rounded-md border border-field bg-white px-3 py-1.5 text-sm focus:border-ink focus:ring-[3px] focus:ring-ink/15 focus:outline-none max-md:min-h-11 max-md:max-w-none"
                 />
               </div>
 
