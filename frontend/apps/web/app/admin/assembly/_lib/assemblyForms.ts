@@ -16,6 +16,7 @@ import {
   formatAgendaItem,
   isDecidedStatus,
   parseAgendaItem,
+  sumVotes,
   type AgendaVoteStatus,
 } from '@/app/assembly/_lib/agendaVote';
 
@@ -46,6 +47,8 @@ export type AgendaLine = {
   against: string;
   abstain: string;
   invalid: string;
+  /** 총 투표수 — 비워 두면 표의 합으로 계산한다. */
+  total: string;
   /** 의결 시각 `HH:MM` — 비워 두면 총회 기록에 나오지 않는다. */
   decidedAt: string;
 };
@@ -60,36 +63,50 @@ export function newAgendaLine(id: number, agendaItem = ''): AgendaLine {
     against: String(vote?.against ?? 0),
     abstain: String(vote?.abstain ?? 0),
     invalid: String(vote?.invalid ?? 0),
+    total: countText(vote?.total ?? null),
     decidedAt: vote?.decidedAt ?? '',
   };
 }
 
-function toAgendaItem(line: AgendaLine): string | null {
+function toAgendaItem(line: AgendaLine, agendaNumber: number): ParsedForm<string> {
   const title = line.text.trim();
-  if (line.voteStatus === '' || title === '') return title;
+  if (line.voteStatus === '' || title === '') return { payload: title };
   if (!isDecidedStatus(line.voteStatus)) {
-    return formatAgendaItem(title, {
+    const agendaItem = formatAgendaItem(title, {
       status: line.voteStatus,
       approve: 0,
       against: 0,
       abstain: 0,
       invalid: 0,
+      total: null,
       decidedAt: null,
     });
+    return { payload: agendaItem };
   }
   const approve = parseCount(line.approve);
   const against = parseCount(line.against);
   const abstain = parseCount(line.abstain);
   const invalid = parseCount(line.invalid);
-  if (approve === null || against === null || abstain === null || invalid === null) return null;
-  return formatAgendaItem(title, {
+  if (approve === null || against === null || abstain === null || invalid === null) {
+    return { error: `안건 ${agendaNumber}의 표수는 0 이상의 숫자로 입력해주세요.` };
+  }
+  const total = parseCount(line.total);
+  if (line.total.trim() !== '' && total === null) {
+    return { error: `안건 ${agendaNumber}의 총 투표수는 0 이상의 숫자로 입력해주세요.` };
+  }
+  if (total !== null && total < sumVotes({ approve, against, abstain, invalid })) {
+    return { error: `안건 ${agendaNumber}의 총 투표수가 표의 합보다 적어요. 표수를 확인해주세요.` };
+  }
+  const agendaItem = formatAgendaItem(title, {
     status: line.voteStatus,
     approve,
     against,
     abstain,
     invalid,
+    total,
     decidedAt: line.decidedAt || null,
   });
+  return { payload: agendaItem };
 }
 
 /**
@@ -135,11 +152,9 @@ export function toInfoForm(info: AdminAssemblyInfo): AssemblyInfoForm {
 export function parseInfoForm(form: AssemblyInfoForm): ParsedForm<UpdateAdminAssemblyInfoPayload> {
   const agenda: string[] = [];
   for (const [index, line] of form.agenda.entries()) {
-    const agendaItem = toAgendaItem(line);
-    if (agendaItem === null) {
-      return { error: `안건 ${index + 1}의 표수는 0 이상의 숫자로 입력해주세요.` };
-    }
-    if (agendaItem !== '') agenda.push(agendaItem);
+    const parsed = toAgendaItem(line, index + 1);
+    if ('error' in parsed) return parsed;
+    if (parsed.payload !== '') agenda.push(parsed.payload);
   }
   return {
     payload: {
