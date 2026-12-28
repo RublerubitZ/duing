@@ -324,6 +324,8 @@ describe('ClubDetailTabs', () => {
       ['왼쪽으로 벗어난 탭은 맨 앞까지 당긴다', '소개', 150, 64, 0],
       ['오른쪽으로 벗어난 탭은 끝 여유 10px 까지 당긴다', '동아리 상세정보', 150, 0, 64],
       ['다 보이는 탭은 그대로 둔다', 'Q&A', 150, 20, 20],
+      // 오른쪽 비교에서 지금 스크롤 위치를 빼먹으면 64 로 튄다.
+      ['스크롤된 상태에서 다 보이는 끝 탭은 그대로 둔다', '동아리 상세정보', 150, 60, 60],
       ['탭 줄이 넘치지 않으면 그대로 둔다', '동아리 상세정보', 378, 0, 0],
     ])('%s', async (_label, tabName, scrollerClientWidth, initialScrollLeft, expectedScrollLeft) => {
       mockLayout(scrollerClientWidth);
