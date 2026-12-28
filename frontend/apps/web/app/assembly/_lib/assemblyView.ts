@@ -67,11 +67,12 @@ export function liveStreamHref(notices: readonly Pick<AssemblyPost, 'body'>[]): 
 /** 관리자 '현황' 탭이 올리는 공지 제목 — 공개 화면은 이 제목으로 충족 시각을 찾는다. */
 export const QUORUM_REACHED_NOTICE_TITLE = '개회 정족수 충족';
 
-/** 정족수 충족 공지 본문의 첫 `HH:MM` — 공지를 내리거나 고치면 화면도 따라간다. 없으면 null. */
-export function quorumReachedTime(
+/** 제목이 같은 공지 본문의 첫 `HH:MM` — 공지를 내리거나 고치면 화면도 따라간다. 없으면 null. */
+export function noticeTime(
   notices: readonly Pick<AssemblyPost, 'title' | 'body'>[],
+  noticeTitle: string,
 ): string | null {
-  const notice = notices.find(({ title }) => title === QUORUM_REACHED_NOTICE_TITLE);
+  const notice = notices.find(({ title }) => title === noticeTitle);
   return notice ? (/\d{1,2}:\d{2}/.exec(notice.body)?.[0] ?? null) : null;
 }
 

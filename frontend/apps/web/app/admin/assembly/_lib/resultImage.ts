@@ -5,10 +5,12 @@ import {
   hasVoteCounts,
   parseAgendaItem,
 } from '@/app/assembly/_lib/agendaVote';
+import { OPENED_NOTICE_TITLE } from '@/app/assembly/_lib/assemblyProgress';
 import {
   formatAssemblyDateTime,
   formatCount,
-  quorumReachedTime,
+  noticeTime,
+  QUORUM_REACHED_NOTICE_TITLE,
 } from '@/app/assembly/_lib/assemblyView';
 
 type Line = { text: string; size: number; weight: number; color: string; gapBefore: number };
@@ -31,7 +33,9 @@ export function resultLines({ info, quorum, notices }: AdminAssembly): Line[] {
     color,
     gapBefore,
   });
-  const reachedTime = quorumReachedTime(notices.filter(({ visible }) => visible));
+  const visibleNotices = notices.filter(({ visible }) => visible);
+  const reachedTime = noticeTime(visibleNotices, QUORUM_REACHED_NOTICE_TITLE);
+  const openedTime = noticeTime(visibleNotices, OPENED_NOTICE_TITLE);
   const whenWhere = [info.startsAt && formatAssemblyDateTime(info.startsAt), info.place];
   return [
     line('대구대학교 학생총회', 76, 800, CREAM, 0),
@@ -42,7 +46,7 @@ export function resultLines({ info, quorum, notices }: AdminAssembly): Line[] {
       ? []
       : [
           line(
-            `개회 정족수 ${formatCount(quorum.target)}명${reachedTime ? ` · ${reachedTime} 충족` : ''}`,
+            `개회 정족수 ${formatCount(quorum.target)}명${reachedTime ? ` · ${reachedTime} 충족` : ''}${openedTime ? ` · ${openedTime} 개회` : ''}`,
             34,
             600,
             CREAM,
