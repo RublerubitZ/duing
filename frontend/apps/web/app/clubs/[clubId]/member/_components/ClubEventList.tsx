@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useClubEventDetailQuery, useClubEventListQuery, useRemoveClubEventMutation } from '@duing/hooks';
 import type { ClubEventCard as Event } from '@duing/types';
 import { ConfirmDialog } from '@/app/_components/ConfirmDialog';
@@ -9,19 +9,32 @@ import { useMembership } from './MembershipContext';
 import { ClubEventCard } from './ClubEventCard';
 import { ClubEventFormModal } from './ClubEventFormModal';
 
-type Props = { clubId: number };
+type Props = {
+  clubId: number;
+  /** 주소의 ?compose=public — '행사 올리기' 로 들어왔다. */
+  opensPublicCompose?: boolean;
+};
 
-export function ClubEventList({ clubId }: Props) {
+export function ClubEventList({ clubId, opensPublicCompose = false }: Props) {
   const { permissions } = useMembership();
   const { data: events = [], isLoading } = useClubEventListQuery(clubId);
   const removeMutation = useRemoveClubEventMutation(clubId);
 
-  const [composeOpen, setComposeOpen] = useState(false);
+  const [compose, setCompose] = useState<'closed' | 'member' | 'public'>('closed');
   const [editing, setEditing] = useState<Event | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<Event | null>(null);
   // 목록 카드에는 description 이 없으므로, 수정 시 상세를 시드해야 사용자가 기존 설명을 보고 편집/비우기할 수 있다.
   const { data: editingDetail } = useClubEventDetailQuery(clubId, editing?.id ?? null);
+
+  const canPostEvent = permissions.canPostEvent;
+  useEffect(() => {
+    if (!opensPublicCompose) return;
+    // 창보다 주소를 먼저 정리한다 — 남겨 두면 새로고침·뒤로가기마다 창이 다시 열리고, 창이 열린 뒤에 바꾸면 이탈 판정
+    // (useFormModalClose 의 openedPath)이 다른 페이지로 간 것으로 읽는다.
+    window.history.replaceState(null, '', window.location.pathname);
+    if (canPostEvent) setCompose('public');
+  }, [opensPublicCompose, canPostEvent]);
 
   if (isLoading) {
     return (
@@ -46,10 +59,10 @@ export function ClubEventList({ clubId }: Props) {
     <section className="mx-auto max-w-3xl px-6 py-6">
       <div className="mb-4 flex items-center justify-between">
         <h2 className="text-base font-semibold text-ink">일정</h2>
-        {permissions.canPostEvent && (
+        {canPostEvent && (
           <button
             type="button"
-            onClick={() => setComposeOpen(true)}
+            onClick={() => setCompose('member')}
             className="rounded-lg bg-ink px-4 py-2 text-sm font-medium text-white hover:bg-ink/90"
           >
             일정 추가
@@ -77,11 +90,12 @@ export function ClubEventList({ clubId }: Props) {
         </ul>
       )}
 
-      {composeOpen && (
+      {compose !== 'closed' && (
         <ClubEventFormModal
           mode="create"
           clubId={clubId}
-          onClose={() => setComposeOpen(false)}
+          startsPublic={compose === 'public'}
+          onClose={() => setCompose('closed')}
         />
       )}
       {editing && editingDetail && (
@@ -96,7 +110,11 @@ export function ClubEventList({ clubId }: Props) {
             startAt: editingDetail.startAt.slice(0, 16),
             endAt: editingDetail.endAt.slice(0, 16),
             location: editingDetail.location ?? '',
+            isPublic: editingDetail.management?.isPublic ?? false,
+            posterImageUrl: editingDetail.posterImageUrl ?? '',
+            linkUrl: editingDetail.linkUrl ?? '',
           }}
+          management={editingDetail.management}
           onClose={() => setEditing(null)}
         />
       )}
