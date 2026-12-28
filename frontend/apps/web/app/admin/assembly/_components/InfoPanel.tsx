@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from 'react';
 import { X } from 'lucide-react';
-import { useUpdateAdminAssemblyInfoMutation } from '@duing/hooks';
+import { useAdminAssemblyQuery, useUpdateAdminAssemblyInfoMutation } from '@duing/hooks';
 import type { AdminAssemblyInfo } from '@duing/types';
 
 import { Field } from '@/app/_components/Field';
@@ -26,6 +26,7 @@ const AGENDA_TITLE_MAX_LENGTH = 240;
 
 /** 저장이 전체 교체라 불러온 안내(info)가 있을 때만 이 폼을 그린다. */
 export function InfoPanel({ info }: { info: AdminAssemblyInfo }) {
+  const { refetch } = useAdminAssemblyQuery();
   const saveMutation = useUpdateAdminAssemblyInfoMutation();
   const { addToast } = useToast();
 
@@ -34,6 +35,7 @@ export function InfoPanel({ info }: { info: AdminAssemblyInfo }) {
     null,
   );
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [isChecking, setIsChecking] = useState(false);
   const [addedAgendaId, setAddedAgendaId] = useState<number | null>(null);
   const form = draft?.form ?? toInfoForm(info);
   // 저장 중에는 내 저장으로 바뀐 값이 먼저 도착하므로 알리지 않는다.
@@ -67,12 +69,28 @@ export function InfoPanel({ info }: { info: AdminAssemblyInfo }) {
       agenda: form.agenda.map((other) => (other.id === lineId ? { ...other, ...changes } : other)),
     });
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setErrorMessage(null);
     const parsed = parseInfoForm(form);
     if ('error' in parsed) {
       setErrorMessage(parsed.error);
+      return;
+    }
+    // 전체 교체라 다른 관리자가 방금 적은 표수를 지울 수 있다 — 저장 직전에 다시 받아, 모르고 덮는 저장만 멈춘다.
+    setIsChecking(true);
+    const latest = await refetch();
+    setIsChecking(false);
+    if (latest.isError || !latest.data) {
+      setErrorMessage('최신 내용을 확인하지 못해 저장하지 않았어요. 다시 시도해주세요.');
+      return;
+    }
+    // 바뀐 내용이 도착하면 아래 안내(changedByOther)가 나온다. 안내를 보고 다시 누른 저장은 그대로 보낸다.
+    if (
+      draft &&
+      !changedByOther &&
+      JSON.stringify(latest.data.info) !== JSON.stringify(draft.base)
+    ) {
       return;
     }
     saveMutation.mutate(parsed.payload, {
@@ -87,8 +105,8 @@ export function InfoPanel({ info }: { info: AdminAssemblyInfo }) {
 
   return (
     <PanelCard title="총회 안내" description="비워 둔 항목은 총회 화면에 ‘공지 예정’으로 보입니다.">
-      <form onSubmit={handleSubmit} onKeyDown={preventEnterSubmit}>
-        <fieldset disabled={saveMutation.isPending} className={FIELDSET_CLASS}>
+      <form onSubmit={(event) => void handleSubmit(event)} onKeyDown={preventEnterSubmit}>
+        <fieldset disabled={isChecking || saveMutation.isPending} className={FIELDSET_CLASS}>
           <Field id="assembly-slogan" label="슬로건">
             <input
               id="assembly-slogan"
@@ -210,7 +228,7 @@ export function InfoPanel({ info }: { info: AdminAssemblyInfo }) {
           )}
           {errorMessage && <FormMessage tone="error">{errorMessage}</FormMessage>}
           <FormActions
-            isPending={saveMutation.isPending}
+            isPending={isChecking || saveMutation.isPending}
             canSave={draft !== null}
             cancelLabel="되돌리기"
             onCancel={draft ? discard : undefined}

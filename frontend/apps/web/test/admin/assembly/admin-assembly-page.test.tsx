@@ -196,7 +196,14 @@ describe('현황 — 정족수 충족 시각', () => {
 
   it('처음 채운 시각을 공지로 올리고, 올린 뒤에는 다시 묻지 않는다', async () => {
     const bodies: { title: string; body: string }[] = [];
-    const quorumHistory = [entry(3, 520, '20:20'), entry(2, 501, '20:05'), entry(1, 480, '19:50')];
+    // 19:40 의 5000 은 잘못 적고 바로 고친 값이다.
+    const quorumHistory = [
+      entry(5, 520, '20:20'),
+      entry(4, 501, '20:05'),
+      entry(3, 480, '19:41'),
+      entry(2, 5000, '19:40'),
+      entry(1, 470, '19:30'),
+    ];
     assembly = makeAssembly({ quorumHistory });
     server.use(
       http.post('*/admin/assembly/posts', async ({ request }) => {
@@ -235,7 +242,52 @@ describe('현황 — 정족수 충족 시각', () => {
   });
 });
 
+describe('현황 — 폐회', () => {
+  it('확인을 거쳐야 폐회를 공지한다', async () => {
+    const bodies: { title: string; body: string }[] = [];
+    server.use(
+      http.post('*/admin/assembly/posts', async ({ request }) => {
+        bodies.push((await request.json()) as { title: string; body: string });
+        return ok({ id: 9 });
+      }),
+    );
+    const user = renderPage();
+    await user.click(await screen.findByRole('button', { name: '폐회 공지하기' }));
+    expect(bodies).toHaveLength(0);
+    await user.click(await screen.findByRole('button', { name: '공지하기' }));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]).toMatchObject({
+      title: '폐회',
+      body: expect.stringMatching(/\d{2}:\d{2}에 학생총회를 마쳤습니다\.$/),
+    });
+  });
+});
+
 describe('안내', () => {
+  it('저장하는 사이 다른 관리자가 바꿨으면 멈추고 알린 뒤, 다시 누르면 저장한다', async () => {
+    const bodies: { agenda: string[] }[] = [];
+    server.use(
+      http.put('*/admin/assembly/info', async ({ request }) => {
+        bodies.push((await request.json()) as { agenda: string[] });
+        return noContent();
+      }),
+    );
+    const user = renderPage();
+    await user.click(await screen.findByRole('tab', { name: '안내' }));
+    await user.type(await screen.findByLabelText('장소'), ' 앞');
+    assembly = makeAssembly({
+      info: { ...makeAssembly().info, agenda: ['회칙 개정 [찬성 5 · 반대 1 · 기권 2 · 가결]'] },
+    });
+
+    await user.click(screen.getByRole('button', { name: '저장' }));
+    expect(await screen.findByText(/다른 관리자가 안내를 바꿨어요/)).toBeInTheDocument();
+    expect(bodies).toHaveLength(0);
+    expect(screen.getByLabelText('장소')).toHaveValue('성산홀 앞');
+
+    await user.click(screen.getByRole('button', { name: '저장' }));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+  });
+
   it('안건에 표결 상태와 표수를 적어 저장하고, 숫자가 아니면 보내지 않는다', async () => {
     const bodies: { agenda: string[] }[] = [];
     assembly = makeAssembly({

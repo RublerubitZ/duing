@@ -69,18 +69,19 @@ function toAgendaItem(line: AgendaLine): string | null {
 }
 
 /**
- * 정족수를 처음 채운 기록. 이력은 최신 50건뿐이라, 가장 오래된 기록부터 이미 채운 상태면 처음인지 알 수 없어 null 이다.
+ * 지금 이어지는 충족 상태가 시작된 기록 — 잘못 적었다 고친 값이나 옛 목표 기준 기록은 건너뛴다.
+ * 이력은 최신 50건뿐이라, 끝까지 모두 충족이면 시작을 알 수 없어 null 이다.
  */
 export function findQuorumReached(
   history: readonly AdminAssemblyQuorumHistory[],
 ): AdminAssemblyQuorumHistory | null {
-  const oldestFirst = [...history].reverse();
-  const reachedIndex = oldestFirst.findIndex(
-    ({ current, target }) => target !== null && current >= target,
+  const firstShortIndex = history.findIndex(
+    ({ current, target }) => target === null || current < target,
   );
-  if (reachedIndex === -1) return null;
-  if (reachedIndex === 0 && history.length >= QUORUM_HISTORY_LIMIT) return null;
-  return oldestFirst[reachedIndex] ?? null;
+  if (firstShortIndex === -1) {
+    return history.length < QUORUM_HISTORY_LIMIT ? (history.at(-1) ?? null) : null;
+  }
+  return history[firstShortIndex - 1] ?? null;
 }
 
 export type AssemblyInfoForm = {
