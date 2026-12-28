@@ -191,6 +191,18 @@ describe('/assembly', () => {
     expect(screen.getByText('정족수 충족 20:05')).toBeInTheDocument();
   });
 
+  it('충족을 공지한 뒤에는 개회 전에 인원이 줄어도 개회 대기로 보인다', async () => {
+    assembly = {
+      ...EMPTY_ASSEMBLY,
+      quorum: { current: 1400, target: 1433, updatedAt: '2026-12-28T20:10:00' },
+      notices: [{ id: 4, title: '개회 정족수 충족', body: '12월 28일 (월) 20:05에 채웠습니다.', createdAt: '2026-12-28T20:06:00', updatedAt: '2026-12-28T20:06:00' }],
+    };
+    renderPage(<AssemblyPage />);
+
+    expect(await screen.findByText('정족수를 채웠어요. 개회를 기다리고 있어요.')).toBeInTheDocument();
+    expect(screen.queryByText(/더 모이면/)).not.toBeInTheDocument();
+  });
+
   it('개회를 선언하면 인원이 목표보다 줄어도 열린 것으로 보이고 선언 시각이 나온다', async () => {
     const at = { createdAt: '2026-12-28T20:13:00', updatedAt: '2026-12-28T20:13:00' };
     assembly = {
