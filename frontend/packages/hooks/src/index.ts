@@ -294,10 +294,10 @@ export {
 export { globalEventKeys } from './globalEventQueryKeys';
 export {
   useAssemblyQuery,
-  useAssemblyVerificationQuery,
+  useAssemblyVerificationsQuery,
   useTaxiPotListQuery,
-  useMyTaxiPotQuery,
-  useSponsoredTaxiPotQuery,
+  useMyTaxiPotsQuery,
+  useSponsoredTaxiPotsQuery,
   useSubmitAssemblyVerificationMutation,
   useRecoverAssemblyVerificationMutation,
   useDeleteAssemblyVerificationMutation,

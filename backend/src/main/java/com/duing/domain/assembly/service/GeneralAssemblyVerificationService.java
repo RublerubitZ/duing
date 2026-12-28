@@ -21,6 +21,7 @@ import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -89,8 +90,8 @@ public class GeneralAssemblyVerificationService implements AssemblyVerificationS
     }
 
     @Override
-    public AssemblyVerificationQuery getMine(String token) {
-        return findByToken(token).map(AssemblyVerificationQuery::from).orElseGet(AssemblyVerificationQuery::none);
+    public List<AssemblyVerificationQuery> getMine(Collection<String> tokens) {
+        return findByTokens(tokens).stream().map(AssemblyVerificationQuery::from).toList();
     }
 
     @Override
@@ -113,14 +114,14 @@ public class GeneralAssemblyVerificationService implements AssemblyVerificationS
                 .orElseThrow(AssemblyException.VerificationNotFoundException::new);
         verificationRepository.lockForDelete(verification.getId());
         if (participantRepository.findByVerificationIdAndActiveTrue(verification.getId()).isPresent()) {
-            throw new AssemblyException.AlreadyInTaxiPotException();
+            throw new AssemblyException.VerificationInUseException();
         }
         verificationRepository.purgeById(verification.getId());
     }
 
     @Override
-    public Optional<AssemblyVerification> findApproved(String token) {
-        return findByToken(token).filter(AssemblyVerification::isApproved);
+    public List<AssemblyVerification> findApproved(Collection<String> tokens) {
+        return findByTokens(tokens).stream().filter(AssemblyVerification::isApproved).toList();
     }
 
     @Override
@@ -155,8 +156,8 @@ public class GeneralAssemblyVerificationService implements AssemblyVerificationS
         AssemblyVerification verification = lock(verificationId);
         verification.assertPending();
         Instant now = Instant.now(seoulClock);
-        Optional<AssemblyVerification> alreadyApproved = verificationRepository.findByStudentIdAndStatus(
-                verification.getStudentId(), AssemblyVerificationStatus.APPROVED);
+        Optional<AssemblyVerification> alreadyApproved = verificationRepository.findByStudentIdAndDirectionAndStatus(
+                verification.getStudentId(), verification.getDirection(), AssemblyVerificationStatus.APPROVED);
         if (alreadyApproved.isPresent()) {
             // token_hash 가 UNIQUE 라 새 신청 행을 먼저 지운 뒤 옮긴다. purgeById 가 영속성 컨텍스트를 비우므로 승인 행은 그 뒤에 읽는다.
             Long approvedId = alreadyApproved.get().getId();
@@ -168,7 +169,7 @@ public class GeneralAssemblyVerificationService implements AssemblyVerificationS
         try {
             verificationRepository.flush();
         } catch (DataIntegrityViolationException violation) {
-            // 같은 학번의 다른 신청을 다른 관리자가 같은 순간 승인했다 — 다시 누르면 위의 이어받기로 처리된다.
+            // 같은 학번·방향의 다른 신청을 다른 관리자가 같은 순간 승인했다 — 다시 누르면 위의 이어받기로 처리된다.
             if (PostgresConstraintViolations.isUniqueViolationOf(violation, APPROVED_STUDENT_CONSTRAINT)) {
                 throw new AssemblyException.ConcurrentApprovalException();
             }
@@ -187,6 +188,12 @@ public class GeneralAssemblyVerificationService implements AssemblyVerificationS
     private AssemblyVerification lock(Long verificationId) {
         return verificationRepository.findByIdForUpdate(verificationId)
                 .orElseThrow(AssemblyException.VerificationNotFoundException::new);
+    }
+
+    private List<AssemblyVerification> findByTokens(Collection<String> tokens) {
+        return tokens.isEmpty()
+                ? List.of()
+                : verificationRepository.findByTokenHashInOrderById(tokens.stream().map(tokenGenerator::hash).toList());
     }
 
     private Optional<AssemblyVerification> findByToken(String token) {

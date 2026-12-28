@@ -1,6 +1,7 @@
 package com.duing.global.auth;
 
 import com.duing.domain.assembly.controller.AssemblyCookie;
+import com.duing.domain.assembly.entity.AssemblyRideDirection;
 import com.duing.global.response.ApiResponse;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.FilterChain;
@@ -84,7 +85,8 @@ public class CookieCsrfOriginFilter extends OncePerRequestFilter {
             return false;
         }
         return hasCookie(request, WebAuthCookieService.ACCESS_COOKIE_NAME)
-                || hasCookie(request, AssemblyCookie.NAME)
+                || hasCookie(request, AssemblyCookie.nameOf(AssemblyRideDirection.TO_SCHOOL))
+                || hasCookie(request, AssemblyCookie.nameOf(AssemblyRideDirection.TO_HOME))
                 || hasCookie(request, AssemblyCookie.SPONSOR_NAME);
     }
 

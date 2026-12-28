@@ -23,14 +23,14 @@ import org.springframework.stereotype.Component;
 public class AssemblyRateLimiter {
 
     static final int APPLY_PER_IP = 30;
-    static final int APPLY_PER_IP_HOURLY = 60;
+    static final int APPLY_PER_IP_HOURLY = 120;
     static final int RECOVER_PER_IP = 60;
     static final int RECOVER_PER_STUDENT = 5;
     static final int TAXI_PER_MEMBER_HOURLY = 15;
     static final int SPONSOR_TRY_PER_CONTACT = 10;
     static final int SPONSOR_TRY_PER_IP = 60;
-    static final int SPONSOR_MATCH_PER_CONTACT_HOURLY = 5;
-    static final int SPONSOR_MATCH_PER_IP_HOURLY = 30;
+    static final int SPONSOR_MATCH_PER_CONTACT_HOURLY = 10;
+    static final int SPONSOR_MATCH_PER_IP_HOURLY = 60;
 
     private static final Duration MINUTE = Duration.ofMinutes(1);
     private static final Duration HOUR = Duration.ofHours(1);

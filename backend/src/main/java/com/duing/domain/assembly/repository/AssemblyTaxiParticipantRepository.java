@@ -14,9 +14,15 @@ public interface AssemblyTaxiParticipantRepository extends JpaRepository<Assembl
 
     Optional<AssemblyTaxiParticipant> findByVerificationIdAndActiveTrue(Long verificationId);
 
-    Optional<AssemblyTaxiParticipant> findByPotIdAndVerificationIdAndActiveTrue(Long potId, Long verificationId);
+    List<AssemblyTaxiParticipant> findByVerificationIdInAndActiveTrueOrderById(Collection<Long> verificationIds);
 
-    Optional<AssemblyTaxiParticipant> findBySponsorTokenHashAndActiveTrue(String sponsorTokenHash);
+    boolean existsByPotIdAndVerificationIdInAndActiveTrue(Long potId, Collection<Long> verificationIds);
+
+    List<AssemblyTaxiParticipant> findBySponsorTokenHashAndActiveTrueOrderByIdDesc(String sponsorTokenHash);
+
+    Optional<AssemblyTaxiParticipant> findByPotIdAndSponsorTokenHashAndActiveTrue(Long potId, String sponsorTokenHash);
+
+    boolean existsBySponsorTokenHash(String sponsorTokenHash);
 
     @Query("SELECT participant.sponsorName FROM AssemblyTaxiParticipant participant "
             + "WHERE participant.potId = :potId AND participant.active = true AND participant.sponsorName IS NOT NULL")

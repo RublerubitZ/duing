@@ -55,7 +55,7 @@ public class AssemblyController implements AssemblyApi {
     @Override
     public ResponseEntity<ApiResponse<RequestedVerificationResponse>> requestVerification(
             String name, String studentId, boolean consent, AssemblyRideDirection direction, AssemblyTransport transport,
-            MultipartFile studentCardPhoto, MultipartFile receiptPhoto, MultipartFile venuePhoto, String token,
+            MultipartFile studentCardPhoto, MultipartFile receiptPhoto, MultipartFile venuePhoto,
             HttpServletRequest httpRequest, HttpServletResponse httpResponse) {
         if (!consent) {
             throw new AssemblyException.ConsentRequiredException();
@@ -77,16 +77,17 @@ public class AssemblyController implements AssemblyApi {
             photos.add(readPhoto(AssemblyPhotoKind.VENUE, venuePhoto));
         }
         IssuedAssemblyVerificationQuery issued = verificationService.request(new RequestAssemblyVerificationCommand(
-                name, studentId, direction, transport, photos, token, httpRequest.getRemoteAddr()));
-        AssemblyCookie.issue(httpResponse, AssemblyCookie.NAME, issued.token());
+                name, studentId, direction, transport, photos, AssemblyCookie.tokenOf(httpRequest, direction),
+                httpRequest.getRemoteAddr()));
+        AssemblyCookie.issue(httpResponse, AssemblyCookie.nameOf(direction), issued.token());
         return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore())
                 .body(ApiResponse.success(
                         new RequestedVerificationResponse(issued.verification().status(), issued.recoveryCode())));
     }
 
     @Override
-    public ResponseEntity<ApiResponse<AssemblyVerificationQuery>> getMyVerification(String token) {
-        return ResponseEntity.ok(ApiResponse.success(verificationService.getMine(token)));
+    public ResponseEntity<ApiResponse<List<AssemblyVerificationQuery>>> getMyVerifications(HttpServletRequest httpRequest) {
+        return ResponseEntity.ok(ApiResponse.success(verificationService.getMine(AssemblyCookie.tokensOf(httpRequest))));
     }
 
     @Override
@@ -94,14 +95,15 @@ public class AssemblyController implements AssemblyApi {
             RecoverAssemblyVerificationRequest request, HttpServletRequest httpRequest, HttpServletResponse httpResponse) {
         IssuedAssemblyVerificationQuery issued = verificationService.recover(
                 request.studentId(), request.recoveryCode(), httpRequest.getRemoteAddr());
-        AssemblyCookie.issue(httpResponse, AssemblyCookie.NAME, issued.token());
+        AssemblyCookie.issue(httpResponse, AssemblyCookie.nameOf(issued.verification().direction()), issued.token());
         return ResponseEntity.ok(ApiResponse.success(issued.verification()));
     }
 
     @Override
-    public ResponseEntity<Void> deleteMyVerification(String token, HttpServletResponse httpResponse) {
-        verificationService.deleteMine(token);
-        AssemblyCookie.clear(httpResponse, AssemblyCookie.NAME);
+    public ResponseEntity<Void> deleteMyVerification(
+            AssemblyRideDirection direction, HttpServletRequest httpRequest, HttpServletResponse httpResponse) {
+        verificationService.deleteMine(AssemblyCookie.tokenOf(httpRequest, direction));
+        AssemblyCookie.clear(httpResponse, AssemblyCookie.nameOf(direction));
         return ResponseEntity.noContent().build();
     }
 
@@ -111,19 +113,20 @@ public class AssemblyController implements AssemblyApi {
     }
 
     @Override
-    public ResponseEntity<ApiResponse<MyTaxiPotQuery>> getMyTaxiPot(String token) {
-        return ResponseEntity.ok(ApiResponse.success(taxiService.getMine(token)));
+    public ResponseEntity<ApiResponse<List<MyTaxiPotQuery>>> getMyTaxiPots(HttpServletRequest httpRequest) {
+        return ResponseEntity.ok(ApiResponse.success(taxiService.getMine(AssemblyCookie.tokensOf(httpRequest))));
     }
 
     @Override
-    public ResponseEntity<ApiResponse<Long>> createTaxiPot(String token, CreateTaxiPotRequest request) {
+    public ResponseEntity<ApiResponse<Long>> createTaxiPot(CreateTaxiPotRequest request, HttpServletRequest httpRequest) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.success(taxiService.create(token, request.toCommand())));
+                .body(ApiResponse.success(taxiService.create(
+                        AssemblyCookie.tokenOf(httpRequest, request.direction()), request.toCommand())));
     }
 
     @Override
-    public ResponseEntity<Void> cancelTaxiPot(String token, Long potId) {
-        taxiService.cancel(token, potId);
+    public ResponseEntity<Void> cancelTaxiPot(Long potId, HttpServletRequest httpRequest) {
+        taxiService.cancel(AssemblyCookie.tokensOf(httpRequest), potId);
         return ResponseEntity.noContent().build();
     }
 
@@ -138,14 +141,13 @@ public class AssemblyController implements AssemblyApi {
     }
 
     @Override
-    public ResponseEntity<ApiResponse<MyTaxiPotQuery>> getSponsoredTaxiPot(String sponsorToken) {
+    public ResponseEntity<ApiResponse<List<MyTaxiPotQuery>>> getSponsoredTaxiPots(String sponsorToken) {
         return ResponseEntity.ok(ApiResponse.success(taxiService.getSponsored(sponsorToken)));
     }
 
     @Override
-    public ResponseEntity<Void> withdrawSponsorship(String sponsorToken, Long potId, HttpServletResponse httpResponse) {
+    public ResponseEntity<Void> withdrawSponsorship(String sponsorToken, Long potId) {
         taxiService.withdrawSponsorship(sponsorToken, potId);
-        AssemblyCookie.clear(httpResponse, AssemblyCookie.SPONSOR_NAME);
         return ResponseEntity.noContent().build();
     }
 

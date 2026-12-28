@@ -45,31 +45,31 @@ const CREATED_TAXI_POT: MyTaxiPot = {
 };
 
 let assembly: AssemblyPublic;
-let verification: AssemblyVerification;
+let verifications: AssemblyVerification[];
 let taxiPots: TaxiPot[];
-let myTaxiPot: MyTaxiPot | null;
-let sponsoredTaxiPot: MyTaxiPot | null;
+let myTaxiPots: MyTaxiPot[];
+let sponsoredTaxiPots: MyTaxiPot[];
 let listRequestCount: number;
 
 const server = setupServer(
   http.get('*/assembly', () => ok(assembly)),
-  http.get('*/assembly/verification/me', () => ok(verification)),
+  http.get('*/assembly/verification/me', () => ok(verifications)),
   http.get('*/assembly/taxi-pots', () => {
     listRequestCount += 1;
     return ok(taxiPots);
   }),
-  http.get('*/assembly/taxi-pots/mine', () => ok(myTaxiPot)),
-  http.get('*/assembly/taxi-pots/sponsored', () => ok(sponsoredTaxiPot)),
+  http.get('*/assembly/taxi-pots/mine', () => ok(myTaxiPots)),
+  http.get('*/assembly/taxi-pots/sponsored', () => ok(sponsoredTaxiPots)),
 );
 
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-28T20:00:00+09:00') });
   assembly = EMPTY_ASSEMBLY;
-  verification = { status: 'NONE', maskedName: null, rejectReason: null };
+  verifications = [];
   taxiPots = [TAXI_POT];
-  myTaxiPot = null;
-  sponsoredTaxiPot = null;
+  myTaxiPots = [];
+  sponsoredTaxiPots = [];
   listRequestCount = 0;
   URL.createObjectURL = vi.fn(() => 'blob:preview');
   URL.revokeObjectURL = vi.fn();
@@ -146,7 +146,7 @@ describe('/assembly', () => {
 });
 
 describe('/assembly/taxi', () => {
-  const APPROVED: AssemblyVerification = { status: 'APPROVED', maskedName: '홍*동', rejectReason: null };
+  const APPROVED: AssemblyVerification = { direction: 'TO_HOME', status: 'APPROVED', maskedName: '홍*동', rejectReason: null };
   const openSponsorDialog = async (user: ReturnType<typeof userEvent.setup>) => {
     await user.click(await screen.findByRole('button', { name: /반월당역 택시팟 후원하기/ }));
     return screen.getByRole('dialog');
@@ -163,7 +163,9 @@ describe('/assembly/taxi', () => {
     ['PENDING', '인증 상태 보기'],
     ['REJECTED', '인증 다시 신청'],
   ] as const)('인증이 %s 면 재학생은 %s 로 인증 화면에 가고, 후원하기는 인증 없이 열려 있다', async (status, linkName) => {
-    verification = { status, maskedName: null, rejectReason: status === 'REJECTED' ? '사진이 흐려요' : null };
+    if (status !== 'NONE') {
+      verifications = [{ direction: 'TO_HOME', status, maskedName: '홍*동', rejectReason: status === 'REJECTED' ? '사진이 흐려요' : null }];
+    }
     renderPage(<TaxiPage />);
 
     expect(await screen.findByRole('link', { name: linkName })).toHaveAttribute('href', '/assembly/verify');
@@ -174,14 +176,39 @@ describe('/assembly/taxi', () => {
   });
 
   it('승인된 재학생은 올리기 폼을 연다', async () => {
-    verification = APPROVED;
+    verifications = [APPROVED];
     const user = userEvent.setup();
     renderPage(<TaxiPage />);
 
     const createButton = await screen.findByRole('button', { name: '택시팟 올리기' });
     await waitFor(() => expect(createButton).toBeEnabled());
     await user.click(createButton);
-    expect(screen.getByRole('form', { name: '택시팟 올리기' })).toBeInTheDocument();
+    const form = screen.getByRole('form', { name: '택시팟 올리기' });
+    // 인증된 방향이 하나뿐이면 그 방향만 보이고 골라져 있다.
+    expect(within(form).getByRole('radio', { name: '집으로 가는 길' })).toBeChecked();
+    expect(within(form).queryByRole('radio', { name: '학교로 가는 길' })).not.toBeInTheDocument();
+  });
+
+  it('한 방향에 글이 있으면 인증된 다른 방향으로 하나 더 올릴 수 있고, 두 방향을 다 올리면 길 안내가 사라진다', async () => {
+    verifications = [{ ...APPROVED, direction: 'TO_SCHOOL' }, APPROVED];
+    myTaxiPots = [CREATED_TAXI_POT];
+    const user = userEvent.setup();
+    const queryClient = renderPage(<TaxiPage />);
+
+    const createButton = await screen.findByRole('button', { name: '택시팟 올리기' });
+    await waitFor(() => expect(createButton).toBeEnabled());
+    await user.click(createButton);
+    const form = screen.getByRole('form', { name: '택시팟 올리기' });
+    expect(within(form).getByRole('radio', { name: '학교로 가는 길' })).toBeChecked();
+    expect(within(form).queryByRole('radio', { name: '집으로 가는 길' })).not.toBeInTheDocument();
+
+    myTaxiPots = [CREATED_TAXI_POT, { ...CREATED_TAXI_POT, id: 11, direction: 'TO_SCHOOL' }];
+    await act(() => queryClient.refetchQueries({ queryKey: assemblyQueryKeys.myTaxiPots() }));
+
+    await waitFor(() => expect(screen.getAllByText('내가 올린 택시팟')).toHaveLength(2));
+    expect(screen.queryByRole('heading', { name: '재학생이에요' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('form', { name: '택시팟 올리기' })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '졸업생이에요' })).toBeInTheDocument();
   });
 
   it('후원 폼은 이름·연락처·동의가 없으면 보내지 않는다', async () => {
@@ -196,17 +223,18 @@ describe('/assembly/taxi', () => {
     expect(within(dialog).getByText('동의해야 후원할 수 있어요.')).toBeInTheDocument();
   });
 
-  it('후원하면 같은 창에서 오픈채팅으로 이어지고, 닫으면 내가 후원한 택시팟이 남는다', async () => {
+  it('후원하면 같은 창에서 오픈채팅으로 이어지고, 닫으면 내가 후원한 택시팟이 남고 다른 글도 후원할 수 있다', async () => {
     taxiPots = [TAXI_POT, { ...TAXI_POT, id: 4, destination: '하양역' }];
     let sponsorBody: unknown = null;
     server.use(
       http.post('*/assembly/taxi-pots/3/sponsor', async ({ request }) => {
         sponsorBody = await request.json();
-        sponsoredTaxiPot = {
+        const sponsored: MyTaxiPot = {
           ...TAXI_POT, status: 'MATCHED', currentMembers: 2, role: 'SPONSOR',
           openChatUrl: 'https://open.kakao.com/o/abc', sponsorName: '김졸업',
         };
-        return ok(sponsoredTaxiPot);
+        sponsoredTaxiPots = [sponsored];
+        return ok(sponsored);
       }),
     );
     const user = userEvent.setup();
@@ -226,9 +254,8 @@ describe('/assembly/taxi', () => {
     const sponsoredCard = await screen.findByRole('region', { name: '매칭됐어요' });
     expect(within(sponsoredCard).getByText('내가 후원한 택시팟')).toBeInTheDocument();
     await waitFor(() => expect(within(sponsoredCard).getByRole('heading', { name: '매칭됐어요' })).toHaveFocus());
-    // 한 졸업생은 한 건만 후원한다.
-    expect(screen.queryByRole('button', { name: /택시팟 후원하기/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: '졸업생이에요' })).not.toBeInTheDocument();
+    expect(screen.getByText('내가 후원한 글이에요.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /하양역 택시팟 후원하기/ })).toBeInTheDocument();
   });
 
   it('후원 409 는 서버 문구를 창 안에 보여 주고 목록을 새로 받는다', async () => {
@@ -250,40 +277,43 @@ describe('/assembly/taxi', () => {
     expect(await screen.findByText('매칭 완료')).toBeInTheDocument();
   });
 
-  it('후원 취소는 확인을 거쳐 보내고, 카드가 사라지면 다시 후원할 수 있다', async () => {
-    sponsoredTaxiPot = {
+  it('후원 취소는 확인을 거쳐 그 후원만 지우고 다른 후원은 남긴다', async () => {
+    const sponsored: MyTaxiPot = {
       ...TAXI_POT, id: 9, status: 'MATCHED', role: 'SPONSOR', openChatUrl: 'https://open.kakao.com/o/abc', sponsorName: '김졸업',
     };
+    sponsoredTaxiPots = [sponsored, { ...sponsored, id: 10 }];
     server.use(
       http.delete('*/assembly/taxi-pots/9/sponsorship', () => {
-        sponsoredTaxiPot = null;
+        sponsoredTaxiPots = [{ ...sponsored, id: 10 }];
         return new HttpResponse(null, { status: 204 });
       }),
     );
     const user = userEvent.setup();
     renderPage(<TaxiPage />);
 
-    await user.click(await screen.findByRole('button', { name: '후원 취소' }));
+    const [cancelButton] = await screen.findAllByRole('button', { name: /후원 취소$/ });
+    await user.click(cancelButton!);
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: '후원 취소' }));
 
-    expect(await screen.findByRole('button', { name: /택시팟 후원하기/ })).toBeInTheDocument();
-    expect(screen.queryByText('내가 후원한 택시팟')).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getAllByText('내가 후원한 택시팟')).toHaveLength(1));
   });
 
   it('재학생은 기다리다 매칭되면 후원자 이름과 열기 버튼을 본다', async () => {
-    verification = APPROVED;
-    myTaxiPot = CREATED_TAXI_POT;
+    verifications = [APPROVED];
+    myTaxiPots = [CREATED_TAXI_POT];
     const queryClient = renderPage(<TaxiPage />);
 
     expect(await screen.findByText(/매칭되면 상대에게 이 링크가 공개돼요/)).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: '카카오톡 오픈채팅 열기' })).not.toBeInTheDocument();
 
-    myTaxiPot = { ...CREATED_TAXI_POT, status: 'MATCHED', currentMembers: 2, sponsorName: '김졸업' };
-    await act(() => queryClient.refetchQueries({ queryKey: assemblyQueryKeys.myTaxiPot() }));
+    myTaxiPots = [{ ...CREATED_TAXI_POT, status: 'MATCHED', currentMembers: 2, sponsorName: '김졸업' }];
+    await act(() => queryClient.refetchQueries({ queryKey: assemblyQueryKeys.myTaxiPots() }));
 
     const sponsorLine = await screen.findByText('김졸업님이 후원해요');
     expect(sponsorLine.closest('[role="status"]')).not.toBeNull();
     expect(screen.getByRole('link', { name: '카카오톡 오픈채팅 열기' })).toHaveAttribute('href', 'https://open.kakao.com/o/abc');
+    // 매칭된 글은 재학생이 취소할 수 없다.
+    expect(screen.queryByRole('button', { name: /택시팟 취소$/ })).not.toBeInTheDocument();
   });
 
   it('목록에 방향과 교통수단이 나온다', async () => {
@@ -292,11 +322,11 @@ describe('/assembly/taxi', () => {
   });
 
   it('카카오 오픈채팅이 아닌 주소는 링크로 열지 않는다', async () => {
-    verification = APPROVED;
-    myTaxiPot = { ...CREATED_TAXI_POT, openChatUrl: 'https://evil.example/o/abc' };
+    verifications = [APPROVED];
+    myTaxiPots = [{ ...CREATED_TAXI_POT, openChatUrl: 'https://evil.example/o/abc' }];
     renderPage(<TaxiPage />);
 
-    expect(await screen.findByRole('button', { name: '택시팟 취소' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /택시팟 취소$/ })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /오픈채팅 열기|링크 확인/ })).not.toBeInTheDocument();
   });
 });
@@ -397,7 +427,7 @@ describe('/assembly/verify', () => {
       // jsdom Blob 이 섞인 본문은 여기서 읽히지 않는다 — 필드 검증은 packages/api/test/assembly.test.ts 가 한다.
       http.post('*/assembly/verification', ({ request }) => {
         submittedContentType = request.headers.get('content-type');
-        verification = { status: 'PENDING', maskedName: '홍*동', rejectReason: null };
+        verifications = [{ direction: 'TO_HOME', status: 'PENDING', maskedName: '홍*동', rejectReason: null }];
         return ok({ status: 'PENDING', recoveryCode: 'ABCD-EFGH-2345' }, 201);
       }),
     );
@@ -420,19 +450,49 @@ describe('/assembly/verify', () => {
     expect(submittedContentType).toContain('multipart/form-data');
 
     await waitFor(() =>
-      expect(queryClient.getQueryData(assemblyQueryKeys.verification())).toMatchObject({ status: 'PENDING' }),
+      expect(queryClient.getQueryData(assemblyQueryKeys.verifications())).toMatchObject([{ status: 'PENDING' }]),
     );
     expect(screen.getByText('ABCD-EFGH-2345')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '코드를 저장했어요' }));
     expect(screen.getByRole('heading', { name: '승인을 기다리고 있어요' })).toBeInTheDocument();
     expect(screen.queryByText('ABCD-EFGH-2345')).not.toBeInTheDocument();
+    // 신청한 방향은 빠지고 남은 방향만 고를 수 있다.
+    expect(screen.getByRole('radio', { name: '학교로 가는 길' })).toBeChecked();
+    expect(screen.queryByRole('radio', { name: '집으로 가는 길' })).not.toBeInTheDocument();
   });
 
   it('거절되면 사유와 신청 폼을 함께 보여 준다', async () => {
-    verification = { status: 'REJECTED', maskedName: '홍*동', rejectReason: '사진이 흐려요' };
+    verifications = [{ direction: 'TO_HOME', status: 'REJECTED', maskedName: '홍*동', rejectReason: '사진이 흐려요' }];
     renderPage(<VerifyPage />);
 
     expect(await screen.findByText('사유: 사진이 흐려요')).toBeInTheDocument();
     expect(screen.getByRole('form', { name: '재학생 인증 신청' })).toBeInTheDocument();
+  });
+
+  it('두 방향을 다 신청했으면 상태만 방향별로 보여 주고, 삭제는 그 방향만 보낸다', async () => {
+    verifications = [
+      { direction: 'TO_SCHOOL', status: 'APPROVED', maskedName: '홍*동', rejectReason: null },
+      { direction: 'TO_HOME', status: 'PENDING', maskedName: '홍*동', rejectReason: null },
+    ];
+    let deletedDirection: string | null = null;
+    server.use(
+      http.delete('*/assembly/verification/me', ({ request }) => {
+        deletedDirection = new URL(request.url).searchParams.get('direction');
+        verifications = verifications.slice(0, 1);
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderPage(<VerifyPage />);
+
+    const pendingCard = await screen.findByRole('region', { name: '승인을 기다리고 있어요' });
+    expect(screen.getByRole('region', { name: '재학생 인증이 끝났어요' })).toHaveTextContent('학교로 가는 길');
+    expect(screen.queryByRole('form', { name: '재학생 인증 신청' })).not.toBeInTheDocument();
+
+    await user.click(within(pendingCard).getByRole('button', { name: /삭제/ }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: /삭제/ }));
+
+    expect(await screen.findByRole('form', { name: '재학생 인증 신청' })).toBeInTheDocument();
+    expect(deletedDirection).toBe('TO_HOME');
   });
 });

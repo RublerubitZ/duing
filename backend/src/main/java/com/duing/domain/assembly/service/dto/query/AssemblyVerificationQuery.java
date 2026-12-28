@@ -1,17 +1,14 @@
 package com.duing.domain.assembly.service.dto.query;
 
+import com.duing.domain.assembly.entity.AssemblyRideDirection;
 import com.duing.domain.assembly.entity.AssemblyVerification;
 
-/** 내 인증 상태. 쿠키가 없거나 맞는 신청이 없으면 {@code NONE}. */
-public record AssemblyVerificationQuery(String status, String maskedName, String rejectReason) {
-
-    public static AssemblyVerificationQuery none() {
-        return new AssemblyVerificationQuery("NONE", null, null);
-    }
+/** 내 인증 상태 — 방향마다 하나. */
+public record AssemblyVerificationQuery(AssemblyRideDirection direction, String status, String maskedName, String rejectReason) {
 
     public static AssemblyVerificationQuery from(AssemblyVerification verification) {
-        return new AssemblyVerificationQuery(verification.getStatus().name(), mask(verification.getName()),
-                verification.getRejectReason());
+        return new AssemblyVerificationQuery(verification.getDirection(), verification.getStatus().name(),
+                mask(verification.getName()), verification.getRejectReason());
     }
 
     private static String mask(String name) {

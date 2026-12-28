@@ -68,7 +68,11 @@ public class AssemblyTaxiPot {
         this.status = AssemblyTaxiPotStatus.OPEN;
     }
 
+    /** 올린 재학생의 취소. 매칭된 글을 취소하고 다시 올려 같은 영수증으로 거듭 후원받지 못하게 매칭 전에만 받는다. */
     public void cancel() {
+        if (status == AssemblyTaxiPotStatus.MATCHED) {
+            throw new AssemblyException.MatchedTaxiPotCancelException();
+        }
         this.status = AssemblyTaxiPotStatus.CANCELLED;
     }
 

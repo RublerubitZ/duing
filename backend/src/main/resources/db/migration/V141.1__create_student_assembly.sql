@@ -72,8 +72,8 @@ CREATE TABLE assembly_verification (
     consented_at  TIMESTAMPTZ  NOT NULL,
     created_at    TIMESTAMPTZ  NOT NULL
 );
--- 한 학번에 승인된 인증은 하나 — '한 사람이 동시에 여러 택시팟' 제한이 학번 단위로 성립하게 한다.
-CREATE UNIQUE INDEX uk_assembly_verification_approved_student ON assembly_verification (student_id) WHERE status = 'APPROVED';
+-- 한 학번에 승인된 인증은 방향마다 하나 — '방향마다 진행 중 택시팟 하나' 제한이 학번 단위로 성립하게 한다.
+CREATE UNIQUE INDEX uk_assembly_verification_approved_student ON assembly_verification (student_id, direction) WHERE status = 'APPROVED';
 CREATE INDEX idx_assembly_verification_status ON assembly_verification (status, created_at);
 CREATE INDEX idx_assembly_verification_student ON assembly_verification (student_id);
 
@@ -103,7 +103,8 @@ CREATE TABLE assembly_taxi_pot (
 CREATE INDEX idx_assembly_taxi_pot_status ON assembly_taxi_pot (status, id);
 
 -- 자리 1 = 글을 올린 재학생(인증 필요), 2 = 후원하는 졸업생(인증 없이 이름·연락처).
--- 부분 유니크가 정원 2명과 한 사람의 진행 중 택시팟 1개를 DB 에서 보장한다.
+-- 부분 유니크가 정원 2명과 인증(학번·방향)마다 진행 중 택시팟 1개를 DB 에서 보장한다.
+-- 졸업생은 여러 글을 후원할 수 있고, 같은 브라우저의 후원은 같은 토큰을 쓴다.
 CREATE TABLE assembly_taxi_participant (
     id                 BIGSERIAL   PRIMARY KEY,
     pot_id             BIGINT      NOT NULL REFERENCES assembly_taxi_pot (id) ON DELETE CASCADE,
@@ -111,7 +112,7 @@ CREATE TABLE assembly_taxi_participant (
     verification_id    BIGINT      REFERENCES assembly_verification (id) ON DELETE CASCADE,
     sponsor_name       VARCHAR(30),
     sponsor_contact    VARCHAR(11),
-    sponsor_token_hash VARCHAR(64) UNIQUE,
+    sponsor_token_hash VARCHAR(64),
     active             BOOLEAN     NOT NULL,
     joined_at          TIMESTAMPTZ NOT NULL,
     CONSTRAINT chk_assembly_taxi_seat CHECK (
@@ -121,7 +122,7 @@ CREATE TABLE assembly_taxi_participant (
 );
 CREATE UNIQUE INDEX uk_assembly_taxi_active_seat ON assembly_taxi_participant (pot_id, seat) WHERE active;
 CREATE UNIQUE INDEX uk_assembly_taxi_active_member ON assembly_taxi_participant (verification_id) WHERE active;
-CREATE UNIQUE INDEX uk_assembly_taxi_active_sponsor ON assembly_taxi_participant (sponsor_contact) WHERE active;
+CREATE INDEX idx_assembly_taxi_participant_sponsor ON assembly_taxi_participant (sponsor_token_hash);
 CREATE INDEX idx_assembly_taxi_participant_pot ON assembly_taxi_participant (pot_id);
 CREATE INDEX idx_assembly_taxi_participant_verification ON assembly_taxi_participant (verification_id);
 

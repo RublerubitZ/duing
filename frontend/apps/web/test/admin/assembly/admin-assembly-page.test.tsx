@@ -414,7 +414,7 @@ describe('택시팟', () => {
               members: [creator, sponsor],
             }),
             makeTaxiPot({ id: 2, members: [creator, { ...sponsor, active: false }] }),
-            // 글을 취소하면 서버가 전원을 active=false 로 바꾼다. 후원을 취소한 것이 아니다.
+            // 재학생은 매칭 전에만 취소할 수 있어, 취소된 글의 후원자는 앞서 후원을 취소한 사람이다.
             makeTaxiPot({
               id: 3,
               status: 'CANCELLED',
@@ -452,7 +452,7 @@ describe('택시팟', () => {
     expect(screen.getAllByText(/^후원 졸업생 /).map(({ textContent }) => textContent)).toEqual([
       '후원 졸업생 나졸업(010-1234-5678)',
       '후원 졸업생 나졸업(010-1234-5678) · 후원 취소',
-      '후원 졸업생 나졸업(010-1234-5678)',
+      '후원 졸업생 나졸업(010-1234-5678) · 후원 취소',
       '후원 졸업생 다졸업(010-1234-5678) · 후원 취소',
       '후원 졸업생 나졸업(010-1234-5678)',
     ]);

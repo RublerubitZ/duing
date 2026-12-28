@@ -12,6 +12,7 @@ import com.duing.common.IntegrationTestBase;
 import com.duing.common.TestcontainersConfiguration;
 import com.duing.domain.assembly.controller.AssemblyCookie;
 import com.duing.domain.assembly.entity.AssemblyPhotoKind;
+import com.duing.domain.assembly.entity.AssemblyRideDirection;
 import com.duing.domain.assembly.job.AssemblyPurgeJob;
 import com.duing.domain.assembly.service.GeneralAssemblyContentService;
 import com.duing.domain.user.entity.College;
@@ -51,6 +52,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class AssemblyAcceptanceTest extends IntegrationTestBase {
 
+    private static final String TO_SCHOOL_COOKIE = AssemblyCookie.nameOf(AssemblyRideDirection.TO_SCHOOL);
     private static final byte[] JPEG = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0, 16, 'J', 'F', 'I', 'F', 0, 1, 2};
     private static final String CHAT_URL = "https://open.kakao.com/o/sAbCdEf";
 
@@ -161,14 +163,14 @@ class AssemblyAcceptanceTest extends IntegrationTestBase {
         Response applied = apply("김학생", "20261234");
 
         assertThat(applied.getHeader(HttpHeaders.SET_COOKIE))
-                .contains(AssemblyCookie.NAME + "=", "HttpOnly", "Secure", "SameSite=Lax", "Path=/");
+                .contains(TO_SCHOOL_COOKIE + "=", "HttpOnly", "Secure", "SameSite=Lax", "Path=/");
         assertThat(applied.jsonPath().getString("data.recoveryCode")).matches("[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}");
         Map<String, Object> row = jdbcTemplate.queryForMap("SELECT token_hash, recovery_hash FROM assembly_verification");
-        assertThat(row.get("token_hash")).isNotEqualTo(applied.getCookie(AssemblyCookie.NAME)).asString().hasSize(64);
+        assertThat(row.get("token_hash")).isNotEqualTo(applied.getCookie(TO_SCHOOL_COOKIE)).asString().hasSize(64);
         assertThat(row.get("recovery_hash")).asString().hasSize(64);
         member(applied).get("/api/v1/assembly/verification/me").then().statusCode(200)
-                .body("data.status", equalTo("PENDING")).body("data.maskedName", equalTo("김*생"));
-        RestAssured.get("/api/v1/assembly/verification/me").then().statusCode(200).body("data.status", equalTo("NONE"));
+                .body("data[0].status", equalTo("PENDING")).body("data[0].maskedName", equalTo("김*생"));
+        RestAssured.get("/api/v1/assembly/verification/me").then().statusCode(200).body("data", hasSize(0));
     }
 
     @Test
@@ -206,7 +208,7 @@ class AssemblyAcceptanceTest extends IntegrationTestBase {
                 .containsExactlyInAnyOrder("STUDENT_CARD", "RECEIPT");
 
         approve(pendingId("20261234")).then().statusCode(204);
-        createPot(applied).then().statusCode(201);
+        createPot(applied, "TO_HOME").then().statusCode(201);
         RestAssured.get("/api/v1/assembly/taxi-pots").then().body("data[0].direction", equalTo("TO_HOME"));
     }
 
@@ -237,7 +239,7 @@ class AssemblyAcceptanceTest extends IntegrationTestBase {
         approve(verificationId).then().statusCode(409);
         admin().body(Map.of("reason", "사유")).post("/api/v1/admin/assembly/verifications/" + verificationId + "/reject")
                 .then().statusCode(409);
-        member(applied).get("/api/v1/assembly/verification/me").then().body("data.status", equalTo("APPROVED"));
+        member(applied).get("/api/v1/assembly/verification/me").then().body("data[0].status", equalTo("APPROVED"));
     }
 
     @Test
@@ -249,7 +251,7 @@ class AssemblyAcceptanceTest extends IntegrationTestBase {
                 .post("/api/v1/admin/assembly/verifications/" + pendingId("20261234") + "/reject").then().statusCode(204);
 
         member(applied).get("/api/v1/assembly/verification/me").then()
-                .body("data.status", equalTo("REJECTED")).body("data.rejectReason", equalTo("사진이 흐려요"));
+                .body("data[0].status", equalTo("REJECTED")).body("data[0].rejectReason", equalTo("사진이 흐려요"));
         assertThat(count("assembly_verification_photo")).isZero();
         memberMultipart(applied, "김학생", "20261234").post("/api/v1/assembly/verification").then().statusCode(201);
     }
@@ -265,9 +267,9 @@ class AssemblyAcceptanceTest extends IntegrationTestBase {
         recover("20269999", recoveryCode).then().statusCode(404);
         Response recovered = recover("20261234", recoveryCode);
 
-        recovered.then().statusCode(200).body("data.status", equalTo("APPROVED"));
-        member(recovered).get("/api/v1/assembly/verification/me").then().body("data.status", equalTo("APPROVED"));
-        member(applied).get("/api/v1/assembly/verification/me").then().body("data.status", equalTo("NONE"));
+        recovered.then().statusCode(200).body("data.status", equalTo("APPROVED")).body("data.direction", equalTo("TO_SCHOOL"));
+        member(recovered).get("/api/v1/assembly/verification/me").then().body("data[0].status", equalTo("APPROVED"));
+        member(applied).get("/api/v1/assembly/verification/me").then().body("data", hasSize(0));
     }
 
     @Test
@@ -288,9 +290,9 @@ class AssemblyAcceptanceTest extends IntegrationTestBase {
         Response second = apply("김학생", "20261234");
         approve(pendingId("20261234")).then().statusCode(204);
 
-        member(second).get("/api/v1/assembly/taxi-pots/mine").then().statusCode(200).body("data.role", equalTo("CREATOR"));
-        member(second).get("/api/v1/assembly/verification/me").then().body("data.status", equalTo("APPROVED"));
-        member(first).get("/api/v1/assembly/verification/me").then().body("data.status", equalTo("NONE"));
+        member(second).get("/api/v1/assembly/taxi-pots/mine").then().statusCode(200).body("data[0].role", equalTo("CREATOR"));
+        member(second).get("/api/v1/assembly/verification/me").then().body("data[0].status", equalTo("APPROVED"));
+        member(first).get("/api/v1/assembly/verification/me").then().body("data", hasSize(0));
         assertThat(count("assembly_verification")).isEqualTo(1);
         assertThat(count("assembly_verification_photo")).isZero();
     }
@@ -301,9 +303,9 @@ class AssemblyAcceptanceTest extends IntegrationTestBase {
         Response pending = apply("김학생", "20261234");
 
         createPot(pending).then().statusCode(403).body("code", equalTo("ASSEMBLY_VERIFICATION_REQUIRED"));
-        RestAssured.given().contentType(ContentType.JSON).body(pot(CHAT_URL, nowKst().plusHours(1)))
+        RestAssured.given().contentType(ContentType.JSON).body(pot("TO_SCHOOL", CHAT_URL, nowKst().plusHours(1)))
                 .post("/api/v1/assembly/taxi-pots").then().statusCode(403);
-        member(pending).get("/api/v1/assembly/taxi-pots/mine").then().statusCode(200).body("data", nullValue());
+        member(pending).get("/api/v1/assembly/taxi-pots/mine").then().statusCode(200).body("data", hasSize(0));
         RestAssured.get("/api/v1/assembly/taxi-pots").then().statusCode(200).body("data", hasSize(0));
     }
 
@@ -322,37 +324,93 @@ class AssemblyAcceptanceTest extends IntegrationTestBase {
         RestAssured.get("/api/v1/assembly/taxi-pots").then().statusCode(200)
                 .body("data[0].status", equalTo("MATCHED")).body(not(containsString("open.kakao.com")))
                 .body(not(containsString("20261111"))).body(not(containsString("박졸업")));
-        member(creator).get("/api/v1/assembly/taxi-pots/mine").then().body("data.openChatUrl", equalTo(CHAT_URL))
-                .body("data.sponsorName", equalTo("박졸업")).body(not(containsString("5678")));
-        sponsorOf(sponsored).get("/api/v1/assembly/taxi-pots/sponsored").then().body("data.openChatUrl", equalTo(CHAT_URL));
-        RestAssured.get("/api/v1/assembly/taxi-pots/sponsored").then().statusCode(200).body("data", nullValue());
-        member(outsider).get("/api/v1/assembly/taxi-pots/mine").then().body("data", nullValue());
+        member(creator).get("/api/v1/assembly/taxi-pots/mine").then().body("data[0].openChatUrl", equalTo(CHAT_URL))
+                .body("data[0].sponsorName", equalTo("박졸업")).body(not(containsString("5678")));
+        sponsorOf(sponsored).get("/api/v1/assembly/taxi-pots/sponsored").then().body("data[0].openChatUrl", equalTo(CHAT_URL));
+        RestAssured.get("/api/v1/assembly/taxi-pots/sponsored").then().statusCode(200).body("data", hasSize(0));
+        member(outsider).get("/api/v1/assembly/taxi-pots/mine").then().body("data", hasSize(0));
         sponsor(potId, "010-9999-0000").then().statusCode(409);
         assertThat(jdbcTemplate.queryForObject("SELECT sponsor_token_hash FROM assembly_taxi_participant WHERE seat = 2",
                 String.class)).isNotEqualTo(sponsored.getCookie(AssemblyCookie.SPONSOR_NAME));
     }
 
     @Test
-    @DisplayName("동의하지 않았거나 연락처가 잘못된 후원은 받지 않고, 후원 중인 연락처·브라우저로는 다른 택시팟을 후원할 수 없다")
-    void sponsorRequestIsValidatedAndLimitedToOne() {
-        long first = createPot(approvedMember("김하나", "20261111")).jsonPath().getLong("data");
-        long second = createPot(approvedMember("이두울", "20262222")).jsonPath().getLong("data");
-        String url = "/api/v1/assembly/taxi-pots/" + first + "/sponsor";
+    @DisplayName("동의하지 않았거나 연락처가 잘못된 후원은 받지 않는다")
+    void sponsorRequestIsValidated() {
+        String url = "/api/v1/assembly/taxi-pots/" + createPot(approvedMember("김하나", "20261111")).jsonPath().getLong("data") + "/sponsor";
         RestAssured.given().contentType(ContentType.JSON).body(Map.of("name", "박졸업", "contact", "01012345678", "consent", false))
                 .post(url).then().statusCode(400);
         RestAssured.given().contentType(ContentType.JSON).body(Map.of("name", "박졸업", "contact", "카톡아이디", "consent", true))
                 .post(url).then().statusCode(400);
-        Response sponsored = sponsor(first, "010-1234-5678");
-
-        sponsor(second, "01012345678").then().statusCode(409);
-        sponsorOf(sponsored).contentType(ContentType.JSON).body(Map.of("name", "박졸업", "contact", "01000000000", "consent", true))
-                .post("/api/v1/assembly/taxi-pots/" + second + "/sponsor").then().statusCode(409);
-        RestAssured.get("/api/v1/assembly/taxi-pots").then().body("data.status", contains("OPEN", "MATCHED"));
     }
 
     @Test
-    @DisplayName("졸업생이 후원을 취소하면 다시 모집하고, 재학생이 취소하면 두 사람 모두 자리가 빈다")
-    void withdrawingReopensAndCreatorCancelReleasesBoth() {
+    @DisplayName("한 졸업생이 여러 재학생을 후원하고, 하나를 취소해도 나머지 후원은 그대로다")
+    void sponsorCanSupportSeveralStudents() {
+        long first = createPot(approvedMember("김하나", "20261111")).jsonPath().getLong("data");
+        long second = createPot(approvedMember("이두울", "20262222")).jsonPath().getLong("data");
+        Response sponsored = sponsor(first, "010-1234-5678");
+        sponsorOf(sponsored).contentType(ContentType.JSON).body(Map.of("name", "박졸업", "contact", "01012345678", "consent", true))
+                .post("/api/v1/assembly/taxi-pots/" + second + "/sponsor").then().statusCode(200);
+        sponsorOf(sponsored).get("/api/v1/assembly/taxi-pots/sponsored").then()
+                .body("data.id", contains((int) second, (int) first)).body("data.openChatUrl", contains(CHAT_URL, CHAT_URL));
+
+        sponsorOf(sponsored).delete("/api/v1/assembly/taxi-pots/" + first + "/sponsorship").then().statusCode(204);
+
+        sponsorOf(sponsored).get("/api/v1/assembly/taxi-pots/sponsored").then().body("data.id", contains((int) second));
+        RestAssured.get("/api/v1/assembly/taxi-pots").then()
+                .body("data.id", contains((int) first, (int) second)).body("data.status", contains("OPEN", "MATCHED"));
+    }
+
+    @Test
+    @DisplayName("우리가 발급하지 않은 후원 쿠키 값은 후원 토큰으로 쓰지 않는다")
+    void forgedSponsorCookieIsNotAdopted() {
+        long potId = createPot(approvedMember("김하나", "20261111")).jsonPath().getLong("data");
+
+        Response sponsored = RestAssured.given().cookie(AssemblyCookie.SPONSOR_NAME, "known-value")
+                .header(HttpHeaders.ORIGIN, "http://localhost:3000").contentType(ContentType.JSON)
+                .body(Map.of("name", "박졸업", "contact", "01012345678", "consent", true))
+                .post("/api/v1/assembly/taxi-pots/" + potId + "/sponsor");
+
+        sponsored.then().statusCode(200);
+        assertThat(sponsored.getCookie(AssemblyCookie.SPONSOR_NAME)).isNotEqualTo("known-value");
+    }
+
+    @Test
+    @DisplayName("거절된 신청의 복구 코드로는 불러올 수 없다")
+    void rejectedVerificationIsNotRecoverable() {
+        String recoveryCode = apply("홍길동", "20261234").jsonPath().getString("data.recoveryCode");
+        jdbcTemplate.update("UPDATE assembly_verification SET status = 'REJECTED'");
+
+        recover("20261234", recoveryCode).then().statusCode(404);
+    }
+
+    @Test
+    @DisplayName("한 재학생이 학교로·집으로 방향마다 따로 인증받아 글을 하나씩 올린다")
+    void studentPostsOnePotPerDirection() {
+        Response toSchool = approvedMember("김하나", "20261111");
+        createPot(toSchool).then().statusCode(201);
+        createPot(toSchool, "TO_HOME").then().statusCode(403);
+
+        Response toHome = member(toSchool).contentType(MULTIPART).body(multipartBody("김하나", "20261111", true, "TO_HOME", "BUS",
+                EnumSet.of(AssemblyPhotoKind.STUDENT_CARD, AssemblyPhotoKind.RECEIPT), JPEG)).post("/api/v1/assembly/verification");
+        toHome.then().statusCode(201);
+        approve(pendingId("20261111")).then().statusCode(204);
+
+        RequestSpecification both = member(toSchool).cookies(toHome.getCookies());
+        both.contentType(ContentType.JSON).body(pot("TO_HOME", CHAT_URL, nowKst().minusHours(1)))
+                .post("/api/v1/assembly/taxi-pots").then().statusCode(201);
+        createPot(toSchool).then().statusCode(409);
+        createPot(toHome, "TO_HOME").then().statusCode(409);
+        member(toSchool).cookies(toHome.getCookies()).get("/api/v1/assembly/taxi-pots/mine").then()
+                .body("data.direction", contains("TO_SCHOOL", "TO_HOME")).body("data.transport", contains("TRAIN", "BUS"));
+        member(toSchool).cookies(toHome.getCookies()).get("/api/v1/assembly/verification/me").then()
+                .body("data.direction", contains("TO_SCHOOL", "TO_HOME")).body("data.status", contains("APPROVED", "APPROVED"));
+    }
+
+    @Test
+    @DisplayName("졸업생이 취소하면 다시 모집하고, 재학생은 매칭 전에만 취소할 수 있다")
+    void withdrawingReopensAndCreatorCancelsOnlyBeforeMatch() {
         Response creator = approvedMember("김하나", "20261111");
         long potId = createPot(creator).jsonPath().getLong("data");
         String sponsorship = "/api/v1/assembly/taxi-pots/" + potId + "/sponsorship";
@@ -360,15 +418,14 @@ class AssemblyAcceptanceTest extends IntegrationTestBase {
 
         Response sponsored = sponsor(potId, "01012345678");
         RestAssured.delete(sponsorship).then().statusCode(404);
+        member(creator).delete(participation).then().statusCode(409);
+        createPot(creator).then().statusCode(409);
         sponsorOf(sponsored).delete(sponsorship).then().statusCode(204);
         RestAssured.get("/api/v1/assembly/taxi-pots").then().body("data[0].status", equalTo("OPEN"));
-        sponsorOf(sponsored).get("/api/v1/assembly/taxi-pots/sponsored").then().body("data", nullValue());
+        sponsorOf(sponsored).get("/api/v1/assembly/taxi-pots/sponsored").then().body("data", hasSize(0));
 
-        Response again = sponsor(potId, "01012345678");
-        again.then().statusCode(200);
         member(creator).delete(participation).then().statusCode(204);
         RestAssured.get("/api/v1/assembly/taxi-pots").then().body("data", hasSize(0));
-        sponsorOf(again).get("/api/v1/assembly/taxi-pots/sponsored").then().body("data", nullValue());
         sponsor(potId, "01012345678").then().statusCode(409);
         long next = createPot(creator).jsonPath().getLong("data");
         sponsor(next, "01012345678").then().statusCode(200);
@@ -405,7 +462,7 @@ class AssemblyAcceptanceTest extends IntegrationTestBase {
     @DisplayName("https 의 카카오톡 오픈채팅 주소가 아니면 택시팟을 만들 수 없다")
     void onlyKakaoOpenChatUrlsAreAccepted(String openChatUrl) {
         Response creator = approvedMember("김하나", "20261111");
-        member(creator).contentType(ContentType.JSON).body(pot(openChatUrl, nowKst().minusHours(2)))
+        member(creator).contentType(ContentType.JSON).body(pot("TO_SCHOOL", openChatUrl, nowKst().minusHours(2)))
                 .post("/api/v1/assembly/taxi-pots").then().statusCode(400);
     }
 
@@ -414,7 +471,7 @@ class AssemblyAcceptanceTest extends IntegrationTestBase {
     void rideMustBeInThePastSevenDays() {
         Response creator = approvedMember("김하나", "20261111");
         for (LocalDateTime departAt : List.of(nowKst().plusMinutes(5), nowKst().minusDays(8))) {
-            member(creator).contentType(ContentType.JSON).body(pot(CHAT_URL, departAt))
+            member(creator).contentType(ContentType.JSON).body(pot("TO_SCHOOL", CHAT_URL, departAt))
                     .post("/api/v1/assembly/taxi-pots").then().statusCode(400);
         }
     }
@@ -443,10 +500,10 @@ class AssemblyAcceptanceTest extends IntegrationTestBase {
     void deletingMyVerificationRequiresLeavingTaxiPot() {
         Response creator = approvedMember("김하나", "20261111");
         long potId = createPot(creator).jsonPath().getLong("data");
-        member(creator).delete("/api/v1/assembly/verification/me").then().statusCode(409);
+        member(creator).delete("/api/v1/assembly/verification/me?direction=TO_SCHOOL").then().statusCode(409);
         member(creator).delete("/api/v1/assembly/taxi-pots/" + potId + "/participation").then().statusCode(204);
 
-        member(creator).delete("/api/v1/assembly/verification/me").then().statusCode(204);
+        member(creator).delete("/api/v1/assembly/verification/me?direction=TO_SCHOOL").then().statusCode(204);
 
         assertThat(count("assembly_verification")).isZero();
     }
@@ -473,9 +530,9 @@ class AssemblyAcceptanceTest extends IntegrationTestBase {
     @DisplayName("재학생 인증 쿠키로 보내는 쓰기 요청은 허용된 출처가 아니면 거절된다")
     void cookieWritesRequireAllowedOrigin() {
         Response creator = approvedMember("김하나", "20261111");
-        RestAssured.given().cookie(AssemblyCookie.NAME, creator.getCookie(AssemblyCookie.NAME))
+        RestAssured.given().cookies(creator.getCookies())
                 .header(HttpHeaders.ORIGIN, "https://evil.example")
-                .delete("/api/v1/assembly/verification/me").then().statusCode(403);
+                .delete("/api/v1/assembly/verification/me?direction=TO_SCHOOL").then().statusCode(403);
         assertThat(count("assembly_verification")).isEqualTo(1);
     }
 
@@ -490,7 +547,7 @@ class AssemblyAcceptanceTest extends IntegrationTestBase {
     }
 
     private RequestSpecification member(Response issued) {
-        return RestAssured.given().cookie(AssemblyCookie.NAME, issued.getCookie(AssemblyCookie.NAME))
+        return RestAssured.given().cookies(issued.getCookies())
                 .header(HttpHeaders.ORIGIN, "http://localhost:3000");
     }
 
@@ -577,12 +634,16 @@ class AssemblyAcceptanceTest extends IntegrationTestBase {
     }
 
     private Response createPot(Response issued) {
-        return member(issued).contentType(ContentType.JSON).body(pot(CHAT_URL, nowKst().minusHours(2)))
+        return createPot(issued, "TO_SCHOOL");
+    }
+
+    private Response createPot(Response issued, String direction) {
+        return member(issued).contentType(ContentType.JSON).body(pot(direction, CHAT_URL, nowKst().minusHours(2)))
                 .post("/api/v1/assembly/taxi-pots");
     }
 
-    private static Map<String, Object> pot(String openChatUrl, LocalDateTime departAt) {
-        return Map.of("origin", "정문", "destination", "역", "departAt", departAt.withNano(0).toString(),
+    private static Map<String, Object> pot(String direction, String openChatUrl, LocalDateTime departAt) {
+        return Map.of("direction", direction, "origin", "정문", "destination", "역", "departAt", departAt.withNano(0).toString(),
                 "openChatUrl", openChatUrl);
     }
 

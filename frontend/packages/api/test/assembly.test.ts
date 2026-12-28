@@ -45,13 +45,16 @@ describe('assembly', () => {
     expect(fields).not.toHaveProperty('venuePhoto');
   });
 
-  it('참여 중인 택시팟이 없으면(200 + null) 오류가 아니라 null 이다', async () => {
+  it('인증 삭제는 방향을 쿼리로 보낸다', async () => {
+    let direction: string | null = null;
     server.use(
-      http.get('*/assembly/taxi-pots/mine', () =>
-        HttpResponse.json({ ok: true, data: null, message: null }),
-      ),
+      http.delete('*/assembly/verification/me', ({ request }) => {
+        direction = new URL(request.url).searchParams.get('direction');
+        return new HttpResponse(null, { status: 204 });
+      }),
     );
-    await expect(client.assembly.taxiPots.mine()).resolves.toBeNull();
+    await client.assembly.verification.remove('TO_SCHOOL');
+    expect(direction).toBe('TO_SCHOOL');
   });
 
   it('미인증 403 은 세션 갱신을 부르지 않고 코드와 함께 그대로 올라온다', async () => {

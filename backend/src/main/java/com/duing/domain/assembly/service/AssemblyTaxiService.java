@@ -7,6 +7,7 @@ import com.duing.domain.assembly.service.dto.query.AdminTaxiPotQuery;
 import com.duing.domain.assembly.service.dto.query.IssuedSponsorshipQuery;
 import com.duing.domain.assembly.service.dto.query.MyTaxiPotQuery;
 import com.duing.domain.assembly.service.dto.query.TaxiPotQuery;
+import java.util.Collection;
 import java.util.List;
 import org.springframework.data.domain.Page;
 
@@ -15,18 +16,18 @@ public interface AssemblyTaxiService {
 
     List<TaxiPotQuery> list(boolean latestFirst);
 
-    /** 재학생이 올린 진행 중 택시팟, 없으면 null. */
-    MyTaxiPotQuery getMine(String token);
+    /** 재학생이 올린 진행 중 택시팟 — 방향마다 최대 하나. */
+    List<MyTaxiPotQuery> getMine(Collection<String> tokens);
 
     Long create(String token, CreateTaxiPotCommand command);
 
-    /** 재학생이 올린 택시팟을 취소한다 — 후원하던 졸업생의 자리도 함께 빈다. */
-    void cancel(String token, Long potId);
+    /** 재학생이 올린 택시팟을 매칭 전에 취소한다. */
+    void cancel(Collection<String> tokens, Long potId);
 
     IssuedSponsorshipQuery sponsor(Long potId, SponsorTaxiPotCommand command);
 
-    /** 이 후원 토큰으로 후원 중인 택시팟, 없으면 null. */
-    MyTaxiPotQuery getSponsored(String sponsorToken);
+    /** 이 후원 토큰으로 후원 중인 택시팟 — 최근 후원이 먼저. */
+    List<MyTaxiPotQuery> getSponsored(String sponsorToken);
 
     /** 후원을 취소하고 택시팟을 다시 모집 상태로 돌린다. */
     void withdrawSponsorship(String sponsorToken, Long potId);
