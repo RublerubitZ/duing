@@ -53,6 +53,21 @@ class ApiReadRateLimitFilterTest {
     }
 
     @Test
+    @DisplayName("학생총회 조회는 10배 한도의 별도 창으로 세어 다른 조회를 막지 않고, 인코딩한 표기는 기본 창으로 센다")
+    void assemblyReadsUseSeparateLargerWindow() throws Exception {
+        for (int requestIndex = 0; requestIndex < LIMIT * ApiReadRateLimitFilter.ASSEMBLY_LIMIT_MULTIPLIER; requestIndex++) {
+            String uri = requestIndex % 2 == 0 ? "/api/v1/assembly" : "/api/v1/assembly/taxi-pots";
+            assertThat(send("GET", uri, CLIENT_IP).getStatus()).isEqualTo(HttpStatus.OK.value());
+        }
+        assertThat(send("GET", "/api/v1/assembly", CLIENT_IP).getStatus()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS.value());
+
+        for (int requestIndex = 0; requestIndex < LIMIT; requestIndex++) {
+            assertThat(send("GET", "/api/v1/clubs", CLIENT_IP).getStatus()).isEqualTo(HttpStatus.OK.value());
+        }
+        assertThat(send("GET", "/api/v1/%61ssembly", CLIENT_IP).getStatus()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS.value());
+    }
+
+    @Test
     @DisplayName("한 IP 의 조회 요청은 분당 한도까지 통과하고, 넘는 요청은 컨트롤러에 닿기 전 429 와 Retry-After 로 거절된다")
     void rejectsReadsOverLimitWithinSameMinute() throws Exception {
         for (int requestIndex = 0; requestIndex < LIMIT; requestIndex++) {

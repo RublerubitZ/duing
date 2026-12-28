@@ -149,6 +149,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/v1/federation/faqs/*/feedback").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/global-events", "/api/v1/global-events/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/promotions").permitAll()
+                        // 학생총회는 회원가입 없이 쓴다 — 택시팟 쓰기는 서비스가 재학생 인증 쿠키(AssemblyCookie)로 막는다.
+                        .requestMatchers("/api/v1/assembly", "/api/v1/assembly/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/public-activities", "/api/v1/public-activities/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/facilities", "/api/v1/facilities/**").permitAll()
                         // 비밀문의 첨부는 인증 프록시(GET /federation/inquiries/{id}/attachments/{id})로만

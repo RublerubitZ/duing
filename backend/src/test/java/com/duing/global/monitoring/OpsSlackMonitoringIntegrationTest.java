@@ -2,6 +2,7 @@ package com.duing.global.monitoring;
 
 import static io.restassured.RestAssured.given;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.Mockito.after;
@@ -10,6 +11,12 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 
+import com.duing.domain.assembly.entity.AssemblyRideDirection;
+import com.duing.domain.assembly.entity.AssemblyTransport;
+import com.duing.domain.assembly.exception.AssemblyException;
+import com.duing.domain.assembly.service.AssemblyVerificationService;
+import com.duing.domain.assembly.service.dto.command.RequestAssemblyVerificationCommand;
+import com.duing.domain.assembly.service.dto.query.IssuedAssemblyVerificationQuery;
 import com.duing.common.IntegrationTestBase;
 import com.duing.common.TestcontainersConfiguration;
 import com.duing.common.fixture.ClubFixture;
@@ -47,6 +54,7 @@ import io.restassured.http.ContentType;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -98,6 +106,7 @@ class OpsSlackMonitoringIntegrationTest extends IntegrationTestBase {
     @Autowired ClubClosureService clubClosureService;
     @Autowired FeeAccountService feeAccountService;
     @Autowired JoinCodeService joinCodeService;
+    @Autowired AssemblyVerificationService assemblyVerificationService;
     @Autowired @Qualifier(MonitoringAsyncConfig.EXECUTOR_BEAN_NAME) ThreadPoolTaskExecutor monitoringTaskExecutor;
 
     @BeforeEach
@@ -195,6 +204,29 @@ class OpsSlackMonitoringIntegrationTest extends IntegrationTestBase {
 
         assertThat(userRepository.findById(userId)).isPresent();
         verify(slackNotifier, timeout(ASYNC_WAIT_MS)).send(anyString());
+    }
+
+    @Test
+    @DisplayName("학생총회 재학생 인증 신청이 커밋되면 대기 건수와 함께 알린다 — 이름·학번은 없고, 거절된 신청은 알리지 않는다")
+    void assemblyVerificationRequestNotifies() {
+        IssuedAssemblyVerificationQuery first = requestAssemblyVerification("20241111", null);
+        requestAssemblyVerification("20242222", null);
+
+        ArgumentCaptor<String> messageCaptor = ArgumentCaptor.forClass(String.class);
+        verify(slackNotifier, timeout(ASYNC_WAIT_MS).times(2)).send(messageCaptor.capture());
+        assertThat(messageCaptor.getAllValues()).anyMatch(message -> message.contains("승인 대기: 1건"))
+                .anyMatch(message -> message.contains("승인 대기: 2건"))
+                .allMatch(message -> message.contains("이벤트: ASSEMBLY_VERIFICATION_REQUESTED"))
+                .noneMatch(message -> message.contains("김재학") || message.contains("2024"));
+
+        assertThatThrownBy(() -> requestAssemblyVerification("20241111", first.token()))
+                .isInstanceOf(AssemblyException.VerificationAlreadyRequestedException.class);
+        verify(slackNotifier, after(QUIET_WAIT_MS).times(2)).send(anyString());
+    }
+
+    private IssuedAssemblyVerificationQuery requestAssemblyVerification(String studentId, String currentToken) {
+        return assemblyVerificationService.request(new RequestAssemblyVerificationCommand("김재학", studentId,
+                AssemblyRideDirection.TO_HOME, AssemblyTransport.TAXI, List.of(), currentToken, "203.0.113.7"));
     }
 
     @Test
