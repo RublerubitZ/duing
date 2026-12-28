@@ -3,18 +3,30 @@ import type { AssemblyQuorum } from '@duing/types';
 import { formatAssemblyDateTime, formatCount, quorumProgress } from '../_lib/assemblyView';
 import { StaleNotice } from './QueryErrorNotice';
 
+export type AssemblyPhase = 'BEFORE_OPENING' | 'OPENED' | 'CLOSED';
+
+const PHASE_MESSAGES = { OPENED: '총회가 열렸어요.', CLOSED: '총회를 마쳤어요.' } as const;
+
 /** 진초록 띠 위의 정족수 — 이 화면에서 가장 큰 글자는 지금 모인 사람 수다. */
 export function QuorumStatus({
   quorum,
+  phase,
   reachedTime,
+  openedTime,
   isStale,
 }: {
   quorum: AssemblyQuorum;
-  /** 개회 정족수를 채운 시각(`20:05`) — 관리자가 공지하기 전에는 null. */
+  phase: AssemblyPhase;
+  /** 정족수를 채운 시각·개회를 선언한 시각(`20:05`) — 관리자가 공지하기 전에는 null. */
   reachedTime: string | null;
+  openedTime: string | null;
   isStale: boolean;
 }) {
   const progress = quorumProgress(quorum);
+  const times = [
+    reachedTime && `정족수 충족 ${reachedTime}`,
+    openedTime && `개회 선언 ${openedTime}`,
+  ].filter(Boolean);
   return (
     <section aria-labelledby="assembly-quorum" className="min-w-0">
       <div className="flex items-baseline justify-between gap-3">
@@ -49,11 +61,13 @@ export function QuorumStatus({
             />
           </div>
           <p className="mt-4 break-keep text-[17px] font-bold text-cream md:text-[20px]">
-            {progress.current === 0
+            {phase !== 'BEFORE_OPENING'
+              ? PHASE_MESSAGES[phase]
+              : progress.current === 0
               ? `${formatCount(progress.target)}명이 모이면 총회가 열려요. 아직 세기 전이에요.`
               : progress.remaining > 0
                 ? `${formatCount(progress.remaining)}명 더 모이면 정족수를 채워요.`
-                : '정족수를 채웠어요.'}
+                : '정족수를 채웠어요. 개회를 기다리고 있어요.'}
           </p>
         </>
       ) : (
@@ -63,9 +77,9 @@ export function QuorumStatus({
         </p>
       )}
 
-      {reachedTime !== null && (
+      {times.length > 0 && (
         <p className="mt-2 text-[15px] font-semibold tabular-nums text-cream md:text-[17px]">
-          개회 정족수 충족 {reachedTime}
+          {times.join(' · ')}
         </p>
       )}
       {quorum.updatedAt && quorum.current > 0 && (

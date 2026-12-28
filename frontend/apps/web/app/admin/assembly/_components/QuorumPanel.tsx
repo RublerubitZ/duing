@@ -13,7 +13,7 @@ import { Field } from '@/app/_components/Field';
 import { useToast } from '@/app/_components/toast/ToastProvider';
 import { extractErrorMessage } from '@/app/_lib/extractErrorMessage';
 import { parseCount } from '../_lib/assemblyForms';
-import { AssemblyClosePanel } from './AssemblyClosePanel';
+import { AssemblyMilestonePanel } from './AssemblyMilestonePanel';
 import { QuorumReachedNotice } from './QuorumReachedNotice';
 import { ResultImagePanel } from './ResultImagePanel';
 import { FIELDSET_CLASS, FormActions, FormMessage, INPUT_CLASS, PanelCard } from './assemblyUi';
@@ -228,7 +228,8 @@ export function QuorumPanel({ assembly }: { assembly: AdminAssembly }) {
         </form>
       </PanelCard>
 
-      <AssemblyClosePanel notices={assembly.notices} />
+      <AssemblyMilestonePanel milestone="OPENED" notices={assembly.notices} />
+      <AssemblyMilestonePanel milestone="CLOSED" notices={assembly.notices} />
       <ResultImagePanel assembly={assembly} />
 
       <PanelCard title="변경 이력" description="최근 50건까지 보입니다.">
