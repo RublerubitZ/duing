@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { ApiError } from '@duing/api';
@@ -137,10 +138,15 @@ function AdminClubsList({
   }
 
   function handleShowAllPending() {
-    setStatusFilter('PENDING_APPROVAL');
-    setShowsAllPending(true);
-    setPage(0);
-    // 누른 버튼은 상자와 함께 사라진다.
+    // 상자가 빠진 뒤의 자리로 스크롤되게 먼저 그린 다음 초점을 옮긴다 — 누른 버튼은 상자와 함께 사라진다.
+    flushSync(() => {
+      setStatusFilter('PENDING_APPROVAL');
+      setShowsAllPending(true);
+      setPage(0);
+      // 상자의 건수는 검색과 무관하다 — 검색어를 남기면 'N곳 모두 보기' 뒤에 더 적게 보인다.
+      setKeyword('');
+      setKeywordDraft('');
+    });
     listRef.current?.focus();
   }
 
@@ -443,6 +449,7 @@ function AdminClubsList({
           <button
             type="button"
             onClick={() => void pendingClubsQuery.refetch()}
+            disabled={pendingClubsQuery.isFetching}
             className="btn btn-ghost btn-sm mt-2 min-h-11"
           >
             다시 시도

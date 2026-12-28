@@ -223,7 +223,7 @@ function BigTitleRow({
 }: Pick<ConsoleMobileHeaderProps, 'action'> & { actionClass: string; children: ReactNode }) {
   if (action === undefined) return children;
   return (
-    <div className="flex items-start justify-between gap-2 pr-4">
+    <div className="flex items-center justify-between gap-2 pr-4">
       <div className="min-w-0">{children}</div>
       <Link
         href={action.href}

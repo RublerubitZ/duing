@@ -49,7 +49,7 @@ export function AdminClubList({ clubs, signal, onManage }: Props) {
                   aria-hidden
                   className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-sage-mist text-[13px] font-semibold text-ink"
                 >
-                  {club.name.charAt(0)}
+                  {Array.from(club.name)[0]}
                 </span>
                 <span className="min-w-0 flex-1 break-keep [overflow-wrap:anywhere]">
                   <span className="block text-[15px] font-semibold leading-snug text-ink-deep">
@@ -107,8 +107,8 @@ export function AdminClubList({ clubs, signal, onManage }: Props) {
               </p>
             )}
             {signal && club.signalDetail && (
-              // 모집 링크가 누르는 높이만큼 위 여백을 이미 갖고 있어 그만큼 당긴다.
-              <div className="-mt-3 pb-2 pl-12 pr-2.5">
+              // 지원 결과 미확정은 첫 줄이 모집 링크라 누르는 높이만큼 위 여백을 이미 갖고 있다 — 그만큼 당긴다.
+              <div className={cn('pb-2 pl-12 pr-2.5', signal === 'RESULT_WAITING' && '-mt-3')}>
                 <SignalWatchPoints clubName={club.name} signal={signal} signalDetail={club.signalDetail} now={now} />
               </div>
             )}

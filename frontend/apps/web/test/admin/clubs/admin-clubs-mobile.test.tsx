@@ -55,7 +55,8 @@ const server = setupServer(
     const params = new URL(request.url).searchParams;
     const status = params.get('status');
     const page = Number(params.get('page') ?? 0);
-    const matched = clubs.filter((each) => status === null || each.status === status);
+    const keyword = params.get('keyword') ?? '';
+    const matched = clubs.filter((each) => (status === null || each.status === status) && each.name.includes(keyword));
     return json({
       content: matched.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE),
       page,
@@ -72,6 +73,10 @@ const server = setupServer(
       clubs = clubs.map((each) => (each.id === Number(params.id) ? { ...each, status: 'ACTIVE' } : each));
     }
     return json(null);
+  }),
+  http.post('*/admin/clubs/:id/:action', ({ params }) => {
+    decisions.push({ path: `${params.id}/${params.action}`, body: null });
+    return json({ rejectedApplicationCount: 3, rejectedJoinRequestCount: 1 });
   }),
 );
 
@@ -186,6 +191,20 @@ describe('동아리 관리 목록 — 모바일', () => {
     await waitFor(() => expect(decisions).toHaveLength(1));
   });
 
+  it('상자에서 거절하면 적은 사유를 함께 보낸다', async () => {
+    await renderPage();
+    await userEvent.click(screen.getByRole('button', { name: '달빛러너 거절' }));
+    const confirm = await screen.findByRole('dialog', { name: '거절' });
+    passDoubleTapWindow();
+    await userEvent.type(within(confirm).getByRole('textbox'), '회칙이 비어 있습니다.');
+    await press(confirm, '거절');
+    await waitFor(() =>
+      expect(decisions).toEqual([
+        { path: '1/status', body: { status: 'REJECTED', rejectionReason: '회칙이 비어 있습니다.' } },
+      ]),
+    );
+  });
+
   it('심사 중 학생 신청은 상자와 시트 어디에도 바로 승인하는 버튼이 없다', async () => {
     clubs = [pendingClub(4, '별빛천문', { leaderName: null, registration: { memberCount: 26 } })];
     await renderPage({ role: 'button', name: '별빛천문 관리' });
@@ -203,6 +222,7 @@ describe('동아리 관리 목록 — 모바일', () => {
   it('승인 대기가 많으면 다섯 곳만 보이고, 모두 보기를 누르면 목록이 승인 대기로 바뀐다', async () => {
     clubs = [...Array.from({ length: 7 }, (_, index) => pendingClub(index + 10, `신청${index + 1}`)), club(2, '새벽별')];
     await renderPage();
+    await userEvent.type(screen.getByRole('searchbox'), '신청1{Enter}');
     const box = screen.getByRole('region', { name: '승인을 기다리는 동아리' });
     expect(within(box).getAllByRole('listitem')).toHaveLength(5);
 
@@ -212,6 +232,8 @@ describe('동아리 관리 목록 — 모바일', () => {
     expect(pendingBox()).not.toBeInTheDocument();
     expect(filterTab('승인 대기')).toHaveAttribute('aria-selected', 'true');
     expect(filterTab('승인 대기')).not.toHaveClass('max-md:hidden');
+    // 검색어가 남으면 '7곳 모두 보기'와 목록 수가 어긋난다.
+    expect(screen.getByRole('searchbox')).toHaveValue('');
 
     // 고른 알약을 다시 눌러도 그대로고, 다른 알약을 누르면 상자가 돌아온다.
     await userEvent.click(filterTab('승인 대기'));
@@ -300,6 +322,40 @@ describe('동아리 관리 시트', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: '모두의책상 관리' })).toHaveFocus());
   });
 
+  // 되돌리기 어려운 처리라 창마다 막는지 본다(승인·거절 창은 위 상자 테스트).
+  it.each<[string, RegExp, string, string]>([
+    ['중앙동아리', /중앙동아리 지정/, '중앙동아리 지정', '확인'],
+    ['확보 대상', /확보 대상 지정/, '기본 확보 시간 대상 지정', '확인'],
+    ['미결 정리', /남은 미결 정리/, '멈춘시계의 남은 미결을 정리할까요?', '정리하기'],
+  ])('%s 창도 뜬 직후의 확정은 흘려보낸다', async (_label, action, title, confirmName) => {
+    clubs = [club(7, '멈춘시계', { status: 'INACTIVE', undecidedApplicationCount: 3, pendingJoinRequestCount: 1 })];
+    await renderPage({ role: 'button', name: '멈춘시계 관리' });
+    const sheet = await openSheet('멈춘시계');
+    await userEvent.click(within(sheet).getByRole('button', { name: action }));
+    const confirm = await screen.findByRole('dialog', { name: title });
+    await press(confirm, confirmName);
+    expect(confirm).toBeInTheDocument();
+    expect(decisions).toHaveLength(0);
+
+    passDoubleTapWindow();
+    await press(confirm, confirmName);
+    await waitFor(() => expect(decisions).toHaveLength(1));
+    // 처리에 성공하면 시트까지 닫히고 초점은 목록이다.
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(clubList()).toHaveFocus());
+  });
+
+  it('시트에서 삭제하면 시트까지 닫히고 초점은 목록이다', async () => {
+    clubs = [club(8, '빈교실', { status: 'INACTIVE' }), club(2, '새벽별')];
+    await renderPage();
+    const confirm = await openConfirm(await openSheet('빈교실'), /^삭제/, '동아리 삭제');
+    await userEvent.type(within(confirm).getByLabelText('동아리명 입력 확인'), '빈교실');
+    await press(confirm, '삭제');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(decisions).toHaveLength(1);
+    await waitFor(() => expect(clubList()).toHaveFocus());
+  });
+
   it('실패하면 까닭을 확인 창에 보이고 확인 창도 시트도 그대로 둔다', async () => {
     server.use(http.patch('*/admin/clubs/:id/status', () => conflict('동시에 수정되었어요.')));
     await renderPage();
@@ -352,6 +408,9 @@ describe('동아리 관리 시트', () => {
     setDesktop(true);
     expect(screen.queryByRole('dialog', { name: '새벽별 관리' })).not.toBeInTheDocument();
     expect(screen.getByRole('dialog', { name: '운영 중단' })).toBeInTheDocument();
+    // 넓어지면 처음부터 데스크탑이었던 것처럼 '승인 대기' 탭의 표다(열린 창 뒤라 hidden 까지 찾는다).
+    expect(await screen.findByRole('table', { hidden: true })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: '승인 대기', hidden: true })).toHaveAttribute('aria-selected', 'true');
     setDesktop(false);
     expect(screen.queryByRole('dialog', { name: '새벽별 관리' })).not.toBeInTheDocument();
   });
