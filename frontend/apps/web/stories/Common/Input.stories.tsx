@@ -29,9 +29,6 @@ export const ErrorState = meta.story({
   name: 'Error',
   args: { required: true, error: '동아리 이름을 입력해 주세요.' },
 });
-export const Disabled = meta.story({
-  args: { children: <input id="club-name" className={REGISTRATION_INPUT_CLASS} value="두잉 개발 동아리" disabled readOnly /> },
-});
 
 export const Phone = meta.story({
   parameters: noControls,

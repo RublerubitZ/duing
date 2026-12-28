@@ -38,7 +38,7 @@ const clubs: ClubSummary[] = [
     centralClub: false,
     activeRecruitment: { recruitmentId: 11, displayStatus: 'ALWAYS_OPEN', startDate: daysFromToday(-30), endDate: null },
   },
-  { ...club, id: 3, name: '밴드 새벽', category: 'ART', division: '공연', tagline: null, activeRecruitment: null },
+  { ...club, id: 3, name: '밴드 새벽', category: 'ART', division: '문화예술', tagline: null, activeRecruitment: null },
 ];
 
 // 동아리 탐색의 서버 렌더 화면 — md 미만은 한 줄 목록, 이상은 필터 자리와 카드 격자로 바뀐다.
