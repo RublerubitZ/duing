@@ -22,7 +22,7 @@ export function AdminBookingQueueCards({ rows, onSelect }: Props) {
             <div className="flex items-start justify-between gap-2">
               <p className="min-w-0 break-words text-[15px] font-bold text-ink-deep">
                 {row.clubName}{' '}
-                <span className="tabular-nums text-xs font-semibold text-charcoal-3">#{row.bookingId}</span>
+                <span className="tabular-nums text-[13px] font-semibold text-charcoal-3">#{row.bookingId}</span>
               </p>
               <div className="shrink-0">
                 <BookingStatusBadge status={row.status} />
@@ -43,7 +43,7 @@ export function AdminBookingQueueCards({ rows, onSelect }: Props) {
               </p>
             )}
             <div className="mt-1 flex items-center justify-between gap-3">
-              <p className="min-w-0 break-keep text-xs text-charcoal-3">
+              <p className="min-w-0 break-keep text-[13px] text-charcoal-3">
                 <BookingRequestTime row={row} now={now} />
               </p>
               <button
@@ -51,7 +51,7 @@ export function AdminBookingQueueCards({ rows, onSelect }: Props) {
                 aria-label={`#${row.bookingId} 검토`}
                 onClick={() => onSelect(row.bookingId)}
                 className={cn(
-                  "btn btn-sm min-h-11 shrink-0 px-4 after:absolute after:inset-0 after:content-['']",
+                  'btn btn-sm min-h-11 shrink-0 px-4 after:absolute after:inset-0',
                   row.status === 'CONFLICT' ? 'btn-danger' : 'btn-primary bg-ink-deep hover:bg-ink',
                 )}
               >

@@ -2,6 +2,7 @@
 
 import type { ReactNode } from 'react';
 import type { AdminFacilityBookingCounts } from '@duing/types';
+import { cn } from '@/app/_lib/cn';
 import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
 import { conflictCardCount } from '../_lib/adminBookingDisplay';
 
@@ -80,7 +81,7 @@ export function BookingSummaryCards({ counts, activeTab, onSelectTab }: Props) {
       {isBelowMd && activeCard && (
         <p
           aria-hidden
-          className={`px-2 pb-1.5 pt-2.5 text-center text-xs ${activeCard.warn ? 'text-coral-deep' : 'text-charcoal-3'}`}
+          className={cn('px-2 pb-1.5 pt-2.5 text-center text-xs', activeCard.warn ? 'text-coral-deep' : 'text-charcoal-3')}
         >
           {activeCard.sub}
         </p>

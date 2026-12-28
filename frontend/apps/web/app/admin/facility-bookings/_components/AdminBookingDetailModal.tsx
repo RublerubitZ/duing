@@ -305,6 +305,8 @@ export function AdminBookingDetailModal({ bookingId, onClose, neighborIds, onNav
                   className="btn btn-ghost btn-sm max-md:relative max-md:h-11 max-md:w-11 max-md:px-0"
                   disabled={neighborIds.previous === null || isActionPending}
                   onClick={() => {
+                    // 목록 카드를 두 번 두드리면 두 번째 누름이 이 자리에 떨어져 다른 신청이 열린다.
+                    if (justOpened()) return;
                     if (neighborIds.previous !== null) onNavigate(neighborIds.previous);
                   }}
                 >
@@ -316,6 +318,7 @@ export function AdminBookingDetailModal({ bookingId, onClose, neighborIds, onNav
                   className="btn btn-ghost btn-sm max-md:relative max-md:h-11 max-md:w-11 max-md:px-0"
                   disabled={neighborIds.next === null || isActionPending}
                   onClick={() => {
+                    if (justOpened()) return;
                     if (neighborIds.next !== null) onNavigate(neighborIds.next);
                   }}
                 >
@@ -393,12 +396,12 @@ export function AdminBookingDetailModal({ bookingId, onClose, neighborIds, onNav
                 </div>
 
                 {detail.rejectReason && (
-                  <p className="rounded-[12px] bg-graysoft px-3.5 py-2.5 text-xs text-charcoal-2">
+                  <p className="rounded-[12px] bg-graysoft px-3.5 py-2.5 text-xs text-charcoal-2 max-md:break-words">
                     거절 사유 — {detail.rejectReason}
                   </p>
                 )}
                 {detail.conflictDetail && (
-                  <p className="rounded-[12px] bg-coral/10 px-3.5 py-2.5 text-xs text-coral-deep">
+                  <p className="rounded-[12px] bg-coral/10 px-3.5 py-2.5 text-xs text-coral-deep max-md:break-words">
                     충돌 상세 — {detail.conflictDetail}
                   </p>
                 )}
@@ -507,11 +510,11 @@ export function AdminBookingDetailModal({ bookingId, onClose, neighborIds, onNav
                             {index < detail.history.length - 1 && <span className="w-0.5 flex-1 bg-line" />}
                           </span>
                           <span
-                            className={`flex flex-1 items-baseline justify-between gap-2 ${
+                            className={`flex flex-1 items-baseline justify-between gap-2 max-md:min-w-0 ${
                               index < detail.history.length - 1 ? 'pb-3.5' : ''
                             }`}
                           >
-                            <span className="text-[13px] font-semibold text-ink-deep">
+                            <span className="text-[13px] font-semibold text-ink-deep max-md:min-w-0 max-md:break-words">
                               {BOOKING_STATUS_META[item.newStatus].label}
                               {item.reason && (
                                 <span className="font-normal text-charcoal-3"> — {item.reason}</span>

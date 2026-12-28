@@ -224,7 +224,8 @@ describe('예약 상세 — 모바일', () => {
         .getAllByRole('listitem')
         .map((item) => item.textContent);
     // 신청 시간이 모두 겹쳐 '신청' 색은 그려지지 않는다. 신청 시간 밖의 칸은 단체 이름이 아니라 '점유'다.
-    expect(textsOf('색의 뜻')).toEqual(['충돌', '반영', '점유']);
+    const legend = screen.getByRole('group', { name: '검증 컨텍스트 타임라인' }).querySelector('ul[aria-hidden]');
+    expect([...(legend?.children ?? [])].map((item) => item.textContent)).toEqual(['충돌', '반영', '점유']);
     expect(textsOf('겹친 예약')).toEqual([
       '13:00~15:00 · 학생지원팀 · 학교 일정',
       '17:00~18:00 · 내부 승인 예약',
@@ -245,6 +246,45 @@ describe('예약 상세 — 모바일', () => {
     passDoubleTapWindow();
     fireEvent.click(close);
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('막 열린 동안에는 이전·다음도 흘려보내고, 그 뒤에는 이웃 신청으로 옮긴다', async () => {
+    bookings = [makeBooking(17, '들꽃'), makeBooking(18, '새벽별'), makeBooking(19, '소리마당')];
+    renderTab();
+    fireEvent.click(await screen.findByRole('button', { name: '#18 검토' }));
+    await screen.findByText('처리 이력');
+
+    fireEvent.click(screen.getByRole('button', { name: '다음' }));
+    fireEvent.click(screen.getByRole('button', { name: '이전' }));
+    expect(within(screen.getByRole('dialog')).getByText('#18')).toBeInTheDocument();
+
+    passDoubleTapWindow();
+    fireEvent.click(screen.getByRole('button', { name: '다음' }));
+    expect(await within(screen.getByRole('dialog')).findByText('#19')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '다음' })).toBeDisabled();
+
+    // 옮긴 신청도 막 열린 창이다 — 연달아 누르면 한 건을 건너뛴다.
+    fireEvent.click(screen.getByRole('button', { name: '이전' }));
+    expect(within(screen.getByRole('dialog')).getByText('#19')).toBeInTheDocument();
+    passDoubleTapWindow();
+    fireEvent.click(screen.getByRole('button', { name: '이전' }));
+    expect(await within(screen.getByRole('dialog')).findByText('#18')).toBeInTheDocument();
+  });
+
+  it('보내는 동안에는 시트의 닫기·이전·다음·처리 버튼이 모두 잠긴다', async () => {
+    bookings = [makeBooking(17, '들꽃'), makeBooking(18, '새벽별'), makeBooking(19, '소리마당')];
+    server.use(http.post('*/admin/facility-bookings/18/approve', async () => delay('infinite')));
+    renderTab();
+    await openSheet(18);
+    const sheet = within(screen.getByRole('dialog', { name: '예약 신청 검토' }));
+    openAction('승인');
+    passDoubleTapWindow();
+    fireEvent.click(confirmDialog('승인').getByRole('button', { name: '승인' }));
+
+    await waitFor(() => expect(sheet.getByRole('button', { name: '닫기', hidden: true })).toBeDisabled());
+    ['이전', '다음', '거절', '승인'].forEach((name) =>
+      expect(sheet.getByRole('button', { name, hidden: true })).toBeDisabled(),
+    );
   });
 
   it('바깥을 누르면 열린 창이 위에서부터 하나씩 닫힌다', async () => {

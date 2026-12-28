@@ -45,13 +45,12 @@ function cellVisual(cell: SlotStripCell): { kind: CellKind; tone: string; label:
 
 export function AdminSlotStrip({ startTime, endTime, overlaps }: Props) {
   const isBelowMd = useIsBelowMd();
-  const cells = buildSlotStrip({ startTime, endTime, overlaps });
-  const visuals = cells.map(cellVisual);
+  const cells = buildSlotStrip({ startTime, endTime, overlaps }).map((cell) => ({ ...cell, visual: cellVisual(cell) }));
   return (
     <div role="group" aria-label="검증 컨텍스트 타임라인">
       <div className="flex gap-1">
         {cells.map((cell) => {
-          const visual = cellVisual(cell);
+          const { visual } = cell;
           return (
             <div key={cell.hour} className="min-w-0 flex-1 text-center">
               <p
@@ -76,13 +75,14 @@ export function AdminSlotStrip({ startTime, endTime, overlaps }: Props) {
       {/* 모바일은 칸 글자가 들어가지 않는다 — 색의 뜻과, 마우스를 올려야 보이던 단체 이름을 아래에 적는다. */}
       {isBelowMd && (
         <>
-          <ul aria-label="색의 뜻" className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-charcoal-2">
+          {/* 칸마다 같은 말이 이미 읽히므로 색의 뜻은 화면에만 둔다. */}
+          <ul aria-hidden className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-charcoal-2">
             {LEGEND.map(({ kind, label }) => {
-              const drawn = visuals.find((visual) => visual.kind === kind);
+              const drawn = cells.find(({ visual }) => visual.kind === kind);
               return (
                 drawn && (
                   <li key={kind} className="flex items-center gap-1.5">
-                    <span aria-hidden className={cn('h-3 w-3 rounded-[4px] forced-colors:border', drawn.tone)} />
+                    <span className={cn('h-3 w-3 rounded-[4px] forced-colors:border', drawn.visual.tone)} />
                     {label}
                   </li>
                 )
