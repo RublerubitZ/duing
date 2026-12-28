@@ -14,6 +14,7 @@ import type {
 
 import {
   formatAgendaItem,
+  isDecidedStatus,
   parseAgendaItem,
   type AgendaVoteStatus,
 } from '@/app/assembly/_lib/agendaVote';
@@ -36,7 +37,7 @@ const textOrNull = (text: string) => text.trim() || null;
 const toLocalInput = (wallClock: string | null) => wallClock?.slice(0, 16) ?? '';
 const toWallClock = (localInput: string) => (localInput ? `${localInput.slice(0, 16)}:00` : null);
 
-/** voteStatus 가 '' 이면 표결 전 — 표수는 저장하지 않는다. */
+/** voteStatus 가 '' 이면 상정 전 — 표수는 저장하지 않는다. */
 export type AgendaLine = {
   id: number;
   text: string;
@@ -66,9 +67,9 @@ export function newAgendaLine(id: number, agendaItem = ''): AgendaLine {
 function toAgendaItem(line: AgendaLine): string | null {
   const title = line.text.trim();
   if (line.voteStatus === '' || title === '') return title;
-  if (line.voteStatus === 'VOTING') {
+  if (!isDecidedStatus(line.voteStatus)) {
     return formatAgendaItem(title, {
-      status: 'VOTING',
+      status: line.voteStatus,
       approve: 0,
       against: 0,
       abstain: 0,
