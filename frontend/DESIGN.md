@@ -43,6 +43,17 @@ Du-ing 의 비주얼 랭귀지는 따뜻한 크림 캔버스(#F6F3EC) 위에서 
 | Neutral Mid | `#8A8F98` | `--neutral-mid` | 결과 없이 끝난 지원의 스테퍼 마디 — 진행 초록과 밝기로 구분되는 중간 회색(흰 바탕 3.25:1). 변수만 있고 Tailwind 토큰은 없다 |
 | Console | `#34463E` → `#2A382F` | `console` / `console-deep` | 운영진 콘솔 사이드바·모바일 상단바·동아리 전환 메뉴의 진한 초록 표면(위 → 아래 그라디언트) |
 
+**파스텔 팔레트(`pastel-*`)** — 시설 주간 그리드의 확정 예약 블록(범례 포함)과 알림 종류 배지에 쓴다. Tailwind 토큰만 있고 CSS 변수는 없다.
+
+| 이름 | 배경 | `-border` | `-accent` | `-deep`(글자) |
+|------|------|-----------|-----------|---------------|
+| `pastel-mint` | `#D9EAE0` | `#B0D2C0` | `#3E8F6E` | `#2F6D54` |
+| `pastel-lemon` | `#ECE6C0` | `#D6C98C` | `#8A7524` | — |
+| `pastel-coral` | `#F4DBD1` | `#E6B4A2` | `#C15B39` | — |
+| `pastel-lavender` | `#E3DCF0` | `#C4B6E0` | `#7059A6` | `#69549C` |
+| `pastel-beige` | `#E9DEC9` | `#D2BF9E` | `#927A50` | `#715E3E` |
+| `pastel-rose` | `#F3D8E2` | `#E1AEC1` | `#B15277` | — |
+
 액센트 4색(warm·coral·berry·sky)은 포인트 전용 — 파스텔 배경 + 딥톤 텍스트 pill 페어로만 쓰고 큰 면적에 깔지 않는다. 카테고리/도메인 틴트 배경은 `linear-gradient(135deg, ${color}22 0%, ${color}11 100%)` (hex 알파 13%/7%) 공식.
 
 ## Tokens — Typography
@@ -142,6 +153,7 @@ Du-ing 의 비주얼 랭귀지는 따뜻한 크림 캔버스(#F6F3EC) 위에서 
 | shadow-1 | `0 1px 2px rgb(31 74 54 / 0.04), 0 2px 8px rgb(31 74 54 / 0.04)` | `shadow-1` / `--shadow-1` |
 | shadow-2 | `0 2px 6px rgb(31 74 54 / 0.05), 0 12px 32px rgb(31 74 54 / 0.08)` | `shadow-2` / `--shadow-2` |
 | shadow-3 | `0 6px 20px rgb(31 74 54 / 0.08), 0 24px 60px rgb(31 74 54 / 0.12)` | `shadow-3` / `--shadow-3` |
+| shadow-4 | `0 12px 32px rgb(20 48 37 / 0.14), 0 36px 90px rgb(20 48 37 / 0.22)` | `shadow-4` — 카드(3)보다 한 단계 높은 플로팅 패널용(콘솔 사이드바·동아리 전환 메뉴·알림 패널). 베이스가 ink-deep 이고 CSS 변수는 없다 |
 
 ### Layout
 
@@ -296,7 +308,7 @@ Secondary: `bg-paper text-ink border border-line hover:border-sage` — 보더�
 
 ### Do
 - 페이지 루트에 `duing` 클래스를 — 토큰·헤딩 자동 스타일이 스코프 안에서만 작동한다
-- 섀도는 잉크 틴트 `rgb(31 74 54 / …)` 토큰(`shadow-1~3`)만 — 뉴트럴 그레이 섀도는 카드를 팔레트에서 분리시킨다
+- 섀도는 잉크 틴트 `rgb(31 74 54 / …)` 토큰(`shadow-1~3`, 플로팅 패널은 `shadow-4`)만 — 뉴트럴 그레이 섀도는 카드를 팔레트에서 분리시킨다
 - 카드 20px(`rounded-lg`) / 버튼 14px(`rounded-md`) / 인터랙티브 알약 9999px(`rounded-full`) — 이 형태 어휘 안에서만
 - 텍스트 위계는 charcoal 3단 + ink 강조로, hover 는 한 단계 진해지는 색 전환으로 (`hover:text-ink`, `hover:border-sage`)
 - sage 는 장식(Sparkle·밑줄·도트·틴트 배경)에만, 액센트 4색은 pill 페어로만
@@ -427,6 +439,7 @@ boxShadow: {
   1: '0 1px 2px rgb(31 74 54 / 0.04), 0 2px 8px rgb(31 74 54 / 0.04)',
   2: '0 2px 6px rgb(31 74 54 / 0.05), 0 12px 32px rgb(31 74 54 / 0.08)',
   3: '0 6px 20px rgb(31 74 54 / 0.08), 0 24px 60px rgb(31 74 54 / 0.12)',
+  4: '0 12px 32px rgb(20 48 37 / 0.14), 0 36px 90px rgb(20 48 37 / 0.22)',
 },
 maxWidth: { layout: '1280px' },
 letterSpacing: { tightx: '-0.02em', body: '-0.005em', wide04: '0.04em', wide06: '0.06em', wide08: '0.08em', wide16: '0.16em' },
@@ -441,7 +454,7 @@ shadcn(Radix) 프리미티브는 **동작·접근성이 중요한 컴포넌트**
 - **토큰:** `globals.css` `:root` 의 shadcn 시맨틱 변수(`--background`/`--foreground`/`--primary`/`--secondary`/`--muted`/`--accent`/`--destructive`/`--border`/`--input`/`--ring`)는 전부 두잉 팔레트(cream·charcoal·ink·sage-mist·graysoft·sage-tint·coral·line)에 매핑돼 있다. 충돌 시 두잉 토큰이 SoT.
 - **radius / shadow:** shadcn `--radius`는 단일값이라 두잉 4값 어휘(8/14/20/28)를 표현하지 못한다. 기본을 14px(버튼 `rounded-md`)로 두되, 컴포넌트마다 `rounded-md/lg/xl` 와 잉크틴트 `shadow-2/3` 로 **사람이 수동 보정**한다 — 자동화하지 않는다.
 - **금지:** 버튼·뱃지·카드는 기존 `.btn` / `.pill` / `.card` 를 쓰고 shadcn 으로 만들지 않는다. 라이트 고정 — 다크모드 코드·`darkMode` 설정을 넣지 않는다.
-- **셋업:** `apps/web/components.json`(style new-york, baseColor stone — grays 는 위 토큰 매핑으로 무력화), `cn` = `@/app/_lib/cn`, ui = `@/components/ui`. `components/ui/*` 와 `@radix-ui/*` 는 첫 컴포넌트가 필요한 후속 PR 에서 추가한다.
+- **셋업:** `apps/web/components.json`(style new-york, baseColor stone — grays 는 위 토큰 매핑으로 무력화), `cn` = `@/app/_lib/cn`, ui = `@/components/ui`. 지금 있는 것은 `components/ui/` 의 `dialog`·`sheet`·`popover`·`dropdown-menu`·`tabs` 다섯이다.
 
 **후속 컴포넌트 PR 체크리스트** — `shadcn add` 로 생성된 파일은 그대로 머지하지 않는다:
 - `dark:` 접두사 클래스(`dark:bg-stone-950` 등)를 전부 제거한다 — 라이트 고정이라 동작은 안 하지만 stone 잔류 경로를 남기지 않는다.
@@ -470,16 +483,16 @@ shadcn(Radix) 프리미티브는 **동작·접근성이 중요한 컴포넌트**
 - 풀하이트는 **`min-h-dvh`**(=`min-height:100dvh`, 현 `min-h-screen`=100vh는 모바일 크롬에서 잘림). 신규 영역은 `dvh` 사용. *Tailwind 가 `min-h-screen` 을 dvh 유틸보다 뒤에 emit 하므로 `min-h-screen min-h-dvh` 공존 fallback 은 무효 → `min-h-dvh` 단독으로 둔다.* 예외: **하단 탭바가 뜨는 탭 캔버스는 `min-h-lvh max-md:min-h-[calc(100lvh+60px)]`** — 콘텐츠가 한 화면이면 dvh 문서의 스크롤 여유가 탭바 스페이서 60px 뿐이라 안드로이드 크롬 주소창·chin 접힘 유지 임계에 못 미쳐, 해당 탭에서만 탭바 높이·safe-area 가 달라 보인다. 모바일은 탭바 높이(60px)를 더해 여유 120px(정상 판정 시설 탭과 같은 밴드)을 보장한다(`app/notices/layout.tsx` 참조).
 
 ### Navigation
-모바일 네비는 **하이브리드** — 공개 콘텐츠 탐색은 **하단 탭바(앱형)**, 도구형 콘솔(운영/관리)은 **Sheet 드로어**, 개인영역(`/me`)은 **상단 우측 유저메뉴**. 드로어·시트는 shadcn 두잉 셋업(stone 금지 — `bg-card`·`border-line`·`shadow-3`·스크림 `bg-ink/35`, 열림은 `slide-in-*` 400ms).
+모바일 네비는 **하이브리드** — 공개 콘텐츠 탐색은 **하단 탭바(앱형)**, 도구형 콘솔(운영/관리)은 **Sheet 드로어**, 개인영역(`/me`)은 **하단 탭바의 MY + 상단 우측 유저메뉴**. 드로어·시트는 shadcn 두잉 셋업(stone 금지 — `bg-card`·`border-line`·`shadow-3`·스크림 `bg-ink/35`, 열림은 `slide-in-*` 400ms).
 
 **① 하단 탭바 — 공개 콘텐츠 (mobile only, `md:hidden`)**
-- 탭 5개: **홈(`/`) · 탐색(`/clubs`) · 시설(`/facilities`) · 일정(`/calendar`) · 소식(정보 메뉴 기본 경로)** — 모두 공개 라우트(인증 불요)라 게스트도 동일 동작. 라벨은 상단바와 같은 단어를 쓴다(일정·소식). 3~5개 범위 준수(소개 등은 탭에 넣지 않음).
-- 스타일(시안 491:4527): `fixed inset-x-0 bottom-0` + 흰 면 `bg-paper` + 상단 헤어라인 `border-t-[0.5px] border-[#E1E1E1]` + 위 모서리 `rounded-t-[10px]` + `pb-[env(safe-area-inset-bottom)]`. 그림자·블러·스포트라이트 없음. 탭 높이 60px(시안 93 − 홈 인디케이터 34). 아이콘은 Phosphor Regular/Fill 한 쌍 26px(홈 House·탐색 Binoculars·일정 CalendarBlank·소식 Megaphone, 시설은 시안 자체 건물) — 시안 export 패스를 `BottomNavIcons` 에 담아 의존성 없음. 라벨 `text-[11px] leading-[1.5] tracking-tightest`, 비활성 `font-medium text-[#5A5A5A]`(Font Guide 밖의 500 이지만 시안이 Medium 이라 따름 — 가변 폰트라 실제 500), 활성 `font-semibold text-ink-deep`.
-- 가시성: 5탭 루트 + 그 하위 콘텐츠에 노출. 동아리·공지 상세(`/clubs/{id}`, `/notices/{id}`)는 자체 상단 액션바를 쓰는 포커스 뷰라 숨기고, 시설 상세는 액션바가 없어 유지한다. **포커스 플로우(`/apply` 지원서)에서도 숨김.** `md:` 이상은 기존 상단 HomeNav.
+- 탭 5개: **홈(`/`) · 동아리(`/clubs`) · 일정·시설(`/calendar`, `/facilities` 도 이 탭) · 소식(정보 메뉴 기본 경로) · MY(`/me`, `/notifications` 도 이 탭)** — 앞 4탭은 공개 라우트(인증 불요)라 게스트도 동일 동작이고, MY 의 미인증 처리는 `/me` 라우트가 맡는다. 3~5개 범위 준수(소개 등은 탭에 넣지 않음).
+- 스타일(시안 491:4527): `fixed inset-x-0 bottom-0` + 흰 면 `bg-paper` + 상단 헤어라인 `border-t-[0.5px] border-[#E1E1E1]` + 위 모서리 `rounded-t-[10px]` + `pb-[env(safe-area-inset-bottom)]`. 그림자·블러·스포트라이트 없음. 탭 높이 60px(시안 93 − 홈 인디케이터 34). 아이콘은 Phosphor Regular/Fill 한 쌍 26px(홈 House·동아리 Binoculars·일정·시설 CalendarBlank·소식 Megaphone·MY User) — 시안 export 패스를 `BottomNavIcons` 에 담아 의존성 없음. 라벨 `text-[11px] leading-[1.5] tracking-tightest`, 비활성 `font-medium text-[#5A5A5A]`(Font Guide 밖의 500 이지만 시안이 Medium 이라 따름 — 가변 폰트라 실제 500), 활성 `font-semibold text-ink-deep`.
+- 가시성: 5탭 루트 + 그 하위 콘텐츠에 노출. 동아리·공지 상세(`/clubs/{id}`, `/notices/{id}`)는 자체 상단 액션바를 쓰는 포커스 뷰라 숨기고, 시설 상세는 액션바가 없어 유지한다. **포커스 플로우(`/apply` 지원서·`/me/club-registration` 동아리 등록 신청서)와 인쇄용 회비 영수증에서도 숨김.** `md:` 이상은 기존 상단 HomeNav.
 - 콘텐츠는 탭바 높이 + 세이프에어리어만큼 하단 패딩으로 가림 방지. **공개 공지 탭 ≠ 개인 알림 벨**(벨은 상단 우측 유지, 둘을 합치지 않는다).
 
-**② 프로필(`/me`) — 상단 우측 유저메뉴**
-- 하단 탭이 아니라 상단 우측 `UserMenu`(흰 알약 "이름님", 아바타 없음)로 진입. 비로그인 시 그 자리에 **로그인·가입**. (인증 게이팅된 개인영역을 항상보이는 바에서 분리 — X/YouTube 식.)
+**② 프로필(`/me`) — 하단 탭 MY + 상단 우측 유저메뉴**
+- 하단 탭 **MY** 와 상단 우측 `UserMenu`(흰 알약 "이름님", 아바타 없음) 두 곳으로 진입한다. 비로그인 시 `UserMenu` 자리에 **로그인·회원가입**.
 
 **③ 도구형 콘솔 — Sheet 드로어 (하단 탭바 없음)**
 
@@ -487,6 +500,12 @@ shadcn(Radix) 프리미티브는 **동작·접근성이 중요한 컴포넌트**
 |------|------|
 | 운영진(`/manage/*`) | `ManageShell` 사이드바(펼침 280px / 접힘 84px) → 모바일 상단바 + **Sheet 드로어**(ClubSwitcher + ManageNav 수용) |
 | 관리자(`/admin/*`) | `AdminSidebar`(`hidden md:block`, 펼침 248px / 접힘 84px) 유지 + 상단바 햄버거 → **Sheet 드로어** |
+
+**콘솔 모바일 상단바(`md` 미만)** — 두 콘솔은 구조가 같고 색으로만 구분한다(운영진 `bg-console` + cream 글자, 총동연 `bg-paper` + ink 글자).
+- **왼쪽 → 오른쪽:** 메뉴 → (상세·작성 화면만) 뒤로 → 화면 이름 두 줄 → 알림. 메뉴와 알림은 어느 화면에서도 자리를 옮기거나 사라지지 않는다. 버튼은 모두 **44×44px** 이상(아이콘은 22px 그대로, 누르는 영역만 넓힌다).
+- **화면 이름:** 윗줄 `text-xs` 는 소속(운영진 = 동아리 이름, 총동연 = `총동연 관리자`), 아랫줄 `text-[14px] font-semibold` 는 지금 화면 이름(`가입 요청`·`신고 상세`). 상세 화면에 메뉴 이름만 띄우지 않는다. 두 줄 모두 한 줄 말줄임.
+- **뒤로:** 상단바의 뒤로 하나만 둔다 — 모바일 본문에는 `목록으로` 같은 링크를 겹쳐 두지 않는다(`md` 이상은 본문 링크 유지). 목적지는 직전 방문 기록이 아니라 **부모 목록**이고, 작성 화면의 이탈 확인을 그대로 거친다.
+- **본문 제목(h1):** 모바일은 `text-[20px]`(Bold 자동)로 통일하고 `md` 이상은 화면의 기존 크기를 유지한다. 상단바의 화면 이름과 글자가 같으면 모바일에서는 `max-md:sr-only` 로 눈에만 감추고 제목 구조는 남긴다. 동아리 이름·모집 제목처럼 대상을 알려 주는 제목은 감추지 않는다.
 
 공개 영역은 하단 탭바가 네비를 대체하므로 **별도 드로어를 두지 않는다**. 무한 마퀴·과한 스프링 금지(Motion 원칙 준수).
 
@@ -514,7 +533,8 @@ shadcn(Radix) 프리미티브는 **동작·접근성이 중요한 컴포넌트**
 
 ### Table vs Card
 - **유지**(컬럼 ≤3) / **가로 스크롤**(`overflow-x-auto` 래핑 — 열람 위주, 조작 적음) / **카드 변환**(조작 빈도 높고 모바일 잦음).
-- **관리자 콘솔 = 가로 스크롤**(데이터 밀도형, P2). **운영진 지원자 테이블 = 카드 변환**(회장 모바일 합/불 처리 잦음).
+- **관리자 콘솔 = 목록의 목적으로 가른다.** 행에서 처리하거나 상세로 들어가는 목록(동아리·신고·1:1 문의·홍보 요청·회장 승계·회원·시설 예약·모집)은 **모바일(`md` 미만)에서 카드 변환** — 표로 두면 처리 버튼과 진입 링크가 있는 끝 열이 화면 밖으로 나간다. 그 밖의 표(회비 감사·주간 브리핑 등 열람 위주)는 **가로 스크롤**. `md` 이상은 모두 기존 표 그대로 둔다.
+- **운영진 지원자 테이블 = 카드 변환**(회장 모바일 합/불 처리 잦음).
 - 카드 규칙: 1차=이름+학과/학번, 2차=상태 배지(`.pill`+라이브 도트)·일시, 액션=하단/우측. `.card` 어휘 재사용. 테이블 텍스트 최소 `text-[13px]`.
 
 ### Form
