@@ -811,6 +811,20 @@ html[data-had-session] [data-auth-seeding] { visibility: hidden; }
   }
 }
 
+/* iOS 날짜·시각 칸 — 기본 모양이면 폭이 안쪽 여백까지 합쳐 계산돼(w-full·min-w-0 도 못 막는다) 상자 밖으로 넘치거나 옆 칸과 겹친다.
+   기본 모양을 끄면 폭은 맞지만 빈 칸이 여백만 남게 줄어들어, 최소 높이(터치 44px)와 값 자리의 최소 폭(5.75em = "2026. 12. 28.")을 준다.
+   -webkit-touch-callout 은 iOS·iPadOS 만 알아 안드로이드·PC 는 그대로다. 크로미움·Playwright WebKit 으로는 재현되지 않는다. */
+@supports (-webkit-touch-callout: none) {
+  input:is([type='date'], [type='datetime-local'], [type='time']) {
+    appearance: none;
+    min-height: 44px;
+  }
+  input::-webkit-date-and-time-value {
+    min-width: 5.75em;
+    text-align: inherit;
+  }
+}
+
 /* 회비 영수증 인쇄: .receipt-sheet 가 있는 화면에서만 영수증 말고 모두 숨긴다. 숨김 줄은 :where 로 명시도 0 이다 —
    body:has(...) 를 그대로 쓰면 명시도 (0,1,1) 이 아래 .receipt-sheet *(0,1,0) 을 이겨 영수증까지 숨긴다.
    다른 화면(주간 브리핑)의 인쇄는 .no-print 만 숨긴다. */
