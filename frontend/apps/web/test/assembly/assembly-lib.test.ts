@@ -78,6 +78,7 @@ describe('교통비', () => {
   it.each([
     ['', false],
     [',', false],
+    ['12,3', false],
     ['만원', false],
     ['0', false],
     ['1000001', false],

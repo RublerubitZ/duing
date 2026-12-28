@@ -19,7 +19,9 @@ export function TaxiPotRoute({ taxiPot }: { taxiPot: TaxiPot }) {
       </p>
       {taxiPot.fare ? (
         <p className="mt-1.5 text-[16px] font-bold tabular-nums text-ink-deep">교통비 {formatCount(taxiPot.fare)}원</p>
-      ) : null}
+      ) : (
+        <p className="mt-1.5 text-[14px] text-charcoal-2">교통비는 채팅에서 확인해 주세요.</p>
+      )}
       {taxiPot.note && (
         <p className={cn('mt-2 text-[14px] text-charcoal-2', PLAIN_TEXT_CLASS)}>{taxiPot.note}</p>
       )}
