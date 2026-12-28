@@ -135,6 +135,12 @@ export type MyTaxiPot = TaxiPot & {
   sponsorName: string | null;
 };
 
+/** 후원 의사를 밝힌 졸업생 수(하루 안)와 이 브라우저도 밝혔는지 — 매칭과는 무관하다. */
+export type AssemblySponsorIntent = {
+  count: number;
+  mine: boolean;
+};
+
 export type SponsorTaxiPotPayload = {
   name: string;
   contact: string;

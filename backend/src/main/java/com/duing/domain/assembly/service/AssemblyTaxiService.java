@@ -6,6 +6,7 @@ import com.duing.domain.assembly.service.dto.command.SponsorTaxiPotCommand;
 import com.duing.domain.assembly.service.dto.query.AdminTaxiPotQuery;
 import com.duing.domain.assembly.service.dto.query.IssuedSponsorshipQuery;
 import com.duing.domain.assembly.service.dto.query.MyTaxiPotQuery;
+import com.duing.domain.assembly.service.dto.query.SponsorIntentQuery;
 import com.duing.domain.assembly.service.dto.query.TaxiPotQuery;
 import java.util.Collection;
 import java.util.List;
@@ -31,6 +32,13 @@ public interface AssemblyTaxiService {
 
     /** 후원을 취소하고 택시팟을 다시 모집 상태로 돌린다. */
     void withdrawSponsorship(String sponsorToken, Long potId);
+
+    SponsorIntentQuery getSponsorIntent(String intentToken);
+
+    /** 후원 의사를 밝힌다. 이미 밝힌 브라우저면 그대로 두고, 이 브라우저의 토큰을 돌려준다. */
+    String declareSponsorIntent(String intentToken, String clientIp);
+
+    void withdrawSponsorIntent(String intentToken);
 
     Page<AdminTaxiPotQuery> listForAdmin(AssemblyTaxiPotStatus status, int page, int size);
 

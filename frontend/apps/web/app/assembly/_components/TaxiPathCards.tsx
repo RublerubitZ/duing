@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import type { AssemblyRideDirection, AssemblyVerification } from '@duing/types';
 
 import { toRoute } from '@/app/_lib/route';
+import { SponsorIntentBox, SponsorIntentCount } from './SponsorIntent';
 import { RIDE_DIRECTION_LABELS, RIDE_DIRECTIONS } from '../_lib/assemblyView';
 
 type Props = {
@@ -43,6 +44,7 @@ export function TaxiPathCards({ verifications, postedDirections, canCreate, onCr
               ))}
             </ul>
           )}
+          <SponsorIntentCount />
           <div className="mt-auto space-y-2 pt-4">
             {showCreate && (
               <button
@@ -72,6 +74,7 @@ export function TaxiPathCards({ verifications, postedDirections, canCreate, onCr
         <a href="#taxi-list" className="btn btn-secondary mt-4 min-h-11 w-full">
           후원할 글 보기
         </a>
+        <SponsorIntentBox />
       </PathCard>
     </div>
   );

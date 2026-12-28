@@ -320,6 +320,8 @@ export {
   useDeleteAssemblyVerificationMutation,
   useCreateTaxiPotMutation,
   useCancelTaxiPotMutation,
+  useSponsorIntentMutation,
+  useSponsorIntentQuery,
   useSponsorTaxiPotMutation,
   useCancelTaxiSponsorshipMutation,
 } from './assembly';
