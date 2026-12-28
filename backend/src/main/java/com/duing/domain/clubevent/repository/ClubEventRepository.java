@@ -56,7 +56,10 @@ public interface ClubEventRepository extends JpaRepository<ClubEvent, Long>, Clu
     @Query("SELECT e FROM ClubEvent e WHERE e.id = :eventId")
     Optional<ClubEvent> findByIdForUpdate(@Param("eventId") Long eventId);
 
-    List<ClubEvent> findAllByClubId(Long clubId);
+    /** 동아리 폐쇄용 — 잠그고 읽어야 겹친 포스터 교체의 새 파일을 놓치지 않고, 행사 → 포스터 파일 잠금 순서도 지켜진다. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT e FROM ClubEvent e WHERE e.clubId = :clubId ORDER BY e.id ASC")
+    List<ClubEvent> findAllByClubIdForUpdate(@Param("clubId") Long clubId);
 
     @Query("""
         SELECT e FROM ClubEvent e

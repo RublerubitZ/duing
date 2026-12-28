@@ -12,6 +12,7 @@ import com.duing.domain.clubevent.repository.ClubEventRepository;
 import com.duing.domain.clubevent.service.dto.command.ChangePublicEventHiddenCommand;
 import com.duing.domain.clubevent.service.dto.command.CreateClubEventCommand;
 import com.duing.domain.clubevent.service.dto.command.DeletePublicEventByAdminCommand;
+import com.duing.domain.clubevent.service.dto.command.EditPublicEventByAdminCommand;
 import com.duing.domain.clubevent.service.dto.command.UpdateClubEventCommand;
 import com.duing.domain.user.repository.UserRepository;
 import com.duing.global.file.FilePurpose;
@@ -39,7 +40,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 총동연 내리기가 커밋되기 직전에 들어온 다른 쓰기가 내린 표시를 옛 값으로 덮지 않는지,
- * 폐쇄와 행사 삭제가 행사·포스터 행을 서로 반대 순서로 잠가 교착하지 않는지 본다.
+ * 폐쇄가 행사 삭제·포스터 교체와 겹쳐도 교착하거나 옛 포스터만 놓지 않는지 본다.
  * 기법은 ClubWritePathsRowLockTest 와 같다 — 경쟁 트랜잭션이 행을 쥔 채 멈춘 사이 요청을 보내고, 풀린 뒤의 결과로 판정한다.
  */
 @Import(TestcontainersConfiguration.class)
@@ -81,6 +82,11 @@ class ClubEventRowLockTest extends IntegrationTestBase {
     private Map<String, Object> eventRow() {
         return jdbcTemplate.queryForMap(
                 "SELECT title, public_hidden_at, deleted_at FROM club_event WHERE id = ?", eventId);
+    }
+
+    private String posterStatus(String storageKey) {
+        return jdbcTemplate.queryForObject(
+                "SELECT status FROM uploaded_object WHERE storage_key = ?", String.class, storageKey);
     }
 
     private int actionCount() {
@@ -133,9 +139,26 @@ class ClubEventRowLockTest extends IntegrationTestBase {
         assertThat(outcome.rivalFailure()).as("총동연 삭제").isNull();
         assertThat(outcome.requestFailure()).as("동아리 폐쇄").isNull();
         assertThat(eventRow().get("deleted_at")).isNotNull();
-        assertThat(jdbcTemplate.queryForObject(
-                "SELECT status FROM uploaded_object WHERE storage_key = ?", String.class, POSTER_KEY)).isEqualTo("RELEASED");
+        assertThat(posterStatus(POSTER_KEY)).isEqualTo("RELEASED");
         assertThat(actionCount()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("총동연이 포스터를 바꾸는 순간 동아리가 폐쇄되면 바꾼 새 포스터를 놓는다")
+    void clubClosureReleasesReplacedPoster() throws Exception {
+        String newPosterKey = "global-event/cover/replaced.jpg";
+        uploadedObjectRepository.save(
+                UploadedObject.pending(newPosterKey, FilePurpose.GLOBAL_EVENT_COVER, adminId, Instant.now()));
+
+        Outcome outcome = requestWhileRivalHolds(
+                () -> adminPublicEventService.edit(new EditPublicEventByAdminCommand(eventId, adminId,
+                        null, null, null, null, null, "/files/stub/" + newPosterKey, null, "사유")),
+                () -> clubEventService.removeAllOnClubClosure(clubId));
+
+        assertThat(outcome.rivalFailure()).as("총동연 수정").isNull();
+        assertThat(outcome.requestFailure()).as("동아리 폐쇄").isNull();
+        assertThat(eventRow().get("deleted_at")).isNotNull();
+        assertThat(posterStatus(newPosterKey)).as("폐쇄가 옛 포스터만 놓으면 새 파일이 영영 남는다").isEqualTo("RELEASED");
     }
 
     private record Outcome(Throwable rivalFailure, Throwable requestFailure) {}

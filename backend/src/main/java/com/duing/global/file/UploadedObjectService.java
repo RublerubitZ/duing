@@ -41,6 +41,9 @@ public class UploadedObjectService {
     // 붙어 키 조회가 빗나가는 것을 막고, 따옴표 없는 src=URL 속성도 분리한다(스펙 §3.3).
     private static final Pattern CONTENT_TOKEN_BOUNDARY = Pattern.compile("[\\s\"'<>()\\[\\],;=]+");
 
+    // 업로드가 만드는 파일 이름(UUID.확장자)의 글자만 — 쿼리·조각·%2e%2e·하위 경로·NUL 이 붙은 주소를 걸러 낸다.
+    private static final Pattern STORED_FILE_NAME = Pattern.compile("[\\w-]+\\.\\w+");
+
     private final UploadedObjectRepository uploadedObjectRepository;
     private final FileStorageService fileStorageService;
     private final Clock clock;
@@ -99,12 +102,14 @@ public class UploadedObjectService {
 
     /**
      * 이 목적으로 올린 자기 스토리지 URL 인지 — 외부 URL·다른 목적(비공개 문의 첨부 등)을 걸러 낸다. {@link #activateOwnedBy} 는
-     * 외부 URL 을 건너뛰고 목적을 보지 않으므로 본인 이미지만 받는 경로는 이 검사를 먼저 한다. NUL 은 PostgreSQL 이 거부해 조회 전에 막는다.
+     * 외부 URL 을 건너뛰고 목적을 보지 않으므로 본인 이미지만 받는 경로는 이 검사를 먼저 한다. 파일 이름 뒤에 무엇이 붙은 주소도 받지 않는다 —
+     * 추적 행을 찾지 못해 활성화되지 않고, 하루 뒤 정리 잡이 쓰는 중인 파일을 지운다.
      */
     public boolean isUploadFor(FilePurpose purpose, String fileUrl) {
         String storageKey = toStorageKey(fileUrl);
-        return storageKey != null && storageKey.startsWith(purpose.directory() + "/")
-                && !storageKey.contains("..") && storageKey.indexOf('\u0000') < 0;
+        String directoryPrefix = purpose.directory() + "/";
+        return storageKey != null && storageKey.startsWith(directoryPrefix)
+                && STORED_FILE_NAME.matcher(storageKey.substring(directoryPrefix.length())).matches();
     }
 
     /** 공지 본문(HTML·마크다운 불문)에 등장하는 자기 스토리지 URL 을 전부 활성화한다(스펙 §3.3). */

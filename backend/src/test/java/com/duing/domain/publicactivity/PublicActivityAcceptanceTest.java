@@ -152,7 +152,7 @@ class PublicActivityAcceptanceTest extends IntegrationTestBase {
 
         // EVENT_CREATED — ClubEvent
         Club eventClub = saveAndActivate("행사동아리" + sequence.incrementAndGet());
-        saveClubEvent(eventClub);
+        savePublicClubEvent(eventClub);
 
         // FEE_OPEN — active=true FeePolicy
         Club feeClub = saveAndActivate("회비동아리" + sequence.incrementAndGet());
@@ -171,6 +171,24 @@ class PublicActivityAcceptanceTest extends IntegrationTestBase {
     }
 
     @Test
+    @DisplayName("부원 전용 일정과 총동연이 내린 행사는 등록했다는 사실도 피드에 나오지 않는다")
+    void nonPublicEventsAreExcludedFromFeed() {
+        Club memberOnlyClub = saveAndActivate("부원일정동아리" + sequence.incrementAndGet());
+        saveClubEvent(memberOnlyClub);
+        Club hiddenEventClub = saveAndActivate("내린행사동아리" + sequence.incrementAndGet());
+        ClubEvent hiddenEvent = savePublicClubEvent(hiddenEventClub);
+        hiddenEvent.hideFromPublic(Instant.now());
+        clubEventRepository.save(hiddenEvent);
+
+        RestAssured.given()
+                .when().get("/api/v1/public-activities?limit=20")
+                .then()
+                .statusCode(HttpStatus.OK.value())
+                .body(typeForClub(memberOnlyClub), not(hasItem("EVENT_CREATED")))
+                .body(typeForClub(hiddenEventClub), not(hasItem("EVENT_CREATED")));
+    }
+
+    @Test
     @DisplayName("비ACTIVE·소프트삭제 동아리, 비PUBLIC 공지, DRAFT·CANCELLED 면접, inactive 회비, CLOSED 모집은 피드에서 누출되지 않는다")
     void hiddenActivitiesAreExcludedFromFeed() {
         // 1) 비ACTIVE(PENDING) 동아리의 PUBLIC 공지 + 행사
@@ -179,7 +197,7 @@ class PublicActivityAcceptanceTest extends IntegrationTestBase {
                         ClubCategory.ACADEMIC, null, "설명", null));
         // 공지(NOTICE_CREATED)·행사(EVENT_CREATED) 둘 다 시드 — 비ACTIVE 동아리는 어느 소스로도 노출되면 안 된다.
         savePublicNoticeForClub(pendingClub, "미승인 공지");
-        saveClubEvent(pendingClub);
+        savePublicClubEvent(pendingClub);
 
         // 2) 소프트삭제된 동아리의 활동(공지) — 저장·활성화 후 삭제
         Club deletedClub = saveAndActivate("삭제동아리" + sequence.incrementAndGet());
@@ -392,6 +410,12 @@ class PublicActivityAcceptanceTest extends IntegrationTestBase {
         InterviewRound round = InterviewRound.create(recruitmentId, "취소 면접", futureDeadline(), null);
         round.cancel();
         return interviewRoundRepository.save(round);
+    }
+
+    private ClubEvent savePublicClubEvent(Club club) {
+        ClubEvent event = saveClubEvent(club);
+        event.updatePublicSettings(true, "/files/stub/global-event/cover/feed.jpg", null);
+        return clubEventRepository.save(event);
     }
 
     private ClubEvent saveClubEvent(Club club) {

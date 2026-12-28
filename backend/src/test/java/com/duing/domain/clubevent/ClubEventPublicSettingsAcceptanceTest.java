@@ -89,6 +89,15 @@ class ClubEventPublicSettingsAcceptanceTest extends PublicClubEventTestBase {
                 .body("message", equalTo(POSTER_MESSAGE));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"?v=1", "#a", " ", "/../../logo/a.jpg", "/%2e%2e/%2e%2e/logo/a.jpg"})
+    @DisplayName("올린 포스터 주소 뒤에 다른 것이 붙으면 400 이다 — 파일을 찾지 못해 하루 뒤 정리되는 것을 막는다")
+    void rejectsPosterUrlWithSuffix(String suffix) {
+        postEvent(publicEventBody("꼬리", kstDay(3), kstDay(3).plusHours(2), uploadPoster() + suffix))
+                .statusCode(HttpStatus.BAD_REQUEST.value())
+                .body("message", equalTo(POSTER_MESSAGE));
+    }
+
     @Test
     @DisplayName("운영진이 공개 행사의 포스터를 외부 주소로 바꾸면 400 이고 저장된 포스터는 그대로다")
     void rejectsExternalPosterOnUpdate() {

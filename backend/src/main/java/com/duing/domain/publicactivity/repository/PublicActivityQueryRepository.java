@@ -113,9 +113,10 @@ public class PublicActivityQueryRepository {
                 .select(club.id, club.name, clubEvent.createdAt)
                 .from(clubEvent)
                 .join(club).on(club.id.eq(clubEvent.clubId))
-                // ClubEvent 엔 공개/비공개 필드가 없어 모든 동아리 일정을 공개로 취급한다.
-                // 향후 visibility 필드가 추가되면 여기에 필터를 더해야 한다.
+                // 로그인 없이 보는 피드다 — 부원 전용 일정과 총동연이 내린 행사는 등록했다는 사실도 싣지 않는다.
                 .where(
+                        clubEvent.publicEvent.isTrue(),
+                        clubEvent.publicHiddenAt.isNull(),
                         club.status.eq(ClubStatus.ACTIVE),
                         clubEvent.createdAt.goe(since)
                 )

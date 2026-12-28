@@ -100,11 +100,9 @@ public class GeneralClubEventService implements ClubEventService {
     @Override
     @Transactional
     public void removeAllOnClubClosure(Long clubId) {
-        List<ClubEvent> events = eventRepository.findAllByClubId(clubId);
+        // 행사 행을 포스터 파일 행보다 먼저 잠근다 — 수정·삭제와 같은 순서라 겹쳐도 교착하지 않는다(ClubEventRowLockTest).
+        List<ClubEvent> events = eventRepository.findAllByClubIdForUpdate(clubId);
         eventRepository.deleteAll(events);
-        // 행사 행을 포스터 파일 행보다 먼저 잠근다 — 수정·삭제와 같은 순서다. 미루면 행사 UPDATE 가 release 의 파일 잠금보다
-        // 늦게 나가, 같은 행사의 삭제·포스터 교체와 겹칠 때 교착한다(ClubEventRowLockTest).
-        eventRepository.flush();
         // 한 번에 넘겨 키를 사전순으로 잠근다(UploadedObjectService#activate 의 교착 방지 규칙과 같다).
         uploadedObjectService.release(events.stream().map(ClubEvent::getPosterImageUrl).toArray(String[]::new));
     }
