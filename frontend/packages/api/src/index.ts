@@ -8,6 +8,7 @@ export {
   isWebLoginRequest,
 } from './client';
 export type { AuthTransport, CreateApiClientOptions, DuingApiClient } from './client';
+export type { SubmitAssemblyVerificationPayload } from './domains/assembly';
 export { TOKEN_STORAGE_KEY, readToken, writeToken, clearToken } from './token';
 export { registerUnauthorizedHandler, notifyUnauthorized } from './unauthorized-context';
 export { registerConnectivityAdapter } from './connectivity';

@@ -8,7 +8,8 @@
 
 import { useId, useState } from 'react';
 
-export type AccordionItemData = { question: string; answer: string };
+// id — 질문이 겹칠 수 있는 목록(관리자 입력)의 key. 없으면 질문이 key 다.
+export type AccordionItemData = { id?: number; question: string; answer: string };
 
 function AccordionRow({ item, index, defaultOpen }: { item: AccordionItemData; index: number; defaultOpen: boolean }) {
   const [open, setOpen] = useState(defaultOpen);
@@ -29,7 +30,7 @@ function AccordionRow({ item, index, defaultOpen }: { item: AccordionItemData; i
         <span className="shrink-0 tabular-nums text-[12px] font-semibold tracking-[0.12em] text-ink">
           Q.{String(index + 1).padStart(2, '0')}
         </span>
-        <span className="flex-1 text-[15px] font-bold text-ink-deep">{item.question}</span>
+        <span className="min-w-0 flex-1 text-[15px] [overflow-wrap:anywhere] font-bold text-ink-deep">{item.question}</span>
         <span
           className={`relative grid h-7 w-7 shrink-0 place-items-center rounded-full text-paper transition-colors ${
             open ? 'bg-ink-deep' : 'bg-ink'
@@ -57,7 +58,7 @@ function AccordionRow({ item, index, defaultOpen }: { item: AccordionItemData; i
         }`}
       >
         <div className="min-h-0 overflow-hidden">
-          <div className="pb-5 pt-3.5 text-[14px] leading-[1.65] text-charcoal-2">
+          <div className="whitespace-pre-line pb-5 pt-3.5 text-[14px] leading-[1.65] text-charcoal-2 [overflow-wrap:anywhere]">
             {item.answer}
           </div>
         </div>
@@ -70,7 +71,7 @@ export function Accordion({ items }: { items: ReadonlyArray<AccordionItemData> }
   return (
     <div className="flex flex-col gap-3">
       {items.map((item, index) => (
-        <AccordionRow key={item.question} item={item} index={index} defaultOpen={index === 0} />
+        <AccordionRow key={item.id ?? item.question} item={item} index={index} defaultOpen={index === 0} />
       ))}
     </div>
   );
