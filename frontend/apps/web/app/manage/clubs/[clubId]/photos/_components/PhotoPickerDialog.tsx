@@ -9,8 +9,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { SHEET_DIALOG_CLASS } from '@/app/_components/SheetDialog';
 import { IMAGE_UPLOAD_POLICY, validateImageFile } from '@/app/_components/imageUploadPolicy';
 import { cn } from '@/app/_lib/cn';
+import { DoubleTapGuard } from '@/app/_lib/doubleTapGuard';
 
 type Props = {
   open: boolean;
@@ -70,16 +72,21 @@ export function PhotoPickerDialog({
       }}
     >
       <DialogContent
-        className="max-w-lg"
+        className={cn(
+          'max-w-lg',
+          SHEET_DIALOG_CLASS,
+          'max-md:flex max-md:max-h-[90dvh] max-md:flex-col max-md:overflow-y-auto max-md:overscroll-contain max-md:px-5 max-md:pb-[max(1.25rem,env(safe-area-inset-bottom))] max-md:pt-5 max-md:data-[state=open]:slide-in-from-bottom',
+        )}
         busy={busy}
       >
+        <DoubleTapGuard />
         <DialogHeader>
-          <DialogTitle>대표 활동 사진 선택</DialogTitle>
-          <DialogDescription>기존 활동 사진에서 고르거나 새 사진을 업로드해요.</DialogDescription>
+          <DialogTitle className="max-md:text-lg">대표 활동 사진 선택</DialogTitle>
+          <DialogDescription className="max-md:text-sm max-md:text-charcoal-2">기존 활동 사진에서 고르거나 새 사진을 업로드해요.</DialogDescription>
         </DialogHeader>
 
         <div className="space-y-1.5">
-          <label className={cn('btn btn-secondary btn-sm cursor-pointer', busy && 'pointer-events-none opacity-50')}>
+          <label className={cn('btn btn-secondary btn-sm cursor-pointer max-md:min-h-11', busy && 'pointer-events-none opacity-50')}>
             새 사진 업로드
             <input
               ref={inputRef}
@@ -90,9 +97,9 @@ export function PhotoPickerDialog({
               className="hidden"
             />
           </label>
-          <p className="text-[11.5px] text-charcoal-3">업로드한 사진은 전체 활동 사진에도 추가돼요.</p>
+          <p className="text-[11.5px] text-charcoal-3 max-md:text-[13px]">업로드한 사진은 전체 활동 사진에도 추가돼요.</p>
           {(uploadError ?? serverError) && (
-            <p className="text-[12px] text-coral-deep">{uploadError ?? serverError}</p>
+            <p className="text-[12px] text-coral-deep max-md:text-[13px]">{uploadError ?? serverError}</p>
           )}
         </div>
 
@@ -101,7 +108,7 @@ export function PhotoPickerDialog({
             등록된 활동 사진이 없어요. 새 사진을 업로드해 주세요.
           </p>
         ) : (
-          <div className="grid max-h-[52vh] grid-cols-3 gap-2 overflow-y-auto sm:grid-cols-4">
+          <div className="grid max-h-[52vh] grid-cols-3 gap-2 overflow-y-auto max-md:max-h-none max-md:min-h-36 max-md:flex-1 sm:grid-cols-4">
             {photos.map((photo) => {
               const used = usedSet.has(photo.id);
               return (
@@ -124,7 +131,7 @@ export function PhotoPickerDialog({
                     className={cn('h-full w-full object-cover', used && 'opacity-40')}
                   />
                   {used && (
-                    <span className="absolute inset-x-0 bottom-0 bg-ink/70 py-0.5 text-center text-[11px] font-semibold text-white">
+                    <span className="absolute inset-x-0 bottom-0 bg-ink/70 py-0.5 text-center text-[11px] font-semibold text-white max-md:text-xs">
                       사용 중
                     </span>
                   )}
@@ -135,7 +142,7 @@ export function PhotoPickerDialog({
         )}
 
         <div className="flex justify-end">
-          <button type="button" onClick={onClose} disabled={busy} className="btn btn-ghost btn-sm">
+          <button type="button" onClick={onClose} disabled={busy} className="btn btn-ghost btn-sm max-md:min-h-11">
             닫기
           </button>
         </div>
