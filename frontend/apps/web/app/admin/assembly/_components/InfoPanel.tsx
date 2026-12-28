@@ -22,10 +22,16 @@ import { FIELDSET_CLASS, FormActions, FormMessage, INPUT_CLASS, PanelCard } from
 
 const AGENDA_MAX_LINES = 20;
 // 서버의 안건 한도 300자에서 표결 결과를 덧붙일 자리를 뺀다.
-const AGENDA_TITLE_MAX_LENGTH = 240;
+const AGENDA_TITLE_MAX_LENGTH = 230;
 
 /** 저장이 전체 교체라 불러온 안내(info)가 있을 때만 이 폼을 그린다. */
-export function InfoPanel({ info }: { info: AdminAssemblyInfo }) {
+export function InfoPanel({
+  info,
+  attendeeCount,
+}: {
+  info: AdminAssemblyInfo;
+  attendeeCount: number;
+}) {
   const { refetch } = useAdminAssemblyQuery();
   const saveMutation = useUpdateAdminAssemblyInfoMutation();
   const { addToast } = useToast();
@@ -188,6 +194,7 @@ export function InfoPanel({ info }: { info: AdminAssemblyInfo }) {
                   <AgendaVoteFields
                     line={line}
                     agendaNumber={index + 1}
+                    attendeeCount={attendeeCount}
                     onChange={(changes) => editAgendaLine(line.id, changes)}
                   />
                 </li>
