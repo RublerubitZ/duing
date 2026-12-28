@@ -25,7 +25,7 @@ import {
   toWriteFailureMessage,
 } from './closedRecruitment';
 import { StatusChangeSheet } from './StatusChangeSheet';
-import { StatusConfirmDialog } from './StatusConfirmDialog';
+import { StatusConfirmDialog, type ConfirmedStatus } from './StatusConfirmDialog';
 
 type Props = {
   applicationId: number;
@@ -42,11 +42,9 @@ type Props = {
   mobileBar?: { clubId: number; applicantName: string; filters: ApplicantsFilters };
 };
 
-type FinalStatus = 'ACCEPTED' | 'REJECTED';
-
-// 최종 상태만 확인 모달을 거친다 — ON_HOLD / INTERVIEW_PENDING 은 가역이라 즉시 처리 (스펙 §5-3).
-function isFinalStatus(status: ApplicationStatus): status is FinalStatus {
-  return status === 'ACCEPTED' || status === 'REJECTED';
+// 보류만 되돌릴 수 있고 지원자에게 보이지 않아 즉시 처리한다 — 나머지는 확인 모달을 거친다 (스펙 §5-3).
+function needsConfirm(status: NextStatus): status is ConfirmedStatus {
+  return status !== 'ON_HOLD';
 }
 
 /* 목록 툴바(#942)와 같은 위계 — 합격만 솔리드, 불합격은 danger-quiet(AA), 나머지는 secondary.
@@ -95,7 +93,7 @@ export function StatusActionBar({
   const updateStatus = useUpdateApplicationStatusMutation(recruitmentId);
   const { addToast } = useToast();
   const [isSheetOpen, setIsSheetOpen] = useState(false);
-  const [pendingFinalStatus, setPendingFinalStatus] = useState<FinalStatus | null>(null);
+  const [pendingStatus, setPendingStatus] = useState<ConfirmedStatus | null>(null);
   // 어느 버튼이 요청 중인지 — isPending 만으로는 전 버튼에 스피너가 걸려 무엇을 눌렀는지 알 수 없다.
   const [inFlightTarget, setInFlightTarget] = useState<ApplicationStatus | null>(null);
 
@@ -123,18 +121,18 @@ export function StatusActionBar({
     );
   }
 
-  function confirmFinalStatus() {
-    if (pendingFinalStatus === null) return;
-    requestStatusChange(pendingFinalStatus, () => {
-      setPendingFinalStatus(null);
+  function confirmPendingStatus() {
+    if (pendingStatus === null) return;
+    requestStatusChange(pendingStatus, () => {
+      setPendingStatus(null);
       setIsSheetOpen(false);
     });
   }
 
-  // 합격·불합격은 시트를 둔 채 확인 창을 위에 연다 — 취소하면 고르던 자리로 돌아온다.
+  // 면접 대상·합격·불합격은 시트를 둔 채 확인 창을 위에 연다 — 취소하면 고르던 자리로 돌아온다.
   function handleSheetSelect(targetStatus: NextStatus) {
-    if (isFinalStatus(targetStatus)) {
-      setPendingFinalStatus(targetStatus);
+    if (needsConfirm(targetStatus)) {
+      setPendingStatus(targetStatus);
       return;
     }
     setIsSheetOpen(false);
@@ -148,7 +146,7 @@ export function StatusActionBar({
         key={target}
         type="button"
         onClick={() =>
-          isFinalStatus(target) ? setPendingFinalStatus(target) : requestStatusChange(target)
+          needsConfirm(target) ? setPendingStatus(target) : requestStatusChange(target)
         }
         disabled={updateStatus.isPending}
         className={TRANSITION_BUTTON_CLASS[target] ?? DEFAULT_TRANSITION_BUTTON_CLASS}
@@ -216,12 +214,12 @@ export function StatusActionBar({
         />
       )}
 
-      {pendingFinalStatus !== null && (
+      {pendingStatus !== null && (
         <StatusConfirmDialog
-          targetStatus={pendingFinalStatus}
+          targetStatus={pendingStatus}
           isPending={updateStatus.isPending}
-          onConfirm={confirmFinalStatus}
-          onCancel={() => setPendingFinalStatus(null)}
+          onConfirm={confirmPendingStatus}
+          onCancel={() => setPendingStatus(null)}
         />
       )}
     </>
