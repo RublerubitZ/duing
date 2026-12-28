@@ -10,6 +10,7 @@ export const APPLICANT_DETAIL_PATH = `${RECRUITMENT}/applicants/[applicationId]`
 export const JOIN_REQUESTS_PATH = `${CLUB}/members/requests`;
 export const FEES_PATH = `${CLUB}/fees`;
 export const PHOTOS_PATH = `${CLUB}/photos`;
+export const INTERVIEW_PATH = `${RECRUITMENT}/interview`;
 
 /** 운영진 콘솔 화면 표 — 화면을 더하면 여기에도 한 줄을 넣는다(빠지면 console-routes 테스트가 알려 준다). */
 export const MANAGE_ROUTES: readonly ConsoleRoute[] = [
@@ -22,9 +23,9 @@ export const MANAGE_ROUTES: readonly ConsoleRoute[] = [
   // 아래 셋과 가입 요청은 메뉴로도 바로 가는 화면이라 큰 제목·탭을 두고, 한 단계 위가 분명해 뒤로도 둔다.
   { path: `${RECRUITMENT}/applicants`, title: '지원자 관리', back: RECRUITMENT, expanded: true },
   { path: APPLICANT_DETAIL_PATH, title: '지원자 상세', back: `${RECRUITMENT}/applicants` },
-  { path: `${RECRUITMENT}/interview`, title: '면접 관리', back: RECRUITMENT, expanded: true },
-  { path: `${RECRUITMENT}/interview/rounds/new`, title: '새 면접 라운드 만들기', back: `${RECRUITMENT}/interview` },
-  { path: `${RECRUITMENT}/interview/rounds/[roundId]`, title: '면접 라운드 상세', back: `${RECRUITMENT}/interview` },
+  { path: INTERVIEW_PATH, title: '면접 관리', back: RECRUITMENT, expanded: true },
+  { path: `${INTERVIEW_PATH}/rounds/new`, title: '새 면접 라운드 만들기', back: INTERVIEW_PATH },
+  { path: `${INTERVIEW_PATH}/rounds/[roundId]`, title: '면접 라운드 상세', back: INTERVIEW_PATH },
   { path: `${RECRUITMENT}/stats`, title: '통계', back: RECRUITMENT, expanded: true },
   { path: `${CLUB}/applicants`, title: '지원현황' },
 

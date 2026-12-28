@@ -1,5 +1,5 @@
 import { cleanup, render, screen, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ManagedClub } from '@duing/types';
 
@@ -12,6 +12,7 @@ vi.mock('next/navigation', () => ({
 const mockRecruitmentDetail = vi.fn(() => ({ data: undefined }) as { data: unknown });
 const mockClubRecruitments = vi.fn(() => ({ data: undefined }) as { data: unknown });
 const mockJoinRequests = vi.fn((_clubId: number, _status: string): { isSuccess: boolean; data?: unknown[] } => ({ isSuccess: false }));
+const mockCandidates = vi.fn((_recruitmentId: number, _includeUndecided: boolean): { isSuccess: boolean; data?: unknown[] } => ({ isSuccess: false }));
 vi.mock('@duing/hooks', () => ({
   useRecruitmentDetailQuery: () => mockRecruitmentDetail(),
   useClubRecruitmentsQuery: () => mockClubRecruitments(),
@@ -19,6 +20,7 @@ vi.mock('@duing/hooks', () => ({
   useClubFacilityBookingsQuery: () => ({ data: undefined, isError: false }),
   useUnreadCountQuery: () => ({ data: undefined }),
   useJoinRequestsQuery: (clubId: number, status: string) => mockJoinRequests(clubId, status),
+  useInterviewRoundCandidatesQuery: (recruitmentId: number, includeUndecided: boolean) => mockCandidates(recruitmentId, includeUndecided),
   useClubFeeSummaryQuery: () => ({ isSuccess: true, data: { billCount: 5, outstanding: 88000, overdueCount: 5 } }),
 }) satisfies Partial<Record<keyof typeof import('@duing/hooks'), unknown>>);
 
@@ -52,6 +54,7 @@ beforeEach(() => {
   mockRecruitmentDetail.mockReturnValue({ data: undefined });
   mockClubRecruitments.mockReturnValue({ data: undefined });
   mockJoinRequests.mockReset().mockReturnValue({ isSuccess: false });
+  mockCandidates.mockReset().mockReturnValue({ isSuccess: false });
 });
 
 describe('ManageMobileHeader — 이동 탭', () => {
@@ -132,6 +135,43 @@ describe('ManageMobileHeader — 가입 요청 요약', () => {
   it('다른 화면에서는 조회하지 않는다', () => {
     renderAt(`${CLUB_PATH}/members`);
     expect(mockJoinRequests).not.toHaveBeenCalled();
+  });
+});
+
+describe('ManageMobileHeader — 면접 관리', () => {
+  const INTERVIEW = `${CLUB_PATH}/recruitments/10/interview`;
+  const stubMobile = () => vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  const summary = () => screen.queryByText(/면접을 기다리는/);
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('대기열과 같은 조건으로 기다리는 사람 수를 보여주고, 새 라운드로 가는 버튼을 둔다', () => {
+    stubMobile();
+    mockCandidates.mockReturnValue({ isSuccess: true, data: [{}, {}] });
+    renderAt(INTERVIEW);
+    expect(summary()).toHaveTextContent('면접을 기다리는 사람 2명');
+    expect(mockCandidates).toHaveBeenCalledWith(10, false);
+    expect(screen.getByRole('link', { name: '새 라운드' })).toHaveAttribute('href', `${INTERVIEW}/rounds/new`);
+  });
+
+  it('기다리는 사람이 없으면 없다고, 불러오지 못했으면 아무 말도 하지 않는다', () => {
+    stubMobile();
+    mockCandidates.mockReturnValue({ isSuccess: true, data: [] });
+    renderAt(INTERVIEW);
+    expect(summary()).toHaveTextContent('면접을 기다리는 사람이 없어요');
+    cleanup();
+    mockCandidates.mockReturnValue({ isSuccess: false, data: [{}] });
+    renderAt(INTERVIEW);
+    expect(summary()).not.toBeInTheDocument();
+  });
+
+  it('데스크탑과 하위 화면에서는 조회하지 않는다', () => {
+    renderAt(INTERVIEW);
+    cleanup();
+    stubMobile();
+    renderAt(`${INTERVIEW}/rounds/new`);
+    renderAt(`${INTERVIEW}/rounds/30`);
+    expect(mockCandidates).not.toHaveBeenCalled();
+    expect(screen.queryByRole('link', { name: '새 라운드' })).not.toBeInTheDocument();
   });
 });
 
