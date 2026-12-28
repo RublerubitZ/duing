@@ -31,6 +31,7 @@ export const ADMIN_ROUTES: readonly ConsoleRoute[] = [
   { path: '/admin/leader-succession/[requestId]', title: '승계 요청 상세', back: '/admin/leader-succession' },
   { path: '/admin/bank-matching', title: 'BANK 자동매칭 등록' },
 
+  { path: '/admin/assembly', title: '학생총회' },
   { path: '/admin/notices', title: '공지 관리' },
   { path: '/admin/notices/new', title: '새 공지 작성', back: '/admin/notices' },
   { path: '/admin/notices/[noticeId]/edit', title: '공지 수정', back: '/admin/notices' },
