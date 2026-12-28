@@ -1,9 +1,11 @@
 package com.duing.domain.assembly.controller;
 
 import com.duing.domain.assembly.api.AdminAssemblyApi;
+import com.duing.domain.assembly.controller.dto.request.ChangeAssemblyDonationStatusRequest;
 import com.duing.domain.assembly.controller.dto.request.CloseTaxiPotRequest;
 import com.duing.domain.assembly.controller.dto.request.CreateAssemblyPostRequest;
 import com.duing.domain.assembly.controller.dto.request.RejectAssemblyVerificationRequest;
+import com.duing.domain.assembly.controller.dto.request.SaveAssemblyDonationRequest;
 import com.duing.domain.assembly.controller.dto.request.SaveAssemblyPrepaidRequest;
 import com.duing.domain.assembly.controller.dto.request.UpdateAssemblyInfoRequest;
 import com.duing.domain.assembly.controller.dto.request.UpdateAssemblyPostRequest;
@@ -97,6 +99,30 @@ public class AdminAssemblyController implements AdminAssemblyApi {
     @Override
     public ResponseEntity<Void> deletePost(Long postId) {
         contentService.deletePost(postId);
+        return ResponseEntity.noContent().build();
+    }
+
+    @Override
+    public ResponseEntity<ApiResponse<Long>> createDonation(SaveAssemblyDonationRequest request) {
+        Long createdId = contentService.createDonation(request.toCommand());
+        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(createdId));
+    }
+
+    @Override
+    public ResponseEntity<Void> updateDonation(Long donationId, SaveAssemblyDonationRequest request) {
+        contentService.updateDonation(donationId, request.toCommand());
+        return ResponseEntity.noContent().build();
+    }
+
+    @Override
+    public ResponseEntity<Void> changeDonationStatus(Long donationId, ChangeAssemblyDonationStatusRequest request) {
+        contentService.changeDonationStatus(donationId, request.status());
+        return ResponseEntity.noContent().build();
+    }
+
+    @Override
+    public ResponseEntity<Void> deleteDonation(Long donationId) {
+        contentService.deleteDonation(donationId);
         return ResponseEntity.noContent().build();
     }
 

@@ -3,26 +3,27 @@ import type { AssemblyQuorum } from '@duing/types';
 import { formatAssemblyDateTime, formatCount, quorumProgress } from '../_lib/assemblyView';
 import { StaleNotice } from './QueryErrorNotice';
 
-export function QuorumCard({ quorum, isStale }: { quorum: AssemblyQuorum; isStale: boolean }) {
+/** 진초록 띠 위의 정족수 — 이 화면에서 가장 큰 글자는 지금 모인 사람 수다. */
+export function QuorumStatus({ quorum, isStale }: { quorum: AssemblyQuorum; isStale: boolean }) {
   const progress = quorumProgress(quorum);
   return (
-    <section aria-labelledby="assembly-quorum" className="card p-5 md:p-6">
+    <section aria-labelledby="assembly-quorum" className="min-w-0">
       <div className="flex items-baseline justify-between gap-3">
-        <h2 id="assembly-quorum" className="text-[17px]">
-          정족수 현황
+        <h2 id="assembly-quorum" className="text-[17px] !text-cream">
+          지금 모인 우리
         </h2>
         {progress && (
-          <span className="text-[17px] font-bold tabular-nums text-ink">{formatCount(progress.percent)}%</span>
+          <span className="text-[17px] font-bold tabular-nums text-cream">{formatCount(progress.percent)}%</span>
         )}
       </div>
 
       {progress ? (
         <>
-          <p className="mt-3 tabular-nums text-charcoal-2">
-            <strong className="text-[34px] font-bold leading-none tracking-tightest text-ink-deep md:text-[44px]">
+          <p className="mt-2 tabular-nums text-sage-soft">
+            <strong className="proportional-nums text-[56px] font-extrabold leading-none tracking-tightest text-cream md:text-[80px]">
               {formatCount(progress.current)}
             </strong>
-            <span className="ml-1.5 text-[15px]">/ {formatCount(progress.target)}명</span>
+            <span className="ml-2 text-[16px] md:text-[18px]">/ {formatCount(progress.target)}명</span>
           </p>
           <div
             role="progressbar"
@@ -31,32 +32,32 @@ export function QuorumCard({ quorum, isStale }: { quorum: AssemblyQuorum; isStal
             aria-valuemax={100}
             aria-valuenow={progress.barPercent}
             aria-valuetext={`목표 ${formatCount(progress.target)}명 중 ${formatCount(progress.current)}명, ${formatCount(progress.percent)}%`}
-            className="mt-3 h-3 overflow-hidden rounded-full bg-sage-mist forced-colors:border"
+            className="mt-4 h-3.5 overflow-hidden rounded-full bg-cream/20 forced-colors:border"
           >
             <div
-              className="h-full rounded-full bg-ink motion-safe:transition-[width] forced-colors:bg-[Highlight]"
+              className="h-full rounded-full bg-cream motion-safe:transition-[width] forced-colors:bg-[Highlight]"
               style={{ width: `${progress.barPercent}%` }}
             />
           </div>
-          <p className="mt-3 text-[14px] font-semibold text-ink-deep">
+          <p className="mt-4 break-keep text-[17px] font-bold text-cream md:text-[20px]">
             {progress.remaining > 0
               ? `${formatCount(progress.remaining)}명 더 모이면 정족수를 채워요.`
               : '정족수를 채웠어요.'}
           </p>
         </>
       ) : (
-        <p className="mt-3 text-[15px] text-charcoal-2">
+        <p className="mt-2 text-[17px] font-semibold text-sage-soft">
           정족수 공지 예정
           {quorum.current > 0 && ` · 지금 ${formatCount(quorum.current)}명`}
         </p>
       )}
 
       {quorum.updatedAt && (
-        <p className="mt-1.5 text-[12.5px] tabular-nums text-charcoal-3">
+        <p className="mt-1.5 text-[12.5px] tabular-nums text-sage-soft">
           {formatAssemblyDateTime(quorum.updatedAt)} 업데이트
         </p>
       )}
-      {isStale && <StaleNotice />}
+      {isStale && <StaleNotice className="text-cream" />}
     </section>
   );
 }

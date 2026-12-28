@@ -6,8 +6,10 @@ import type {
   AdminAssemblyTaxiPotListParams,
   AdminAssemblyVerification,
   AdminAssemblyVerificationListParams,
+  ChangeAdminAssemblyDonationStatusPayload,
   CreateAdminAssemblyPostPayload,
   PageResponse,
+  SaveAdminAssemblyDonationPayload,
   SaveAdminAssemblyPrepaidPayload,
   UpdateAdminAssemblyInfoPayload,
   UpdateAdminAssemblyPostPayload,
@@ -31,6 +33,11 @@ export type AdminAssemblyApi = {
   createPost(payload: CreateAdminAssemblyPostPayload): Promise<number>;
   updatePost(postId: number, payload: UpdateAdminAssemblyPostPayload): Promise<void>;
   removePost(postId: number): Promise<void>;
+  createDonation(payload: SaveAdminAssemblyDonationPayload): Promise<number>;
+  updateDonation(donationId: number, payload: SaveAdminAssemblyDonationPayload): Promise<void>;
+  // 상태만 바꾼다 — 다른 관리자가 고치던 내용을 되돌리지 않는다.
+  changeDonationStatus(payload: ChangeAdminAssemblyDonationStatusPayload): Promise<void>;
+  removeDonation(donationId: number): Promise<void>;
   // PENDING 은 오래된 순, 나머지는 최신순.
   verifications(
     params: AdminAssemblyVerificationListParams,
@@ -51,7 +58,11 @@ export function createAdminAssemblyApi(deps: {
 }): AdminAssemblyApi {
   const { http, jsonOk, jsonVoid, blobOk } = deps;
   return {
-    get: () => jsonOk<AdminAssembly>(http.get('admin/assembly')),
+    // 후원 목록은 뒤에 더한 값이라, 서버보다 화면이 먼저 배포된 몇 분 동안은 응답에 없다.
+    get: async () => {
+      const assembly = await jsonOk<AdminAssembly>(http.get('admin/assembly'));
+      return { ...assembly, donations: assembly.donations ?? [] };
+    },
     updateInfo: (payload) => jsonVoid(http.put('admin/assembly/info', { json: payload })),
     updateQuorum: (payload) => jsonVoid(http.put('admin/assembly/quorum', { json: payload })),
     updateSponsorship: (payload) =>
@@ -65,6 +76,13 @@ export function createAdminAssemblyApi(deps: {
     updatePost: (postId, payload) =>
       jsonVoid(http.put(`admin/assembly/posts/${postId}`, { json: payload })),
     removePost: (postId) => jsonVoid(http.delete(`admin/assembly/posts/${postId}`)),
+    createDonation: (payload) =>
+      jsonOk<number>(http.post('admin/assembly/donations', { json: payload })),
+    updateDonation: (donationId, payload) =>
+      jsonVoid(http.put(`admin/assembly/donations/${donationId}`, { json: payload })),
+    changeDonationStatus: ({ donationId, status }) =>
+      jsonVoid(http.put(`admin/assembly/donations/${donationId}/status`, { json: { status } })),
+    removeDonation: (donationId) => jsonVoid(http.delete(`admin/assembly/donations/${donationId}`)),
     verifications: (params) =>
       jsonOk<PageResponse<AdminAssemblyVerification>>(
         http.get('admin/assembly/verifications', { searchParams: cleanParams(params) }),

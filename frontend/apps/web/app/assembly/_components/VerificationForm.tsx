@@ -40,13 +40,14 @@ const PHOTO_FIELDS: ReadonlyArray<{ name: PhotoFieldName; id: string; label: str
     id: 'student-card',
     label: '학생증',
     guide:
-      '학교·학과·학번·재학 상태가 모두 보여야 해요. 모바일 학생증 캡처도 괜찮아요. 주민등록번호·생년월일은 가려 주세요.',
+      '학교·학과·학번·재학 상태가 모두 보여야 해요. 실물 학생증에는 재학 상태가 없는 경우가 많으니 모바일 학생증이나 학교 포털 화면을 캡처해 주세요. 주민등록번호·생년월일은 가려 주세요.',
   },
   {
     name: 'receiptPhoto',
     id: 'receipt',
     label: '영수증',
-    guide: '무엇을 탔는지 보여야 해요. 카드번호는 가려 주세요.',
+    guide:
+      '무엇을 탔는지와 날짜·금액이 보여야 해요. 기차·버스는 승차권 화면도 괜찮아요. 카드번호와 집 주소는 가려 주세요.',
   },
   {
     name: 'venuePhoto',

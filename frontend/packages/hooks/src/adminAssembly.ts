@@ -3,7 +3,9 @@ import type {
   AdminAssemblyPhotoKind,
   AdminAssemblyTaxiPotListParams,
   AdminAssemblyVerificationListParams,
+  ChangeAdminAssemblyDonationStatusPayload,
   CreateAdminAssemblyPostPayload,
+  SaveAdminAssemblyDonationPayload,
   SaveAdminAssemblyPrepaidPayload,
   UpdateAdminAssemblyInfoPayload,
   UpdateAdminAssemblyPostPayload,
@@ -104,6 +106,37 @@ export function useUpdateAdminAssemblyPostMutation() {
 export function useDeleteAdminAssemblyPostMutation() {
   const client = useApiClient();
   return useAssemblyMutation((postId: number) => client.admin.assembly.removePost(postId));
+}
+
+/** donationId 가 null 이면 새로 만든다. */
+export function useSaveAdminAssemblyDonationMutation() {
+  const client = useApiClient();
+  return useAssemblyMutation(
+    async ({
+      donationId,
+      payload,
+    }: {
+      donationId: number | null;
+      payload: SaveAdminAssemblyDonationPayload;
+    }) => {
+      if (donationId === null) await client.admin.assembly.createDonation(payload);
+      else await client.admin.assembly.updateDonation(donationId, payload);
+    },
+  );
+}
+
+export function useChangeAdminAssemblyDonationStatusMutation() {
+  const client = useApiClient();
+  return useAssemblyMutation((payload: ChangeAdminAssemblyDonationStatusPayload) =>
+    client.admin.assembly.changeDonationStatus(payload),
+  );
+}
+
+export function useDeleteAdminAssemblyDonationMutation() {
+  const client = useApiClient();
+  return useAssemblyMutation((donationId: number) =>
+    client.admin.assembly.removeDonation(donationId),
+  );
 }
 
 export function useAdminAssemblyVerificationsQuery(params: AdminAssemblyVerificationListParams) {
