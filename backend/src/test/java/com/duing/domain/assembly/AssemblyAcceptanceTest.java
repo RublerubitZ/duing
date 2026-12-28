@@ -1,0 +1,530 @@
+package com.duing.domain.assembly;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.nullValue;
+
+import com.duing.common.IntegrationTestBase;
+import com.duing.common.TestcontainersConfiguration;
+import com.duing.domain.assembly.controller.AssemblyCookie;
+import com.duing.domain.assembly.job.AssemblyPurgeJob;
+import com.duing.domain.assembly.service.GeneralAssemblyContentService;
+import com.duing.domain.user.entity.College;
+import com.duing.domain.user.entity.Grade;
+import com.duing.domain.user.entity.User;
+import com.duing.domain.user.entity.UserRole;
+import com.duing.domain.user.repository.UserRepository;
+import com.duing.global.auth.JwtTokenProvider;
+import io.restassured.RestAssured;
+import io.restassured.http.ContentType;
+import io.restassured.response.Response;
+import io.restassured.specification.RequestSpecification;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.util.ReflectionTestUtils;
+
+@Import(TestcontainersConfiguration.class)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+class AssemblyAcceptanceTest extends IntegrationTestBase {
+
+    private static final byte[] JPEG = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0, 16, 'J', 'F', 'I', 'F', 0, 1, 2};
+    private static final String CHAT_URL = "https://open.kakao.com/o/sAbCdEf";
+
+    @LocalServerPort int port;
+    @Autowired UserRepository userRepository;
+    @Autowired JwtTokenProvider jwtTokenProvider;
+    @Autowired JdbcTemplate jdbcTemplate;
+    @Autowired AssemblyPurgeJob purgeJob;
+    @Autowired GeneralAssemblyContentService contentService;
+
+    private String adminToken;
+    private String studentToken;
+
+    @BeforeEach
+    void setUp() {
+        RestAssured.port = port;
+        // 테이블은 매번 비워지지만 5초 캐시는 컨텍스트와 함께 남는다.
+        ((com.github.benmanes.caffeine.cache.Cache<?, ?>) ReflectionTestUtils.getField(contentService, "publicCache"))
+                .invalidateAll();
+        adminToken = tokenOf(UserRole.ADMIN, "20990001");
+        studentToken = tokenOf(UserRole.STUDENT, "20990002");
+    }
+
+    @Test
+    @DisplayName("관리자가 아무것도 입력하지 않았으면 비로그인 조회는 빈 값으로 성공한다")
+    void publicOverviewIsEmptyBeforeAdminInput() {
+        RestAssured.get("/api/v1/assembly").then().statusCode(200)
+                .body("data.info.startsAt", nullValue())
+                .body("data.info.agenda", hasSize(0))
+                .body("data.quorum.current", equalTo(0))
+                .body("data.quorum.target", nullValue())
+                .body("data.prepaids", hasSize(0));
+    }
+
+    @Test
+    @DisplayName("관리자가 저장한 내용은 캐시를 기다리지 않고 바로 공개되고, 숨긴 항목은 공개 조회에 나오지 않는다")
+    void adminChangesArePublishedImmediatelyExceptHiddenItems() {
+        RestAssured.get("/api/v1/assembly").then().statusCode(200);
+
+        Map<String, Object> info = new HashMap<>();
+        info.put("slogan", "  함께 모이자 ");
+        info.put("startsAt", "2026-12-28T18:30:00");
+        info.put("place", "");
+        info.put("agenda", List.of("첫 안건", " ", "둘째\n안건"));
+        admin().body(info).put("/api/v1/admin/assembly/info").then().statusCode(204);
+        admin().body(quorum(120, 1500, 0, null)).put("/api/v1/admin/assembly/quorum").then().statusCode(204);
+        admin().body(prepaid("카페", 50, 12, true)).post("/api/v1/admin/assembly/prepaids").then().statusCode(201);
+        admin().body(prepaid("숨긴 매장", 10, 10, false)).post("/api/v1/admin/assembly/prepaids").then().statusCode(201);
+        admin().body(Map.of("type", "NOTICE", "title", "공지", "body", "본문", "visible", true))
+                .post("/api/v1/admin/assembly/posts").then().statusCode(201);
+        admin().body(Map.of("type", "FAQ", "title", "숨긴 질문", "body", "본문", "visible", false))
+                .post("/api/v1/admin/assembly/posts").then().statusCode(201);
+
+        RestAssured.get("/api/v1/assembly").then().statusCode(200)
+                .body("data.info.slogan", equalTo("함께 모이자"))
+                .body("data.info.startsAt", equalTo("2026-12-28T18:30:00"))
+                .body("data.info.place", nullValue())
+                .body("data.info.agenda", contains("첫 안건", "둘째 안건"))
+                .body("data.quorum.current", equalTo(120))
+                .body("data.quorum.target", equalTo(1500))
+                .body("data.prepaids.store", contains("카페"))
+                .body("data.prepaids[0].remainingQuantity", equalTo(12))
+                .body("data.notices.title", contains("공지"))
+                .body("data.faqs", hasSize(0));
+        admin().get("/api/v1/admin/assembly").then().statusCode(200)
+                .body("data.prepaids", hasSize(2))
+                .body("data.faqs[0].visible", equalTo(false))
+                .body("data.quorumHistory[0].current", equalTo(120))
+                .body("data.quorumHistory[0].changedByName", equalTo("관리자"));
+    }
+
+    @Test
+    @DisplayName("다른 관리자가 먼저 바꾼 정족수는 덮어쓰지 않고 409 로 알린다")
+    void staleQuorumUpdateIsRejected() {
+        admin().body(quorum(100, 1500, 0, null)).put("/api/v1/admin/assembly/quorum").then().statusCode(204);
+
+        admin().body(quorum(90, 1500, 0, null)).put("/api/v1/admin/assembly/quorum").then().statusCode(409);
+
+        RestAssured.get("/api/v1/assembly").then().body("data.quorum.current", equalTo(100));
+    }
+
+    @Test
+    @DisplayName("남은 수량이 전체 수량보다 많은 선결제는 저장되지 않는다")
+    void prepaidRemainingCannotExceedTotal() {
+        admin().body(prepaid("카페", 10, 11, true)).post("/api/v1/admin/assembly/prepaids").then().statusCode(400);
+    }
+
+    @Test
+    @DisplayName("총회 관리자 API 는 비로그인 401, 일반 학생 403 이고 재학생 인증 쿠키로도 열리지 않는다")
+    void adminApiRequiresAdminRole() {
+        Response applied = apply("김학생", "20261234");
+        Map<String, Object> body = quorum(1, 1, 0, null);
+
+        RestAssured.given().get("/api/v1/admin/assembly/verifications").then().statusCode(401);
+        member(applied).get("/api/v1/admin/assembly/verifications").then().statusCode(401);
+        RestAssured.given().header(HttpHeaders.AUTHORIZATION, "Bearer " + studentToken).contentType(ContentType.JSON).body(body)
+                .put("/api/v1/admin/assembly/quorum").then().statusCode(403);
+        RestAssured.given().header(HttpHeaders.AUTHORIZATION, "Bearer " + studentToken)
+                .get("/api/v1/admin/assembly/verifications/1/photo").then().statusCode(403);
+    }
+
+    @Test
+    @DisplayName("신청하면 HttpOnly·Secure 쿠키와 복구 코드가 나가고, DB 에는 원문이 남지 않는다")
+    void applyIssuesCookieAndStoresOnlyHashes() {
+        Response applied = apply("김학생", "20261234");
+
+        assertThat(applied.getHeader(HttpHeaders.SET_COOKIE))
+                .contains(AssemblyCookie.NAME + "=", "HttpOnly", "Secure", "SameSite=Lax", "Path=/");
+        assertThat(applied.jsonPath().getString("data.recoveryCode")).matches("[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}");
+        Map<String, Object> row = jdbcTemplate.queryForMap("SELECT token_hash, recovery_hash FROM assembly_verification");
+        assertThat(row.get("token_hash")).isNotEqualTo(applied.getCookie(AssemblyCookie.NAME)).asString().hasSize(64);
+        assertThat(row.get("recovery_hash")).asString().hasSize(64);
+        member(applied).get("/api/v1/assembly/verification/me").then().statusCode(200)
+                .body("data.status", equalTo("PENDING")).body("data.maskedName", equalTo("김*생"));
+        RestAssured.get("/api/v1/assembly/verification/me").then().statusCode(200).body("data.status", equalTo("NONE"));
+    }
+
+    @Test
+    @DisplayName("동의하지 않았거나 사진·학번이 잘못된 신청은 받지 않는다")
+    void invalidApplicationsAreRejected() {
+        applyRequest("김학생", "20261234", false, JPEG).then().statusCode(400);
+        applyRequest("김학생", "2026", true, JPEG).then().statusCode(400);
+        applyRequest(" ", "20261234", true, JPEG).then().statusCode(400);
+        applyRequest("김학생", "20261234", true, "<svg/>".getBytes()).then().statusCode(400);
+        applyRequest("김학생", "20261234", true, java.util.Arrays.copyOf(JPEG, 512 * 1024 + 1)).then().statusCode(413);
+        assertThat(count("assembly_verification")).isZero();
+    }
+
+    @Test
+    @DisplayName("승인하면 사진이 즉시 지워지고, 이미 처리한 신청을 다시 처리하면 409 다")
+    void approveDeletesPhotoAndCannotBeRepeated() {
+        Response applied = apply("김학생", "20261234");
+        long verificationId = pendingId("20261234");
+        byte[] photo = admin().get("/api/v1/admin/assembly/verifications/" + verificationId + "/photo").then().statusCode(200)
+                .contentType("image/jpeg").header(HttpHeaders.CACHE_CONTROL, containsString("no-store")).extract().asByteArray();
+        assertThat(photo).isEqualTo(JPEG);
+
+        approve(verificationId).then().statusCode(204);
+
+        assertThat(count("assembly_verification_photo")).isZero();
+        admin().get("/api/v1/admin/assembly/verifications/" + verificationId + "/photo").then().statusCode(404);
+        approve(verificationId).then().statusCode(409);
+        admin().body(Map.of("reason", "사유")).post("/api/v1/admin/assembly/verifications/" + verificationId + "/reject")
+                .then().statusCode(409);
+        member(applied).get("/api/v1/assembly/verification/me").then().body("data.status", equalTo("APPROVED"));
+    }
+
+    @Test
+    @DisplayName("거절되면 사유를 보고 다시 신청할 수 있고, 대기 중에는 거듭 신청할 수 없다")
+    void rejectedApplicantCanReapplyButPendingCannot() {
+        Response applied = apply("김학생", "20261234");
+        memberMultipart(applied, "김학생", "20261234").post("/api/v1/assembly/verification").then().statusCode(409);
+        admin().body(Map.of("reason", "사진이 흐려요"))
+                .post("/api/v1/admin/assembly/verifications/" + pendingId("20261234") + "/reject").then().statusCode(204);
+
+        member(applied).get("/api/v1/assembly/verification/me").then()
+                .body("data.status", equalTo("REJECTED")).body("data.rejectReason", equalTo("사진이 흐려요"));
+        assertThat(count("assembly_verification_photo")).isZero();
+        memberMultipart(applied, "김학생", "20261234").post("/api/v1/assembly/verification").then().statusCode(201);
+    }
+
+    @Test
+    @DisplayName("복구 코드로 새 브라우저에서 인증을 되찾으면 전 브라우저의 쿠키는 풀린다")
+    void recoveryRotatesToken() {
+        Response applied = apply("김학생", "20261234");
+        approve(pendingId("20261234")).then().statusCode(204);
+        String recoveryCode = applied.jsonPath().getString("data.recoveryCode").toLowerCase();
+
+        recover("20261234", "AAAA-AAAA-AAAA").then().statusCode(404);
+        recover("20269999", recoveryCode).then().statusCode(404);
+        Response recovered = recover("20261234", recoveryCode);
+
+        recovered.then().statusCode(200).body("data.status", equalTo("APPROVED"));
+        member(recovered).get("/api/v1/assembly/verification/me").then().body("data.status", equalTo("APPROVED"));
+        member(applied).get("/api/v1/assembly/verification/me").then().body("data.status", equalTo("NONE"));
+    }
+
+    @Test
+    @DisplayName("한 학번의 복구 코드는 분당 5번까지만 맞혀 볼 수 있다")
+    void recoveryAttemptsAreLimitedPerStudent() {
+        for (int attempt = 0; attempt < 5; attempt++) {
+            recover("20261234", "AAAA-AAAA-AAAA").then().statusCode(404);
+        }
+        recover("20261234", "AAAA-AAAA-AAAA").then().statusCode(429);
+    }
+
+    @Test
+    @DisplayName("쿠키를 잃고 다시 신청해 승인되면 참여 중이던 택시팟이 새 브라우저로 이어지고, 옛 쿠키는 풀린다")
+    void reapprovalOfSameStudentTakesOverActiveTaxiPot() {
+        Response first = approvedMember("김학생", "20261234");
+        createPot(first).then().statusCode(201);
+
+        Response second = apply("김학생", "20261234");
+        approve(pendingId("20261234")).then().statusCode(204);
+
+        member(second).get("/api/v1/assembly/taxi-pots/mine").then().statusCode(200).body("data.role", equalTo("CREATOR"));
+        member(second).get("/api/v1/assembly/verification/me").then().body("data.status", equalTo("APPROVED"));
+        member(first).get("/api/v1/assembly/verification/me").then().body("data.status", equalTo("NONE"));
+        assertThat(count("assembly_verification")).isEqualTo(1);
+        assertThat(count("assembly_verification_photo")).isZero();
+    }
+
+    @Test
+    @DisplayName("승인되지 않은 사람은 택시팟을 만들거나 참여할 수 없지만 목록은 누구나 본다")
+    void taxiWritesRequireApproval() {
+        Response pending = apply("김학생", "20261234");
+
+        createPot(pending).then().statusCode(403).body("code", equalTo("ASSEMBLY_VERIFICATION_REQUIRED"));
+        RestAssured.given().contentType(ContentType.JSON).body(pot(CHAT_URL, nowKst().plusHours(1)))
+                .post("/api/v1/assembly/taxi-pots").then().statusCode(403);
+        member(pending).get("/api/v1/assembly/taxi-pots/mine").then().statusCode(200).body("data", nullValue());
+        RestAssured.get("/api/v1/assembly/taxi-pots").then().statusCode(200).body("data", hasSize(0));
+    }
+
+    @Test
+    @DisplayName("졸업생은 인증 없이 후원하고, 오픈채팅 링크는 매칭된 두 사람만 보며 연락처는 재학생에게도 보이지 않는다")
+    void openChatUrlIsVisibleOnlyToMatchedMembers() {
+        Response creator = approvedMember("김하나", "20261111");
+        Response outsider = approvedMember("박세엣", "20263333");
+        long potId = createPot(creator).jsonPath().getLong("data");
+
+        Response sponsored = sponsor(potId, "010-1234-5678");
+
+        sponsored.then().statusCode(200).body("data.openChatUrl", equalTo(CHAT_URL))
+                .body("data.role", equalTo("SPONSOR")).body("data.status", equalTo("MATCHED"));
+        assertThat(sponsored.getHeader(HttpHeaders.SET_COOKIE)).contains("HttpOnly", "Secure", "SameSite=Lax");
+        RestAssured.get("/api/v1/assembly/taxi-pots").then().statusCode(200)
+                .body("data[0].status", equalTo("MATCHED")).body(not(containsString("open.kakao.com")))
+                .body(not(containsString("20261111"))).body(not(containsString("박졸업")));
+        member(creator).get("/api/v1/assembly/taxi-pots/mine").then().body("data.openChatUrl", equalTo(CHAT_URL))
+                .body("data.sponsorName", equalTo("박졸업")).body(not(containsString("5678")));
+        sponsorOf(sponsored).get("/api/v1/assembly/taxi-pots/sponsored").then().body("data.openChatUrl", equalTo(CHAT_URL));
+        RestAssured.get("/api/v1/assembly/taxi-pots/sponsored").then().statusCode(200).body("data", nullValue());
+        member(outsider).get("/api/v1/assembly/taxi-pots/mine").then().body("data", nullValue());
+        sponsor(potId, "010-9999-0000").then().statusCode(409);
+        assertThat(jdbcTemplate.queryForObject("SELECT sponsor_token_hash FROM assembly_taxi_participant WHERE seat = 2",
+                String.class)).isNotEqualTo(sponsored.getCookie(AssemblyCookie.SPONSOR_NAME));
+    }
+
+    @Test
+    @DisplayName("동의하지 않았거나 연락처가 잘못된 후원은 받지 않고, 후원 중인 연락처·브라우저로는 다른 택시팟을 후원할 수 없다")
+    void sponsorRequestIsValidatedAndLimitedToOne() {
+        long first = createPot(approvedMember("김하나", "20261111")).jsonPath().getLong("data");
+        long second = createPot(approvedMember("이두울", "20262222")).jsonPath().getLong("data");
+        String url = "/api/v1/assembly/taxi-pots/" + first + "/sponsor";
+        RestAssured.given().contentType(ContentType.JSON).body(Map.of("name", "박졸업", "contact", "01012345678", "consent", false))
+                .post(url).then().statusCode(400);
+        RestAssured.given().contentType(ContentType.JSON).body(Map.of("name", "박졸업", "contact", "카톡아이디", "consent", true))
+                .post(url).then().statusCode(400);
+        Response sponsored = sponsor(first, "010-1234-5678");
+
+        sponsor(second, "01012345678").then().statusCode(409);
+        sponsorOf(sponsored).contentType(ContentType.JSON).body(Map.of("name", "박졸업", "contact", "01000000000", "consent", true))
+                .post("/api/v1/assembly/taxi-pots/" + second + "/sponsor").then().statusCode(409);
+        RestAssured.get("/api/v1/assembly/taxi-pots").then().body("data.status", contains("MATCHED", "OPEN"));
+    }
+
+    @Test
+    @DisplayName("졸업생이 후원을 취소하면 다시 모집하고, 재학생이 취소하면 두 사람 모두 자리가 빈다")
+    void withdrawingReopensAndCreatorCancelReleasesBoth() {
+        Response creator = approvedMember("김하나", "20261111");
+        long potId = createPot(creator).jsonPath().getLong("data");
+        String sponsorship = "/api/v1/assembly/taxi-pots/" + potId + "/sponsorship";
+        String participation = "/api/v1/assembly/taxi-pots/" + potId + "/participation";
+
+        Response sponsored = sponsor(potId, "01012345678");
+        RestAssured.delete(sponsorship).then().statusCode(404);
+        sponsorOf(sponsored).delete(sponsorship).then().statusCode(204);
+        RestAssured.get("/api/v1/assembly/taxi-pots").then().body("data[0].status", equalTo("OPEN"));
+        sponsorOf(sponsored).get("/api/v1/assembly/taxi-pots/sponsored").then().body("data", nullValue());
+
+        Response again = sponsor(potId, "01012345678");
+        again.then().statusCode(200);
+        member(creator).delete(participation).then().statusCode(204);
+        RestAssured.get("/api/v1/assembly/taxi-pots").then().body("data", hasSize(0));
+        sponsorOf(again).get("/api/v1/assembly/taxi-pots/sponsored").then().body("data", nullValue());
+        sponsor(potId, "01012345678").then().statusCode(409);
+        long next = createPot(creator).jsonPath().getLong("data");
+        sponsor(next, "01012345678").then().statusCode(200);
+    }
+
+    @Test
+    @DisplayName("한 글을 함께 눌러 실패한 졸업생들이 같은 IP 의 다른 졸업생을 막지 않는다")
+    void failedSponsorTriesDoNotBlockOthersOnSameIp() {
+        long first = createPot(approvedMember("김하나", "20261111")).jsonPath().getLong("data");
+        long second = createPot(approvedMember("이두울", "20262222")).jsonPath().getLong("data");
+        sponsor(first, "01000000000").then().statusCode(200);
+        for (int number = 1; number <= 35; number++) {
+            sponsor(first, String.format("010000000%02d", number)).then().statusCode(409);
+        }
+
+        sponsor(second, "01099999999").then().statusCode(200);
+    }
+
+    @Test
+    @DisplayName("출발이 지난 택시팟은 목록에서 빠지고 참여할 수 없으며, 만든 사람은 새 택시팟을 만들 수 있다")
+    void departedPotReleasesItsMembers() {
+        Response creator = approvedMember("김하나", "20261111");
+        long potId = createPot(creator).jsonPath().getLong("data");
+        jdbcTemplate.update("UPDATE assembly_taxi_pot SET depart_at = ?", nowKst().minusMinutes(5));
+
+        RestAssured.get("/api/v1/assembly/taxi-pots").then().body("data", hasSize(0));
+        sponsor(potId, "01012345678").then().statusCode(409);
+        member(creator).get("/api/v1/assembly/taxi-pots/mine").then().body("data.id", equalTo((int) potId));
+        createPot(creator).then().statusCode(201);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"javascript:alert(1)", "http://open.kakao.com/o/a", "https://open.kakao.com.evil.com/o/a",
+            "https://open.kakao.com@evil.com/o/a", "https://evil.com/https://open.kakao.com/o/a", "https://open.kakao.com/"})
+    @DisplayName("https 의 카카오톡 오픈채팅 주소가 아니면 택시팟을 만들 수 없다")
+    void onlyKakaoOpenChatUrlsAreAccepted(String openChatUrl) {
+        Response creator = approvedMember("김하나", "20261111");
+        member(creator).contentType(ContentType.JSON).body(pot(openChatUrl, nowKst().plusHours(2)))
+                .post("/api/v1/assembly/taxi-pots").then().statusCode(400);
+    }
+
+    @Test
+    @DisplayName("지난 시각이나 48시간 뒤로는 출발 시간을 정할 수 없다")
+    void departureMustBeWithin48Hours() {
+        Response creator = approvedMember("김하나", "20261111");
+        for (LocalDateTime departAt : List.of(nowKst().minusMinutes(1), nowKst().plusHours(49))) {
+            member(creator).contentType(ContentType.JSON).body(pot(CHAT_URL, departAt))
+                    .post("/api/v1/assembly/taxi-pots").then().statusCode(400);
+        }
+    }
+
+    @Test
+    @DisplayName("관리자가 강제 종료하면 두 사람의 자리가 비고, 목록에서 참여자를 확인할 수 있다")
+    void adminCanCloseTaxiPot() {
+        Response creator = approvedMember("김하나", "20261111");
+        long potId = createPot(creator).jsonPath().getLong("data");
+        sponsor(potId, "010-1234-5678").then().statusCode(200);
+
+        admin().body(Map.of("reason", "부적절한 내용")).post("/api/v1/admin/assembly/taxi-pots/" + potId + "/close")
+                .then().statusCode(204);
+
+        admin().get("/api/v1/admin/assembly/taxi-pots?status=CLOSED").then().statusCode(200)
+                .body("data.content[0].members[0].studentId", equalTo("20261111"))
+                .body("data.content[0].members[0].role", equalTo("CREATOR"))
+                .body("data.content[0].members[1].role", equalTo("SPONSOR"))
+                .body("data.content[0].members[1].name", equalTo("박졸업"))
+                .body("data.content[0].members[1].contact", equalTo("01012345678"));
+        createPot(creator).then().statusCode(201);
+    }
+
+    @Test
+    @DisplayName("택시팟 참여 중에는 인증 정보를 지울 수 없고, 나간 뒤에는 이름·학번이 바로 지워진다")
+    void deletingMyVerificationRequiresLeavingTaxiPot() {
+        Response creator = approvedMember("김하나", "20261111");
+        long potId = createPot(creator).jsonPath().getLong("data");
+        member(creator).delete("/api/v1/assembly/verification/me").then().statusCode(409);
+        member(creator).delete("/api/v1/assembly/taxi-pots/" + potId + "/participation").then().statusCode(204);
+
+        member(creator).delete("/api/v1/assembly/verification/me").then().statusCode(204);
+
+        assertThat(count("assembly_verification")).isZero();
+    }
+
+    @Test
+    @DisplayName("7일이 지난 인증과 사진·그 사람이 올린 택시팟은 행째 지워지고, 그보다 새것은 남는다")
+    void purgeDeletesRowsOlderThanSevenDays() {
+        Response old = approvedMember("김하나", "20261111");
+        createPot(old).then().statusCode(201);
+        apply("이두울", "20262222");
+        jdbcTemplate.update("UPDATE assembly_verification SET created_at = created_at - INTERVAL '169 hours'");
+        apply("박세엣", "20263333");
+
+        purgeJob.purge();
+
+        assertThat(jdbcTemplate.queryForList("SELECT student_id FROM assembly_verification", String.class))
+                .containsExactly("20263333");
+        assertThat(count("assembly_verification_photo")).isEqualTo(1);
+        assertThat(count("assembly_taxi_pot")).isZero();
+        assertThat(count("assembly_taxi_participant")).isZero();
+    }
+
+    @Test
+    @DisplayName("재학생 인증 쿠키로 보내는 쓰기 요청은 허용된 출처가 아니면 거절된다")
+    void cookieWritesRequireAllowedOrigin() {
+        Response creator = approvedMember("김하나", "20261111");
+        RestAssured.given().cookie(AssemblyCookie.NAME, creator.getCookie(AssemblyCookie.NAME))
+                .header(HttpHeaders.ORIGIN, "https://evil.example")
+                .delete("/api/v1/assembly/verification/me").then().statusCode(403);
+        assertThat(count("assembly_verification")).isEqualTo(1);
+    }
+
+    private String tokenOf(UserRole role, String studentId) {
+        User user = userRepository.save(User.create(studentId, role == UserRole.ADMIN ? "관리자" : "학생", "h", role,
+                Grade.FRESHMAN, College.IT_ENGINEERING, "미설정", "010-0000-0000", nowKst()));
+        return jwtTokenProvider.createToken(user.getId(), role.name());
+    }
+
+    private RequestSpecification admin() {
+        return RestAssured.given().header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken).contentType(ContentType.JSON);
+    }
+
+    private RequestSpecification member(Response issued) {
+        return RestAssured.given().cookie(AssemblyCookie.NAME, issued.getCookie(AssemblyCookie.NAME))
+                .header(HttpHeaders.ORIGIN, "http://localhost:3000");
+    }
+
+    private RequestSpecification sponsorOf(Response sponsored) {
+        return RestAssured.given().cookie(AssemblyCookie.SPONSOR_NAME, sponsored.getCookie(AssemblyCookie.SPONSOR_NAME))
+                .header(HttpHeaders.ORIGIN, "http://localhost:3000");
+    }
+
+    private Response sponsor(long potId, String contact) {
+        return RestAssured.given().contentType(ContentType.JSON)
+                .body(Map.of("name", "박졸업", "contact", contact, "consent", true))
+                .post("/api/v1/assembly/taxi-pots/" + potId + "/sponsor");
+    }
+
+    private RequestSpecification memberMultipart(Response issued, String name, String studentId) {
+        return member(issued).multiPart("name", name, "text/plain; charset=UTF-8").multiPart("studentId", studentId)
+                .multiPart("consent", "true").multiPart("photo", "card.jpg", JPEG, "image/jpeg");
+    }
+
+    private Response applyRequest(String name, String studentId, boolean consent, byte[] photo) {
+        return RestAssured.given().multiPart("name", name, "text/plain; charset=UTF-8").multiPart("studentId", studentId)
+                .multiPart("consent", String.valueOf(consent)).multiPart("photo", "card.jpg", photo, "image/jpeg")
+                .post("/api/v1/assembly/verification");
+    }
+
+    private Response apply(String name, String studentId) {
+        Response applied = applyRequest(name, studentId, true, JPEG);
+        applied.then().statusCode(201);
+        return applied;
+    }
+
+    private long pendingId(String studentId) {
+        return jdbcTemplate.queryForObject(
+                "SELECT id FROM assembly_verification WHERE student_id = ? AND status = 'PENDING'", Long.class, studentId);
+    }
+
+    private Response approve(long verificationId) {
+        return admin().post("/api/v1/admin/assembly/verifications/" + verificationId + "/approve");
+    }
+
+    private Response approvedMember(String name, String studentId) {
+        Response applied = apply(name, studentId);
+        approve(pendingId(studentId)).then().statusCode(204);
+        return applied;
+    }
+
+    private Response recover(String studentId, String recoveryCode) {
+        return RestAssured.given().contentType(ContentType.JSON)
+                .body(Map.of("studentId", studentId, "recoveryCode", recoveryCode))
+                .post("/api/v1/assembly/verification/recover");
+    }
+
+    private Response createPot(Response issued) {
+        return member(issued).contentType(ContentType.JSON).body(pot(CHAT_URL, nowKst().plusHours(2)))
+                .post("/api/v1/assembly/taxi-pots");
+    }
+
+    private static Map<String, Object> pot(String openChatUrl, LocalDateTime departAt) {
+        return Map.of("origin", "정문", "destination", "역", "departAt", departAt.withNano(0).toString(),
+                "openChatUrl", openChatUrl);
+    }
+
+    private static Map<String, Object> quorum(int current, Integer target, int expectedCurrent, Integer expectedTarget) {
+        Map<String, Object> body = new HashMap<>();
+        body.put("current", current);
+        body.put("target", target);
+        body.put("expectedCurrent", expectedCurrent);
+        body.put("expectedTarget", expectedTarget);
+        return body;
+    }
+
+    private static Map<String, Object> prepaid(String store, int total, int remaining, boolean visible) {
+        return Map.of("store", store, "item", "아메리카노", "totalQuantity", total, "remainingQuantity", remaining,
+                "visible", visible);
+    }
+
+    private int count(String table) {
+        return jdbcTemplate.queryForObject("SELECT count(*) FROM " + table, Integer.class);
+    }
+
+    private static LocalDateTime nowKst() {
+        return LocalDateTime.now(ZoneId.of("Asia/Seoul"));
+    }
+}
