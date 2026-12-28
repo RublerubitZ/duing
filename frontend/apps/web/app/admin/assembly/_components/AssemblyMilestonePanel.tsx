@@ -80,7 +80,7 @@ export function AssemblyMilestonePanel({
       {notice ? (
         <p className="break-keep text-[14px] text-charcoal">
           {notice.visible
-            ? `${notice.body} 시각을 고치거나 되돌리려면 ‘공지·FAQ’에서 이 공지를 수정하거나 숨겨 주세요.`
+            ? `${notice.body} 시각을 고치거나 되돌리려면 ‘공지·FAQ’에서 이 공지의 본문을 수정하거나 숨겨 주세요. 제목은 그대로 두어야 합니다.`
             : '공지가 숨겨져 있습니다. ‘공지·FAQ’에서 다시 보이게 할 수 있습니다.'}
         </p>
       ) : (
