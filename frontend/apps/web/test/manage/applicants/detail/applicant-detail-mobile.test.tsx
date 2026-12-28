@@ -216,6 +216,24 @@ describe('지원자 상세 — 모바일', () => {
     expect(statusButton()).toHaveFocus();
   });
 
+  it('면접 대상도 시트를 둔 채 확인을 거쳐야 요청이 나간다', async () => {
+    await renderDetail();
+    const sheet = await openSheet();
+    fireEvent.click(within(sheet).getByRole('button', { name: /^면접 대상/ }));
+    const confirmButton = await screen.findByRole('button', { name: '면접 대상 선정' });
+    expect(sheet).toBeInTheDocument();
+    // 막 열린 창을 두 번 두드린 것으로 보고 삼킨다 — 클릭 직후 단정은 늘 통과하므로 요청이 닿을 틈을 준다.
+    fireEvent.click(confirmButton);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(statusRequests).toEqual([]);
+
+    passDoubleTapWindow();
+    fireEvent.click(confirmButton);
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(statusRequests).toEqual([{ status: 'INTERVIEW_PENDING' }]);
+  });
+
   it('합격은 확인을 거친다 — 취소하면 시트로 돌아오고, 확정하면 둘 다 닫히고 바가 초점을 받는다', async () => {
     status = 'INTERVIEW_PENDING';
     await renderDetail();
