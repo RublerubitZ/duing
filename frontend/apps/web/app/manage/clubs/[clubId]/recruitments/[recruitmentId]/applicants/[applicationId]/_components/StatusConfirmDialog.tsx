@@ -62,7 +62,9 @@ export function StatusConfirmDialog({ targetStatus, isPending, onConfirm, onCanc
       >
         <DialogHeader>
           <DialogTitle>{TITLE[targetStatus]}</DialogTitle>
-          <DialogDescription>{DESCRIPTION[targetStatus]}</DialogDescription>
+          <DialogDescription className="max-md:text-[13px]">
+            {DESCRIPTION[targetStatus]}
+          </DialogDescription>
         </DialogHeader>
 
         <DialogFooter>
