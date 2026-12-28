@@ -8,7 +8,7 @@ import { cn } from '@/app/_lib/cn';
 import { Skeleton } from '@/components/loading/Skeleton';
 import { PLAIN_TEXT_CLASS } from '../_lib/assemblyUi';
 import { formatAssemblyDateTime, TO_BE_ANNOUNCED } from '../_lib/assemblyView';
-import { QuorumStatus } from './QuorumStatus';
+import { QuorumStatus, type AssemblyPhase } from './QuorumStatus';
 
 // 모바일에서 두 줄을 넘길 만한 메시지만 접는다 — 390px 첫 화면에 정족수가 남아야 한다.
 const COLLAPSE_MESSAGE_LENGTH = 70;
@@ -21,14 +21,25 @@ type Props = {
   quorum: AssemblyQuorum | undefined;
   /** 유튜브 생중계 주소 — 없으면 버튼을 그리지 않는다. */
   liveHref: string | null;
-  /** 개회 정족수를 채운 시각 — 공지 전에는 null. */
-  quorumReachedAt: string | null;
+  phase: AssemblyPhase;
+  /** 정족수를 채운 시각·개회를 선언한 시각 — 공지 전에는 null. */
+  reachedTime: string | null;
+  openedTime: string | null;
   isLoading: boolean;
   isStale: boolean;
 };
 
 /** 페이지에 한 번뿐인 진초록 띠 — 이름·슬로건·일시와 정족수를 한 면에 모은다. */
-export function AssemblyHero({ info, quorum, liveHref, quorumReachedAt, isLoading, isStale }: Props) {
+export function AssemblyHero({
+  info,
+  quorum,
+  liveHref,
+  phase,
+  reachedTime,
+  openedTime,
+  isLoading,
+  isStale,
+}: Props) {
   const [expanded, setExpanded] = useState(false);
   const message = info?.message ?? null;
   const collapsible =
@@ -93,7 +104,15 @@ export function AssemblyHero({ info, quorum, liveHref, quorumReachedAt, isLoadin
             </a>
           )}
         </header>
-        {quorum && <QuorumStatus quorum={quorum} reachedTime={quorumReachedAt} isStale={isStale} />}
+        {quorum && (
+          <QuorumStatus
+            quorum={quorum}
+            phase={phase}
+            reachedTime={reachedTime}
+            openedTime={openedTime}
+            isStale={isStale}
+          />
+        )}
         {isLoading && (
           <div
             role="status"

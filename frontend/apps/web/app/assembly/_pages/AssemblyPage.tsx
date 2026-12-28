@@ -19,7 +19,9 @@ import {
   assemblySteps,
   fullTextTitle,
   isAssemblyClosed,
+  isAssemblyOpened,
   isFullTextNotice,
+  OPENED_NOTICE_TITLE,
 } from '../_lib/assemblyProgress';
 import { PLAIN_TEXT_CLASS } from '../_lib/assemblyUi';
 import {
@@ -27,7 +29,8 @@ import {
   formatCount,
   hasSponsorship,
   liveStreamHref,
-  quorumReachedTime,
+  noticeTime,
+  QUORUM_REACHED_NOTICE_TITLE,
   TO_BE_ANNOUNCED,
 } from '../_lib/assemblyView';
 import { isFinishedDonation } from '../_lib/donationView';
@@ -38,14 +41,18 @@ const SUMMARY_LINK_CLASS =
 export function AssemblyPage() {
   const assemblyQuery = useAssemblyQuery();
   const assembly = assemblyQuery.data;
+  const notices = assembly?.notices ?? [];
+  const isOpened = isAssemblyOpened(assembly?.info.agenda ?? [], notices);
 
   return (
     <main className="pb-16 md:pb-24">
       <AssemblyHero
         info={assembly?.info}
         quorum={assembly?.quorum}
-        liveHref={liveStreamHref(assembly?.notices ?? [])}
-        quorumReachedAt={quorumReachedTime(assembly?.notices ?? [])}
+        liveHref={liveStreamHref(notices)}
+        phase={isAssemblyClosed(notices) ? 'CLOSED' : isOpened ? 'OPENED' : 'BEFORE_OPENING'}
+        reachedTime={noticeTime(notices, QUORUM_REACHED_NOTICE_TITLE)}
+        openedTime={noticeTime(notices, OPENED_NOTICE_TITLE)}
         isLoading={assemblyQuery.isPending}
         isStale={assemblyQuery.isError}
       />
@@ -86,7 +93,7 @@ function AssemblyContent({ assembly }: { assembly: AssemblyPublic }) {
           </p>
         </Link>
       )}
-      <AssemblyProgress steps={assemblySteps(info.agenda, notices)} />
+      <AssemblyProgress steps={assemblySteps(info.agenda, notices, quorum)} />
       <div className="mt-3 grid grid-cols-2 gap-3 md:mt-5 md:gap-5">
         <Link href={toRoute('/assembly/taxi')} className={SUMMARY_LINK_CLASS}>
           <h2 className="text-[17px] md:text-[20px]">택시팟</h2>

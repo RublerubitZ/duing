@@ -7,11 +7,12 @@ import { assemblySteps } from '@/app/assembly/_lib/assemblyProgress';
 const VOTED = '규탄 결의 [찬성 1400 · 반대 3 · 기권 0 · 가결]';
 const VOTING = '권한 위임 [찬성 0 · 반대 0 · 기권 0 · 표결 중]';
 const REACHED = { title: '개회 정족수 충족' };
+const OPENED = { title: '개회 선언' };
 const CLOSED = { title: '폐회' };
 
 describe('assemblySteps', () => {
-  const view = (agenda: string[], notices: { title: string }[]) => {
-    const steps = assemblySteps(agenda, notices);
+  const view = (agenda: string[], notices: { title: string }[], current = 0) => {
+    const steps = assemblySteps(agenda, notices, { current, target: 1433 });
     return {
       current: steps.find(({ isCurrent }) => isCurrent)?.label,
       reached: steps.filter(({ isReached }) => isReached).map(({ label }) => label),
@@ -21,12 +22,21 @@ describe('assemblySteps', () => {
   it.each([
     ['시작 전', ['안건'], [], '입장', ['입장']],
     ['정족수 충족', ['안건'], [REACHED], '정족수 충족', ['입장', '정족수 충족']],
-    ['표결 중', [VOTED, VOTING], [], '2안건', ['입장', '정족수 충족', '1안건', '2안건']],
-    ['먼저 온 안건을 다시 표결 중', [VOTING, VOTED], [], '1안건', ['입장', '정족수 충족', '1안건', '2안건']],
-    ['폐회', [VOTED], [REACHED, CLOSED], '폐회', ['입장', '정족수 충족', '1안건', '폐회']],
+    ['개회 선언', ['안건'], [REACHED, OPENED], '개회', ['입장', '정족수 충족', '개회']],
+    ['표결 중', [VOTED, VOTING], [], '2안건', ['입장', '정족수 충족', '개회', '1안건', '2안건']],
+    ['먼저 온 안건을 다시 표결 중', [VOTING, VOTED], [], '1안건', ['입장', '정족수 충족', '개회', '1안건', '2안건']],
+    ['폐회', [VOTED], [REACHED, CLOSED], '폐회', ['입장', '정족수 충족', '개회', '1안건', '폐회']],
     ['정족수를 못 채우고 폐회', ['안건'], [CLOSED], '폐회', ['입장', '폐회']],
   ])('%s', (_name, agenda, notices, current, reached) => {
     expect(view(agenda, notices)).toEqual({ current, reached });
+  });
+
+  it('인원이 목표에 닿으면 공지 전에도 충족이고, 개회 선언 전까지는 개회 대기다', () => {
+    const quorum = { current: 1433, target: 1433 };
+    const reachedStep = (notices: { title: string }[]) =>
+      assemblySteps(['안건'], notices, quorum).find(({ label }) => label === '정족수 충족');
+    expect(reachedStep([])).toMatchObject({ isReached: true, isCurrent: true, detail: '개회 대기' });
+    expect(reachedStep([OPENED])).toMatchObject({ isCurrent: false, detail: null });
   });
 });
 
