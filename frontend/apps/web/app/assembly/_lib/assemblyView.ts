@@ -1,5 +1,6 @@
 import { formatDateTimeKst, kstDateTimeFormatter, parseKstInstant } from '@duing/hooks/datetime';
 import type {
+  AssemblyPost,
   AssemblyQuorum,
   AssemblyRideDirection,
   AssemblySponsorship,
@@ -49,6 +50,18 @@ export function formatAssemblyDateTime(value: string): string {
 
 export function formatCount(value: number): string {
   return value.toLocaleString('ko-KR');
+}
+
+const YOUTUBE_VIDEO_URL =
+  /https:\/\/(?:(?:www\.|m\.)?youtube\.com\/(?:live\/|watch\?v=)|youtu\.be\/)[\w-]+/;
+
+/** 공지 본문에 적힌 유튜브 영상 주소 — 중계 주소가 바뀌면 관리자가 공지만 고치면 된다. 없으면 null. */
+export function liveStreamHref(notices: readonly Pick<AssemblyPost, 'body'>[]): string | null {
+  for (const { body } of notices) {
+    const videoUrl = YOUTUBE_VIDEO_URL.exec(body)?.[0];
+    if (videoUrl) return videoUrl;
+  }
+  return null;
 }
 
 export function hasSponsorship(sponsorship: AssemblySponsorship): boolean {

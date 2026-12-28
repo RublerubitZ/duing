@@ -17,6 +17,7 @@ import {
   formatAssemblyDateTime,
   formatCount,
   hasSponsorship,
+  liveStreamHref,
   TO_BE_ANNOUNCED,
 } from '../_lib/assemblyView';
 import { isFinishedDonation } from '../_lib/donationView';
@@ -33,6 +34,7 @@ export function AssemblyPage() {
       <AssemblyHero
         info={assembly?.info}
         quorum={assembly?.quorum}
+        liveHref={liveStreamHref(assembly?.notices ?? [])}
         isLoading={assemblyQuery.isPending}
         isStale={assemblyQuery.isError}
       />
