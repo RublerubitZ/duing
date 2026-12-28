@@ -44,6 +44,7 @@ const server = setupServer(
   http.get('*/clubs/1', () => envelope(clubDetail)),
   http.get('*/clubs/1/photos', () => envelope([])),
   http.get('*/clubs/1/hero-activities', () => envelope([])),
+  http.get('*/public-events', () => envelope([])),
   http.post('*/clubs/1/views', () => new HttpResponse(null, { status: 204 })),
 );
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));

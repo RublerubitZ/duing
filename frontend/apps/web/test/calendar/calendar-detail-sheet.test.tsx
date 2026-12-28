@@ -37,6 +37,7 @@ const BASE = 'http://localhost:8080/api/v1';
 const server = setupServer(
   http.get(`${BASE}/global-events`, () => HttpResponse.json({ ok: true, data: [], message: null })),
   http.get(`${BASE}/recruitments`, () => HttpResponse.json({ ok: true, data: [], message: null })),
+  http.get(`${BASE}/public-events`, () => HttpResponse.json({ ok: true, data: [], message: null })),
 );
 const apiClient = createApiClient({ baseUrl: BASE, authTransport: 'cookie' });
 

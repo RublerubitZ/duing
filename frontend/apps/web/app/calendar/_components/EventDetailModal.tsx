@@ -29,13 +29,15 @@ const sourcePath: Record<EventSource, (event: CalEvent, isAdmin: boolean) => `/$
         ? `/clubs/${event.sourceClubId}`
         : null
       : `/apply/${event.sourceId}`,
-  // 회원 전용 상세는 총동연에게 403 이다 — 총동연은 열람 권한이 있는 콘솔 동아리 상세로 보낸다.
-  clubEvent: (event, isAdmin) =>
-    event.sourceClubId !== undefined
-      ? isAdmin
-        ? `/admin/clubs/${event.sourceClubId}`
-        : `/clubs/${event.sourceClubId}/member/events/${event.sourceId}`
-      : null,
+  // 부원 전용 상세는 부원이 아닌 사람을 막는다 — 공개 조회로 받은 행사는 공개 상세로 보낸다.
+  // 총동연에게도 부원 전용 상세는 403 이라 열람 권한이 있는 콘솔 동아리 상세로 보낸다.
+  clubEvent: (event, isAdmin) => {
+    if (event.opensPublicPage) return `/events/${event.sourceId}`;
+    if (event.sourceClubId === undefined) return null;
+    return isAdmin
+      ? `/admin/clubs/${event.sourceClubId}`
+      : `/clubs/${event.sourceClubId}/member/events/${event.sourceId}`;
+  },
 };
 
 export function EventDetailModal({ event, open, onClose, isAdmin }: Props) {

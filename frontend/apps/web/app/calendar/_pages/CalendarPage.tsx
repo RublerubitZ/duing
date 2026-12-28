@@ -359,8 +359,8 @@ export function CalendarPage({ renderedTodayIso }: Props) {
               { label: '이번 달 전체 일정', num: stats.total,    color: 'var(--ink)',      dot: 'var(--sage)' },
               { label: '행사·일정',         num: stats.system,   color: 'var(--pill-warm-ink)',         dot: 'var(--warm)'     },
               { label: '모집 마감',         num: stats.deadline, color: 'var(--pill-coral-ink)',         dot: 'var(--coral)'     },
-              // 총동연은 전 동아리 일정을 보므로 '내' 가 붙으면 거짓이 된다.
-              { label: isAdmin ? '동아리 일정' : '내 동아리 일정', num: stats.event, color: 'var(--ink-deep)', dot: 'var(--sage)' },
+              // 다른 동아리의 공개 행사(총동연은 전 동아리 일정)도 세므로 '내' 가 붙으면 거짓이 된다.
+              { label: '동아리 일정', num: stats.event, color: 'var(--ink-deep)', dot: 'var(--sage)' },
             ].map((card) => (
               <div key={card.label} className="forced-colors:border" style={{
                 background: 'var(--paper)',

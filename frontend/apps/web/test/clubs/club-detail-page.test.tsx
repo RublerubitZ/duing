@@ -108,6 +108,7 @@ function seedDetailStatus(status: number) {
   server.use(
     http.get(`*/clubs/${CLUB_ID}`, () => new HttpResponse(null, { status })),
     http.get(`*/clubs/${CLUB_ID}/photos`, () => envelope([])),
+    http.get('*/public-events', () => envelope([])),
     http.post(`*/clubs/${CLUB_ID}/views`, () => new HttpResponse(null, { status: 204 })),
   );
 }
@@ -116,6 +117,7 @@ function seed(options: { heroFails?: boolean } = {}) {
   server.use(
     http.get(`*/clubs/${CLUB_ID}`, () => envelope(clubDetail)),
     http.get(`*/clubs/${CLUB_ID}/photos`, () => envelope([])),
+    http.get('*/public-events', () => envelope([])),
     http.get(`*/clubs/${CLUB_ID}/hero-activities`, () =>
       options.heroFails
         ? new HttpResponse(null, { status: 500 })

@@ -8,6 +8,7 @@ import type {
   ClubEventCard,
   GlobalEventCard,
   MyClubSummary,
+  PublicClubEventCard,
 } from '@duing/types';
 
 import { ApiClientProvider } from '../src/api-context';
@@ -70,6 +71,7 @@ const apiClientStub = asApiClient({
   globalEvents: { list: async () => [] },
   recruitments: { calendar: async () => [] },
   clubEvents: { list: async () => [], listMine: async () => [] },
+  publicEvents: { list: async () => [] },
 });
 
 const TWO_MONTHS = ['2026-08', '2026-09'];
@@ -89,7 +91,7 @@ function seedNonClubDomains(client: QueryClient) {
  * 내 동아리 묶음 응답은 서버처럼 회원인 동아리마다 일정 1건을 담는다.
  */
 function makeCallCountingClient(myClubs: MyClubSummary[], adminListFails = false, mineListFails = false) {
-  const callCounts = { adminClubEvents: 0, clubEvents: 0, mineClubEvents: 0, myClubs: 0 };
+  const callCounts = { adminClubEvents: 0, clubEvents: 0, mineClubEvents: 0, myClubs: 0, publicEvents: 0 };
   const monthNumber = (params: { from?: string }): number => Number(params.from?.slice(5, 7) ?? 0);
   const apiClient = asApiClient({
     globalEvents: { list: async () => [] },
@@ -125,6 +127,12 @@ function makeCallCountingClient(myClubs: MyClubSummary[], adminListFails = false
           endAt: '2026-08-10T12:00:00',
           location: '동방',
         }));
+      },
+    },
+    publicEvents: {
+      list: async (): Promise<PublicClubEventCard[]> => {
+        callCounts.publicEvents += 1;
+        return [];
       },
     },
     admin: {
@@ -294,6 +302,7 @@ describe('useCalendarMonthsQuery', () => {
     expect(adminSession.callCounts.mineClubEvents).toBe(0);
     expect(adminSession.callCounts.clubEvents).toBe(0);
     expect(adminSession.callCounts.myClubs).toBe(0);
+    expect(adminSession.callCounts.publicEvents).toBe(0);
     expect(adminRender.result.current.events.map((event) => event.club)).toEqual([
       '다른 동아리',
       '다른 동아리',
@@ -346,6 +355,8 @@ describe('useCalendarMonthsQuery', () => {
       clubEvents: 0,
       mineClubEvents: 0,
       myClubs: 0,
+      // 공개 행사는 로그인과 무관하게 달마다 1건이다.
+      publicEvents: TWO_MONTHS.length,
     });
   });
 
@@ -381,5 +392,63 @@ describe('useCalendarMonthsQuery', () => {
     expect(result.current.perDomain.globalEventsError).toBe(false);
     expect(result.current.perDomain.recruitmentsError).toBe(false);
     expect(result.current.isLoading).toBe(false);
+  });
+
+  describe('공개 행사', () => {
+    const publicEvent = (id: number): PublicClubEventCard => ({
+      id, clubId: 7, clubName: '내 동아리', clubLogoUrl: null, clubLogoThumbnailUrl: null, title: `공개 행사 ${id}`,
+      startAt: '2026-08-10T10:00:00', endAt: '2026-08-10T12:00:00', location: '소극장', posterImageUrl: 'https://files.duings.com/event/a.jpg',
+    });
+    const mine: AdminClubEventCard = {
+      id: 1, clubId: 7, clubName: '내 동아리', title: '정기공연', startAt: '2026-08-10T10:00:00', endAt: '2026-08-10T12:00:00', location: '소극장',
+    };
+    const renderCalendar = (publicList: () => Promise<PublicClubEventCard[]>, isAuthenticated: boolean) => {
+      const apiClient = asApiClient({
+        globalEvents: { list: async () => [] },
+        recruitments: { calendar: async () => [] },
+        clubEvents: { listMine: async () => [mine] },
+        publicEvents: { list: publicList },
+      });
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      return renderHook(
+        () => useCalendarMonthsQuery(['2026-08'], { isAuthenticated, isAdmin: false, mappers }),
+        { wrapper: makeWrapper(queryClient, apiClient) },
+      );
+    };
+
+    it('로그인하지 않아도 보이고, 원본은 공개 상세로 간다', async () => {
+      const { result } = renderCalendar(async () => [publicEvent(2)], false);
+      await waitFor(() => expect(result.current.events).toHaveLength(1));
+      expect(result.current.events[0]).toMatchObject({ id: 'c-2', opensPublicPage: true });
+    });
+
+    it('다른 일정보다 늦게 와도 화면에 더해진다', async () => {
+      let sendPublicEvents = (_events: PublicClubEventCard[]): void => {};
+      const { result } = renderCalendar(() => new Promise((resolve) => { sendPublicEvents = resolve; }), true);
+      await waitFor(() => expect(result.current.events.map(({ id }) => id)).toEqual(['c-1']));
+      sendPublicEvents([publicEvent(2)]);
+      await waitFor(() => expect(result.current.events.map(({ id }) => id).sort()).toEqual(['c-1', 'c-2']));
+    });
+
+    it('내 동아리 일정과 같은 행사는 하나만 남기고 부원 쪽을 남긴다', async () => {
+      const { result } = renderCalendar(async () => [publicEvent(1), publicEvent(2)], true);
+      // 공개 조회만 먼저 도착해도 두 건이다 — 부원 쪽까지 합쳐진 뒤를 본다.
+      await waitFor(() => {
+        expect(result.current.events).toHaveLength(2);
+        expect(result.current.events.find(({ id }) => id === 'c-1')?.opensPublicPage).toBeUndefined();
+      });
+    });
+
+    it('조회가 실패해도 오류 배너를 띄우지 않고 나머지 일정은 그대로다', async () => {
+      let publicCalls = 0;
+      const { result } = renderCalendar(async () => {
+        publicCalls += 1;
+        throw new Error('공개 행사 조회 실패');
+      }, true);
+      await waitFor(() => expect(result.current.events.map(({ id }) => id)).toEqual(['c-1']));
+      expect(publicCalls).toBe(1);
+      expect(result.current.isError).toBe(false);
+      expect(result.current.isLoading).toBe(false);
+    });
   });
 });

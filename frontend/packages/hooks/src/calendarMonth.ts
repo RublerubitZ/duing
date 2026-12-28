@@ -12,6 +12,7 @@ import { useApiClient } from './api-context';
 import { clubEventKeys } from './clubEventQueryKeys';
 import { CALENDAR_STALE_TIME_MS } from './freshness';
 import { globalEventKeys } from './globalEventQueryKeys';
+import { publicEventKeys } from './publicEventQueryKeys';
 import { recruitmentQueryKeys } from './recruitmentQueryKeys';
 
 export type CalendarMonthOptions = {
@@ -169,6 +170,16 @@ export function useCalendarMonthsQuery(
     })),
   });
 
+  // 공개 행사 — 로그인과 무관하게 모두에게. 총동연은 위 집계에 이미 들어 있어 부르지 않는다.
+  // 곁들이는 조회라 로딩·오류 판정(아래)에 넣지 않는다 — 실패하면 빈 목록이고 원래 일정은 그대로 보인다.
+  const publicEventQueries = useQueries({
+    queries: (isAdmin ? [] : ranges).map((range) => ({
+      queryKey: publicEventKeys.list({ from: range.from, to: range.to }),
+      queryFn: () => client.publicEvents.list({ from: range.from, to: range.to }),
+      staleTime: CALENDAR_STALE_TIME_MS,
+    })),
+  });
+
   // useQueries 반환 배열은 매 렌더 새 참조라 배열 자체를 의존성으로 두면 병합이 매번 다시 돈다.
   // 실제로 결과가 바뀐 시점(dataUpdatedAt)만 신호로 삼되, **무엇을 조회 중인지도 함께** 담는다 —
   // 여러 달을 병렬로 받으면 캐시 타임스탬프가 같은 ms 로 겹칠 수 있고, 그때 월 목록이 빠져 있으면
@@ -180,6 +191,7 @@ export function useCalendarMonthsQuery(
       ...recruitmentQueries,
       ...clubEventQueries,
       ...adminClubEventQueries,
+      ...publicEventQueries,
     ].map((query) => query.dataUpdatedAt),
   ].join('|');
 
@@ -215,6 +227,12 @@ export function useCalendarMonthsQuery(
       for (const item of query.data) {
         const mapped = mappers.toRecruitment(item);
         if (mapped) merged.push(mapped);
+      }
+    }
+    // 내 동아리 일정보다 먼저 넣는다 — 같은 행사(id)는 아래에서 뒤에 온 부원 쪽이 남아 링크도 부원 화면으로 간다.
+    for (const query of publicEventQueries) {
+      for (const item of query.data ?? []) {
+        merged.push({ ...mappers.toClubEvent(item, item), opensPublicPage: true });
       }
     }
     for (const query of [...clubEventQueries, ...adminClubEventQueries]) {

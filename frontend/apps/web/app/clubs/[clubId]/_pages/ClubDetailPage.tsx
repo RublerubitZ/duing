@@ -27,6 +27,7 @@ import { ClubDetailStats } from '../_components/ClubDetailStats';
 import { ClubDetailTabs } from '../_components/ClubDetailTabs';
 import { ClubRecruitmentCard } from '../_components/ClubRecruitmentCard';
 import { ClubRecruitmentSummary } from '../_components/ClubRecruitmentSummary';
+import { ClubUpcomingEvents } from '../_components/ClubUpcomingEvents';
 import type { ClubDetailCheck } from '../_lib/useClubApply';
 
 // 실패 화면 문구 — 화면과 탭 제목이 같은 글자를 쓴다(스펙 P1 §3.6).
@@ -123,6 +124,7 @@ export function ClubDetailPage({ clubId, showAd = false }: { clubId: number; sho
             <div className="mb-4 md:hidden">
               <ClubRecruitmentSummary recruitment={club.activeRecruitment ?? undefined} />
             </div>
+            <ClubUpcomingEvents clubId={clubId} />
             <ClubDetailTabs
               club={club}
               photos={photos.data ?? []}

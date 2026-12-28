@@ -28,4 +28,6 @@ export type CalEvent = {
    * 상세 모달이 지원 같은 행동 동선 대신 맥락 화면으로 보내도록 하는 근거다.
    */
   sourceClosed?: boolean;
+  /** 공개 행사 조회로 받은 일정 — 부원 전용 상세가 아니라 공개 상세(/events/{id})로 보낸다. */
+  opensPublicPage?: boolean;
 };
