@@ -172,6 +172,12 @@ function LoginForm() {
   const kakaoLinkNoticeId = useId();
   const kakaoLinkFailureId = useId();
   const showKakaoLinkNotice = pendingKakaoLink !== null && kakaoLinkFailure === null;
+  const applyNoticeId = useId();
+  // 연결만 실패한 화면은 이미 로그인된 상태라 "로그인하면 …" 안내가 맞지 않는다.
+  const showApplyNotice = returnsToApply && kakaoLinkFailure === null;
+  // 학번 칸은 자동 포커스라 스크린리더가 위의 안내를 지나친다 — 보이는 안내를 화면 순서대로 설명에 잇는다.
+  const studentIdDescribedBy =
+    [showApplyNotice && applyNoticeId, showKakaoLinkNotice && kakaoLinkNoticeId].filter(Boolean).join(' ') || undefined;
 
   const isStudentIdValid = /^\d{8}$/.test(studentId);
   const isSubmitting = login.isPending || linkKakao.isPending;
@@ -275,8 +281,8 @@ function LoginForm() {
           </h1>
           <p className="mb-8 text-sm text-charcoal-2">
             학번과 비밀번호로 로그인할 수 있어요.
-            {returnsToApply && (
-              <span className="mt-1 block font-medium text-charcoal">
+            {showApplyNotice && (
+              <span id={applyNoticeId} className="mt-1 block font-medium text-charcoal">
                 로그인하면 지원서 작성으로 이어져요.
               </span>
             )}
@@ -375,7 +381,7 @@ function LoginForm() {
                   pattern="\d{8}"
                   autoComplete="username"
                   autoFocus={!linkRequested}
-                  aria-describedby={showKakaoLinkNotice ? kakaoLinkNoticeId : undefined}
+                  aria-describedby={studentIdDescribedBy}
                   value={studentId}
                   onChange={(changeEvent) =>
                     setStudentId(changeEvent.target.value.replace(/\D/g, '').slice(0, 8))
