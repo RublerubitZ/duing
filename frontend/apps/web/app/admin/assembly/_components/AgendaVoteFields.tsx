@@ -8,7 +8,7 @@ const COUNT_FIELDS = [
   { key: 'abstain', label: '기권' },
 ] as const;
 
-/** 안건 한 건의 표결 상태와 표수 — 표결 전이면 표수 칸을 숨긴다. */
+/** 안건 한 건의 표결 상태와 표수 — 표수 칸은 가결·부결을 고른 뒤에 나온다. */
 export function AgendaVoteFields({
   line,
   agendaNumber,
@@ -35,7 +35,7 @@ export function AgendaVoteFields({
           </option>
         ))}
       </select>
-      {line.voteStatus !== '' &&
+      {(line.voteStatus === 'PASSED' || line.voteStatus === 'REJECTED') &&
         COUNT_FIELDS.map(({ key, label }) => (
           <label key={key} className="flex min-w-0 items-center gap-2 text-[13px] text-charcoal-2">
             <span className="shrink-0">{label}</span>

@@ -61,6 +61,9 @@ export function newAgendaLine(id: number, agendaItem = ''): AgendaLine {
 function toAgendaItem(line: AgendaLine): string | null {
   const title = line.text.trim();
   if (line.voteStatus === '' || title === '') return title;
+  if (line.voteStatus === 'VOTING') {
+    return formatAgendaItem(title, { status: 'VOTING', approve: 0, against: 0, abstain: 0 });
+  }
   const approve = parseCount(line.approve);
   const against = parseCount(line.against);
   const abstain = parseCount(line.abstain);

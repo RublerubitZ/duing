@@ -14,6 +14,10 @@ export const AGENDA_VOTE_STATUS_LABELS: Record<AgendaVoteStatus, string> = {
   REJECTED: '부결',
 };
 
+/** 표수를 보여도 되는지 — 표결 중이거나 표수를 세지 않은(모두 0) 의결은 0표가 결과로 읽히지 않게 상태만 보인다. */
+export const hasVoteCounts = ({ status, approve, against, abstain }: AgendaVote) =>
+  status !== 'VOTING' && approve + against + abstain > 0;
+
 const VOTE_SUFFIX = /\s*\[찬성 (\d+) · 반대 (\d+) · 기권 (\d+) · (표결 중|가결|부결)\]$/;
 
 const STATUS_BY_LABEL = Object.fromEntries(
