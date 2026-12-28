@@ -171,6 +171,8 @@ describe('총동연 — 동아리 행사 관리', () => {
     renderPage();
     const dialog = await openAction('정기공연', '수정');
     expect(dialog.queryByRole('switch')).not.toBeInTheDocument();
+    // 공식 행사 안내와 삭제 고지는 동아리에게 하는 말이다.
+    expect(dialog.queryByText(/공식 행사/)).not.toBeInTheDocument();
     expect(dialog.getByRole('button', { name: '저장' })).toBeDisabled();
     await userEvent.type(dialog.getByRole('textbox', { name: /사유/ }), '장소 표기 수정');
     await userEvent.click(dialog.getByRole('button', { name: '저장' }));

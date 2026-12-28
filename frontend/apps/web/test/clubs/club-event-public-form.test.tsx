@@ -82,6 +82,8 @@ const PUBLIC_DEFAULTS = {
   linkUrl: 'https://forms.gle/abc',
 };
 const publicSwitch = () => screen.getByRole('switch', { name: '누구나 볼 수 있게 공개' });
+const OFFICIAL_ONLY = '공연·발표회·전시처럼 누구나 올 수 있는 공식 행사만 공개해 주세요. 회의나 모임 같은 일정은 꺼 두면 부원에게만 보여요.';
+const MAY_BE_REMOVED = '공식 행사가 아니라고 판단되면 총동연이 임의로 공개를 내리거나 삭제할 수 있어요. 삭제되면 부원 일정에서도 사라져요.';
 
 describe('일정 작성 창 — 공개', () => {
   it('공개는 꺼진 채로 시작하고, 켜야 안내·포스터 규격이 보인다', async () => {
@@ -93,6 +95,19 @@ describe('일정 작성 창 — 공개', () => {
 
     expect(screen.getByText(/두잉에 들어온 누구나 볼 수 있어요/)).toBeInTheDocument();
     expect(screen.getByText(/1080×1440px 권장/)).toBeInTheDocument();
+  });
+
+  it('공식 행사만 공개하라는 안내는 늘 보이고, 총동연이 내리거나 지울 수 있다는 안내는 켜야 보인다', async () => {
+    renderForm(<ClubEventFormModal mode="create" clubId={CLUB_ID} onClose={vi.fn()} />);
+    expect(screen.getByText(OFFICIAL_ONLY)).toBeInTheDocument();
+    expect(screen.queryByText(MAY_BE_REMOVED)).not.toBeInTheDocument();
+
+    await userEvent.click(publicSwitch());
+
+    expect(screen.getByText(OFFICIAL_ONLY)).toBeInTheDocument();
+    const removalNotice = screen.getByText(MAY_BE_REMOVED);
+    const publicFields = screen.getByRole('group', { name: /포스터/ });
+    expect(removalNotice.compareDocumentPosition(publicFields) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('공개를 켜고 장소·설명·포스터를 비우면 저장하지 않고 칸마다 이유를 알린다', async () => {
@@ -210,6 +225,6 @@ describe('일정 작성 창 — 총동연 조치 안내', () => {
         onClose={vi.fn()}
       />,
     );
-    expect(screen.queryByText(/총동연이/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/총동연이 \d+월/)).not.toBeInTheDocument();
   });
 });

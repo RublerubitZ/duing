@@ -175,9 +175,19 @@ export function ClubEventFormDialog({
             </div>
 
             {reasonHint === undefined && (
-              <div className="flex items-center justify-between gap-3">
-                <span aria-hidden className="text-sm font-semibold text-ink">누구나 볼 수 있게 공개</span>
-                <FormSwitch checked={isPublic} onChange={togglePublic} ariaLabel="누구나 볼 수 있게 공개" />
+              <div>
+                <div className="flex items-center justify-between gap-3">
+                  <span aria-hidden className="text-sm font-semibold text-ink">누구나 볼 수 있게 공개</span>
+                  <FormSwitch checked={isPublic} onChange={togglePublic} ariaLabel="누구나 볼 수 있게 공개" />
+                </div>
+                <p className="mt-1.5 break-keep text-xs text-charcoal-3">
+                  공연·발표회·전시처럼 누구나 올 수 있는 공식 행사만 공개해 주세요. 회의나 모임 같은 일정은 꺼 두면 부원에게만 보여요.
+                </p>
+                {isPublic && (
+                  <p className="mt-3 break-keep rounded-xl bg-warm/10 px-4 py-3 text-sm text-warm-deep">
+                    공식 행사가 아니라고 판단되면 총동연이 임의로 공개를 내리거나 삭제할 수 있어요. 삭제되면 부원 일정에서도 사라져요.
+                  </p>
+                )}
               </div>
             )}
             {isPublic && (
