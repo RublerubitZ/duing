@@ -232,6 +232,22 @@ describe('동아리 상세 운영 상태 카드 — 모바일', () => {
     expect(confirm).toBeInTheDocument();
   });
 
+  it('재심사로 돌린 뒤 신청 자료를 다시 받지 못하면 까닭을 알리고, 다시 시도하면 거절·승인이 돌아온다', async () => {
+    status = 'REJECTED';
+    let isBroken = false;
+    server.use(http.get('*/admin/clubs/1/registration', () => (isBroken ? failure(500, '서버 오류') : json(null))));
+    await renderPage();
+    const confirm = await openConfirm('재심사 대기로 전환');
+    isBroken = true;
+    await userEvent.click(within(confirm).getByRole('button', { name: '재심사 대기로 전환' }));
+    expect(await screen.findByText('신청 자료를 확인하지 못해 승인·거절을 할 수 없습니다.')).toBeInTheDocument();
+    expect(buttonNames()).toEqual(['다시 시도']);
+    expect(screen.getByRole('heading', { name: '운영 상태' })).toHaveFocus();
+    isBroken = false;
+    await userEvent.click(screen.getByRole('button', { name: '다시 시도' }));
+    await waitFor(() => expect(buttonNames()).toEqual(['거절', '승인']));
+  });
+
   it('기본 정보에 회장과 회원 수를 보이고, 고치는 중에는 카드가 없다', async () => {
     await renderPage();
     const leaderRow = screen.getByText('회장', { selector: 'dt' }).closest('div');

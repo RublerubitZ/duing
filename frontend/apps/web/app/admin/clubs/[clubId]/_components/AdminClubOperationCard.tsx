@@ -41,10 +41,13 @@ export function AdminClubOperationCard({ club, registrationQuery, isClubStale }:
   // 승인 대기는 학생 신청이 아닌 것이 확인된 뒤에만 여기서 처리한다 — 학생 신청은 위 '신청 자료'가 맡고, 받는 중·오류면 아직 모른다.
   const isReviewedElsewhere =
     club.status === 'PENDING_APPROVAL' && !(registrationQuery.isSuccess && registrationQuery.data === null);
+  // 학생 신청이 아니었는데 다시 받지 못했다 — '신청 자료' 구역은 그릴 것이 없어 조용하므로 여기서 알린다.
+  const isRegistrationUnconfirmed =
+    club.status === 'PENDING_APPROVAL' && registrationQuery.isError && registrationQuery.data === null;
   // 거절 → 승인 순서로 뒤집는다(목록의 승인 상자·신청 자료와 같다).
   const actions = isReviewedElsewhere ? [] : [...STATUS_ACTIONS[club.status]].reverse();
   // 연 창은 남긴다 — 휴대폰을 돌려 폭이 넓어지거나 다시 받은 상태가 바뀌어도 적던 사유와 실패 까닭이 말없이 사라지지 않게.
-  if ((!isBelowMd || actions.length === 0) && pendingAction === null) return null;
+  if ((!isBelowMd || (actions.length === 0 && !isRegistrationUnconfirmed)) && pendingAction === null) return null;
 
   function handleConfirm(rejectionReason?: string) {
     if (!pendingAction || isConfirmSubmittingRef.current) return;
@@ -89,6 +92,19 @@ export function AdminClubOperationCard({ club, registrationQuery, isClubStale }:
       <h2 ref={headingRef} id={HEADING_ID} tabIndex={-1} className="text-[15px] font-semibold text-ink outline-none">
         운영 상태
       </h2>
+      {isRegistrationUnconfirmed && (
+        <div role="alert" className="mt-1.5 text-[13px] text-coral-deep">
+          <p>신청 자료를 확인하지 못해 승인·거절을 할 수 없습니다.</p>
+          <button
+            type="button"
+            disabled={registrationQuery.isFetching}
+            onClick={() => void registrationQuery.refetch()}
+            className="btn btn-ghost btn-sm mt-1.5 min-h-11"
+          >
+            다시 시도
+          </button>
+        </div>
+      )}
       <ul className="mt-1.5 space-y-1 text-[13px] text-charcoal-2">
         {actions.map((action) => (
           <li key={action.nextStatus} className="break-keep">
