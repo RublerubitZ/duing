@@ -63,17 +63,17 @@ class AssemblyConcurrencyTest extends IntegrationTestBase {
     }
 
     @Test
-    @DisplayName("한 졸업생이 여러 택시팟을 동시에 후원해도 하나에만 들어가고, 나머지 택시팟은 계속 모집 중이다")
-    void sameMemberCannotJoinSeveralPotsAtOnce() throws Exception {
+    @DisplayName("한 졸업생이 여러 택시팟을 동시에 후원하면 모두 매칭되고 택시팟마다 참여자는 두 명이다")
+    void sameSponsorCanJoinSeveralPotsAtOnce() throws Exception {
         List<Long> potIds = IntStream.range(0, 5).mapToObj(index -> createPot(approvedMember(index))).toList();
         String joiner = contact(100);
 
         List<Throwable> failures = runConcurrently(potIds.stream()
                 .<Runnable>map(potId -> () -> sponsor(joiner, potId)).toList());
 
-        assertThat(failures).hasSize(4).allMatch(AssemblyException.AlreadyInTaxiPotException.class::isInstance);
-        assertThat(potIds.stream().map(this::status)).filteredOn("MATCHED"::equals).hasSize(1);
-        assertThat(potIds.stream().map(this::activeMembers)).filteredOn(Integer.valueOf(1)::equals).hasSize(4);
+        assertThat(failures).isEmpty();
+        assertThat(potIds.stream().map(this::status)).containsOnly("MATCHED");
+        assertThat(potIds.stream().map(this::activeMembers)).containsOnly(2);
     }
 
     @Test
@@ -102,18 +102,18 @@ class AssemblyConcurrencyTest extends IntegrationTestBase {
     }
 
     @RepeatedTest(5)
-    @DisplayName("취소와 후원이 겹치면 어느 쪽이 먼저든 취소된 택시팟에 참여 중인 사람이 남지 않는다")
+    @DisplayName("취소와 후원이 겹치면 한쪽만 성공하고, 취소된 택시팟에 참여 중인 사람이 남지 않는다")
     void cancelAndJoinNeverLeaveMemberInCancelledPot() throws Exception {
         String creator = approvedMember(0);
         String joiner = contact(1);
         long potId = createPot(creator);
 
         List<Throwable> failures = runConcurrently(List.of(
-                () -> taxiService.cancel(creator, potId), () -> sponsor(joiner, potId)));
+                () -> taxiService.cancel(List.of(creator), potId), () -> sponsor(joiner, potId)));
 
-        assertThat(failures).hasSizeLessThanOrEqualTo(1).allMatch(AssemblyException.TaxiPotClosedException.class::isInstance);
-        assertThat(status(potId)).isEqualTo("CANCELLED");
-        assertThat(activeMembers(potId)).isZero();
+        assertThat(failures).hasSize(1).allMatch(failure -> failure instanceof AssemblyException.TaxiPotClosedException
+                || failure instanceof AssemblyException.MatchedTaxiPotCancelException);
+        assertThat(activeMembers(potId)).isEqualTo("CANCELLED".equals(status(potId)) ? 0 : 2);
     }
 
     @RepeatedTest(5)
@@ -150,7 +150,7 @@ class AssemblyConcurrencyTest extends IntegrationTestBase {
     }
 
     @Test
-    @DisplayName("같은 학번의 신청 두 건을 동시에 승인해도 승인된 인증은 하나다")
+    @DisplayName("같은 학번·방향의 신청 두 건을 동시에 승인해도 승인된 인증은 하나다")
     void sameStudentHasSingleApprovedVerification() throws Exception {
         long first = saveVerification(1, false);
         long second = saveVerification(1, false);
@@ -216,7 +216,7 @@ class AssemblyConcurrencyTest extends IntegrationTestBase {
     }
 
     private String sponsor(String contact, long potId) {
-        // IP 한도(시간당 30건)에 걸리지 않게 사람마다 다른 IP 로 보낸다.
+        // IP 한도(시간당 60건)에 걸리지 않게 사람마다 다른 IP 로 보낸다.
         String clientIp = "10.0.0." + Integer.parseInt(contact.substring(7));
         return taxiService.sponsor(potId, new SponsorTaxiPotCommand("졸업생", contact, null, clientIp)).token();
     }

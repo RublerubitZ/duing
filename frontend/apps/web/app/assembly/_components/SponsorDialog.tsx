@@ -33,17 +33,17 @@ const CONSENT_ITEMS: ReadonlyArray<ConsentItem> = [
 type Props = {
   taxiPot: TaxiPot;
   /** 응답을 잃어도 후원 조회로 매칭을 알 수 있게 함께 본다. */
-  sponsoredTaxiPot: MyTaxiPot | null;
+  sponsoredTaxiPots: MyTaxiPot[];
   open: boolean;
   onClose: () => void;
   onCloseAutoFocus: (event: Event) => void;
 };
 
 /** 졸업생의 후원하기 — 매칭되면 같은 창에서 바로 오픈채팅으로 이어진다. */
-export function SponsorDialog({ taxiPot, sponsoredTaxiPot, open, onClose, onCloseAutoFocus }: Props) {
+export function SponsorDialog({ taxiPot, sponsoredTaxiPots, open, onClose, onCloseAutoFocus }: Props) {
   const sponsorMutation = useSponsorTaxiPotMutation();
   const matchedTaxiPot =
-    sponsorMutation.data ?? (sponsoredTaxiPot?.id === taxiPot.id ? sponsoredTaxiPot : null);
+    sponsorMutation.data ?? sponsoredTaxiPots.find(({ id }) => id === taxiPot.id) ?? null;
   const {
     register,
     handleSubmit,

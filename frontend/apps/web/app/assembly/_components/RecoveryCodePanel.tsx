@@ -16,8 +16,8 @@ export function RecoveryCodePanel({ recoveryCode, onDone }: { recoveryCode: stri
         신청했어요. 복구 코드를 저장해 주세요
       </h2>
       <p className="mt-3 break-keep text-[14px] text-charcoal-2">
-        이 코드는 지금 한 번만 보여요. 다른 브라우저로 옮기거나 쿠키가 지워졌을 때 학번과 함께 입력하면 인증을 다시
-        불러올 수 있어요.
+        이 코드는 지금 한 번만 보여요. 다른 브라우저로 옮기거나 쿠키가 지워졌을 때 학번과 함께 입력하면 이 방향의
+        인증을 다시 불러올 수 있어요.
       </p>
       <div className="ph-no-capture mt-4 flex flex-wrap items-center justify-between gap-2 rounded-md bg-sage-mist px-4 py-3 [&>button]:min-h-11 [&>button]:min-w-11">
         <code className="select-all font-body text-[20px] font-bold tabular-nums tracking-wide04 text-ink-deep">

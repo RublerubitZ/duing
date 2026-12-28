@@ -3,9 +3,9 @@
 import { useState } from 'react';
 
 import {
-  useAssemblyVerificationQuery,
-  useMyTaxiPotQuery,
-  useSponsoredTaxiPotQuery,
+  useAssemblyVerificationsQuery,
+  useMyTaxiPotsQuery,
+  useSponsoredTaxiPotsQuery,
   useTaxiPotListQuery,
 } from '@duing/hooks';
 import type { TaxiPot, TaxiPotSort } from '@duing/types';
@@ -15,7 +15,7 @@ import { hasPendingSelfTraversal } from '@/app/_lib/backDismiss';
 import { cn } from '@/app/_lib/cn';
 import { ListRowsSkeleton } from '@/components/loading/Skeleton';
 import { AssemblyBackLink } from '../_components/AssemblyBackLink';
-import { MyTaxiPotCard, SPONSORED_TAXI_POT_HEADING_ID } from '../_components/MyTaxiPotCard';
+import { MyTaxiPotCard, taxiPotHeadingId } from '../_components/MyTaxiPotCard';
 import { QueryErrorNotice, StaleNotice } from '../_components/QueryErrorNotice';
 import { SponsorDialog } from '../_components/SponsorDialog';
 import { TaxiPathCards } from '../_components/TaxiPathCards';
@@ -36,18 +36,22 @@ export function TaxiPage() {
   const [sponsorOpen, setSponsorOpen] = useState(false);
   const [sponsorSession, setSponsorSession] = useState(0);
 
-  const verificationQuery = useAssemblyVerificationQuery();
-  const isApproved = verificationQuery.data?.status === 'APPROVED';
-  const myTaxiPotQuery = useMyTaxiPotQuery({ enabled: isApproved });
-  // 승인이 취소되면 조회가 꺼져도 캐시가 남는다 — 승인 상태일 때만 본다.
-  const myTaxiPot = isApproved ? (myTaxiPotQuery.data ?? null) : null;
-  // 올린 택시팟이 있는지 확인한 뒤에만(undefined = 아직 모름) 올리기를 연다 — 한 번에 하나만 올릴 수 있다.
-  const canCreate = isApproved && myTaxiPotQuery.data !== undefined && myTaxiPot === null;
+  const verificationQuery = useAssemblyVerificationsQuery();
+  const approvedDirections = (verificationQuery.data ?? [])
+    .filter(({ status }) => status === 'APPROVED')
+    .map(({ direction }) => direction);
+  const isApproved = approvedDirections.length > 0;
+  const myTaxiPotQuery = useMyTaxiPotsQuery({ enabled: isApproved });
+  // 인증이 사라지면 조회가 꺼져도 캐시가 남는다 — 인증된 방향일 때만 본다.
+  const myTaxiPots = (myTaxiPotQuery.data ?? []).filter(({ direction }) => approvedDirections.includes(direction));
+  // 올린 택시팟을 확인한 뒤에만(undefined = 아직 모름) 올리기를 연다 — 방향마다 하나만 올릴 수 있다.
+  const creatableDirections =
+    myTaxiPotQuery.data === undefined
+      ? []
+      : approvedDirections.filter((direction) => !myTaxiPots.some((taxiPot) => taxiPot.direction === direction));
 
-  const sponsoredQuery = useSponsoredTaxiPotQuery();
-  const sponsoredTaxiPot = sponsoredQuery.data ?? null;
-  // 후원 중인지 확인하지 못해도 막지 않는다 — 한 명당 한 건은 서버가 409 로 알려 준다.
-  const canSponsor = sponsoredTaxiPot === null;
+  const sponsoredQuery = useSponsoredTaxiPotsQuery();
+  const sponsoredTaxiPots = sponsoredQuery.data ?? [];
 
   const listQuery = useTaxiPotListQuery(sort);
 
@@ -59,9 +63,10 @@ export function TaxiPage() {
   // 매칭된 뒤 창을 닫으면 맨 위 '내가 후원한 택시팟'으로 데려간다 — 오픈채팅 버튼을 목록 아래에서 찾지 않게 한다.
   // 창이 닫히며 되돌리는 히스토리의 스크롤 복원이 늦게 오므로 그 뒤에 올린다.
   const showSponsoredCard = (event: Event) => {
-    if (sponsorTarget === null || sponsoredTaxiPot?.id !== sponsorTarget.id) return;
+    const sponsored = sponsoredTaxiPots.find(({ id }) => id === sponsorTarget?.id);
+    if (sponsored === undefined) return;
     event.preventDefault();
-    document.getElementById(SPONSORED_TAXI_POT_HEADING_ID)?.focus({ preventScroll: true });
+    document.getElementById(taxiPotHeadingId(sponsored))?.focus({ preventScroll: true });
     runAfterOverlayTraversal(() => window.scrollTo({ top: 0 }), !hasPendingSelfTraversal());
   };
 
@@ -96,20 +101,16 @@ export function TaxiPage() {
             onRetry={() => void sponsoredQuery.refetch()}
           />
         )}
-        {sponsoredTaxiPot && (
-          <MyTaxiPotCard key={`sponsored-${sponsoredTaxiPot.id}`} taxiPot={sponsoredTaxiPot} />
-        )}
-        {myTaxiPot && (
-          <MyTaxiPotCard key={`created-${myTaxiPot.id}`} taxiPot={myTaxiPot} />
-        )}
-        {formOpen && canCreate ? (
-          <TaxiPotForm onClose={() => setFormOpen(false)} />
+        {[...sponsoredTaxiPots, ...myTaxiPots].map((taxiPot) => (
+          <MyTaxiPotCard key={taxiPotHeadingId(taxiPot)} taxiPot={taxiPot} />
+        ))}
+        {formOpen && creatableDirections.length > 0 ? (
+          <TaxiPotForm directions={creatableDirections} onClose={() => setFormOpen(false)} />
         ) : (
           <TaxiPathCards
-            verification={verificationQuery.data}
-            showStudentPath={myTaxiPot === null}
-            showAlumniPath={canSponsor}
-            canCreate={canCreate}
+            verifications={verificationQuery.data}
+            postedDirections={myTaxiPots.map(({ direction }) => direction)}
+            canCreate={creatableDirections.length > 0}
             onCreate={() => setFormOpen(true)}
           />
         )}
@@ -161,12 +162,11 @@ export function TaxiPage() {
                         {taxiPot.status === 'MATCHED' ? '매칭 완료' : '후원 기다리는 중'}
                       </span>
                     </div>
-                    {myTaxiPot?.id === taxiPot.id ? (
+                    {myTaxiPots.some(({ id }) => id === taxiPot.id) ? (
                       <p className="mt-3 text-[13.5px] font-semibold text-ink">내가 올린 글이에요.</p>
-                    ) : sponsoredTaxiPot?.id === taxiPot.id ? (
+                    ) : sponsoredTaxiPots.some(({ id }) => id === taxiPot.id) ? (
                       <p className="mt-3 text-[13.5px] font-semibold text-ink">내가 후원한 글이에요.</p>
                     ) : (
-                      canSponsor &&
                       taxiPot.status === 'OPEN' && (
                         <button
                           type="button"
@@ -198,7 +198,7 @@ export function TaxiPage() {
         <SponsorDialog
           key={sponsorSession}
           taxiPot={sponsorTarget}
-          sponsoredTaxiPot={sponsoredTaxiPot}
+          sponsoredTaxiPots={sponsoredTaxiPots}
           open={sponsorOpen}
           onClose={() => setSponsorOpen(false)}
           onCloseAutoFocus={showSponsoredCard}

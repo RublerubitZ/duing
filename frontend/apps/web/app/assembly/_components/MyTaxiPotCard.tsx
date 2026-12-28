@@ -11,7 +11,8 @@ import { extractErrorMessage } from '@/app/_lib/extractErrorMessage';
 import { OpenChatLink } from './OpenChatLink';
 import { TaxiPotRoute } from './TaxiPotRoute';
 
-export const SPONSORED_TAXI_POT_HEADING_ID = 'sponsored-taxi-pot';
+export const taxiPotHeadingId = (taxiPot: Pick<MyTaxiPot, 'id' | 'role'>) =>
+  `${taxiPot.role === 'CREATOR' ? 'created' : 'sponsored'}-taxi-pot-${taxiPot.id}`;
 
 /** 재학생에게는 내가 올린 택시팟, 졸업생에게는 내가 후원한 택시팟. */
 export function MyTaxiPotCard({ taxiPot }: { taxiPot: MyTaxiPot }) {
@@ -22,8 +23,10 @@ export function MyTaxiPotCard({ taxiPot }: { taxiPot: MyTaxiPot }) {
   const isCreator = taxiPot.role === 'CREATOR';
   const isMatched = taxiPot.status === 'MATCHED';
   const cancelMutation = isCreator ? cancelPotMutation : cancelSponsorshipMutation;
-  const headingId = isCreator ? 'created-taxi-pot' : SPONSORED_TAXI_POT_HEADING_ID;
+  const headingId = taxiPotHeadingId(taxiPot);
   const cancelLabel = isCreator ? '택시팟 취소' : '후원 취소';
+  // 카드가 여러 장일 수 있어 어느 글인지 버튼 이름과 확인 창에 담는다.
+  const route = `${taxiPot.origin}에서 ${taxiPot.destination}`;
 
   // 재학생이 기다리던 중 매칭되면 목록 아래를 보고 있어도 알 수 있게 토스트로도 알린다.
   const wasMatched = useRef(isMatched);
@@ -68,20 +71,29 @@ export function MyTaxiPotCard({ taxiPot }: { taxiPot: MyTaxiPot }) {
       <TaxiPotRoute taxiPot={taxiPot} />
       <div className="mt-4 flex flex-col gap-2">
         <OpenChatLink url={taxiPot.openChatUrl} isMatched={isMatched} />
-        <button type="button" onClick={() => setConfirmOpen(true)} className="btn btn-danger-quiet min-h-11">
-          {cancelLabel}
-        </button>
+        {isCreator && isMatched ? (
+          <p className="break-keep text-[13px] text-charcoal-3">
+            매칭된 뒤에는 취소할 수 없어요. 졸업생이 채팅방에 오지 않거나 문제가 있으면 두잉 운영팀에 알려 주세요.
+          </p>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setConfirmOpen(true)}
+            aria-label={`${route} ${cancelLabel}`}
+            className="btn btn-danger-quiet min-h-11"
+          >
+            {cancelLabel}
+          </button>
+        )}
       </div>
 
       <ConfirmDialog
         open={confirmOpen}
         title={isCreator ? '택시팟을 취소할까요?' : '후원을 취소할까요?'}
         description={
-          !isCreator
-            ? '다른 졸업생이 후원할 수 있게 글이 다시 열려요. 오픈채팅으로 먼저 알려 주세요.'
-            : isMatched
-              ? '후원하는 졸업생의 화면에서도 사라져요. 오픈채팅으로 먼저 알려 주세요.'
-              : '목록에서 사라지고 되돌릴 수 없어요.'
+          isCreator
+            ? `${route} 글이 목록에서 사라지고 되돌릴 수 없어요.`
+            : `${route} 글이에요. 다른 졸업생이 후원할 수 있게 글이 다시 열려요. 오픈채팅으로 먼저 알려 주세요.`
         }
         confirmLabel={cancelLabel}
         isPending={cancelMutation.isPending}

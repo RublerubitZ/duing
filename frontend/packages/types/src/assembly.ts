@@ -57,9 +57,11 @@ export type AssemblyPublic = {
   faqs: AssemblyPost[];
 };
 
-export type AssemblyVerificationStatus = 'NONE' | 'PENDING' | 'APPROVED' | 'REJECTED';
+export type AssemblyVerificationStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
 
+/** 재학생 인증 — 방향마다 따로 받는다. 신청하지 않은 방향은 목록에 없다. */
 export type AssemblyVerification = {
+  direction: AssemblyRideDirection;
   status: AssemblyVerificationStatus;
   maskedName: string | null;
   rejectReason: string | null;
@@ -111,6 +113,7 @@ export type SponsorTaxiPotPayload = {
 };
 
 export type CreateTaxiPotPayload = {
+  direction: AssemblyRideDirection;
   origin: string;
   destination: string;
   departAt: KstWallClockString;

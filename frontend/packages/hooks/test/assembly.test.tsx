@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createApiClient } from '@duing/api';
 import type { MyTaxiPot } from '@duing/types';
 import { ApiClientProvider } from '../src/api-context';
-import { useMyTaxiPotQuery } from '../src/assembly';
+import { useMyTaxiPotsQuery } from '../src/assembly';
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -22,14 +22,14 @@ const WAITING_POT: MyTaxiPot = {
 it('재학생이 졸업생을 기다리는 동안은 10초, 매칭된 뒤에는 30초마다 묻는다', async () => {
   const client = createApiClient({ baseUrl: 'http://localhost/api/v1' });
   let taxiPot = WAITING_POT;
-  const mine = vi.spyOn(client.assembly.taxiPots, 'mine').mockImplementation(async () => taxiPot);
+  const mine = vi.spyOn(client.assembly.taxiPots, 'mine').mockImplementation(async () => [taxiPot]);
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const wrapper = ({ children }: { children: ReactNode }) => (
     <ApiClientProvider client={client}>
       <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
     </ApiClientProvider>
   );
-  const { unmount } = renderHook(() => useMyTaxiPotQuery({ enabled: true }), { wrapper });
+  const { unmount } = renderHook(() => useMyTaxiPotsQuery({ enabled: true }), { wrapper });
   const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
   await advance(100);

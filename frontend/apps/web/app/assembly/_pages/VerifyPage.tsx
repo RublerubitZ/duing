@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 
-import { useAssemblyVerificationQuery } from '@duing/hooks';
+import { useAssemblyVerificationsQuery } from '@duing/hooks';
 
 import { TextLinesSkeleton } from '@/components/loading/Skeleton';
 import { AssemblyBackLink } from '../_components/AssemblyBackLink';
@@ -11,13 +11,17 @@ import { RecoverForm } from '../_components/RecoverForm';
 import { RecoveryCodePanel } from '../_components/RecoveryCodePanel';
 import { VerificationForm } from '../_components/VerificationForm';
 import { VerificationStatusCard } from '../_components/VerificationStatusCard';
+import { RIDE_DIRECTIONS } from '../_lib/assemblyView';
 
 export function VerifyPage() {
-  const verificationQuery = useAssemblyVerificationQuery();
+  const verificationQuery = useAssemblyVerificationsQuery();
   // 복구 코드는 신청 응답에만 있다 — 상태 조회가 PENDING 으로 바뀌어도 학생이 닫을 때까지 페이지가 들고 있는다.
   const [recoveryCode, setRecoveryCode] = useState<string | null>(null);
-  const verification = verificationQuery.data;
-  const canApply = verification?.status === 'NONE' || verification?.status === 'REJECTED';
+  const verifications = verificationQuery.data;
+  const applicableDirections = RIDE_DIRECTIONS.filter((direction) => {
+    const verification = verifications?.find((candidate) => candidate.direction === direction);
+    return verification === undefined || verification.status === 'REJECTED';
+  });
 
   return (
     <main className="mx-auto max-w-3xl px-4 pb-16 pt-2 sm:px-6 md:pb-24 md:pt-6">
@@ -33,14 +37,18 @@ export function VerifyPage() {
       <div className="mt-5 space-y-3">
         {recoveryCode !== null ? (
           <RecoveryCodePanel recoveryCode={recoveryCode} onDone={() => setRecoveryCode(null)} />
-        ) : verification ? (
+        ) : verifications ? (
           <>
-            {verification.status !== 'NONE' && (
-              <VerificationStatusCard verification={verification} isStale={verificationQuery.isError} />
-            )}
-            {canApply && (
+            {verifications.map((verification) => (
+              <VerificationStatusCard
+                key={verification.direction}
+                verification={verification}
+                isStale={verificationQuery.isError}
+              />
+            ))}
+            {applicableDirections.length > 0 && (
               <>
-                <VerificationForm onSubmitted={setRecoveryCode} />
+                <VerificationForm directions={applicableDirections} onSubmitted={setRecoveryCode} />
                 <RecoverForm />
               </>
             )}

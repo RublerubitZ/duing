@@ -20,6 +20,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -33,8 +34,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 정원과 1인 1팟의 최종 보장은 DB 다 — 택시팟 행 잠금으로 후원·취소를 한 줄로 세우고, 서로 다른 택시팟을 동시에 잡는 같은 사람은
- * 부분 유니크({@code uk_assembly_taxi_active_member}·{@code uk_assembly_taxi_active_sponsor})가 막는다.
+ * 정원과 '방향마다 글 하나'의 최종 보장은 DB 다 — 택시팟 행 잠금으로 후원·취소를 한 줄로 세우고, 같은 인증으로 동시에 올린 글은
+ * 부분 유니크({@code uk_assembly_taxi_active_member})가 막는다. 졸업생이 후원하는 글 수는 제한하지 않는다.
  */
 @Service
 @RequiredArgsConstructor
@@ -45,7 +46,6 @@ public class GeneralAssemblyTaxiService implements AssemblyTaxiService {
     // 연·월을 잘못 고른 입력만 거른다.
     private static final Duration MAX_RIDE_AGE = Duration.ofDays(7);
     private static final String ACTIVE_MEMBER_CONSTRAINT = "uk_assembly_taxi_active_member";
-    private static final String ACTIVE_SPONSOR_CONSTRAINT = "uk_assembly_taxi_active_sponsor";
     private static final String CREATOR = "CREATOR";
     private static final String SPONSOR = "SPONSOR";
 
@@ -68,36 +68,50 @@ public class GeneralAssemblyTaxiService implements AssemblyTaxiService {
     }
 
     @Override
-    public MyTaxiPotQuery getMine(String token) {
-        return verificationService.findApproved(token)
-                .flatMap(member -> participantRepository.findByVerificationIdAndActiveTrue(member.getId()))
-                .flatMap(this::findPot)
-                .map(pot -> MyTaxiPotQuery.of(pot, CREATOR,
-                        participantRepository.findActiveSponsorName(pot.getId()).orElse(null)))
-                .orElse(null);
+    public List<MyTaxiPotQuery> getMine(Collection<String> tokens) {
+        List<Long> verificationIds = approvedIds(tokens);
+        return verificationIds.isEmpty() ? List.of()
+                : participantRepository.findByVerificationIdInAndActiveTrueOrderById(verificationIds).stream()
+                        .flatMap(participant -> findPot(participant).stream())
+                        .map(pot -> MyTaxiPotQuery.of(pot, CREATOR,
+                                participantRepository.findActiveSponsorName(pot.getId()).orElse(null)))
+                        .toList();
     }
 
     @Override
     @Transactional
     public Long create(String token, CreateTaxiPotCommand command) {
-        AssemblyVerification member = requireApproved(token);
+        AssemblyVerification member = verificationService.findApproved(token == null ? List.of() : List.of(token)).stream()
+                .findFirst().orElseThrow(AssemblyException.VerificationRequiredException::new);
         LocalDateTime now = LocalDateTime.now(seoulClock);
         rateLimiter.recordTaxiWrite(member.getId(), now);
         if (command.departAt().isAfter(now) || command.departAt().isBefore(now.minus(MAX_RIDE_AGE))) {
             throw new AssemblyException.InvalidDepartureException();
         }
         AssemblyTaxiPot pot = potRepository.save(AssemblyTaxiPot.create(command, member, Instant.now(seoulClock)));
-        takeSeat(AssemblyTaxiParticipant.creator(pot.getId(), member.getId(), Instant.now(seoulClock)));
+        try {
+            participantRepository.saveAndFlush(
+                    AssemblyTaxiParticipant.creator(pot.getId(), member.getId(), Instant.now(seoulClock)));
+        } catch (DataIntegrityViolationException violation) {
+            if (PostgresConstraintViolations.isUniqueViolationOf(violation, ACTIVE_MEMBER_CONSTRAINT)) {
+                throw new AssemblyException.AlreadyInTaxiPotException();
+            }
+            throw violation;
+        }
         return pot.getId();
     }
 
     @Override
     @Transactional
-    public void cancel(String token, Long potId) {
-        AssemblyVerification member = requireApproved(token);
+    public void cancel(Collection<String> tokens, Long potId) {
+        List<Long> verificationIds = approvedIds(tokens);
+        if (verificationIds.isEmpty()) {
+            throw new AssemblyException.VerificationRequiredException();
+        }
         AssemblyTaxiPot pot = lock(potId);
-        participantRepository.findByPotIdAndVerificationIdAndActiveTrue(potId, member.getId())
-                .orElseThrow(AssemblyException.TaxiPotNotFoundException::new);
+        if (!participantRepository.existsByPotIdAndVerificationIdInAndActiveTrue(potId, verificationIds)) {
+            throw new AssemblyException.TaxiPotNotFoundException();
+        }
         pot.cancel();
         participantRepository.deactivateAll(potId);
     }
@@ -108,31 +122,31 @@ public class GeneralAssemblyTaxiService implements AssemblyTaxiService {
         LocalDateTime now = LocalDateTime.now(seoulClock);
         rateLimiter.recordSponsorTry(command.clientIp(), command.contact(), now);
         AssemblyTaxiPot pot = lock(potId);
-        if (findSponsorship(command.currentToken()).isPresent()) {
-            throw new AssemblyException.AlreadyInTaxiPotException();
-        }
         pot.match();
-        String token = tokenGenerator.generate();
-        takeSeat(AssemblyTaxiParticipant.sponsor(
+        // 이 브라우저의 앞선 후원과 같은 토큰을 쓴다 — 쿠키 하나로 후원한 글을 모두 본다. 우리가 발급하지 않은 값은 쓰지 않는다.
+        String token = isIssuedSponsorToken(command.currentToken()) ? command.currentToken() : tokenGenerator.generate();
+        participantRepository.save(AssemblyTaxiParticipant.sponsor(
                 potId, command.name(), command.contact(), tokenGenerator.hash(token), Instant.now(seoulClock)));
         rateLimiter.recordSponsorMatch(command.clientIp(), command.contact(), now);
         return new IssuedSponsorshipQuery(token, MyTaxiPotQuery.of(pot, SPONSOR, command.name()));
     }
 
     @Override
-    public MyTaxiPotQuery getSponsored(String sponsorToken) {
-        return findSponsorship(sponsorToken)
-                .flatMap(sponsorship -> findPot(sponsorship)
-                        .map(pot -> MyTaxiPotQuery.of(pot, SPONSOR, sponsorship.getSponsorName())))
-                .orElse(null);
+    public List<MyTaxiPotQuery> getSponsored(String sponsorToken) {
+        return sponsorToken == null || sponsorToken.isBlank() ? List.of()
+                : participantRepository.findBySponsorTokenHashAndActiveTrueOrderByIdDesc(tokenGenerator.hash(sponsorToken))
+                        .stream()
+                        .flatMap(sponsorship -> findPot(sponsorship)
+                                .map(pot -> MyTaxiPotQuery.of(pot, SPONSOR, sponsorship.getSponsorName())).stream())
+                        .toList();
     }
 
     @Override
     @Transactional
     public void withdrawSponsorship(String sponsorToken, Long potId) {
         AssemblyTaxiPot pot = lock(potId);
-        AssemblyTaxiParticipant sponsorship = findSponsorship(sponsorToken)
-                .filter(found -> found.getPotId().equals(potId))
+        AssemblyTaxiParticipant sponsorship = Optional.ofNullable(sponsorToken).map(tokenGenerator::hash)
+                .flatMap(hash -> participantRepository.findByPotIdAndSponsorTokenHashAndActiveTrue(potId, hash))
                 .orElseThrow(AssemblyException.TaxiPotNotFoundException::new);
         pot.reopen();
         participantRepository.deactivate(sponsorship.getId());
@@ -158,33 +172,20 @@ public class GeneralAssemblyTaxiService implements AssemblyTaxiService {
         participantRepository.deactivateAll(potId);
     }
 
-    private AssemblyVerification requireApproved(String token) {
-        return verificationService.findApproved(token).orElseThrow(AssemblyException.VerificationRequiredException::new);
+    private List<Long> approvedIds(Collection<String> tokens) {
+        return verificationService.findApproved(tokens).stream().map(AssemblyVerification::getId).toList();
     }
 
     private AssemblyTaxiPot lock(Long potId) {
         return potRepository.findByIdForUpdate(potId).orElseThrow(AssemblyException.TaxiPotNotFoundException::new);
     }
 
-    private Optional<AssemblyTaxiParticipant> findSponsorship(String sponsorToken) {
-        return sponsorToken == null || sponsorToken.isBlank()
-                ? Optional.empty()
-                : participantRepository.findBySponsorTokenHashAndActiveTrue(tokenGenerator.hash(sponsorToken));
+    private boolean isIssuedSponsorToken(String sponsorToken) {
+        return sponsorToken != null && !sponsorToken.isBlank()
+                && participantRepository.existsBySponsorTokenHash(tokenGenerator.hash(sponsorToken));
     }
 
     private Optional<AssemblyTaxiPot> findPot(AssemblyTaxiParticipant participant) {
         return potRepository.findById(participant.getPotId());
-    }
-
-    private void takeSeat(AssemblyTaxiParticipant participant) {
-        try {
-            participantRepository.saveAndFlush(participant);
-        } catch (DataIntegrityViolationException violation) {
-            if (PostgresConstraintViolations.isUniqueViolationOf(violation, ACTIVE_MEMBER_CONSTRAINT)
-                    || PostgresConstraintViolations.isUniqueViolationOf(violation, ACTIVE_SPONSOR_CONSTRAINT)) {
-                throw new AssemblyException.AlreadyInTaxiPotException();
-            }
-            throw violation;
-        }
     }
 }

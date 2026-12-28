@@ -14,7 +14,10 @@ export function openChatHref(url: string | null): string | null {
 const rideInstant = (value: string): number => parseKstInstant(value).getTime();
 
 // 서버 검증(글자 수·주소·7일)의 미러. departAt 은 datetime-local 값을 KST 벽시계로 읽는다 — 기기 시간대를 쓰지 않는다.
+const directionSchema = z.enum(['TO_SCHOOL', 'TO_HOME'], { message: '방향을 골라 주세요.' });
+
 export const taxiPotFormSchema = z.object({
+  direction: directionSchema,
   origin: z.string().trim().min(1, '출발지를 입력해 주세요.').max(60, '60자까지 쓸 수 있어요.'),
   destination: z.string().trim().min(1, '도착지를 입력해 주세요.').max(60, '60자까지 쓸 수 있어요.'),
   departAt: z
@@ -53,7 +56,7 @@ export const verificationFormSchema = z
   .object({
     name: z.string().trim().min(1, '이름을 입력해 주세요.').max(30, '30자까지 쓸 수 있어요.'),
     studentId: studentIdSchema,
-    direction: z.enum(['TO_SCHOOL', 'TO_HOME'], { message: '방향을 골라 주세요.' }),
+    direction: directionSchema,
     transport: z.enum(['TAXI', 'TRAIN', 'BUS'], { message: '무엇을 탔는지 골라 주세요.' }),
     studentCardPhoto: photoSchema('학생증'),
     receiptPhoto: photoSchema('영수증'),

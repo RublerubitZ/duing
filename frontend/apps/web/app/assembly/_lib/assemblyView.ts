@@ -71,6 +71,13 @@ export const RIDE_DIRECTION_LABELS: Record<AssemblyRideDirection, string> = {
   TO_HOME: '집으로 가는 길',
 };
 
+export const RIDE_DIRECTIONS = ['TO_SCHOOL', 'TO_HOME'] as const satisfies readonly AssemblyRideDirection[];
+
+/** 고를 수 있는 방향만 담은 라디오 보기. */
+export function directionOptions(directions: readonly AssemblyRideDirection[]): Record<string, string> {
+  return Object.fromEntries(directions.map((direction) => [direction, RIDE_DIRECTION_LABELS[direction]]));
+}
+
 export const TRANSPORT_LABELS: Record<AssemblyTransport, string> = {
   TAXI: '택시',
   TRAIN: '기차',

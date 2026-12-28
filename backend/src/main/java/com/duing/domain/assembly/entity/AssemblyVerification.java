@@ -81,12 +81,11 @@ public class AssemblyVerification {
         this.tokenHash = nextTokenHash;
     }
 
-    /** 쿠키를 잃고 다시 신청한 같은 학번 — 새 신청의 토큰·복구 코드를 이 승인 행으로 옮겨 참여 중인 택시팟을 잇는다. */
+    /** 쿠키를 잃고 다시 신청한 같은 학번·방향 — 새 신청의 토큰·복구 코드를 이 승인 행으로 옮겨 참여 중인 택시팟을 잇는다. */
     public void takeOver(AssemblyVerification next, Long reviewerId, Instant now) {
         this.tokenHash = next.tokenHash;
         this.recoveryHash = next.recoveryHash;
         this.name = next.name;
-        this.direction = next.direction;
         this.transport = next.transport;
         this.reviewedBy = reviewerId;
         this.reviewedAt = now;

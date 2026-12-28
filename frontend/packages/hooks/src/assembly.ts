@@ -1,7 +1,9 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { SubmitAssemblyVerificationPayload } from '@duing/api';
 import type {
+  AssemblyRideDirection,
   CreateTaxiPotPayload,
+  MyTaxiPot,
   RecoverAssemblyVerificationPayload,
   SponsorTaxiPotPayload,
   TaxiPotSort,
@@ -30,13 +32,13 @@ export function useAssemblyQuery() {
 }
 
 /** 이 브라우저의 재학생 인증 상태 — 승인 대기 중에만 20초마다 다시 묻는다. */
-export function useAssemblyVerificationQuery() {
+export function useAssemblyVerificationsQuery() {
   const client = useApiClient();
   return useQuery({
-    queryKey: assemblyQueryKeys.verification(),
+    queryKey: assemblyQueryKeys.verifications(),
     queryFn: () => client.assembly.verification.me(),
     refetchInterval: (query) =>
-      query.state.data?.status === 'PENDING' ? VERIFICATION_PENDING_REFETCH_INTERVAL_MS : false,
+      query.state.data?.some(({ status }) => status === 'PENDING') ? VERIFICATION_PENDING_REFETCH_INTERVAL_MS : false,
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: 'always',
   });
@@ -54,28 +56,28 @@ export function useTaxiPotListQuery(sort: TaxiPotSort) {
 }
 
 /**
- * 재학생이 올린 택시팟(없으면 null) — 미인증이면 항상 null 이라 승인된 뒤에만 묻는다.
+ * 재학생이 올린 택시팟(방향마다 최대 하나) — 미인증이면 항상 비어 있어 승인된 뒤에만 묻는다.
  * 졸업생을 기다리는 동안은 10초마다 물어 매칭을 바로 알린다.
  */
-export function useMyTaxiPotQuery({ enabled }: { enabled: boolean }) {
+export function useMyTaxiPotsQuery({ enabled }: { enabled: boolean }) {
   const client = useApiClient();
   return useQuery({
-    queryKey: assemblyQueryKeys.myTaxiPot(),
+    queryKey: assemblyQueryKeys.myTaxiPots(),
     queryFn: () => client.assembly.taxiPots.mine(),
     enabled,
     ...LIVE_QUERY_OPTIONS,
     refetchInterval: (query) =>
-      query.state.data?.status === 'OPEN'
+      query.state.data?.some(({ status }) => status === 'OPEN')
         ? TAXI_POT_WAITING_REFETCH_INTERVAL_MS
         : ASSEMBLY_REFETCH_INTERVAL_MS,
   });
 }
 
-/** 이 브라우저에서 후원 중인 택시팟(없으면 null) — 후원 쿠키로만 판단하므로 인증과 무관하게 묻는다. */
-export function useSponsoredTaxiPotQuery() {
+/** 이 브라우저에서 후원 중인 택시팟들 — 후원 쿠키로만 판단하므로 인증과 무관하게 묻는다. */
+export function useSponsoredTaxiPotsQuery() {
   const client = useApiClient();
   return useQuery({
-    queryKey: assemblyQueryKeys.sponsoredTaxiPot(),
+    queryKey: assemblyQueryKeys.sponsoredTaxiPots(),
     queryFn: () => client.assembly.taxiPots.sponsored(),
     ...LIVE_QUERY_OPTIONS,
   });
@@ -114,7 +116,7 @@ export function useDeleteAssemblyVerificationMutation() {
   const client = useApiClient();
   const invalidateAssembly = useInvalidateAssembly();
   return useMutation({
-    mutationFn: () => client.assembly.verification.remove(),
+    mutationFn: (direction: AssemblyRideDirection) => client.assembly.verification.remove(direction),
     onSettled: invalidateAssembly,
   });
 }
@@ -146,7 +148,10 @@ export function useSponsorTaxiPotMutation() {
       client.assembly.taxiPots.sponsor(taxiPotId, payload),
     // 매칭된 순간부터 오픈채팅 링크가 응답에 실린다 — 재조회를 기다리지 않고 바로 보여 준다.
     onSuccess: (sponsoredTaxiPot) => {
-      queryClient.setQueryData(assemblyQueryKeys.sponsoredTaxiPot(), sponsoredTaxiPot);
+      queryClient.setQueryData<MyTaxiPot[]>(assemblyQueryKeys.sponsoredTaxiPots(), (previous = []) => [
+        sponsoredTaxiPot,
+        ...previous.filter(({ id }) => id !== sponsoredTaxiPot.id),
+      ]);
     },
     onSettled: invalidateAssembly,
   });

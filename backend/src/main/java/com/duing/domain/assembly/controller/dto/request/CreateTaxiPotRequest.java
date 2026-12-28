@@ -1,5 +1,6 @@
 package com.duing.domain.assembly.controller.dto.request;
 
+import com.duing.domain.assembly.entity.AssemblyRideDirection;
 import com.duing.domain.assembly.service.dto.command.CreateTaxiPotCommand;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -8,6 +9,7 @@ import jakarta.validation.constraints.Size;
 import java.time.LocalDateTime;
 
 public record CreateTaxiPotRequest(
+        @NotNull(message = "방향은 필수 입력값입니다.") AssemblyRideDirection direction,
         @NotBlank(message = "출발지는 필수 입력값입니다.")
         @Size(max = 60, message = "출발지는 60자 이하여야 합니다.") String origin,
         @NotBlank(message = "목적지는 필수 입력값입니다.")

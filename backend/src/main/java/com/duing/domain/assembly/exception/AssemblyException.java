@@ -52,7 +52,7 @@ public class AssemblyException extends ApplicationException {
 
     public static final class ConcurrentApprovalException extends AssemblyException {
         public ConcurrentApprovalException() {
-            super("같은 학번의 다른 신청이 방금 승인되었습니다. 다시 시도해주세요.", HttpStatus.CONFLICT);
+            super("같은 학번·방향의 다른 신청이 방금 승인되었습니다. 다시 시도해주세요.", HttpStatus.CONFLICT);
         }
     }
 
@@ -118,7 +118,20 @@ public class AssemblyException extends ApplicationException {
 
     public static final class AlreadyInTaxiPotException extends AssemblyException {
         public AlreadyInTaxiPotException() {
-            super("이미 진행 중인 택시팟이 있습니다.", HttpStatus.CONFLICT);
+            super("이 방향으로 이미 진행 중인 택시팟이 있습니다.", HttpStatus.CONFLICT);
+        }
+    }
+
+    public static final class VerificationInUseException extends AssemblyException {
+        public VerificationInUseException() {
+            super("진행 중인 택시팟이 있어 삭제할 수 없습니다. 매칭 전이면 택시팟을 먼저 취소하고, 매칭됐으면 두잉 운영팀에 문의해 주세요.",
+                    HttpStatus.CONFLICT);
+        }
+    }
+
+    public static final class MatchedTaxiPotCancelException extends AssemblyException {
+        public MatchedTaxiPotCancelException() {
+            super("매칭된 뒤에는 취소할 수 없습니다. 문제가 있으면 두잉 운영팀에 문의해 주세요.", HttpStatus.CONFLICT);
         }
     }
 

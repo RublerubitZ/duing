@@ -36,7 +36,7 @@ export function RecoverForm() {
     <form onSubmit={handleSubmit(submit)} noValidate aria-label="복구 코드로 불러오기" className="card space-y-4 p-5 md:p-6">
       <h2 className="text-[17px]">이미 신청했나요?</h2>
       <p className="break-keep text-[13.5px] text-charcoal-2">
-        학번과 복구 코드로 이 브라우저에 인증을 불러와요. 전에 쓰던 브라우저에서는 인증이 풀려요.
+        학번과 복구 코드로 이 브라우저에 인증을 불러와요. 전에 쓰던 브라우저에서는 인증이 풀려요. 복구 코드는 방향마다 달라요.
       </p>
       <div className="grid gap-4 md:grid-cols-2">
         <Field id="recover-student-id" label="학번" error={errors.studentId?.message}>

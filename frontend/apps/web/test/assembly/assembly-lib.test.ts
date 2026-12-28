@@ -30,6 +30,7 @@ describe('quorumProgress', () => {
 describe('탄 시각 — 기기 시간대와 무관하게 KST 벽시계', () => {
   const NOW = new Date('2026-12-28T21:30:00+09:00');
   const values = {
+    direction: 'TO_HOME' as const,
     origin: ' 정문 ',
     destination: '반월당역',
     departAt: '2026-12-28T21:10',

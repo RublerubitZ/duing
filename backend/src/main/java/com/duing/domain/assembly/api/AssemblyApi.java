@@ -30,7 +30,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.multipart.MultipartFile;
 
-/** 로그인 없이 쓰는 학생총회 API. 재학생 인증은 {@link AssemblyCookie} 의 HttpOnly 쿠키로 확인한다. */
+/** 로그인 없이 쓰는 학생총회 API. 재학생 인증은 {@link AssemblyCookie} 의 HttpOnly 쿠키(방향마다 하나)로 확인한다. */
 @Tag(name = "학생총회")
 public interface AssemblyApi {
 
@@ -50,13 +50,11 @@ public interface AssemblyApi {
             @RequestPart MultipartFile studentCardPhoto,
             @RequestPart MultipartFile receiptPhoto,
             @RequestPart(required = false) MultipartFile venuePhoto,
-            @CookieValue(name = AssemblyCookie.NAME, required = false) String token,
             HttpServletRequest httpRequest, HttpServletResponse httpResponse);
 
-    @Operation(summary = "내 인증 상태")
+    @Operation(summary = "내 인증 상태 — 신청한 방향만 나온다")
     @GetMapping("/assembly/verification/me")
-    ResponseEntity<ApiResponse<AssemblyVerificationQuery>> getMyVerification(
-            @CookieValue(name = AssemblyCookie.NAME, required = false) String token);
+    ResponseEntity<ApiResponse<List<AssemblyVerificationQuery>>> getMyVerifications(HttpServletRequest httpRequest);
 
     @Operation(summary = "복구 코드로 인증 되찾기 — 전에 쓰던 브라우저의 인증은 풀린다")
     @PostMapping("/assembly/verification/recover")
@@ -64,30 +62,27 @@ public interface AssemblyApi {
             @Valid @RequestBody RecoverAssemblyVerificationRequest request,
             HttpServletRequest httpRequest, HttpServletResponse httpResponse);
 
-    @Operation(summary = "내 인증 정보 삭제")
+    @Operation(summary = "그 방향의 내 인증 정보 삭제")
     @DeleteMapping("/assembly/verification/me")
     ResponseEntity<Void> deleteMyVerification(
-            @CookieValue(name = AssemblyCookie.NAME, required = false) String token, HttpServletResponse httpResponse);
+            @RequestParam AssemblyRideDirection direction, HttpServletRequest httpRequest, HttpServletResponse httpResponse);
 
     @Operation(summary = "택시팟 목록")
     @GetMapping("/assembly/taxi-pots")
     ResponseEntity<ApiResponse<List<TaxiPotQuery>>> listTaxiPots(@RequestParam(defaultValue = "OLDEST") String sort);
 
-    @Operation(summary = "내가 올린 택시팟")
+    @Operation(summary = "내가 올린 진행 중 택시팟 — 방향마다 최대 하나")
     @GetMapping("/assembly/taxi-pots/mine")
-    ResponseEntity<ApiResponse<MyTaxiPotQuery>> getMyTaxiPot(
-            @CookieValue(name = AssemblyCookie.NAME, required = false) String token);
+    ResponseEntity<ApiResponse<List<MyTaxiPotQuery>>> getMyTaxiPots(HttpServletRequest httpRequest);
 
-    @Operation(summary = "택시팟 만들기 (인증 필요)")
+    @Operation(summary = "택시팟 만들기 (그 방향의 인증 필요)")
     @PostMapping("/assembly/taxi-pots")
     ResponseEntity<ApiResponse<Long>> createTaxiPot(
-            @CookieValue(name = AssemblyCookie.NAME, required = false) String token,
-            @Valid @RequestBody CreateTaxiPotRequest request);
+            @Valid @RequestBody CreateTaxiPotRequest request, HttpServletRequest httpRequest);
 
-    @Operation(summary = "내가 올린 택시팟 취소 (인증 필요)")
+    @Operation(summary = "내가 올린 택시팟 취소 (인증 필요) — 매칭된 뒤에는 409")
     @DeleteMapping("/assembly/taxi-pots/{potId}/participation")
-    ResponseEntity<Void> cancelTaxiPot(
-            @CookieValue(name = AssemblyCookie.NAME, required = false) String token, @PathVariable Long potId);
+    ResponseEntity<Void> cancelTaxiPot(@PathVariable Long potId, HttpServletRequest httpRequest);
 
     @Operation(summary = "택시팟 후원 — 졸업생용, 인증 없이 이름·연락처만 받고 매칭되면 오픈채팅 링크를 돌려준다")
     @PostMapping("/assembly/taxi-pots/{potId}/sponsor")
@@ -96,14 +91,14 @@ public interface AssemblyApi {
             @CookieValue(name = AssemblyCookie.SPONSOR_NAME, required = false) String sponsorToken,
             HttpServletRequest httpRequest, HttpServletResponse httpResponse);
 
-    @Operation(summary = "이 브라우저에서 후원 중인 택시팟")
+    @Operation(summary = "이 브라우저에서 후원 중인 택시팟 — 최근 후원이 먼저")
     @GetMapping("/assembly/taxi-pots/sponsored")
-    ResponseEntity<ApiResponse<MyTaxiPotQuery>> getSponsoredTaxiPot(
+    ResponseEntity<ApiResponse<List<MyTaxiPotQuery>>> getSponsoredTaxiPots(
             @CookieValue(name = AssemblyCookie.SPONSOR_NAME, required = false) String sponsorToken);
 
     @Operation(summary = "후원 취소 — 택시팟은 다시 모집한다")
     @DeleteMapping("/assembly/taxi-pots/{potId}/sponsorship")
     ResponseEntity<Void> withdrawSponsorship(
             @CookieValue(name = AssemblyCookie.SPONSOR_NAME, required = false) String sponsorToken,
-            @PathVariable Long potId, HttpServletResponse httpResponse);
+            @PathVariable Long potId);
 }

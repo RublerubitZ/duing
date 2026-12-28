@@ -111,7 +111,7 @@ export function TaxiPotPanel() {
                       <p className="mt-1">종료 사유: {taxiPot.closeReason}</p>
                     )}
                     {/* active 는 글이 취소·종료될 때도 false 가 돼 후원 취소의 근거가 못 된다.
-                        참여 순서라, 후원을 기다리는 글이거나 뒤에 다른 후원자가 있으면 취소한 후원이다. */}
+                        참여 순서라, 후원을 기다리는 글이거나 매칭 전에만 되는 재학생 취소를 거쳤거나 뒤에 다른 후원자가 있으면 취소한 후원이다. */}
                     <ul className="mt-2 space-y-1">
                       {taxiPot.members.map((member, index) => (
                         <li key={index} className="tabular-nums">
@@ -119,7 +119,9 @@ export function TaxiPotPanel() {
                             ? `재학생 ${member.name}${member.studentId ? `(${member.studentId})` : ''}`
                             : `후원 졸업생 ${member.name}${member.contact ? `(${formatPhone(member.contact)})` : ''}`}
                           {member.role === 'SPONSOR' &&
-                            (taxiPot.status === 'OPEN' || index < taxiPot.members.length - 1) &&
+                            (taxiPot.status === 'OPEN' ||
+                              taxiPot.status === 'CANCELLED' ||
+                              index < taxiPot.members.length - 1) &&
                             ' · 후원 취소'}
                         </li>
                       ))}

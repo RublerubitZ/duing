@@ -5,13 +5,14 @@ import { useRef, useState } from 'react';
 import { useForm, type FieldErrors } from 'react-hook-form';
 
 import { useSubmitAssemblyVerificationMutation } from '@duing/hooks';
+import type { AssemblyRideDirection } from '@duing/types';
 
 import { Field } from '@/app/_components/Field';
 import { extractErrorMessage } from '@/app/_lib/extractErrorMessage';
 import { ButtonSpinner } from '@/components/loading/Spinner';
 import { verificationFormSchema, type VerificationFormValues } from '../_lib/assemblyForms';
 import { ASSEMBLY_INPUT_CLASS } from '../_lib/assemblyUi';
-import { RIDE_DIRECTION_LABELS, TRANSPORT_LABELS } from '../_lib/assemblyView';
+import { directionOptions, TRANSPORT_LABELS } from '../_lib/assemblyView';
 import { ChoiceField } from './ChoiceField';
 import { ConsentField, type ConsentItem } from './ConsentField';
 import { PhotoField } from './PhotoField';
@@ -55,7 +56,13 @@ const PHOTO_FIELDS: ReadonlyArray<{ name: PhotoFieldName; id: string; label: str
   },
 ];
 
-export function VerificationForm({ onSubmitted }: { onSubmitted: (recoveryCode: string) => void }) {
+type Props = {
+  /** 아직 신청하지 않았거나 거절된 방향. */
+  directions: AssemblyRideDirection[];
+  onSubmitted: (recoveryCode: string) => void;
+};
+
+export function VerificationForm({ directions, onSubmitted }: Props) {
   const submitMutation = useSubmitAssemblyVerificationMutation();
   const photoButtonRefs = useRef<Partial<Record<PhotoFieldName, HTMLButtonElement | null>>>({});
   const [busyCount, setBusyCount] = useState(0);
@@ -68,13 +75,23 @@ export function VerificationForm({ onSubmitted }: { onSubmitted: (recoveryCode: 
     formState: { errors },
   } = useForm<VerificationFormValues>({
     resolver: zodResolver(verificationFormSchema),
-    defaultValues: { name: '', studentId: '', consent: false },
+    defaultValues: {
+      name: '',
+      studentId: '',
+      direction: directions.length === 1 ? directions[0] : undefined,
+      consent: false,
+    },
   });
   const direction = watch('direction');
   const needsVenuePhoto = direction === 'TO_SCHOOL';
 
   const submit = ({ consent: _consent, venuePhoto, ...values }: VerificationFormValues) => {
     if (submitMutation.isPending) return;
+    // 폼을 연 채 아래에서 그 방향을 복구하면 라디오는 사라져도 값이 남는다.
+    if (!directions.includes(values.direction)) {
+      setError('direction', { message: '방향을 골라 주세요.' });
+      return;
+    }
     // mutate 콜백은 폼이 먼저 사라지면 불리지 않는다 — 한 번뿐인 복구 코드를 잃지 않게 프로미스로 받는다. 실패는 아래 안내가 그린다.
     submitMutation
       .mutateAsync({ ...values, venuePhoto: values.direction === 'TO_SCHOOL' ? (venuePhoto ?? null) : null })
@@ -93,6 +110,9 @@ export function VerificationForm({ onSubmitted }: { onSubmitted: (recoveryCode: 
 
   return (
     <form onSubmit={handleSubmit(submit, focusMissingPhoto)} noValidate aria-label="재학생 인증 신청" className="card space-y-5 p-5 md:p-6">
+      <p className="break-keep text-[14px] text-charcoal-2">
+        학교로 가는 길과 집으로 가는 길을 따로 신청해요. 승인되면 방향마다 글을 하나씩 올릴 수 있어요.
+      </p>
       <div className="grid gap-5 md:grid-cols-2">
         <Field id="verify-name" label="이름" required error={errors.name?.message}>
           <input id="verify-name" autoComplete="name" maxLength={30} className={ASSEMBLY_INPUT_CLASS} {...register('name')} />
@@ -112,7 +132,7 @@ export function VerificationForm({ onSubmitted }: { onSubmitted: (recoveryCode: 
 
       <ChoiceField
         legend="어느 방향인가요?"
-        options={RIDE_DIRECTION_LABELS}
+        options={directionOptions(directions)}
         error={errors.direction?.message}
         radio={register('direction')}
       />

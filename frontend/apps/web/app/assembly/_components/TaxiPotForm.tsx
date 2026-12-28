@@ -4,6 +4,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 
 import { useCreateTaxiPotMutation } from '@duing/hooks';
+import type { AssemblyRideDirection } from '@duing/types';
 
 import { Field } from '@/app/_components/Field';
 import { useToast } from '@/app/_components/toast/ToastProvider';
@@ -17,9 +18,16 @@ import {
   type TaxiPotFormValues,
 } from '../_lib/assemblyForms';
 import { ASSEMBLY_INPUT_CLASS } from '../_lib/assemblyUi';
-import { toKstInputValue } from '../_lib/assemblyView';
+import { directionOptions, toKstInputValue } from '../_lib/assemblyView';
+import { ChoiceField } from './ChoiceField';
 
-export function TaxiPotForm({ onClose }: { onClose: () => void }) {
+type Props = {
+  /** 인증이 끝났고 아직 글을 올리지 않은 방향. */
+  directions: AssemblyRideDirection[];
+  onClose: () => void;
+};
+
+export function TaxiPotForm({ directions, onClose }: Props) {
   const createMutation = useCreateTaxiPotMutation();
   const { addToast } = useToast();
   const {
@@ -28,7 +36,14 @@ export function TaxiPotForm({ onClose }: { onClose: () => void }) {
     formState: { errors },
   } = useForm<TaxiPotFormValues>({
     resolver: zodResolver(taxiPotFormSchema),
-    defaultValues: { origin: '', destination: '', departAt: '', openChatUrl: '', note: '' },
+    defaultValues: {
+      direction: directions.length === 1 ? directions[0] : undefined,
+      origin: '',
+      destination: '',
+      departAt: '',
+      openChatUrl: '',
+      note: '',
+    },
   });
   const now = new Date();
 
@@ -47,7 +62,15 @@ export function TaxiPotForm({ onClose }: { onClose: () => void }) {
   return (
     <form onSubmit={handleSubmit(submit)} noValidate aria-label="택시팟 올리기" className="card space-y-4 p-5">
       <h2 className="text-[18px]">택시팟 올리기</h2>
-      <p className="text-[13.5px] text-charcoal-2">졸업생 한 명이 후원하기를 누르면 바로 매칭돼요.</p>
+      <p className="text-[13.5px] text-charcoal-2">
+        졸업생 한 명이 후원하기를 누르면 바로 매칭돼요. 매칭된 뒤에는 취소할 수 없어요.
+      </p>
+      <ChoiceField
+        legend="어느 방향인가요?"
+        options={directionOptions(directions)}
+        error={errors.direction?.message}
+        radio={register('direction')}
+      />
       <p className="text-[13px] text-charcoal-3">
         출발지와 도착지는 누구나 볼 수 있어요. 집 주소 대신 역·터미널·동네 이름을 적어 주세요.
       </p>
