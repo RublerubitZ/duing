@@ -28,6 +28,7 @@ export default defineConfig([
       '.vercel/**',
       'coverage/**',
       'playwright-report/**',
+      'storybook-static/**',
       'next-env.d.ts',
     ],
   },

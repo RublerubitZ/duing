@@ -45,3 +45,6 @@ packages/api/src/generated/
 # Playwright (실행 산출물 — 실패 스크린샷·트레이스)
 test-results/
 playwright-report/
+
+# Storybook 정적 빌드
+storybook-static/
