@@ -262,11 +262,12 @@ export function ClubDetailHero({ club, recruitmentDisplayStatus }: Props) {
                   {affiliationParts.join(' · ')}
                 </div>
               )}
+              {/* 글자(약 17px)는 그대로 두고 누르는 영역만 위아래 14px 씩 넓혀 44px 로 만든다 — 폭은 이미 44px 을 넘는다. */}
               {isAuthenticated && (
                 <button
                   type="button"
                   onClick={() => setReportOpen(true)}
-                  className="ml-auto flex shrink-0 items-center gap-1.5 text-[11px] text-charcoal-3 underline-offset-2 hover:text-danger hover:underline"
+                  className="relative before:absolute before:inset-x-0 before:-inset-y-3.5 ml-auto flex shrink-0 items-center gap-1.5 text-[11px] text-charcoal-3 underline-offset-2 hover:text-danger hover:underline"
                 >
                   <FlagIcon />
                   신고하기
