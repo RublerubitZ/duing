@@ -31,7 +31,9 @@ public interface ClubPhotoApi {
     ResponseEntity<ApiResponse<List<ClubPhotoResponse>>> listPhotos(@PathVariable Long clubId);
 
     @Operation(summary = "활동사진 등록 (LEADER/OFFICER)",
-            description = "운영진이 storageKey 와 메타데이터를 보내 사진을 등록한다. displayOrder 는 자동 부여.")
+            description = "운영진이 storageKey 와 메타데이터를 보내 사진을 등록한다. displayOrder 는 자동 부여. "
+                    + "storageKey 는 본인이 사진 용도(POST /files?purpose=PHOTO)로 올려 받은 값이어야 한다 — "
+                    + "외부 주소·다른 용도로 올린 이미지·다른 사람이 올린 이미지는 400.")
     @SecurityRequirement(name = "bearerAuth")
     @PostMapping("/clubs/{clubId}/photos")
     ResponseEntity<ApiResponse<ClubPhotoResponse>> createPhoto(
