@@ -26,6 +26,8 @@ const STATIC_ROUTES: ReadonlyArray<{
   { path: '/', changeFrequency: 'daily', priority: 1 },
   { path: '/clubs', changeFrequency: 'daily', priority: 0.9 },
   { path: '/notices', changeFrequency: 'weekly', priority: 0.7 },
+  // 총회 정보는 클라이언트 조회라 HTML 에는 제목만 있지만, 학생이 검색으로 찾는 화면이라 싣는다.
+  { path: '/assembly', changeFrequency: 'daily', priority: 0.7 },
   { path: '/faq', changeFrequency: 'monthly', priority: 0.5 },
   { path: '/introduce', changeFrequency: 'monthly', priority: 0.6 },
   { path: '/terms', changeFrequency: 'yearly', priority: 0.3 },

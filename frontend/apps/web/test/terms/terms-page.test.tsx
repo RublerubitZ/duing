@@ -236,3 +236,25 @@ describe('TermsPage 처리 위탁·국외 이전·분석 쿠키 고지', () => {
     ).toBeInTheDocument();
   });
 });
+
+describe('TermsPage 비회원 재학생 인증', () => {
+  it('수집 항목·목적·보유 기간을 각 조에 추가 날짜와 함께 적는다', () => {
+    render(<TermsPage />);
+
+    const addedItem = /비회원 재학생 인증.*2026-12-28 추가/;
+    expect(within(articleOf('1. 수집하는 개인정보 항목')).getByText(addedItem)).toHaveTextContent('이름, 학번, 학생증 사진');
+    expect(within(articleOf('2. 개인정보의 수집·이용 목적')).getByText(addedItem)).toHaveTextContent('재학생 확인');
+    expect(within(articleOf('3. 개인정보의 보유 및 이용 기간')).getByText(addedItem)).toHaveTextContent(
+      '학생증 사진은 승인·거절 즉시 삭제하고, 이름·학번과 인증·택시팟 이용 기록은 신청 7일 뒤 자동 삭제합니다.',
+    );
+  });
+
+  it('졸업생 후원의 수집 항목·목적·보유 기간도 적는다', () => {
+    render(<TermsPage />);
+
+    const addedItem = /비회원 졸업생 후원.*2026-12-28 추가/;
+    expect(within(articleOf('1. 수집하는 개인정보 항목')).getByText(addedItem)).toHaveTextContent('이름, 연락처');
+    expect(within(articleOf('2. 개인정보의 수집·이용 목적')).getByText(addedItem)).toHaveTextContent('이름만 보입니다');
+    expect(within(articleOf('3. 개인정보의 보유 및 이용 기간')).getByText(addedItem)).toHaveTextContent('7일 뒤 자동 삭제');
+  });
+});

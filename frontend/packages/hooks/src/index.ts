@@ -203,6 +203,23 @@ export {
 } from './adminProfileCheck';
 export type { UpdateAdminProfileCheckVariables } from './adminProfileCheck';
 export {
+  useAdminAssemblyQuery,
+  useUpdateAdminAssemblyInfoMutation,
+  useUpdateAdminAssemblyQuorumMutation,
+  useUpdateAdminAssemblySponsorshipMutation,
+  useSaveAdminAssemblyPrepaidMutation,
+  useDeleteAdminAssemblyPrepaidMutation,
+  useCreateAdminAssemblyPostMutation,
+  useUpdateAdminAssemblyPostMutation,
+  useDeleteAdminAssemblyPostMutation,
+  useAdminAssemblyVerificationsQuery,
+  useAdminAssemblyVerificationPhotoQuery,
+  useApproveAdminAssemblyVerificationMutation,
+  useRejectAdminAssemblyVerificationMutation,
+  useAdminAssemblyTaxiPotsQuery,
+  useCloseAdminAssemblyTaxiPotMutation,
+} from './adminAssembly';
+export {
   useSubmitReportMutation,
   useAdminReportListQuery,
   useAdminReportDetailQuery,
@@ -275,6 +292,21 @@ export {
   useAdminGlobalEventDeleteMutation,
 } from './globalEvents';
 export { globalEventKeys } from './globalEventQueryKeys';
+export {
+  useAssemblyQuery,
+  useAssemblyVerificationQuery,
+  useTaxiPotListQuery,
+  useMyTaxiPotQuery,
+  useSponsoredTaxiPotQuery,
+  useSubmitAssemblyVerificationMutation,
+  useRecoverAssemblyVerificationMutation,
+  useDeleteAssemblyVerificationMutation,
+  useCreateTaxiPotMutation,
+  useCancelTaxiPotMutation,
+  useSponsorTaxiPotMutation,
+  useCancelTaxiSponsorshipMutation,
+} from './assembly';
+export { assemblyQueryKeys } from './assemblyQueryKeys';
 export {
   useCalendarMonthQuery,
   useCalendarMonthsQuery,

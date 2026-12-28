@@ -85,6 +85,12 @@ describe('BottomNav', () => {
     expect(screen.getByRole('link', { name: '소식' })).toHaveAttribute('aria-current', 'page');
   });
 
+  it.each(['/assembly', '/assembly/taxi', '/assembly/verify'])('학생총회(%s)에서는 소식 탭이 활성이다', (pathname) => {
+    mockUsePathname.mockReturnValue(pathname);
+    render(<BottomNav />);
+    expect(screen.getByRole('link', { name: '소식' })).toHaveAttribute('aria-current', 'page');
+  });
+
   it('마이페이지(/me)에서는 탭바가 노출되고 MY 가 활성이다', () => {
     mockUsePathname.mockReturnValue('/me');
     render(<BottomNav />);

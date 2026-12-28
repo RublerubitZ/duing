@@ -15,6 +15,7 @@ import {
   Repeat2,
   Users,
   UserCog,
+  Vote,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -131,6 +132,12 @@ export const ADMIN_SECTIONS: AdminSection[] = [
     title: 'BANK 자동매칭',
     group: '동아리',
     icon: Landmark,
+  },
+  {
+    href: '/admin/assembly',
+    title: '학생총회',
+    group: '커뮤니티 운영',
+    icon: Vote,
   },
   {
     href: '/admin/notices',
