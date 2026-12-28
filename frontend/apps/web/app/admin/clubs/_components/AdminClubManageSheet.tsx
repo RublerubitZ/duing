@@ -55,7 +55,7 @@ export function AdminClubManageSheet({
       : '회장 정보 없음',
     club.division,
     club.statusChangedByName && club.statusChangedAt
-      ? `${club.statusChangedByName} · ${formatDateKst(club.statusChangedAt)} 변경`
+      ? `최근 변경 ${club.statusChangedByName}, ${formatDateKst(club.statusChangedAt)}`
       : null,
   ].filter((detail) => detail !== null);
 
