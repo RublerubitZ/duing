@@ -9,6 +9,7 @@ export const APPLICANT_DETAIL_PATH = `${RECRUITMENT}/applicants/[applicationId]`
 /** 헤더에 한 줄 요약을 다는 화면 — ManageMobileHeader 가 채운다. */
 export const JOIN_REQUESTS_PATH = `${CLUB}/members/requests`;
 export const FEES_PATH = `${CLUB}/fees`;
+export const PHOTOS_PATH = `${CLUB}/photos`;
 
 /** 운영진 콘솔 화면 표 — 화면을 더하면 여기에도 한 줄을 넣는다(빠지면 console-routes 테스트가 알려 준다). */
 export const MANAGE_ROUTES: readonly ConsoleRoute[] = [
@@ -32,6 +33,6 @@ export const MANAGE_ROUTES: readonly ConsoleRoute[] = [
   { path: FEES_PATH, title: '회비 관리' },
   { path: `${FEES_PATH}/[billId]/receipt`, title: '회비 납부 영수증', back: FEES_PATH },
   { path: `${CLUB}/facility-bookings`, title: '시설 예약 현황' },
-  { path: `${CLUB}/photos`, title: '활동 피드' },
+  { path: PHOTOS_PATH, title: '활동 피드' },
   { path: `${CLUB}/info`, title: '동아리 정보' },
 ];

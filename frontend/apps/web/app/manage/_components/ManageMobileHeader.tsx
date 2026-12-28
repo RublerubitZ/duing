@@ -9,7 +9,13 @@ import { ClubLogo } from '../../_components/ClubLogo';
 import { ConsoleMobileHeader } from '../../_components/ConsoleMobileHeader';
 import { consoleTabLabel, resolveConsoleRoute } from '../../_lib/consoleRoutes';
 import { toRoute } from '../../_lib/route';
-import { APPLICANT_DETAIL_PATH, FEES_PATH, JOIN_REQUESTS_PATH, MANAGE_ROUTES } from '../_lib/manageRoutes';
+import {
+  APPLICANT_DETAIL_PATH,
+  FEES_PATH,
+  JOIN_REQUESTS_PATH,
+  MANAGE_ROUTES,
+  PHOTOS_PATH,
+} from '../_lib/manageRoutes';
 import { FeesHeaderSummary } from './FeesHeaderSummary';
 import { JoinRequestsHeaderSummary } from './JoinRequestsHeaderSummary';
 import { useManageNavGroups } from './ManageNav';
@@ -39,6 +45,7 @@ export function ManageMobileHeader({ club, onOpenMenu }: Props) {
   let summary: ReactNode;
   if (route?.path === JOIN_REQUESTS_PATH) summary = <JoinRequestsHeaderSummary clubId={club.clubId} />;
   else if (route?.path === FEES_PATH) summary = <FeesHeaderSummary clubId={club.clubId} />;
+  else if (route?.path === PHOTOS_PATH) summary = '대표 활동 사진과 소개';
 
   return (
     <ConsoleMobileHeader

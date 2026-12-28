@@ -61,3 +61,9 @@ export function useDoubleTapGuard() {
     },
   };
 }
+
+/** 늘 마운트돼 있고 open 만 바뀌는 창에 넣는다 — 창 내용은 열릴 때만 그려지므로 그 안에서 훅이 열림에 맞춰 돈다. */
+export function DoubleTapGuard() {
+  useDoubleTapGuard();
+  return null;
+}
