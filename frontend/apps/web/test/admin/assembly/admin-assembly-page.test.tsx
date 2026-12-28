@@ -387,7 +387,7 @@ describe('재학생 인증', () => {
       fireEvent.load(photo);
       await user.click(check);
     }
-    expect(dialog.getByRole('checkbox', { name: '기차 이용 영수증이에요' })).toBeChecked();
+    expect(dialog.getByRole('checkbox', { name: '기차 이용 영수증이고, 날짜와 금액이 보여요' })).toBeChecked();
     await user.click(dialog.getByRole('button', { name: '승인' }));
 
     expect(await dialog.findByText(/나학생/)).toBeInTheDocument();

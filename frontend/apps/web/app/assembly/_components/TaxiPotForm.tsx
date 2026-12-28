@@ -66,6 +66,9 @@ export function TaxiPotForm({ directions, onClose }: Props) {
       <p className="text-[13.5px] text-charcoal-2">
         졸업생 한 명이 후원하기를 누르면 바로 매칭돼요. 매칭된 뒤에는 취소할 수 없어요.
       </p>
+      <p className="text-[13.5px] font-semibold text-charcoal-2">
+        카카오톡에서 1:1 오픈채팅방을 먼저 만들고 링크를 복사해 두세요. 쓰는 중에 창을 닫으면 적은 내용이 사라져요.
+      </p>
       <ChoiceField
         legend="어느 방향인가요?"
         options={directionOptions(directions)}
@@ -125,7 +128,7 @@ export function TaxiPotForm({ directions, onClose }: Props) {
         error={errors.openChatUrl?.message}
         hint={
           <p className="mt-1 text-[12.5px] text-charcoal-3">
-            매칭된 졸업생과 두잉 운영팀만 볼 수 있어요. 카카오톡에서 1:1 오픈채팅방을 만들고 링크를 붙여 넣어 주세요.
+            매칭된 졸업생과 두잉 운영팀만 볼 수 있어요. 복사해 둔 1:1 오픈채팅방 링크를 붙여 넣어 주세요.
           </p>
         }
       >

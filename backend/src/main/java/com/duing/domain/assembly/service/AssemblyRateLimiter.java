@@ -23,7 +23,8 @@ import org.springframework.stereotype.Component;
 public class AssemblyRateLimiter {
 
     static final int APPLY_PER_IP = 30;
-    static final int APPLY_PER_IP_HOURLY = 120;
+    // 총회장은 한 IP(교내 Wi-Fi·통신사 공유)에 수백 명이 몰린다 — 낮추면 뒤에 온 학생이 한 시간 막힌다.
+    static final int APPLY_PER_IP_HOURLY = 600;
     static final int RECOVER_PER_IP = 60;
     static final int RECOVER_PER_STUDENT = 5;
     static final int TAXI_PER_MEMBER_HOURLY = 15;
