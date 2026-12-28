@@ -30,7 +30,7 @@ export function BulkApproveResultDialog({
 }: BulkApproveResultDialogProps) {
   return (
     <Dialog open onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="max-w-md">
+      <DialogContent className="w-[calc(100%-2rem)] max-w-md">
         <DialogHeader>
           <DialogTitle>일괄 승인 결과</DialogTitle>
           <DialogDescription>
@@ -53,7 +53,7 @@ export function BulkApproveResultDialog({
         </ul>
 
         <DialogFooter>
-          <button type="button" onClick={onClose} className="btn btn-primary btn-sm">
+          <button type="button" onClick={onClose} className="btn btn-primary btn-sm max-md:min-h-11">
             확인
           </button>
         </DialogFooter>
