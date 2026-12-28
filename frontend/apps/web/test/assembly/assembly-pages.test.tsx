@@ -129,11 +129,12 @@ describe('/assembly', () => {
     expect(screen.getByText('소진')).toBeInTheDocument();
   });
 
-  it('정족수를 아직 한 번도 입력하지 않았으면 세기 전이라고 알린다', async () => {
-    assembly = { ...EMPTY_ASSEMBLY, quorum: { current: 0, target: 1463, updatedAt: null } };
+  it('목표만 넣고 인원이 0명이면 세기 전이라고 알리고 업데이트 시각은 숨긴다', async () => {
+    assembly = { ...EMPTY_ASSEMBLY, quorum: { current: 0, target: 1463, updatedAt: '2026-12-28T15:43:44' } };
     renderPage(<AssemblyPage />);
 
     expect(await screen.findByText('1,463명이 모이면 총회가 열려요. 아직 세기 전이에요.')).toBeInTheDocument();
+    expect(screen.queryByText(/업데이트$/)).not.toBeInTheDocument();
   });
 
   it('본문은 HTML 로 그리지 않는다', async () => {
