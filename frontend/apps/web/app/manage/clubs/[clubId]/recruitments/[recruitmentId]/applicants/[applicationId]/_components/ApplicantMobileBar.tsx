@@ -17,7 +17,7 @@ type Props = ApplicantNavigationTarget & {
 };
 
 const STEP_BUTTON_CLASS =
-  'inline-flex h-12 items-center justify-center gap-1 rounded-md border border-line text-sm font-medium text-charcoal-2 hover:border-sage disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink';
+  'inline-flex h-12 items-center justify-center gap-1 rounded-md border border-line text-sm font-medium text-charcoal-2 hover:border-sage disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink';
 
 /** 지원자 상세의 모바일(768px 미만) 아래 고정 바 — 위로 올라가지 않고 다음 지원자로 넘기고 상태를 바꾼다. */
 export function ApplicantMobileBar({
@@ -39,6 +39,11 @@ export function ApplicantMobileBar({
     couldChangeStatusRef.current = canChangeStatus;
   }, [canChangeStatus]);
 
+  // 보내는 동안 다른 지원자로 넘어가면 실패를 알릴 화면이 사라진다. disabled 가 아닌 것은 시트가 닫히며 돌아올 초점을 받기 위해서다.
+  const unlessPending = (action: () => void) => () => {
+    if (!isPending) action();
+  };
+
   return (
     <div
       ref={barRef}
@@ -53,7 +58,8 @@ export function ApplicantMobileBar({
           type="button"
           aria-label="이전 지원자"
           disabled={!hasPrevious}
-          onClick={goToPrevious}
+          aria-disabled={isPending || undefined}
+          onClick={unlessPending(goToPrevious)}
           className={stepButtonClass}
         >
           <ChevronLeft size={18} aria-hidden />
@@ -63,7 +69,8 @@ export function ApplicantMobileBar({
           type="button"
           aria-label="다음 지원자"
           disabled={!hasNext}
-          onClick={goToNext}
+          aria-disabled={isPending || undefined}
+          onClick={unlessPending(goToNext)}
           className={stepButtonClass}
         >
           {!canChangeStatus && '다음'}
@@ -73,11 +80,8 @@ export function ApplicantMobileBar({
           <button
             type="button"
             aria-haspopup="dialog"
-            // disabled 로 두면 시트가 닫히며 돌아올 초점을 받지 못한다.
-            aria-disabled={isPending}
-            onClick={() => {
-              if (!isPending) onStatusChangeClick();
-            }}
+            aria-disabled={isPending || undefined}
+            onClick={unlessPending(onStatusChangeClick)}
             className="btn btn-primary min-h-12 flex-1 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
           >
             {isPending && <ButtonSpinner />}

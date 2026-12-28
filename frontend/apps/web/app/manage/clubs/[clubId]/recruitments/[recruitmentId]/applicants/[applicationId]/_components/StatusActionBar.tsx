@@ -204,7 +204,8 @@ export function StatusActionBar({
         </div>
       )}
 
-      {isSheetOpen && mobileBar && (
+      {/* 다른 운영진이 먼저 결과를 정해 고를 것이 없어지면 빈 시트를 남기지 않는다. */}
+      {isSheetOpen && mobileBar && transitions.length > 0 && (
         <StatusChangeSheet
           applicantName={mobileBar.applicantName}
           transitions={transitions}

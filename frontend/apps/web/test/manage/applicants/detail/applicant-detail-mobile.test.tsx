@@ -101,8 +101,9 @@ afterAll(() => server.close());
 
 const passDoubleTapWindow = () => vi.setSystemTime(Date.now() + 400);
 
+let queryClient: QueryClient;
 async function renderDetail() {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   render(
     <QueryClientProvider client={queryClient}>
       <ApiClientProvider client={apiClient}>
@@ -182,7 +183,7 @@ describe('지원자 상세 — 모바일', () => {
     );
   });
 
-  it('보류는 시트를 닫고 바로 바꾼다 — 보내는 동안 다시 눌러도 열리지 않고 초점은 버튼으로 돌아온다', async () => {
+  it('보류는 시트를 닫고 바로 바꾼다 — 보내는 동안 다시 열거나 다음으로 넘기지 못하고 초점은 버튼으로 돌아온다', async () => {
     await renderDetail();
     statusButton().focus();
     const sheet = await openSheet();
@@ -194,6 +195,8 @@ describe('지원자 상세 — 모바일', () => {
     passDoubleTapWindow();
     fireEvent.click(statusButton());
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    fireEvent.click(within(bar()).getByRole('button', { name: '다음 지원자' }));
+    expect(navigation.push).not.toHaveBeenCalled();
     expect(await screen.findByText('상태를 변경했습니다.')).toBeInTheDocument();
     expect(statusRequests).toEqual([{ status: 'ON_HOLD' }]);
     expect(statusButton()).toHaveFocus();
@@ -235,6 +238,18 @@ describe('지원자 상세 — 모바일', () => {
     expect(await screen.findByText('이미 처리된 지원입니다')).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(statusButton()).toBeInTheDocument();
+  });
+
+  it('시트를 연 사이 다른 운영진이 결과를 정하면 시트가 닫히고 바가 초점을 받는다', async () => {
+    await renderDetail();
+    await openSheet();
+
+    status = 'REJECTED';
+    await act(() => queryClient.invalidateQueries());
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(within(bar()).queryByRole('button', { name: '상태 변경' })).not.toBeInTheDocument();
+    await waitFor(() => expect(bar()).toHaveFocus());
   });
 
   it('막 열린 시트와 확인 창은 두 번째 두드림을 흘려보낸다', async () => {
