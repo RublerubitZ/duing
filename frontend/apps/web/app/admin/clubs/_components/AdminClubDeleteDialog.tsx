@@ -14,7 +14,7 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog';
 
-import { CONFIRM_DIALOG_MOBILE_CLASS } from '../_lib/confirmDialogMobile';
+import { CONFIRM_DIALOG_MOBILE_CLASS } from '../../_lib/confirmDialogMobile';
 
 type Props = {
   club: AdminClubSummary;

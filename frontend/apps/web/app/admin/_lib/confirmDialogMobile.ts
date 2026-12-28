@@ -4,7 +4,7 @@ import { useState } from 'react';
 
 import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
 
-/** 동아리 관리의 확인 창 다섯 개가 함께 쓰는 모바일(768px 미만) 모양 — 가장자리 여백, 누르는 높이 44px, 낮은 화면에서는 창 안 스크롤. */
+/** 총동연 콘솔의 확인 창이 함께 쓰는 모바일(768px 미만) 모양 — 가장자리 여백, 누르는 높이 44px, 낮은 화면에서는 창 안 스크롤. */
 export const CONFIRM_DIALOG_MOBILE_CLASS =
   'max-md:max-h-[calc(100dvh-2rem)] max-md:w-[calc(100%-2rem)] max-md:overflow-y-auto max-md:[&_.btn]:min-h-11';
 

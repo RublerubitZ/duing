@@ -10,7 +10,7 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog';
 
-import { CONFIRM_DIALOG_MOBILE_CLASS, useJustOpenedOnMobile } from '../_lib/confirmDialogMobile';
+import { CONFIRM_DIALOG_MOBILE_CLASS, useJustOpenedOnMobile } from '../../_lib/confirmDialogMobile';
 import { pendingCleanupDialogLines, type PendingCleanupCounts } from '../_lib/pendingCleanup';
 
 type Props = {
