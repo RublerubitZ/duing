@@ -271,6 +271,8 @@ describe('모집 상세 — 모바일', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: '취소' }));
     await pressOutside();
     expect(screen.getByRole('dialog')).toBeInTheDocument();
+    // 나갔다면 보내는 중이라 꺼져 있다 — 요청이 도착하는 때와 무관하게 가른다.
+    expect(within(dialog).getByRole('button', { name: '강제 마감' })).toBeEnabled();
     expect(closeRequests).toHaveLength(0);
 
     passDoubleTapWindow();

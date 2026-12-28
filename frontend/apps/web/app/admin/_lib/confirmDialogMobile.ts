@@ -63,7 +63,7 @@ export function useDoubleTapGuard() {
   }, []);
 
   return {
-    // 마우스의 바깥 누름은 click 을 기다리지 않는다.
+    // 마우스의 바깥 누름은 click 을 기다리지 않는다(터치는 click 까지 기다려 위에서 이미 삼켜진다).
     onPointerDownOutside: (event: Event) => {
       if (isJustOpened()) event.preventDefault();
     },
