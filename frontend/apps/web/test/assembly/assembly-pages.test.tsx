@@ -150,6 +150,18 @@ describe('/assembly', () => {
     expect(await screen.findByText(/<b>굵게<\/b>/)).toHaveClass('whitespace-pre-wrap');
   });
 
+  it('공지에 유튜브 주소가 있으면 생중계 보기 버튼을 새 창 링크로 둔다', async () => {
+    assembly = {
+      ...EMPTY_ASSEMBLY,
+      notices: [{ id: 2, title: '중계 링크 안내', body: 'https://www.youtube.com/live/J9AVJeaHp58', createdAt: '2026-12-28T17:48:46', updatedAt: '2026-12-28T17:48:46' }],
+    };
+    renderPage(<AssemblyPage />);
+
+    const liveLink = await screen.findByRole('link', { name: /생중계 보기/ });
+    expect(liveLink).toHaveAttribute('href', 'https://www.youtube.com/live/J9AVJeaHp58');
+    expect(liveLink).toHaveAttribute('target', '_blank');
+  });
+
   it('받은 뒤 갱신이 실패하면 마지막 값을 두고 작게 알린다', async () => {
     assembly = { ...EMPTY_ASSEMBLY, quorum: { current: 300, target: 1000, updatedAt: null } };
     const queryClient = renderPage(<AssemblyPage />);
