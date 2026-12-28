@@ -24,7 +24,9 @@ export function OpenChatLink({ url, isMatched }: { url: string | null; isMatched
             버튼이 열리지 않으면 주소를 복사해 주세요.
             <span className="block select-all break-all text-charcoal-3">{chatHref}</span>
           </span>
-          <CopyButton label="주소 복사" value={chatHref} />
+          <span className="shrink-0 whitespace-nowrap">
+            <CopyButton label="주소 복사" value={chatHref} />
+          </span>
         </div>
       )}
     </div>
