@@ -1,6 +1,6 @@
 import type { AssemblyPost, AssemblyQuorum } from '@duing/types';
 
-import { AGENDA_VOTE_STATUS_LABELS, parseAgendaItem } from './agendaVote';
+import { AGENDA_VOTE_STATUS_LABELS, isDecidedStatus, parseAgendaItem } from './agendaVote';
 import { noticeTime, QUORUM_REACHED_NOTICE_TITLE } from './assemblyView';
 
 type NoticeTitle = Pick<AssemblyPost, 'title'>;
@@ -52,7 +52,7 @@ const AGENDA_STEP_OFFSET = 3;
 
 export type AssemblyStep = {
   label: string;
-  /** 단계의 상태(개회 대기·표결 중·가결·부결). */
+  /** 단계의 상태(개회 대기·발언 중·표결 중·가결·부결). */
   detail: string | null;
   isReached: boolean;
   isCurrent: boolean;
@@ -81,16 +81,21 @@ export function assemblySteps(
     { label: '개회', detail: null, isReached: isOpened },
     ...votes.map((vote, index) => ({
       label: `${index + 1}안건`,
-      detail: vote && AGENDA_VOTE_STATUS_LABELS[vote.status],
+      // 단계 칸이 좁아 '상정·발언 중'은 줄여 적는다.
+      detail:
+        vote &&
+        (vote.status === 'DISCUSSING' ? '발언 중' : AGENDA_VOTE_STATUS_LABELS[vote.status]),
       isReached: vote !== null,
     })),
     { label: '폐회', detail: null, isReached: isClosed },
   ];
-  // 표결 중인 안건이 있으면 거기가 지금이다. 없으면 마지막으로 지난 단계.
-  const votingIndex = isClosed ? -1 : votes.findIndex((vote) => vote?.status === 'VOTING');
+  // 발언·표결 중인 안건이 있으면 거기가 지금이다. 없으면 마지막으로 지난 단계.
+  const activeIndex = isClosed
+    ? -1
+    : votes.findIndex((vote) => vote !== null && !isDecidedStatus(vote.status));
   const currentIndex =
-    votingIndex === -1
+    activeIndex === -1
       ? steps.map(({ isReached }) => isReached).lastIndexOf(true)
-      : votingIndex + AGENDA_STEP_OFFSET;
+      : activeIndex + AGENDA_STEP_OFFSET;
   return steps.map((step, index) => ({ ...step, isCurrent: index === currentIndex }));
 }
