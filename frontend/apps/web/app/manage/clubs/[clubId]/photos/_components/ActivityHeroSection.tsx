@@ -14,8 +14,10 @@ import {
   KeyboardSensor,
   PointerSensor,
   closestCenter,
+  pointerWithin,
   useSensor,
   useSensors,
+  type CollisionDetection,
   type DragEndEvent,
   type DragStartEvent,
 } from '@dnd-kit/core';
@@ -122,6 +124,29 @@ export function slotsToReorderPayload(
     hero ? [{ heroActivityId: hero.id, displayOrder: index + 1 }] : [],
   );
 }
+
+/**
+ * 모바일에서 놓을 자리 — 손가락이 있는 카드. 채운 카드와 빈 칸의 높이가 네 배쯤 달라 closestCenter 로 재면
+ * 손잡이를 건드리기만 해도 위의 빈 칸과 바뀌거나, 끌던 줄이 이미 빈 칸 위에 있어도 바뀌지 않는다.
+ * 손가락이 카드 사이에 있거나 키보드로 옮길 때는 위끝·아래끝이 가장 가까운 카드로 정한다(키보드는 두 끝 중 하나를 맞춰 움직인다).
+ */
+const mobileCollision: CollisionDetection = (collisionArgs) => {
+  const pointerCollisions = pointerWithin(collisionArgs);
+  if (pointerCollisions.length > 0) return pointerCollisions;
+
+  const { collisionRect, droppableContainers, droppableRects } = collisionArgs;
+  return droppableContainers
+    .flatMap((droppableContainer) => {
+      const rect = droppableRects.get(droppableContainer.id);
+      if (!rect) return [];
+      const value = Math.min(
+        Math.abs(rect.top - collisionRect.top),
+        Math.abs(rect.bottom - collisionRect.bottom),
+      );
+      return [{ id: droppableContainer.id, data: { droppableContainer, value } }];
+    })
+    .sort((left, right) => left.data.value - right.data.value);
+};
 
 type SortableSlotProps = {
   slot: Slot;
@@ -404,7 +429,7 @@ export const ActivityHeroSection = forwardRef<ActivityHeroSectionHandle, Props>(
 
         <DndContext
           sensors={sensors}
-          collisionDetection={closestCenter}
+          collisionDetection={isBelowMd ? mobileCollision : closestCenter}
           onDragStart={handleDragStart}
           onDragEnd={handleDragEnd}
           onDragCancel={() => setActiveKey(null)}
@@ -428,12 +453,9 @@ export const ActivityHeroSection = forwardRef<ActivityHeroSectionHandle, Props>(
           <DragOverlay>
             {activeHero && isBelowMd && (
               // 카드가 화면만큼 길어 통째로 끌면 놓을 자리가 가려진다 — 손가락 밑에 한 줄만 따라온다.
-              // h-full: 놓을 자리는 이 상자의 가운데로 정해진다. 한 줄 높이로 재면 손잡이를 건드리기만 해도 위의 짧은 빈 칸과 자리가 바뀐다.
-              <div className="h-full">
-                <div className="flex h-14 items-center gap-2 rounded-[14px] border border-line bg-white px-4 text-[15px] shadow-2">
-                  <span className="shrink-0 font-bold text-ink-deep">대표 활동 {activeIndex + 1}</span>
-                  <span className="truncate text-charcoal-2">{activeHero.title}</span>
-                </div>
+              <div className="flex h-14 items-center gap-2 rounded-[14px] border border-line bg-white px-4 text-[15px] shadow-2">
+                <span className="shrink-0 font-bold text-ink-deep">대표 활동 {activeIndex + 1}</span>
+                <span className="truncate text-charcoal-2">{activeHero.title}</span>
               </div>
             )}
             {activeHero && !isBelowMd && (
