@@ -23,6 +23,7 @@ export function PhotoMaskDialog({ open, label, photo, original, onClose, onDone 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const lastPointRef = useRef<{ x: number; y: number } | null>(null);
   const [isReady, setIsReady] = useState(false);
+  const [isDirty, setIsDirty] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -30,6 +31,8 @@ export function PhotoMaskDialog({ open, label, photo, original, onClose, onDone 
     const canvas = canvasRef.current;
     const context = canvas?.getContext('2d', { willReadFrequently: true });
     if (!canvas || !context) return;
+    setIsReady(false);
+    setErrorMessage(null);
     const url = URL.createObjectURL(source);
     try {
       const image = new Image();
@@ -55,7 +58,7 @@ export function PhotoMaskDialog({ open, label, photo, original, onClose, onDone 
     [draw, photo],
   );
   useEffect(() => {
-    if (!open) setIsReady(false);
+    if (!open) setIsDirty(false);
   }, [open]);
 
   const toCanvasPoint = (event: PointerEvent<HTMLCanvasElement>) => {
@@ -72,6 +75,7 @@ export function PhotoMaskDialog({ open, label, photo, original, onClose, onDone 
     const point = toCanvasPoint(event);
     paintMosaic(context, lastPointRef.current ?? point, point);
     lastPointRef.current = point;
+    setIsDirty(true);
   };
   const stopRubbing = () => {
     lastPointRef.current = null;
@@ -90,13 +94,20 @@ export function PhotoMaskDialog({ open, label, photo, original, onClose, onDone 
     onDone(masked);
   };
 
+  // 문지른 뒤 바깥을 누르거나 뒤로 가도 가린 결과를 남긴다 — 그냥 닫으면 가리지 않은 사진이 전송된다.
+  const close = () => {
+    if (isSaving) return;
+    if (isDirty) void save();
+    else onClose();
+  };
+
   return (
-    <Dialog open={open} onOpenChange={(next) => !next && !isSaving && onClose()}>
+    <Dialog open={open} onOpenChange={(next) => !next && close()}>
       <DialogContent busy={isSaving} className="max-h-[94dvh] max-w-lg grid-cols-[minmax(0,1fr)] gap-3 overflow-y-auto p-4 sm:p-6">
         <DialogHeader>
           <DialogTitle className="text-[18px]">{label} 사진 가리기</DialogTitle>
           <DialogDescription className="break-keep">
-            가릴 부분을 손가락으로 문질러 주세요. 가린 사진만 전송돼요.
+            가릴 부분을 손가락으로 문질러 주세요. 창을 닫아도 가린 그대로 저장돼요.
           </DialogDescription>
         </DialogHeader>
         <div className="grid place-items-center rounded-md bg-graysoft">
@@ -107,12 +118,12 @@ export function PhotoMaskDialog({ open, label, photo, original, onClose, onDone 
             aria-label={`${label} 사진 — 문지른 곳이 모자이크로 가려집니다`}
             className="max-h-[60dvh] max-w-full cursor-crosshair touch-none select-none"
             onPointerDown={(event) => {
-              if (!isReady || isSaving) return;
+              if (!isReady || isSaving || !event.isPrimary) return;
               event.currentTarget.setPointerCapture(event.pointerId);
               rub(event);
             }}
             onPointerMove={(event) => {
-              if (lastPointRef.current !== null) rub(event);
+              if (lastPointRef.current !== null && event.isPrimary) rub(event);
             }}
             onPointerUp={stopRubbing}
             onPointerCancel={stopRubbing}
@@ -126,7 +137,10 @@ export function PhotoMaskDialog({ open, label, photo, original, onClose, onDone 
         <div className="grid grid-cols-2 gap-2">
           <button
             type="button"
-            onClick={() => void draw(original)}
+            onClick={() => {
+              setIsDirty(true);
+              void draw(original);
+            }}
             disabled={!isReady || isSaving}
             className="btn btn-secondary min-h-12"
           >

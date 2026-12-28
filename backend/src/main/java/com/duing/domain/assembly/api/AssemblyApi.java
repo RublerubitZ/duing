@@ -71,7 +71,7 @@ public interface AssemblyApi {
 
     @Operation(summary = "택시팟 목록")
     @GetMapping("/assembly/taxi-pots")
-    ResponseEntity<ApiResponse<List<TaxiPotQuery>>> listTaxiPots(@RequestParam(defaultValue = "DEPARTURE") String sort);
+    ResponseEntity<ApiResponse<List<TaxiPotQuery>>> listTaxiPots(@RequestParam(defaultValue = "OLDEST") String sort);
 
     @Operation(summary = "내가 올린 택시팟")
     @GetMapping("/assembly/taxi-pots/mine")

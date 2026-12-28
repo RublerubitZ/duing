@@ -48,6 +48,9 @@ export function TaxiPotForm({ onClose }: { onClose: () => void }) {
     <form onSubmit={handleSubmit(submit)} noValidate aria-label="택시팟 올리기" className="card space-y-4 p-5">
       <h2 className="text-[18px]">택시팟 올리기</h2>
       <p className="text-[13.5px] text-charcoal-2">졸업생 한 명이 후원하기를 누르면 바로 매칭돼요.</p>
+      <p className="text-[13px] text-charcoal-3">
+        출발지와 도착지는 누구나 볼 수 있어요. 집 주소 대신 역·터미널·동네 이름을 적어 주세요.
+      </p>
       <div className="grid gap-4 md:grid-cols-2">
         <Field id="taxi-origin" label="출발지" required error={errors.origin?.message}>
           <input id="taxi-origin" maxLength={60} className={ASSEMBLY_INPUT_CLASS} {...register('origin')} />

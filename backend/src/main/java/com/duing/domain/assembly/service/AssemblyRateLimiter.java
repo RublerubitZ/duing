@@ -14,7 +14,7 @@ import org.springframework.stereotype.Component;
  * 비로그인 총회 API 의 요청 제한 — in-memory, 단일 인스턴스 전제({@code JoinCodeRateLimiter} 와 같은 구조).
  *
  * <p>총회장에서는 여러 학생이 한 IP(교내 Wi-Fi)를 쓰므로 IP 창은 넉넉히 잡는다. 신청은 시간 창도 두어 한 IP 가
- * 대기 상한(300건)을 혼자 채워 다른 학생의 접수를 막지 못하게 한다. 후원은 인증이 없어, 후원했다 취소하기를 되풀이하며
+ * 대기 상한(100건)을 혼자 채워 다른 학생의 접수를 막지 못하게 한다. 후원은 인증이 없어, 후원했다 취소하기를 되풀이하며
  * 학생들의 오픈채팅 링크를 모으지 못하게 매칭 성공을 시간당으로 좁게 센다. 한 글을 여럿이 함께 눌러 실패한 시도까지 시간 창에
  * 넣으면 같은 IP 의 다른 졸업생이 막히므로, 시도는 분 창으로만 센다(취소는 세지 않는다).
  * 복구는 학번별로도 세어 한 학번의 코드를 여러 IP 로 맞혀 보지 못하게 한다.
@@ -22,8 +22,8 @@ import org.springframework.stereotype.Component;
 @Component
 public class AssemblyRateLimiter {
 
-    static final int APPLY_PER_IP = 60;
-    static final int APPLY_PER_IP_HOURLY = 150;
+    static final int APPLY_PER_IP = 30;
+    static final int APPLY_PER_IP_HOURLY = 60;
     static final int RECOVER_PER_IP = 60;
     static final int RECOVER_PER_STUDENT = 5;
     static final int TAXI_PER_MEMBER_HOURLY = 15;

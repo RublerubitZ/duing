@@ -330,6 +330,21 @@ describe('/assembly/verify', () => {
     expect(screen.queryByRole('button', { name: '총회 현장 사진 고르기' })).not.toBeInTheDocument();
   });
 
+  it('방향을 바꿨다 돌아와도 고른 현장 사진이 미리보기와 함께 남는다', async () => {
+    compressPhotoMock.mockResolvedValue(new Blob(['venue'], { type: 'image/jpeg' }));
+    const user = userEvent.setup();
+    renderPage(<VerifyPage />);
+
+    await user.click(await screen.findByRole('radio', { name: '학교로 가는 길' }));
+    await user.upload(screen.getByTestId('venue-input'), new File(['v'], 'v.png', { type: 'image/png' }));
+    expect(await screen.findByAltText('올릴 총회 현장 사진 미리보기')).toBeVisible();
+
+    await user.click(screen.getByRole('radio', { name: '집으로 가는 길' }));
+    expect(screen.getByAltText('올릴 총회 현장 사진 미리보기')).not.toBeVisible();
+    await user.click(screen.getByRole('radio', { name: '학교로 가는 길' }));
+    expect(screen.getByAltText('올릴 총회 현장 사진 미리보기')).toBeVisible();
+  });
+
   it('읽지 못한 사진은 사유를 보여 준다', async () => {
     compressPhotoMock.mockRejectedValue(new Error('이 사진은 읽을 수 없어요.'));
     const user = userEvent.setup();
