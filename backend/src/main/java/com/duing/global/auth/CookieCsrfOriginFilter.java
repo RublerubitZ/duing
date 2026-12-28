@@ -1,5 +1,6 @@
 package com.duing.global.auth;
 
+import com.duing.domain.assembly.controller.AssemblyCookie;
 import com.duing.global.response.ApiResponse;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.FilterChain;
@@ -83,7 +84,9 @@ public class CookieCsrfOriginFilter extends OncePerRequestFilter {
         if (hasBearer(request)) {
             return false;
         }
-        return hasCookie(request, WebAuthCookieService.ACCESS_COOKIE_NAME);
+        return hasCookie(request, WebAuthCookieService.ACCESS_COOKIE_NAME)
+                || hasCookie(request, AssemblyCookie.NAME)
+                || hasCookie(request, AssemblyCookie.SPONSOR_NAME);
     }
 
     // 경로 변수가 있어 문자열 비교로는 못 가린다. PathContainer 는 세그먼트를 디코딩해 MVC 라우팅과 같은 쪽으로 판정한다
