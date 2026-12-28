@@ -11,6 +11,8 @@ const {
   noticesListMock,
   federationFaqsListMock,
   federationFaqCategoriesListMock,
+  publicEventsGetMock,
+  publicEventsListMock,
 } = vi.hoisted(() => ({
   createApiClientMock: vi.fn(),
   clubsDetailMock: vi.fn(),
@@ -20,6 +22,8 @@ const {
   noticesListMock: vi.fn(),
   federationFaqsListMock: vi.fn(),
   federationFaqCategoriesListMock: vi.fn(),
+  publicEventsGetMock: vi.fn(),
+  publicEventsListMock: vi.fn(),
 }));
 
 vi.mock('@duing/api', async (importOriginal) => {
@@ -34,11 +38,13 @@ import {
   fetchPublicClubDetail,
   fetchPublicClubHeroActivities,
   fetchPublicClubList,
+  fetchPublicEventDetail,
   fetchPublicFaqCategories,
   fetchPublicFaqList,
   fetchPublicNoticeDetail,
   fetchPublicNoticeIds,
   fetchPublicNoticeList,
+  fetchUpcomingPublicEventIds,
 } from '@/app/_lib/public-content';
 
 /** 실패 정책 분기의 입력인 두 환경변수만 고정한다. */
@@ -96,11 +102,14 @@ beforeEach(() => {
   noticesListMock.mockReset();
   federationFaqsListMock.mockReset();
   federationFaqCategoriesListMock.mockReset();
+  publicEventsGetMock.mockReset();
+  publicEventsListMock.mockReset();
   createApiClientMock.mockReturnValue({
     clubs: { detail: clubsDetailMock, list: clubsListMock, heroActivities: clubsHeroActivitiesMock },
     notices: { detail: noticesDetailMock, list: noticesListMock },
     federationFaqs: { list: federationFaqsListMock },
     federationFaqCategories: { list: federationFaqCategoriesListMock },
+    publicEvents: { get: publicEventsGetMock, list: publicEventsListMock },
   });
 });
 
@@ -432,5 +441,27 @@ describe('fetchPublicFaqCategories', () => {
 
     stubPhase('production');
     await expect(fetchPublicFaqCategories()).rejects.toBe(error);
+  });
+});
+
+describe('공개 행사', () => {
+  it('볼 수 없는 행사(404)는 notFound, 런타임 장애는 throw 한다', async () => {
+    stubPhase('production');
+    publicEventsGetMock.mockRejectedValueOnce(new ApiError(404, '없음'));
+    await expect(fetchPublicEventDetail(5)).resolves.toEqual({ status: 'notFound' });
+
+    const outage = new ApiError(503, '점검');
+    publicEventsGetMock.mockRejectedValueOnce(outage);
+    await expect(fetchPublicEventDetail(6)).rejects.toBe(outage);
+  });
+
+  it('사이트맵은 오늘부터의 행사만 받는다. 빌드 국면 장애면 null 이다', async () => {
+    publicEventsListMock.mockResolvedValueOnce([{ id: 5 }, { id: 9 }]);
+    await expect(fetchUpcomingPublicEventIds()).resolves.toEqual([5, 9]);
+    expect(publicEventsListMock).toHaveBeenCalledWith({ from: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) });
+
+    stubPhase('production', 'phase-production-build');
+    publicEventsListMock.mockRejectedValueOnce(new ApiError(503, '점검'));
+    await expect(fetchUpcomingPublicEventIds()).resolves.toBeNull();
   });
 });

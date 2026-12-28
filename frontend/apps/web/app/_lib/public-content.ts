@@ -1,6 +1,7 @@
 import { cache } from 'react';
 
 import { ApiError, createApiClient } from '@duing/api';
+import { todayKstDateString } from '@duing/hooks/datetime';
 import type {
   ClubDetail,
   ClubHeroActivity,
@@ -12,6 +13,7 @@ import type {
   NoticeDetail,
   NoticeSource,
   PageResponse,
+  PublicClubEventDetail,
 } from '@duing/types';
 
 import { resolveApiBaseUrl } from './apiBaseUrl';
@@ -39,7 +41,7 @@ export type PublicContent<T> =
 
 // 공개 API 는 볼 수 없는 자원(승인 대기·비활성·삭제)도 열거 방지로 404 를 준다. 그 밖의 4xx 는 장애로 본다 —
 // 형식이 틀린 id 는 페이지가 호출 전에 거르고(parsePositiveIdParam), 403 은 Cloudflare WAF·봇 챌린지일 수 있다.
-// 장애를 notFound 로 받으면 noindex 셸이 재생성 주기만큼(동아리 상세 7일·소식 24시간) 캐시돼 직전 정상본까지 잃는다.
+// 장애를 notFound 로 받으면 noindex 셸이 재생성 주기만큼(동아리 상세 7일·소식·행사 24시간) 캐시돼 직전 정상본까지 잃는다.
 const NOT_FOUND_STATUSES: ReadonlySet<number> = new Set([404, 410]);
 
 async function loadPublicContent<T>(load: () => Promise<T>): Promise<PublicContent<T>> {
@@ -86,6 +88,12 @@ export const fetchPublicClubHeroActivities = cache(
 export const fetchPublicNoticeDetail = cache(
   (noticeId: number): Promise<PublicContent<NoticeDetail>> =>
     loadPublicContent(() => client().notices.detail(noticeId)),
+);
+
+/** 공개 행사 상세 — 동아리 상세와 같은 정책. 비공개·내림·삭제·운영 중단은 이유를 가리지 않고 404(notFound)다. */
+export const fetchPublicEventDetail = cache(
+  (eventId: number): Promise<PublicContent<PublicClubEventDetail>> =>
+    loadPublicContent(() => client().publicEvents.get(eventId)),
 );
 
 // 목록 로더 — 목록에는 "없음"이 없어 404 를 포함한 모든 실패를 장애로 본다. 상세처럼 404 를 notFound 로 받으면
@@ -173,4 +181,12 @@ export function fetchActiveClubIds(): Promise<number[] | null> {
 export function fetchPublicNoticeIds(): Promise<number[] | null> {
   const api = client();
   return collectIds((page) => api.notices.list({ page, size: ID_PAGE_SIZE }));
+}
+
+/** 사이트맵용 다가오는 공개 행사 id — 목록 API 가 오늘부터 180일치를 한 번에 준다. 장애 처리는 위 두 목록과 같다. */
+export async function fetchUpcomingPublicEventIds(): Promise<number[] | null> {
+  const events = await loadPublicList(() =>
+    client().publicEvents.list({ from: todayKstDateString(new Date()) }),
+  );
+  return events.status === 'found' ? events.data.map(({ id }) => id) : null;
 }

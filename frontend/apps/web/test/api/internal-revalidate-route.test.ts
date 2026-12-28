@@ -6,14 +6,15 @@ import { ApiError } from '@duing/api';
 import * as routeModule from '@/app/api/internal/revalidate/route';
 import { DEFAULT_CLUB_LIST_PARAMS } from '@/app/clubs/_lib/exploreParams';
 
-const { revalidatePath, fetchPublicClubList, fetchPublicClubDetail } = vi.hoisted(() => ({
+const { revalidatePath, fetchPublicClubList, fetchPublicClubDetail, fetchPublicEventDetail } = vi.hoisted(() => ({
   revalidatePath: vi.fn(),
   fetchPublicClubList: vi.fn(),
   fetchPublicClubDetail: vi.fn(),
+  fetchPublicEventDetail: vi.fn(),
 }));
 
 vi.mock('next/cache', () => ({ revalidatePath }));
-vi.mock('@/app/_lib/public-content', () => ({ fetchPublicClubList, fetchPublicClubDetail }));
+vi.mock('@/app/_lib/public-content', () => ({ fetchPublicClubList, fetchPublicClubDetail, fetchPublicEventDetail }));
 
 // 테스트 전용 더미 비밀값(38바이트) — 운영 값이 아니다.
 const SECRET = 'test-only-revalidate-secret-0123456789';
@@ -47,6 +48,8 @@ describe('POST /api/internal/revalidate', () => {
     fetchPublicClubList.mockResolvedValue(RENDERABLE_LIST);
     fetchPublicClubDetail.mockReset();
     fetchPublicClubDetail.mockResolvedValue(FOUND_DETAIL);
+    fetchPublicEventDetail.mockReset();
+    fetchPublicEventDetail.mockResolvedValue({ status: 'found', data: { id: 5 } });
   });
 
   afterEach(() => {
@@ -97,6 +100,25 @@ describe('POST /api/internal/revalidate', () => {
     expect(fetchPublicClubDetail.mock.invocationCallOrder[0] ?? Number.POSITIVE_INFINITY).toBeLessThan(
       revalidatePath.mock.invocationCallOrder[0] ?? Number.NEGATIVE_INFINITY,
     );
+  });
+
+  // 공개를 끄거나 총동연이 내린 행사(404)도 noindex 셸로 다시 그려야 옛 내용이 남지 않는다.
+  it.each([
+    ['found', { status: 'found', data: { id: 5 } }],
+    ['notFound', { status: 'notFound' }],
+  ])('행사 상세를 그릴 수 있으면(%s) 그 경로를 재검증한다', async (_label, content) => {
+    fetchPublicEventDetail.mockResolvedValue(content);
+
+    const response = await routeModule.POST(revalidateRequest(JSON.stringify({ paths: ['/events/5'] }), BEARER));
+
+    expect(response.status).toBe(200);
+    expect(fetchPublicEventDetail).toHaveBeenCalledWith(5);
+    expect(revalidatePath).toHaveBeenCalledWith('/events/5');
+  });
+
+  it.each(['/events', '/events/', '/events/05', '/events/5/', '/events/5?x=1'])('%s 는 받지 않는다', async (path) => {
+    const response = await routeModule.POST(revalidateRequest(JSON.stringify({ paths: [path] }), BEARER));
+    expect(response.status).toBe(400);
   });
 
   it('같은 상세 경로가 여러 번 와도 한 번만 확인하고 한 번만 재검증한다', async () => {
@@ -307,6 +329,16 @@ describe('POST /api/internal/revalidate', () => {
       expect(revalidatePath).not.toHaveBeenCalled();
       expect(warn).toHaveBeenCalledTimes(1);
       expect(warn).toHaveBeenCalledWith(DETAIL_PROBE_WARNING, { reason: 'unavailable' });
+    });
+
+    it('행사 상세를 그릴 수 없으면 지우지 않고 502 다', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      fetchPublicEventDetail.mockResolvedValue({ status: 'unavailable' });
+
+      const response = await routeModule.POST(revalidateRequest(JSON.stringify({ paths: ['/events/5'] }), BEARER));
+
+      expect(response.status).toBe(502);
+      expect(revalidatePath).not.toHaveBeenCalled();
     });
 
     it('목록이 통과해도 상세를 그릴 수 없으면 아무것도 재검증하지 않는다(전부 또는 무)', async () => {

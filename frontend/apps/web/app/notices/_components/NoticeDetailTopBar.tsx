@@ -1,6 +1,6 @@
 'use client';
 
-// 모바일 전용(md:hidden) 공지 상세 상단 액션바 — [뒤로] 좌측, [공유] 우측.
+// 모바일 전용(md:hidden) 소식·행사 상세 상단 액션바 — [뒤로] 좌측, [공유] 우측.
 // 동아리 상세처럼 포커스 뷰라 모바일에서 전역 브랜드 바(ExploreNav)·하단 탭바를 숨기고 이 바가 대신한다.
 // 커버 위가 아닌 크림 배경 위에 놓이므로 버튼은 paper 원형 + 보더/그림자로 대비를 준다.
 
@@ -12,7 +12,12 @@ import { useShareLink } from '@/app/_lib/useShareLink';
 const ROUND =
   'grid h-9 w-9 place-items-center rounded-full border border-line bg-paper text-ink shadow-1 transition active:scale-95';
 
-export function NoticeDetailTopBar() {
+type Props = {
+  /** 앱 안에서 온 기록이 없을 때(공유 링크로 바로 들어온 경우) 뒤로 버튼이 갈 목록. */
+  fallbackHref?: '/notices' | '/events';
+};
+
+export function NoticeDetailTopBar({ fallbackHref = '/notices' }: Props) {
   const router = useGuardedRouter();
   const { copied, share } = useShareLink();
 
@@ -21,7 +26,7 @@ export function NoticeDetailTopBar() {
       router.back();
       return;
     }
-    router.push('/notices');
+    router.push(fallbackHref);
   }
 
   return (

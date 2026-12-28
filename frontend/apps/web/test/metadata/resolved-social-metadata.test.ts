@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { metadata as loginMetadata } from '@/app/(auth)/login/page';
 import { SITE_URL } from '@/app/_lib/site';
 import { metadata as clubsMetadata } from '@/app/clubs/page';
+import { publicEventMetadata } from '@/app/events/_lib/publicEventMetadata';
 import { metadata as rootMetadata } from '@/app/layout';
 import { metadata as noticesMetadata } from '@/app/notices/page';
 
@@ -121,6 +122,25 @@ describe('공유 미리보기 메타데이터 — 페이지 제목·설명이 og
       ogUrl: null,
       ogImage: SHARED_IMAGE,
       twitterCard: 'summary_large_image',
+    });
+  });
+
+  it('행사 상세는 포스터를 미리보기로 쓰면서 사이트 이름과 큰 카드를 잃지 않는다', async () => {
+    const resolved = await resolveFor('/events/5', publicEventMetadata({
+      id: 5, clubId: 7, clubName: '소리터', clubLogoUrl: null, clubLogoThumbnailUrl: null, title: '정기공연',
+      startAt: '2027-03-13T18:00:00', endAt: '2027-03-13T20:00:00', location: '소극장',
+      posterImageUrl: 'https://files.duings.com/event/5.jpg', description: '봄밤에\n만나요', linkUrl: null,
+    }));
+
+    expect(socialSummary(resolved)).toEqual({
+      ogTitle: '정기공연 | 두잉',
+      ogDescription: '봄밤에 만나요',
+      ogUrl: null,
+      ogSiteName: '두잉',
+      ogImage: 'https://files.duings.com/event/5.jpg',
+      twitterCard: 'summary_large_image',
+      twitterTitle: '정기공연 | 두잉',
+      twitterDescription: '봄밤에 만나요',
     });
   });
 });
