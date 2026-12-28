@@ -115,7 +115,12 @@ export function AdminProcessDialog<TStatus extends string>({
         )}
 
         <SheetDialogFooter status={isPending ? pendingLabel : null}>
-          <button type="button" onClick={onCancel} disabled={isPending} className="btn btn-ghost btn-sm">
+          <button
+            type="button"
+            onClick={onCancel}
+            disabled={isPending}
+            className="btn btn-ghost btn-sm max-md:border max-md:border-line"
+          >
             취소
           </button>
           <button

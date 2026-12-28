@@ -69,7 +69,7 @@ export function AdminRequestCard({
 
       <div>
         <p className="sr-only">{bodyLabel}</p>
-        <p className="whitespace-pre-wrap rounded-md bg-graysoft px-4 py-3">{body}</p>
+        <p className="whitespace-pre-wrap break-keep rounded-md bg-graysoft px-4 py-3">{body}</p>
       </div>
 
       {children}
@@ -88,7 +88,7 @@ export function AdminRequestCard({
       {actionNote && (
         <div>
           <p className="text-[13px] text-charcoal-2">처리 메모</p>
-          <p className="mt-1 whitespace-pre-wrap rounded-md bg-graysoft px-4 py-3">{actionNote}</p>
+          <p className="mt-1 whitespace-pre-wrap break-keep rounded-md bg-graysoft px-4 py-3">{actionNote}</p>
         </div>
       )}
     </article>
