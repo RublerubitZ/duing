@@ -315,7 +315,6 @@ export function AdminInquiryDetailPage({ inquiryId }: Props) {
           title={inquiry.title}
           bodyLabel="본문"
           body={inquiry.content}
-          isDialogOpen={isCloseDialogOpen}
         >
           {inquiry.attachments.length > 0 && (
             <div>
@@ -493,7 +492,7 @@ export function AdminInquiryDetailPage({ inquiryId }: Props) {
               {revertError}
             </p>
           )}
-          <div className="flex justify-between max-md:gap-2 max-md:[&_.btn]:min-h-11 max-md:[&_.btn]:w-full max-md:[&>*]:flex-1 max-md:[&>div:empty]:hidden">
+          <div className="flex justify-between max-md:gap-2 max-md:[&_.btn]:min-h-11 max-md:[&_.btn]:w-full max-md:[&_.btn]:break-keep max-md:[&_.btn]:px-2 max-md:[&>*]:flex-1 max-md:[&>div:empty]:hidden">
             <div>
               {inquiry.status === 'IN_PROGRESS' && (
                 <button
