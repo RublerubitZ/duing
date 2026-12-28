@@ -108,7 +108,7 @@ export function PhotoPickerDialog({
             등록된 활동 사진이 없어요. 새 사진을 업로드해 주세요.
           </p>
         ) : (
-          <div className="grid max-h-[52vh] grid-cols-3 gap-2 overflow-y-auto max-md:max-h-none max-md:min-h-36 max-md:flex-1 sm:grid-cols-4">
+          <div className="grid max-h-[52vh] auto-rows-max grid-cols-3 gap-2 overflow-y-auto max-md:max-h-none max-md:min-h-36 max-md:flex-1 sm:grid-cols-4">
             {photos.map((photo) => {
               const used = usedSet.has(photo.id);
               return (
