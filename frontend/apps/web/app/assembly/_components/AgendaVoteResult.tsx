@@ -30,6 +30,11 @@ export function AgendaVoteResult({ vote }: { vote: AgendaVote }) {
       >
         {vote.status === 'VOTING' ? '표결 진행 중' : AGENDA_VOTE_STATUS_LABELS[vote.status]}
       </p>
+      {vote.status === 'DISCUSSING' && (
+        <p className="mt-2 break-keep text-[14px] text-charcoal-2">
+          자유 발언 시간이에요. 표결은 아직 시작하지 않았어요.
+        </p>
+      )}
       {vote.status === 'VOTING' && (
         <p className="mt-2 break-keep text-[14px] text-charcoal-2">
           표결이 끝나면 결과를 알려 드려요.
