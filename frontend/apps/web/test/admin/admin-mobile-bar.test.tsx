@@ -238,6 +238,18 @@ describe('AdminMobileBar', () => {
     expect(screen.getByRole('link', { name: '새 동아리' })).toHaveAttribute('href', '/admin/clubs/new');
   });
 
+  it.each<[string, Record<string, number>, string]>([
+    ['/admin/reports', { reportUnresolved: 2 }, '처리 대기 2건'],
+    ['/admin/promotion-requests', { promotionRequest: 1 }, '처리 대기 1건'],
+    ['/admin/leader-succession', { leaderSuccession: 0 }, '처리 대기 없음'],
+  ])('%s 헤더 — 그 메뉴의 처리 대기 건수를 요약으로 적는다', async (pathname, counts, summary) => {
+    server.use(http.get('*/admin/pending-counts', () => HttpResponse.json({ ok: true, data: counts, message: null })));
+    mockUsePathname.mockReturnValue(pathname);
+    render(<AdminMobileBar />);
+
+    expect(await screen.findByText(summary)).toBeInTheDocument();
+  });
+
   it('승인 대기 건수를 모르면 요약을 비우고, 다른 화면에는 새 동아리 버튼이 없다', async () => {
     mockUsePathname.mockReturnValue('/admin/clubs');
     const { unmount } = render(<AdminMobileBar />);
