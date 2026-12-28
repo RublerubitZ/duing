@@ -49,6 +49,8 @@ const makeVerification = (id: number, name: string): AdminAssemblyVerification =
   studentId: `2026000${id}`,
   status: 'PENDING',
   rejectReason: null,
+  direction: 'TO_SCHOOL',
+  transport: 'TRAIN',
   hasPhoto: true,
   createdAt: '2026-12-28T17:10:00',
   reviewedAt: null,
@@ -77,7 +79,7 @@ const server = setupServer(
       hasNext: false,
     });
   }),
-  http.get('*/admin/assembly/verifications/:id/photo', () =>
+  http.get('*/admin/assembly/verifications/:id/photos/:kind', () =>
     HttpResponse.arrayBuffer(new Uint8Array([1, 2, 3]).buffer, {
       headers: { 'Content-Type': 'image/webp' },
     }),
@@ -299,15 +301,22 @@ describe('재학생 인증', () => {
     expect(requests[0]).toMatchObject({ body: 'PENDING' });
 
     const dialog = within(await screen.findByRole('dialog'));
-    const firstPhoto = await dialog.findByAltText('신청한 학생증 사진');
-    expect(dialog.getByRole('button', { name: '승인' })).toBeDisabled();
-    fireEvent.load(firstPhoto);
+    const approveButton = () => dialog.getByRole('button', { name: '승인' });
+    for (const label of ['학생증', '영수증', '총회 현장']) {
+      expect(approveButton()).toBeDisabled();
+      const photo = await dialog.findByAltText(`신청한 ${label} 사진`);
+      const check = within(photo.closest('div')!.parentElement!).getByRole('checkbox');
+      expect(check).toBeDisabled();
+      fireEvent.load(photo);
+      await user.click(check);
+    }
+    expect(dialog.getByRole('checkbox', { name: '기차 이용 영수증이에요' })).toBeChecked();
     await user.click(dialog.getByRole('button', { name: '승인' }));
 
     expect(await dialog.findByText(/나학생/)).toBeInTheDocument();
     expect(posts()).toEqual([{ method: 'POST', path: '1/approve', body: null }]);
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:student-card');
-    // 다음 사람은 사진이 뜨기 전까지 승인할 수 없다(연타 방지).
+    // 다음 사람은 사진을 하나씩 확인하기 전까지 승인할 수 없다(연타 방지).
     expect(dialog.getByRole('button', { name: '승인' })).toBeDisabled();
 
     await user.click(dialog.getByRole('button', { name: '거절' }));
@@ -318,10 +327,22 @@ describe('재학생 인증', () => {
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(posts()[1]).toEqual({ method: 'POST', path: '2/reject', body: { reason: '사진 흐림' } });
-    expect(revokeObjectURL).toHaveBeenCalledTimes(2);
+    expect(revokeObjectURL).toHaveBeenCalledTimes(6);
     expect(
       queryClient.getQueryCache().findAll({ queryKey: ['admin', 'assembly-verification-photo'] }),
     ).toHaveLength(0);
+  });
+
+  it('집으로 가는 길이면 현장 사진 없이 두 장만 확인한다', async () => {
+    pending = pending.map((verification) => ({ ...verification, direction: 'TO_HOME' as const }));
+    const user = renderPage();
+    await user.click(await screen.findByRole('tab', { name: '재학생 인증' }));
+    await user.click(await screen.findByRole('button', { name: '가학생 사진 확인' }));
+    const dialog = within(await screen.findByRole('dialog'));
+
+    expect(await dialog.findByAltText('신청한 영수증 사진')).toBeInTheDocument();
+    expect(dialog.getAllByRole('checkbox')).toHaveLength(2);
+    expect(dialog.queryByAltText('신청한 총회 현장 사진')).not.toBeInTheDocument();
   });
 
   it('409 면 서버 메시지를 보여 주고 목록을 다시 받는다', async () => {
@@ -337,7 +358,10 @@ describe('재학생 인증', () => {
     await user.click(await screen.findByRole('tab', { name: '재학생 인증' }));
     await user.click(await screen.findByRole('button', { name: '가학생 사진 확인' }));
     const dialog = within(await screen.findByRole('dialog'));
-    fireEvent.load(await dialog.findByAltText('신청한 학생증 사진'));
+    for (const label of ['학생증', '영수증', '총회 현장']) {
+      fireEvent.load(await dialog.findByAltText(`신청한 ${label} 사진`));
+    }
+    for (const check of dialog.getAllByRole('checkbox')) await user.click(check);
     const listCallsBefore = requests.length;
     await user.click(dialog.getByRole('button', { name: '승인' }));
 
@@ -351,6 +375,8 @@ describe('택시팟', () => {
     id: 1,
     origin: '성산홀',
     destination: '하양역',
+    direction: 'TO_HOME',
+    transport: 'TAXI',
     departAt: '2026-12-28T21:00:00',
     note: null,
     status: 'OPEN',

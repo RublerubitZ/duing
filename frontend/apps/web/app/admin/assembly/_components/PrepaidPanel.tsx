@@ -135,7 +135,8 @@ function PrepaidEditor({
   const { leaveDialog } = useUnsavedChangesGuard(isDirty);
   const [baseUpdatedAt] = useState(prepaid?.updatedAt);
   // 저장이 전체 교체라, 그사이 바뀐 값(남은 수량 등)을 모르고 되돌리지 않게 알린다.
-  const changedByOther = prepaid?.updatedAt !== baseUpdatedAt && !saveMutation.isPending && !saveMutation.isSuccess;
+  const changedByOther =
+    prepaid?.updatedAt !== baseUpdatedAt && !saveMutation.isPending && !saveMutation.isSuccess;
 
   const edit = (changes: Partial<PrepaidForm>) => {
     setIsDirty(true);

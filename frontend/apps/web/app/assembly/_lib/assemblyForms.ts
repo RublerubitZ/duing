@@ -4,27 +4,24 @@ import { parseKstInstant } from '@duing/hooks/datetime';
 import type { CreateTaxiPotPayload } from '@duing/types';
 
 export const OPEN_CHAT_URL_PREFIX = 'https://open.kakao.com/';
-export const DEPARTURE_WINDOW_MS = 48 * 60 * 60 * 1000;
+export const RIDE_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** 카카오 오픈채팅 주소일 때만 링크로 연다 — 그 밖의 값은 null. */
 export function openChatHref(url: string | null): string | null {
   return url !== null && url.startsWith(OPEN_CHAT_URL_PREFIX) ? url : null;
 }
 
-const departureInstant = (value: string): number => parseKstInstant(value).getTime();
+const rideInstant = (value: string): number => parseKstInstant(value).getTime();
 
-// 서버 검증(글자 수·주소·48시간)의 미러. departAt 은 datetime-local 값을 KST 벽시계로 읽는다 — 기기 시간대를 쓰지 않는다.
+// 서버 검증(글자 수·주소·7일)의 미러. departAt 은 datetime-local 값을 KST 벽시계로 읽는다 — 기기 시간대를 쓰지 않는다.
 export const taxiPotFormSchema = z.object({
   origin: z.string().trim().min(1, '출발지를 입력해 주세요.').max(60, '60자까지 쓸 수 있어요.'),
   destination: z.string().trim().min(1, '도착지를 입력해 주세요.').max(60, '60자까지 쓸 수 있어요.'),
   departAt: z
     .string()
-    .min(1, '출발 일시를 골라 주세요.')
-    .refine((value) => departureInstant(value) > Date.now(), '지금 이후 시간을 골라 주세요.')
-    .refine(
-      (value) => departureInstant(value) <= Date.now() + DEPARTURE_WINDOW_MS,
-      '48시간 안에 출발하는 택시팟만 올릴 수 있어요.',
-    ),
+    .min(1, '탄 일시를 골라 주세요.')
+    .refine((value) => rideInstant(value) <= Date.now(), '이미 탄 시각을 골라 주세요.')
+    .refine((value) => rideInstant(value) >= Date.now() - RIDE_WINDOW_MS, '최근 7일 안에 탄 것만 올릴 수 있어요.'),
   openChatUrl: z
     .string()
     .trim()
@@ -48,12 +45,28 @@ export function toCreateTaxiPotPayload(values: TaxiPotFormValues): CreateTaxiPot
 
 const studentIdSchema = z.string().trim().regex(/^\d{8}$/, '학번 8자리를 숫자로 입력해 주세요.');
 
-export const verificationFormSchema = z.object({
-  name: z.string().trim().min(1, '이름을 입력해 주세요.').max(30, '30자까지 쓸 수 있어요.'),
-  studentId: studentIdSchema,
-  photo: z.custom<Blob>((value) => value instanceof Blob, '학생증 사진을 골라 주세요.'),
-  consent: z.boolean().refine((agreed) => agreed, '동의해야 신청할 수 있어요.'),
-});
+const photoSchema = (label: string) =>
+  // abort 가 기본값(true)이면 이 칸이 비었을 때 아래 현장 사진 검사가 건너뛰어진다.
+  z.custom<Blob>((value) => value instanceof Blob, { message: `${label} 사진을 골라 주세요.`, abort: false });
+
+export const verificationFormSchema = z
+  .object({
+    name: z.string().trim().min(1, '이름을 입력해 주세요.').max(30, '30자까지 쓸 수 있어요.'),
+    studentId: studentIdSchema,
+    direction: z.enum(['TO_SCHOOL', 'TO_HOME'], { message: '방향을 골라 주세요.' }),
+    transport: z.enum(['TAXI', 'TRAIN', 'BUS'], { message: '무엇을 탔는지 골라 주세요.' }),
+    studentCardPhoto: photoSchema('학생증'),
+    receiptPhoto: photoSchema('영수증'),
+    venuePhoto: photoSchema('총회 현장').optional(),
+    consent: z.boolean().refine((agreed) => agreed, '동의해야 신청할 수 있어요.'),
+  })
+  // 다른 칸이 비어 있어도 현장 사진 오류를 함께 보여 준다.
+  .refine((values) => values.direction !== 'TO_SCHOOL' || values.venuePhoto !== undefined, {
+    path: ['venuePhoto'],
+    message: '총회 현장 사진을 골라 주세요.',
+    when: () => true,
+  });
+
 export type VerificationFormValues = z.infer<typeof verificationFormSchema>;
 
 export const sponsorFormSchema = z.object({

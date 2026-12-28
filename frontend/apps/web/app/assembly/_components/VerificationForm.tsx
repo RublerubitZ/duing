@@ -1,7 +1,7 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { useRef, useState } from 'react';
 import { useForm, type FieldErrors } from 'react-hook-form';
 
 import { useSubmitAssemblyVerificationMutation } from '@duing/hooks';
@@ -11,17 +11,19 @@ import { extractErrorMessage } from '@/app/_lib/extractErrorMessage';
 import { ButtonSpinner } from '@/components/loading/Spinner';
 import { verificationFormSchema, type VerificationFormValues } from '../_lib/assemblyForms';
 import { ASSEMBLY_INPUT_CLASS } from '../_lib/assemblyUi';
-import { compressStudentCard } from '../_lib/compressStudentCard';
+import { RIDE_DIRECTION_LABELS, TRANSPORT_LABELS } from '../_lib/assemblyView';
+import { ChoiceField } from './ChoiceField';
 import { ConsentField, type ConsentItem } from './ConsentField';
+import { PhotoField } from './PhotoField';
 
 const CONSENT_ITEMS: ReadonlyArray<ConsentItem> = [
   { label: '수집 주체', value: '두잉 운영팀' },
-  { label: '수집 항목', value: '이름, 학번, 학생증 사진, 택시팟에 등록하는 오픈채팅 링크' },
-  { label: '이용 목적', value: '택시팟 글을 올리는 재학생 확인' },
+  { label: '수집 항목', value: '이름, 학번, 학생증 사진(학교·학과·학번·재학 상태), 이용한 교통수단과 방향, 영수증 사진, 총회 현장 사진(학교로 가는 길만), 택시팟에 등록하는 오픈채팅 링크' },
+  { label: '이용 목적', value: '택시팟 글을 올리는 재학생과 교통비 이용 내역 확인' },
   {
     label: '보유 기간',
     value:
-      '학생증 사진은 승인·거절 즉시 삭제하고, 나머지는 신청 7일 뒤 자동 삭제해요. 삭제 전에 만들어진 데이터베이스 백업에는 백업 생성 후 30일 동안 남을 수 있어요.',
+      '사진은 승인·거절 즉시 삭제하고, 나머지는 신청 7일 뒤 자동 삭제해요. 삭제 전에 만들어진 데이터베이스 백업에는 백업 생성 후 30일 동안 남을 수 있어요.',
   },
   {
     label: '거부할 권리',
@@ -29,69 +31,69 @@ const CONSENT_ITEMS: ReadonlyArray<ConsentItem> = [
   },
 ];
 
+type PhotoFieldName = 'studentCardPhoto' | 'receiptPhoto' | 'venuePhoto';
+
+const PHOTO_FIELDS: ReadonlyArray<{ name: PhotoFieldName; id: string; label: string; guide: string }> = [
+  {
+    name: 'studentCardPhoto',
+    id: 'student-card',
+    label: '학생증',
+    guide:
+      '학교·학과·학번·재학 상태가 모두 보여야 해요. 모바일 학생증 캡처도 괜찮아요. 주민등록번호·생년월일은 가려 주세요.',
+  },
+  {
+    name: 'receiptPhoto',
+    id: 'receipt',
+    label: '영수증',
+    guide: '무엇을 탔는지 보여야 해요. 카드번호는 가려 주세요.',
+  },
+  {
+    name: 'venuePhoto',
+    id: 'venue',
+    label: '총회 현장',
+    guide: '총회 현장에서 찍은 사진을 올려 주세요. 다른 사람 얼굴은 가려 주세요.',
+  },
+];
+
 export function VerificationForm({ onSubmitted }: { onSubmitted: (recoveryCode: string) => void }) {
   const submitMutation = useSubmitAssemblyVerificationMutation();
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const photoButtonRef = useRef<HTMLButtonElement>(null);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [isCompressing, setIsCompressing] = useState(false);
+  const photoButtonRefs = useRef<Partial<Record<PhotoFieldName, HTMLButtonElement | null>>>({});
+  const [busyCount, setBusyCount] = useState(0);
   const {
     register,
     handleSubmit,
     setValue,
     setError,
+    watch,
     formState: { errors },
   } = useForm<VerificationFormValues>({
     resolver: zodResolver(verificationFormSchema),
     defaultValues: { name: '', studentId: '', consent: false },
   });
+  const direction = watch('direction');
+  // 집으로 가는 길에는 현장 사진이 필요 없다 — 방향을 고르기 전에는 두 장만 보여 준다.
+  const photoFields = PHOTO_FIELDS.filter(({ name }) => name !== 'venuePhoto' || direction === 'TO_SCHOOL');
 
-  // 미리보기 주소는 사진을 바꾸거나 화면을 떠날 때 놓아 준다.
-  useEffect(() => {
-    if (previewUrl === null) return;
-    return () => URL.revokeObjectURL(previewUrl);
-  }, [previewUrl]);
-
-  const selectPhoto = async (event: ChangeEvent<HTMLInputElement>) => {
-    const input = event.currentTarget;
-    const file = input.files?.[0];
-    if (!file) return;
-    setIsCompressing(true);
-    try {
-      const compressed = await compressStudentCard(file);
-      setValue('photo', compressed, { shouldValidate: true });
-      setPreviewUrl(URL.createObjectURL(compressed));
-    } catch (compressError) {
-      // 새로 고른 사진이 실패했는데 앞 사진이 남아 있으면 엉뚱한 사진이 올라간다 — 함께 비운다.
-      // register 하지 않은 필드라 resetField 는 값을 지우지 못한다.
-      setValue('photo', undefined as unknown as Blob);
-      setPreviewUrl(null);
-      setError('photo', {
-        message: extractErrorMessage(compressError) ?? '사진을 읽지 못했어요. 다른 사진을 골라 주세요.',
-      });
-    } finally {
-      setIsCompressing(false);
-      // 같은 파일을 다시 골라도 change 가 일어나게 비운다.
-      input.value = '';
-    }
-  };
-
-  const submit = ({ name, studentId, photo }: VerificationFormValues) => {
+  const submit = ({ consent: _consent, venuePhoto, ...values }: VerificationFormValues) => {
     if (submitMutation.isPending) return;
     // mutate 콜백은 폼이 먼저 사라지면 불리지 않는다 — 한 번뿐인 복구 코드를 잃지 않게 프로미스로 받는다. 실패는 아래 안내가 그린다.
-    submitMutation.mutateAsync({ name, studentId, photo }).then(
-      ({ recoveryCode }) => onSubmitted(recoveryCode),
-      () => undefined,
-    );
+    submitMutation
+      .mutateAsync({ ...values, venuePhoto: values.direction === 'TO_SCHOOL' ? (venuePhoto ?? null) : null })
+      .then(
+        ({ recoveryCode }) => onSubmitted(recoveryCode),
+        () => undefined,
+      );
   };
 
   // 사진 칸은 등록된 입력이 아니라 오류로 포커스가 가지 않는다 — 사진만 빠졌으면 버튼이 먹통처럼 보인다.
-  const focusPhotoWhenOnlyMissing = (formErrors: FieldErrors<VerificationFormValues>) => {
-    if (formErrors.photo && !formErrors.name && !formErrors.studentId) photoButtonRef.current?.focus();
+  const focusMissingPhoto = (formErrors: FieldErrors<VerificationFormValues>) => {
+    if (formErrors.name || formErrors.studentId || formErrors.direction || formErrors.transport) return;
+    const missing = photoFields.find(({ name }) => formErrors[name]);
+    if (missing) photoButtonRefs.current[missing.name]?.focus();
   };
 
   return (
-    <form onSubmit={handleSubmit(submit, focusPhotoWhenOnlyMissing)} noValidate aria-label="재학생 인증 신청" className="card space-y-5 p-5 md:p-6">
+    <form onSubmit={handleSubmit(submit, focusMissingPhoto)} noValidate aria-label="재학생 인증 신청" className="card space-y-5 p-5 md:p-6">
       <div className="grid gap-5 md:grid-cols-2">
         <Field id="verify-name" label="이름" required error={errors.name?.message}>
           <input id="verify-name" autoComplete="name" maxLength={30} className={ASSEMBLY_INPUT_CLASS} {...register('name')} />
@@ -109,43 +111,39 @@ export function VerificationForm({ onSubmitted }: { onSubmitted: (recoveryCode: 
         </Field>
       </div>
 
-      <div role="group" aria-labelledby="verify-photo-label" aria-describedby="verify-photo-guide verify-photo-error">
-        <p id="verify-photo-label" className="mb-1.5 text-sm font-semibold text-ink">
-          학생증 사진 <span className="text-coral-deep">*</span>
-        </p>
-        <p id="verify-photo-guide" className="mb-3 break-keep text-[13.5px] text-charcoal-2">
-          주민등록번호·생년월일 등 이름·학번·사진 외 정보는 가려 주세요. 모바일 학생증 캡처도 괜찮아요.
-        </p>
-        {previewUrl !== null && (
-          // eslint-disable-next-line @next/next/no-img-element -- 기기 안 blob 미리보기라 next/image 최적화 대상이 아니다.
-          <img
-            src={previewUrl}
-            alt="올릴 학생증 사진 미리보기"
-            className="mb-3 max-h-72 w-full rounded-md border border-line bg-graysoft object-contain"
-          />
-        )}
-        <input
-          ref={fileInputRef}
-          data-testid="student-card-input"
-          type="file"
-          accept="image/*"
-          className="hidden"
-          onChange={(event) => void selectPhoto(event)}
+      <ChoiceField
+        legend="어느 방향인가요?"
+        options={RIDE_DIRECTION_LABELS}
+        error={errors.direction?.message}
+        radio={register('direction')}
+      />
+      <ChoiceField
+        legend="무엇을 탔나요?"
+        options={TRANSPORT_LABELS}
+        error={errors.transport?.message}
+        radio={register('transport')}
+      />
+
+      {photoFields.map(({ name, id, label, guide }) => (
+        <PhotoField
+          key={name}
+          id={id}
+          label={label}
+          guide={guide}
+          error={errors[name]?.message}
+          disabled={submitMutation.isPending}
+          buttonRef={(button) => {
+            photoButtonRefs.current[name] = button;
+          }}
+          onChange={(photo) => setValue(name, photo, { shouldValidate: true })}
+          onFail={(message) => {
+            // register 하지 않은 필드라 resetField 는 값을 지우지 못한다.
+            setValue(name, undefined as unknown as Blob);
+            setError(name, { message });
+          }}
+          onBusyChange={(busy) => setBusyCount((count) => count + (busy ? 1 : -1))}
         />
-        <button
-          ref={photoButtonRef}
-          type="button"
-          onClick={() => fileInputRef.current?.click()}
-          disabled={isCompressing || submitMutation.isPending}
-          className="btn btn-secondary min-h-11 w-full"
-        >
-          {isCompressing && <ButtonSpinner />}
-          {previewUrl === null ? '사진 고르기' : '다른 사진 고르기'}
-        </button>
-        <p id="verify-photo-error" role="alert" className="mt-1 text-xs text-coral-deep empty:hidden">
-          {errors.photo?.message}
-        </p>
-      </div>
+      ))}
 
       <ConsentField
         id="verify-consent"
@@ -159,7 +157,7 @@ export function VerificationForm({ onSubmitted }: { onSubmitted: (recoveryCode: 
           {extractErrorMessage(submitMutation.error) ?? '신청하지 못했어요. 잠시 후 다시 시도해 주세요.'}
         </p>
       )}
-      <button type="submit" disabled={isCompressing || submitMutation.isPending} className="btn btn-primary min-h-11 w-full">
+      <button type="submit" disabled={busyCount > 0 || submitMutation.isPending} className="btn btn-primary min-h-11 w-full">
         {submitMutation.isPending && <ButtonSpinner />}
         인증 신청
       </button>

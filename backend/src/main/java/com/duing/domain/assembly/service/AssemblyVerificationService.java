@@ -1,5 +1,6 @@
 package com.duing.domain.assembly.service;
 
+import com.duing.domain.assembly.entity.AssemblyPhotoKind;
 import com.duing.domain.assembly.entity.AssemblyVerification;
 import com.duing.domain.assembly.entity.AssemblyVerificationStatus;
 import com.duing.domain.assembly.service.dto.command.RequestAssemblyVerificationCommand;
@@ -25,7 +26,7 @@ public interface AssemblyVerificationService {
 
     Page<AdminAssemblyVerificationQuery> list(AssemblyVerificationStatus status, int page, int size);
 
-    AssemblyPhotoQuery getPhoto(Long verificationId, Long adminId);
+    AssemblyPhotoQuery getPhoto(Long verificationId, AssemblyPhotoKind kind, Long adminId);
 
     void approve(Long verificationId, Long adminId);
 

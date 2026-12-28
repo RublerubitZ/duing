@@ -69,7 +69,7 @@ function AssemblyContent({ assembly, isStale }: { assembly: AssemblyPublic; isSt
         <div className="grid grid-cols-2 gap-3 md:grid-cols-1 md:gap-5">
           <Link href={toRoute('/assembly/taxi')} className={SUMMARY_LINK_CLASS}>
             <h2 className="text-[16px] md:text-[17px]">택시팟</h2>
-            <p className="break-keep text-[13.5px] text-charcoal-2">졸업생이 재학생의 택시를 후원해요</p>
+            <p className="break-keep text-[13.5px] text-charcoal-2">졸업생이 재학생의 교통비를 후원해요</p>
           </Link>
           {benefitHref === null ? (
             <div className="card flex flex-col gap-1.5 p-4 md:p-6">{benefitSummary}</div>

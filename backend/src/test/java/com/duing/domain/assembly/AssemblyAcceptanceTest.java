@@ -11,6 +11,7 @@ import static org.hamcrest.Matchers.nullValue;
 import com.duing.common.IntegrationTestBase;
 import com.duing.common.TestcontainersConfiguration;
 import com.duing.domain.assembly.controller.AssemblyCookie;
+import com.duing.domain.assembly.entity.AssemblyPhotoKind;
 import com.duing.domain.assembly.job.AssemblyPurgeJob;
 import com.duing.domain.assembly.service.GeneralAssemblyContentService;
 import com.duing.domain.user.entity.College;
@@ -27,13 +28,16 @@ import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -148,7 +152,7 @@ class AssemblyAcceptanceTest extends IntegrationTestBase {
         RestAssured.given().header(HttpHeaders.AUTHORIZATION, "Bearer " + studentToken).contentType(ContentType.JSON).body(body)
                 .put("/api/v1/admin/assembly/quorum").then().statusCode(403);
         RestAssured.given().header(HttpHeaders.AUTHORIZATION, "Bearer " + studentToken)
-                .get("/api/v1/admin/assembly/verifications/1/photo").then().statusCode(403);
+                .get("/api/v1/admin/assembly/verifications/1/photos/STUDENT_CARD").then().statusCode(403);
     }
 
     @Test
@@ -178,19 +182,58 @@ class AssemblyAcceptanceTest extends IntegrationTestBase {
         assertThat(count("assembly_verification")).isZero();
     }
 
+    @ParameterizedTest
+    @EnumSource(AssemblyPhotoKind.class)
+    @DisplayName("학교로 온 길은 학생증·영수증·총회 현장 사진 가운데 하나라도 없으면 신청을 받지 않는다")
+    void everyPhotoIsRequired(AssemblyPhotoKind missing) {
+        Set<AssemblyPhotoKind> kinds = EnumSet.complementOf(EnumSet.of(missing));
+        RestAssured.given().contentType(MULTIPART).body(multipartBody("김학생", "20261234", true, "TO_SCHOOL", "TAXI", kinds, JPEG))
+                .post("/api/v1/assembly/verification").then().statusCode(400);
+        assertThat(count("assembly_verification")).isZero();
+    }
+
+    @Test
+    @DisplayName("집으로 간 길은 학생증·영수증만 받고, 현장 사진은 보내도 저장하지 않으며 방향이 택시팟에 실린다")
+    void rideHomeNeedsNoVenuePhoto() {
+        Response applied = RestAssured.given().contentType(MULTIPART).body(multipartBody("김학생", "20261234", true, "TO_HOME",
+                        "TAXI", EnumSet.of(AssemblyPhotoKind.STUDENT_CARD, AssemblyPhotoKind.RECEIPT), JPEG))
+                .post("/api/v1/assembly/verification");
+        applied.then().statusCode(201);
+        RestAssured.given().contentType(MULTIPART).body(multipartBody("이학생", "20265678", true, "TO_HOME", "TAXI",
+                        EnumSet.allOf(AssemblyPhotoKind.class), JPEG))
+                .post("/api/v1/assembly/verification").then().statusCode(201);
+        assertThat(jdbcTemplate.queryForList("SELECT DISTINCT kind FROM assembly_verification_photo", String.class))
+                .containsExactlyInAnyOrder("STUDENT_CARD", "RECEIPT");
+
+        approve(pendingId("20261234")).then().statusCode(204);
+        createPot(applied).then().statusCode(201);
+        RestAssured.get("/api/v1/assembly/taxi-pots").then().body("data[0].direction", equalTo("TO_HOME"));
+    }
+
+    @Test
+    @DisplayName("택시·기차·버스가 아닌 교통수단은 받지 않는다")
+    void unknownTransportIsRejected() {
+        RestAssured.given().contentType(MULTIPART)
+                .body(multipartBody("김학생", "20261234", true, "TO_SCHOOL", "PLANE", EnumSet.allOf(AssemblyPhotoKind.class), JPEG))
+                .post("/api/v1/assembly/verification").then().statusCode(400);
+    }
+
     @Test
     @DisplayName("승인하면 사진이 즉시 지워지고, 이미 처리한 신청을 다시 처리하면 409 다")
     void approveDeletesPhotoAndCannotBeRepeated() {
         Response applied = apply("김학생", "20261234");
         long verificationId = pendingId("20261234");
-        byte[] photo = admin().get("/api/v1/admin/assembly/verifications/" + verificationId + "/photo").then().statusCode(200)
-                .contentType("image/jpeg").header(HttpHeaders.CACHE_CONTROL, containsString("no-store")).extract().asByteArray();
-        assertThat(photo).isEqualTo(JPEG);
+        for (AssemblyPhotoKind kind : AssemblyPhotoKind.values()) {
+            byte[] photo = admin().get(photoUrl(verificationId, kind)).then().statusCode(200).contentType("image/jpeg")
+                    .header(HttpHeaders.CACHE_CONTROL, containsString("no-store")).extract().asByteArray();
+            assertThat(photo).isEqualTo(photoOf(kind, JPEG));
+        }
+        admin().get("/api/v1/admin/assembly/verifications").then().body("data.content[0].transport", equalTo("TRAIN"));
 
         approve(verificationId).then().statusCode(204);
 
         assertThat(count("assembly_verification_photo")).isZero();
-        admin().get("/api/v1/admin/assembly/verifications/" + verificationId + "/photo").then().statusCode(404);
+        admin().get(photoUrl(verificationId, AssemblyPhotoKind.RECEIPT)).then().statusCode(404);
         approve(verificationId).then().statusCode(409);
         admin().body(Map.of("reason", "사유")).post("/api/v1/admin/assembly/verifications/" + verificationId + "/reject")
                 .then().statusCode(409);
@@ -304,7 +347,7 @@ class AssemblyAcceptanceTest extends IntegrationTestBase {
         sponsor(second, "01012345678").then().statusCode(409);
         sponsorOf(sponsored).contentType(ContentType.JSON).body(Map.of("name", "박졸업", "contact", "01000000000", "consent", true))
                 .post("/api/v1/assembly/taxi-pots/" + second + "/sponsor").then().statusCode(409);
-        RestAssured.get("/api/v1/assembly/taxi-pots").then().body("data.status", contains("MATCHED", "OPEN"));
+        RestAssured.get("/api/v1/assembly/taxi-pots").then().body("data.status", contains("OPEN", "MATCHED"));
     }
 
     @Test
@@ -345,16 +388,15 @@ class AssemblyAcceptanceTest extends IntegrationTestBase {
     }
 
     @Test
-    @DisplayName("출발이 지난 택시팟은 목록에서 빠지고 참여할 수 없으며, 만든 사람은 새 택시팟을 만들 수 있다")
-    void departedPotReleasesItsMembers() {
-        Response creator = approvedMember("김하나", "20261111");
-        long potId = createPot(creator).jsonPath().getLong("data");
-        jdbcTemplate.update("UPDATE assembly_taxi_pot SET depart_at = ?", nowKst().minusMinutes(5));
+    @DisplayName("택시팟에는 인증 때 고른 교통수단이 실리고, 후원을 기다리는 글이 매칭된 글보다 먼저 나온다")
+    void listShowsTransportAndWaitingPotsFirst() {
+        long matched = createPot(approvedMember("김하나", "20261111")).jsonPath().getLong("data");
+        long waiting = createPot(approvedMember("이두울", "20262222")).jsonPath().getLong("data");
+        sponsor(matched, "01012345678").then().statusCode(200);
 
-        RestAssured.get("/api/v1/assembly/taxi-pots").then().body("data", hasSize(0));
-        sponsor(potId, "01012345678").then().statusCode(409);
-        member(creator).get("/api/v1/assembly/taxi-pots/mine").then().body("data.id", equalTo((int) potId));
-        createPot(creator).then().statusCode(201);
+        RestAssured.get("/api/v1/assembly/taxi-pots").then()
+                .body("data.id", contains((int) waiting, (int) matched))
+                .body("data.transport", contains("TRAIN", "TRAIN"));
     }
 
     @ParameterizedTest
@@ -363,15 +405,15 @@ class AssemblyAcceptanceTest extends IntegrationTestBase {
     @DisplayName("https 의 카카오톡 오픈채팅 주소가 아니면 택시팟을 만들 수 없다")
     void onlyKakaoOpenChatUrlsAreAccepted(String openChatUrl) {
         Response creator = approvedMember("김하나", "20261111");
-        member(creator).contentType(ContentType.JSON).body(pot(openChatUrl, nowKst().plusHours(2)))
+        member(creator).contentType(ContentType.JSON).body(pot(openChatUrl, nowKst().minusHours(2)))
                 .post("/api/v1/assembly/taxi-pots").then().statusCode(400);
     }
 
     @Test
-    @DisplayName("지난 시각이나 48시간 뒤로는 출발 시간을 정할 수 없다")
-    void departureMustBeWithin48Hours() {
+    @DisplayName("탄 시각은 7일 안의 지난 시각만 받는다")
+    void rideMustBeInThePastSevenDays() {
         Response creator = approvedMember("김하나", "20261111");
-        for (LocalDateTime departAt : List.of(nowKst().minusMinutes(1), nowKst().plusHours(49))) {
+        for (LocalDateTime departAt : List.of(nowKst().plusMinutes(5), nowKst().minusDays(8))) {
             member(creator).contentType(ContentType.JSON).body(pot(CHAT_URL, departAt))
                     .post("/api/v1/assembly/taxi-pots").then().statusCode(400);
         }
@@ -422,7 +464,7 @@ class AssemblyAcceptanceTest extends IntegrationTestBase {
 
         assertThat(jdbcTemplate.queryForList("SELECT student_id FROM assembly_verification", String.class))
                 .containsExactly("20263333");
-        assertThat(count("assembly_verification_photo")).isEqualTo(1);
+        assertThat(count("assembly_verification_photo")).isEqualTo(3);
         assertThat(count("assembly_taxi_pot")).isZero();
         assertThat(count("assembly_taxi_participant")).isZero();
     }
@@ -464,25 +506,47 @@ class AssemblyAcceptanceTest extends IntegrationTestBase {
     }
 
     private RequestSpecification memberMultipart(Response issued, String name, String studentId) {
-        return member(issued).contentType(MULTIPART).body(multipartBody(name, studentId, true, JPEG));
+        return member(issued).contentType(MULTIPART).body(multipartBody(name, studentId, true, "TO_SCHOOL", "TRAIN", EnumSet.allOf(AssemblyPhotoKind.class), JPEG));
     }
 
     private Response applyRequest(String name, String studentId, boolean consent, byte[] photo) {
-        return RestAssured.given().contentType(MULTIPART).body(multipartBody(name, studentId, consent, photo))
+        return RestAssured.given().contentType(MULTIPART)
+                .body(multipartBody(name, studentId, consent, "TO_SCHOOL", "TRAIN", EnumSet.allOf(AssemblyPhotoKind.class), photo))
                 .post("/api/v1/assembly/verification");
     }
 
     // RestAssured 의 multiPart() 는 길이 없이(chunked) 보내 본문 크기 필터가 413 으로 막는다 — 브라우저처럼 길이를 싣도록 직접 만든다.
-    private static byte[] multipartBody(String name, String studentId, boolean consent, byte[] photo) {
+    private static byte[] multipartBody(String name, String studentId, boolean consent, String direction, String transport,
+                                        Set<AssemblyPhotoKind> kinds, byte[] photo) {
         ByteArrayOutputStream body = new ByteArrayOutputStream();
-        Map.of("name", name, "studentId", studentId, "consent", String.valueOf(consent)).forEach((field, value) ->
-                body.writeBytes(("--" + BOUNDARY + "\r\nContent-Disposition: form-data; name=\"" + field + "\"\r\n\r\n"
-                        + value + "\r\n").getBytes(StandardCharsets.UTF_8)));
-        body.writeBytes(("--" + BOUNDARY + "\r\nContent-Disposition: form-data; name=\"photo\"; filename=\"card.jpg\"\r\n"
-                + "Content-Type: image/jpeg\r\n\r\n").getBytes(StandardCharsets.UTF_8));
-        body.writeBytes(photo);
-        body.writeBytes(("\r\n--" + BOUNDARY + "--\r\n").getBytes(StandardCharsets.UTF_8));
+        Map.of("name", name, "studentId", studentId, "consent", String.valueOf(consent), "direction", direction,
+                        "transport", transport)
+                .forEach((field, value) -> body.writeBytes(("--" + BOUNDARY + "\r\nContent-Disposition: form-data; name=\""
+                        + field + "\"\r\n\r\n" + value + "\r\n").getBytes(StandardCharsets.UTF_8)));
+        for (AssemblyPhotoKind kind : kinds) {
+            String field = switch (kind) {
+                case STUDENT_CARD -> "studentCardPhoto";
+                case RECEIPT -> "receiptPhoto";
+                case VENUE -> "venuePhoto";
+            };
+            body.writeBytes(("--" + BOUNDARY + "\r\nContent-Disposition: form-data; name=\"" + field
+                    + "\"; filename=\"photo.jpg\"\r\nContent-Type: image/jpeg\r\n\r\n").getBytes(StandardCharsets.UTF_8));
+            body.writeBytes(photoOf(kind, photo));
+            body.writeBytes("\r\n".getBytes(StandardCharsets.UTF_8));
+        }
+        body.writeBytes(("--" + BOUNDARY + "--\r\n").getBytes(StandardCharsets.UTF_8));
         return body.toByteArray();
+    }
+
+    // 세 사진이 서로 바뀌어 저장되면 드러나도록 끝 바이트를 종류마다 다르게 한다.
+    private static byte[] photoOf(AssemblyPhotoKind kind, byte[] photo) {
+        byte[] content = photo.clone();
+        content[content.length - 1] = (byte) kind.ordinal();
+        return content;
+    }
+
+    private static String photoUrl(long verificationId, AssemblyPhotoKind kind) {
+        return "/api/v1/admin/assembly/verifications/" + verificationId + "/photos/" + kind;
     }
 
     private Response apply(String name, String studentId) {
@@ -513,7 +577,7 @@ class AssemblyAcceptanceTest extends IntegrationTestBase {
     }
 
     private Response createPot(Response issued) {
-        return member(issued).contentType(ContentType.JSON).body(pot(CHAT_URL, nowKst().plusHours(2)))
+        return member(issued).contentType(ContentType.JSON).body(pot(CHAT_URL, nowKst().minusHours(2)))
                 .post("/api/v1/assembly/taxi-pots");
     }
 

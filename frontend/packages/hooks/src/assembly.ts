@@ -1,4 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { SubmitAssemblyVerificationPayload } from '@duing/api';
 import type {
   CreateTaxiPotPayload,
   RecoverAssemblyVerificationPayload,
@@ -53,7 +54,7 @@ export function useTaxiPotListQuery(sort: TaxiPotSort) {
 }
 
 /**
- * 재학생이 올린 택시팟(없으면 null, 출발 뒤 1시간까지 나온다) — 미인증이면 항상 null 이라 승인된 뒤에만 묻는다.
+ * 재학생이 올린 택시팟(없으면 null) — 미인증이면 항상 null 이라 승인된 뒤에만 묻는다.
  * 졸업생을 기다리는 동안은 10초마다 물어 매칭을 바로 알린다.
  */
 export function useMyTaxiPotQuery({ enabled }: { enabled: boolean }) {
@@ -93,7 +94,7 @@ export function useSubmitAssemblyVerificationMutation() {
   const client = useApiClient();
   const invalidateAssembly = useInvalidateAssembly();
   return useMutation({
-    mutationFn: (payload: { name: string; studentId: string; photo: Blob }) =>
+    mutationFn: (payload: SubmitAssemblyVerificationPayload) =>
       client.assembly.verification.submit(payload),
     onSettled: invalidateAssembly,
   });

@@ -10,8 +10,8 @@ import { createApiClient } from '@duing/api';
 import { ApiClientProvider, assemblyQueryKeys } from '@duing/hooks';
 import type { AssemblyPublic, AssemblyVerification, MyTaxiPot, TaxiPot } from '@duing/types';
 
-const { compressStudentCardMock } = vi.hoisted(() => ({ compressStudentCardMock: vi.fn() }));
-vi.mock('@/app/assembly/_lib/compressStudentCard', () => ({ compressStudentCard: compressStudentCardMock }));
+const { compressPhotoMock } = vi.hoisted(() => ({ compressPhotoMock: vi.fn() }));
+vi.mock('@/app/assembly/_lib/compressPhoto', () => ({ compressPhoto: compressPhotoMock }));
 
 import { ToastProvider } from '@/app/_components/toast/ToastProvider';
 import { AssemblyPage } from '@/app/assembly/_pages/AssemblyPage';
@@ -36,7 +36,7 @@ const EMPTY_ASSEMBLY: AssemblyPublic = {
   faqs: [],
 };
 const TAXI_POT: TaxiPot = {
-  id: 3, origin: '정문', destination: '반월당역', departAt: '2026-12-28T22:00:00', note: null,
+  id: 3, origin: '정문', destination: '반월당역', direction: 'TO_HOME', transport: 'TAXI', departAt: '2026-12-28T19:00:00', note: null,
   status: 'OPEN', currentMembers: 1, maxMembers: 2, createdAt: '2026-12-28T19:00:00',
 };
 
@@ -77,7 +77,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   server.resetHandlers();
-  compressStudentCardMock.mockReset();
+  compressPhotoMock.mockReset();
 });
 afterAll(() => server.close());
 
@@ -286,14 +286,9 @@ describe('/assembly/taxi', () => {
     expect(screen.getByRole('link', { name: '카카오톡 오픈채팅 열기' })).toHaveAttribute('href', 'https://open.kakao.com/o/abc');
   });
 
-  it('출발이 지나면 링크는 남기고 취소를 감추며 새로 올릴 수 있다', async () => {
-    verification = APPROVED;
-    myTaxiPot = { ...CREATED_TAXI_POT, departAt: '2026-12-28T19:30:00', status: 'MATCHED', currentMembers: 2 };
+  it('목록에 방향과 교통수단이 나온다', async () => {
     renderPage(<TaxiPage />);
-
-    expect(await screen.findByRole('link', { name: '카카오톡 오픈채팅 열기' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '택시팟 취소' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '택시팟 올리기' })).toBeEnabled();
+    expect(await screen.findByText(/집으로 가는 길 · 택시/)).toBeInTheDocument();
   });
 
   it('카카오 오픈채팅이 아닌 주소는 링크로 열지 않는다', async () => {
@@ -315,12 +310,28 @@ describe('/assembly/verify', () => {
 
     expect(await screen.findByText('이름을 입력해 주세요.')).toBeInTheDocument();
     expect(screen.getByText('학번 8자리를 숫자로 입력해 주세요.')).toBeInTheDocument();
+    expect(screen.getByText('방향을 골라 주세요.')).toBeInTheDocument();
+    expect(screen.getByText('무엇을 탔는지 골라 주세요.')).toBeInTheDocument();
     expect(screen.getByText('학생증 사진을 골라 주세요.')).toBeInTheDocument();
+    expect(screen.getByText('영수증 사진을 골라 주세요.')).toBeInTheDocument();
     expect(screen.getByText('동의해야 신청할 수 있어요.')).toBeInTheDocument();
   });
 
+  it('총회 현장 사진은 학교로 가는 길에만 받는다', async () => {
+    const user = userEvent.setup();
+    renderPage(<VerifyPage />);
+
+    await user.click(await screen.findByRole('radio', { name: '학교로 가는 길' }));
+    expect(screen.getByRole('button', { name: '총회 현장 사진 고르기' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '인증 신청' }));
+    expect(await screen.findByText('총회 현장 사진을 골라 주세요.')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('radio', { name: '집으로 가는 길' }));
+    expect(screen.queryByRole('button', { name: '총회 현장 사진 고르기' })).not.toBeInTheDocument();
+  });
+
   it('읽지 못한 사진은 사유를 보여 준다', async () => {
-    compressStudentCardMock.mockRejectedValue(new Error('이 사진은 읽을 수 없어요.'));
+    compressPhotoMock.mockRejectedValue(new Error('이 사진은 읽을 수 없어요.'));
     const user = userEvent.setup();
     renderPage(<VerifyPage />);
 
@@ -331,7 +342,8 @@ describe('/assembly/verify', () => {
   });
 
   it('바꾸려던 사진을 읽지 못하면 앞서 고른 사진도 보내지 않는다', async () => {
-    compressStudentCardMock
+    compressPhotoMock
+      .mockResolvedValueOnce(new Blob(['receipt'], { type: 'image/jpeg' }))
       .mockResolvedValueOnce(new Blob(['first'], { type: 'image/jpeg' }))
       .mockRejectedValueOnce(new Error('이 사진은 읽을 수 없어요.'));
     const submitted = vi.fn();
@@ -347,6 +359,10 @@ describe('/assembly/verify', () => {
     const form = await screen.findByRole('form', { name: '재학생 인증 신청' });
     await user.type(within(form).getByLabelText(/이름/), '홍길동');
     await user.type(within(form).getByLabelText(/학번/), '20201234');
+    await user.click(within(form).getByRole('radio', { name: '집으로 가는 길' }));
+    await user.click(within(form).getByRole('radio', { name: '기차' }));
+    await user.upload(screen.getByTestId('receipt-input'), new File(['r'], 'r.png', { type: 'image/png' }));
+    await screen.findByAltText('올릴 영수증 사진 미리보기');
     await user.click(within(form).getByRole('checkbox'));
     await user.upload(screen.getByTestId('student-card-input'), new File(['a'], 'a.png', { type: 'image/png' }));
     await screen.findByAltText('올릴 학생증 사진 미리보기');
@@ -355,12 +371,12 @@ describe('/assembly/verify', () => {
     await user.click(within(form).getByRole('button', { name: '인증 신청' }));
 
     expect(await screen.findByText('학생증 사진을 골라 주세요.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '사진 고르기' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: '학생증 사진 고르기' })).toHaveFocus();
     expect(submitted).not.toHaveBeenCalled();
   });
 
   it('신청하면 줄인 사진을 보내고, 저장했다고 할 때까지 복구 코드를 남긴다', async () => {
-    compressStudentCardMock.mockResolvedValue(new Blob(['small'], { type: 'image/jpeg' }));
+    compressPhotoMock.mockResolvedValue(new Blob(['small'], { type: 'image/jpeg' }));
     let submittedContentType: string | null = null;
     server.use(
       // jsdom Blob 이 섞인 본문은 여기서 읽히지 않는다 — 필드 검증은 packages/api/test/assembly.test.ts 가 한다.
@@ -376,6 +392,10 @@ describe('/assembly/verify', () => {
     const form = await screen.findByRole('form', { name: '재학생 인증 신청' });
     await user.type(within(form).getByLabelText(/이름/), '홍길동');
     await user.type(within(form).getByLabelText(/학번/), '20201234');
+    await user.click(within(form).getByRole('radio', { name: '집으로 가는 길' }));
+    await user.click(within(form).getByRole('radio', { name: '기차' }));
+    await user.upload(screen.getByTestId('receipt-input'), new File(['r'], 'r.png', { type: 'image/png' }));
+    await screen.findByAltText('올릴 영수증 사진 미리보기');
     await user.upload(screen.getByTestId('student-card-input'), new File(['big'], 'card.png', { type: 'image/png' }));
     await screen.findByAltText('올릴 학생증 사진 미리보기');
     await user.click(within(form).getByRole('checkbox'));

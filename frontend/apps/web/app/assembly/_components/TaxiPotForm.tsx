@@ -10,8 +10,8 @@ import { useToast } from '@/app/_components/toast/ToastProvider';
 import { extractErrorMessage } from '@/app/_lib/extractErrorMessage';
 import { ButtonSpinner } from '@/components/loading/Spinner';
 import {
-  DEPARTURE_WINDOW_MS,
   OPEN_CHAT_URL_PREFIX,
+  RIDE_WINDOW_MS,
   taxiPotFormSchema,
   toCreateTaxiPotPayload,
   type TaxiPotFormValues,
@@ -61,12 +61,12 @@ export function TaxiPotForm({ onClose }: { onClose: () => void }) {
           />
         </Field>
       </div>
-      <Field id="taxi-depart-at" label="출발 일시 (한국 시간)" required error={errors.departAt?.message}>
+      <Field id="taxi-depart-at" label="탄 일시 (한국 시간)" required error={errors.departAt?.message}>
         <input
           id="taxi-depart-at"
           type="datetime-local"
-          min={toKstInputValue(now)}
-          max={toKstInputValue(new Date(now.getTime() + DEPARTURE_WINDOW_MS))}
+          min={toKstInputValue(new Date(now.getTime() - RIDE_WINDOW_MS))}
+          max={toKstInputValue(now)}
           className={ASSEMBLY_INPUT_CLASS}
           {...register('departAt')}
         />

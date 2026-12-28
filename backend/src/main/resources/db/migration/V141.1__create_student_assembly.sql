@@ -61,6 +61,8 @@ CREATE TABLE assembly_verification (
     id            BIGSERIAL    PRIMARY KEY,
     name          VARCHAR(30)  NOT NULL,
     student_id    VARCHAR(8)   NOT NULL,
+    direction     VARCHAR(10)  NOT NULL CONSTRAINT chk_assembly_verification_direction CHECK (direction IN ('TO_SCHOOL', 'TO_HOME')),
+    transport     VARCHAR(10)  NOT NULL CONSTRAINT chk_assembly_verification_transport CHECK (transport IN ('TAXI', 'TRAIN', 'BUS')),
     status        VARCHAR(10)  NOT NULL CONSTRAINT chk_assembly_verification_status CHECK (status IN ('PENDING', 'APPROVED', 'REJECTED')),
     token_hash    VARCHAR(64)  NOT NULL CONSTRAINT uk_assembly_verification_token UNIQUE,
     recovery_hash VARCHAR(64)  NOT NULL,
@@ -75,17 +77,22 @@ CREATE UNIQUE INDEX uk_assembly_verification_approved_student ON assembly_verifi
 CREATE INDEX idx_assembly_verification_status ON assembly_verification (status, created_at);
 CREATE INDEX idx_assembly_verification_student ON assembly_verification (student_id);
 
--- 학생증 사진. 기존 파일 저장소는 공개 URL 을 전제로 해 쓰지 않고, 승인·거절하는 트랜잭션에서 함께 지운다.
+-- 학생증·영수증 사진, 학교로 온 길이면 총회 현장 사진까지(신청마다 한 장씩). 기존 파일 저장소는 공개 URL 을 전제로 해 쓰지 않고, 승인·거절하는 트랜잭션에서 함께 지운다.
 CREATE TABLE assembly_verification_photo (
-    verification_id BIGINT      PRIMARY KEY REFERENCES assembly_verification (id) ON DELETE CASCADE,
+    id              BIGSERIAL   PRIMARY KEY,
+    verification_id BIGINT      NOT NULL REFERENCES assembly_verification (id) ON DELETE CASCADE,
+    kind            VARCHAR(20) NOT NULL CONSTRAINT chk_assembly_photo_kind CHECK (kind IN ('STUDENT_CARD', 'RECEIPT', 'VENUE')),
     content_type    VARCHAR(20) NOT NULL,
-    content         BYTEA       NOT NULL
+    content         BYTEA       NOT NULL,
+    CONSTRAINT uk_assembly_photo_kind UNIQUE (verification_id, kind)
 );
 
 CREATE TABLE assembly_taxi_pot (
     id            BIGSERIAL    PRIMARY KEY,
     origin        VARCHAR(60)  NOT NULL,
     destination   VARCHAR(60)  NOT NULL,
+    direction     VARCHAR(10)  NOT NULL CONSTRAINT chk_assembly_taxi_pot_direction CHECK (direction IN ('TO_SCHOOL', 'TO_HOME')),
+    transport     VARCHAR(10)  NOT NULL CONSTRAINT chk_assembly_taxi_pot_transport CHECK (transport IN ('TAXI', 'TRAIN', 'BUS')),
     depart_at     TIMESTAMP    NOT NULL,
     open_chat_url VARCHAR(200) NOT NULL,
     note          VARCHAR(200),
@@ -93,7 +100,7 @@ CREATE TABLE assembly_taxi_pot (
     close_reason  VARCHAR(100),
     created_at    TIMESTAMPTZ  NOT NULL
 );
-CREATE INDEX idx_assembly_taxi_pot_status_depart ON assembly_taxi_pot (status, depart_at);
+CREATE INDEX idx_assembly_taxi_pot_status ON assembly_taxi_pot (status, id);
 
 -- 자리 1 = 글을 올린 재학생(인증 필요), 2 = 후원하는 졸업생(인증 없이 이름·연락처).
 -- 부분 유니크가 정원 2명과 한 사람의 진행 중 택시팟 1개를 DB 에서 보장한다.

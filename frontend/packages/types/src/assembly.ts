@@ -76,12 +76,20 @@ export type RecoverAssemblyVerificationPayload = {
   recoveryCode: string;
 };
 
-export type TaxiPotSort = 'DEPARTURE' | 'LATEST';
+export type TaxiPotSort = 'OLDEST' | 'LATEST';
+
+/** 탄 방향 — 학교로 온 길만 총회 현장 사진을 낸다. */
+export type AssemblyRideDirection = 'TO_SCHOOL' | 'TO_HOME';
+/** BUS 는 고속·시외버스. */
+export type AssemblyTransport = 'TAXI' | 'TRAIN' | 'BUS';
 
 export type TaxiPot = {
   id: number;
   origin: string;
   destination: string;
+  direction: AssemblyRideDirection;
+  transport: AssemblyTransport;
+  /** 탄 시각. */
   departAt: KstWallClockString;
   note: string | null;
   status: 'OPEN' | 'MATCHED';

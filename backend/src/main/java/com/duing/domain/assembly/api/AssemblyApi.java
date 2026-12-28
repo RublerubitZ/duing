@@ -9,8 +9,11 @@ import com.duing.domain.assembly.service.dto.query.AssemblyOverviewQuery;
 import com.duing.domain.assembly.service.dto.query.AssemblyVerificationQuery;
 import com.duing.domain.assembly.service.dto.query.MyTaxiPotQuery;
 import com.duing.domain.assembly.service.dto.query.TaxiPotQuery;
+import com.duing.domain.assembly.entity.AssemblyRideDirection;
+import com.duing.domain.assembly.entity.AssemblyTransport;
 import com.duing.global.response.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -41,7 +44,12 @@ public interface AssemblyApi {
             @RequestParam String name,
             @RequestParam String studentId,
             @RequestParam boolean consent,
-            @RequestPart MultipartFile photo,
+            @Parameter(description = "학교로 온 길(TO_SCHOOL)이면 venuePhoto 가 필수, 집으로 간 길(TO_HOME)이면 받지 않는다")
+            @RequestParam AssemblyRideDirection direction,
+            @RequestParam AssemblyTransport transport,
+            @RequestPart MultipartFile studentCardPhoto,
+            @RequestPart MultipartFile receiptPhoto,
+            @RequestPart(required = false) MultipartFile venuePhoto,
             @CookieValue(name = AssemblyCookie.NAME, required = false) String token,
             HttpServletRequest httpRequest, HttpServletResponse httpResponse);
 

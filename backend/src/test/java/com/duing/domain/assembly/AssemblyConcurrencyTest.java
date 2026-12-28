@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.duing.common.IntegrationTestBase;
 import com.duing.common.TestcontainersConfiguration;
+import com.duing.domain.assembly.entity.AssemblyRideDirection;
+import com.duing.domain.assembly.entity.AssemblyTransport;
 import com.duing.domain.assembly.entity.AssemblyVerification;
 import com.duing.domain.assembly.exception.AssemblyException;
 import com.duing.domain.assembly.repository.AssemblyVerificationRepository;
@@ -228,7 +230,7 @@ class AssemblyConcurrencyTest extends IntegrationTestBase {
         String token = approved ? "token-" + number : tokenGenerator.generate();
         Instant now = Instant.now();
         AssemblyVerification verification = AssemblyVerification.request(
-                "학생", String.format("2026%04d", number), tokenGenerator.hash(token), "unused", now);
+                "학생", String.format("2026%04d", number), AssemblyRideDirection.TO_HOME, AssemblyTransport.TAXI, tokenGenerator.hash(token), "unused", now);
         if (approved) {
             verification.approve(1L, now);
         }
@@ -237,7 +239,7 @@ class AssemblyConcurrencyTest extends IntegrationTestBase {
 
     private Long createPot(String token) {
         return taxiService.create(token, new CreateTaxiPotCommand("정문", "역",
-                LocalDateTime.now(ZoneId.of("Asia/Seoul")).plusHours(2), "https://open.kakao.com/o/a", null));
+                LocalDateTime.now(ZoneId.of("Asia/Seoul")).minusHours(2), "https://open.kakao.com/o/a", null));
     }
 
     private String status(long potId) {

@@ -83,8 +83,8 @@ function studentGuide(verification: AssemblyVerification | undefined): string {
         ? `재학생 인증이 거절됐어요. 사유: ${verification.rejectReason}`
         : '재학생 인증이 거절됐어요. 신청 내용을 확인하고 다시 신청해 주세요.';
     case 'APPROVED':
-      return '귀갓길을 올리면 졸업생이 택시비를 후원해요.';
+      return '탄 구간을 올리면 졸업생이 교통비를 후원해요.';
     default:
-      return '귀갓길을 올리면 졸업생이 택시비를 후원해요. 먼저 학생증으로 재학생 인증을 해 주세요.';
+      return '택시·기차·고속·시외버스를 탄 교통비를 졸업생이 후원해요. 먼저 학생증과 영수증으로 인증해 주세요.';
   }
 }

@@ -6,6 +6,7 @@ import type { AdminAssemblyVerification, AdminAssemblyVerificationStatus } from 
 
 import { useToast } from '@/app/_components/toast/ToastProvider';
 import { ErrorState } from '@/app/admin/_components/ErrorState';
+import { RIDE_DIRECTION_LABELS, TRANSPORT_LABELS } from '@/app/assembly/_lib/assemblyView';
 import { LoadingGate } from '@/components/loading/LoadingGate';
 import { Pagination } from '@/components/Pagination';
 import { Badge, PanelCard, StatusFilter, type BadgeTone } from './assemblyUi';
@@ -73,7 +74,7 @@ export function VerificationPanel() {
   return (
     <PanelCard
       title="재학생 인증"
-      description="20초마다 새 신청을 확인합니다. 승인하거나 거절하면 학생증 사진은 바로 삭제됩니다."
+      description="20초마다 새 신청을 확인합니다. 승인하거나 거절하면 사진은 바로 삭제됩니다."
     >
       <StatusFilter
         label="인증 상태"
@@ -119,6 +120,8 @@ export function VerificationPanel() {
                       </Badge>
                     </p>
                     <p className="mt-1 text-xs tabular-nums text-charcoal-3">
+                      {RIDE_DIRECTION_LABELS[verification.direction]} ·{' '}
+                      {TRANSPORT_LABELS[verification.transport]} ·{' '}
                       {formatDateTimeKst(verification.createdAt)} 신청
                       {verification.reviewedAt &&
                         ` · ${formatDateTimeKst(verification.reviewedAt)} ${verification.reviewedByName ?? '알 수 없음'} 처리`}

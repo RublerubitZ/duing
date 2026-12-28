@@ -1,5 +1,6 @@
 import type {
   AdminApplicantSearchParams,
+  AdminAssemblyPhotoKind,
   AdminAssemblyTaxiPotListParams,
   AdminAssemblyVerificationListParams,
   AdminClubActivityEventsParams,
@@ -149,8 +150,8 @@ export const adminQueryKeys = {
   assemblyVerifications: (params: AdminAssemblyVerificationListParams) =>
     [...adminQueryKeys.assemblyVerificationsAll, params] as const,
   // 사진은 목록 접두 밖에 둔다 — 승인·거절 뒤 목록 무효화가 방금 지워진 사진을 다시 부르지 않게.
-  assemblyVerificationPhoto: (verificationId: number) =>
-    ['admin', 'assembly-verification-photo', verificationId] as const,
+  assemblyVerificationPhoto: (verificationId: number, kind: AdminAssemblyPhotoKind) =>
+    ['admin', 'assembly-verification-photo', verificationId, kind] as const,
   assemblyTaxiPotsAll: ['admin', 'assembly-taxi-pots'] as const,
   assemblyTaxiPots: (params: AdminAssemblyTaxiPotListParams) =>
     [...adminQueryKeys.assemblyTaxiPotsAll, params] as const,

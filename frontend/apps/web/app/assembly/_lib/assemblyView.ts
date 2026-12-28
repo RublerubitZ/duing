@@ -1,5 +1,10 @@
 import { formatDateTimeKst, kstDateTimeFormatter, parseKstInstant } from '@duing/hooks/datetime';
-import type { AssemblyQuorum, AssemblySponsorship } from '@duing/types';
+import type {
+  AssemblyQuorum,
+  AssemblyRideDirection,
+  AssemblySponsorship,
+  AssemblyTransport,
+} from '@duing/types';
 
 /** 관리자가 아직 입력하지 않은 값의 자리 문구. */
 export const TO_BE_ANNOUNCED = '공지 예정';
@@ -60,3 +65,14 @@ export function hasSponsorship(sponsorship: AssemblySponsorship): boolean {
 export function toKstInputValue(instant: Date): string {
   return formatDateTimeKst(instant.toISOString()).replaceAll('.', '-').replace(' ', 'T');
 }
+
+export const RIDE_DIRECTION_LABELS: Record<AssemblyRideDirection, string> = {
+  TO_SCHOOL: '학교로 가는 길',
+  TO_HOME: '집으로 가는 길',
+};
+
+export const TRANSPORT_LABELS: Record<AssemblyTransport, string> = {
+  TAXI: '택시',
+  TRAIN: '기차',
+  BUS: '고속·시외버스',
+};

@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
 import type {
+  AdminAssemblyPhotoKind,
   AdminAssemblyTaxiPotListParams,
   AdminAssemblyVerificationListParams,
   CreateAdminAssemblyPostPayload,
@@ -115,12 +116,12 @@ export function useAdminAssemblyVerificationsQuery(params: AdminAssemblyVerifica
   });
 }
 
-/** 학생증 사진 — 화면을 닫으면 캐시에서도 바로 지운다(gcTime 0). 처리하면 서버 사진이 지워지므로 다시 받지 않는다. */
-export function useAdminAssemblyVerificationPhotoQuery(verificationId: number) {
+/** 인증 사진 한 장 — 화면을 닫으면 캐시에서도 바로 지운다(gcTime 0). 처리하면 서버 사진이 지워지므로 다시 받지 않는다. */
+export function useAdminAssemblyVerificationPhotoQuery(verificationId: number, kind: AdminAssemblyPhotoKind) {
   const client = useApiClient();
   return useQuery({
-    queryKey: adminQueryKeys.assemblyVerificationPhoto(verificationId),
-    queryFn: () => client.admin.assembly.verificationPhoto(verificationId),
+    queryKey: adminQueryKeys.assemblyVerificationPhoto(verificationId, kind),
+    queryFn: () => client.admin.assembly.verificationPhoto(verificationId, kind),
     staleTime: Infinity,
     gcTime: 0,
   });
