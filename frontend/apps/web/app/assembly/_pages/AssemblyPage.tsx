@@ -10,14 +10,17 @@ import { cn } from '@/app/_lib/cn';
 import { toRoute } from '@/app/_lib/route';
 import { Accordion } from '@/components/Accordion';
 import { ListRowsSkeleton } from '@/components/loading/Skeleton';
+import { AgendaVoteResult } from '../_components/AgendaVoteResult';
 import { AssemblyHero } from '../_components/AssemblyHero';
 import { QueryErrorNotice } from '../_components/QueryErrorNotice';
+import { parseAgendaItem } from '../_lib/agendaVote';
 import { PLAIN_TEXT_CLASS } from '../_lib/assemblyUi';
 import {
   formatAssemblyDateTime,
   formatCount,
   hasSponsorship,
   liveStreamHref,
+  quorumReachedTime,
   TO_BE_ANNOUNCED,
 } from '../_lib/assemblyView';
 import { isFinishedDonation } from '../_lib/donationView';
@@ -35,6 +38,7 @@ export function AssemblyPage() {
         info={assembly?.info}
         quorum={assembly?.quorum}
         liveHref={liveStreamHref(assembly?.notices ?? [])}
+        quorumReachedAt={quorumReachedTime(assembly?.notices ?? [])}
         isLoading={assemblyQuery.isPending}
         isStale={assemblyQuery.isError}
       />
@@ -81,12 +85,18 @@ function AssemblyContent({ assembly }: { assembly: AssemblyPublic }) {
       <Section id="agenda" title="상정 안건">
         {info.agenda.length > 0 ? (
           <ol className="card divide-y divide-line px-5">
-            {info.agenda.map((agendaItem, index) => (
-              <li key={`${index}-${agendaItem}`} className="flex gap-4 py-4 text-[15px]">
-                <span className="shrink-0 font-bold tabular-nums text-ink">{index + 1}</span>
-                <span className={cn('min-w-0 text-ink-deep', PLAIN_TEXT_CLASS)}>{agendaItem}</span>
-              </li>
-            ))}
+            {info.agenda.map((agendaItem, index) => {
+              const { title, vote } = parseAgendaItem(agendaItem);
+              return (
+                <li key={`${index}-${title}`} className="flex gap-4 py-4 text-[15px]">
+                  <span className="shrink-0 font-bold tabular-nums text-ink">{index + 1}</span>
+                  <div className="min-w-0 flex-1">
+                    <p className={cn('text-ink-deep', PLAIN_TEXT_CLASS)}>{title}</p>
+                    {vote && <AgendaVoteResult vote={vote} />}
+                  </div>
+                </li>
+              );
+            })}
           </ol>
         ) : (
           <p className="card p-5 text-[15px] text-charcoal-2">{TO_BE_ANNOUNCED}</p>

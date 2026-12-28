@@ -162,6 +162,26 @@ describe('/assembly', () => {
     expect(liveLink).toHaveAttribute('target', '_blank');
   });
 
+  it('표결한 안건은 상태와 표수를, 정족수 충족 공지가 있으면 그 시각을 보인다', async () => {
+    assembly = {
+      ...EMPTY_ASSEMBLY,
+      info: {
+        ...EMPTY_ASSEMBLY.info,
+        agenda: ['규탄 결의 [찬성 1400 · 반대 3 · 기권 0 · 가결]', '권한 위임'],
+      },
+      quorum: { current: 1440, target: 1433, updatedAt: '2026-12-28T20:10:00' },
+      notices: [{ id: 4, title: '개회 정족수 충족', body: '12월 28일 (월) 20:05에 1,435명이 모여 개회 정족수 1,433명을 채웠습니다.', createdAt: '2026-12-28T20:06:00', updatedAt: '2026-12-28T20:06:00' }],
+    };
+    renderPage(<AssemblyPage />);
+
+    const [voted, notVoted] = within(
+      (await screen.findByRole('heading', { name: '상정 안건' })).closest('section')!,
+    ).getAllByRole('listitem');
+    expect(voted).toHaveTextContent('규탄 결의가결찬성1,400표반대3표기권0표');
+    expect(notVoted).toHaveTextContent(/^2권한 위임$/);
+    expect(screen.getByText('개회 정족수 충족 20:05')).toBeInTheDocument();
+  });
+
   it('받은 뒤 갱신이 실패하면 마지막 값을 두고 작게 알린다', async () => {
     assembly = { ...EMPTY_ASSEMBLY, quorum: { current: 300, target: 1000, updatedAt: null } };
     const queryClient = renderPage(<AssemblyPage />);

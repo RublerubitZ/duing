@@ -21,12 +21,14 @@ type Props = {
   quorum: AssemblyQuorum | undefined;
   /** 유튜브 생중계 주소 — 없으면 버튼을 그리지 않는다. */
   liveHref: string | null;
+  /** 개회 정족수를 채운 시각 — 공지 전에는 null. */
+  quorumReachedAt: string | null;
   isLoading: boolean;
   isStale: boolean;
 };
 
 /** 페이지에 한 번뿐인 진초록 띠 — 이름·슬로건·일시와 정족수를 한 면에 모은다. */
-export function AssemblyHero({ info, quorum, liveHref, isLoading, isStale }: Props) {
+export function AssemblyHero({ info, quorum, liveHref, quorumReachedAt, isLoading, isStale }: Props) {
   const [expanded, setExpanded] = useState(false);
   const message = info?.message ?? null;
   const collapsible =
@@ -91,7 +93,7 @@ export function AssemblyHero({ info, quorum, liveHref, isLoading, isStale }: Pro
             </a>
           )}
         </header>
-        {quorum && <QuorumStatus quorum={quorum} isStale={isStale} />}
+        {quorum && <QuorumStatus quorum={quorum} reachedTime={quorumReachedAt} isStale={isStale} />}
         {isLoading && (
           <div
             role="status"
