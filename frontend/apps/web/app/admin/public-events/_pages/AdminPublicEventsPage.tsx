@@ -1,0 +1,102 @@
+'use client';
+
+import { useRef, useState } from 'react';
+import { useAdminPublicEventListQuery } from '@duing/hooks';
+import type { AdminPublicEvent, AdminPublicEventStatus } from '@duing/types';
+
+import { useDebouncedValue } from '@/app/_lib/useDebouncedValue';
+import { Pagination } from '@/components/Pagination';
+import { LoadingGate } from '@/components/loading/LoadingGate';
+
+import { AdminPublicEventsTable } from '../_components/AdminPublicEventsTable';
+import { PublicEventActionDialog } from '../_components/PublicEventActionDialog';
+import { PublicEventEditDialog } from '../_components/PublicEventEditDialog';
+import { PublicEventViewDialog } from '../_components/PublicEventViewDialog';
+import { PUBLIC_EVENT_STATUS_LABEL, type ModerationAction } from '../_lib/publicEventModeration';
+
+const PAGE_SIZE = 20;
+const STATUS_TABS: (AdminPublicEventStatus | 'ALL')[] = ['ALL', 'PUBLIC', 'ENDED', 'HIDDEN', 'CLUB_INACTIVE'];
+
+export function AdminPublicEventsPage() {
+  const [status, setStatus] = useState<AdminPublicEventStatus | 'ALL'>('ALL');
+  const [clubNameInput, setClubNameInput] = useState('');
+  const [page, setPage] = useState(0);
+  // 목록이 다시 와도 창은 누른 순간의 행사로 남는다 — 409 뒤 목록이 바뀌어도 이유를 읽을 수 있다.
+  const [opened, setOpened] = useState<{ action: ModerationAction; event: AdminPublicEvent } | null>(null);
+  const clubName = useDebouncedValue(clubNameInput.trim(), 250);
+  const listQuery = useAdminPublicEventListQuery({
+    status: status === 'ALL' ? undefined : status,
+    clubName: clubName || undefined,
+    page,
+    size: PAGE_SIZE,
+  });
+  const close = () => setOpened(null);
+  const latestClick = useRef(0);
+
+  const open = async (action: ModerationAction, event: AdminPublicEvent) => {
+    const click = ++latestClick.current;
+    if (action !== 'edit') {
+      setOpened({ action, event });
+      return;
+    }
+    // 수정 창은 모든 칸을 다시 저장한다 — 열어 둔 목록의 옛 값으로 채우면 그사이 동아리가 고친 내용을 되돌린다.
+    const latestList = await listQuery.refetch({ cancelRefetch: false });
+    const latestEvent = latestList.data?.content.find((listed) => listed.id === event.id);
+    // 기다리는 사이 다른 버튼을 눌렀으면 그쪽이 이긴다 — 적던 사유를 수정 창이 덮지 않게.
+    if (latestList.isSuccess && latestEvent && click === latestClick.current) setOpened({ action, event: latestEvent });
+  };
+
+  return (
+    <main className="mx-auto max-w-layout px-4 py-10 sm:px-6 md:px-10">
+      <header className="mb-6">
+        <h1 className="text-[22px] font-bold text-ink">동아리 행사</h1>
+        <p className="mt-1 text-[13.5px] text-charcoal-2">동아리가 누구나 볼 수 있게 공개한 행사를 고치거나 내립니다.</p>
+      </header>
+
+      <div className="mb-4 flex flex-wrap gap-1">
+        {STATUS_TABS.map((tab) => (
+          <button
+            key={tab}
+            type="button"
+            aria-pressed={status === tab}
+            onClick={() => {
+              setStatus(tab);
+              setPage(0);
+            }}
+            className={`rounded-full px-3 py-1.5 text-[13px] font-semibold transition-colors ${
+              status === tab ? 'bg-ink text-paper' : 'text-charcoal-2 hover:bg-graysoft'
+            }`}
+          >
+            {tab === 'ALL' ? '전체' : PUBLIC_EVENT_STATUS_LABEL[tab]}
+          </button>
+        ))}
+      </div>
+      <input
+        type="search"
+        aria-label="동아리 이름으로 찾기"
+        placeholder="동아리 이름으로 찾기"
+        value={clubNameInput}
+        onChange={(changeEvent) => {
+          setClubNameInput(changeEvent.target.value);
+          setPage(0);
+        }}
+        className="mb-5 w-full max-w-xs rounded-md border border-field bg-paper px-3 py-2 text-sm outline-none focus:border-ink focus:ring-1 focus:ring-ink"
+      />
+
+      {listQuery.isLoading && <LoadingGate label="동아리 행사 불러오는 중" />}
+      {listQuery.isError && (
+        <p className="py-12 text-center text-[13px] text-coral-deep">목록을 불러오지 못했습니다.</p>
+      )}
+      {listQuery.isSuccess && (
+        <AdminPublicEventsTable events={listQuery.data.content} onAction={open} />
+      )}
+      <Pagination page={page} totalPages={listQuery.data?.totalPages ?? 0} onChange={setPage} />
+
+      {opened?.action === 'view' && <PublicEventViewDialog event={opened.event} onClose={close} />}
+      {opened?.action === 'edit' && <PublicEventEditDialog event={opened.event} onClose={close} />}
+      {opened && opened.action !== 'view' && opened.action !== 'edit' && (
+        <PublicEventActionDialog action={opened.action} event={opened.event} onClose={close} />
+      )}
+    </main>
+  );
+}
