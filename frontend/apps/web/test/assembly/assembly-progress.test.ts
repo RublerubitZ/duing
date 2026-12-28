@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import { resultLines, wrapText } from '@/app/admin/assembly/_lib/resultImage';
-import { formatAgendaItem, parseAgendaItem } from '@/app/assembly/_lib/agendaVote';
+import { formatAgendaItem, leadingShareText, parseAgendaItem } from '@/app/assembly/_lib/agendaVote';
 import { assemblySteps, assemblyTimeline } from '@/app/assembly/_lib/assemblyProgress';
 
 const VOTED = '규탄 결의 [찬성 1400 · 반대 3 · 기권 0 · 가결]';
-const TIMED = '권한 위임 (21:02 의결) [찬성 9 · 반대 1 · 기권 0 · 부결]';
+const TIMED = '권한 위임 (무효 2) (21:02 의결) [찬성 9 · 반대 1 · 기권 0 · 부결]';
 const VOTING = '권한 위임 [찬성 0 · 반대 0 · 기권 0 · 표결 중]';
 const REACHED = { title: '개회 정족수 충족' };
 const OPENED = { title: '개회 선언' };
@@ -56,11 +56,32 @@ describe('assemblyTimeline', () => {
   });
 });
 
+describe('leadingShareText', () => {
+  it.each([
+    ['기권·무효까지 전체로 나눈다', [1300, 100, 30, 13], '90.1% 찬성'],
+    ['반대가 많으면 반대', [400, 600, 0, 0], '60% 반대'],
+    ['만장일치만 100%', [1443, 0, 0, 0], '100% 찬성'],
+    ['한 표라도 갈리면 100% 가 아니다', [9999, 1, 0, 0], '99.9% 찬성'],
+    ['동률이면 적지 않는다', [500, 500, 1, 0], null],
+    ['표가 없으면 적지 않는다', [0, 0, 0, 0], null],
+  ])('%s', (_name, [approve = 0, against = 0, abstain = 0, invalid = 0], expected) => {
+    expect(
+      leadingShareText({ status: 'PASSED', approve, against, abstain, invalid, decidedAt: null }),
+    ).toBe(expected);
+  });
+});
+
 describe('안건 글 왕복', () => {
+  it('무효를 모르는 앞 버전도 표결 결과는 읽는다', () => {
+    const previousSuffix =
+      /\s*(?:\((\d{2}:\d{2}) 의결\) )?\[찬성 (\d+) · 반대 (\d+) · 기권 (\d+) · (표결 중|가결|부결)\]$/;
+    expect(previousSuffix.exec(TIMED)?.slice(1)).toEqual(['21:02', '9', '1', '0', '부결']);
+  });
+
   it('의결 시각은 안건 제목에 섞이지 않는다', () => {
     expect(parseAgendaItem(TIMED)).toEqual({
       title: '권한 위임',
-      vote: { status: 'REJECTED', approve: 9, against: 1, abstain: 0, decidedAt: '21:02' },
+      vote: { status: 'REJECTED', approve: 9, against: 1, abstain: 0, invalid: 2, decidedAt: '21:02' },
     });
   });
 
@@ -84,7 +105,8 @@ describe('결과 이미지', () => {
       '1,440명',
       '개회 정족수 1,433명',
       '1. 규탄 결의',
-      '가결 · 찬성 1,400 · 반대 3 · 기권 0',
+      '가결 · 99.8% 찬성',
+      '찬성 1,400 · 반대 3 · 기권 0 · 무효 0 · 총 1,403표',
       '2. 권한 위임',
       '표결 전',
       'duings.com/assembly',
