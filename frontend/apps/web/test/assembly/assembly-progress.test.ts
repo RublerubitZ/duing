@@ -8,6 +8,7 @@ const VOTED = '규탄 결의 [찬성 1400 · 반대 3 · 기권 0 · 가결]';
 const TIMED = '권한 위임 (무효 2) (21:02 의결) [찬성 9 · 반대 1 · 기권 0 · 부결]';
 const VOTING = '권한 위임 [찬성 0 · 반대 0 · 기권 0 · 표결 중]';
 const DISCUSSING = '권한 위임 [상정·발언 중]';
+const COUNTING = '권한 위임 (개표 중) [찬성 0 · 반대 0 · 기권 0 · 표결 중]';
 const REACHED = { title: '개회 정족수 충족' };
 const OPENED = { title: '개회 선언' };
 const CLOSED = { title: '폐회' };
@@ -26,6 +27,7 @@ describe('assemblySteps', () => {
     ['정족수 충족', ['안건'], [REACHED], '정족수 충족', ['입장', '정족수 충족']],
     ['개회 선언', ['안건'], [REACHED, OPENED], '개회', ['입장', '정족수 충족', '개회']],
     ['상정·발언 중', [VOTED, DISCUSSING], [OPENED], '2안건', ['입장', '정족수 충족', '개회', '1안건', '2안건']],
+    ['개표 중', [VOTED, COUNTING], [OPENED], '2안건', ['입장', '정족수 충족', '개회', '1안건', '2안건']],
     ['표결 중', [VOTED, VOTING], [], '2안건', ['입장', '정족수 충족', '개회', '1안건', '2안건']],
     ['먼저 온 안건을 다시 표결 중', [VOTING, VOTED], [], '1안건', ['입장', '정족수 충족', '개회', '1안건', '2안건']],
     ['폐회', [VOTED], [REACHED, CLOSED], '폐회', ['입장', '정족수 충족', '개회', '1안건', '폐회']],
@@ -81,6 +83,13 @@ describe('안건 글 왕복', () => {
     expect(vote?.status).toBe('VOTING');
   });
 
+  it('개표 중은 표결 중과 구분해 읽고, 옛 화면에서 의결로 넘겨 제목에 남은 표시는 뗀다', () => {
+    expect(parseAgendaItem(COUNTING)).toMatchObject({ title: '권한 위임', vote: { status: 'COUNTING' } });
+    expect(
+      parseAgendaItem('권한 위임 (개표 중) (무효 1) (22:50 의결) [찬성 9 · 반대 1 · 기권 0 · 가결]'),
+    ).toMatchObject({ title: '권한 위임', vote: { status: 'PASSED', invalid: 1, decidedAt: '22:50' } });
+  });
+
   it('무효를 모르는 앞 버전도 표결 결과는 읽는다', () => {
     const previousSuffix =
       /\s*(?:\((\d{2}:\d{2}) 의결\) )?\[찬성 (\d+) · 반대 (\d+) · 기권 (\d+) · (표결 중|가결|부결)\]$/;
@@ -94,7 +103,7 @@ describe('안건 글 왕복', () => {
     });
   });
 
-  it.each([VOTED, TIMED, VOTING, DISCUSSING, '표결 전 안건', '괄호 [참고] 안건'])('%s', (agendaItem) => {
+  it.each([VOTED, TIMED, VOTING, DISCUSSING, COUNTING, '표결 전 안건', '괄호 [참고] 안건'])('%s', (agendaItem) => {
     const { title, vote } = parseAgendaItem(agendaItem);
     expect(formatAgendaItem(title, vote)).toBe(agendaItem);
   });

@@ -341,7 +341,10 @@ describe('안내', () => {
     await waitFor(() => expect(bodies).toHaveLength(1));
   });
 
-  it('상정·발언 중을 골라 저장한다', async () => {
+  it.each([
+    ['상정·발언 중', '회칙 개정 [상정·발언 중]'],
+    ['개표 중', '회칙 개정 (개표 중) [찬성 0 · 반대 0 · 기권 0 · 표결 중]'],
+  ])('%s을 골라 저장한다', async (label, saved) => {
     const bodies: { agenda: string[] }[] = [];
     server.use(
       http.put('*/admin/assembly/info', async ({ request }) => {
@@ -351,11 +354,11 @@ describe('안내', () => {
     );
     const user = renderPage();
     await user.click(await screen.findByRole('tab', { name: '안내' }));
-    await user.selectOptions(await screen.findByLabelText('안건 1 표결 상태'), '상정·발언 중');
+    await user.selectOptions(await screen.findByLabelText('안건 1 표결 상태'), label);
     expect(screen.queryByLabelText('안건 1 찬성 표수')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '저장' }));
     await waitFor(() => expect(bodies).toHaveLength(1));
-    expect(bodies[0]?.agenda).toEqual(['회칙 개정 [상정·발언 중]']);
+    expect(bodies[0]?.agenda).toEqual([saved]);
   });
 
   it('안건에 표결 상태와 표수를 적어 저장하고, 숫자가 아니면 보내지 않는다', async () => {
