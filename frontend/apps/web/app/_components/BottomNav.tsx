@@ -35,7 +35,7 @@ import {
 const TABS = [
   { label: '홈', href: '/', Icon: HouseRegular, ActiveIcon: HouseFill },
   { label: '동아리', href: '/clubs', Icon: BinocularsRegular, ActiveIcon: BinocularsFill },
-  // 일정·시설 — 시설 예약은 달력 위의 행동이라 한 탭에 묶는다. 활성 판정은 두 prefix 모두.
+  // 일정·시설 — 시설 예약은 달력 위의 행동이라 한 탭에 묶는다. 활성 판정은 일정·행사·시설 세 prefix 모두.
   { label: '일정·시설', href: '/calendar', Icon: CalendarBlankRegular, ActiveIcon: CalendarBlankFill },
   { label: '소식', href: DEFAULT_INFO_PATH, Icon: MegaphoneRegular, ActiveIcon: MegaphoneFill },
   { label: 'MY', href: '/me', Icon: UserRegular, ActiveIcon: UserFill },
@@ -44,9 +44,9 @@ const TABS = [
 // 현재 경로가 어느 탭에 속하는지 — 홈은 정확히, 소식은 정보 섹션 매칭, 나머지는 prefix(상세/하위 포함). 탭 밖이면 null.
 function matchTabHref(pathname: string): string | null {
   if (pathname === '/') return '/';
-  // 동아리·공지 상세(/clubs/{id}, /notices/{id})는 자체 상단 액션바를 쓰는 포커스 뷰라 탭바를 숨긴다.
+  // 동아리·공지·행사 상세(/clubs/{id}, /notices/{id}, /events/{id})는 자체 상단 액션바를 쓰는 포커스 뷰라 탭바를 숨긴다.
   // 정보 섹션 판정보다 먼저 — 공지 상세는 정보 섹션이지만 탭바를 숨기는 기존 정책을 유지한다.
-  if (/^\/(clubs|notices)\/\d+$/.test(pathname)) return null;
+  if (/^\/(clubs|notices|events)\/\d+$/.test(pathname)) return null;
   // 인쇄용 영수증은 탭바를 두지 않는다.
   if (/^\/me\/fees\/\d+\/receipt$/.test(pathname)) return null;
   // 동아리 등록 신청서는 아래 고정 진행 바(지원서와 같은 방식)를 쓴다 — 탭바와 겹치지 않게 숨긴다.
@@ -55,8 +55,8 @@ function matchTabHref(pathname: string): string | null {
   if (pathname === '/notifications' || pathname.startsWith('/notifications/')) return '/me';
   // 소식 탭은 단일 prefix 가 아니라 정보 섹션 전체에 매칭된다.
   if (isInfoSection(pathname)) return DEFAULT_INFO_PATH;
-  // 시설은 독립 탭이 아니라 '일정·시설' 탭의 두 번째 prefix 다.
-  if (pathname === '/facilities' || pathname.startsWith('/facilities/')) return '/calendar';
+  // 시설·행사는 독립 탭이 아니라 '일정·시설' 탭 안의 화면이다.
+  if (/^\/(facilities|events)(\/|$)/.test(pathname)) return '/calendar';
   const matched = TABS.find(
     (tab) => tab.href !== '/' && (pathname === tab.href || pathname.startsWith(`${tab.href}/`)),
   );

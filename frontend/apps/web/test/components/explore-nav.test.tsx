@@ -71,6 +71,16 @@ describe('ExploreNav — 동아리·공지 상세 모바일 숨김', () => {
     expect(banner).toHaveClass('hidden');
     expect(banner).toHaveClass('md:block');
   });
+
+  it('행사 상세(/events/5)에서도 모바일에서 숨기고, 메뉴에는 일정 옆에 행사가 있다', () => {
+    mockUsePathname.mockReturnValue('/events/5');
+    render(<ExploreNav slimOnMobile />);
+    expect(screen.getByRole('banner')).toHaveClass('hidden');
+
+    const labels = screen.getAllByRole('link').map((link) => link.textContent);
+    expect(labels[labels.indexOf('일정') + 1]).toBe('행사');
+    expect(screen.getByRole('link', { name: '행사' })).toHaveAttribute('href', '/events');
+  });
 });
 
 describe('ExploreNav — 정보 메뉴', () => {

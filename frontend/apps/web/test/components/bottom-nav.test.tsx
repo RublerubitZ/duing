@@ -44,6 +44,17 @@ describe('BottomNav', () => {
     expect(screen.getByRole('link', { name: '일정·시설' })).toHaveAttribute('aria-current', 'page');
   });
 
+  it('행사 목록(/events)도 일정·시설 탭이 활성이고, 행사 상세(/events/5)는 탭바를 숨긴다', () => {
+    mockUsePathname.mockReturnValue('/events');
+    const { unmount } = render(<BottomNav />);
+    expect(screen.getByRole('link', { name: '일정·시설' })).toHaveAttribute('aria-current', 'page');
+    unmount();
+
+    mockUsePathname.mockReturnValue('/events/5');
+    const { container } = render(<BottomNav />);
+    expect(container.firstChild).toBeNull();
+  });
+
   it('홈(/)에서는 홈 탭이 정확히 활성이다', () => {
     mockUsePathname.mockReturnValue('/');
     render(<BottomNav />);
