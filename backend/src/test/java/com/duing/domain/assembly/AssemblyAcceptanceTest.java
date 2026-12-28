@@ -521,6 +521,19 @@ class AssemblyAcceptanceTest extends IntegrationTestBase {
     }
 
     @Test
+    @DisplayName("재학생이 적은 교통비가 공개 목록에 나오고, 비었거나 1원~1,000,000원을 벗어나면 받지 않는다")
+    void fareIsRequiredAndPublished() {
+        Response creator = approvedMember("김하나", "20261111");
+        for (Object fare : new Object[]{null, 0, 1_000_001}) {
+            Map<String, Object> body = new HashMap<>(pot("TO_SCHOOL", CHAT_URL, nowKst().minusHours(2)));
+            body.put("fare", fare);
+            member(creator).contentType(ContentType.JSON).body(body).post("/api/v1/assembly/taxi-pots").then().statusCode(400);
+        }
+        createPot(creator).then().statusCode(201);
+        RestAssured.get("/api/v1/assembly/taxi-pots").then().body("data[0].fare", equalTo(12_300));
+    }
+
+    @Test
     @DisplayName("관리자가 강제 종료하면 두 사람의 자리가 비고, 목록에서 참여자를 확인할 수 있다")
     void adminCanCloseTaxiPot() {
         Response creator = approvedMember("김하나", "20261111");
@@ -687,7 +700,7 @@ class AssemblyAcceptanceTest extends IntegrationTestBase {
     }
 
     private static Map<String, Object> pot(String direction, String openChatUrl, LocalDateTime departAt) {
-        return Map.of("direction", direction, "origin", "정문", "destination", "역", "departAt", departAt.withNano(0).toString(),
+        return Map.of("direction", direction, "origin", "정문", "destination", "역", "departAt", departAt.withNano(0).toString(), "fare", 12_300,
                 "openChatUrl", openChatUrl);
     }
 

@@ -76,7 +76,7 @@ export function SponsorDialog({ taxiPot, sponsoredTaxiPots, open, onClose, onClo
             <div role="status">
               <DialogTitle className="text-[22px]">매칭됐어요</DialogTitle>
               <DialogDescription className="mt-2 break-keep text-[14px] text-charcoal-2">
-                이 브라우저를 닫기 전에 채팅방에 들어가 주세요. 교통비는 채팅에서 정하면 돼요.
+                이 브라우저를 닫기 전에 채팅방에 들어가 주세요. 교통비는 채팅에서 이야기해 주세요.
               </DialogDescription>
             </div>
             <div>
@@ -96,6 +96,11 @@ export function SponsorDialog({ taxiPot, sponsoredTaxiPots, open, onClose, onClo
             </DialogDescription>
             <div>
               <TaxiPotRoute taxiPot={taxiPot} />
+              {taxiPot.fare ? (
+                <p className="mt-1 break-keep text-[13px] text-charcoal-3">
+                  재학생이 직접 적은 금액이에요. 보내기 전에 채팅에서 영수증을 확인해 주세요.
+                </p>
+              ) : null}
             </div>
             <form onSubmit={handleSubmit(submit)} noValidate aria-label="택시팟 후원하기" className="space-y-4">
               <Field id="sponsor-name" label="이름" required error={errors.name?.message}>

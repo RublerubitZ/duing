@@ -40,9 +40,11 @@ export function QuorumStatus({ quorum, isStale }: { quorum: AssemblyQuorum; isSt
             />
           </div>
           <p className="mt-4 break-keep text-[17px] font-bold text-cream md:text-[20px]">
-            {progress.remaining > 0
-              ? `${formatCount(progress.remaining)}명 더 모이면 정족수를 채워요.`
-              : '정족수를 채웠어요.'}
+            {quorum.updatedAt === null && progress.current === 0
+              ? `${formatCount(progress.target)}명이 모이면 총회가 열려요. 아직 세기 전이에요.`
+              : progress.remaining > 0
+                ? `${formatCount(progress.remaining)}명 더 모이면 정족수를 채워요.`
+                : '정족수를 채웠어요.'}
           </p>
         </>
       ) : (

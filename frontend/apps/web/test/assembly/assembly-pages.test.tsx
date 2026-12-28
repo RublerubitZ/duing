@@ -43,7 +43,7 @@ const DONATION: AssemblyDonation = {
   story: '<b>후배님들 응원해요</b>', status: 'ONGOING', sourceUrl: null, inquiryUrl: null, updatedAt: '2026-12-28T15:00:00',
 };
 const TAXI_POT: TaxiPot = {
-  id: 3, origin: '정문', destination: '반월당역', direction: 'TO_HOME', transport: 'TAXI', departAt: '2026-12-28T19:00:00', note: null,
+  id: 3, origin: '정문', destination: '반월당역', direction: 'TO_HOME', transport: 'TAXI', departAt: '2026-12-28T19:00:00', fare: 12300, note: null,
   status: 'OPEN', currentMembers: 1, maxMembers: 2, createdAt: '2026-12-28T19:00:00',
 };
 
@@ -127,6 +127,13 @@ describe('/assembly', () => {
     expect(progressbar).toHaveAttribute('aria-valuetext', '목표 1,000명 중 1,250명, 125%');
     expect(screen.getByText('정족수를 채웠어요.')).toBeInTheDocument();
     expect(screen.getByText('소진')).toBeInTheDocument();
+  });
+
+  it('정족수를 아직 한 번도 입력하지 않았으면 세기 전이라고 알린다', async () => {
+    assembly = { ...EMPTY_ASSEMBLY, quorum: { current: 0, target: 1463, updatedAt: null } };
+    renderPage(<AssemblyPage />);
+
+    expect(await screen.findByText('1,463명이 모이면 총회가 열려요. 아직 세기 전이에요.')).toBeInTheDocument();
   });
 
   it('본문은 HTML 로 그리지 않는다', async () => {
@@ -233,6 +240,7 @@ describe('/assembly/taxi', () => {
     expect(await screen.findByRole('link', { name: linkName })).toHaveAttribute('href', '/assembly/verify');
     if (status === 'REJECTED') expect(screen.getByText(/사유: 사진이 흐려요/)).toBeInTheDocument();
     expect(await screen.findByText('후원 기다리는 중')).toBeInTheDocument();
+    expect(screen.getByText('교통비 12,300원')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /택시팟 후원하기/ })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '택시팟 올리기' })).not.toBeInTheDocument();
   });

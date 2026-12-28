@@ -11,7 +11,7 @@ import { formatAssemblyDateTime, TO_BE_ANNOUNCED } from '../_lib/assemblyView';
 import { QuorumStatus } from './QuorumStatus';
 
 // 모바일에서 두 줄을 넘길 만한 메시지만 접는다 — 390px 첫 화면에 정족수가 남아야 한다.
-const COLLAPSE_MESSAGE_LENGTH = 50;
+const COLLAPSE_MESSAGE_LENGTH = 60;
 
 /** 관리자가 슬로건을 비워 둔 동안의 문구 — 정족수가 차야 총회가 열린다는 사실만 말한다. */
 const DEFAULT_SLOGAN = '모이면, 시작됩니다.';
@@ -45,7 +45,8 @@ export function AssemblyHero({ info, quorum, isLoading, isStale }: Props) {
               PLAIN_TEXT_CLASS,
             )}
           >
-            {info?.slogan ?? DEFAULT_SLOGAN}
+            {/* 받기 전에는 자리만 둔다 — 관리자가 적은 슬로건으로 문구가 바뀌어 보이지 않게 한다. */}
+            {info ? (info.slogan ?? DEFAULT_SLOGAN) : '\u00a0'}
           </p>
           {message !== null && (
             <div className="mt-2 max-w-2xl md:mt-3">

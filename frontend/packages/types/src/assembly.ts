@@ -119,6 +119,8 @@ export type TaxiPot = {
   transport: AssemblyTransport;
   /** 탄 시각. */
   departAt: KstWallClockString;
+  /** 재학생이 적은 교통비(원). 이 칸이 생기기 전에 올라온 글은 null. */
+  fare: number | null;
   note: string | null;
   status: 'OPEN' | 'MATCHED';
   currentMembers: number;
@@ -143,6 +145,7 @@ export type CreateTaxiPotPayload = {
   origin: string;
   destination: string;
   departAt: KstWallClockString;
+  fare: number;
   openChatUrl: string;
   note: string | null;
 };
