@@ -32,7 +32,7 @@ export function StatusTimeline({ history, submittedAt }: Props) {
                     ← {APPLICATION_STATUS_LABEL[item.previousStatus]}
                   </span>
                 </p>
-                <p className="break-words text-xs text-charcoal-3">
+                <p className="break-words text-xs text-charcoal-3 max-md:text-[13px]">
                   {item.changedByName} ·{' '}
                   {formatDateTimeKst(item.changedAt)}
                 </p>
@@ -50,7 +50,7 @@ export function StatusTimeline({ history, submittedAt }: Props) {
             <p className="text-sm text-charcoal-2">
               {APPLICATION_STATUS_LABEL.SUBMITTED}
             </p>
-            <p className="text-xs text-charcoal-3">
+            <p className="text-xs text-charcoal-3 max-md:text-[13px]">
               {formatDateTimeKst(submittedAt)}
             </p>
           </div>
