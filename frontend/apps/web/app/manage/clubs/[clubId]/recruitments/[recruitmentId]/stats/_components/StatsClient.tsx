@@ -8,6 +8,7 @@ import {
   useRecruitmentStatsFunnelQuery,
   useRecruitmentDetailQuery,
 } from '@duing/hooks';
+import { cn } from '../../../../../../../_lib/cn';
 import { toRoute } from '../../../../../../../_lib/route';
 import { SummaryCards } from './SummaryCards';
 import { DailyLineChart } from './DailyLineChart';
@@ -59,11 +60,14 @@ export function StatsClient({ params }: StatsClientProps) {
     return (
       <div className="mx-auto max-w-3xl px-6 py-10">
         <div className="mb-8 flex flex-col gap-1">
-          <Link href={detailPath} className="inline-flex items-center gap-1 text-sm text-charcoal-3 hover:text-charcoal">
+          <Link href={detailPath} className="inline-flex items-center gap-1 text-sm text-charcoal-3 hover:text-charcoal max-md:hidden">
             <ArrowLeft size={14} aria-hidden />
             모집 상세로 돌아가기
           </Link>
-          <h1 className="text-xl font-bold text-ink-deep">{`통계 — ${recruitmentTitle}`}</h1>
+          <h1 className="text-xl font-bold text-ink-deep">
+            <span className="max-md:sr-only">통계 — </span>
+            {recruitmentTitle}
+          </h1>
         </div>
         <div className="rounded-xl bg-paper px-6 py-8 text-center forced-colors:border">
           <p className="text-sm text-charcoal-2">
@@ -83,13 +87,21 @@ export function StatsClient({ params }: StatsClientProps) {
       <div className="mb-8 flex flex-col gap-1">
         <Link
           href={toRoute(`/manage/clubs/${clubId}/recruitments/${recruitmentId}`)}
-          className="inline-flex items-center gap-1 text-sm text-charcoal-3 hover:text-charcoal"
+          className="inline-flex items-center gap-1 text-sm text-charcoal-3 hover:text-charcoal max-md:hidden"
         >
           <ArrowLeft size={14} aria-hidden />
           모집 상세로 돌아가기
         </Link>
-        <h1 className="text-xl font-bold text-ink-deep">
-          {isHeaderLoading ? '통계' : `통계 — ${recruitmentTitle}`}
+        {/* 모바일 헤더에 '통계' 가 있어 본문에는 모집 제목만 보인다. */}
+        <h1 className={cn('text-xl font-bold text-ink-deep', isHeaderLoading && 'max-md:sr-only')}>
+          {isHeaderLoading ? (
+            '통계'
+          ) : (
+            <>
+              <span className="max-md:sr-only">통계 — </span>
+              {recruitmentTitle}
+            </>
+          )}
         </h1>
       </div>
 

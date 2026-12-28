@@ -122,14 +122,14 @@ export function AdminClubDetailPage({ clubId }: Props) {
 
   return (
     <main className="max-w-layout mx-auto px-4 sm:px-6 md:px-10 py-10">
-      <header className="mb-6 flex flex-wrap items-center gap-3">
-        <Link href="/admin/clubs" className="inline-flex items-center gap-1 text-[13px] text-charcoal-2 hover:text-ink">
+      <header className={cn('mb-6 flex flex-wrap items-center gap-3', !club && 'max-md:hidden')}>
+        <Link href="/admin/clubs" className="inline-flex items-center gap-1 text-[13px] text-charcoal-2 hover:text-ink max-md:hidden">
           <ArrowLeft size={14} aria-hidden />
           동아리 목록
         </Link>
         {club && (
           <>
-            <h1 className="text-[22px] font-bold text-ink">{club.name}</h1>
+            <h1 className="text-[20px] font-bold text-ink md:text-[22px]">{club.name}</h1>
             <div className="flex items-center gap-2">
               <span
                 className={cn(

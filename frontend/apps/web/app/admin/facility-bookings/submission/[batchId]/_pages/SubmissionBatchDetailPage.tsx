@@ -103,7 +103,7 @@ export function SubmissionBatchDetailPage({ batchId }: Props) {
 
   return (
     <main className="max-w-layout mx-auto px-4 py-10 sm:px-6 md:px-10">
-      <div className="mb-6">
+      <div className="mb-6 max-md:hidden">
         <Link href={submissionListRoute(detail?.batch)} className="inline-flex items-center gap-1 text-[13px] text-charcoal-2 hover:text-ink">
           <ArrowLeft size={14} aria-hidden />
           {backLabel}
@@ -145,7 +145,7 @@ export function SubmissionBatchDetailPage({ batchId }: Props) {
             <div className="mb-6 space-y-3">
               <div className="flex flex-wrap items-center gap-3">
                 {/* 메모=제목 승격(개편 스펙 §7) — 메모가 있으면 제목, 제출번호는 서브 표기로 내린다. */}
-                <h1 className="text-[22px] font-bold text-ink">{batchTitle(detail.batch)}</h1>
+                <h1 className="text-[20px] font-bold text-ink md:text-[22px]">{batchTitle(detail.batch)}</h1>
                 {batchTitle(detail.batch) !== detail.batch.submissionNo && (
                   <span className="tabular-nums text-xs text-charcoal-3">{detail.batch.submissionNo}</span>
                 )}

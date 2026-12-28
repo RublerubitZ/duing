@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import type { FacilityBookingSummary } from '@duing/types';
 import { useClubFacilityBookingsQuery, useManagedClubsQuery } from '@duing/hooks';
+import { cn } from '@/app/_lib/cn';
 import { toRoute } from '@/app/_lib/route';
 import { MANAGE_TAB_KEYS, MANAGE_TAB_LABELS, manageTabOf, type ManageTabKey } from '../_lib/bookingTabs';
 import { BookingDetailModal } from './BookingDetailModal';
@@ -58,7 +59,7 @@ export function FacilityBookingsView({
     // 대시보드와 같은 컨테이너 — 이 화면만 폭 제한·여백 없이 화면 끝까지 붙어 있었다.
     <section className="mx-auto max-w-5xl px-6 py-8">
       <header>
-        <h1 className="text-2xl tracking-tightx text-ink-deep">시설 예약 현황</h1>
+        <h1 className="text-2xl tracking-tightx text-ink-deep max-md:sr-only">시설 예약 현황</h1>
         {isKnownNonCentral && (
           <p className="mt-2 text-sm text-charcoal-2">
             시설 예약은 중앙동아리만 신청할 수 있어요.
@@ -67,7 +68,7 @@ export function FacilityBookingsView({
         )}
       </header>
 
-      <div className="mt-5 flex gap-1" role="tablist" aria-label="예약 상태 필터">
+      <div className={cn('mt-5 flex gap-1', !isKnownNonCentral && 'max-md:mt-0')} role="tablist" aria-label="예약 상태 필터">
         {MANAGE_TAB_KEYS.map((tabKey) => {
           const isActive = activeTab === tabKey;
           const count = tabKey === 'ACTIVE' ? grouped.active.length : grouped.past.length;

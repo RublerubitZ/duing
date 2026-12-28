@@ -41,7 +41,7 @@ export default function ClubPhotosPage({
 
   const pageHeader = (
     <header className="mb-6">
-      <h1 className="text-xl font-bold text-ink">활동 피드</h1>
+      <h1 className="text-xl font-bold text-ink max-md:sr-only">활동 피드</h1>
       <p className="mt-1 text-[13px] text-charcoal-2">
         대표 활동 6개와 전체 활동 사진을 관리하고, 학생에게 보일 모습을 미리 확인하세요.
       </p>

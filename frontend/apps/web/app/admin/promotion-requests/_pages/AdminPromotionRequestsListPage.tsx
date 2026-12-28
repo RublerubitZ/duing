@@ -58,7 +58,7 @@ function AdminPromotionRequestsList({ initialStatus }: { initialStatus: Promotio
   return (
     <main className="max-w-layout mx-auto px-4 sm:px-6 md:px-10 py-10">
       <header className="mb-6">
-        <h1 className="text-[22px] font-bold text-ink">홍보 요청 관리</h1>
+        <h1 className="text-[22px] font-bold text-ink max-md:sr-only">홍보 요청 관리</h1>
         <p className="mt-1 text-[13.5px] text-charcoal-2">
           접수된 동아리 홍보 요청을 확인하고 처리합니다.
         </p>
