@@ -8,6 +8,7 @@ import type { ClubHeroActivity, ClubPhoto, ManagedClub } from '@duing/types';
 import { createApiClient } from '@duing/api';
 import { ApiClientProvider } from '@duing/hooks';
 
+import { closestEdge } from '@/app/manage/clubs/[clubId]/photos/_components/ActivityHeroSection';
 import ClubPhotosPage from '@/app/manage/clubs/[clubId]/photos/page';
 import { ManageMobileHeader } from '@/app/manage/_components/ManageMobileHeader';
 
@@ -101,7 +102,7 @@ const card = (slot: number) => {
   if (!cardElement) throw new Error(`대표 활동 ${slot} 카드가 없다`);
   return within(cardElement);
 };
-/** 전체 활동 사진의 첫 사진 — 대표 활동으로 쓰이지 않은 40번은 둘째다. */
+/** 전체 활동 사진의 같은 이름 버튼들 — 첫째(10번)는 대표 활동으로 쓰이고, 둘째(40번)는 아니다. */
 const photoButtons = (name: string) => screen.getAllByRole('button', { name });
 
 describe('활동 피드 — 모바일', () => {
@@ -153,6 +154,21 @@ describe('활동 피드 — 모바일', () => {
     await waitFor(() => expect(requests).toEqual(['PATCH /hero-activities/1 {"clubPhotoId":40}']));
   });
 
+  it('사진 교체가 실패하면 창이 닫힌 뒤 목록 위에서 알린다', async () => {
+    server.use(
+      http.patch('*/clubs/1/hero-activities/:id', () =>
+        HttpResponse.json({ ok: false, message: '이미 쓰인 사진입니다', data: null }, { status: 409 })),
+    );
+    await renderPage();
+    fireEvent.click(card(3).getByRole('button', { name: '사진 교체' }));
+    const picker = await screen.findByRole('dialog', { name: '대표 활동 사진 선택' });
+    passDoubleTapWindow();
+    fireEvent.click(within(picker).getByRole('button', { name: '이 사진 선택' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('이미 쓰인 사진입니다');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
   it('삭제와 캡션 창도 막 열린 동안은 눌리지 않고, 그 뒤에는 한 번만 나간다', async () => {
     await renderPage();
     fireEvent.click(photoButtons('사진 삭제')[1]!);
@@ -180,5 +196,34 @@ describe('활동 피드 — 모바일', () => {
     fireEvent.click(free!);
     expect(card(2).getByRole('textbox', { name: '제목' })).toBeInTheDocument();
     expect(card(2).queryByRole('button', { name: '비우기' })).not.toBeInTheDocument();
+  });
+});
+
+describe('대표 활동을 끌어 놓을 자리 — 모바일', () => {
+  const rect = (top: number, height: number) => ({ top, height, bottom: top + height, left: 16, right: 374, width: 358 });
+  // 실제 화면의 높이 — 채운 카드 503, 빈 칸 130, 사이 12.
+  const CARDS = { filled2: rect(0, 503), empty3: rect(515, 130), filled4: rect(657, 503), empty5: rect(1172, 130) };
+  const droppableContainers = Object.keys(CARDS).map((id) => ({
+    id, key: id, disabled: false, data: { current: {} }, node: { current: null }, rect: { current: null },
+  }));
+  /** 4번 카드를 집어 끄는 중 — 끌려다니는 것은 56px 한 줄이다. */
+  const cardUnder = (lineTop: number) =>
+    closestEdge({
+      active: { id: 'filled4', data: { current: {} }, rect: { current: { initial: null, translated: null } } },
+      collisionRect: rect(lineTop, 56),
+      droppableRects: new Map(Object.entries(CARDS)),
+      droppableContainers,
+      pointerCoordinates: null,
+    })[0]?.id;
+
+  it('건드리기만 하면 제자리고, 빈 칸에 걸치면 빈 칸이다', () => {
+    expect(cardUnder(657)).toBe('filled4');
+    expect(cardUnder(600)).toBe('empty3');
+    expect(cardUnder(440)).toBe('filled2');
+  });
+
+  it('키보드는 위끝이나 아래끝을 맞춰 움직인다', () => {
+    expect(cardUnder(515)).toBe('empty3');
+    expect(cardUnder(1246)).toBe('empty5');
   });
 });

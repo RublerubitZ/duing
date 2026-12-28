@@ -145,8 +145,10 @@ export function HeroActivityEditor({
   // deleteError 는 확인 모달 안에서 보여주므로 편집 영역 표시에서는 제외한다.
   const displayError = validationError ?? mutationError;
 
+  // key: 폭이 바뀌어 순서가 달라져도 초점이 저장에서 비우기로 옮겨 가지 않게 한다.
   const saveButton = (
     <button
+      key="save"
       type="button"
       onClick={handleSave}
       disabled={isSaving}
@@ -156,12 +158,13 @@ export function HeroActivityEditor({
     </button>
   );
   const replaceButton = (
-    <button type="button" onClick={onPickPhoto} className="btn btn-secondary btn-sm max-md:min-h-11">
+    <button key="replace" type="button" onClick={onPickPhoto} className="btn btn-secondary btn-sm max-md:min-h-11">
       사진 교체
     </button>
   );
   const clearButton = hero !== null && (
     <button
+      key="clear"
       type="button"
       onClick={() => {
         setValidationError(null);

@@ -20,8 +20,11 @@ import { Plus } from 'lucide-react';
 import type { ClubPhoto } from '@duing/types';
 import { useCreatePhotoMutation, useFileUploadMutation, useReorderPhotosMutation } from '@duing/hooks';
 import { IMAGE_UPLOAD_POLICY, validateImageFile } from '@/app/_components/imageUploadPolicy';
+import { cn } from '@/app/_lib/cn';
+import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
 import { Spinner } from '@/components/loading/Spinner';
 import { ActivityPhotoCard } from './ActivityPhotoCard';
+import { MOBILE_DRAG_START, MOBILE_STICKY_ERROR_CLASS } from './mobileFeed';
 
 const REORDER_DEBOUNCE_MS = 1000;
 
@@ -45,6 +48,7 @@ export function ActivityPhotoGrid({
   promoteDisabled = false,
   usedPhotoIds = [],
 }: Props) {
+  const isBelowMd = useIsBelowMd();
   // 드래그로 즉시 갱신되는 로컬 순서. server 갱신 성공 후 props 가 동기화될 때까지 사용.
   const [order, setOrder] = useState(photos);
   const [reorderError, setReorderError] = useState<string | null>(null);
@@ -74,7 +78,7 @@ export function ActivityPhotoGrid({
   );
 
   const sensors = useSensors(
-    useSensor(PointerSensor),
+    useSensor(PointerSensor, isBelowMd ? MOBILE_DRAG_START : undefined),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
 
@@ -121,7 +125,11 @@ export function ActivityPhotoGrid({
 
   return (
     <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-      {reorderError && <p className="mb-2 text-[11.5px] text-coral-deep max-md:text-[13px]">{reorderError}</p>}
+      {reorderError && (
+        <p role="alert" className={cn('mb-2 text-[11.5px] text-coral-deep', MOBILE_STICKY_ERROR_CLASS)}>
+          {reorderError}
+        </p>
+      )}
       <SortableContext items={order.map((photo) => photo.id)} strategy={rectSortingStrategy}>
         <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
           {order.map((photo) => (

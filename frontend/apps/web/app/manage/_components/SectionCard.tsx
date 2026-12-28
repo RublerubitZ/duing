@@ -17,7 +17,7 @@ export function SectionCard({ number, title, description, mobile, children }: Se
     <section
       className={cn(
         'mb-4 rounded-[18px] bg-white p-[22px] forced-colors:border',
-        mobile === 'flat' && 'max-md:bg-transparent max-md:p-0',
+        mobile === 'flat' && 'max-md:bg-transparent max-md:p-0 max-md:forced-colors:border-0',
         mobile === 'compact' && 'max-md:p-4',
       )}
     >
