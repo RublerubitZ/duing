@@ -232,11 +232,20 @@ export function CalendarPage({ renderedTodayIso }: Props) {
   const viewMonthPrefix = yearMonth;
   const inMonth = (iso: string) => iso.startsWith(viewMonthPrefix);
 
+  // 여러 날 일정은 날마다 한 칸씩 펼쳐져 온다 — 건수는 원본(sourceType-sourceId) 단위로 센다.
+  const monthKinds = [
+    ...new Map(
+      events
+        .filter((event) => inMonth(event.date))
+        .map((event) => [`${event.sourceType}-${event.sourceId}`, event.kind]),
+    ).values(),
+  ];
+  const countKind = (kind: EventKind) => monthKinds.filter((monthKind) => monthKind === kind).length;
   const stats = {
-    total:    events.filter((event) => inMonth(event.date)).length,
-    system:   events.filter((event) => inMonth(event.date) && event.kind === 'system').length,
-    deadline: events.filter((event) => inMonth(event.date) && event.kind === 'deadline').length,
-    event:    events.filter((event) => inMonth(event.date) && event.kind === 'event').length,
+    total: monthKinds.length,
+    system: countKind('system'),
+    deadline: countKind('deadline'),
+    event: countKind('event'),
   };
 
   const dayEvents = (eventsByDate[selectedDate] || []).slice().sort(

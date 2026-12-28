@@ -54,6 +54,13 @@ describe('buildUpcoming', () => {
     expect(result[0]?.date).toBe('2026-08-10');
   });
 
+  it('어제 시작해 내일 끝나는 동아리 일정은 오늘 자리에 한 번만 나온다', () => {
+    const events = ['2026-08-02', today, '2026-08-04'].map((date) =>
+      makeEvent({ date, sourceId: 7, sourceType: 'clubEvent', kind: 'event' }),
+    );
+    expect(buildUpcoming(events, today, ALL_KINDS).map((event) => event.date)).toEqual([today]);
+  });
+
   it('sourceType 이 다르면 sourceId 가 같아도 별개로 센다', () => {
     const events = [
       makeEvent({ date: '2026-08-10', sourceId: 5, sourceType: 'global' }),

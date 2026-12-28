@@ -62,6 +62,7 @@ export function toCalEvent_clubEvent(
     time: formatRange(item.startAt, item.endAt),
     place: item.location ?? '',
     club: club.clubName,
+    span: spanDays(item.startAt, item.endAt),
   };
 }
 
