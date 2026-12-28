@@ -89,7 +89,7 @@ export function RecordPaymentDialog({
     <Dialog open onOpenChange={(open) => !open && !isPending && onClose()}>
       <FeeDialogContent
         title="납부 기록"
-        description={`${memberName} · ${bill.billingPeriod} 청구에 납부 내역을 기록합니다.`}
+        description={<>{memberName} · {bill.billingPeriod} 청구에 납부 내역을 기록합니다.</>}
         busy={isPending}
       >
 

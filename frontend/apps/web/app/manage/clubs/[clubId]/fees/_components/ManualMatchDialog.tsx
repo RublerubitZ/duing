@@ -106,7 +106,12 @@ export function ManualMatchDialog({
     <Dialog open onOpenChange={(open) => !open && !approveMatch.isPending && onClose()}>
       <FeeDialogContent
         title="부원 선택 후 매칭"
-        description={`입금 ${formatWon(depositAmount)}을 어느 부원·청구에 적용할지 선택하세요.${counterparty ? ` (입금자 ${counterparty})` : ''}`}
+        description={
+          <>
+            입금 {formatWon(depositAmount)}을 어느 부원·청구에 적용할지 선택하세요.
+            {counterparty && ` (입금자 ${counterparty})`}
+          </>
+        }
         busy={approveMatch.isPending}
       >
 

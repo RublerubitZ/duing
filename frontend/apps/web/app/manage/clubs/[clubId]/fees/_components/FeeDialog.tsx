@@ -52,8 +52,9 @@ export function FeeDialogContent({ title, description, busy, children }: FeeDial
         <DialogDescription className="text-sm text-charcoal-2 max-md:px-5 max-md:pb-4">{description}</DialogDescription>
       </DialogHeader>
 
-      {/* space-y 가 아니라 gap — space-y 는 안쪽 fixed 확인 창에도 위 여백을 얹는다. 아래 여백은 버튼 줄이 있으면 그 줄이 갖는다. */}
-      <div className="md:contents max-md:flex max-md:flex-col max-md:gap-4 max-md:px-5 max-md:pb-[calc(1.25rem+env(safe-area-inset-bottom))] max-md:has-[[data-fee-dialog-footer]]:pb-0">
+      {/* space-y 가 아니라 gap — space-y 는 안쪽 fixed 확인 창에도 위 여백을 얹는다. 아래 여백은 버튼 줄이 있으면 그 줄이 갖는다.
+          날짜 칸: 아이폰의 기본 모양은 폭 100% 에 안쪽 여백을 더해 시트 밖으로 넘치고, 모양을 없애면 빈 칸이 납작해진다. */}
+      <div className="md:contents max-md:flex max-md:flex-col max-md:gap-4 max-md:px-5 max-md:pb-[calc(1.25rem+env(safe-area-inset-bottom))] max-md:has-[[data-fee-dialog-footer]]:pb-0 max-md:[&_input[type=date]]:min-h-[46px] max-md:[&_input[type=date]]:appearance-none">
         {children}
       </div>
     </DialogContent>

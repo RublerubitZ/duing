@@ -74,17 +74,13 @@ function summary(over: Partial<FeeBillSummary> = {}): FeeBillSummary {
 
 let bills: FeeBill[] = [];
 let feeSummary = summary();
-let summaryRequests = 0;
 let isDesktop = false;
 const widthListeners = new Set<() => void>();
 const server = setupServer(
   http.get(BILLS_URL, () =>
     json({ content: bills, page: 0, size: 20, totalElements: bills.length, totalPages: 1, hasNext: false }),
   ),
-  http.get(`${BILLS_URL}/summary`, () => {
-    summaryRequests += 1;
-    return json(feeSummary);
-  }),
+  http.get(`${BILLS_URL}/summary`, () => json(feeSummary)),
   http.get(`*/clubs/${CLUB_ID}/members`, () => json([MEMBER])),
 );
 
@@ -92,8 +88,8 @@ beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 beforeEach(() => {
   bills = [bill()];
   feeSummary = summary();
-  summaryRequests = 0;
   isDesktop = false;
+  widthListeners.clear();
   vi.stubGlobal('matchMedia', (query: string) => ({
     matches: query.includes('min-width') && isDesktop,
     media: query,
@@ -164,6 +160,21 @@ describe('회비 청구(모바일) — 카드', () => {
     expect(shown).toEqual(actions);
     expect(within(card).getByText(amount)).toBeInTheDocument();
     expect(card).toHaveTextContent('2026-2학기 · 마감 2026.10.15');
+  });
+
+  it('취소는 그 청구의 확인 창을, 내역은 그 부원의 납부 내역을 연다', async () => {
+    server.use(http.get(`${BILLS_URL}/100/payments`, () => json([])));
+    renderFees(<BillList clubId={CLUB_ID} />);
+    const card = await findCard();
+
+    await userEvent.click(within(card).getByRole('button', { name: '취소' }));
+    const confirm = screen.getByRole('alertdialog', { name: '청구 취소 확인' });
+    expect(confirm).toHaveTextContent('김민지');
+    expect(confirm).toHaveTextContent('2026-2학기');
+    await userEvent.click(within(confirm).getByRole('button', { name: '닫기' }));
+
+    await userEvent.click(within(card).getByRole('button', { name: '내역' }));
+    expect(await screen.findByRole('dialog', { name: '납부 내역 · 김민지' })).toBeInTheDocument();
   });
 
   it('떠난 부원은 번호로 보인다', async () => {
@@ -253,11 +264,8 @@ describe('회비 헤더 요약', () => {
 
   it('데스크탑에서는 헤더가 숨어 있으므로 조회하지 않는다', async () => {
     isDesktop = true;
-    const { container } = renderFees(<FeesHeaderSummary clubId={CLUB_ID} />);
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    });
+    const { queryClient, container } = renderFees(<FeesHeaderSummary clubId={CLUB_ID} />);
     expect(container).toBeEmptyDOMElement();
-    expect(summaryRequests).toBe(0);
+    expect(queryClient.getQueryCache().getAll()).toHaveLength(0);
   });
 });

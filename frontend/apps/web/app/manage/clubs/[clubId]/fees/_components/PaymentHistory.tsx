@@ -33,8 +33,8 @@ export function PaymentHistory({ clubId, bill, memberName, onClose }: PaymentHis
   return (
     <Dialog open onOpenChange={(open) => !open && !voiding && onClose()}>
       <FeeDialogContent
-        title={`납부 내역 · ${memberName}`}
-        description={`${bill.billingPeriod} 청구의 납부 기록입니다. 취소된 기록도 함께 표시됩니다.`}
+        title={<>납부 내역 · {memberName}</>}
+        description={<>{bill.billingPeriod} 청구의 납부 기록입니다. 취소된 기록도 함께 표시됩니다.</>}
         busy={voiding}
       >
 

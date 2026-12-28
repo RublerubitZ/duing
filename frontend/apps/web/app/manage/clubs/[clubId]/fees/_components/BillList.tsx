@@ -38,8 +38,9 @@ type BillListProps = {
 
 const PAGE_SIZE = 20;
 
+// h-11: 아이폰의 기본 선택 칸은 min-height 를 무시한다.
 const inputCls =
-  'rounded-md border border-field px-3 py-2 text-sm outline-none transition-colors focus-visible:border-ink focus-visible:ring-1 focus-visible:ring-ink max-md:min-h-11 max-md:w-full';
+  'rounded-md border border-field px-3 py-2 text-sm outline-none transition-colors focus-visible:border-ink focus-visible:ring-1 focus-visible:ring-ink max-md:h-11 max-md:w-full';
 
 // 부원 검색 드롭다운에 한 번에 보여줄 최대 결과 수.
 const MEMBER_SEARCH_LIMIT = 8;
