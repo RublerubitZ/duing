@@ -17,11 +17,15 @@ import com.duing.domain.user.entity.Grade;
 import com.duing.domain.user.entity.UserRole;
 import com.duing.domain.user.repository.UserRepository;
 import com.duing.global.auth.JwtTokenProvider;
+import com.duing.global.file.FilePurpose;
+import com.duing.global.file.entity.UploadedObject;
+import com.duing.global.file.repository.UploadedObjectRepository;
 import com.duing.common.IntegrationTestBase;
 import com.duing.common.TestcontainersConfiguration;
 import io.restassured.RestAssured;
 import io.restassured.http.ContentType;
 import java.lang.reflect.Field;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
@@ -45,6 +49,7 @@ class ClubPhotoControllerTest extends IntegrationTestBase {
     @Autowired ClubRepository clubRepository;
     @Autowired ClubMemberRepository clubMemberRepository;
     @Autowired ClubPhotoRepository clubPhotoRepository;
+    @Autowired UploadedObjectRepository uploadedObjectRepository;
     @Autowired JwtTokenProvider jwtTokenProvider;
 
     private final AtomicLong sequence = new AtomicLong(System.nanoTime());
@@ -76,16 +81,21 @@ class ClubPhotoControllerTest extends IntegrationTestBase {
     @Test
     @DisplayName("OFFICER 가 POST 하면 201 과 photoId 를 반환한다")
     void officerCreatesReturns201() {
+        String storageKey = FilePurpose.PHOTO.directory() + "/k.jpg";
+        uploadedObjectRepository.save(
+                UploadedObject.pending(storageKey, FilePurpose.PHOTO, officerUser.getId(), Instant.now()));
+        String photoUrl = "/files/stub/" + storageKey;
+
         RestAssured
                 .given()
                     .header(HttpHeaders.AUTHORIZATION, "Bearer " + officerToken)
                     .contentType(ContentType.JSON)
-                    .body(Map.of("storageKey", "k.jpg", "caption", "사진"))
+                    .body(Map.of("storageKey", photoUrl, "caption", "사진"))
                 .when()
                     .post("/api/v1/clubs/{clubId}/photos", club.getId())
                 .then()
                     .statusCode(HttpStatus.CREATED.value())
-                    .body("data.storageKey", org.hamcrest.Matchers.equalTo("k.jpg"))
+                    .body("data.storageKey", org.hamcrest.Matchers.equalTo(photoUrl))
                     .body("data.caption", org.hamcrest.Matchers.equalTo("사진"))
                     .body("data.displayOrder", org.hamcrest.Matchers.equalTo(0));
     }

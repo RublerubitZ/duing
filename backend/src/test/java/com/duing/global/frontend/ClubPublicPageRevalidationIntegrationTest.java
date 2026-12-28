@@ -58,10 +58,14 @@ import com.duing.domain.user.entity.User;
 import com.duing.domain.user.repository.UserRepository;
 import com.duing.domain.user.service.UserService;
 import com.duing.domain.user.service.dto.command.UpdateProfileCommand;
+import com.duing.global.file.FilePurpose;
+import com.duing.global.file.entity.UploadedObject;
+import com.duing.global.file.repository.UploadedObjectRepository;
 import com.duing.global.frontend.event.ClubPublicPageChangedEvent;
 import com.duing.global.monitoring.event.ClubClosedEvent;
 import com.duing.global.monitoring.event.ClubStatusChangedEvent;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -108,6 +112,7 @@ class ClubPublicPageRevalidationIntegrationTest extends IntegrationTestBase {
     @Autowired ClubService clubService;
     @Autowired ClubClosureService clubClosureService;
     @Autowired ClubPhotoService clubPhotoService;
+    @Autowired UploadedObjectRepository uploadedObjectRepository;
     @Autowired ClubHeroActivityService clubHeroActivityService;
     @Autowired JdbcTemplate jdbcTemplate;
     @Autowired ClubMemberCommandService clubMemberCommandService;
@@ -149,6 +154,14 @@ class ClubPublicPageRevalidationIntegrationTest extends IntegrationTestBase {
         clubMemberRepository.save(ClubMember.asLeader(club, leader));
         jdbcTemplate.update("UPDATE club SET status = 'ACTIVE' WHERE id = ?", club.getId());
         return clubRepository.findById(club.getId()).orElseThrow();
+    }
+
+    /** 사진 등록은 본인이 사진 용도로 올린 이미지만 받는다 — 업로드 추적 행을 심고 그 URL 을 돌려준다. */
+    private String seedPhotoUpload(User uploader, String fileName) {
+        String storageKey = FilePurpose.PHOTO.directory() + "/" + fileName;
+        uploadedObjectRepository.save(
+                UploadedObject.pending(storageKey, FilePurpose.PHOTO, uploader.getId(), Instant.now()));
+        return "/files/stub/" + storageKey;
     }
 
     /** 한 줄 소개(tagline)만 바꾸는 수정 커맨드 — 나머지 필드는 null(변경 없음)이다. */
@@ -309,9 +322,9 @@ class ClubPublicPageRevalidationIntegrationTest extends IntegrationTestBase {
         Club club = saveActiveClubLedBy(leader, "상세재생성사진동아리");
 
         Long firstPhotoId = clubPhotoService.create(new CreateClubPhotoCommand(
-                club.getId(), leader.getId(), "first.jpg", "첫 사진", 100, 100)).id();
+                club.getId(), leader.getId(), seedPhotoUpload(leader, "first.jpg"), "첫 사진", 100, 100)).id();
         Long secondPhotoId = clubPhotoService.create(new CreateClubPhotoCommand(
-                club.getId(), leader.getId(), "second.jpg", "둘째 사진", 100, 100)).id();
+                club.getId(), leader.getId(), seedPhotoUpload(leader, "second.jpg"), "둘째 사진", 100, 100)).id();
         assertThat(club.getId()).isNotIn(leader.getId(), firstPhotoId, secondPhotoId);
         clubPhotoService.reorder(new ReorderClubPhotosCommand(club.getId(), leader.getId(), List.of(
                 new PhotoOrder(secondPhotoId, 0), new PhotoOrder(firstPhotoId, 1))));
@@ -338,9 +351,9 @@ class ClubPublicPageRevalidationIntegrationTest extends IntegrationTestBase {
 
         // 사진 등록도 같은 이벤트를 낸다 — 아래 횟수는 사진 2건을 포함해 센다.
         Long firstPhotoId = clubPhotoService.create(new CreateClubPhotoCommand(
-                club.getId(), leader.getId(), "hero-first.jpg", "첫 사진", 100, 100)).id();
+                club.getId(), leader.getId(), seedPhotoUpload(leader, "hero-first.jpg"), "첫 사진", 100, 100)).id();
         Long secondPhotoId = clubPhotoService.create(new CreateClubPhotoCommand(
-                club.getId(), leader.getId(), "hero-second.jpg", "둘째 사진", 100, 100)).id();
+                club.getId(), leader.getId(), seedPhotoUpload(leader, "hero-second.jpg"), "둘째 사진", 100, 100)).id();
         verify(frontendRevalidator, timeout(ASYNC_WAIT_MS).times(2)).revalidateWithoutAlert(detailPathOf(club));
 
         Long firstActivityId = clubHeroActivityService.create(new CreateHeroActivityCommand(
@@ -371,7 +384,7 @@ class ClubPublicPageRevalidationIntegrationTest extends IntegrationTestBase {
         User outsider = userRepository.save(UserFixture.unique());
         Club club = saveActiveClubLedBy(leader, "상세재생성대표활동거절동아리");
         Long photoId = clubPhotoService.create(new CreateClubPhotoCommand(
-                club.getId(), leader.getId(), "hero-reject.jpg", "사진", 100, 100)).id();
+                club.getId(), leader.getId(), seedPhotoUpload(leader, "hero-reject.jpg"), "사진", 100, 100)).id();
         verify(frontendRevalidator, timeout(ASYNC_WAIT_MS)).revalidateWithoutAlert(detailPathOf(club));
 
         assertThatThrownBy(() -> clubHeroActivityService.create(new CreateHeroActivityCommand(

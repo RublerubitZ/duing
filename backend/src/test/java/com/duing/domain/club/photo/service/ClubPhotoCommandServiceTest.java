@@ -26,11 +26,18 @@ import com.duing.domain.user.entity.Grade;
 import com.duing.domain.user.entity.UserRole;
 import com.duing.domain.user.repository.UserRepository;
 import com.duing.common.TestcontainersConfiguration;
+import com.duing.global.file.FilePurpose;
+import com.duing.global.file.entity.UploadedObject;
+import com.duing.global.file.exception.FileException;
+import com.duing.global.file.repository.UploadedObjectRepository;
 import java.lang.reflect.Field;
+import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.security.access.AccessDeniedException;
@@ -42,12 +49,15 @@ import org.springframework.context.annotation.Import;
 @Transactional
 class ClubPhotoCommandServiceTest {
 
+    private static final String STUB_PREFIX = "/files/stub/";
+
     @Autowired ClubPhotoService clubPhotoService;
     @Autowired ClubPhotoRepository clubPhotoRepository;
     @Autowired ClubRepository clubRepository;
     @Autowired ClubMemberRepository clubMemberRepository;
     @Autowired UserRepository userRepository;
     @Autowired ClubHeroActivityRepository clubHeroActivityRepository;
+    @Autowired UploadedObjectRepository uploadedObjectRepository;
 
     private final AtomicLong sequence = new AtomicLong(System.nanoTime());
 
@@ -59,9 +69,9 @@ class ClubPhotoCommandServiceTest {
         clubMemberRepository.save(ClubMember.of(club, officer, ClubMemberRole.OFFICER));
 
         Long firstId = clubPhotoService.create(new CreateClubPhotoCommand(
-                club.getId(), officer.getId(), "k1.jpg", "첫번째", 100, 100)).id();
+                club.getId(), officer.getId(), seedUpload(FilePurpose.PHOTO, officer), "첫번째", 100, 100)).id();
         Long secondId = clubPhotoService.create(new CreateClubPhotoCommand(
-                club.getId(), officer.getId(), "k2.jpg", "두번째", 100, 100)).id();
+                club.getId(), officer.getId(), seedUpload(FilePurpose.PHOTO, officer), "두번째", 100, 100)).id();
 
         assertThat(clubPhotoRepository.findById(firstId).orElseThrow().getDisplayOrder()).isEqualTo(0);
         assertThat(clubPhotoRepository.findById(secondId).orElseThrow().getDisplayOrder()).isEqualTo(1);
@@ -87,7 +97,7 @@ class ClubPhotoCommandServiceTest {
         clubMemberRepository.save(ClubMember.asLeader(club, leader));
 
         Long photoId = clubPhotoService.create(new CreateClubPhotoCommand(
-                club.getId(), leader.getId(), "pending.jpg", "보완 사진", 100, 100)).id();
+                club.getId(), leader.getId(), seedUpload(FilePurpose.PHOTO, leader), "보완 사진", 100, 100)).id();
 
         assertThat(clubPhotoRepository.findById(photoId)).isPresent();
     }
@@ -100,7 +110,7 @@ class ClubPhotoCommandServiceTest {
         clubMemberRepository.save(ClubMember.asLeader(club, leader));
 
         Long photoId = clubPhotoService.create(new CreateClubPhotoCommand(
-                club.getId(), leader.getId(), "rejected.jpg", "보완 사진", 100, 100)).id();
+                club.getId(), leader.getId(), seedUpload(FilePurpose.PHOTO, leader), "보완 사진", 100, 100)).id();
 
         assertThat(clubPhotoRepository.findById(photoId)).isPresent();
     }
@@ -119,6 +129,33 @@ class ClubPhotoCommandServiceTest {
                 .hasMessage("운영 종료된 동아리입니다.");
     }
 
+    @ParameterizedTest
+    @EnumSource(value = ClubStatus.class, names = {"ACTIVE", "PENDING_APPROVAL", "REJECTED"})
+    @DisplayName("외부 주소는 동아리 상태와 무관하게 사진으로 등록할 수 없다")
+    void externalUrlIsRejected(ClubStatus clubStatus) throws Exception {
+        User leader = saveUser("외부주소리더");
+
+        assertPhotoRejected(clubStatus, leader, "https://evil.example.com/club/photo/tracker.png");
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ClubStatus.class, names = {"ACTIVE", "PENDING_APPROVAL", "REJECTED"})
+    @DisplayName("본인이 올렸어도 다른 용도(로고)로 올린 이미지는 사진으로 등록할 수 없다")
+    void uploadForOtherPurposeIsRejected(ClubStatus clubStatus) throws Exception {
+        User leader = saveUser("로고리더");
+
+        assertPhotoRejected(clubStatus, leader, seedUpload(FilePurpose.LOGO, leader));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ClubStatus.class, names = {"ACTIVE", "PENDING_APPROVAL", "REJECTED"})
+    @DisplayName("다른 사람이 사진 용도로 올린 이미지는 사진으로 등록할 수 없다")
+    void uploadByOtherUserIsRejected(ClubStatus clubStatus) throws Exception {
+        User leader = saveUser("남의사진리더");
+
+        assertPhotoRejected(clubStatus, leader, seedUpload(FilePurpose.PHOTO, saveUser("다른사람")));
+    }
+
     @Test
     @DisplayName("updateCaption 은 caption 만 변경한다")
     void updateCaptionChangesOnlyCaption() throws Exception {
@@ -126,7 +163,7 @@ class ClubPhotoCommandServiceTest {
         Club club = saveActiveClub("두잉포토3");
         clubMemberRepository.save(ClubMember.asLeader(club, leader));
         Long photoId = clubPhotoService.create(new CreateClubPhotoCommand(
-                club.getId(), leader.getId(), "k.jpg", "원본", 1, 1)).id();
+                club.getId(), leader.getId(), seedUpload(FilePurpose.PHOTO, leader), "원본", 1, 1)).id();
 
         clubPhotoService.updateCaption(new UpdateClubPhotoCommand(
                 club.getId(), leader.getId(), photoId, "수정됨"));
@@ -145,7 +182,7 @@ class ClubPhotoCommandServiceTest {
         clubMemberRepository.save(ClubMember.asLeader(clubA, leader));
         clubMemberRepository.save(ClubMember.asLeader(clubB, leader));
         Long photoInB = clubPhotoService.create(new CreateClubPhotoCommand(
-                clubB.getId(), leader.getId(), "kb.jpg", null, null, null)).id();
+                clubB.getId(), leader.getId(), seedUpload(FilePurpose.PHOTO, leader), null, null, null)).id();
 
         assertThatThrownBy(() -> clubPhotoService.updateCaption(new UpdateClubPhotoCommand(
                 clubA.getId(), leader.getId(), photoInB, "x"
@@ -159,11 +196,11 @@ class ClubPhotoCommandServiceTest {
         Club club = saveActiveClub("두잉포토5");
         clubMemberRepository.save(ClubMember.asLeader(club, leader));
         Long p1 = clubPhotoService.create(new CreateClubPhotoCommand(
-                club.getId(), leader.getId(), "1.jpg", null, null, null)).id();
+                club.getId(), leader.getId(), seedUpload(FilePurpose.PHOTO, leader), null, null, null)).id();
         Long p2 = clubPhotoService.create(new CreateClubPhotoCommand(
-                club.getId(), leader.getId(), "2.jpg", null, null, null)).id();
+                club.getId(), leader.getId(), seedUpload(FilePurpose.PHOTO, leader), null, null, null)).id();
         Long p3 = clubPhotoService.create(new CreateClubPhotoCommand(
-                club.getId(), leader.getId(), "3.jpg", null, null, null)).id();
+                club.getId(), leader.getId(), seedUpload(FilePurpose.PHOTO, leader), null, null, null)).id();
 
         clubPhotoService.reorder(new ReorderClubPhotosCommand(
                 club.getId(), leader.getId(),
@@ -181,9 +218,9 @@ class ClubPhotoCommandServiceTest {
         Club club = saveActiveClub("두잉포토6");
         clubMemberRepository.save(ClubMember.asLeader(club, leader));
         Long p1 = clubPhotoService.create(new CreateClubPhotoCommand(
-                club.getId(), leader.getId(), "1.jpg", null, null, null)).id();
+                club.getId(), leader.getId(), seedUpload(FilePurpose.PHOTO, leader), null, null, null)).id();
         Long p2 = clubPhotoService.create(new CreateClubPhotoCommand(
-                club.getId(), leader.getId(), "2.jpg", null, null, null)).id();
+                club.getId(), leader.getId(), seedUpload(FilePurpose.PHOTO, leader), null, null, null)).id();
 
         assertThatThrownBy(() -> clubPhotoService.reorder(new ReorderClubPhotosCommand(
                 club.getId(), leader.getId(),
@@ -201,9 +238,9 @@ class ClubPhotoCommandServiceTest {
         Club club = saveActiveClub("두잉포토7");
         clubMemberRepository.save(ClubMember.asLeader(club, leader));
         Long p1 = clubPhotoService.create(new CreateClubPhotoCommand(
-                club.getId(), leader.getId(), "1.jpg", null, null, null)).id();
+                club.getId(), leader.getId(), seedUpload(FilePurpose.PHOTO, leader), null, null, null)).id();
         Long p2 = clubPhotoService.create(new CreateClubPhotoCommand(
-                club.getId(), leader.getId(), "2.jpg", null, null, null)).id();
+                club.getId(), leader.getId(), seedUpload(FilePurpose.PHOTO, leader), null, null, null)).id();
 
         assertThatThrownBy(() -> clubPhotoService.reorder(new ReorderClubPhotosCommand(
                 club.getId(), leader.getId(),
@@ -218,7 +255,7 @@ class ClubPhotoCommandServiceTest {
         Club club = saveActiveClub("두잉포토8");
         clubMemberRepository.save(ClubMember.asLeader(club, leader));
         Long p1 = clubPhotoService.create(new CreateClubPhotoCommand(
-                club.getId(), leader.getId(), "1.jpg", null, null, null)).id();
+                club.getId(), leader.getId(), seedUpload(FilePurpose.PHOTO, leader), null, null, null)).id();
 
         clubPhotoService.delete(club.getId(), leader.getId(), p1);
 
@@ -231,12 +268,13 @@ class ClubPhotoCommandServiceTest {
         User leader = saveUser("리더G");
         Club club = saveActiveClub("두잉포토9");
         clubMemberRepository.save(ClubMember.asLeader(club, leader));
+        String photoUrl = seedUpload(FilePurpose.PHOTO, leader);
         Long p1 = clubPhotoService.create(new CreateClubPhotoCommand(
-                club.getId(), leader.getId(), "same.jpg", null, null, null)).id();
+                club.getId(), leader.getId(), photoUrl, null, null, null)).id();
         clubPhotoService.delete(club.getId(), leader.getId(), p1);
 
         Long p2 = clubPhotoService.create(new CreateClubPhotoCommand(
-                club.getId(), leader.getId(), "same.jpg", null, null, null)).id();
+                club.getId(), leader.getId(), photoUrl, null, null, null)).id();
 
         assertThat(clubPhotoRepository.findById(p2).orElseThrow().getDisplayOrder()).isEqualTo(0);
     }
@@ -248,7 +286,7 @@ class ClubPhotoCommandServiceTest {
         Club club = saveActiveClub("두잉포토10");
         clubMemberRepository.save(ClubMember.asLeader(club, leader));
         Long photoId = clubPhotoService.create(new CreateClubPhotoCommand(
-                club.getId(), leader.getId(), "hero.jpg", null, null, null)).id();
+                club.getId(), leader.getId(), seedUpload(FilePurpose.PHOTO, leader), null, null, null)).id();
         ClubPhoto photo = clubPhotoRepository.findById(photoId).orElseThrow();
         clubHeroActivityRepository.save(
                 ClubHeroActivity.create(club, photo, "대표활동", "대표 활동 설명", 1));
@@ -266,7 +304,7 @@ class ClubPhotoCommandServiceTest {
         Club club = saveActiveClub("두잉포토11");
         clubMemberRepository.save(ClubMember.asLeader(club, leader));
         Long photoId = clubPhotoService.create(new CreateClubPhotoCommand(
-                club.getId(), leader.getId(), "hero2.jpg", null, null, null)).id();
+                club.getId(), leader.getId(), seedUpload(FilePurpose.PHOTO, leader), null, null, null)).id();
         ClubPhoto photo = clubPhotoRepository.findById(photoId).orElseThrow();
         ClubHeroActivity hero = clubHeroActivityRepository.save(
                 ClubHeroActivity.create(club, photo, "대표활동", "대표 활동 설명", 1));
@@ -275,6 +313,21 @@ class ClubPhotoCommandServiceTest {
         clubPhotoService.delete(club.getId(), leader.getId(), photoId);
 
         assertThat(clubPhotoRepository.findByClubId(club.getId())).isEmpty();
+    }
+
+    private void assertPhotoRejected(ClubStatus clubStatus, User leader, String storageKey) throws Exception {
+        Club club = saveClubWithStatus("두잉포토출처", clubStatus);
+        clubMemberRepository.save(ClubMember.asLeader(club, leader));
+
+        assertThatThrownBy(() -> clubPhotoService.create(new CreateClubPhotoCommand(
+                club.getId(), leader.getId(), storageKey, null, null, null
+        ))).isInstanceOf(FileException.UploadNotOwnedException.class);
+    }
+
+    private String seedUpload(FilePurpose purpose, User uploader) {
+        String storageKey = purpose.directory() + "/" + sequence.getAndIncrement() + ".jpg";
+        uploadedObjectRepository.save(UploadedObject.pending(storageKey, purpose, uploader.getId(), Instant.now()));
+        return STUB_PREFIX + storageKey;
     }
 
     private User saveUser(String name) {

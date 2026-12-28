@@ -78,8 +78,12 @@ class ClubUploadActivationTest extends IntegrationTestBase {
     }
 
     private String seedPending(FilePurpose purpose) {
+        return seedPending(purpose, 1L);
+    }
+
+    private String seedPending(FilePurpose purpose, Long uploaderId) {
         String storageKey = purpose.directory() + "/" + sequence.incrementAndGet() + ".jpg";
-        uploadedObjectRepository.save(UploadedObject.pending(storageKey, purpose, 1L, Instant.now()));
+        uploadedObjectRepository.save(UploadedObject.pending(storageKey, purpose, uploaderId, Instant.now()));
         return storageKey;
     }
 
@@ -91,9 +95,9 @@ class ClubUploadActivationTest extends IntegrationTestBase {
         return storageKey;
     }
 
-    private String seedPurged(FilePurpose purpose) {
+    private String seedPurged(FilePurpose purpose, Long uploaderId) {
         String storageKey = purpose.directory() + "/" + sequence.incrementAndGet() + ".jpg";
-        UploadedObject uploadedObject = UploadedObject.pending(storageKey, purpose, 1L, Instant.now());
+        UploadedObject uploadedObject = UploadedObject.pending(storageKey, purpose, uploaderId, Instant.now());
         uploadedObject.markPurging(Instant.now(clock));
         uploadedObject.markPurged(Instant.now());
         uploadedObjectRepository.save(uploadedObject);
@@ -202,7 +206,7 @@ class ClubUploadActivationTest extends IntegrationTestBase {
         User leader = userRepository.save(UserFixture.unique());
         Club club = saveActiveClub();
         clubMemberRepository.save(ClubMember.asLeader(club, leader));
-        String photoKey = seedPending(FilePurpose.PHOTO);
+        String photoKey = seedPending(FilePurpose.PHOTO, leader.getId());
 
         clubPhotoService.create(new CreateClubPhotoCommand(
                 club.getId(), leader.getId(), STUB_PREFIX + photoKey, "캡션", 100, 100));
@@ -248,7 +252,7 @@ class ClubUploadActivationTest extends IntegrationTestBase {
         User leader = userRepository.save(UserFixture.unique());
         Club club = saveActiveClub();
         clubMemberRepository.save(ClubMember.asLeader(club, leader));
-        String photoKey = seedPending(FilePurpose.PHOTO);
+        String photoKey = seedPending(FilePurpose.PHOTO, leader.getId());
         Long photoId = clubPhotoService.create(new CreateClubPhotoCommand(club.getId(), leader.getId(),
                 STUB_PREFIX + photoKey, null, null, null)).id();
         assertThat(statusOf(photoKey)).isEqualTo(UploadedObjectStatus.ACTIVE);
@@ -288,7 +292,7 @@ class ClubUploadActivationTest extends IntegrationTestBase {
         User leader = userRepository.save(UserFixture.unique());
         Club club = saveActiveClub();
         clubMemberRepository.save(ClubMember.asLeader(club, leader));
-        String purgedKey = seedPurged(FilePurpose.PHOTO);
+        String purgedKey = seedPurged(FilePurpose.PHOTO, leader.getId());
         String token = jwtTokenProvider.createToken(leader.getId(), leader.getRole().name());
 
         RestAssured.given()
@@ -305,6 +309,32 @@ class ClubUploadActivationTest extends IntegrationTestBase {
 
         assertThat(clubPhotoRepository.findByClubId(club.getId())).isEmpty();
         assertThat(statusOf(purgedKey)).isEqualTo(UploadedObjectStatus.PURGED);
+    }
+
+    @Test
+    @DisplayName("다른 사람이 올린 사진으로 활동 사진을 등록하면 400 을 받고 사진은 저장되지 않으며 그 업로드는 PENDING 그대로다")
+    void othersUploadIsRejectedAndRolledBackOverHttp() throws Exception {
+        User leader = userRepository.save(UserFixture.unique());
+        User otherUser = userRepository.save(UserFixture.unique());
+        Club club = saveActiveClub();
+        clubMemberRepository.save(ClubMember.asLeader(club, leader));
+        String othersKey = seedPending(FilePurpose.PHOTO, otherUser.getId());
+        String token = jwtTokenProvider.createToken(leader.getId(), leader.getRole().name());
+
+        RestAssured.given()
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                .contentType(ContentType.JSON)
+                .body("""
+                    { "storageKey": "%s" }
+                    """.formatted(STUB_PREFIX + othersKey))
+            .when()
+                .post("/api/v1/clubs/" + club.getId() + "/photos")
+            .then()
+                .statusCode(HttpStatus.BAD_REQUEST.value())
+                .body("message", org.hamcrest.Matchers.equalTo("본인이 업로드한 이미지만 첨부할 수 있습니다."));
+
+        assertThat(clubPhotoRepository.findByClubId(club.getId())).isEmpty();
+        assertThat(statusOf(othersKey)).isEqualTo(UploadedObjectStatus.PENDING);
     }
 
     @Test
