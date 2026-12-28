@@ -132,6 +132,8 @@ const itemLabels = (sheet: HTMLElement) =>
 describe('지원자 상세 — 모바일', () => {
   it('탐색 카드 없이 이름이 제목이고, 상태 배지는 한 번만 보인다', async () => {
     await renderDetail();
+    // 토스트가 이 표시를 보고 바 위로 비켜 뜬다.
+    expect(bar()).toHaveAttribute('data-bottom-bar');
 
     expect(screen.queryByRole('navigation', { name: '지원자 탐색' })).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: '지원자 정보' })).not.toBeInTheDocument();
@@ -152,6 +154,18 @@ describe('지원자 상세 — 모바일', () => {
     expect(navigation.push).toHaveBeenCalledWith(
       '/manage/clubs/1/recruitments/10/applicants/101?status=SUBMITTED&college=IT_ENGINEERING',
     );
+  });
+
+  it('이미 결과가 정해진 지원자는 이전·다음만 남고, 앞뒤가 없으면 둘 다 꺼진 채 남는다', async () => {
+    status = 'REJECTED';
+    neighbors = { prevApplicationId: null, nextApplicationId: null };
+    await renderDetail();
+
+    const buttons = within(bar()).getAllByRole('button');
+    expect(buttons.map((button) => button.textContent)).toEqual(['이전', '다음']);
+    buttons.forEach((button) => expect(button).toBeDisabled());
+    // 처음부터 없던 버튼이라 초점을 가져가지 않는다.
+    expect(document.body).toHaveFocus();
   });
 
   it('저장하지 않은 평가가 있으면 다음으로 넘기기 전에 묻는다', async () => {
@@ -217,6 +231,9 @@ describe('지원자 상세 — 모바일', () => {
     fireEvent.click(within(screen.getByRole('dialog', { name: '정하늘 상태 변경' })).getByRole('button', { name: /^합격/ }));
     passDoubleTapWindow();
     fireEvent.click(await screen.findByRole('button', { name: '합격 처리' }));
+    // 보내는 동안에는 뒤에 남은 시트도 닫히거나 눌리지 않는다.
+    await waitFor(() => expect(within(sheet).getByRole('button', { name: /^불합격/, hidden: true })).toBeDisabled());
+    expect(within(sheet).getByRole('button', { name: '창 닫기', hidden: true })).toBeDisabled();
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     await waitFor(() => expect(within(bar()).queryByRole('button', { name: '상태 변경' })).not.toBeInTheDocument());
@@ -265,6 +282,8 @@ describe('지원자 상세 — 모바일', () => {
     fireEvent.click(within(sheet).getByRole('button', { name: /^불합격/ }));
     const confirm = await screen.findByRole('button', { name: '불합격 처리' });
     fireEvent.click(confirm);
+    // 요청은 조금 뒤에 나간다 — 바로 보면 막지 않아도 비어 있다.
+    await act(() => delay(50));
     expect(statusRequests).toEqual([]);
 
     passDoubleTapWindow();
