@@ -43,7 +43,8 @@ export function leadingShareText(vote: AgendaVote): string | null {
   const highest = Math.max(...VOTE_COUNT_FIELDS.map(({ key }) => vote[key]));
   const [leader, tied] = VOTE_COUNT_FIELDS.filter(({ key }) => vote[key] === highest);
   if (total === 0 || !leader || tied) return null;
-  const percent = Math.round((highest / total) * 1000) / 10;
+  // 곱하고 나서 나눈다 — 먼저 나누면 50.25% 가 50.2% 로 내려간다.
+  const percent = Math.round((highest * 1000) / total) / 10;
   // 한 표라도 갈렸으면 반올림해도 100% 로 적지 않는다.
   return `${highest === total ? 100 : Math.min(percent, 99.9)}% ${leader.label}`;
 }
