@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { formatDateTimeKst, parseKstInstant } from '@duing/hooks/datetime';
 import type { AdminRecruitmentDetail, ForceCloseRecruitmentPayload } from '@duing/types';
 
+import { cn } from '@/app/_lib/cn';
 import { ButtonSpinner } from '@/components/loading/Spinner';
 import {
   Dialog,
@@ -14,6 +15,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+
+import { CONFIRM_DIALOG_MOBILE_CLASS, useDoubleTapGuard } from '../../_lib/confirmDialogMobile';
 
 const REASON_MAX_LENGTH = 500;
 
@@ -61,6 +64,7 @@ export function AdminForceCloseDialog({
   onConfirm,
   onCancel,
 }: Props) {
+  const doubleTapGuard = useDoubleTapGuard();
   const [reason, setReason] = useState('');
 
   return (
@@ -71,7 +75,8 @@ export function AdminForceCloseDialog({
       }}
     >
       <DialogContent
-        className="max-w-md"
+        {...doubleTapGuard}
+        className={cn('max-w-md', CONFIRM_DIALOG_MOBILE_CLASS)}
         busy={isPending}
       >
         <DialogHeader>
@@ -105,7 +110,7 @@ export function AdminForceCloseDialog({
           />
           <div
             id="force-close-reason-hint"
-            className="mt-1 flex items-center justify-between gap-2 text-[11px] text-charcoal-3"
+            className="mt-1 flex items-center justify-between gap-2 text-[11px] text-charcoal-3 max-md:text-[13px]"
           >
             <span>입력한 사유는 감사 로그에 기록됩니다.</span>
             <span>
