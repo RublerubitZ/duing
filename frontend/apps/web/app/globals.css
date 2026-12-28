@@ -833,6 +833,16 @@ html[data-had-session] [data-auth-seeding] { visibility: hidden; }
   .no-print {
     display: none !important;
   }
+  /* 콘솔 모바일 헤더가 대신 보여 주는 제목 — 인쇄 폭도 768px 보다 좁은데 그 헤더는 찍히지 않아, 종이에는 본문 제목을 되돌린다. */
+  .duing .max-md\:sr-only {
+    position: static;
+    width: auto;
+    height: auto;
+    margin: 0 0 1rem;
+    overflow: visible;
+    clip: auto;
+    white-space: normal;
+  }
 }
 
 /* ===================================================================

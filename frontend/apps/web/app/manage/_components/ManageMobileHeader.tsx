@@ -29,7 +29,8 @@ export function ManageMobileHeader({ club, onOpenMenu }: Props) {
     // 목록이 상세 링크에 실어 보낸 필터를 그대로 돌려준다. 이름·학번 검색어(q)는 목록과 같이 싣지 않는다.
     const listParams = new URLSearchParams(searchParams);
     listParams.delete('q');
-    if (listParams.size > 0) backPath = `${backPath}?${listParams.toString()}`;
+    const listQuery = listParams.toString();
+    if (listQuery) backPath = `${backPath}?${listQuery}`;
   }
 
   return (
