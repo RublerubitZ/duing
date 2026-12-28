@@ -236,6 +236,10 @@ duing:
       # (ClubRegistrationRetentionPolicy.RETENTION_PERIOD — 총동연 화면의 파기 예정일과 같은 값)라 설정이 없다.
       # 기본 비활성 — 운영은 application-prod.yml 이 켠다(DUING_CLUB_REGISTRATION_PURGE_ENABLED=false 로 끌 수 있다).
       enabled: ${DUING_CLUB_REGISTRATION_PURGE_ENABLED:false}
+  assembly:
+    purge:
+      # 학생총회 재학생 인증·택시팟 파기 잡(매시 :25 Asia/Seoul) — 만든 지 7일 뒤 행째 지운다. 기본 비활성, 운영은 활성.
+      enabled: ${DUING_ASSEMBLY_PURGE_ENABLED:false}
   upload:
     purge:
       # 업로드 고아 객체 정리 잡(매시 :20 Asia/Seoul, #791). 업로드 후 24시간(PT24H) 넘게 어떤 엔티티에도 연결되지

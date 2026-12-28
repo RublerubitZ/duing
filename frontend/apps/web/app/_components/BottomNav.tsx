@@ -57,6 +57,8 @@ function matchTabHref(pathname: string): string | null {
   if (isInfoSection(pathname)) return DEFAULT_INFO_PATH;
   // 시설은 독립 탭이 아니라 '일정·시설' 탭의 두 번째 prefix 다.
   if (pathname === '/facilities' || pathname.startsWith('/facilities/')) return '/calendar';
+  // 학생총회(택시팟·재학생 인증 포함)는 소식 탭에 접는다 — 자체 탭이 없어 탭바가 사라지면 모바일에서 다른 화면으로 갈 길이 없다.
+  if (pathname === '/assembly' || pathname.startsWith('/assembly/')) return DEFAULT_INFO_PATH;
   const matched = TABS.find(
     (tab) => tab.href !== '/' && (pathname === tab.href || pathname.startsWith(`${tab.href}/`)),
   );
