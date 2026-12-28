@@ -4,7 +4,7 @@ import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { Route } from 'next';
 import Link from 'next/link';
-import { Menu } from 'lucide-react';
+import { Menu, Plus } from 'lucide-react';
 
 import { ArrowLeft } from '@/components/duing/Icon';
 
@@ -30,6 +30,8 @@ export type ConsoleMobileHeaderProps = {
   title?: string;
   /** 큰 제목 아래 한 줄 요약. 아직 값이 없어도 넘기면 줄 자리를 지킨다. */
   summary?: ReactNode;
+  /** 큰 제목 오른쪽의 주 버튼 — 새로 만들기처럼 다른 화면으로 가는 일 하나. */
+  action?: { href: Route; label: string };
   /** 한 단계 위 화면. 메뉴 화면이면 비운다. */
   backHref?: Route;
   /** 한 줄 아래에 큰 제목과 이동 탭을 둔다. */
@@ -49,6 +51,7 @@ const TONE_CLASS = {
     owner: 'text-cream/75',
     expanded: 'bg-gradient-to-b from-console to-console-deep text-cream',
     summary: 'text-cream/80',
+    action: 'bg-cream text-ink-deep focus-visible:ring-sage',
     tab: 'text-cream/80 focus-visible:ring-sage',
     activeTab: 'text-white',
     activeBar: 'bg-sage',
@@ -59,6 +62,7 @@ const TONE_CLASS = {
     owner: 'text-charcoal-3',
     expanded: 'bg-paper text-ink-deep',
     summary: 'text-charcoal-2',
+    action: 'btn-primary focus-visible:ring-ink',
     tab: 'text-charcoal-2 focus-visible:ring-ink',
     activeTab: 'text-ink',
     activeBar: 'bg-ink',
@@ -80,6 +84,7 @@ export function ConsoleMobileHeader({
   owner,
   title,
   summary,
+  action,
   backHref,
   expanded = false,
   tabs = [],
@@ -160,15 +165,17 @@ export function ConsoleMobileHeader({
 
       {expanded && title !== undefined && (
         <div className={cn('no-print overflow-hidden rounded-b-lg md:hidden', color.expanded)}>
-          <p
-            ref={bigTitleRef}
-            className={cn('px-4 pt-0.5 text-[22px] font-bold leading-snug', summary === undefined && titleGap)}
-          >
-            {title}
-          </p>
-          {summary !== undefined && (
-            <p className={cn('box-content min-h-5 px-4 text-[13px] leading-5', titleGap, color.summary)}>{summary}</p>
-          )}
+          <BigTitleRow action={action} actionClass={color.action}>
+            <p
+              ref={bigTitleRef}
+              className={cn('px-4 pt-0.5 text-[22px] font-bold leading-snug', summary === undefined && titleGap)}
+            >
+              {title}
+            </p>
+            {summary !== undefined && (
+              <p className={cn('box-content min-h-5 px-4 text-[13px] leading-5', titleGap, color.summary)}>{summary}</p>
+            )}
+          </BigTitleRow>
           {tabs.length > 1 && (
             <nav
               ref={stripRef}
@@ -205,5 +212,29 @@ export function ConsoleMobileHeader({
         </div>
       )}
     </>
+  );
+}
+
+/** 큰 제목과 요약 — 주 버튼이 있으면 그 오른쪽에 나란히 놓는다. 없으면 감싸지 않는다. */
+function BigTitleRow({
+  action,
+  actionClass,
+  children,
+}: Pick<ConsoleMobileHeaderProps, 'action'> & { actionClass: string; children: ReactNode }) {
+  if (action === undefined) return children;
+  return (
+    <div className="flex items-start justify-between gap-2 pr-4">
+      <div className="min-w-0">{children}</div>
+      <Link
+        href={action.href}
+        className={cn(
+          'btn min-h-11 shrink-0 gap-1 whitespace-nowrap px-4 py-0 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-offset-2',
+          actionClass,
+        )}
+      >
+        <Plus size={16} aria-hidden />
+        {action.label}
+      </Link>
+    </div>
   );
 }

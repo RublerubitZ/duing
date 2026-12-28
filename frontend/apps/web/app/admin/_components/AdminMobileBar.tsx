@@ -9,7 +9,7 @@ import { consoleTabLabel, resolveConsoleRoute } from '@/app/_lib/consoleRoutes';
 import { parsePositiveIdParam } from '@/app/_lib/idParam';
 import { toRoute } from '@/app/_lib/route';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
-import { ADMIN_ROUTES, SUBMISSION_BATCH_PATH } from '../_lib/adminRoutes';
+import { ADMIN_ROUTES, CLUBS_PATH, SUBMISSION_BATCH_PATH } from '../_lib/adminRoutes';
 import { ADMIN_SECTIONS } from '../_lib/adminSections';
 import { submissionListRoute } from '../facility-bookings/submission/_lib/submissionBatches';
 import { AdminNavContent, badgeOf } from './AdminNavContent';
@@ -49,6 +49,10 @@ export function AdminMobileBar() {
     ),
     owner: '총동연 관리자',
     title: route?.title,
+    ...(route?.path === CLUBS_PATH && {
+      summary: clubApprovalSummary(pendingCounts?.clubApproval),
+      action: { href: toRoute('/admin/clubs/new'), label: '새 동아리' },
+    }),
     backHref: route?.back && toRoute(route.back),
     expanded: route?.expanded,
     tabs: ADMIN_SECTIONS.filter((section) => section.group === group).map((section) => ({
@@ -106,6 +110,12 @@ export function AdminMobileBar() {
     </>
   );
 }
+
+/** 아직 모르면(받는 중·실패·옛 백엔드) 빈 줄로 자리만 지킨다. */
+const clubApprovalSummary = (count: number | undefined): string => {
+  if (count === undefined) return '';
+  return count > 0 ? `승인 대기 ${count}건` : '승인 대기 없음';
+};
 
 /** 제출 목록 상세의 뒤로는 제출 상태에 따라 갈린다 — 이 화면에서만 마운트해 다른 화면에 요청이 늘지 않게 한다. */
 function SubmissionBatchMobileHeader({ batchId, ...header }: ConsoleMobileHeaderProps & { batchId: number }) {
