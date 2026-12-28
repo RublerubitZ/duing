@@ -14,6 +14,7 @@ import { LoadingGate } from '@/components/loading/LoadingGate';
 import { X } from '@/components/duing/Icon';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { useToast } from '@/app/_components/toast/ToastProvider';
+import { cn } from '@/app/_lib/cn';
 import { extractErrorMessage } from '@/app/_lib/extractErrorMessage';
 import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
 import { joinRequestStatusLabel } from '../_lib/joinRequestStatus';
@@ -59,6 +60,7 @@ export function JoinRequestDetailPanel({
   const joinRequest = detailQuery.data ?? null;
   const pending = decideJoinRequest.isPending;
   const displayName = joinRequest?.userName ?? (isBelowMd ? userName : undefined);
+  const hasActions = joinRequest !== null && (error !== null || joinRequest.status === 'PENDING');
   const title = displayName ? `${displayName} 상세` : '가입 요청 상세';
 
   async function decide(status: 'APPROVED' | 'REJECTED') {
@@ -97,7 +99,7 @@ export function JoinRequestDetailPanel({
 
   const body = (
     <>
-      <header className="flex items-start gap-3 border-b border-line px-5 py-4 max-md:sticky max-md:top-0 max-md:z-10 max-md:border-b-0 max-md:bg-card max-md:pb-2">
+      <div className="flex items-start gap-3 border-b border-line px-5 py-4 max-md:sticky max-md:top-0 max-md:z-10 max-md:border-b-0 max-md:bg-card max-md:pb-2">
         <div className="min-w-0 flex-1">
           <h3 className="truncate text-lg font-semibold text-ink-deep">
             {displayName ?? '가입 요청'}
@@ -124,7 +126,7 @@ export function JoinRequestDetailPanel({
         >
           <X size={18} />
         </button>
-      </header>
+      </div>
 
       {detailQuery.isLoading && <LoadingGate label="가입 요청 불러오는 중" className="min-h-0 py-10" />}
       {detailQuery.isError && (
@@ -163,16 +165,15 @@ export function JoinRequestDetailPanel({
         </div>
       )}
 
-      {joinRequest && (error || joinRequest.status === 'PENDING') && (
-        // 모바일은 시트 바닥에 붙는다 — 음수 여백은 시트의 safe-area 여백 자리까지 이 줄이 채우게 한다.
-        <div className="space-y-5 px-5 pb-5 max-md:sticky max-md:bottom-0 max-md:mb-[calc(-1*env(safe-area-inset-bottom))] max-md:space-y-3 max-md:border-t max-md:border-line max-md:bg-card max-md:pb-[calc(0.75rem+env(safe-area-inset-bottom))] max-md:pt-3">
+      {hasActions && (
+        <div className="space-y-5 px-5 pb-5 max-md:sticky max-md:bottom-0 max-md:space-y-3 max-md:border-t max-md:border-line max-md:bg-card max-md:pb-[calc(0.75rem+env(safe-area-inset-bottom))] max-md:pt-3">
           {error && (
             <p role="alert" className="rounded-md bg-coral/5 px-3 py-2 text-sm text-coral-deep">
               {error}
             </p>
           )}
 
-          {joinRequest.status === 'PENDING' && (
+          {joinRequest?.status === 'PENDING' && (
             <div className="flex gap-2">
               {/* 엄지가 닿는 오른쪽에 승인을 둔다. CSS 순서로 바꾸면 초점 순서와 어긋나 그리는 순서를 바꾼다. */}
               {isBelowMd ? (
@@ -218,7 +219,8 @@ export function JoinRequestDetailPanel({
           event.preventDefault();
           onFocusList();
         }}
-        className="duing bg-card"
+        // 바닥에 붙는 동작 줄이 있으면 safe-area 여백은 그 줄이 갖는다 — 시트에도 두면 줄이 그만큼 떠서 본문이 아래로 비친다.
+        className={cn('duing bg-card', hasActions && 'pb-0')}
       >
         <SheetTitle className="sr-only">{title}</SheetTitle>
         {body}
@@ -304,7 +306,7 @@ function JoinRequestPhoneValue({
             onClick={copy}
             // 보이는 라벨이 복사 ↔ 복사됨 으로 바뀌므로 접근가능 이름도 같이 바꾼다.
             aria-label={copied ? '연락처 복사됨' : '연락처 복사'}
-            className="-my-2 inline-flex min-h-11 items-center max-md:min-w-11 gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium text-charcoal-2 transition-colors hover:bg-sage-tint hover:text-ink"
+            className="-my-2 inline-flex min-h-11 items-center gap-1 max-md:min-w-11 max-md:justify-center rounded-md px-1.5 py-0.5 text-xs font-medium text-charcoal-2 transition-colors hover:bg-sage-tint hover:text-ink"
           >
             {copied ? '복사됨' : '복사'}
           </button>

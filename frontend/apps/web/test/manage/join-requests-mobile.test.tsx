@@ -38,6 +38,8 @@ function request(joinRequestId: number, userName: string, status: JoinRequestSta
 }
 
 let pending: JoinRequestSummary[] = [];
+let isDesktop = false;
+const widthListeners = new Set<() => void>();
 const server = setupServer(
   http.get(LIST_URL, ({ request: httpRequest }) => {
     const status = new URL(httpRequest.url).searchParams.get('status');
@@ -54,11 +56,12 @@ const server = setupServer(
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 beforeEach(() => {
   pending = [request(1, '홍길동'), request(2, '김철수')];
+  isDesktop = false;
   vi.stubGlobal('matchMedia', (query: string) => ({
-    matches: false,
+    matches: query.includes('min-width') && isDesktop,
     media: query,
-    addEventListener: () => {},
-    removeEventListener: () => {},
+    addEventListener: (_type: string, listener: () => void) => widthListeners.add(listener),
+    removeEventListener: (_type: string, listener: () => void) => widthListeners.delete(listener),
   }));
 });
 afterEach(() => {
@@ -109,6 +112,21 @@ function holdDecision(respond: () => Response) {
     }),
   );
   return release;
+}
+
+/** 뒤로가기 1회. jsdom 의 traversal 은 태스크 큐에 실리므로 popstate 발화 자체를 기다린다(profile-check-prompt 와 같은 하네스). */
+async function pressBack() {
+  expect(window.history.state.__overlayId).toEqual(expect.any(Number));
+  const popped = new Promise<void>((resolve) => {
+    window.addEventListener('popstate', () => resolve(), { once: true });
+  });
+  await act(async () => {
+    window.history.back();
+    await popped;
+  });
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  });
 }
 
 describe('가입 요청(모바일) — 카드 목록', () => {
@@ -192,6 +210,30 @@ describe('가입 요청(모바일) — 선택 승인', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('남은 인원이 부족합니다.');
     expect(bulkBar()).toContainElement(screen.getByRole('alert'));
     expect(checkbox('홍길동 선택')).toBeChecked();
+
+    // 선택을 풀었다가 다시 골라도 지난 실패 문구가 따라오지 않는다.
+    await userEvent.click(screen.getByRole('button', { name: '선택 해제' }));
+    await userEvent.click(checkbox('김철수 선택'));
+    expect(bulkBar()).toHaveTextContent('1명 선택');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('일부만 승인되면 결과 창을 띄우고, 닫으면 초점을 목록으로 옮긴다', async () => {
+    server.use(
+      http.patch(`${LIST_URL}/bulk-approve`, () => {
+        pending = pending.slice(1);
+        return json({ approvedCount: 1, failures: [{ joinRequestId: 2, reason: '남은 인원이 부족합니다.' }] });
+      }),
+    );
+    await renderPage();
+
+    await userEvent.click(checkbox('전체 선택'));
+    await userEvent.click(screen.getByRole('button', { name: '선택 승인' }));
+
+    const result = await screen.findByRole('dialog', { name: '일괄 승인 결과' });
+    expect(within(result).getByText('김철수')).toBeInTheDocument();
+    await userEvent.click(within(result).getByRole('button', { name: '확인' }));
+    await waitFor(() => expect(requestList()).toHaveFocus());
   });
 });
 
@@ -248,14 +290,46 @@ describe('가입 요청(모바일) — 상세 시트', () => {
     await waitFor(() => expect(sheet).toHaveAttribute('aria-busy', 'true'));
     expect(within(sheet).getByRole('button', { name: '닫기' })).toBeDisabled();
     await userEvent.keyboard('{Escape}');
-    act(() => {
-      window.dispatchEvent(new PopStateEvent('popstate', { state: null }));
-    });
+    await pressBack();
     expect(screen.getByRole('dialog', { name: '홍길동 상세' })).toBeInTheDocument();
 
     release();
     expect(await within(sheet).findByRole('alert')).toHaveTextContent('이미 처리된 요청입니다.');
-    await userEvent.click(within(sheet).getByRole('button', { name: '닫기' }));
+    // 다 보낸 뒤에는 뒤로 가기로 닫힌다.
+    await pressBack();
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('거절하면 거절로 보내고 시트를 닫는다', async () => {
+    let decisionBody: unknown = null;
+    server.use(
+      http.patch(`${LIST_URL}/1`, async ({ request: httpRequest }) => {
+        decisionBody = await httpRequest.json();
+        pending = pending.slice(1);
+        return json({ result: 'REJECTED' });
+      }),
+    );
+    await renderPage();
+    const sheet = await openDetail();
+    await userEvent.click(within(sheet).getByRole('button', { name: '거절' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(decisionBody).toMatchObject({ status: 'REJECTED' });
+  });
+
+  it('보내는 중에 화면이 넓어져도 옆 패널의 버튼은 잠겨 있다', async () => {
+    const release = holdDecision(() => conflict('이미 처리된 요청입니다.'));
+    await renderPage();
+    const sheet = await openDetail();
+    await userEvent.click(within(sheet).getByRole('button', { name: '승인' }));
+    await waitFor(() => expect(sheet).toHaveAttribute('aria-busy', 'true'));
+
+    isDesktop = true;
+    act(() => widthListeners.forEach((notify) => notify()));
+
+    const panel = screen.getByRole('complementary', { name: '홍길동 상세' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(within(panel).getByRole('button', { name: '승인' })).toBeDisabled();
+    release();
+    expect(await within(panel).findByRole('alert')).toHaveTextContent('이미 처리된 요청입니다.');
   });
 });

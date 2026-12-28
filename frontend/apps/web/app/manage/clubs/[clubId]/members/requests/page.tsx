@@ -74,10 +74,16 @@ function JoinRequestsView({ clubId }: { clubId: number }) {
     listRef.current?.focus({ preventScroll: true });
   }
 
+  function clearSelection() {
+    setSelectedIds(new Set());
+    // 남겨 두면 다음에 고를 때 지난 실패 문구가 다시 보인다.
+    setBulkError(null);
+  }
+
   function changeStatus(nextStatus: JoinRequestStatus) {
     setStatus(nextStatus);
     // 상태를 넘나들면 앞 탭의 선택·상세가 남아 남의 목록에 붙는다.
-    setSelectedIds(new Set());
+    clearSelection();
     setDetailId(null);
   }
 
@@ -137,7 +143,7 @@ function JoinRequestsView({ clubId }: { clubId: number }) {
       className={cn(
         'mx-auto max-w-6xl space-y-6 px-6 py-10 max-md:space-y-4 max-md:px-4',
         // 고정 바가 마지막 카드를 가리지 않게(오류 문구가 붙은 높이까지).
-        bulkBarOpen && 'max-md:pb-36',
+        bulkBarOpen && 'max-md:pb-[calc(10rem+env(safe-area-inset-bottom))]',
       )}
     >
       <header>
@@ -174,15 +180,6 @@ function JoinRequestsView({ clubId }: { clubId: number }) {
         ))}
       </div>
 
-      {bulkBarOpen && isBelowMd && (
-        <JoinRequestBulkBar
-          selectedCount={visibleSelectedIds.length}
-          pending={bulkApprove.isPending}
-          error={bulkError}
-          onApprove={approveSelected}
-          onClear={() => setSelectedIds(new Set())}
-        />
-      )}
       {bulkBarOpen && !isBelowMd && (
         <div
           role="region"
@@ -200,7 +197,7 @@ function JoinRequestsView({ clubId }: { clubId: number }) {
           </button>
           <button
             type="button"
-            onClick={() => setSelectedIds(new Set())}
+            onClick={clearSelection}
             className="btn btn-ghost btn-sm"
           >
             선택 해제
@@ -230,9 +227,7 @@ function JoinRequestsView({ clubId }: { clubId: number }) {
         >
           <div
             ref={listRef}
-            role="group"
-            aria-label="가입 요청 목록"
-            tabIndex={isBelowMd ? -1 : undefined}
+            {...(isBelowMd && { role: 'group', 'aria-label': '가입 요청 목록', tabIndex: -1 })}
             className="min-w-0 outline-none"
           >
             {isBelowMd && requests.length > 0 ? (
@@ -280,10 +275,21 @@ function JoinRequestsView({ clubId }: { clubId: number }) {
         </div>
       )}
 
+      {bulkBarOpen && isBelowMd && (
+        <JoinRequestBulkBar
+          selectedCount={visibleSelectedIds.length}
+          pending={bulkApprove.isPending}
+          error={bulkError}
+          onApprove={approveSelected}
+          onClear={clearSelection}
+        />
+      )}
+
       {bulkResult !== null && (
         <BulkApproveResultDialog
           result={bulkResult.result}
           names={bulkResult.names}
+          onFocusList={focusList}
           onClose={() => setBulkResult(null)}
         />
       )}
