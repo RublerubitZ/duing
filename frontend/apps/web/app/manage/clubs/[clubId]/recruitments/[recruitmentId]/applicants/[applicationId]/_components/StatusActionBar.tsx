@@ -3,20 +3,28 @@
 import { useState } from 'react';
 
 import { useUpdateApplicationStatusMutation } from '@duing/hooks';
-import type { ApplicationStatus, UpdateApplicationStatusPayload } from '@duing/types';
+import type {
+  ApplicantsFilters,
+  ApplicationStatus,
+  UpdateApplicationStatusPayload,
+} from '@duing/types';
 import {
   allowedTransitionsFrom,
   closedRecruitmentTransitionsFrom,
+  type NextStatus,
 } from '../../_components/applicationStatusTransitions';
 import { APPLICATION_STATUS_LABEL } from '../../../../../../../../_constants/application-status';
 import { useToast } from '@/app/_components/toast/ToastProvider';
 import { cn } from '@/app/_lib/cn';
+import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
 import { ButtonSpinner } from '@/components/loading/Spinner';
+import { ApplicantMobileBar } from './ApplicantMobileBar';
 import {
   CLOSED_ALREADY_DECIDED_NOTICE,
   CLOSED_STATUS_CHANGE_NOTICE,
   toWriteFailureMessage,
 } from './closedRecruitment';
+import { StatusChangeSheet } from './StatusChangeSheet';
 import { StatusConfirmDialog } from './StatusConfirmDialog';
 
 type Props = {
@@ -30,6 +38,8 @@ type Props = {
    * 이름이 readOnly 가 아닌 이유 — 이 값이 true 여도 쓰기 버튼은 남는다.
    */
   finalizeOnly?: boolean;
+  /** 모바일(768px 미만) 고정 바에 필요한 값 — 이전·다음 이동과 시트 제목. */
+  mobileBar?: { clubId: number; applicantName: string; filters: ApplicantsFilters };
 };
 
 type FinalStatus = 'ACCEPTED' | 'REJECTED';
@@ -79,9 +89,12 @@ export function StatusActionBar({
   currentStatus,
   useInterview,
   finalizeOnly = false,
+  mobileBar,
 }: Props) {
+  const isBelowMd = useIsBelowMd();
   const updateStatus = useUpdateApplicationStatusMutation(recruitmentId);
   const { addToast } = useToast();
+  const [isSheetOpen, setIsSheetOpen] = useState(false);
   const [pendingFinalStatus, setPendingFinalStatus] = useState<FinalStatus | null>(null);
   // 어느 버튼이 요청 중인지 — isPending 만으로는 전 버튼에 스피너가 걸려 무엇을 눌렀는지 알 수 없다.
   const [inFlightTarget, setInFlightTarget] = useState<ApplicationStatus | null>(null);
@@ -112,7 +125,20 @@ export function StatusActionBar({
 
   function confirmFinalStatus() {
     if (pendingFinalStatus === null) return;
-    requestStatusChange(pendingFinalStatus, () => setPendingFinalStatus(null));
+    requestStatusChange(pendingFinalStatus, () => {
+      setPendingFinalStatus(null);
+      setIsSheetOpen(false);
+    });
+  }
+
+  // 합격·불합격은 시트를 둔 채 확인 창을 위에 연다 — 취소하면 고르던 자리로 돌아온다.
+  function handleSheetSelect(targetStatus: NextStatus) {
+    if (isFinalStatus(targetStatus)) {
+      setPendingFinalStatus(targetStatus);
+      return;
+    }
+    setIsSheetOpen(false);
+    requestStatusChange(targetStatus);
   }
 
   // 데스크탑 카드와 모바일 하단 바가 같은 버튼 집합을 쓴다 — 핸들러가 갈라지지 않게 한 곳에서 만든다.
@@ -149,7 +175,19 @@ export function StatusActionBar({
         )}
       </section>
 
-      {transitions.length > 0 && (
+      {isBelowMd && mobileBar && (
+        <ApplicantMobileBar
+          clubId={mobileBar.clubId}
+          recruitmentId={recruitmentId}
+          applicationId={applicationId}
+          filters={mobileBar.filters}
+          canChangeStatus={transitions.length > 0}
+          isPending={updateStatus.isPending}
+          onStatusChangeClick={() => setIsSheetOpen(true)}
+        />
+      )}
+
+      {!(isBelowMd && mobileBar) && transitions.length > 0 && (
         /* 모바일에선 액션이 페이지 최하단에 매몰돼 전체를 스크롤해야 했다 — 목록 BulkActionBar 와
            같은 고정 바 패턴. data-bottom-bar 는 ToastProvider 가 토스트 위치 계산에 읽는 규약. */
         <div
@@ -164,6 +202,17 @@ export function StatusActionBar({
             <div className="grid grid-cols-2 gap-2">{renderTransitionButtons()}</div>
           </div>
         </div>
+      )}
+
+      {isSheetOpen && mobileBar && (
+        <StatusChangeSheet
+          applicantName={mobileBar.applicantName}
+          transitions={transitions}
+          notice={finalizeOnly ? CLOSED_STATUS_CHANGE_NOTICE : null}
+          isPending={updateStatus.isPending}
+          onSelect={handleSheetSelect}
+          onClose={() => setIsSheetOpen(false)}
+        />
       )}
 
       {pendingFinalStatus !== null && (

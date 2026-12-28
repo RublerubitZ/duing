@@ -8,6 +8,7 @@ import {
   DialogDescription,
   DialogFooter,
 } from '@/components/ui/dialog';
+import { useDoubleTapGuard } from '@/app/_lib/doubleTapGuard';
 import { ButtonSpinner } from '@/components/loading/Spinner';
 
 // 스펙 §5-3 — 운영진 지원자 상세의 단건 최종 상태(합격/불합격) 확인 모달.
@@ -46,6 +47,7 @@ const CONFIRM_BUTTON_CLASS: Record<FinalStatus, string> = {
 };
 
 export function StatusConfirmDialog({ targetStatus, isPending, onConfirm, onCancel }: Props) {
+  const doubleTapGuard = useDoubleTapGuard();
   return (
     <Dialog
       open
@@ -54,8 +56,9 @@ export function StatusConfirmDialog({ targetStatus, isPending, onConfirm, onCanc
       }}
     >
       <DialogContent
-        className="max-w-sm"
+        className="max-w-sm max-md:w-[calc(100%-2rem)]"
         busy={isPending}
+        {...doubleTapGuard}
       >
         <DialogHeader>
           <DialogTitle>{TITLE[targetStatus]}</DialogTitle>

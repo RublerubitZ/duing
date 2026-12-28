@@ -1,7 +1,7 @@
 import type { ApplicationStatus } from '@duing/types';
 
 /** SUBMITTED 은 전이 목표가 될 수 없으므로 다음 상태는 항상 이 타입 */
-type NextStatus = Exclude<ApplicationStatus, 'SUBMITTED'>;
+export type NextStatus = Exclude<ApplicationStatus, 'SUBMITTED'>;
 
 /**
  * 각 상태에서 허용된 다음 상태 배열.
