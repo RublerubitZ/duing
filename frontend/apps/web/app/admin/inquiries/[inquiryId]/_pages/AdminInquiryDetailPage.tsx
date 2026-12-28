@@ -80,7 +80,7 @@ export function AdminInquiryDetailPage({ inquiryId }: Props) {
   }, [ctaError]);
   // 바가 있던 자리에 폼의 버튼(저장·되돌리기·종료 등)이 올 수 있다 — 바를 두 번 두드린 두 번째 누름을 흘려보낸다.
   const ignoreSecondTap = (event: MouseEvent) => {
-    if (Date.now() - formOpenedFromBarAtRef.current < DOUBLE_TAP_MS) event.stopPropagation();
+    if (Math.abs(Date.now() - formOpenedFromBarAtRef.current) < DOUBLE_TAP_MS) event.stopPropagation();
   };
 
   const inquiry = detailQuery.data;
