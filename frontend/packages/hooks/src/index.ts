@@ -290,6 +290,15 @@ export {
 } from './globalEvents';
 export { globalEventKeys } from './globalEventQueryKeys';
 export {
+  usePublicEventListQuery,
+  usePublicEventDetailQuery,
+  useAdminPublicEventListQuery,
+  useEditPublicEventMutation,
+  useChangePublicEventHiddenMutation,
+  useDeletePublicEventMutation,
+} from './publicEvents';
+export { publicEventKeys } from './publicEventQueryKeys';
+export {
   useCalendarMonthQuery,
   useCalendarMonthsQuery,
   addDaysIso,

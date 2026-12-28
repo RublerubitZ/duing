@@ -8,12 +8,16 @@ import type {
   ClubEventCard,
   GlobalEventCard,
   MyClubSummary,
+  PublicClubEventCard,
 } from '@duing/types';
 
 import { ApiClientProvider } from '../src/api-context';
 import { monthBounds, useCalendarMonthsQuery } from '../src/calendarMonth';
 import { globalEventKeys } from '../src/globalEventQueryKeys';
 import { recruitmentQueryKeys } from '../src/recruitmentQueryKeys';
+
+const spanOf = ({ startAt, endAt }: { startAt: string; endAt: string }): number =>
+  (Date.parse(`${endAt.slice(0, 10)}T00:00:00Z`) - Date.parse(`${startAt.slice(0, 10)}T00:00:00Z`)) / 86_400_000 + 1;
 
 // mapper 는 소비처(apps/web)가 주입한다 — 테스트에서는 최소 구현으로 대체한다.
 const mappers = {
@@ -28,12 +32,12 @@ const mappers = {
     place: item.location ?? '',
     club: null,
     accent: 'warm',
-    span: 1,
+    span: spanOf(item),
   }),
   toRecruitment: (): CalEvent | null => null,
   toClubEvent: (item: ClubEventCard, club: { clubId: number; clubName: string }): CalEvent => ({
     id: `c-${item.id}`,
-    date: '2026-08-10',
+    date: item.startAt.slice(0, 10),
     kind: 'event',
     sourceType: 'clubEvent',
     sourceId: item.id,
@@ -43,6 +47,7 @@ const mappers = {
     place: '',
     club: club.clubName,
     accent: 'sage',
+    span: spanOf(item),
   }),
 };
 
@@ -54,6 +59,7 @@ function makeGlobalEvent(id: number, startAt: string): GlobalEventCard {
     endAt: startAt,
     location: '학생회관',
     category: 'FESTIVAL',
+    coverImageUrl: null,
   };
 }
 
@@ -69,6 +75,7 @@ const apiClientStub = asApiClient({
   globalEvents: { list: async () => [] },
   recruitments: { calendar: async () => [] },
   clubEvents: { list: async () => [], listMine: async () => [] },
+  publicEvents: { list: async () => [] },
 });
 
 const TWO_MONTHS = ['2026-08', '2026-09'];
@@ -88,7 +95,7 @@ function seedNonClubDomains(client: QueryClient) {
  * 내 동아리 묶음 응답은 서버처럼 회원인 동아리마다 일정 1건을 담는다.
  */
 function makeCallCountingClient(myClubs: MyClubSummary[], adminListFails = false, mineListFails = false) {
-  const callCounts = { adminClubEvents: 0, clubEvents: 0, mineClubEvents: 0, myClubs: 0 };
+  const callCounts = { adminClubEvents: 0, clubEvents: 0, mineClubEvents: 0, myClubs: 0, publicEvents: 0 };
   const monthNumber = (params: { from?: string }): number => Number(params.from?.slice(5, 7) ?? 0);
   const apiClient = asApiClient({
     globalEvents: { list: async () => [] },
@@ -124,6 +131,12 @@ function makeCallCountingClient(myClubs: MyClubSummary[], adminListFails = false
           endAt: '2026-08-10T12:00:00',
           location: '동방',
         }));
+      },
+    },
+    publicEvents: {
+      list: async (): Promise<PublicClubEventCard[]> => {
+        callCounts.publicEvents += 1;
+        return [];
       },
     },
     admin: {
@@ -234,18 +247,6 @@ describe('useCalendarMonthsQuery', () => {
     // 두 달의 staleTime 창은 독립적이라, 그 사이 관리자가 기간을 줄이면 한쪽 캐시만 옛 버전이다.
     // fan-out 뒤에 접으면 옛 버전이 만든 뒤쪽 날짜가 유령으로 남아 같은 셀에 두 번 그려진다.
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const spanMappers = {
-      ...mappers,
-      toGlobal: (item: GlobalEventCard): CalEvent => {
-        const startDay = Date.parse(`${item.startAt.slice(0, 10)}T00:00:00Z`);
-        const endDay = Date.parse(`${item.endAt.slice(0, 10)}T00:00:00Z`);
-        return {
-          ...mappers.toGlobal(item),
-          span: Math.max(1, Math.round((endDay - startDay) / 86_400_000) + 1),
-        };
-      },
-    };
-
     // 8월 캐시 = 옛 버전(8/30~9/2, 4일) / 9월 캐시 = 수정 후(9/1~9/2, 2일)
     const staleVersion = { ...makeGlobalEvent(9, '2026-08-30T10:00:00'), endAt: '2026-09-02T10:00:00' };
     const freshVersion = { ...makeGlobalEvent(9, '2026-09-01T10:00:00'), endAt: '2026-09-02T10:00:00' };
@@ -261,7 +262,7 @@ describe('useCalendarMonthsQuery', () => {
         useCalendarMonthsQuery(['2026-08', '2026-09'], {
           isAuthenticated: false,
           isAdmin: false,
-          mappers: spanMappers,
+          mappers,
         }),
       { wrapper },
     );
@@ -293,6 +294,7 @@ describe('useCalendarMonthsQuery', () => {
     expect(adminSession.callCounts.mineClubEvents).toBe(0);
     expect(adminSession.callCounts.clubEvents).toBe(0);
     expect(adminSession.callCounts.myClubs).toBe(0);
+    expect(adminSession.callCounts.publicEvents).toBe(0);
     expect(adminRender.result.current.events.map((event) => event.club)).toEqual([
       '다른 동아리',
       '다른 동아리',
@@ -345,6 +347,8 @@ describe('useCalendarMonthsQuery', () => {
       clubEvents: 0,
       mineClubEvents: 0,
       myClubs: 0,
+      // 공개 행사는 로그인과 무관하게 달마다 1건이다.
+      publicEvents: TWO_MONTHS.length,
     });
   });
 
@@ -380,5 +384,126 @@ describe('useCalendarMonthsQuery', () => {
     expect(result.current.perDomain.globalEventsError).toBe(false);
     expect(result.current.perDomain.recruitmentsError).toBe(false);
     expect(result.current.isLoading).toBe(false);
+  });
+
+  describe('공개 행사', () => {
+    const publicEvent = (id: number): PublicClubEventCard => ({
+      id, clubId: 7, clubName: '내 동아리', clubLogoUrl: null, clubLogoThumbnailUrl: null, title: `공개 행사 ${id}`,
+      startAt: '2026-08-10T10:00:00', endAt: '2026-08-10T12:00:00', location: '소극장', posterImageUrl: 'https://files.duings.com/event/a.jpg',
+    });
+    const mine: AdminClubEventCard = {
+      id: 1, clubId: 7, clubName: '내 동아리', title: '정기공연', startAt: '2026-08-10T10:00:00', endAt: '2026-08-10T12:00:00', location: '소극장',
+    };
+    const renderCalendar = (
+      publicList: () => Promise<PublicClubEventCard[]>,
+      isAuthenticated: boolean,
+      { mineEvents = [mine], months = ['2026-08'] }: { mineEvents?: AdminClubEventCard[]; months?: string[] } = {},
+    ) => {
+      const apiClient = asApiClient({
+        globalEvents: { list: async () => [] },
+        recruitments: { calendar: async () => [] },
+        clubEvents: { listMine: async () => mineEvents },
+        publicEvents: { list: publicList },
+      });
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      return renderHook(
+        () => useCalendarMonthsQuery(months, { isAuthenticated, isAdmin: false, mappers }),
+        { wrapper: makeWrapper(queryClient, apiClient) },
+      );
+    };
+
+    it('로그인하지 않아도 보이고, 원본은 공개 상세로 간다', async () => {
+      const { result } = renderCalendar(async () => [publicEvent(2)], false);
+      await waitFor(() => expect(result.current.events).toHaveLength(1));
+      expect(result.current.events[0]).toMatchObject({ id: 'c-2-d0', opensPublicPage: true });
+    });
+
+    it('다른 일정보다 늦게 와도 화면에 더해진다', async () => {
+      let sendPublicEvents = (_events: PublicClubEventCard[]): void => {};
+      const { result } = renderCalendar(() => new Promise((resolve) => { sendPublicEvents = resolve; }), true);
+      await waitFor(() => expect(result.current.events.map(({ id }) => id)).toEqual(['c-1-d0']));
+      sendPublicEvents([publicEvent(2)]);
+      await waitFor(() => expect(result.current.events.map(({ id }) => id).sort()).toEqual(['c-1-d0', 'c-2-d0']));
+    });
+
+    it('공개 행사만 아직 오지 않았으면 불러오는 중이다', async () => {
+      // 로딩에서 빼면 다른 일정이 없는 달에 "일정이 없어요" 가 떴다가 채워진다.
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      seedNonClubDomains(queryClient);
+      let sendPublicEvents = (_events: PublicClubEventCard[]): void => {};
+      const apiClient = asApiClient({
+        publicEvents: { list: () => new Promise<PublicClubEventCard[]>((resolve) => { sendPublicEvents = resolve; }) },
+      });
+      const { result } = renderHook(
+        () => useCalendarMonthsQuery(['2026-08'], { isAuthenticated: false, isAdmin: false, mappers }),
+        { wrapper: makeWrapper(queryClient, apiClient) },
+      );
+
+      expect(result.current.events).toEqual([]);
+      expect(result.current.isLoading).toBe(true);
+      sendPublicEvents([publicEvent(2)]);
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+      expect(result.current.events.map(({ id }) => id)).toEqual(['c-2-d0']);
+    });
+
+    it('내 동아리 일정과 같은 행사는 하나만 남기고 부원 쪽을 남긴다', async () => {
+      const { result } = renderCalendar(async () => [publicEvent(1), publicEvent(2)], true);
+      // 공개 조회만 먼저 도착해도 두 건이다 — 부원 쪽까지 합쳐진 뒤를 본다.
+      await waitFor(() => {
+        expect(result.current.events).toHaveLength(2);
+        expect(result.current.events.find(({ id }) => id === 'c-1-d0')?.opensPublicPage).toBeUndefined();
+      });
+    });
+
+    it('조회가 실패해도 오류 배너를 띄우지 않고 나머지 일정은 그대로다', async () => {
+      let publicCalls = 0;
+      const { result } = renderCalendar(async () => {
+        publicCalls += 1;
+        throw new Error('공개 행사 조회 실패');
+      }, true);
+      await waitFor(() => expect(result.current.events.map(({ id }) => id)).toEqual(['c-1-d0']));
+      expect(publicCalls).toBe(1);
+      expect(result.current.isError).toBe(false);
+      expect(result.current.isLoading).toBe(false);
+    });
+
+    describe('여러 날 일정', () => {
+      const period = (startAt: string, endAt: string) => ({ startAt: `${startAt}T18:00:00`, endAt: `${endAt}T20:00:00` });
+      const datesOf = (events: CalEvent[]) => events.map(({ date }) => date);
+
+      it('열리는 날마다 한 칸씩 나오고 기간은 첫 날에만 붙는다', async () => {
+        const { result } = renderCalendar(async () => [{ ...publicEvent(2), ...period('2026-08-10', '2026-08-12') }], false);
+        await waitFor(() => expect(datesOf(result.current.events)).toEqual(['2026-08-10', '2026-08-11', '2026-08-12']));
+        expect(result.current.events.map(({ span }) => span)).toEqual([3, undefined, undefined]);
+        expect(result.current.events.every(({ opensPublicPage }) => opensPublicPage)).toBe(true);
+      });
+
+      it('내 동아리 일정과 겹치면 날마다 부원 쪽 하나만 남는다', async () => {
+        const threeDays = period('2026-08-10', '2026-08-12');
+        const { result } = renderCalendar(async () => [{ ...publicEvent(1), ...threeDays }], true, { mineEvents: [{ ...mine, ...threeDays }] });
+        await waitFor(() => expect(result.current.isLoading).toBe(false));
+        expect(datesOf(result.current.events)).toEqual(['2026-08-10', '2026-08-11', '2026-08-12']);
+        expect(result.current.events.some(({ opensPublicPage }) => opensPublicPage)).toBe(false);
+      });
+
+      it('달을 걸치면 두 달을 함께 조회해도 날마다 하나다', async () => {
+        const { result } = renderCalendar(async () => [{ ...publicEvent(2), ...period('2026-08-30', '2026-09-02') }], false, { months: TWO_MONTHS });
+        await waitFor(() => expect(result.current.isLoading).toBe(false));
+        expect(datesOf(result.current.events)).toEqual(['2026-08-30', '2026-08-31', '2026-09-01', '2026-09-02']);
+      });
+
+      it.each([
+        // 2026년 8월 격자는 7/26 부터, 2월 격자는 3/14 까지 그린다 — 앞뒤로 가장 많이 나가는 달이다.
+        ['전달에 시작한 일정은 격자의 앞 달 칸부터', '2026-08', ['2026-07-20', '2026-08-02'], ['2026-07-26', '2026-08-02'], 8],
+        ['다음 달에 끝나는 일정은 격자의 다음 달 칸까지', '2026-02', ['2026-02-27', '2026-03-20'], ['2026-02-27', '2026-03-14'], 16],
+        ['종료 연도를 9999 로 적은 일정도 격자까지만', '2026-02', ['2026-02-27', '9999-12-31'], ['2026-02-27', '2026-03-14'], 16],
+        ['시작 연도를 0002 로 적은 일정도 격자부터만', '2026-08', ['0002-08-01', '2026-08-02'], ['2026-07-26', '2026-08-02'], 8],
+      ] as const)('%s 나온다', async (_label, month, [startAt, endAt], [firstDate, lastDate], count) => {
+        const { result } = renderCalendar(async () => [{ ...publicEvent(2), ...period(startAt, endAt) }], false, { months: [month] });
+        await waitFor(() => expect(result.current.isLoading).toBe(false));
+        const dates = datesOf(result.current.events);
+        expect([dates[0], dates.at(-1), dates.length]).toEqual([firstDate, lastDate, count]);
+      });
+    });
   });
 });

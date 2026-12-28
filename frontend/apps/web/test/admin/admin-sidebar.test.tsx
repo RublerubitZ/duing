@@ -155,6 +155,7 @@ describe('AdminSidebar', () => {
       'href',
       '/admin/promotions',
     );
+    expect(screen.getByRole('link', { name: '동아리 행사' })).toHaveAttribute('href', '/admin/public-events');
   });
 
   it('자식 경로로 진입하면 부모가 펼쳐진 채 시작한다', async () => {

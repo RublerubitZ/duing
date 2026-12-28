@@ -1,6 +1,7 @@
 'use client';
 
-import { useParams } from 'next/navigation';
+import { Suspense } from 'react';
+import { useParams, useSearchParams } from 'next/navigation';
 import { useClubDetailQuery } from '@duing/hooks';
 import { MemberPageHeader } from '../../_components/MemberPageHeader';
 import { ClubEventList } from '../../_components/ClubEventList';
@@ -21,7 +22,15 @@ function ClubMemberEvents({ clubId }: Props) {
   return (
     <>
       <MemberPageHeader clubId={clubId} clubName={club?.name ?? '동아리'} />
-      <ClubEventList clubId={clubId} />
+      {/* useSearchParams 경계 — 정적 셸(page.tsx)이 주소의 쿼리를 읽지 않게 목록만 감싼다. */}
+      <Suspense fallback={<ClubEventList clubId={clubId} />}>
+        <ClubEventListFromAddress clubId={clubId} />
+      </Suspense>
     </>
   );
+}
+
+function ClubEventListFromAddress({ clubId }: Props) {
+  const opensPublicCompose = useSearchParams().get('compose') === 'public';
+  return <ClubEventList clubId={clubId} opensPublicCompose={opensPublicCompose} />;
 }

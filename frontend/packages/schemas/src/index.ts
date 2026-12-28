@@ -532,6 +532,8 @@ export type CreateClubNoticeInput = z.infer<typeof createClubNoticeSchema>;
 export const updateClubNoticeSchema = createClubNoticeSchema.partial();
 export type UpdateClubNoticeInput = z.infer<typeof updateClubNoticeSchema>;
 
+const LINK_URL_PATTERN = /^https?:\/\/.+/;
+
 export const createClubEventSchema = z.object({
   title: z
     .string()
@@ -542,9 +544,25 @@ export const createClubEventSchema = z.object({
   startAt: z.string().min(1, '시작 시각은 필수입니다.'),
   endAt: z.string().min(1, '종료 시각은 필수입니다.'),
   location: z.string().max(200, '장소는 200자 이하여야 합니다.').optional().or(z.literal('')),
+  isPublic: z.boolean().optional(),
+  posterImageUrl: z.string().optional(),
+  linkUrl: z.string().optional(),
 }).refine((data) => new Date(data.endAt) >= new Date(data.startAt), {
   message: '종료 시각은 시작 시각 이후여야 합니다.',
   path: ['endAt'],
+}).superRefine((event, ctx) => {
+  // 공개를 끄면 포스터·링크 칸이 화면에 없다 — 보이지 않는 값으로 저장을 막지 않는다. 서버도 저장 뒤의 최종 값으로 같은 규칙을 본다.
+  if (!event.isPublic) return;
+  const addIssue = (path: string, message: string) =>
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: [path], message });
+  if (!event.location?.trim()) addIssue('location', '공개 행사는 장소를 적어 주세요.');
+  if (!event.description?.trim()) addIssue('description', '공개 행사는 설명을 적어 주세요.');
+  if (!event.posterImageUrl) addIssue('posterImageUrl', '공개 행사는 포스터를 올려 주세요.');
+  const linkUrl = event.linkUrl?.trim() ?? '';
+  if (linkUrl.length > 500) addIssue('linkUrl', '링크는 500자 이하여야 합니다.');
+  else if (linkUrl !== '' && !LINK_URL_PATTERN.test(linkUrl)) {
+    addIssue('linkUrl', '링크는 http:// 또는 https:// 로 시작해야 합니다.');
+  }
 });
 
 export type CreateClubEventInput = z.infer<typeof createClubEventSchema>;
@@ -558,8 +576,6 @@ export const updateClubEventSchema = z.object({
 });
 
 export type UpdateClubEventInput = z.infer<typeof updateClubEventSchema>;
-
-const LINK_URL_PATTERN = /^https?:\/\/.+/;
 
 export const createGlobalEventSchema = z
   .object({

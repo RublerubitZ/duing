@@ -76,6 +76,7 @@ function seed(options: { viewStatus?: number } = {}) {
     http.get(`*/clubs/${CLUB_ID}`, () => envelope(clubDetail)),
     http.get(`*/clubs/${CLUB_ID}/photos`, () => envelope([])),
     http.get(`*/clubs/${CLUB_ID}/hero-activities`, () => envelope([])),
+    http.get('*/public-events', () => envelope([])),
     http.post(`*/clubs/${CLUB_ID}/views`, async ({ request }) => {
       recordedBodies.push((await request.json()) as { visitorKey?: string });
       const status = options.viewStatus ?? 204;

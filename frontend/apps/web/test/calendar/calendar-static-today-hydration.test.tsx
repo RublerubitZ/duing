@@ -26,6 +26,7 @@ import CalendarRoute from '@/app/calendar/page';
 const BASE = 'http://localhost:8080/api/v1';
 const requestedUrls: string[] = [];
 const server = setupServer(
+  http.get(`${BASE}/public-events`, () => HttpResponse.json({ ok: true, data: [], message: null })),
   http.get(`${BASE}/global-events`, ({ request }) => {
     requestedUrls.push(request.url);
     return HttpResponse.json({ ok: true, data: [], message: null });

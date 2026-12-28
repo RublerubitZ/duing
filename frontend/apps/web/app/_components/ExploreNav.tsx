@@ -33,8 +33,8 @@ export function ExploreNav({ active, floating = false, slimOnMobile = false }: P
   // raw usePathname 은 트레일링 슬래시 URL 에서 프리렌더 셸과 갈린다 — 정규화 훅을 쓴다(#1021).
   const pathname = useRoutePathname();
 
-  // 동아리·공지 상세(/clubs/{id}, /notices/{id})는 자체 상단 액션바를 쓰는 포커스 뷰라 모바일에서 이 브랜드 바를 숨긴다.
-  const isDetailFocus = /^\/(clubs|notices)\/\d+$/.test(pathname);
+  // 동아리·공지·행사 상세(/clubs/{id}, /notices/{id}, /events/{id})는 자체 상단 액션바를 쓰는 포커스 뷰라 모바일에서 이 브랜드 바를 숨긴다.
+  const isDetailFocus = /^\/(clubs|notices|events)\/\d+$/.test(pathname);
 
   const isActive = (item: MainNavItem): boolean => {
     if (active) return item.label === active;

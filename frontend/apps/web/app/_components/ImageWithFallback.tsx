@@ -21,6 +21,8 @@ type Props = {
    * 로드된 이미지의 네이티브 드래그가 dragstart 로 제스처를 가로채 정렬이 중단된다.
    */
   draggable?: boolean;
+  /** 화면 밖 이미지를 미룬다 — 목록처럼 여러 장을 까는 자리에서만 준다. */
+  loading?: 'lazy';
 };
 
 export function ImageWithFallback({
@@ -31,6 +33,7 @@ export function ImageWithFallback({
   errorMessage = '이미지를 불러올 수 없습니다',
   objectFit = 'cover',
   draggable,
+  loading,
 }: Props) {
   // src 가 바뀌면 errorSrc 가 자동으로 stale 해져 isError 가 false 로 복귀.
   // useEffect 로 reset 하던 패턴 대신 derived state — 새 URL 진입 시 깜빡임 없음.
@@ -44,6 +47,7 @@ export function ImageWithFallback({
       <div className={containerClass}>
         {/* eslint-disable-next-line @next/next/no-img-element -- Supabase Storage URL. next/image 도메인 화이트리스트 후속 PR 예정. */}
         <img
+          loading={loading}
           src={src}
           alt={alt}
           draggable={draggable}

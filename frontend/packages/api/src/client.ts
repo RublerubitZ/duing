@@ -135,6 +135,9 @@ import type {
   GlobalEventCard,
   GlobalEventDetail,
   GlobalEventListParams,
+  PublicClubEventCard,
+  PublicClubEventDetail,
+  PublicEventListParams,
   FeePolicy,
   FeeBill,
   MyFee,
@@ -530,6 +533,12 @@ export type DuingApiClient = {
   globalEvents: {
     list(params?: GlobalEventListParams): Promise<GlobalEventCard[]>;
     get(eventId: number): Promise<GlobalEventDetail>;
+  };
+  publicEvents: {
+    // GET /public-events — 로그인 없이. 창과 겹치는 동아리 공개 행사(내린 행사·운영 중단 동아리 제외)
+    list(params?: PublicEventListParams): Promise<PublicClubEventCard[]>;
+    // 공개가 아니면 이유를 가리지 않고 404
+    get(eventId: number): Promise<PublicClubEventDetail>;
   };
   reports: {
     submit(payload: SubmitReportPayload): Promise<number>;
@@ -1377,6 +1386,13 @@ export function createApiClient(options: CreateApiClientOptions): DuingApiClient
         ),
       get: (eventId) =>
         jsonOk<GlobalEventDetail>(http.get(`global-events/${eventId}`)),
+    },
+    publicEvents: {
+      list: (params) =>
+        jsonOk<PublicClubEventCard[]>(
+          http.get('public-events', { searchParams: cleanParams(params ?? {}) }),
+        ),
+      get: (eventId) => jsonOk<PublicClubEventDetail>(http.get(`public-events/${eventId}`)),
     },
     reports: {
       submit: (payload) =>

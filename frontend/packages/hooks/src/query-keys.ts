@@ -3,3 +3,4 @@
 export { clubQueryKeys } from './clubQueryKeys';
 export { federationFaqQueryKeys } from './federationFaqQueryKeys';
 export { noticeQueryKeys } from './noticeQueryKeys';
+export { publicEventKeys } from './publicEventQueryKeys';

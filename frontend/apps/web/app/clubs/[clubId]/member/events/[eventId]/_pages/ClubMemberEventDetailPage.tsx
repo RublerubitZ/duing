@@ -66,6 +66,11 @@ function ClubMemberEventDetail({ clubId, eventId }: Props) {
       {data.description && (
         <div className="mt-6 whitespace-pre-wrap text-sm text-charcoal-2">{data.description}</div>
       )}
+      {data.publicStatus === 'PUBLIC' && (
+        <Link href={toRoute(`/events/${data.id}`)} className="mt-6 inline-block text-sm font-semibold text-ink underline">
+          공개 페이지에서 포스터·신청 링크 보기
+        </Link>
+      )}
       <p className="mt-8 text-xs text-charcoal-3">작성자 {data.createdBy.name}</p>
     </article>
   );

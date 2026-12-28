@@ -4,7 +4,14 @@ import type {
   GlobalEventCard,
   RecruitmentSummary,
 } from '@duing/types';
+import { formatEventRange } from '@/app/notices/_lib/eventFormat';
+
 import { formatRange, spanDays } from './monthRange';
+
+function multiDayFields(startAt: string, endAt: string): Pick<CalEvent, 'span' | 'period'> {
+  const span = spanDays(startAt, endAt);
+  return { span, period: span >= 2 ? formatEventRange(startAt, endAt) : undefined };
+}
 
 export function toCalEvent_global(item: GlobalEventCard): CalEvent {
   return {
@@ -18,7 +25,7 @@ export function toCalEvent_global(item: GlobalEventCard): CalEvent {
     time: formatRange(item.startAt, item.endAt),
     place: item.location ?? '',
     club: null,
-    span: spanDays(item.startAt, item.endAt),
+    ...multiDayFields(item.startAt, item.endAt),
   };
 }
 
@@ -62,6 +69,7 @@ export function toCalEvent_clubEvent(
     time: formatRange(item.startAt, item.endAt),
     place: item.location ?? '',
     club: club.clubName,
+    ...multiDayFields(item.startAt, item.endAt),
   };
 }
 

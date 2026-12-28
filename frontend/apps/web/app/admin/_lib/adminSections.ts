@@ -193,6 +193,13 @@ export const ADMIN_SECTIONS: AdminSection[] = [
     icon: Megaphone,
     parent: 'promotions',
   },
+  {
+    href: '/admin/public-events',
+    title: '동아리 행사',
+    group: '커뮤니티 운영',
+    icon: Megaphone,
+    parent: 'promotions',
+  },
 ];
 
 export const ADMIN_SECTION_GROUP_ORDER: AdminSectionGroup[] = ['동아리', '커뮤니티 운영'];

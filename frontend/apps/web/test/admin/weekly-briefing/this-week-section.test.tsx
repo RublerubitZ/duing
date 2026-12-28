@@ -30,7 +30,7 @@ const CLOSING: AdminClosingRecruitments = {
   ],
 };
 const EVENTS: GlobalEventCard[] = [
-  { id: 1, title: '총동연 정기 총회', startAt: '2026-11-05T10:00:00', endAt: '2026-11-07T18:00:00', location: null, category: 'FESTIVAL' },
+  { id: 1, title: '총동연 정기 총회', startAt: '2026-11-05T10:00:00', endAt: '2026-11-07T18:00:00', location: null, category: 'FESTIVAL', coverImageUrl: null },
 ];
 
 let closing: AdminClosingRecruitments = CLOSING;

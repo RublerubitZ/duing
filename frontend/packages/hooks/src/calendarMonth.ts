@@ -12,6 +12,7 @@ import { useApiClient } from './api-context';
 import { clubEventKeys } from './clubEventQueryKeys';
 import { CALENDAR_STALE_TIME_MS } from './freshness';
 import { globalEventKeys } from './globalEventQueryKeys';
+import { publicEventKeys } from './publicEventQueryKeys';
 import { recruitmentQueryKeys } from './recruitmentQueryKeys';
 
 export type CalendarMonthOptions = {
@@ -68,6 +69,12 @@ export function monthBounds(yearMonth: string): { from: string; to: string } {
   ).getUTCDate();
   return { from: `${yearMonth}-01`, to: `${yearMonth}-${String(lastDay).padStart(2, '0')}` };
 }
+
+// 캘린더 격자(42칸)는 앞 달을 최대 6일, 다음 달을 최대 14일(일요일에 시작하는 28일짜리 2월) 함께 그린다.
+const GRID_DAYS_BEFORE_MONTH = 6;
+const GRID_DAYS_AFTER_MONTH = 14;
+
+const dayNumber = (iso: string): number => Date.parse(`${iso}T00:00:00Z`) / 86_400_000;
 
 /**
  * [fromIso, toIso] 구간이 걸치는 "YYYY-MM" 목록.
@@ -169,6 +176,17 @@ export function useCalendarMonthsQuery(
     })),
   });
 
+  // 공개 행사 — 로그인과 무관하게 모두에게. 총동연은 위 집계에 이미 들어 있어 부르지 않는다.
+  // 곁들이는 조회라 오류 판정(아래)에는 넣지 않는다 — 실패하면 빈 목록이고 원래 일정은 그대로 보인다.
+  // 로딩에는 넣는다 — 빼면 받는 동안 "일정이 없어요" 가 떴다가 채워진다.
+  const publicEventQueries = useQueries({
+    queries: (isAdmin ? [] : ranges).map((range) => ({
+      queryKey: publicEventKeys.list({ from: range.from, to: range.to }),
+      queryFn: () => client.publicEvents.list({ from: range.from, to: range.to }),
+      staleTime: CALENDAR_STALE_TIME_MS,
+    })),
+  });
+
   // useQueries 반환 배열은 매 렌더 새 참조라 배열 자체를 의존성으로 두면 병합이 매번 다시 돈다.
   // 실제로 결과가 바뀐 시점(dataUpdatedAt)만 신호로 삼되, **무엇을 조회 중인지도 함께** 담는다 —
   // 여러 달을 병렬로 받으면 캐시 타임스탬프가 같은 ms 로 겹칠 수 있고, 그때 월 목록이 빠져 있으면
@@ -180,55 +198,66 @@ export function useCalendarMonthsQuery(
       ...recruitmentQueries,
       ...clubEventQueries,
       ...adminClubEventQueries,
+      ...publicEventQueries,
     ].map((query) => query.dataUpdatedAt),
   ].join('|');
 
   const events = useMemo<CalEvent[]>(() => {
-    const merged: CalEvent[] = [];
-    // 달 경계를 걸친 다일 행사는 두 달 응답에 모두 담긴다. **fan-out 전에** 원본 단위로 먼저 접는다 —
-    // 펼친 뒤에 접으면 두 응답의 기간이 다를 때(그 사이 관리자가 수정) 옛 버전이 만든 뒤쪽 날짜가
-    // 유령으로 남아 같은 셀에 행사가 두 번 그려진다.
-    const globalBaseEvents = new Map<string, CalEvent>();
+    const firstRange = ranges[0];
+    const lastRange = ranges.at(-1);
+    if (!firstRange || !lastRange) return [];
+
+    // 달 경계를 걸친 일정은 두 달 응답에 모두 담긴다. **fan-out 전에** 원본 단위로 먼저 접는다 —
+    // 펼친 뒤에 접으면 두 응답의 기간이 다를 때(그 사이 누가 수정) 옛 버전이 만든 뒤쪽 날짜가
+    // 유령으로 남아 같은 셀에 일정이 두 번 그려진다.
+    const originals = new Map<string, CalEvent>();
+    const addOriginal = (event: CalEvent) => originals.set(event.id, event);
     for (const query of globalEventQueries) {
-      if (!query.data) continue;
-      for (const item of query.data) {
-        const baseEvent = mappers.toGlobal(item);
-        globalBaseEvents.set(baseEvent.id, baseEvent);
+      for (const item of query.data ?? []) addOriginal(mappers.toGlobal(item));
+    }
+    for (const query of recruitmentQueries) {
+      for (const item of query.data ?? []) {
+        const mapped = mappers.toRecruitment(item);
+        if (mapped) addOriginal(mapped);
       }
     }
-    // 다일 GlobalEvent (예: 박람회 6/9~6/15) 는 시작일~종료일 사이 모든 셀에 노출되어야 한다.
-    // mapper 는 단일 CalEvent 를 반환하므로 여기서 day 단위로 fan-out.
+    // 내 동아리 일정보다 먼저 넣는다 — 같은 행사(id)는 뒤에 온 부원 쪽이 남아 링크도 부원 화면으로 간다.
+    for (const query of publicEventQueries) {
+      for (const item of query.data ?? []) {
+        addOriginal({ ...mappers.toClubEvent(item, item), opensPublicPage: true });
+      }
+    }
+    for (const query of [...clubEventQueries, ...adminClubEventQueries]) {
+      query.data?.forEach(addOriginal);
+    }
+
+    // 다일 일정(예: 박람회 6/9~6/15)은 시작일~종료일 사이 모든 셀에 노출되어야 한다.
+    // mapper 는 단일 CalEvent 를 반환하므로 여기서 day 단위로 fan-out 한다. 반복은 격자가 그리는 날짜로
+    // 묶는다 — 종료 연도를 9999 로 잘못 적은 공개 행사 하나가 모두의 캘린더를 멈추지 않게.
     // span 은 첫 날에만 set — 그리드가 multi-day pill 을 그릴 때 활용 (선택 사항).
-    for (const baseEvent of globalBaseEvents.values()) {
-      const totalSpan = baseEvent.span ?? 1;
-      for (let dayOffset = 0; dayOffset < totalSpan; dayOffset++) {
-        merged.push({
-          ...baseEvent,
-          id: `${baseEvent.id}-d${dayOffset}`,
-          date: addDaysIso(baseEvent.date, dayOffset),
+    const firstDay = dayNumber(firstRange.from) - GRID_DAYS_BEFORE_MONTH;
+    const lastDay = dayNumber(lastRange.to) + GRID_DAYS_AFTER_MONTH;
+    const fannedOut: CalEvent[] = [];
+    for (const original of originals.values()) {
+      const startDay = dayNumber(original.date);
+      const totalSpan = original.span ?? 1;
+      const endOffset = Math.min(totalSpan, lastDay - startDay + 1);
+      for (let dayOffset = Math.max(0, firstDay - startDay); dayOffset < endOffset; dayOffset++) {
+        fannedOut.push({
+          ...original,
+          id: `${original.id}-d${dayOffset}`,
+          date: addDaysIso(original.date, dayOffset),
           span: dayOffset === 0 ? totalSpan : undefined,
         });
       }
     }
-    for (const query of recruitmentQueries) {
-      if (!query.data) continue;
-      for (const item of query.data) {
-        const mapped = mappers.toRecruitment(item);
-        if (mapped) merged.push(mapped);
-      }
-    }
-    for (const query of [...clubEventQueries, ...adminClubEventQueries]) {
-      if (query.data) merged.push(...query.data);
-    }
-    // 달 경계를 걸친 다일 행사는 두 달의 응답에 모두 담겨 같은 id 가 중복될 수 있다.
-    const byId = new Map<string, CalEvent>();
-    for (const event of merged) byId.set(event.id, event);
-    return Array.from(byId.values());
+    return fannedOut;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 쿼리 배열 대신 내용 시그니처로 비교한다.
   }, [dataSignature, mappers]);
 
   // 동아리 일정 로딩·오류는 두 경로를 함께 본다 — ADMIN 경로를 빼면 집계를 받는 동안 isLoading 이
   // false 라 "일정이 없어요" 가 떴다가 채워지고, 실패해도 오류 배너가 뜨지 않는다.
+  // 공개 행사는 로딩에만 더한다(이유는 위 publicEventQueries 주석).
   const clubEventsLoading =
     clubEventQueries.some((query) => query.isLoading)
     || adminClubEventQueries.some((query) => query.isLoading);
@@ -240,7 +269,8 @@ export function useCalendarMonthsQuery(
   const isLoading =
     globalEventQueries.some((query) => query.isLoading)
     || recruitmentQueries.some((query) => query.isLoading)
-    || clubEventsLoading;
+    || clubEventsLoading
+    || publicEventQueries.some((query) => query.isLoading);
 
   const isError =
     globalEventQueries.some((query) => query.isError)

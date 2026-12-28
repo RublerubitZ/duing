@@ -1,9 +1,14 @@
+/** 일반 부원에게는 총동연이 내린 행사도 PRIVATE 로 온다. */
+export type ClubEventPublicStatus = 'PRIVATE' | 'PUBLIC' | 'HIDDEN';
+
 export type ClubEventCard = {
   id: number;
   title: string;
   startAt: string;
   endAt: string;
   location: string | null;
+  /** 동아리 일정 목록에만 온다 — 내 동아리 묶음·총동연 집계(AdminClubEventCard)에는 없다. */
+  publicStatus?: ClubEventPublicStatus;
 };
 
 /**
@@ -17,6 +22,15 @@ export type AdminClubEventCard = ClubEventCard & {
 
 export type ClubEventCreator = { id: number; name: string };
 
+/** 운영진에게만 오는 공개 설정과 총동연 조치 사유. 조치한 사람은 오지 않는다. */
+export type ClubEventManagement = {
+  isPublic: boolean;
+  hiddenAt: string | null;
+  hiddenReason: string | null;
+  lastEditedAt: string | null;
+  lastEditReason: string | null;
+};
+
 export type ClubEventDetail = {
   id: number;
   clubId: number;
@@ -28,6 +42,10 @@ export type ClubEventDetail = {
   createdBy: ClubEventCreator;
   createdAt: string;
   updatedAt: string;
+  publicStatus: ClubEventPublicStatus;
+  posterImageUrl: string | null;
+  linkUrl: string | null;
+  management: ClubEventManagement | null;
 };
 
 export type CreateClubEventPayload = {
@@ -36,6 +54,9 @@ export type CreateClubEventPayload = {
   startAt: string;
   endAt: string;
   location?: string;
+  isPublic?: boolean;
+  posterImageUrl?: string;
+  linkUrl?: string;
 };
 
 export type UpdateClubEventPayload = Partial<CreateClubEventPayload>;

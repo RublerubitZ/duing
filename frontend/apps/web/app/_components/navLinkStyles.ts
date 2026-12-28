@@ -7,7 +7,7 @@
  * <p>시안 홈 헤더(Figma node 608:4884 안의 210:2735)는 24px SemiBold·항목 간격 88px 이고, 캔버스 1920 에
  * 콘텐츠 1472 라 이 프로젝트의 콘텐츠 폭 1200 으로 환산(×0.815)하면 ≈20px·72px 다. 그 환산값이 커 보인다는
  * 요청으로 한 단계 낮춘 16px·56px 를 쓴다. md 는 폭이 좁아 다시 한 단계 내린다 — 곧장 16px·큰 간격을
- * 쓰면 다섯 항목이 로고·우측 CTA 와 겹친다.
+ * 쓰면 여섯 항목이 로고·우측 CTA 와 겹친다.
  */
 export const NAV_LIST_BASE =
   'items-center gap-6 text-[14px] font-semibold tracking-tightest lg:gap-10 lg:text-[16px] xl:gap-14';

@@ -2,7 +2,7 @@ import { DEFAULT_INFO_PATH, isInfoSection, type InfoPath } from './infoMenu';
 
 export type MainNavItem = {
   label: string;
-  href: '/' | '/clubs' | '/facilities' | '/calendar' | InfoPath;
+  href: '/' | '/clubs' | '/facilities' | '/calendar' | '/events' | InfoPath;
   /** 단일 prefix 로 판정할 수 없는 항목(소식)만 지정. */
   match?: (pathname: string) => boolean;
 };
@@ -13,12 +13,14 @@ export const MAIN_NAV_ITEMS: readonly MainNavItem[] = [
   { label: '동아리', href: '/clubs' },
   { label: '시설', href: '/facilities' },
   { label: '일정', href: '/calendar' },
+  { label: '행사', href: '/events' },
   { label: '소식', href: DEFAULT_INFO_PATH, match: isInfoSection },
 ];
 
-/** '일정·시설' 한 탭 안의 형제 페이지 — CalendarPage·FacilityBookingPage 의 PageSegment 가 공유한다. */
+/** '일정·시설' 한 탭 안의 형제 페이지 — CalendarPage·EventsPage·FacilityBookingPage 의 PageSegment 가 공유한다. */
 export const CALENDAR_FACILITY_SEGMENT_ITEMS: readonly { label: string; href: `/${string}` }[] = [
   { label: '일정', href: '/calendar' },
+  { label: '행사', href: '/events' },
   { label: '시설 예약', href: '/facilities' },
 ];
 

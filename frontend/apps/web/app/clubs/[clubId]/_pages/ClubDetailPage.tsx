@@ -27,6 +27,7 @@ import { ClubDetailStats } from '../_components/ClubDetailStats';
 import { ClubDetailTabs } from '../_components/ClubDetailTabs';
 import { ClubRecruitmentCard } from '../_components/ClubRecruitmentCard';
 import { ClubRecruitmentSummary } from '../_components/ClubRecruitmentSummary';
+import { ClubUpcomingEvents } from '../_components/ClubUpcomingEvents';
 import type { ClubDetailCheck } from '../_lib/useClubApply';
 
 // 실패 화면 문구 — 화면과 탭 제목이 같은 글자를 쓴다(스펙 P1 §3.6).
@@ -115,7 +116,8 @@ export function ClubDetailPage({ clubId, showAd = false }: { clubId: number; sho
 
       <section className={cn('bg-cream pb-16', playsEntrance && 'enter-content')}>
         <div className="max-w-layout mx-auto grid grid-cols-1 gap-10 px-4 sm:px-6 md:px-10 lg:grid-cols-[1fr_380px] lg:gap-12">
-          <div>
+          {/* min-w-0 은 필수 — 없으면 한 줄로 자르는 긴 행사 제목이 칸을 늘려 오른쪽 모집 카드를 화면 밖으로 민다. */}
+          <div className="min-w-0">
             <div className="mb-6 md:mb-8">
               <ClubDetailStats club={club} />
             </div>
@@ -123,6 +125,7 @@ export function ClubDetailPage({ clubId, showAd = false }: { clubId: number; sho
             <div className="mb-4 md:hidden">
               <ClubRecruitmentSummary recruitment={club.activeRecruitment ?? undefined} />
             </div>
+            <ClubUpcomingEvents clubId={clubId} />
             <ClubDetailTabs
               club={club}
               photos={photos.data ?? []}

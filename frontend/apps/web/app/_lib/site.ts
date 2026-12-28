@@ -13,3 +13,6 @@ export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL ?? 'https://duings.com
  * 같은 이유로 `@/` 별칭 import 도 두지 않는다 — Playwright 변환의 별칭 해석에 기대지 않는다.
  */
 export const SITE_TITLE = '두잉 | 대구대학교 동아리 플랫폼';
+
+/** 사이트 이름 — og:site_name 과 구조화 데이터가 함께 쓴다. */
+export const SITE_NAME = '두잉';

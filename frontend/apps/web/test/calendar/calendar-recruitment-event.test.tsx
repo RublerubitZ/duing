@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { EventKind, RecruitmentSummary } from '@duing/types';
 
 import { EventDetailModal } from '@/app/calendar/_components/EventDetailModal';
-import { toCalEvent_recruitment } from '@/app/calendar/_lib/calendarMappers';
+import { toCalEvent_clubEvent, toCalEvent_recruitment } from '@/app/calendar/_lib/calendarMappers';
 import { buildUpcoming } from '@/app/calendar/_lib/upcoming';
 
 // 공개 캘린더는 마감된 모집도 "지난 일정"으로 계속 보여준다. 다만 지원 동선은 끊어야 한다 —
@@ -122,5 +122,20 @@ describe('캘린더 모집 이벤트 — 마감 반영', () => {
     await userEvent.keyboard('{Escape}');
 
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('캘린더 동아리 일정 — 원본 보기', () => {
+  const clubEvent = toCalEvent_clubEvent(
+    { id: 9, title: '정기공연', startAt: '2027-03-13T18:00:00', endAt: '2027-03-13T20:00:00', location: '소극장' },
+    { clubId: 7, clubName: '소리터' },
+  );
+
+  it.each([
+    ['공개 조회로 받은 행사는 공개 상세로', true, '/events/9'],
+    ['내 동아리 일정은 부원 화면으로', undefined, '/clubs/7/member/events/9'],
+  ])('%s', (_label, opensPublicPage, href) => {
+    render(<EventDetailModal event={{ ...clubEvent, opensPublicPage }} open onClose={vi.fn()} isAdmin={false} />);
+    expect(screen.getByRole('link', { name: '원본 보기' })).toHaveAttribute('href', href);
   });
 });

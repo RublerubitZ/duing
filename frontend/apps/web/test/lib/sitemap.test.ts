@@ -1,13 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { fetchActiveClubIdsMock, fetchPublicNoticeIdsMock } = vi.hoisted(() => ({
+const { fetchActiveClubIdsMock, fetchPublicNoticeIdsMock, fetchUpcomingPublicEventIdsMock } = vi.hoisted(() => ({
   fetchActiveClubIdsMock: vi.fn(),
   fetchPublicNoticeIdsMock: vi.fn(),
+  fetchUpcomingPublicEventIdsMock: vi.fn(),
 }));
 
 vi.mock('@/app/_lib/public-content', () => ({
   fetchActiveClubIds: fetchActiveClubIdsMock,
   fetchPublicNoticeIds: fetchPublicNoticeIdsMock,
+  fetchUpcomingPublicEventIds: fetchUpcomingPublicEventIdsMock,
 }));
 
 import sitemap, { revalidate } from '@/app/sitemap';
@@ -25,6 +27,8 @@ const STATIC_URLS = [
 beforeEach(() => {
   fetchActiveClubIdsMock.mockReset();
   fetchPublicNoticeIdsMock.mockReset();
+  fetchUpcomingPublicEventIdsMock.mockReset();
+  fetchUpcomingPublicEventIdsMock.mockResolvedValue([]);
 });
 
 describe('sitemap.xml', () => {
@@ -44,6 +48,17 @@ describe('sitemap.xml', () => {
       `${SITE_URL}/clubs/4`,
       `${SITE_URL}/notices/17`,
       `${SITE_URL}/notices/10`,
+    ]);
+  });
+
+  it('다가오는 공개 행사 상세를 맨 뒤에 붙인다', async () => {
+    fetchActiveClubIdsMock.mockResolvedValue([1]);
+    fetchPublicNoticeIdsMock.mockResolvedValue([17]);
+    fetchUpcomingPublicEventIdsMock.mockResolvedValue([5, 9]);
+
+    expect((await sitemap()).slice(-2).map((entry) => entry.url)).toEqual([
+      `${SITE_URL}/events/5`,
+      `${SITE_URL}/events/9`,
     ]);
   });
 

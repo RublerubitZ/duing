@@ -7,6 +7,7 @@ import type {
 import { useApiClient } from './api-context';
 import { clubEventKeys } from './clubEventQueryKeys';
 import { CALENDAR_STALE_TIME_MS } from './freshness';
+import { publicEventKeys } from './publicEventQueryKeys';
 
 export function useClubEventListQuery(clubId: number, params: ClubEventListParams = {}) {
   const client = useApiClient();
@@ -37,6 +38,7 @@ const invalidateClubEventLists = (queryClient: QueryClient, clubId: number) =>
   Promise.all([
     queryClient.invalidateQueries({ queryKey: clubEventKeys.byClub(clubId) }),
     queryClient.invalidateQueries({ queryKey: clubEventKeys.mineAll() }),
+    queryClient.invalidateQueries({ queryKey: publicEventKeys.all }),
   ]);
 
 export function useCreateClubEventMutation(clubId: number) {

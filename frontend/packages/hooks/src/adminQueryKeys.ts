@@ -9,6 +9,7 @@ import type {
   AdminUserSearchParams,
   AdminPromotionRequestSearchParams,
   AdminPromotionSearchParams,
+  AdminPublicEventSearchParams,
   AdminBookingQueueParams,
   ClubEventListParams,
   SubmissionCandidatesParams,
@@ -105,6 +106,9 @@ export const adminQueryKeys = {
     [...adminQueryKeys.promotionsAll, 'list', params] as const,
   promotionsDetail: (promotionId: number) =>
     [...adminQueryKeys.promotionsAll, 'detail', promotionId] as const,
+  publicEventsAll: ['admin', 'public-events'] as const,
+  publicEventsList: (params: AdminPublicEventSearchParams) =>
+    [...adminQueryKeys.publicEventsAll, 'list', params] as const,
   facilityBookingsAll: ['admin', 'facility-bookings'] as const,
   facilityBookingQueue: (params: AdminBookingQueueParams) =>
     [...adminQueryKeys.facilityBookingsAll, 'queue', params] as const,

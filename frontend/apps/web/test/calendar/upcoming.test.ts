@@ -54,6 +54,13 @@ describe('buildUpcoming', () => {
     expect(result[0]?.date).toBe('2026-08-10');
   });
 
+  it('어제 시작해 내일 끝나는 동아리 일정은 오늘 자리에 한 번만 나온다', () => {
+    const events = ['2026-08-02', today, '2026-08-04'].map((date) =>
+      makeEvent({ date, sourceId: 7, sourceType: 'clubEvent', kind: 'event' }),
+    );
+    expect(buildUpcoming(events, today, ALL_KINDS).map((event) => event.date)).toEqual([today]);
+  });
+
   it('sourceType 이 다르면 sourceId 가 같아도 별개로 센다', () => {
     const events = [
       makeEvent({ date: '2026-08-10', sourceId: 5, sourceType: 'global' }),
@@ -135,6 +142,15 @@ describe('toUpcomingView', () => {
       '8/10 ~ 8/12',
     );
     expect(toUpcomingView(makeEvent({ date: '2026-08-10' }), today).periodLabel).toBeNull();
+  });
+
+  it('첫날 사본은 기간 라벨과 시각을, 이어지는 날 사본은 시각 자리에 전체 기간을 준다', () => {
+    const period = '8.3(월) ~ 8.5(수) · 10:00–18:00';
+    const firstDay = toUpcomingView(makeEvent({ date: today, span: 3, time: '10:00–18:00', period }), today);
+    expect([firstDay.periodLabel, firstDay.timeLabel]).toEqual(['8/3 ~ 8/5', '10:00–18:00']);
+
+    const laterDay = toUpcomingView(makeEvent({ date: today, time: '10:00–18:00', period }), today);
+    expect([laterDay.periodLabel, laterDay.timeLabel]).toEqual([null, period]);
   });
 
   it('종류 라벨과 시각을 그대로 넘긴다', () => {

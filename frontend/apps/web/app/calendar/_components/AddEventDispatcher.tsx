@@ -58,7 +58,7 @@ export function AddEventDispatcher({ open, onClose }: Props) {
           {hasManagedClubs && (
             <Section
               title="동아리 일정 추가"
-              description="회원 전용 동아리 일정 페이지로 이동합니다. 등록한 일정은 동아리 회원과 총동연(ADMIN)이 캘린더에서 볼 수 있습니다."
+              description="동아리 일정 페이지로 이동합니다. 등록한 일정은 동아리 회원과 총동연(ADMIN)이 캘린더에서 볼 수 있고, '누구나 볼 수 있게 공개' 를 켜면 행사 목록과 모두의 캘린더에도 나옵니다. 공개는 공연·발표회 같은 공식 행사만 가능합니다."
             >
               <ClubSelect
                 clubs={managedClubs}

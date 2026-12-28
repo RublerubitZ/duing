@@ -82,7 +82,7 @@ export function HomeFooter() {
           </p>
         </div>
 
-        {/* 상단바·하단 탭(동아리·시설·일정·소식)과 같은 목록에 서비스 소개·이용 가이드를 더한다 — 홈은 로고가 맡는다. */}
+        {/* 상단바·하단 탭(동아리·시설·일정·행사·소식)과 같은 목록에 서비스 소개·이용 가이드를 더한다 — 홈은 로고가 맡는다. */}
         <FooterColumn title="서비스">
           <li>
             <Link href="/clubs" className={linkClass}>
@@ -97,6 +97,11 @@ export function HomeFooter() {
           <li>
             <Link href="/calendar" className={linkClass}>
               일정
+            </Link>
+          </li>
+          <li>
+            <Link href="/events" className={linkClass}>
+              행사
             </Link>
           </li>
           <li>

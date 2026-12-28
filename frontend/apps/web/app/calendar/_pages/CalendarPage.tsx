@@ -232,11 +232,20 @@ export function CalendarPage({ renderedTodayIso }: Props) {
   const viewMonthPrefix = yearMonth;
   const inMonth = (iso: string) => iso.startsWith(viewMonthPrefix);
 
+  // 여러 날 일정은 날마다 한 칸씩 펼쳐져 온다 — 건수는 원본(sourceType-sourceId) 단위로 센다.
+  const monthKinds = [
+    ...new Map(
+      events
+        .filter((event) => inMonth(event.date))
+        .map((event) => [`${event.sourceType}-${event.sourceId}`, event.kind]),
+    ).values(),
+  ];
+  const countKind = (kind: EventKind) => monthKinds.filter((monthKind) => monthKind === kind).length;
   const stats = {
-    total:    events.filter((event) => inMonth(event.date)).length,
-    system:   events.filter((event) => inMonth(event.date) && event.kind === 'system').length,
-    deadline: events.filter((event) => inMonth(event.date) && event.kind === 'deadline').length,
-    event:    events.filter((event) => inMonth(event.date) && event.kind === 'event').length,
+    total: monthKinds.length,
+    system: countKind('system'),
+    deadline: countKind('deadline'),
+    event: countKind('event'),
   };
 
   const dayEvents = (eventsByDate[selectedDate] || []).slice().sort(
@@ -359,8 +368,8 @@ export function CalendarPage({ renderedTodayIso }: Props) {
               { label: '이번 달 전체 일정', num: stats.total,    color: 'var(--ink)',      dot: 'var(--sage)' },
               { label: '행사·일정',         num: stats.system,   color: 'var(--pill-warm-ink)',         dot: 'var(--warm)'     },
               { label: '모집 마감',         num: stats.deadline, color: 'var(--pill-coral-ink)',         dot: 'var(--coral)'     },
-              // 총동연은 전 동아리 일정을 보므로 '내' 가 붙으면 거짓이 된다.
-              { label: isAdmin ? '동아리 일정' : '내 동아리 일정', num: stats.event, color: 'var(--ink-deep)', dot: 'var(--sage)' },
+              // 다른 동아리의 공개 행사(총동연은 전 동아리 일정)도 세므로 '내' 가 붙으면 거짓이 된다.
+              { label: '동아리 일정', num: stats.event, color: 'var(--ink-deep)', dot: 'var(--sage)' },
             ].map((card) => (
               <div key={card.label} className="forced-colors:border" style={{
                 background: 'var(--paper)',
@@ -733,10 +742,11 @@ export function CalendarPage({ renderedTodayIso }: Props) {
                       onMouseLeave={(mouseEvent) => { mouseEvent.currentTarget.style.background = 'transparent'; }}
                     >
                       <div style={{
-                        minWidth: 60, paddingTop: 2,
+                        // 전체 기간은 세 줄로 접는다 — 한 줄로 두면 칸이 넓어져 제목이 눌린다.
+                        minWidth: 60, maxWidth: event.period ? 84 : undefined, paddingTop: 2,
                         fontVariantNumeric: 'tabular-nums', fontSize: 12.5, fontWeight: 700,
                         color: 'var(--charcoal-2)',
-                      }}>{event.time}</div>
+                      }}>{event.period ?? event.time}</div>
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
                           <span style={{
