@@ -3,6 +3,7 @@ import {
   AGENDA_VOTE_STATUS_LABELS,
   hasVoteCounts,
   leadingShareText,
+  sumVotes,
   totalVotes,
   VOTE_COUNT_FIELDS,
   type AgendaVote,
@@ -26,6 +27,7 @@ const IN_PROGRESS_LABELS: Partial<Record<AgendaVoteStatus, string>> = {
 /** 안건 아래 표결 결과 — 표수는 관리자가 적은 값 그대로고, 비율은 전체 투표수로 나눈다. */
 export function AgendaVoteResult({ vote }: { vote: AgendaVote }) {
   const leadingShare = leadingShareText(vote);
+  const uncounted = totalVotes(vote) - sumVotes(vote);
   return (
     <div className="mt-3">
       <p
@@ -71,6 +73,9 @@ export function AgendaVoteResult({ vote }: { vote: AgendaVote }) {
                 style={{ flexGrow: vote[key] }}
               />
             ))}
+            {uncounted > 0 && (
+              <span className="basis-0 bg-graysoft" style={{ flexGrow: uncounted }} />
+            )}
           </div>
           <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-4">
             {VOTE_COUNT_FIELDS.map(({ key, label }) => (
