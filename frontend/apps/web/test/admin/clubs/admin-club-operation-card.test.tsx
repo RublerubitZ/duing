@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { setupServer } from 'msw/node';
@@ -41,6 +41,7 @@ let status: ClubStatus = 'ACTIVE';
 let isDesktop = false;
 let detailRequestCount = 0;
 let decisions: unknown[] = [];
+const widthListeners = new Set<() => void>();
 const server = setupServer(
   http.get('*/admin/clubs/1', () => {
     detailRequestCount += 1;
@@ -65,11 +66,12 @@ beforeEach(() => {
   isDesktop = false;
   detailRequestCount = 0;
   decisions = [];
+  widthListeners.clear();
   vi.stubGlobal('matchMedia', (query: string) => ({
     matches: query.includes('min-width') && isDesktop,
     media: query,
-    addEventListener: () => {},
-    removeEventListener: () => {},
+    addEventListener: (_type: string, listener: () => void) => widthListeners.add(listener),
+    removeEventListener: (_type: string, listener: () => void) => widthListeners.delete(listener),
   }));
 });
 afterEach(() => {
@@ -131,17 +133,58 @@ describe('동아리 상세 운영 상태 카드 — 모바일', () => {
   });
 
   // 학생 신청인지 모르는 채 바로 승인할 길을 두지 않는다.
-  it.each<[string, () => Response | Promise<Response>]>([
-    ['학생 신청이면', () => json(REGISTRATION)],
-    ['신청 자료를 받지 못하면', () => failure(500, '서버 오류')],
-    ['신청 자료 API 가 없으면(404)', () => failure(404, '없음')],
-    ['신청 자료를 받는 중이면', () => new Promise<Response>(() => {})],
-  ])('승인 대기인데 %s 카드를 그리지 않는다', async (_label, respond) => {
+  it.each<[string, () => Response | Promise<Response>, string | RegExp | null]>([
+    ['학생 신청이면', () => json(REGISTRATION), '학생 신청'],
+    ['신청 자료를 받지 못하면', () => failure(500, '서버 오류'), '신청 자료를 불러오지 못했습니다.'],
+    ['신청 자료 API 가 없으면(404)', () => failure(404, '없음'), null],
+    ['신청 자료를 받는 중이면', () => new Promise<Response>(() => {}), null],
+  ])('승인 대기인데 %s 카드를 그리지 않는다', async (_label, respond, shownWhenSettled) => {
     status = 'PENDING_APPROVAL';
     server.use(http.get('*/admin/clubs/1/registration', respond));
     await renderPage();
-    await settle();
+    // 응답이 화면에 닿은 뒤에 본다 — 아직 받는 중이라 카드가 없는 것과 가른다.
+    if (shownWhenSettled) await screen.findByText(shownWhenSettled);
+    else await settle();
     expect(card()).not.toBeInTheDocument();
+  });
+
+  it('학생 신청으로 승인된 동아리를 중단하면 초점은 남아 있는 카드 제목으로 간다', async () => {
+    server.use(http.get('*/admin/clubs/1/registration', () => json(REGISTRATION)));
+    await renderPage();
+    await screen.findByRole('region', { name: '신청 자료' });
+    const confirm = await openConfirm('운영 중단');
+    await userEvent.click(within(confirm).getByRole('button', { name: '운영 중단' }));
+    expect(await screen.findByRole('button', { name: '재활성' })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('heading', { name: '운영 상태' })).toHaveFocus());
+  });
+
+  it('거절 사유를 적다가 휴대폰을 돌려 폭이 넓어져도 창과 적던 사유가 남아 그대로 처리된다', async () => {
+    status = 'PENDING_APPROVAL';
+    await renderPage();
+    await waitFor(() => expect(card()).toBeInTheDocument());
+    const confirm = await openConfirm('거절');
+    await userEvent.type(within(confirm).getByRole('textbox'), '회칙이 빠졌습니다');
+    isDesktop = true;
+    act(() => widthListeners.forEach((notify) => notify()));
+    expect(confirm).toBeInTheDocument();
+    expect(within(confirm).getByRole('textbox')).toHaveValue('회칙이 빠졌습니다');
+    await userEvent.click(within(confirm).getByRole('button', { name: '거절' }));
+    await waitFor(() => expect(decisions).toEqual([{ status: 'REJECTED', rejectionReason: '회칙이 빠졌습니다' }]));
+    // 처리가 끝나면 넓은 화면에는 카드가 남지 않는다.
+    await waitFor(() => expect(card()).not.toBeInTheDocument());
+  });
+
+  it('두 번 두드려 창이 뜨자마자 눌린 확정은 넘기고, 다시 받는 중에는 버튼을 잠근다', async () => {
+    await renderPage();
+    await userEvent.click(within(screen.getByRole('region', { name: '운영 상태' })).getByRole('button', { name: '운영 중단' }));
+    const confirm = await screen.findByRole('dialog', { name: '운영 중단' });
+    await userEvent.click(within(confirm).getByRole('button', { name: '운영 중단' }));
+    expect(decisions).toEqual([]);
+    vi.setSystemTime(Date.now() + 400);
+    server.use(http.get('*/admin/clubs/1', () => new Promise<Response>(() => {})));
+    await userEvent.click(within(confirm).getByRole('button', { name: '운영 중단' }));
+    await waitFor(() => expect(decisions).toEqual([{ status: 'INACTIVE' }]));
+    await waitFor(() => expect(screen.getByRole('button', { name: '운영 중단' })).toBeDisabled());
   });
 
   it('거절된 학생 신청을 재심사로 돌리면 카드는 사라지고 초점은 신청 자료 제목으로 간다', async () => {

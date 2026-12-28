@@ -35,6 +35,12 @@ type Props = {
 
 const MEMBER_PAGE_SIZE = 20;
 
+// 모바일(768px 미만)은 이름표와 값을 한 줄에 둔다.
+const INFO_ROW_CLASS = 'max-md:grid max-md:grid-cols-[72px_minmax(0,1fr)] max-md:items-baseline max-md:py-1';
+// 이력 화면으로 가는 링크 — 모바일은 누르기 쉬운 알약.
+const HISTORY_LINK_CLASS =
+  'text-[13px] text-ink hover:underline max-md:inline-flex max-md:min-h-11 max-md:items-center max-md:rounded-full max-md:bg-paper max-md:px-4';
+
 // 콘솔이 Tiptap HTML(<p…)로 저장하기 시작하므로 총동연 열람 뷰도 학생 렌더와 동일하게 렌더한다.
 // 저장된 리치 HTML(화이트리스트 태그로 시작)이면 sanitize 후 리치로, 레거시 plain 은 기존 pre-wrap 로.
 // dangerouslySetInnerHTML 서브트리는 memo 로 분리 — 부모 재렌더마다 __html 이 새로 생성돼 주입 DOM 이
@@ -157,19 +163,19 @@ export function AdminClubDetailPage({ clubId }: Props) {
             <div className="ml-auto flex items-center gap-3 max-md:ml-0 max-md:w-full max-md:flex-wrap max-md:gap-2">
               <Link
                 href={`/admin/clubs/${clubId}/activity-log`}
-                className="text-[13px] text-ink hover:underline max-md:inline-flex max-md:min-h-11 max-md:items-center max-md:rounded-full max-md:bg-paper max-md:px-4"
+                className={HISTORY_LINK_CLASS}
               >
                 활동 이력
               </Link>
               <Link
                 href={`/admin/clubs/${clubId}/join-codes`}
-                className="text-[13px] text-ink hover:underline max-md:inline-flex max-md:min-h-11 max-md:items-center max-md:rounded-full max-md:bg-paper max-md:px-4"
+                className={HISTORY_LINK_CLASS}
               >
                 가입 링크
               </Link>
               <Link
                 href={`/admin/clubs/${clubId}/member-history`}
-                className="text-[13px] text-ink hover:underline max-md:inline-flex max-md:min-h-11 max-md:items-center max-md:rounded-full max-md:bg-paper max-md:px-4"
+                className={HISTORY_LINK_CLASS}
               >
                 권한 변경 이력
               </Link>
@@ -205,18 +211,18 @@ export function AdminClubDetailPage({ clubId }: Props) {
                   type="button"
                   onClick={() => setEditing(true)}
                   // 모바일은 글자 버튼 — 운영 상태 카드의 버튼이 이 화면의 주 버튼이다.
-                  className="btn btn-primary text-[13px] max-md:-my-2 max-md:-mr-3 max-md:min-h-11 max-md:bg-transparent max-md:px-3 max-md:py-0 max-md:text-ink max-md:underline max-md:underline-offset-4"
+                  className="btn btn-primary text-[13px] max-md:-my-2 max-md:-mr-3 max-md:min-h-11 max-md:bg-transparent max-md:px-3 max-md:hover:bg-transparent max-md:py-0 max-md:text-ink max-md:underline max-md:underline-offset-4"
                 >
                   수정
                 </button>
               </div>
               <dl className="grid grid-cols-1 gap-x-6 gap-y-2 text-sm md:grid-cols-3">
-                <div className="max-md:grid max-md:grid-cols-[72px_minmax(0,1fr)] max-md:items-baseline max-md:py-1">
+                <div className={INFO_ROW_CLASS}>
                   <dt className="text-[11px] font-semibold text-charcoal-3">카테고리</dt>
                   <dd className="text-charcoal">{CATEGORY_LABEL[club.category] ?? club.category}</dd>
                 </div>
                 {club.division && (
-                  <div className="max-md:grid max-md:grid-cols-[72px_minmax(0,1fr)] max-md:items-baseline max-md:py-1">
+                  <div className={INFO_ROW_CLASS}>
                     <dt className="text-[11px] font-semibold text-charcoal-3">분류</dt>
                     <dd className="text-charcoal">{club.division}</dd>
                   </div>
@@ -224,11 +230,13 @@ export function AdminClubDetailPage({ clubId }: Props) {
                 {/* 모바일은 회원 목록이 한참 아래라 회장과 인원을 여기서 먼저 보인다. */}
                 {isBelowMd && (
                   <>
-                    <div className="max-md:grid max-md:grid-cols-[72px_minmax(0,1fr)] max-md:items-baseline max-md:py-1">
+                    <div className={INFO_ROW_CLASS}>
                       <dt className="text-[11px] font-semibold text-charcoal-3">회장</dt>
-                      <dd className="text-charcoal">{membersQuery.data ? (currentLeaderName ?? '회장 정보 없음') : '—'}</dd>
+                      <dd className={membersQuery.data && currentLeaderName === null ? 'text-coral-deep' : 'text-charcoal'}>
+                        {membersQuery.data ? (currentLeaderName ?? '회장 정보 없음') : '—'}
+                      </dd>
                     </div>
-                    <div className="max-md:grid max-md:grid-cols-[72px_minmax(0,1fr)] max-md:items-baseline max-md:py-1">
+                    <div className={INFO_ROW_CLASS}>
                       <dt className="text-[11px] font-semibold text-charcoal-3">회원</dt>
                       <dd className="text-charcoal">{membersQuery.data ? `${membersQuery.data.length}명` : '—'}</dd>
                     </div>
@@ -270,13 +278,12 @@ export function AdminClubDetailPage({ clubId }: Props) {
               </dl>
             </section>
 
-            {isBelowMd && (
-              <AdminClubOperationCard
-                club={club}
-                registrationQuery={registrationQuery}
-                isClubStale={detailQuery.isFetching || detailQuery.isError}
-              />
-            )}
+            {/* 모바일에만 보인다(카드가 폭을 본다). */}
+            <AdminClubOperationCard
+              club={club}
+              registrationQuery={registrationQuery}
+              isClubStale={detailQuery.isFetching || detailQuery.isError}
+            />
 
             {/* 회원 */}
             <section data-pagination-anchor="" className="rounded-lg border border-line bg-graysoft p-5 space-y-4 scroll-mt-16 md:scroll-mt-6">

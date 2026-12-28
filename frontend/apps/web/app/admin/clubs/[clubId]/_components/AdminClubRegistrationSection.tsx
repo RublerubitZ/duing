@@ -265,7 +265,7 @@ export function AdminClubRegistrationSection({ club, registrationQuery }: Props)
       ) : (
         // 승인·반려 뒤에는 접어 둔다 — 요약 줄에 처리일·결과와 파기 예정일(파기 뒤에는 파기 사실)을 보인다.
         <details>
-          <summary className="cursor-pointer text-[13px] text-charcoal-2 hover:text-ink max-md:py-3">
+          <summary className="cursor-pointer text-[13px] text-charcoal-2 hover:text-ink max-md:py-3.5">
             {registrationSummaryText(registration, club.status)}
           </summary>
           <div className="mt-4">

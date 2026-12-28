@@ -75,7 +75,7 @@ export function AdminAssignLeaderCard({ clubId, currentLeaderName }: Props) {
       </header>
 
       <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="space-y-1 max-md:[&_input]:min-h-11">
+        <div className="space-y-1 max-md:[&_button]:min-h-11 max-md:[&_input]:min-h-11">
           <label className="block text-xs font-semibold text-coral-deep">
             신규 회장 <span className="text-coral-deep">*</span>
           </label>

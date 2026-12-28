@@ -8,6 +8,7 @@ import { adminQueryKeys, useUpdateClubStatusMutation } from '@duing/hooks';
 import type { AdminClubRegistration, ClubDetail } from '@duing/types';
 
 import { cn } from '@/app/_lib/cn';
+import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
 
 import { AdminClubStatusChangeDialog } from '../../_components/AdminClubStatusChangeDialog';
 import { STATUS_ACTIONS, type StatusAction } from '../../_lib/clubStatus';
@@ -33,28 +34,31 @@ export function AdminClubOperationCard({ club, registrationQuery, isClubStale }:
   const headingRef = useRef<HTMLHeadingElement>(null);
   // 확정 연타 동기 가드 — isPending 은 렌더 값이라 같은 틱의 두 번째 클릭을 못 막는다(목록 화면과 같은 방식).
   const isConfirmSubmittingRef = useRef(false);
-  const isDecidedRef = useRef(false);
+  // 방금 확정한 상태 — 창이 닫힐 때 초점 자리를 정한다. 닫힘 처리가 마지막 렌더의 함수로 불려 ref 로 둔다.
+  const decidedStatusRef = useRef<StatusAction['nextStatus'] | null>(null);
+  const isBelowMd = useIsBelowMd();
 
   // 승인 대기는 학생 신청이 아닌 것이 확인된 뒤에만 여기서 처리한다 — 학생 신청은 위 '신청 자료'가 맡고, 받는 중·오류면 아직 모른다.
   const isReviewedElsewhere =
     club.status === 'PENDING_APPROVAL' && !(registrationQuery.isSuccess && registrationQuery.data === null);
   // 거절 → 승인 순서로 뒤집는다(목록의 승인 상자·신청 자료와 같다).
   const actions = isReviewedElsewhere ? [] : [...STATUS_ACTIONS[club.status]].reverse();
-  // 연 창은 남긴다 — 다시 받은 상태가 바뀌었다고 실패 까닭까지 말없이 사라지지 않게.
-  if (actions.length === 0 && pendingAction === null) return null;
+  // 연 창은 남긴다 — 휴대폰을 돌려 폭이 넓어지거나 다시 받은 상태가 바뀌어도 적던 사유와 실패 까닭이 말없이 사라지지 않게.
+  if ((!isBelowMd || actions.length === 0) && pendingAction === null) return null;
 
   function handleConfirm(rejectionReason?: string) {
     if (!pendingAction || isConfirmSubmittingRef.current) return;
+    const nextStatus = pendingAction.nextStatus;
     isConfirmSubmittingRef.current = true;
     setDialogError(null);
     statusMutation.mutate(
       {
         clubId: club.id,
-        payload: { status: pendingAction.nextStatus, ...(rejectionReason !== undefined && { rejectionReason }) },
+        payload: { status: nextStatus, ...(rejectionReason !== undefined && { rejectionReason }) },
       },
       {
         onSuccess: () => {
-          isDecidedRef.current = true;
+          decidedStatusRef.current = nextStatus;
           setPendingAction(null);
         },
         onError: (mutationError) => {
@@ -71,15 +75,17 @@ export function AdminClubOperationCard({ club, registrationQuery, isClubStale }:
     );
   }
 
-  /** 누른 버튼은 상태가 바뀌며 사라진다. 거절된 학생 신청을 재심사로 돌리면 이 카드도 사라져 '신청 자료' 제목으로 보낸다. */
+  /** 누른 버튼은 상태가 바뀌며 사라져 제목으로 보낸다. 학생 신청을 재심사로 돌리면 이 카드도 사라지므로 '신청 자료' 제목으로 보낸다. */
   function handleCloseAutoFocus(event: Event) {
-    if (!isDecidedRef.current) return;
+    if (decidedStatusRef.current === null) return;
     event.preventDefault();
-    (document.getElementById(REGISTRATION_HEADING_ID) ?? headingRef.current)?.focus({ preventScroll: true });
+    const losesCard = decidedStatusRef.current === 'PENDING_APPROVAL' && registrationQuery.data;
+    const heading = losesCard ? document.getElementById(REGISTRATION_HEADING_ID) : headingRef.current;
+    heading?.focus({ preventScroll: true });
   }
 
   return (
-    <section aria-labelledby={HEADING_ID} className="rounded-lg bg-white p-5 forced-colors:border">
+    <section aria-labelledby={HEADING_ID} className="rounded-lg bg-white p-5 forced-colors:border md:hidden">
       <h2 ref={headingRef} id={HEADING_ID} tabIndex={-1} className="text-[15px] font-semibold text-ink outline-none">
         운영 상태
       </h2>
@@ -97,13 +103,13 @@ export function AdminClubOperationCard({ club, registrationQuery, isClubStale }:
             type="button"
             disabled={isClubStale}
             onClick={() => {
-              isDecidedRef.current = false;
+              decidedStatusRef.current = null;
               setDialogError(null);
               setPendingAction(action);
             }}
             className={cn(
-              'btn min-h-12 flex-1 py-0',
-              action.tone === 'danger' ? 'btn-danger-quiet border border-danger/30' : 'btn-primary',
+              'btn min-h-12 py-0',
+              action.tone === 'danger' ? 'btn-danger-quiet flex-1 border border-danger/30' : 'btn-primary flex-[1.4]',
             )}
           >
             {action.label}
