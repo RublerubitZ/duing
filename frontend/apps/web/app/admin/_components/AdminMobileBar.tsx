@@ -121,6 +121,8 @@ const PENDING_SUMMARY_LABEL: Record<string, string | undefined> = {
   [CLUBS_PATH]: '승인 대기',
   // 이 건수에는 충돌도 들어 있어 '승인 대기'라고 적지 않는다.
   '/admin/facility-bookings': '처리 대기',
+  // 제출 뒤 7일이 지난 미처리만 센 값이다 — 목록 카드의 '미처리'(제출 직후부터)와 다르므로 기준을 적는다.
+  '/admin/recruitments': '7일 지난 미처리 모집',
   '/admin/inquiries': '답변할 문의',
   '/admin/reports': '처리 대기',
   '/admin/promotion-requests': '처리 대기',
