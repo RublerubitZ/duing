@@ -78,7 +78,7 @@ export function TaxiPotForm({ onClose }: { onClose: () => void }) {
         error={errors.openChatUrl?.message}
         hint={
           <p className="mt-1 text-[12.5px] text-charcoal-3">
-            매칭된 졸업생에게만 보여요. 카카오톡에서 1:1 오픈채팅방을 만들고 링크를 붙여 넣어 주세요.
+            매칭된 졸업생과 두잉 운영팀만 볼 수 있어요. 카카오톡에서 1:1 오픈채팅방을 만들고 링크를 붙여 넣어 주세요.
           </p>
         }
       >

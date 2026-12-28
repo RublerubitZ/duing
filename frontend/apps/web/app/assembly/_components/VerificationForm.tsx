@@ -2,7 +2,7 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
-import { useForm } from 'react-hook-form';
+import { useForm, type FieldErrors } from 'react-hook-form';
 
 import { useSubmitAssemblyVerificationMutation } from '@duing/hooks';
 
@@ -16,7 +16,7 @@ import { ConsentField, type ConsentItem } from './ConsentField';
 
 const CONSENT_ITEMS: ReadonlyArray<ConsentItem> = [
   { label: '수집 주체', value: '두잉 운영팀' },
-  { label: '수집 항목', value: '이름, 학번, 학생증 사진' },
+  { label: '수집 항목', value: '이름, 학번, 학생증 사진, 택시팟에 등록하는 오픈채팅 링크' },
   { label: '이용 목적', value: '택시팟 글을 올리는 재학생 확인' },
   {
     label: '보유 기간',
@@ -32,13 +32,13 @@ const CONSENT_ITEMS: ReadonlyArray<ConsentItem> = [
 export function VerificationForm({ onSubmitted }: { onSubmitted: (recoveryCode: string) => void }) {
   const submitMutation = useSubmitAssemblyVerificationMutation();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const photoButtonRef = useRef<HTMLButtonElement>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [isCompressing, setIsCompressing] = useState(false);
   const {
     register,
     handleSubmit,
     setValue,
-    resetField,
     setError,
     formState: { errors },
   } = useForm<VerificationFormValues>({
@@ -63,7 +63,8 @@ export function VerificationForm({ onSubmitted }: { onSubmitted: (recoveryCode: 
       setPreviewUrl(URL.createObjectURL(compressed));
     } catch (compressError) {
       // 새로 고른 사진이 실패했는데 앞 사진이 남아 있으면 엉뚱한 사진이 올라간다 — 함께 비운다.
-      resetField('photo');
+      // register 하지 않은 필드라 resetField 는 값을 지우지 못한다.
+      setValue('photo', undefined as unknown as Blob);
       setPreviewUrl(null);
       setError('photo', {
         message: extractErrorMessage(compressError) ?? '사진을 읽지 못했어요. 다른 사진을 골라 주세요.',
@@ -84,8 +85,13 @@ export function VerificationForm({ onSubmitted }: { onSubmitted: (recoveryCode: 
     );
   };
 
+  // 사진 칸은 등록된 입력이 아니라 오류로 포커스가 가지 않는다 — 사진만 빠졌으면 버튼이 먹통처럼 보인다.
+  const focusPhotoWhenOnlyMissing = (formErrors: FieldErrors<VerificationFormValues>) => {
+    if (formErrors.photo && !formErrors.name && !formErrors.studentId) photoButtonRef.current?.focus();
+  };
+
   return (
-    <form onSubmit={handleSubmit(submit)} noValidate aria-label="재학생 인증 신청" className="card space-y-5 p-5 md:p-6">
+    <form onSubmit={handleSubmit(submit, focusPhotoWhenOnlyMissing)} noValidate aria-label="재학생 인증 신청" className="card space-y-5 p-5 md:p-6">
       <div className="grid gap-5 md:grid-cols-2">
         <Field id="verify-name" label="이름" required error={errors.name?.message}>
           <input id="verify-name" autoComplete="name" maxLength={30} className={ASSEMBLY_INPUT_CLASS} {...register('name')} />
@@ -127,6 +133,7 @@ export function VerificationForm({ onSubmitted }: { onSubmitted: (recoveryCode: 
           onChange={(event) => void selectPhoto(event)}
         />
         <button
+          ref={photoButtonRef}
           type="button"
           onClick={() => fileInputRef.current?.click()}
           disabled={isCompressing || submitMutation.isPending}

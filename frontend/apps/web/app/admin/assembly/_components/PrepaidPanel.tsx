@@ -27,7 +27,10 @@ import {
 
 export function PrepaidPanel({ prepaids }: { prepaids: AdminAssemblyPrepaid[] }) {
   const deleteMutation = useDeleteAdminAssemblyPrepaidMutation();
-  const [editing, setEditing] = useState<number | 'new' | null>(null);
+  const [editingId, setEditing] = useState<number | 'new' | null>(null);
+  // 고치던 항목을 다른 관리자가 지우면 편집 상태도 푼다 — 남겨 두면 모든 버튼이 잠긴다.
+  const editing =
+    editingId === 'new' || prepaids.some(({ id }) => id === editingId) ? editingId : null;
   const [deleteTarget, setDeleteTarget] = useState<AdminAssemblyPrepaid | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const closeForm = () => setEditing(null);
@@ -130,6 +133,9 @@ function PrepaidEditor({
   const [isDirty, setIsDirty] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const { leaveDialog } = useUnsavedChangesGuard(isDirty);
+  const [baseUpdatedAt] = useState(prepaid?.updatedAt);
+  // 저장이 전체 교체라, 그사이 바뀐 값(남은 수량 등)을 모르고 되돌리지 않게 알린다.
+  const changedByOther = prepaid?.updatedAt !== baseUpdatedAt && !saveMutation.isPending && !saveMutation.isSuccess;
 
   const edit = (changes: Partial<PrepaidForm>) => {
     setIsDirty(true);
@@ -221,6 +227,12 @@ function PrepaidEditor({
           />
         </Field>
         <VisibleCheckbox checked={form.visible} onChange={(visible) => edit({ visible })} />
+        {changedByOther && (
+          <FormMessage tone="notice">
+            작성하는 동안 다른 관리자가 이 항목을 바꿨어요. 저장하면 지금 입력한 내용으로 모두
+            바뀝니다. 최신 내용을 보려면 취소한 뒤 다시 열어주세요.
+          </FormMessage>
+        )}
         {errorMessage && <FormMessage tone="error">{errorMessage}</FormMessage>}
         <FormActions isPending={saveMutation.isPending} onCancel={onClose} />
       </fieldset>
