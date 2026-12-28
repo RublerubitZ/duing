@@ -265,7 +265,7 @@ describe('현황 — 결과 이미지', () => {
   });
 });
 
-describe('현황 — 폐회', () => {
+describe('현황 — 개회 선언·폐회', () => {
   it('확인을 거쳐야 폐회를 공지한다', async () => {
     const bodies: { title: string; body: string }[] = [];
     server.use(
@@ -282,6 +282,28 @@ describe('현황 — 폐회', () => {
     expect(bodies[0]).toMatchObject({
       title: '폐회',
       body: expect.stringMatching(/\d{2}:\d{2}에 학생총회를 마쳤습니다\.$/),
+    });
+  });
+
+  it('개회를 선언한 시각을 고쳐 공지한다', async () => {
+    const bodies: { title: string; body: string }[] = [];
+    server.use(
+      http.post('*/admin/assembly/posts', async ({ request }) => {
+        bodies.push((await request.json()) as { title: string; body: string });
+        return ok({ id: 9 });
+      }),
+    );
+    const user = renderPage();
+    await user.click(await screen.findByRole('button', { name: '개회 선언 공지하기' }));
+    const time = await screen.findByLabelText('개회를 선언한 시각');
+    fireEvent.change(time, { target: { value: '' } });
+    expect(screen.getByRole('button', { name: '공지하기' })).toBeDisabled();
+    fireEvent.change(time, { target: { value: '2026-12-28T20:12' } });
+    await user.click(screen.getByRole('button', { name: '공지하기' }));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]).toMatchObject({
+      title: '개회 선언',
+      body: '12월 28일 (월) 20:12에 개회를 선언했습니다.',
     });
   });
 });
