@@ -9,6 +9,7 @@ import com.duing.domain.notification.event.FacilityBookingSubmittedEvent;
 import com.duing.domain.notification.event.RecruitmentOpenedEvent;
 import com.duing.domain.user.service.MoPollThrottle;
 import com.duing.global.monitoring.event.AdminUserActionEvent;
+import com.duing.global.monitoring.event.AssemblyVerificationRequestedEvent;
 import com.duing.global.monitoring.event.ClubClosedEvent;
 import com.duing.global.monitoring.event.ClubCreatedEvent;
 import com.duing.global.monitoring.event.ClubInviteAutoApproveIssuedEvent;
@@ -60,6 +61,7 @@ public class OpsSlackMessageFormatter {
      * 그 알림도 없어 이 경고가 유일한 신호다.
      */
     static final Duration BACKUP_MAX_GAP = Duration.ofHours(30);
+    private static final String ASSEMBLY_ADMIN_URL = "https://duings.com/admin/assembly";
     /** 개수 줄의 칸 순서 — 정상은 0 이어도 적고, 나머지는 있을 때만 적는다. */
     private static final List<String> JOB_COUNT_ORDER = List.of("정상", "첫 실행 전", "꺼짐", "경고");
 
@@ -82,6 +84,13 @@ public class OpsSlackMessageFormatter {
                 "가입시간", event.registeredAt(),
                 List.of(String.format(Locale.ROOT, "Octomo 호출(자체 집계, 오늘): %,d / %,d",
                         octomoUsage.usedCalls(), octomoUsage.dailyLimit())));
+    }
+
+    public String assemblyVerificationRequested(AssemblyVerificationRequestedEvent event) {
+        return compose("🎓 학생총회 재학생 인증 신청", "ASSEMBLY_VERIFICATION_REQUESTED",
+                List.of(field("신청번호", event.verificationId()),
+                        field("승인 대기", event.pendingCount() + "건"),
+                        field("처리", ASSEMBLY_ADMIN_URL + " → 재학생 인증 탭")));
     }
 
     public String clubCreated(ClubCreatedEvent event) {

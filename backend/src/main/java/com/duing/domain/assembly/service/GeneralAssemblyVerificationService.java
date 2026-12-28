@@ -17,6 +17,7 @@ import com.duing.domain.user.entity.User;
 import com.duing.domain.user.repository.UserRepository;
 import com.duing.global.auth.RefreshTokenGenerator;
 import com.duing.global.exception.PostgresConstraintViolations;
+import com.duing.global.monitoring.event.AssemblyVerificationRequestedEvent;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Instant;
@@ -32,6 +33,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -61,6 +63,7 @@ public class GeneralAssemblyVerificationService implements AssemblyVerificationS
     private final RefreshTokenGenerator tokenGenerator;
     private final UserRepository userRepository;
     private final Clock seoulClock;
+    private final ApplicationEventPublisher eventPublisher;
     private final SecureRandom secureRandom = new SecureRandom();
 
     @Override
@@ -72,7 +75,8 @@ public class GeneralAssemblyVerificationService implements AssemblyVerificationS
                 .ifPresent(current -> {
                     throw new AssemblyException.VerificationAlreadyRequestedException();
                 });
-        if (verificationRepository.countByStatus(AssemblyVerificationStatus.PENDING) >= MAX_PENDING) {
+        long pendingCount = verificationRepository.countByStatus(AssemblyVerificationStatus.PENDING);
+        if (pendingCount >= MAX_PENDING) {
             log.warn("[학생총회] 재학생 인증 대기가 {}건을 넘어 새 신청을 받지 않습니다.", MAX_PENDING);
             throw new AssemblyException.VerificationQueueFullException();
         }
@@ -86,6 +90,7 @@ public class GeneralAssemblyVerificationService implements AssemblyVerificationS
                 .map(photo -> AssemblyVerificationPhoto.create(
                         verification.getId(), photo.kind(), photo.contentType(), photo.content()))
                 .toList());
+        eventPublisher.publishEvent(new AssemblyVerificationRequestedEvent(verification.getId(), pendingCount + 1));
         return new IssuedAssemblyVerificationQuery(token, recoveryCode, AssemblyVerificationQuery.from(verification));
     }
 
