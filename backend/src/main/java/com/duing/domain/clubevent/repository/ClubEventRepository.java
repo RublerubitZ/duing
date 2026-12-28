@@ -23,19 +23,25 @@ public interface ClubEventRepository extends JpaRepository<ClubEvent, Long>, Clu
             AND c.deletedAt IS NULL
             """;
 
-    String SELECT_PUBLIC_EVENT = """
-            SELECT new com.duing.domain.clubevent.repository.PublicClubEventRow(
-                       e.id, c.id, c.name, c.logoUrl, c.logoThumbnailUrl, e.title, e.description,
-                       e.startAt, e.endAt, e.location, e.posterImageUrl, e.linkUrl)
+    String FROM_PUBLIC_EVENT = """
             FROM ClubEvent e JOIN Club c ON c.id = e.clubId
             WHERE
             """ + PUBLIC_EVENT_CONDITION;
 
     // 창과 겹치면 나온다 — 며칠 이어지는 전시가 창 시작 전에 시작했다고 빠지지 않게.
-    @Query(SELECT_PUBLIC_EVENT + " AND e.endAt >= :from AND e.startAt <= :to ORDER BY e.startAt ASC, e.id ASC")
-    List<PublicClubEventRow> findPublicWindow(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
+    @Query("""
+            SELECT new com.duing.domain.clubevent.repository.PublicClubEventCardRow(
+                       e.id, c.id, c.name, c.logoUrl, c.logoThumbnailUrl, e.title,
+                       e.startAt, e.endAt, e.location, e.posterImageUrl)
+            """ + FROM_PUBLIC_EVENT
+            + " AND e.endAt >= :from AND e.startAt <= :to ORDER BY e.startAt ASC, e.id ASC")
+    List<PublicClubEventCardRow> findPublicWindow(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
 
-    @Query(SELECT_PUBLIC_EVENT + " AND e.id = :eventId")
+    @Query("""
+            SELECT new com.duing.domain.clubevent.repository.PublicClubEventRow(
+                       e.id, c.id, c.name, c.logoUrl, c.logoThumbnailUrl, e.title, e.description,
+                       e.startAt, e.endAt, e.location, e.posterImageUrl, e.linkUrl)
+            """ + FROM_PUBLIC_EVENT + " AND e.id = :eventId")
     Optional<PublicClubEventRow> findPublicById(@Param("eventId") Long eventId);
 
     /** 동아리 운영 중단·재개 때 다시 만들 공개 상세 — 지난 행사는 24시간 주기와 브라우저 재조회에 맡긴다. */
