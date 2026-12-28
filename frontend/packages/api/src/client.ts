@@ -198,6 +198,7 @@ import {
   unwrapNullable,
 } from './http';
 import { createAdminApi, type AdminApi } from './domains/admin';
+import { createAssemblyApi, type AssemblyApi } from './domains/assembly';
 
 // 공통 HTTP 원시값(ApiError·언래퍼·타임아웃 상수·cleanParams)은 http.ts 로 옮겼지만,
 // 소비자와 테스트가 '../src/client' 경로로 잡아 온 표면은 재수출로 그대로 유지한다.
@@ -535,6 +536,7 @@ export type DuingApiClient = {
     submit(payload: SubmitReportPayload): Promise<number>;
   };
   admin: AdminApi;
+  assembly: AssemblyApi;
   interviewRounds: {
     // === 면접 라운드 후보 조회 (BE#2) ===
     // GET /leader/recruitments/{recruitmentId}/interview-round-candidates
@@ -1383,6 +1385,7 @@ export function createApiClient(options: CreateApiClientOptions): DuingApiClient
         jsonOk<number>(http.post('reports', { json: payload })),
     },
     admin: createAdminApi({ http, jsonOk, jsonOkNullable, jsonVoid, blobOk }),
+    assembly: createAssemblyApi({ http, jsonOk, jsonOkNullable, jsonVoid }),
     applicantInterview: {
       view: (applicationId) =>
         jsonOk<ApplicantInterviewView>(http.get(`applications/${applicationId}/interview`)),

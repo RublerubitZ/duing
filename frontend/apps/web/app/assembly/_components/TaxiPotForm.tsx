@@ -1,0 +1,125 @@
+'use client';
+
+import { zodResolver } from '@hookform/resolvers/zod';
+import { useForm } from 'react-hook-form';
+
+import { useCreateTaxiPotMutation } from '@duing/hooks';
+
+import { Field } from '@/app/_components/Field';
+import { useToast } from '@/app/_components/toast/ToastProvider';
+import { extractErrorMessage } from '@/app/_lib/extractErrorMessage';
+import { ButtonSpinner } from '@/components/loading/Spinner';
+import {
+  DEPARTURE_WINDOW_MS,
+  OPEN_CHAT_URL_PREFIX,
+  taxiPotFormSchema,
+  toCreateTaxiPotPayload,
+  type TaxiPotFormValues,
+} from '../_lib/assemblyForms';
+import { ASSEMBLY_INPUT_CLASS } from '../_lib/assemblyUi';
+import { toKstInputValue } from '../_lib/assemblyView';
+
+export function TaxiPotForm({ onClose }: { onClose: () => void }) {
+  const createMutation = useCreateTaxiPotMutation();
+  const { addToast } = useToast();
+  const {
+    register,
+    handleSubmit,
+    formState: { errors },
+  } = useForm<TaxiPotFormValues>({
+    resolver: zodResolver(taxiPotFormSchema),
+    defaultValues: { origin: '', destination: '', departAt: '', openChatUrl: '', note: '' },
+  });
+  const now = new Date();
+
+  const submit = (values: TaxiPotFormValues) => {
+    if (createMutation.isPending) return;
+    createMutation.mutate(toCreateTaxiPotPayload(values), {
+      onSuccess: () => {
+        addToast('택시팟을 올렸어요.');
+        onClose();
+        // 긴 폼이 사라지면 화면이 목록 아래에 남는다 — 맨 위의 내 택시팟으로 데려간다.
+        window.scrollTo({ top: 0 });
+      },
+    });
+  };
+
+  return (
+    <form onSubmit={handleSubmit(submit)} noValidate aria-label="택시팟 올리기" className="card space-y-4 p-5">
+      <h2 className="text-[18px]">택시팟 올리기</h2>
+      <p className="text-[13.5px] text-charcoal-2">졸업생 한 명이 후원하기를 누르면 바로 매칭돼요.</p>
+      <div className="grid gap-4 md:grid-cols-2">
+        <Field id="taxi-origin" label="출발지" required error={errors.origin?.message}>
+          <input id="taxi-origin" maxLength={60} className={ASSEMBLY_INPUT_CLASS} {...register('origin')} />
+        </Field>
+        <Field id="taxi-destination" label="도착지" required error={errors.destination?.message}>
+          <input
+            id="taxi-destination"
+            maxLength={60}
+            className={ASSEMBLY_INPUT_CLASS}
+            {...register('destination')}
+          />
+        </Field>
+      </div>
+      <Field id="taxi-depart-at" label="출발 일시 (한국 시간)" required error={errors.departAt?.message}>
+        <input
+          id="taxi-depart-at"
+          type="datetime-local"
+          min={toKstInputValue(now)}
+          max={toKstInputValue(new Date(now.getTime() + DEPARTURE_WINDOW_MS))}
+          className={ASSEMBLY_INPUT_CLASS}
+          {...register('departAt')}
+        />
+      </Field>
+      <Field
+        id="taxi-open-chat"
+        label="카카오톡 오픈채팅 링크"
+        required
+        error={errors.openChatUrl?.message}
+        hint={
+          <p className="mt-1 text-[12.5px] text-charcoal-3">
+            매칭된 졸업생에게만 보여요. 카카오톡에서 1:1 오픈채팅방을 만들고 링크를 붙여 넣어 주세요.
+          </p>
+        }
+      >
+        <input
+          id="taxi-open-chat"
+          type="url"
+          inputMode="url"
+          autoComplete="off"
+          placeholder={`${OPEN_CHAT_URL_PREFIX}o/…`}
+          maxLength={200}
+          className={ASSEMBLY_INPUT_CLASS}
+          {...register('openChatUrl')}
+        />
+      </Field>
+      <Field
+        id="taxi-note"
+        label="메모 (선택)"
+        error={errors.note?.message}
+        hint={
+          <p className="mt-1 text-[12.5px] text-charcoal-3">
+            누구나 볼 수 있어요. 이름·연락처는 적지 말아 주세요.
+          </p>
+        }
+      >
+        <textarea id="taxi-note" rows={2} maxLength={200} className={ASSEMBLY_INPUT_CLASS} {...register('note')} />
+      </Field>
+
+      {createMutation.isError && (
+        <p key={createMutation.submittedAt} role="alert" className="rounded-md bg-coral/10 px-3 py-2 text-[13.5px] text-coral-deep">
+          {extractErrorMessage(createMutation.error) ?? '택시팟을 올리지 못했어요. 잠시 후 다시 시도해 주세요.'}
+        </p>
+      )}
+      <div className="flex gap-2">
+        <button type="button" onClick={onClose} disabled={createMutation.isPending} className="btn btn-secondary min-h-11">
+          취소
+        </button>
+        <button type="submit" disabled={createMutation.isPending} className="btn btn-primary min-h-11 flex-1">
+          {createMutation.isPending && <ButtonSpinner />}
+          올리기
+        </button>
+      </div>
+    </form>
+  );
+}
