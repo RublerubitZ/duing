@@ -1,8 +1,10 @@
 package com.duing.domain.assembly.api;
 
+import com.duing.domain.assembly.controller.dto.request.ChangeAssemblyDonationStatusRequest;
 import com.duing.domain.assembly.controller.dto.request.CloseTaxiPotRequest;
 import com.duing.domain.assembly.controller.dto.request.CreateAssemblyPostRequest;
 import com.duing.domain.assembly.controller.dto.request.RejectAssemblyVerificationRequest;
+import com.duing.domain.assembly.controller.dto.request.SaveAssemblyDonationRequest;
 import com.duing.domain.assembly.controller.dto.request.SaveAssemblyPrepaidRequest;
 import com.duing.domain.assembly.controller.dto.request.UpdateAssemblyInfoRequest;
 import com.duing.domain.assembly.controller.dto.request.UpdateAssemblyPostRequest;
@@ -87,6 +89,26 @@ public interface AdminAssemblyApi {
     @DeleteMapping("/admin/assembly/posts/{postId}")
     ResponseEntity<Void> deletePost(
             @PathVariable Long postId);
+
+    @Operation(summary = "후원 등록 (ADMIN)")
+    @PostMapping("/admin/assembly/donations")
+    ResponseEntity<ApiResponse<Long>> createDonation(
+            @Valid @RequestBody SaveAssemblyDonationRequest request);
+
+    @Operation(summary = "후원 수정 (ADMIN)")
+    @PutMapping("/admin/assembly/donations/{donationId}")
+    ResponseEntity<Void> updateDonation(
+            @PathVariable Long donationId, @Valid @RequestBody SaveAssemblyDonationRequest request);
+
+    @Operation(summary = "후원 상태만 변경 (ADMIN)")
+    @PutMapping("/admin/assembly/donations/{donationId}/status")
+    ResponseEntity<Void> changeDonationStatus(
+            @PathVariable Long donationId, @Valid @RequestBody ChangeAssemblyDonationStatusRequest request);
+
+    @Operation(summary = "후원 삭제 (ADMIN)")
+    @DeleteMapping("/admin/assembly/donations/{donationId}")
+    ResponseEntity<Void> deleteDonation(
+            @PathVariable Long donationId);
 
     @Operation(summary = "재학생 인증 신청 목록 (ADMIN)")
     @GetMapping("/admin/assembly/verifications")

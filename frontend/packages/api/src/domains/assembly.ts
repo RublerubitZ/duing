@@ -2,6 +2,7 @@ import type { KyInstance, ResponsePromise } from 'ky';
 import type {
   AssemblyPublic,
   AssemblyRideDirection,
+  AssemblySponsorIntent,
   AssemblyTransport,
   AssemblyVerification,
   CreateTaxiPotPayload,
@@ -54,6 +55,12 @@ export type AssemblyApi = {
     /** 후원 취소 — 글은 다시 모집 중이 된다. */
     cancelSponsorship(taxiPotId: number): Promise<void>;
   };
+  /** 졸업생의 후원 의사 표시 — 이름·연락처 없이 인원만 센다. */
+  sponsorIntent: {
+    get(): Promise<AssemblySponsorIntent>;
+    declare(): Promise<void>;
+    withdraw(): Promise<void>;
+  };
 };
 
 export function createAssemblyApi(deps: {
@@ -63,7 +70,11 @@ export function createAssemblyApi(deps: {
 }): AssemblyApi {
   const { http, jsonOk, jsonVoid } = deps;
   return {
-    get: () => jsonOk<AssemblyPublic>(http.get('assembly')),
+    // 후원 목록은 뒤에 더한 값이라, 서버보다 화면이 먼저 배포된 몇 분 동안은 응답에 없다.
+    get: async () => {
+      const assembly = await jsonOk<AssemblyPublic>(http.get('assembly'));
+      return { ...assembly, donations: assembly.donations ?? [] };
+    },
     verification: {
       me: () => jsonOk<AssemblyVerification[]>(http.get('assembly/verification/me')),
       submit: ({ name, studentId, direction, transport, studentCardPhoto, receiptPhoto, venuePhoto }) => {
@@ -98,6 +109,11 @@ export function createAssemblyApi(deps: {
       sponsored: () => jsonOk<MyTaxiPot[]>(http.get('assembly/taxi-pots/sponsored')),
       cancelSponsorship: (taxiPotId) =>
         jsonVoid(http.delete(`assembly/taxi-pots/${taxiPotId}/sponsorship`)),
+    },
+    sponsorIntent: {
+      get: () => jsonOk<AssemblySponsorIntent>(http.get('assembly/sponsor-intent')),
+      declare: () => jsonVoid(http.post('assembly/sponsor-intent')),
+      withdraw: () => jsonVoid(http.delete('assembly/sponsor-intent')),
     },
   };
 }

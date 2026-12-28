@@ -105,6 +105,7 @@ export function TaxiPotPanel() {
                       {RIDE_DIRECTION_LABELS[taxiPot.direction]} ·{' '}
                       {TRANSPORT_LABELS[taxiPot.transport]} · {formatDateTimeKst(taxiPot.departAt)}{' '}
                       탑승
+                      {taxiPot.fare ? ` · 교통비 ${taxiPot.fare.toLocaleString('ko-KR')}원` : ''}
                     </p>
                     {taxiPot.note && <p className="mt-1 whitespace-pre-line">{taxiPot.note}</p>}
                     {taxiPot.closeReason && (

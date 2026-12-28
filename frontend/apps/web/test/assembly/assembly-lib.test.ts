@@ -34,6 +34,7 @@ describe('탄 시각 — 기기 시간대와 무관하게 KST 벽시계', () => 
     origin: ' 정문 ',
     destination: '반월당역',
     departAt: '2026-12-28T21:10',
+    fare: '12,300',
     openChatUrl: 'https://open.kakao.com/o/abc',
     note: '',
   };
@@ -53,6 +54,7 @@ describe('탄 시각 — 기기 시간대와 무관하게 KST 벽시계', () => 
       ...values,
       origin: '정문',
       departAt: '2026-12-28T21:10:00',
+      fare: 12300,
       note: null,
     });
   });
@@ -69,6 +71,21 @@ describe('탄 시각 — 기기 시간대와 무관하게 KST 벽시계', () => 
   ])('%s 는 거절한다', (departAt, message) => {
     const parsed = taxiPotFormSchema.safeParse({ ...values, departAt });
     expect(parsed.error?.issues[0]?.message).toBe(message);
+  });
+});
+
+describe('교통비', () => {
+  it.each([
+    ['', false],
+    [',', false],
+    ['12,3', false],
+    ['만원', false],
+    ['0', false],
+    ['1000001', false],
+    ['1', true],
+    ['1,000,000', true],
+  ])('%s → %s', (fare, allowed) => {
+    expect(taxiPotFormSchema.shape.fare.safeParse(fare).success).toBe(allowed);
   });
 });
 

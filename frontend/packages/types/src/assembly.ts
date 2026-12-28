@@ -39,6 +39,31 @@ export type AssemblyPrepaid = {
   updatedAt: KstWallClockString;
 };
 
+export type AssemblyDonationCategory = 'DRINK' | 'SNACK' | 'WARM' | 'GOODS' | 'MONEY' | 'ETC';
+
+/** NEEDS_CHECK = 운영자가 진행 여부를 아직 확인하지 못했다. */
+export type AssemblyDonationStatus = 'NEEDS_CHECK' | 'PLANNED' | 'ONGOING' | 'SOLD_OUT' | 'ENDED';
+
+/** 운영자가 에브리타임 게시글을 보고 옮겨 적은 후원 한 건. 모든 글은 순수 텍스트다. */
+export type AssemblyDonation = {
+  id: number;
+  title: string;
+  donor: string | null;
+  categories: AssemblyDonationCategory[];
+  content: string;
+  /** 후원 일시·모금 기간 — 원문이 시각으로 떨어지지 않는 경우가 많아 글이다. */
+  period: string | null;
+  pickupPlace: string | null;
+  pickupTime: string | null;
+  pickupMethod: string | null;
+  caution: string | null;
+  story: string | null;
+  status: AssemblyDonationStatus;
+  sourceUrl: string | null;
+  inquiryUrl: string | null;
+  updatedAt: KstWallClockString;
+};
+
 /** 공지·FAQ 공용 글. body 는 순수 텍스트다(HTML 로 그리지 않는다). */
 export type AssemblyPost = {
   id: number;
@@ -55,6 +80,7 @@ export type AssemblyPublic = {
   prepaids: AssemblyPrepaid[];
   notices: AssemblyPost[];
   faqs: AssemblyPost[];
+  donations: AssemblyDonation[];
 };
 
 export type AssemblyVerificationStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
@@ -93,6 +119,8 @@ export type TaxiPot = {
   transport: AssemblyTransport;
   /** 탄 시각. */
   departAt: KstWallClockString;
+  /** 재학생이 적은 교통비(원). 이 칸이 생기기 전에 올라온 글은 null. */
+  fare: number | null;
   note: string | null;
   status: 'OPEN' | 'MATCHED';
   currentMembers: number;
@@ -107,6 +135,12 @@ export type MyTaxiPot = TaxiPot & {
   sponsorName: string | null;
 };
 
+/** 후원 의사를 밝힌 졸업생 수(하루 안)와 이 브라우저도 밝혔는지 — 매칭과는 무관하다. */
+export type AssemblySponsorIntent = {
+  count: number;
+  mine: boolean;
+};
+
 export type SponsorTaxiPotPayload = {
   name: string;
   contact: string;
@@ -117,6 +151,7 @@ export type CreateTaxiPotPayload = {
   origin: string;
   destination: string;
   departAt: KstWallClockString;
+  fare: number;
   openChatUrl: string;
   note: string | null;
 };

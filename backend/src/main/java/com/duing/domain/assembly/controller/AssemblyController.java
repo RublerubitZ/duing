@@ -19,6 +19,7 @@ import com.duing.domain.assembly.service.dto.query.AssemblyVerificationQuery;
 import com.duing.domain.assembly.service.dto.query.IssuedAssemblyVerificationQuery;
 import com.duing.domain.assembly.service.dto.query.IssuedSponsorshipQuery;
 import com.duing.domain.assembly.service.dto.query.MyTaxiPotQuery;
+import com.duing.domain.assembly.service.dto.query.SponsorIntentQuery;
 import com.duing.domain.assembly.service.dto.query.TaxiPotQuery;
 import com.duing.global.file.FileUploadPolicy;
 import com.duing.global.response.ApiResponse;
@@ -148,6 +149,26 @@ public class AssemblyController implements AssemblyApi {
     @Override
     public ResponseEntity<Void> withdrawSponsorship(String sponsorToken, Long potId) {
         taxiService.withdrawSponsorship(sponsorToken, potId);
+        return ResponseEntity.noContent().build();
+    }
+
+    @Override
+    public ResponseEntity<ApiResponse<SponsorIntentQuery>> getSponsorIntent(String intentToken) {
+        return ResponseEntity.ok(ApiResponse.success(taxiService.getSponsorIntent(intentToken)));
+    }
+
+    @Override
+    public ResponseEntity<Void> declareSponsorIntent(
+            String intentToken, HttpServletRequest httpRequest, HttpServletResponse httpResponse) {
+        AssemblyCookie.issue(httpResponse, AssemblyCookie.INTENT_NAME,
+                taxiService.declareSponsorIntent(intentToken, httpRequest.getRemoteAddr()));
+        return ResponseEntity.noContent().build();
+    }
+
+    @Override
+    public ResponseEntity<Void> withdrawSponsorIntent(String intentToken, HttpServletResponse httpResponse) {
+        taxiService.withdrawSponsorIntent(intentToken);
+        AssemblyCookie.clear(httpResponse, AssemblyCookie.INTENT_NAME);
         return ResponseEntity.noContent().build();
     }
 

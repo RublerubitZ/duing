@@ -19,6 +19,9 @@ public final class AssemblyCookie {
 
     public static final String SPONSOR_NAME = "__Host-duing_assembly_sponsor";
 
+    /** 후원 의사 표시 — 매칭과 무관해 후원 쿠키와 따로 둔다. */
+    public static final String INTENT_NAME = "__Host-duing_assembly_intent";
+
     private AssemblyCookie() {
     }
 

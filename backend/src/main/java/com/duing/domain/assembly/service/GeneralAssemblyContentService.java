@@ -1,20 +1,25 @@
 package com.duing.domain.assembly.service;
 
+import com.duing.domain.assembly.entity.AssemblyDonation;
+import com.duing.domain.assembly.entity.AssemblyDonationStatus;
 import com.duing.domain.assembly.entity.AssemblyInfo;
 import com.duing.domain.assembly.entity.AssemblyPost;
 import com.duing.domain.assembly.entity.AssemblyPostType;
 import com.duing.domain.assembly.entity.AssemblyPrepaid;
 import com.duing.domain.assembly.entity.AssemblyQuorumHistory;
 import com.duing.domain.assembly.exception.AssemblyException;
+import com.duing.domain.assembly.repository.AssemblyDonationRepository;
 import com.duing.domain.assembly.repository.AssemblyInfoRepository;
 import com.duing.domain.assembly.repository.AssemblyPostRepository;
 import com.duing.domain.assembly.repository.AssemblyPrepaidRepository;
 import com.duing.domain.assembly.repository.AssemblyQuorumHistoryRepository;
+import com.duing.domain.assembly.service.dto.command.SaveAssemblyDonationCommand;
 import com.duing.domain.assembly.service.dto.command.SaveAssemblyPrepaidCommand;
 import com.duing.domain.assembly.service.dto.command.UpdateAssemblyInfoCommand;
 import com.duing.domain.assembly.service.dto.command.UpdateAssemblyQuorumCommand;
 import com.duing.domain.assembly.service.dto.command.UpdateAssemblySponsorshipCommand;
 import com.duing.domain.assembly.service.dto.query.AdminAssemblyQuery;
+import com.duing.domain.assembly.service.dto.query.AssemblyDonationQuery;
 import com.duing.domain.assembly.service.dto.query.AssemblyInfoQuery;
 import com.duing.domain.assembly.service.dto.query.AssemblyOverviewQuery;
 import com.duing.domain.assembly.service.dto.query.AssemblyPostQuery;
@@ -47,6 +52,7 @@ public class GeneralAssemblyContentService implements AssemblyContentService {
     private final AssemblyQuorumHistoryRepository quorumHistoryRepository;
     private final AssemblyPrepaidRepository prepaidRepository;
     private final AssemblyPostRepository postRepository;
+    private final AssemblyDonationRepository donationRepository;
     private final Clock seoulClock;
 
     // 총회장에서 수백 명이 함께 새로고침해도 DB 는 5초에 한 번만 읽는다. 관리자가 저장하면 바로 비운다.
@@ -141,6 +147,38 @@ public class GeneralAssemblyContentService implements AssemblyContentService {
         evictAfterCommit();
     }
 
+    @Override
+    @Transactional
+    public Long createDonation(SaveAssemblyDonationCommand command) {
+        evictAfterCommit();
+        return donationRepository.save(AssemblyDonation.create(command, now())).getId();
+    }
+
+    @Override
+    @Transactional
+    public void updateDonation(Long donationId, SaveAssemblyDonationCommand command) {
+        findDonation(donationId).update(command, now());
+        evictAfterCommit();
+    }
+
+    @Override
+    @Transactional
+    public void changeDonationStatus(Long donationId, AssemblyDonationStatus status) {
+        findDonation(donationId).changeStatus(status, now());
+        evictAfterCommit();
+    }
+
+    @Override
+    @Transactional
+    public void deleteDonation(Long donationId) {
+        donationRepository.deleteById(donationId);
+        evictAfterCommit();
+    }
+
+    private AssemblyDonation findDonation(Long donationId) {
+        return donationRepository.findById(donationId).orElseThrow(AssemblyException.ContentNotFoundException::new);
+    }
+
     private AssemblyInfo getOrCreateInfo() {
         infoRepository.insertIfAbsent();
         return infoRepository.findById(AssemblyInfo.SINGLETON_ID).orElseThrow();
@@ -161,8 +199,12 @@ public class GeneralAssemblyContentService implements AssemblyContentService {
                 .map(AssemblyPostQuery::from)
                 .toList();
         List<AssemblyPostQuery> faqs = posts.stream().filter(isNotice.negate()).map(AssemblyPostQuery::from).toList();
+        List<AssemblyDonationQuery> donations = donationRepository.findAllByOrderByIdAsc().stream()
+                .filter(donation -> !visibleOnly || donation.isVisible())
+                .map(visibleOnly ? AssemblyDonationQuery::forPublic : AssemblyDonationQuery::forAdmin)
+                .toList();
         return new AssemblyOverviewQuery(AssemblyInfoQuery.from(info), AssemblyQuorumQuery.from(info),
-                AssemblySponsorshipQuery.from(info), prepaids, notices, faqs);
+                AssemblySponsorshipQuery.from(info), prepaids, notices, faqs, donations);
     }
 
     private void evictAfterCommit() {

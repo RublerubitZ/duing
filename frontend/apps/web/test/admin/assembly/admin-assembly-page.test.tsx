@@ -6,7 +6,7 @@ import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { createApiClient } from '@duing/api';
 import { adminQueryKeys, ApiClientProvider } from '@duing/hooks';
-import type { AdminAssembly, AdminAssemblyTaxiPot, AdminAssemblyVerification } from '@duing/types';
+import type { AdminAssembly, AdminAssemblyDonation, AdminAssemblyTaxiPot, AdminAssemblyVerification } from '@duing/types';
 
 import { ToastProvider } from '@/app/_components/toast/ToastProvider';
 import { AdminAssemblyPage } from '@/app/admin/assembly/_pages/AdminAssemblyPage';
@@ -40,6 +40,7 @@ const makeAssembly = (overrides: Partial<AdminAssembly> = {}): AdminAssembly => 
   prepaids: [],
   notices: [],
   faqs: [],
+  donations: [],
   ...overrides,
 });
 
@@ -247,7 +248,7 @@ describe('선결제', () => {
       }),
     );
     const user = renderPage();
-    await user.click(await screen.findByRole('tab', { name: '선결제·후원' }));
+    await user.click(await screen.findByRole('tab', { name: '선결제·금액' }));
     await user.click(await screen.findByRole('button', { name: '선결제 추가' }));
     const form = within(screen.getByRole('form', { name: '선결제 추가' }));
     await user.type(form.getByLabelText(/매장/), '카페');
@@ -273,6 +274,82 @@ describe('선결제', () => {
         },
       ]),
     );
+  });
+});
+
+describe('후원 목록', () => {
+  const donation: AdminAssemblyDonation = {
+    id: 7,
+    title: '키링 나눔',
+    donor: null,
+    categories: ['GOODS'],
+    content: '키링 50개',
+    period: null,
+    pickupPlace: null,
+    pickupTime: null,
+    pickupMethod: null,
+    caution: null,
+    story: null,
+    status: 'NEEDS_CHECK',
+    sourceUrl: null,
+    inquiryUrl: null,
+    adminMemo: '업체명 비공개 요청',
+    visible: true,
+    updatedAt: '2026-12-28T15:00:00',
+  };
+
+  it('목록에서 상태만 바꾸면 상태만 보낸다', async () => {
+    const bodies: unknown[] = [];
+    assembly = makeAssembly({ donations: [donation] });
+    server.use(
+      http.put('*/admin/assembly/donations/7/status', async ({ request }) => {
+        bodies.push(await request.json());
+        return noContent();
+      }),
+    );
+    const user = renderPage();
+    await user.click(await screen.findByRole('tab', { name: '후원 목록' }));
+    expect(await screen.findByText('메모: 업체명 비공개 요청')).toBeInTheDocument();
+    await user.selectOptions(screen.getByRole('combobox', { name: '키링 나눔 상태' }), '소진');
+
+    await waitFor(() => expect(bodies).toEqual([{ status: 'SOLD_OUT' }]));
+  });
+
+  it('분류가 없거나 https 가 아닌 링크면 보내지 않고, 빈칸은 null 로 보낸다', async () => {
+    const bodies: unknown[] = [];
+    server.use(
+      http.post('*/admin/assembly/donations', async ({ request }) => {
+        bodies.push(await request.json());
+        return HttpResponse.json({ ok: true, data: 8, message: null }, { status: 201 });
+      }),
+    );
+    const user = renderPage();
+    await user.click(await screen.findByRole('tab', { name: '후원 목록' }));
+    await user.click(await screen.findByRole('button', { name: '후원 추가' }));
+    const form = within(screen.getByRole('form', { name: '후원 추가' }));
+    await user.type(form.getByLabelText(/제목/), '핫팩');
+    await user.type(form.getByLabelText(/후원 내용/), '핫팩 100개');
+    await user.click(form.getByRole('button', { name: '저장' }));
+    expect(form.getByRole('alert')).toHaveTextContent('분류를 하나 이상 골라주세요.');
+
+    await user.click(form.getByRole('checkbox', { name: '방한용품' }));
+    await user.type(form.getByLabelText('문의 링크'), 'http://example.com');
+    await user.click(form.getByRole('button', { name: '저장' }));
+    expect(form.getByRole('alert')).toHaveTextContent('https://');
+    expect(bodies).toHaveLength(0);
+
+    await user.clear(form.getByLabelText('문의 링크'));
+    await user.click(form.getByRole('button', { name: '저장' }));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]).toMatchObject({
+      title: '핫팩',
+      categories: ['WARM'],
+      status: 'NEEDS_CHECK',
+      donor: null,
+      inquiryUrl: null,
+      adminMemo: null,
+      visible: true,
+    });
   });
 });
 
@@ -310,7 +387,7 @@ describe('재학생 인증', () => {
       fireEvent.load(photo);
       await user.click(check);
     }
-    expect(dialog.getByRole('checkbox', { name: '기차 이용 영수증이에요' })).toBeChecked();
+    expect(dialog.getByRole('checkbox', { name: '기차 이용 영수증이고, 날짜와 금액이 보여요' })).toBeChecked();
     await user.click(dialog.getByRole('button', { name: '승인' }));
 
     expect(await dialog.findByText(/나학생/)).toBeInTheDocument();
@@ -378,6 +455,7 @@ describe('택시팟', () => {
     direction: 'TO_HOME',
     transport: 'TAXI',
     departAt: '2026-12-28T21:00:00',
+    fare: null,
     note: null,
     status: 'OPEN',
     currentMembers: 1,

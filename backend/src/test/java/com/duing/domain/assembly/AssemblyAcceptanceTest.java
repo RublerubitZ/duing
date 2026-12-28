@@ -144,6 +144,50 @@ class AssemblyAcceptanceTest extends IntegrationTestBase {
     }
 
     @Test
+    @DisplayName("후원을 등록하면 바로 공개되고, 관리자 메모와 숨긴 후원은 공개 조회에 나오지 않는다")
+    void donationsArePublishedWithoutAdminMemo() {
+        Map<String, Object> donation = donation("핫팩 200개", true);
+        donation.put("categories", List.of("WARM", "SNACK", "WARM"));
+        donation.put("adminMemo", "연락처 확인함");
+        long donationId = admin().body(donation).post("/api/v1/admin/assembly/donations")
+                .then().statusCode(201).extract().jsonPath().getLong("data");
+        admin().body(donation("숨긴 후원", false)).post("/api/v1/admin/assembly/donations").then().statusCode(201);
+
+        String published = RestAssured.get("/api/v1/assembly").then().statusCode(200)
+                .body("data.donations.title", contains("핫팩 200개"))
+                .body("data.donations[0].categories", contains("SNACK", "WARM"))
+                .body("data.donations[0].status", equalTo("NEEDS_CHECK"))
+                .extract().asString();
+        assertThat(published).doesNotContain("adminMemo", "연락처 확인함");
+        admin().get("/api/v1/admin/assembly").then()
+                .body("data.donations", hasSize(2)).body("data.donations[0].adminMemo", equalTo("연락처 확인함"));
+
+        admin().body(Map.of("status", "SOLD_OUT")).put("/api/v1/admin/assembly/donations/" + donationId + "/status")
+                .then().statusCode(204);
+        RestAssured.get("/api/v1/assembly").then()
+                .body("data.donations[0].status", equalTo("SOLD_OUT")).body("data.donations[0].title", equalTo("핫팩 200개"));
+
+        admin().body(donation("핫팩 150개", true)).put("/api/v1/admin/assembly/donations/" + donationId).then().statusCode(204);
+        RestAssured.get("/api/v1/assembly").then().body("data.donations[0].title", equalTo("핫팩 150개"));
+        admin().delete("/api/v1/admin/assembly/donations/" + donationId).then().statusCode(204);
+        RestAssured.get("/api/v1/assembly").then().body("data.donations", hasSize(0));
+    }
+
+    @Test
+    @DisplayName("후원은 분류가 없거나 링크가 https 가 아니면 저장되지 않고, 관리자만 등록한다")
+    void donationIsValidated() {
+        Map<String, Object> withoutCategory = donation("후원", true);
+        withoutCategory.put("categories", List.of());
+        admin().body(withoutCategory).post("/api/v1/admin/assembly/donations").then().statusCode(400);
+        Map<String, Object> scriptLink = donation("후원", true);
+        scriptLink.put("sourceUrl", "javascript:alert(1)");
+        admin().body(scriptLink).post("/api/v1/admin/assembly/donations").then().statusCode(400);
+        admin().body(Map.of("status", "ENDED")).put("/api/v1/admin/assembly/donations/999/status").then().statusCode(404);
+        RestAssured.given().header(HttpHeaders.AUTHORIZATION, "Bearer " + studentToken).contentType(ContentType.JSON)
+                .body(donation("후원", true)).post("/api/v1/admin/assembly/donations").then().statusCode(403);
+    }
+
+    @Test
     @DisplayName("총회 관리자 API 는 비로그인 401, 일반 학생 403 이고 재학생 인증 쿠키로도 열리지 않는다")
     void adminApiRequiresAdminRole() {
         Response applied = apply("김학생", "20261234");
@@ -477,6 +521,19 @@ class AssemblyAcceptanceTest extends IntegrationTestBase {
     }
 
     @Test
+    @DisplayName("재학생이 적은 교통비가 공개 목록에 나오고, 비었거나 1원~1,000,000원을 벗어나면 받지 않는다")
+    void fareIsRequiredAndPublished() {
+        Response creator = approvedMember("김하나", "20261111");
+        for (Object fare : new Object[]{null, 0, 1_000_001}) {
+            Map<String, Object> body = new HashMap<>(pot("TO_SCHOOL", CHAT_URL, nowKst().minusHours(2)));
+            body.put("fare", fare);
+            member(creator).contentType(ContentType.JSON).body(body).post("/api/v1/assembly/taxi-pots").then().statusCode(400);
+        }
+        createPot(creator).then().statusCode(201);
+        RestAssured.get("/api/v1/assembly/taxi-pots").then().body("data[0].fare", equalTo(12_300));
+    }
+
+    @Test
     @DisplayName("관리자가 강제 종료하면 두 사람의 자리가 비고, 목록에서 참여자를 확인할 수 있다")
     void adminCanCloseTaxiPot() {
         Response creator = approvedMember("김하나", "20261111");
@@ -524,6 +581,39 @@ class AssemblyAcceptanceTest extends IntegrationTestBase {
         assertThat(count("assembly_verification_photo")).isEqualTo(3);
         assertThat(count("assembly_taxi_pot")).isZero();
         assertThat(count("assembly_taxi_participant")).isZero();
+    }
+
+    @Test
+    @DisplayName("후원 의사는 브라우저마다 한 명으로 하루만 세고, 후원을 해도 남으며, 거두면 빠진다")
+    void sponsorIntentIsCountedOncePerBrowser() {
+        String url = "/api/v1/assembly/sponsor-intent";
+        Response declared = RestAssured.post(url);
+        declared.then().statusCode(204);
+        assertThat(declared.getHeader(HttpHeaders.SET_COOKIE)).contains("HttpOnly", "Secure", "SameSite=Lax");
+        member(declared).post(url).then().statusCode(204);
+        RestAssured.post(url).then().statusCode(204);
+        // 우리가 발급하지 않은 값은 새 토큰으로 바꾼다.
+        assertThat(RestAssured.given().cookie(AssemblyCookie.INTENT_NAME, "known-value")
+                .header(HttpHeaders.ORIGIN, "http://localhost:3000").post(url).getCookie(AssemblyCookie.INTENT_NAME))
+                .isNotEqualTo("known-value");
+        RestAssured.get(url).then().body("data.count", equalTo(3)).body("data.mine", equalTo(false));
+
+        long potId = createPot(approvedMember("김하나", "20261111")).jsonPath().getLong("data");
+        member(declared).contentType(ContentType.JSON)
+                .body(Map.of("name", "박졸업", "contact", "01012345678", "consent", true))
+                .post("/api/v1/assembly/taxi-pots/" + potId + "/sponsor").then().statusCode(200);
+        member(declared).get(url).then().body("data.count", equalTo(3)).body("data.mine", equalTo(true));
+
+        RestAssured.given().cookies(declared.getCookies()).header(HttpHeaders.ORIGIN, "https://evil.example")
+                .delete(url).then().statusCode(403);
+        member(declared).delete(url).then().statusCode(204);
+        member(declared).get(url).then().body("data.count", equalTo(2)).body("data.mine", equalTo(false));
+
+        jdbcTemplate.update("UPDATE assembly_sponsor_intent SET created_at = created_at - INTERVAL '25 hours'");
+        RestAssured.get(url).then().body("data.count", equalTo(0));
+        jdbcTemplate.update("UPDATE assembly_sponsor_intent SET created_at = created_at - INTERVAL '7 days'");
+        purgeJob.purge();
+        assertThat(count("assembly_sponsor_intent")).isZero();
     }
 
     @Test
@@ -643,7 +733,7 @@ class AssemblyAcceptanceTest extends IntegrationTestBase {
     }
 
     private static Map<String, Object> pot(String direction, String openChatUrl, LocalDateTime departAt) {
-        return Map.of("direction", direction, "origin", "정문", "destination", "역", "departAt", departAt.withNano(0).toString(),
+        return Map.of("direction", direction, "origin", "정문", "destination", "역", "departAt", departAt.withNano(0).toString(), "fare", 12_300,
                 "openChatUrl", openChatUrl);
     }
 
@@ -654,6 +744,11 @@ class AssemblyAcceptanceTest extends IntegrationTestBase {
         body.put("expectedCurrent", expectedCurrent);
         body.put("expectedTarget", expectedTarget);
         return body;
+    }
+
+    private static Map<String, Object> donation(String title, boolean visible) {
+        return new HashMap<>(Map.of("title", title, "categories", List.of("WARM"), "content", "핫팩 200개",
+                "status", "NEEDS_CHECK", "visible", visible));
     }
 
     private static Map<String, Object> prepaid(String store, int total, int remaining, boolean visible) {

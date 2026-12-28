@@ -8,6 +8,7 @@ import com.duing.domain.assembly.controller.dto.response.RequestedVerificationRe
 import com.duing.domain.assembly.service.dto.query.AssemblyOverviewQuery;
 import com.duing.domain.assembly.service.dto.query.AssemblyVerificationQuery;
 import com.duing.domain.assembly.service.dto.query.MyTaxiPotQuery;
+import com.duing.domain.assembly.service.dto.query.SponsorIntentQuery;
 import com.duing.domain.assembly.service.dto.query.TaxiPotQuery;
 import com.duing.domain.assembly.entity.AssemblyRideDirection;
 import com.duing.domain.assembly.entity.AssemblyTransport;
@@ -101,4 +102,21 @@ public interface AssemblyApi {
     ResponseEntity<Void> withdrawSponsorship(
             @CookieValue(name = AssemblyCookie.SPONSOR_NAME, required = false) String sponsorToken,
             @PathVariable Long potId);
+
+    @Operation(summary = "후원 의사를 밝힌 졸업생 수와 이 브라우저의 표시 여부")
+    @GetMapping("/assembly/sponsor-intent")
+    ResponseEntity<ApiResponse<SponsorIntentQuery>> getSponsorIntent(
+            @CookieValue(name = AssemblyCookie.INTENT_NAME, required = false) String intentToken);
+
+    @Operation(summary = "후원 의사 밝히기 — 매칭하지 않고 인원만 센다. 이름·연락처를 받지 않는다")
+    @PostMapping("/assembly/sponsor-intent")
+    ResponseEntity<Void> declareSponsorIntent(
+            @CookieValue(name = AssemblyCookie.INTENT_NAME, required = false) String intentToken,
+            HttpServletRequest httpRequest, HttpServletResponse httpResponse);
+
+    @Operation(summary = "후원 의사 거두기 — 이미 매칭된 후원에는 영향이 없다")
+    @DeleteMapping("/assembly/sponsor-intent")
+    ResponseEntity<Void> withdrawSponsorIntent(
+            @CookieValue(name = AssemblyCookie.INTENT_NAME, required = false) String intentToken,
+            HttpServletResponse httpResponse);
 }

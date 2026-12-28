@@ -20,8 +20,13 @@ export function OpenChatLink({ url, isMatched }: { url: string | null; isMatched
       {/* 새 창을 막는 앱 안 브라우저에서도 채팅방에 들어갈 수 있게 주소를 복사할 길을 둔다. */}
       {isMatched && (
         <div className="mt-2 flex items-center justify-between gap-3 text-[13px] text-charcoal-2">
-          <span>버튼이 열리지 않으면 주소를 복사해 주세요.</span>
-          <CopyButton label="주소 복사" value={chatHref} />
+          <span className="min-w-0">
+            버튼이 열리지 않으면 주소를 복사해 주세요.
+            <span className="block select-all break-all text-charcoal-3">{chatHref}</span>
+          </span>
+          <span className="shrink-0 whitespace-nowrap">
+            <CopyButton label="주소 복사" value={chatHref} />
+          </span>
         </div>
       )}
     </div>

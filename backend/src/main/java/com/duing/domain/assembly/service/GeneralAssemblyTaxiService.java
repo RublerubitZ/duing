@@ -1,10 +1,12 @@
 package com.duing.domain.assembly.service;
 
+import com.duing.domain.assembly.entity.AssemblySponsorIntent;
 import com.duing.domain.assembly.entity.AssemblyTaxiParticipant;
 import com.duing.domain.assembly.entity.AssemblyTaxiPot;
 import com.duing.domain.assembly.entity.AssemblyTaxiPotStatus;
 import com.duing.domain.assembly.entity.AssemblyVerification;
 import com.duing.domain.assembly.exception.AssemblyException;
+import com.duing.domain.assembly.repository.AssemblySponsorIntentRepository;
 import com.duing.domain.assembly.repository.AssemblyTaxiParticipantRepository;
 import com.duing.domain.assembly.repository.AssemblyTaxiPotRepository;
 import com.duing.domain.assembly.service.dto.command.CreateTaxiPotCommand;
@@ -13,6 +15,7 @@ import com.duing.domain.assembly.service.dto.query.AdminTaxiPotMemberQuery;
 import com.duing.domain.assembly.service.dto.query.AdminTaxiPotQuery;
 import com.duing.domain.assembly.service.dto.query.IssuedSponsorshipQuery;
 import com.duing.domain.assembly.service.dto.query.MyTaxiPotQuery;
+import com.duing.domain.assembly.service.dto.query.SponsorIntentQuery;
 import com.duing.domain.assembly.service.dto.query.TaxiPotQuery;
 import com.duing.global.auth.RefreshTokenGenerator;
 import com.duing.global.exception.PostgresConstraintViolations;
@@ -45,12 +48,15 @@ public class GeneralAssemblyTaxiService implements AssemblyTaxiService {
     private static final int LIST_LIMIT = 200;
     // 연·월을 잘못 고른 입력만 거른다.
     private static final Duration MAX_RIDE_AGE = Duration.ofDays(7);
+    // 화면을 닫고 떠난 사람이 계속 세어지지 않게 하루만 센다.
+    private static final Duration INTENT_LIFETIME = Duration.ofDays(1);
     private static final String ACTIVE_MEMBER_CONSTRAINT = "uk_assembly_taxi_active_member";
     private static final String CREATOR = "CREATOR";
     private static final String SPONSOR = "SPONSOR";
 
     private final AssemblyTaxiPotRepository potRepository;
     private final AssemblyTaxiParticipantRepository participantRepository;
+    private final AssemblySponsorIntentRepository intentRepository;
     private final AssemblyVerificationService verificationService;
     private final AssemblyRateLimiter rateLimiter;
     private final RefreshTokenGenerator tokenGenerator;
@@ -153,6 +159,31 @@ public class GeneralAssemblyTaxiService implements AssemblyTaxiService {
     }
 
     @Override
+    public SponsorIntentQuery getSponsorIntent(String intentToken) {
+        return new SponsorIntentQuery(intentRepository.countByCreatedAtAfter(intentCutoff()), hasIntent(intentToken));
+    }
+
+    @Override
+    @Transactional
+    public String declareSponsorIntent(String intentToken, String clientIp) {
+        if (hasIntent(intentToken)) {
+            return intentToken;
+        }
+        rateLimiter.recordSponsorIntent(clientIp, LocalDateTime.now(seoulClock));
+        String token = tokenGenerator.generate();
+        intentRepository.save(AssemblySponsorIntent.create(tokenGenerator.hash(token), Instant.now(seoulClock)));
+        return token;
+    }
+
+    @Override
+    @Transactional
+    public void withdrawSponsorIntent(String intentToken) {
+        if (intentToken != null && !intentToken.isBlank()) {
+            intentRepository.withdraw(tokenGenerator.hash(intentToken));
+        }
+    }
+
+    @Override
     public Page<AdminTaxiPotQuery> listForAdmin(AssemblyTaxiPotStatus status, int page, int size) {
         PageRequest pageRequest = PageRequest.of(page, size, Sort.by("id").descending());
         Page<AssemblyTaxiPot> pots = status == null
@@ -183,6 +214,15 @@ public class GeneralAssemblyTaxiService implements AssemblyTaxiService {
     private boolean isIssuedSponsorToken(String sponsorToken) {
         return sponsorToken != null && !sponsorToken.isBlank()
                 && participantRepository.existsBySponsorTokenHash(tokenGenerator.hash(sponsorToken));
+    }
+
+    private boolean hasIntent(String intentToken) {
+        return intentToken != null && !intentToken.isBlank()
+                && intentRepository.existsByTokenHashAndCreatedAtAfter(tokenGenerator.hash(intentToken), intentCutoff());
+    }
+
+    private Instant intentCutoff() {
+        return Instant.now(seoulClock).minus(INTENT_LIFETIME);
     }
 
     private Optional<AssemblyTaxiPot> findPot(AssemblyTaxiParticipant participant) {

@@ -1,5 +1,6 @@
 package com.duing.domain.assembly.job;
 
+import com.duing.domain.assembly.repository.AssemblySponsorIntentRepository;
 import com.duing.domain.assembly.repository.AssemblyTaxiPotRepository;
 import com.duing.domain.assembly.repository.AssemblyVerificationRepository;
 import java.time.Clock;
@@ -22,6 +23,7 @@ public class AssemblyPurgeJob {
 
     private final AssemblyVerificationRepository verificationRepository;
     private final AssemblyTaxiPotRepository taxiPotRepository;
+    private final AssemblySponsorIntentRepository sponsorIntentRepository;
     private final Clock seoulClock;
 
     @Value("${duing.assembly.purge.enabled:false}")
@@ -40,6 +42,7 @@ public class AssemblyPurgeJob {
     public void purge() {
         Instant cutoff = Instant.now(seoulClock).minus(RETENTION);
         int taxiPots = taxiPotRepository.purgeCreatedBefore(cutoff);
+        sponsorIntentRepository.purgeCreatedBefore(cutoff);
         int verifications = verificationRepository.purgeCreatedBefore(cutoff);
         if (verifications + taxiPots > 0) {
             log.info("[학생총회 개인정보 파기] verifications={}, taxiPots={}, cutoff={}", verifications, taxiPots, cutoff);

@@ -209,6 +209,9 @@ export {
   useUpdateAdminAssemblySponsorshipMutation,
   useSaveAdminAssemblyPrepaidMutation,
   useDeleteAdminAssemblyPrepaidMutation,
+  useSaveAdminAssemblyDonationMutation,
+  useChangeAdminAssemblyDonationStatusMutation,
+  useDeleteAdminAssemblyDonationMutation,
   useCreateAdminAssemblyPostMutation,
   useUpdateAdminAssemblyPostMutation,
   useDeleteAdminAssemblyPostMutation,
@@ -303,6 +306,8 @@ export {
   useDeleteAssemblyVerificationMutation,
   useCreateTaxiPotMutation,
   useCancelTaxiPotMutation,
+  useSponsorIntentMutation,
+  useSponsorIntentQuery,
   useSponsorTaxiPotMutation,
   useCancelTaxiSponsorshipMutation,
 } from './assembly';

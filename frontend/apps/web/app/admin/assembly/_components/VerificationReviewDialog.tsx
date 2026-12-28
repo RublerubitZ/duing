@@ -27,8 +27,8 @@ import { FormMessage, INPUT_CLASS } from './assemblyUi';
 const REJECT_PRESETS = [
   '사진이 흐려서 확인할 수 없습니다.',
   '이름이나 학번이 학생증과 다릅니다.',
-  '학생증에 학교·학과·학번·재학 상태가 모두 보이지 않습니다.',
-  '영수증에서 이용한 교통수단을 확인할 수 없습니다.',
+  '학생증에 이름·학교·학과·학번·재학 상태가 모두 보이지 않습니다.',
+  '영수증에서 이용한 교통수단·날짜·금액을 확인할 수 없습니다.',
   '총회 현장 사진이 아닙니다.',
 ] as const;
 
@@ -40,7 +40,7 @@ function photoChecks({ direction, transport }: AdminAssemblyVerification) {
       label: '학생증',
       check: '학교·학과·학번·재학 상태가 보이고, 이름과 학번이 신청과 같아요',
     },
-    { kind: 'RECEIPT', label: '영수증', check: `${TRANSPORT_LABELS[transport]} 이용 영수증이에요` },
+    { kind: 'RECEIPT', label: '영수증', check: `${TRANSPORT_LABELS[transport]} 이용 영수증이고, 날짜와 금액이 보여요` },
   ];
   if (direction === 'TO_SCHOOL') {
     checks.push({ kind: 'VENUE', label: '총회 현장', check: '총회 현장 사진이에요' });

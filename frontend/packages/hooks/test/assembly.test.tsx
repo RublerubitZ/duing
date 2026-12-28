@@ -15,7 +15,7 @@ afterEach(() => {
 });
 
 const WAITING_POT: MyTaxiPot = {
-  id: 1, origin: '정문', destination: '하양역', direction: 'TO_HOME', transport: 'TAXI', departAt: '2026-12-28T22:00:00', note: null, status: 'OPEN',
+  id: 1, origin: '정문', destination: '하양역', direction: 'TO_HOME', transport: 'TAXI', departAt: '2026-12-28T22:00:00', fare: 12300, note: null, status: 'OPEN',
   currentMembers: 1, maxMembers: 2, createdAt: '2026-12-28T19:00:00', role: 'CREATOR', openChatUrl: null, sponsorName: null,
 };
 
