@@ -39,7 +39,14 @@ function cellVisual(cell: SlotStripCell): { kind: CellKind; tone: string; label:
   if (cell.inRequest && cell.overlapSource === 'OWN') return { kind: 'own', tone: 'bg-sage text-ink-deep', label: '반영' };
   if (cell.inRequest && occupied) return { kind: 'conflict', tone: 'bg-danger text-paper', label: '충돌' };
   if (cell.inRequest) return { kind: 'request', tone: 'bg-ink text-paper', label: '신청' };
-  if (occupied) return { kind: 'occupied', tone: 'bg-graysoft text-charcoal-3', label: cell.overlapOrganization ?? '점유' };
+  if (occupied) {
+    return {
+      kind: 'occupied',
+      // 모바일은 칸 글자가 없어 색만 남는데 가능(sage-mist)과 밝기가 거의 같다 — 테두리로 가른다.
+      tone: 'bg-graysoft text-charcoal-3 max-md:ring-1 max-md:ring-inset max-md:ring-field',
+      label: cell.overlapOrganization ?? '점유',
+    };
+  }
   return { kind: 'free', tone: 'bg-sage-mist text-ink', label: '가능' };
 }
 
@@ -57,7 +64,7 @@ export function AdminSlotStrip({ startTime, endTime, overlaps }: Props) {
                 className={cn(
                   'mb-1 tabular-nums text-[10px] leading-none text-charcoal-3 max-md:flex max-md:justify-center max-md:whitespace-nowrap max-md:text-[11px]',
                   // 모바일은 칸이 좁아 세 시간마다만 보인다 — 자리와 낭독은 남긴다.
-                  cell.hour % 3 !== 0 && 'max-md:text-transparent',
+                  cell.hour % 3 !== 0 && 'max-md:opacity-0',
                 )}
               >
                 {cell.hour}시

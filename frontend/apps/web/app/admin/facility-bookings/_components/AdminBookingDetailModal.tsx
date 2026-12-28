@@ -595,6 +595,8 @@ export function AdminBookingDetailModal({ bookingId, onClose, neighborIds, onNav
                   )}
                   disabled={isActionPending}
                   onClick={() => {
+                    // 한 번 본 신청은 버튼이 바로 그려져, 카드를 두 번 두드린 누름이 여기에 떨어질 수 있다.
+                    if (justOpened()) return;
                     setActionError(null);
                     setActiveAction(kind);
                   }}

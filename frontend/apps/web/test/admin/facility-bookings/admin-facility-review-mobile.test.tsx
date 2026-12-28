@@ -271,6 +271,18 @@ describe('예약 상세 — 모바일', () => {
     expect(await within(screen.getByRole('dialog')).findByText('#18')).toBeInTheDocument();
   });
 
+  it('막 열린 동안에는 아래 처리 버튼도 흘려보낸다', async () => {
+    renderTab();
+    fireEvent.click(await screen.findByRole('button', { name: '#17 검토' }));
+    await screen.findByText('처리 이력');
+
+    openAction('승인');
+    expect(screen.queryByRole('dialog', { name: '승인' })).not.toBeInTheDocument();
+    passDoubleTapWindow();
+    openAction('승인');
+    expect(screen.getByRole('dialog', { name: '승인' })).toBeInTheDocument();
+  });
+
   it('보내는 동안에는 시트의 닫기·이전·다음·처리 버튼이 모두 잠긴다', async () => {
     bookings = [makeBooking(17, '들꽃'), makeBooking(18, '새벽별'), makeBooking(19, '소리마당')];
     server.use(http.post('*/admin/facility-bookings/18/approve', async () => delay('infinite')));
