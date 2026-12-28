@@ -41,13 +41,14 @@ export function QuorumReachedNotice({ assembly }: { assembly: AdminAssembly }) {
       <button
         type="button"
         onClick={announce}
-        disabled={createMutation.isPending || createMutation.isSuccess}
+        disabled={createMutation.isPending}
         className="btn btn-primary mt-3 min-h-11"
       >
         충족 시각 공지하기
       </button>
       <p className="mt-2 break-keep text-[13px] text-charcoal-2">
-        시각은 인원을 저장한 때입니다. 다르면 공지한 뒤 ‘공지·FAQ’에서 고쳐 주세요.
+        시각은 인원을 저장한 때입니다. 실제와 다르면 누르지 말고, ‘공지·FAQ’에서 제목을 ‘
+        {QUORUM_REACHED_NOTICE_TITLE}’, 본문을 ‘20:05에 …’처럼 적어 직접 올려 주세요.
       </p>
     </div>
   );

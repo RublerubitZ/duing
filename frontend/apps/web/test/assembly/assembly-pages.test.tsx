@@ -182,6 +182,26 @@ describe('/assembly', () => {
     expect(screen.getByText('개회 정족수 충족 20:05')).toBeInTheDocument();
   });
 
+  it('폐회하면 귀가 안내를 보이고, 전문은 공지와 따로 모은다', async () => {
+    const at = { createdAt: '2026-12-28T21:00:00', updatedAt: '2026-12-28T21:00:00' };
+    assembly = {
+      ...EMPTY_ASSEMBLY,
+      notices: [
+        { id: 6, title: '[전문] 시국선언문', body: '선언 내용', ...at },
+        { id: 5, title: '폐회', body: '12월 28일 (월) 21:00에 학생총회를 마쳤습니다.', ...at },
+      ],
+    };
+    renderPage(<AssemblyPage />);
+
+    expect(await screen.findByRole('link', { name: /집으로 가는 길 택시팟/ })).toHaveAttribute('href', '/assembly/taxi');
+    const fullTexts = screen.getByRole('heading', { name: '선언문·결의문' }).closest('section')!;
+    expect(within(fullTexts).getByText('시국선언문')).toBeInTheDocument();
+    const notices = screen.getByRole('heading', { name: '공지' }).closest('section')!;
+    expect(within(notices).getAllByRole('listitem')).toHaveLength(1);
+    const progress = screen.getByRole('heading', { name: '진행 단계' }).closest('section')!;
+    expect(within(progress).getByText('폐회')).toHaveAttribute('aria-current', 'step');
+  });
+
   it('받은 뒤 갱신이 실패하면 마지막 값을 두고 작게 알린다', async () => {
     assembly = { ...EMPTY_ASSEMBLY, quorum: { current: 300, target: 1000, updatedAt: null } };
     const queryClient = renderPage(<AssemblyPage />);

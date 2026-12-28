@@ -1,0 +1,66 @@
+import { describe, expect, it } from 'vitest';
+
+import { resultLines, wrapText } from '@/app/admin/assembly/_lib/resultImage';
+import { formatAgendaItem, parseAgendaItem } from '@/app/assembly/_lib/agendaVote';
+import { assemblySteps } from '@/app/assembly/_lib/assemblyProgress';
+
+const VOTED = '규탄 결의 [찬성 1400 · 반대 3 · 기권 0 · 가결]';
+const VOTING = '권한 위임 [찬성 0 · 반대 0 · 기권 0 · 표결 중]';
+const REACHED = { title: '개회 정족수 충족' };
+const CLOSED = { title: '폐회' };
+
+describe('assemblySteps', () => {
+  const view = (agenda: string[], notices: { title: string }[]) => {
+    const steps = assemblySteps(agenda, notices);
+    return {
+      current: steps.find(({ isCurrent }) => isCurrent)?.label,
+      reached: steps.filter(({ isReached }) => isReached).map(({ label }) => label),
+    };
+  };
+
+  it.each([
+    ['시작 전', ['안건'], [], '입장', ['입장']],
+    ['정족수 충족', ['안건'], [REACHED], '정족수 충족', ['입장', '정족수 충족']],
+    ['표결 중', [VOTED, VOTING], [], '2안건', ['입장', '정족수 충족', '1안건', '2안건']],
+    ['먼저 온 안건을 다시 표결 중', [VOTING, VOTED], [], '1안건', ['입장', '정족수 충족', '1안건', '2안건']],
+    ['폐회', [VOTED], [REACHED, CLOSED], '폐회', ['입장', '정족수 충족', '1안건', '폐회']],
+    ['정족수를 못 채우고 폐회', ['안건'], [CLOSED], '폐회', ['입장', '폐회']],
+  ])('%s', (_name, agenda, notices, current, reached) => {
+    expect(view(agenda, notices)).toEqual({ current, reached });
+  });
+});
+
+describe('안건 글 왕복', () => {
+  it.each([VOTED, VOTING, '표결 전 안건', '괄호 [참고] 안건'])('%s', (agendaItem) => {
+    const { title, vote } = parseAgendaItem(agendaItem);
+    expect(formatAgendaItem(title, vote)).toBe(agendaItem);
+  });
+});
+
+describe('결과 이미지', () => {
+  it('숨긴 공지의 시각은 쓰지 않고 표결 결과를 옮긴다', () => {
+    const lines = resultLines({
+      info: { startsAt: '2026-12-28T18:00:00', place: '자유광장', agenda: [VOTED, '권한 위임'] },
+      quorum: { current: 1440, target: 1433, updatedAt: null },
+      notices: [{ ...REACHED, body: '20:05에 채웠습니다.', visible: false }],
+    } as unknown as Parameters<typeof resultLines>[0]).map(({ text }) => text);
+    expect(lines).toEqual([
+      '대구대학교 학생총회',
+      '12월 28일 (월) 18:00 · 자유광장',
+      '모인 인원',
+      '1,440명',
+      '개회 정족수 1,433명',
+      '1. 규탄 결의',
+      '가결 · 찬성 1,400 · 반대 3 · 기권 0',
+      '2. 권한 위임',
+      '표결 전',
+      'duings.com/assembly',
+    ]);
+  });
+
+  it('띄어쓰기에서 나누고 긴 어절은 글자에서 나눈다', () => {
+    const measure = (value: string) => value.length;
+    expect(wrapText('가나 다라 마바사아자', 5, measure)).toEqual(['가나 다라', '마바사아자']);
+    expect(wrapText('가나다라마바사', 3, measure)).toEqual(['가나다', '라마바', '사']);
+  });
+});
