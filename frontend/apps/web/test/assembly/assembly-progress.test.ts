@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest';
 
 import { resultLines, wrapText } from '@/app/admin/assembly/_lib/resultImage';
 import { formatAgendaItem, parseAgendaItem } from '@/app/assembly/_lib/agendaVote';
-import { assemblySteps } from '@/app/assembly/_lib/assemblyProgress';
+import { assemblySteps, assemblyTimeline } from '@/app/assembly/_lib/assemblyProgress';
 
 const VOTED = '규탄 결의 [찬성 1400 · 반대 3 · 기권 0 · 가결]';
+const TIMED = '권한 위임 (21:02 의결) [찬성 9 · 반대 1 · 기권 0 · 부결]';
 const VOTING = '권한 위임 [찬성 0 · 반대 0 · 기권 0 · 표결 중]';
 const REACHED = { title: '개회 정족수 충족' };
 const OPENED = { title: '개회 선언' };
@@ -40,8 +41,30 @@ describe('assemblySteps', () => {
   });
 });
 
+describe('assemblyTimeline', () => {
+  it('시각이 적힌 일만 진행 순서대로 보인다', () => {
+    const notices = [
+      { ...CLOSED, body: '12월 28일 (월) 21:10에 학생총회를 마쳤습니다.' },
+      { ...OPENED, body: '곧 시작합니다.' },
+      { ...REACHED, body: '12월 28일 (월) 20:30에 채웠습니다.' },
+    ];
+    expect(assemblyTimeline([VOTED, TIMED, VOTING, '표결 전'], notices)).toEqual([
+      { time: '20:30', label: '정족수 충족' },
+      { time: '21:02', label: '2안건 부결' },
+      { time: '21:10', label: '폐회' },
+    ]);
+  });
+});
+
 describe('안건 글 왕복', () => {
-  it.each([VOTED, VOTING, '표결 전 안건', '괄호 [참고] 안건'])('%s', (agendaItem) => {
+  it('의결 시각은 안건 제목에 섞이지 않는다', () => {
+    expect(parseAgendaItem(TIMED)).toEqual({
+      title: '권한 위임',
+      vote: { status: 'REJECTED', approve: 9, against: 1, abstain: 0, decidedAt: '21:02' },
+    });
+  });
+
+  it.each([VOTED, TIMED, VOTING, '표결 전 안건', '괄호 [참고] 안건'])('%s', (agendaItem) => {
     const { title, vote } = parseAgendaItem(agendaItem);
     expect(formatAgendaItem(title, vote)).toBe(agendaItem);
   });
