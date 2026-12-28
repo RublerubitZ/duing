@@ -4,9 +4,11 @@ import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.startsWith;
 
 import io.restassured.RestAssured;
 import io.restassured.response.ValidatableResponse;
+import java.time.LocalDateTime;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -31,8 +33,11 @@ class PublicClubEventAcceptanceTest extends PublicClubEventTestBase {
     @Test
     @DisplayName("로그인하지 않아도 공개 행사의 목록과 상세를 보고, 작성자 정보는 받지 않는다")
     void anonymousReadsPublicEvent() {
+        jdbcTemplate.update("UPDATE club SET logo_url = '/logo.png', logo_thumbnail_url = '/logo-thumb.png' WHERE id = ?",
+                clubId);
         String posterUrl = uploadPoster();
-        Map<String, Object> body = publicEventBody("정기공연", kstDay(3), kstDay(3).plusHours(2), posterUrl);
+        LocalDateTime startAt = kstDay(3);
+        Map<String, Object> body = publicEventBody("정기공연", startAt, startAt.plusHours(2), posterUrl);
         body.put("linkUrl", "https://example.com/ticket");
         Long eventId = createEvent(body);
 
@@ -40,6 +45,12 @@ class PublicClubEventAcceptanceTest extends PublicClubEventTestBase {
                 .body("data.id", contains(eventId.intValue()))
                 .body("data[0].clubId", equalTo(clubId.intValue()))
                 .body("data[0].clubName", equalTo("공연동아리"))
+                .body("data[0].clubLogoUrl", equalTo("/logo.png"))
+                .body("data[0].clubLogoThumbnailUrl", equalTo("/logo-thumb.png"))
+                .body("data[0].title", equalTo("정기공연"))
+                .body("data[0].startAt", startsWith(startAt.toString()))
+                .body("data[0].endAt", startsWith(startAt.plusHours(2).toString()))
+                .body("data[0].location", equalTo("대강당"))
                 .body("data[0].posterImageUrl", equalTo(posterUrl))
                 .body("data[0].keySet()", containsInAnyOrder("id", "clubId", "clubName", "clubLogoUrl",
                         "clubLogoThumbnailUrl", "title", "startAt", "endAt", "location", "posterImageUrl"));

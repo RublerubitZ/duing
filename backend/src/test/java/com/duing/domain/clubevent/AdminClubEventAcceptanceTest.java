@@ -1,5 +1,6 @@
 package com.duing.domain.clubevent;
 
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.notNullValue;
@@ -97,6 +98,23 @@ class AdminClubEventAcceptanceTest extends IntegrationTestBase {
                 .body("data[0].location", equalTo("대강당"));
     }
 
+    @Test
+    @DisplayName("창 시작 전에 시작해 창 안에서 끝나는 일정은 나오고, 창 전에 끝났거나 창 뒤에 시작하는 일정은 빠진다")
+    void windowUsesOverlap() {
+        LocalDate from = LocalDate.now().plusDays(10);
+        LocalDate to = from.plusDays(27);
+        Long clubId = saveClub("밴드부", ClubStatus.ACTIVE);
+        Long crossingEventId = saveEvent(clubId, "합숙", from.minusDays(2).atTime(9, 0), from.plusDays(1).atTime(18, 0));
+        saveEvent(clubId, "창 전에 끝난 회의", from.minusDays(1).atTime(19, 0), from.minusDays(1).atTime(21, 0));
+        saveEvent(clubId, "창 뒤에 시작하는 공연", to.plusDays(1).atTime(9, 0), to.plusDays(1).atTime(11, 0));
+
+        RestAssured.given()
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                .when().get("/api/v1/admin/club-events?from=" + from + "&to=" + to)
+                .then().statusCode(HttpStatus.OK.value())
+                .body("data.id", contains(crossingEventId.intValue()));
+    }
+
     private Long saveClub(String name, ClubStatus status) {
         Club club = clubRepository.save(Club.create(name, ClubCategory.ACADEMIC, null, "설명", null));
         // Club.create 는 항상 PENDING_APPROVAL 로 시작하므로 검증 대상 상태로 직접 전환한다.
@@ -105,8 +123,11 @@ class AdminClubEventAcceptanceTest extends IntegrationTestBase {
     }
 
     private Long saveEvent(Long clubId, String title, LocalDateTime startAt) {
-        ClubEvent event = ClubEvent.create(clubId, title, "설명",
-                startAt, startAt.plusHours(2), "대강당", eventCreatorId);
+        return saveEvent(clubId, title, startAt, startAt.plusHours(2));
+    }
+
+    private Long saveEvent(Long clubId, String title, LocalDateTime startAt, LocalDateTime endAt) {
+        ClubEvent event = ClubEvent.create(clubId, title, "설명", startAt, endAt, "대강당", eventCreatorId);
         return eventRepository.save(event).getId();
     }
 }
