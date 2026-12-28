@@ -3,7 +3,8 @@
 import { cn } from '@/app/_lib/cn';
 
 type Props<TValue extends string> = {
-  options: readonly { value: TValue; label: string }[];
+  /** count 는 이름 옆에 붙는 건수 — 0 이면 그리지 않는다. */
+  options: readonly { value: TValue; label: string; count?: number }[];
   value: TValue;
   onChange: (next: TValue) => void;
 };
@@ -14,7 +15,7 @@ export function AdminStatusPills<TValue extends string>({ options, value, onChan
     <div
       role="group"
       aria-label="상태"
-      className="mb-4 flex gap-1 max-md:-mx-4 max-md:mb-3 max-md:gap-2 max-md:overflow-x-auto max-md:px-4 max-md:py-1 max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden"
+      className="mb-4 flex flex-wrap items-center gap-1 max-md:-mx-4 max-md:flex-nowrap max-md:mb-3 max-md:gap-2 max-md:overflow-x-auto max-md:px-4 max-md:py-1 max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden"
     >
       {options.map((option) => (
         <button
@@ -28,6 +29,11 @@ export function AdminStatusPills<TValue extends string>({ options, value, onChan
           )}
         >
           {option.label}
+          {option.count !== undefined && option.count > 0 && (
+            <span className="ml-1.5 inline-flex min-w-[16px] items-center justify-center rounded-full bg-paper px-1.5 py-0.5 text-[11px] font-bold leading-none text-charcoal-2 ring-1 ring-line">
+              {option.count}
+            </span>
+          )}
         </button>
       ))}
     </div>

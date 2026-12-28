@@ -11,10 +11,14 @@ import { Pagination } from '@/components/Pagination';
 import { LoadingGate } from '@/components/loading/LoadingGate';
 import { cn } from '@/app/_lib/cn';
 import { toRoute } from '@/app/_lib/route';
+import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
+import { Search } from '@/components/duing/Icon';
 import {
   INQUIRY_STATUS_BADGE_CLASS,
   INQUIRY_STATUS_LABEL,
 } from '@/app/_lib/federationInquiryLabels';
+import { AdminRequestList } from '../../_components/AdminRequestList';
+import { AdminStatusPills } from '../../_components/AdminStatusPills';
 import { pickSearchParam } from '../../_lib/searchParamChoice';
 
 const PAGE_SIZE = 20;
@@ -39,6 +43,7 @@ function AdminInquiriesList({ initialStatus }: { initialStatus: FederationInquir
   const [keywordInput, setKeywordInput] = useState('');
   const [keyword, setKeyword] = useState('');
   const [page, setPage] = useState(0);
+  const isBelowMd = useIsBelowMd();
 
   const listQuery = useAdminFederationInquiryListQuery({
     status: statusFilter === 'ALL' ? undefined : statusFilter,
@@ -70,53 +75,43 @@ function AdminInquiriesList({ initialStatus }: { initialStatus: FederationInquir
 
   return (
     <main className="max-w-layout mx-auto px-4 sm:px-6 md:px-10 py-10">
-      <header className="mb-6">
-        <h1 className="text-[22px] font-bold text-ink max-md:sr-only">1:1 문의</h1>
+      <header className="mb-6 max-md:sr-only">
+        <h1 className="text-[22px] font-bold text-ink">1:1 문의</h1>
         <p className="mt-1 text-[13.5px] text-charcoal-2">
           학생이 남긴 비밀문의를 확인하고 답변합니다.
         </p>
       </header>
 
-      <div className="mb-4 flex flex-wrap items-center gap-1">
-        {STATUS_TABS.map((tab) => (
-          <button
-            key={tab}
-            type="button"
-            onClick={() => handleStatusTabChange(tab)}
-            className={cn(
-              'px-3 py-1.5 rounded-full text-[13px] font-semibold transition-colors',
-              statusFilter === tab ? 'bg-ink text-paper' : 'text-charcoal-2 hover:bg-graysoft',
-            )}
-          >
-            {tab === 'ALL' ? '전체' : INQUIRY_STATUS_LABEL[tab]}
-            {tab === 'RECEIVED' && unansweredCount > 0 && (
-              <span className="ml-1.5 inline-flex min-w-[16px] items-center justify-center rounded-full bg-paper px-1.5 py-0.5 text-[11px] font-bold leading-none text-charcoal-2 ring-1 ring-line">
-                {unansweredCount}
-              </span>
-            )}
-          </button>
-        ))}
-      </div>
+      <AdminStatusPills
+        options={STATUS_TABS.map((tab) => ({
+          value: tab,
+          label: tab === 'ALL' ? '전체' : INQUIRY_STATUS_LABEL[tab],
+          count: tab === 'RECEIVED' ? unansweredCount : undefined,
+        }))}
+        value={statusFilter}
+        onChange={handleStatusTabChange}
+      />
 
       <form
         onSubmit={(event) => {
           event.preventDefault();
           handleKeywordSubmit();
         }}
-        className="mb-5 flex gap-2"
+        className="mb-5 flex gap-2 max-md:relative max-md:mb-3"
       >
         <input
           type="search"
           value={keywordInput}
           onChange={(event) => setKeywordInput(event.target.value)}
           placeholder="제목 검색"
-          className="px-3 py-1.5 rounded-md border border-field bg-paper text-[13px]"
+          className="px-3 py-1.5 rounded-md border border-field bg-paper text-[13px] max-md:min-h-11 max-md:w-full max-md:pr-11"
         />
         <button
           type="submit"
-          className="px-3 py-1.5 rounded-md bg-ink text-paper text-[13px] font-semibold"
+          className="px-3 py-1.5 rounded-md bg-ink text-paper text-[13px] font-semibold max-md:absolute max-md:inset-y-0 max-md:right-0 max-md:grid max-md:w-11 max-md:place-items-center max-md:bg-transparent max-md:p-0 max-md:text-ink"
         >
-          검색
+          <Search size={20} className="md:hidden" aria-hidden />
+          <span className="max-md:sr-only">검색</span>
         </button>
       </form>
 
@@ -124,10 +119,23 @@ function AdminInquiriesList({ initialStatus }: { initialStatus: FederationInquir
       {listQuery.isError && (
         <p className="py-12 text-center text-coral-deep text-[13px]">목록을 불러오지 못했습니다.</p>
       )}
-      {listQuery.isSuccess && items.length === 0 && (
+      {listQuery.isSuccess && isBelowMd && (
+        <AdminRequestList
+          items={items.map((inquiry) => ({
+            id: inquiry.id,
+            href: toRoute(`/admin/inquiries/${inquiry.id}`),
+            title: inquiry.title,
+            badge: { label: INQUIRY_STATUS_LABEL[inquiry.status], className: INQUIRY_STATUS_BADGE_CLASS[inquiry.status] },
+            detail: `${inquiry.authorName} · ${inquiry.authorStudentId}`,
+            timestamp: formatDateTimeKst(inquiry.createdAt),
+          }))}
+          emptyText="조건에 맞는 문의가 없습니다."
+        />
+      )}
+      {listQuery.isSuccess && !isBelowMd && items.length === 0 && (
         <p className="py-12 text-center text-charcoal-3 text-[13px]">조건에 맞는 문의가 없습니다.</p>
       )}
-      {listQuery.isSuccess && items.length > 0 && (
+      {listQuery.isSuccess && !isBelowMd && items.length > 0 && (
         <div className="overflow-x-auto rounded-xl border border-line">
           <table className="w-full text-[13px]">
             <thead className="bg-graysoft text-charcoal-2">
