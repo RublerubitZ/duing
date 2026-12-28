@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { setupServer } from 'msw/node';
@@ -18,6 +18,7 @@ vi.mock('@/app/_lib/useGuardedRouter', () => ({
 }));
 vi.mock('@/app/clubs/[clubId]/member/_components/MemberPageHeader', () => ({ MemberPageHeader: () => null }));
 
+import { ToastProvider } from '@/app/_components/toast/ToastProvider';
 import { MembershipProvider } from '@/app/clubs/[clubId]/member/_components/MembershipContext';
 import { ClubMemberEventsPage } from '@/app/clubs/[clubId]/member/events/_pages/ClubMemberEventsPage';
 import { ClubMemberEventDetailPage } from '@/app/clubs/[clubId]/member/events/[eventId]/_pages/ClubMemberEventDetailPage';
@@ -63,7 +64,9 @@ function renderPage(page: React.ReactNode, canPostEvent = true, queryClient = cr
   return render(
     <QueryClientProvider client={queryClient}>
       <ApiClientProvider client={apiClient}>
-        <MembershipProvider membership={membership(canPostEvent)}>{page}</MembershipProvider>
+        <ToastProvider>
+          <MembershipProvider membership={membership(canPostEvent)}>{page}</MembershipProvider>
+        </ToastProvider>
       </ApiClientProvider>
     </QueryClientProvider>,
   );
@@ -122,6 +125,54 @@ describe('동아리 일정 목록 — 공개 상태', () => {
     releaseDetail();
 
     expect(await publicSwitch()).toBeChecked();
+  });
+
+  it('상세를 받지 못하면 한 번 안내하고 목록을 다시 받으며, 다시 누르면 창이 열린다', async () => {
+    let listRequests = 0;
+    let detailRequests = 0;
+    server.use(
+      http.get('*/clubs/7/events', () => {
+        listRequests += 1;
+        return envelope([card(1, '정기공연', 'PUBLIC')]);
+      }),
+      http.get('*/clubs/7/events/1', () => {
+        detailRequests += 1;
+        return HttpResponse.json({ ok: false, message: '일정을 찾을 수 없습니다.', data: null }, { status: 404 });
+      }),
+    );
+    const queryClient = createQueryClient();
+    renderPage(<ClubMemberEventsPage />, true, queryClient);
+    await userEvent.click(await screen.findByRole('button', { name: '수정' }));
+
+    expect(await screen.findAllByText('일정을 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요.')).toHaveLength(1);
+    await waitFor(() => expect(listRequests).toBe(2));
+    // 목록까지 다 받은 뒤에도 실패한 상세를 다시 부르지 않는다.
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    expect({ listRequests, detailRequests }).toEqual({ listRequests: 2, detailRequests: 1 });
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    server.use(http.get('*/clubs/7/events/1', () => envelope(detail)));
+    await userEvent.click(screen.getByRole('button', { name: '수정' }));
+    expect(await publicSwitch()).toBeChecked();
+  });
+
+  it('수정 창이 열린 뒤 상세를 다시 받다 실패해도 적던 내용을 닫지 않는다', async () => {
+    const queryClient = createQueryClient();
+    renderPage(<ClubMemberEventsPage />, true, queryClient);
+    const rows = await screen.findAllByRole('listitem');
+    await userEvent.click(within(rows[0]!).getByRole('button', { name: '수정' }));
+    await userEvent.type(await screen.findByDisplayValue('정기공연'), ' 앙코르');
+
+    server.use(http.get('*/clubs/7/events/1', () => new HttpResponse(null, { status: 404 })));
+    await act(async () => {
+      await queryClient.refetchQueries({ queryKey: clubEventKeys.detail(7, 1) });
+      // 조회 결과는 다음 타이머에 화면으로 온다 — 실패가 그려진 뒤를 본다.
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(queryClient.getQueryState(clubEventKeys.detail(7, 1))?.status).toBe('error');
+    expect(screen.getByDisplayValue('정기공연 앙코르')).toBeInTheDocument();
   });
 
   it('?compose=public 으로 들어오면 공개가 켜진 작성 창을 열고 주소에서 그 값을 지운다', async () => {

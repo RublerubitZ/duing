@@ -30,7 +30,6 @@ export function PublicEventDetailPage() {
   const event = detail.data;
   const { copied, share } = useShareLink();
   const [isZoomed, setIsZoomed] = useState(false);
-  // 배지는 하이드레이션 뒤에만 — 서버 HTML 은 하루까지 묵어 '오늘'·'D-3' 이 틀린 글이 된다.
   const hydrated = useHydrated();
   const playsEntrance = useEntranceMotion(detail.isLoading);
   useDocumentTitle(event?.title ?? null);
@@ -62,6 +61,8 @@ export function PublicEventDetailPage() {
   }
 
   const applyHref = safeExternalHref(event.linkUrl);
+  // 배지는 하이드레이션 뒤에만 — 서버 HTML 은 하루까지 묵어 '오늘'·'D-3' 이 틀린 글이 된다. 신청 버튼도 그 뒤에만 뺀다.
+  const badge = hydrated ? eventBadge(event, new Date()) : null;
 
   return (
     <div>
@@ -72,9 +73,9 @@ export function PublicEventDetailPage() {
           <div className="min-w-0">
             <p className="flex min-h-[22px] items-center gap-2 text-[13px] font-semibold text-charcoal-2">
               <span className="truncate">{event.clubName}</span>
-              {hydrated && (
+              {badge && (
                 <span className="shrink-0 rounded-full bg-sage-mist px-2 py-0.5 text-[11px] font-bold text-ink-deep">
-                  {eventBadge(event, new Date())}
+                  {badge}
                 </span>
               )}
             </p>
@@ -114,7 +115,7 @@ export function PublicEventDetailPage() {
               {event.description}
             </p>
 
-            {applyHref && (
+            {applyHref && badge !== '종료' && (
               <a href={applyHref} target="_blank" rel="noopener noreferrer" className="btn btn-primary w-full md:w-auto">
                 신청·예매하러 가기
               </a>

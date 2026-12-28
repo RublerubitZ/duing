@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { setupServer } from 'msw/node';
@@ -54,13 +54,14 @@ afterAll(() => server.close());
 
 function renderPage() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-  return render(
+  render(
     <QueryClientProvider client={queryClient}>
       <ApiClientProvider client={createApiClient({ baseUrl: 'http://localhost:8080/api/v1' })}>
         <AdminPublicEventsPage />
       </ApiClientProvider>
     </QueryClientProvider>,
   );
+  return queryClient;
 }
 
 // 이 뒤의 목록 요청에 다른 내용을 준다 — 그사이 동아리가 행사를 고친 경우.
@@ -228,6 +229,35 @@ describe('총동연 — 동아리 행사 관리', () => {
     // 전체 탭에 새 목록이 와 있으면 '수정' 이 기다리던 응답은 끝난 것이다.
     await userEvent.click(screen.getByRole('button', { name: '전체' }));
     await row('장소 변경');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('검색어를 바꾼 직후 누른 수정은, 다시 받는 동안 받아 둔 검색 결과로 바뀌면 창을 열지 않는다', async () => {
+    const queryClient = renderPage();
+    await row('정기공연');
+    const search = screen.getByRole('searchbox', { name: '동아리 이름으로 찾기' });
+    serveList([makeEvent({ title: '정기공연(검색 결과)' })]);
+    fireEvent.change(search, { target: { value: '소리' } });
+    await row('검색 결과');
+    fireEvent.change(search, { target: { value: '' } });
+    await row('내린 전시');
+    const edit = (await row('정기공연')).getByRole('button', { name: '수정' });
+
+    let respond = () => {};
+    const held = new Promise<void>((resolve) => {
+      respond = resolve;
+    });
+    serveList([makeEvent({ location: '대강당' })], held);
+    // 검색어는 250ms 뒤에 조회에 닿는다 — 그 전에 누르도록 사이에 기다림을 두지 않는다.
+    fireEvent.change(search, { target: { value: '소리' } });
+    fireEvent.click(edit);
+    await row('검색 결과');
+    expect(queryClient.isFetching()).toBe(1);
+    respond();
+
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    // '수정' 이 이어서 할 일까지 끝나게 한 번 비운다.
+    await act(async () => {});
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 

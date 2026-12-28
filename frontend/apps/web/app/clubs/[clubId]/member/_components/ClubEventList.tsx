@@ -5,6 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { clubEventKeys, useClubEventDetailQuery, useClubEventListQuery, useRemoveClubEventMutation } from '@duing/hooks';
 import type { ClubEventCard as Event } from '@duing/types';
 import { ConfirmDialog } from '@/app/_components/ConfirmDialog';
+import { useToast } from '@/app/_components/toast/ToastProvider';
 import { ListRowsSkeleton } from '@/components/loading/Skeleton';
 import { useMembership } from './MembershipContext';
 import { ClubEventCard } from './ClubEventCard';
@@ -18,6 +19,7 @@ type Props = {
 
 export function ClubEventList({ clubId, opensPublicCompose = false }: Props) {
   const queryClient = useQueryClient();
+  const { addToast } = useToast();
   const { permissions } = useMembership();
   const { data: events = [], isLoading } = useClubEventListQuery(clubId);
   const removeMutation = useRemoveClubEventMutation(clubId);
@@ -27,7 +29,7 @@ export function ClubEventList({ clubId, opensPublicCompose = false }: Props) {
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<Event | null>(null);
   // 목록 카드에는 description 이 없으므로, 수정 시 상세를 시드해야 사용자가 기존 설명을 보고 편집/비우기할 수 있다.
-  const { data: editingDetail } = useClubEventDetailQuery(clubId, editing?.id ?? null);
+  const { data: editingDetail, isError: isDetailError } = useClubEventDetailQuery(clubId, editing?.id ?? null);
 
   const canPostEvent = permissions.canPostEvent;
   useEffect(() => {
@@ -38,6 +40,16 @@ export function ClubEventList({ clubId, opensPublicCompose = false }: Props) {
     window.history.replaceState(null, '', window.location.pathname);
     if (canPostEvent) setCompose('public');
   }, [opensPublicCompose, canPostEvent]);
+
+  // 받아 둔 상세가 있으면 창이 이미 열려 있다 — 뒤에서 다시 받다 실패해도 적던 내용을 닫지 않는다.
+  const cannotOpenEditing = editing !== null && isDetailError && !editingDetail;
+  useEffect(() => {
+    if (!cannotOpenEditing) return;
+    addToast('일정을 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요.', { variant: 'error' });
+    // 그사이 지워진 일정이 목록에서 빠지게 한다. byClub 으로 넓히면 실패한 상세까지 다시 불러 되풀이된다.
+    void queryClient.invalidateQueries({ queryKey: clubEventKeys.list(clubId, {}) });
+    setEditing(null);
+  }, [cannotOpenEditing, addToast, queryClient, clubId]);
 
   if (isLoading) {
     return (

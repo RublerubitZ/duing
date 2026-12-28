@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useAdminPublicEventListQuery } from '@duing/hooks';
 import type { AdminPublicEvent, AdminPublicEventStatus } from '@duing/types';
 
@@ -33,7 +33,8 @@ export function AdminPublicEventsPage() {
   const close = () => setOpened(null);
   const latestClick = useRef(0);
 
-  // 탭·검색·페이지가 모두 지나는 길 — refetch 는 끝난 때의 목록을 돌려주므로, 바뀐 목록의 옛 행으로 수정 창이 열리지 않게 기다리던 열기를 버린다.
+  // refetch 는 끝난 때의 목록을 돌려줘 바뀐 목록의 옛 행으로 창이 열릴 수 있다 — goToPage 는 '수정' 뒤에 친 검색어를 바로, effect 는 '수정' 전에 친 검색어가 250ms 뒤 조회에 닿을 때 기다리던 열기를 버린다.
+  useEffect(() => { latestClick.current += 1; }, [status, clubName, page]);
   const goToPage = (next: number) => {
     latestClick.current += 1;
     setPage(next);

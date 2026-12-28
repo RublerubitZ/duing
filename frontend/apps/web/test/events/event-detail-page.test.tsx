@@ -78,6 +78,14 @@ describe('행사 상세', () => {
     expect(screen.queryByRole('link', { name: '신청·예매하러 가기' })).not.toBeInTheDocument();
   });
 
+  it('끝난 행사에는 신청 버튼을 그리지 않는다', async () => {
+    server.use(http.get(EVENT_URL, () => envelope({ ...event, startAt: '2027-03-09T18:00:00', endAt: '2027-03-09T20:00:00' })));
+    renderPage();
+
+    expect(await screen.findByText('종료')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: '신청·예매하러 가기' })).not.toBeInTheDocument();
+  });
+
   it('서버 HTML 에 내용이 있어도 공개가 꺼졌으면(404) 볼 수 없음으로 바뀐다', async () => {
     server.use(http.get(EVENT_URL, () => new HttpResponse(null, { status: 404 })));
     renderPage(event);
