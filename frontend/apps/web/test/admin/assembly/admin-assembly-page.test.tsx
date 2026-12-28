@@ -9,7 +9,14 @@ import { adminQueryKeys, ApiClientProvider } from '@duing/hooks';
 import type { AdminAssembly, AdminAssemblyDonation, AdminAssemblyTaxiPot, AdminAssemblyVerification } from '@duing/types';
 
 import { ToastProvider } from '@/app/_components/toast/ToastProvider';
+import { createResultImage } from '@/app/admin/assembly/_lib/resultImage';
 import { AdminAssemblyPage } from '@/app/admin/assembly/_pages/AdminAssemblyPage';
+
+// jsdom 에는 캔버스가 없다.
+vi.mock('@/app/admin/assembly/_lib/resultImage', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/app/admin/assembly/_lib/resultImage')>()),
+  createResultImage: vi.fn(),
+}));
 
 vi.mock('next/navigation', () => ({
   usePathname: () => '/admin/assembly',
@@ -242,6 +249,22 @@ describe('현황 — 정족수 충족 시각', () => {
   });
 });
 
+describe('현황 — 결과 이미지', () => {
+  it('만든 뒤 표결 결과가 바뀌면 옛 이미지를 감추고 다시 만들게 한다', async () => {
+    vi.mocked(createResultImage).mockResolvedValue(new Blob(['png']));
+    const user = renderPage();
+    await user.click(await screen.findByRole('button', { name: '이미지 만들기' }));
+    expect(await screen.findByRole('link', { name: '이미지 저장' })).toBeInTheDocument();
+
+    assembly = makeAssembly({
+      info: { ...makeAssembly().info, agenda: ['회칙 개정 [찬성 5 · 반대 1 · 기권 2 · 가결]'] },
+    });
+    await refetchAssembly();
+    expect(await screen.findByText(/이미지를 다시 만들어 주세요/)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: '이미지 저장' })).not.toBeInTheDocument();
+  });
+});
+
 describe('현황 — 폐회', () => {
   it('확인을 거쳐야 폐회를 공지한다', async () => {
     const bodies: { title: string; body: string }[] = [];
@@ -283,6 +306,14 @@ describe('안내', () => {
     expect(await screen.findByText(/다른 관리자가 안내를 바꿨어요/)).toBeInTheDocument();
     expect(bodies).toHaveLength(0);
     expect(screen.getByLabelText('장소')).toHaveValue('성산홀 앞');
+
+    // 안내를 본 뒤에 또 바뀐 값도 모르고 덮지 않는다.
+    assembly = makeAssembly({
+      info: { ...makeAssembly().info, agenda: ['회칙 개정 [찬성 9 · 반대 1 · 기권 2 · 가결]'] },
+    });
+    await user.click(screen.getByRole('button', { name: '저장' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: '저장' })).toBeEnabled());
+    expect(bodies).toHaveLength(0);
 
     await user.click(screen.getByRole('button', { name: '저장' }));
     await waitFor(() => expect(bodies).toHaveLength(1));

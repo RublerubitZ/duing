@@ -12,7 +12,7 @@ import {
 } from '@/app/assembly/_lib/assemblyView';
 import { findQuorumReached } from '../_lib/assemblyForms';
 
-/** 정족수를 처음 채운 기록이 있고 아직 공지하지 않았을 때만 — 누르면 충족 시각이 공지와 맨 위 화면에 나온다. */
+/** 정족수를 채운 상태이고 아직 공지하지 않았을 때만 — 누르면 충족 시각이 공지와 맨 위 화면에 나온다. */
 export function QuorumReachedNotice({ assembly }: { assembly: AdminAssembly }) {
   const createMutation = useCreateAdminAssemblyPostMutation();
   const { addToast } = useToast();
