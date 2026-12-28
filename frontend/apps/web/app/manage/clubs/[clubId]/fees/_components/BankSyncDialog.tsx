@@ -12,14 +12,10 @@ import type { SyncBankTransactionsInput } from '@duing/schemas';
 import { cn } from '@/app/_lib/cn';
 import { Field } from '@/app/_components/Field';
 import { useToast } from '@/app/_components/toast/ToastProvider';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from '@/components/ui/dialog';
+import { Dialog } from '@/components/ui/dialog';
 import { ButtonSpinner } from '@/components/loading/Spinner';
+
+import { FeeDialogContent, FeeDialogFooter } from './FeeDialog';
 
 type BankSyncDialogProps = {
   clubId: number;
@@ -104,13 +100,11 @@ export function BankSyncDialog({ clubId, bankLabel, onClose }: BankSyncDialogPro
 
   return (
     <Dialog open onOpenChange={(open) => !open && !isPending && closeAndClear()}>
-      <DialogContent busy={isPending} className="max-w-md">
-        <DialogHeader>
-          <DialogTitle>거래내역 동기화</DialogTitle>
-          <DialogDescription className="text-sm text-charcoal-2">
-            등록된 회비 계좌의 거래내역을 불러와 청구와 자동으로 매칭합니다.
-          </DialogDescription>
-        </DialogHeader>
+      <FeeDialogContent
+        title="거래내역 동기화"
+        description="등록된 회비 계좌의 거래내역을 불러와 청구와 자동으로 매칭합니다."
+        busy={isPending}
+      >
 
         <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
           <Field id="bank-sync-bank" label="은행">
@@ -162,7 +156,7 @@ export function BankSyncDialog({ clubId, bankLabel, onClose }: BankSyncDialogPro
             <p role="alert" className="rounded-md bg-coral/5 px-4 py-3 text-sm text-coral-deep">{submitErrorMessage}</p>
           )}
 
-          <div className="flex gap-2 pt-1">
+          <FeeDialogFooter status={syncTransactions.isPending ? '거래내역 동기화 중' : null}>
             <button
               type="button"
               onClick={closeAndClear}
@@ -182,10 +176,9 @@ export function BankSyncDialog({ clubId, bankLabel, onClose }: BankSyncDialogPro
             >
               {syncTransactions.isPending && <ButtonSpinner />}동기화
             </button>
-          </div>
-          <span role="status" className="sr-only">{syncTransactions.isPending ? '거래내역 동기화 중' : null}</span>
+          </FeeDialogFooter>
         </form>
-      </DialogContent>
+      </FeeDialogContent>
     </Dialog>
   );
 }

@@ -17,16 +17,12 @@ import type { FeePolicy, GenerateBillsPayload } from '@duing/types';
 import { cn } from '@/app/_lib/cn';
 import { Field } from '@/app/_components/Field';
 import { useToast } from '@/app/_components/toast/ToastProvider';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from '@/components/ui/dialog';
+import { Dialog } from '@/components/ui/dialog';
 
 import { billingTypeLabel } from '@/app/_lib/feeLabels';
 import { ButtonSpinner, Spinner } from '@/components/loading/Spinner';
+
+import { FeeDialogContent, FeeDialogFooter } from './FeeDialog';
 
 type GenerateBillsDialogProps = {
   clubId: number;
@@ -48,13 +44,11 @@ export function GenerateBillsDialog({ clubId, onClose }: GenerateBillsDialogProp
 
   return (
     <Dialog open onOpenChange={(open) => !open && !submitting && onClose()}>
-      <DialogContent busy={submitting} className="max-w-md">
-        <DialogHeader>
-          <DialogTitle>회비 청구 발행</DialogTitle>
-          <DialogDescription className="text-sm text-charcoal-2">
-            정책을 선택하고 회차·기간을 입력해 청구서를 발행합니다. 특정 부원 정책은 대상 부원을 선택합니다.
-          </DialogDescription>
-        </DialogHeader>
+      <FeeDialogContent
+        title="회비 청구 발행"
+        description="정책을 선택하고 회차·기간을 입력해 청구서를 발행합니다. 특정 부원 정책은 대상 부원을 선택합니다."
+        busy={submitting}
+      >
 
         <div className="space-y-4">
           <div>
@@ -108,7 +102,7 @@ export function GenerateBillsDialog({ clubId, onClose }: GenerateBillsDialogProp
             />
           )}
         </div>
-      </DialogContent>
+      </FeeDialogContent>
     </Dialog>
   );
 }
@@ -218,7 +212,7 @@ function GenerateBillsForm({ clubId, policy, onClose, onSubmittingChange }: Gene
               {members.map((member) => (
                 <label
                   key={member.userId}
-                  className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-graysoft"
+                  className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-graysoft max-md:min-h-11"
                 >
                   <input
                     type="checkbox"
@@ -389,7 +383,7 @@ function GenerateBillsForm({ clubId, policy, onClose, onSubmittingChange }: Gene
         <p role="alert" className="rounded-md bg-coral/5 px-4 py-3 text-sm text-coral-deep">{submitErrorMessage}</p>
       )}
 
-      <div className="flex gap-2 pt-1">
+      <FeeDialogFooter status={generateBills.isPending ? '청구 발행 중' : null}>
         <button
           type="button"
           onClick={onClose}
@@ -409,8 +403,7 @@ function GenerateBillsForm({ clubId, policy, onClose, onSubmittingChange }: Gene
         >
           {generateBills.isPending && <ButtonSpinner />}발행
         </button>
-      </div>
-      <span role="status" className="sr-only">{generateBills.isPending ? '청구 발행 중' : null}</span>
+      </FeeDialogFooter>
     </form>
   );
 }

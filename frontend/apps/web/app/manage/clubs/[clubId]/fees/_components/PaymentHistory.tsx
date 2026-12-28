@@ -8,17 +8,13 @@ import type { FeeBill, Payment } from '@duing/types';
 import { useBackDismiss } from '@/app/_lib/backDismiss';
 import { cn } from '@/app/_lib/cn';
 import { useToast } from '@/app/_components/toast/ToastProvider';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from '@/components/ui/dialog';
+import { Dialog } from '@/components/ui/dialog';
 
 import { formatWon, paymentMethodLabel } from '@/app/_lib/feeLabels';
 import { LoadingGate } from '@/components/loading/LoadingGate';
 import { ButtonSpinner } from '@/components/loading/Spinner';
+
+import { FeeDialogContent } from './FeeDialog';
 
 type PaymentHistoryProps = {
   clubId: number;
@@ -36,13 +32,11 @@ export function PaymentHistory({ clubId, bill, memberName, onClose }: PaymentHis
 
   return (
     <Dialog open onOpenChange={(open) => !open && !voiding && onClose()}>
-      <DialogContent busy={voiding} className="max-w-md">
-        <DialogHeader>
-          <DialogTitle>납부 내역 · {memberName}</DialogTitle>
-          <DialogDescription className="text-sm text-charcoal-2">
-            {bill.billingPeriod} 청구의 납부 기록입니다. 취소된 기록도 함께 표시됩니다.
-          </DialogDescription>
-        </DialogHeader>
+      <FeeDialogContent
+        title={`납부 내역 · ${memberName}`}
+        description={`${bill.billingPeriod} 청구의 납부 기록입니다. 취소된 기록도 함께 표시됩니다.`}
+        busy={voiding}
+      >
 
         {isLoading ? (
           <LoadingGate label="납부 내역 불러오는 중" className="min-h-0 py-8" />
@@ -73,7 +67,7 @@ export function PaymentHistory({ clubId, bill, memberName, onClose }: PaymentHis
             onVoidingChange={setVoiding}
           />
         )}
-      </DialogContent>
+      </FeeDialogContent>
     </Dialog>
   );
 }
@@ -87,7 +81,7 @@ function PaymentRow({ payment, onVoid }: PaymentRowProps) {
   const isVoided = payment.status === 'VOIDED';
 
   return (
-    <li className="flex items-center justify-between gap-4 rounded-xl border border-line px-4 py-3">
+    <li className="flex items-center justify-between gap-4 rounded-xl border border-line px-4 py-3 max-md:rounded-lg">
       <div className="min-w-0">
         <div className="flex items-center gap-2">
           <p
@@ -122,7 +116,7 @@ function PaymentRow({ payment, onVoid }: PaymentRowProps) {
           <button
             type="button"
             onClick={onVoid}
-            className="rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-danger transition-colors hover:bg-danger/5"
+            className="rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-danger transition-colors hover:bg-danger/5 max-md:min-h-11 max-md:min-w-11"
           >
             취소
           </button>
@@ -210,7 +204,7 @@ function VoidPaymentConfirm({
             value={reason}
             onChange={(event) => setReason(event.target.value)}
             placeholder="예: 중복 기록"
-            className="w-full rounded-md border border-field px-4 py-2.5 text-sm outline-none transition-colors placeholder:text-charcoal-3 focus-visible:border-ink focus-visible:ring-1 focus-visible:ring-ink"
+            className="w-full rounded-md border border-field px-4 py-2.5 text-sm outline-none transition-colors placeholder:text-charcoal-3 focus-visible:border-ink focus-visible:ring-1 focus-visible:ring-ink max-md:min-h-11"
           />
         </div>
         <div className="mt-4 flex gap-2">
@@ -218,7 +212,7 @@ function VoidPaymentConfirm({
             type="button"
             onClick={onClose}
             disabled={voidPayment.isPending}
-            className="flex-1 rounded-md border border-line py-2.5 text-sm font-semibold text-charcoal-2 transition-colors hover:bg-graysoft disabled:opacity-50"
+            className="flex-1 rounded-md border border-line py-2.5 text-sm font-semibold text-charcoal-2 transition-colors hover:bg-graysoft disabled:opacity-50 max-md:min-h-11"
           >
             닫기
           </button>
@@ -226,7 +220,7 @@ function VoidPaymentConfirm({
             type="button"
             onClick={confirmVoid}
             disabled={voidPayment.isPending}
-            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-md bg-danger py-2.5 text-sm font-semibold text-paper transition-colors hover:bg-danger-hover disabled:opacity-50"
+            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-md bg-danger py-2.5 text-sm font-semibold text-paper transition-colors hover:bg-danger-hover disabled:opacity-50 max-md:min-h-11"
           >
             {voidPayment.isPending && <ButtonSpinner />}기록 취소
           </button>
