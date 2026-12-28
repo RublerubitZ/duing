@@ -106,14 +106,16 @@ function PolicyRow({ clubId, policy, onEdit, onDelete }: PolicyRowProps) {
     <li
       className={cn(
         'flex items-center justify-between gap-4 rounded-xl border border-line px-4 py-3 transition-opacity',
+        // 모바일은 이름을 한 줄 위로 올린다 — 한 줄이면 스위치·버튼에 밀려 이름이 잘린다.
+        'max-md:flex-col max-md:items-stretch max-md:gap-1 max-md:rounded-lg max-md:border-transparent max-md:bg-card',
         !policy.active && 'opacity-60',
       )}
     >
       <div className="min-w-0">
-        <p className="truncate text-sm font-semibold text-ink">
+        <p className="truncate text-sm font-semibold text-ink max-md:flex max-md:flex-wrap max-md:items-center max-md:gap-x-2 max-md:whitespace-normal max-md:break-keep max-md:text-[15px] max-md:[overflow-wrap:anywhere]">
           {policy.name}
           {policy.targetType === 'SELECTED_MEMBERS' && (
-            <span className="ml-2 rounded bg-ink/10 px-1.5 py-0.5 align-middle text-[10px] font-semibold text-ink">
+            <span className="ml-2 rounded bg-ink/10 px-1.5 py-0.5 align-middle text-[10px] font-semibold text-ink max-md:ml-0">
               특정 부원
             </span>
           )}
@@ -123,8 +125,8 @@ function PolicyRow({ clubId, policy, onEdit, onDelete }: PolicyRowProps) {
         </p>
       </div>
 
-      <div className="flex shrink-0 items-center gap-3">
-        <span className="flex items-center gap-2">
+      <div className="flex shrink-0 items-center gap-3 max-md:gap-2">
+        <span className="flex items-center gap-2 max-md:mr-auto">
           <span
             className={cn(
               'text-xs font-medium tabular-nums',
@@ -142,6 +144,7 @@ function PolicyRow({ clubId, policy, onEdit, onDelete }: PolicyRowProps) {
             onClick={toggleActive}
             className={cn(
               'relative h-5 w-9 shrink-0 rounded-full transition-colors',
+              "max-md:before:absolute max-md:before:-inset-x-1 max-md:before:-inset-y-3 max-md:before:content-['']",
               'disabled:cursor-not-allowed disabled:opacity-50',
               policy.active ? 'bg-sage' : 'bg-charcoal-3/30',
             )}
@@ -155,18 +158,18 @@ function PolicyRow({ clubId, policy, onEdit, onDelete }: PolicyRowProps) {
             />
           </button>
         </span>
-        <span className="h-4 w-px bg-line" aria-hidden />
+        <span className="h-4 w-px bg-line max-md:hidden" aria-hidden />
         <button
           type="button"
           onClick={onEdit}
-          className="rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-charcoal-2 transition-colors hover:bg-graysoft"
+          className="rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-charcoal-2 transition-colors hover:bg-graysoft max-md:min-h-11 max-md:px-4 max-md:text-sm"
         >
           수정
         </button>
         <button
           type="button"
           onClick={onDelete}
-          className="rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-danger transition-colors hover:bg-danger/5"
+          className="rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-danger transition-colors hover:bg-danger/5 max-md:min-h-11 max-md:px-4 max-md:text-sm"
         >
           삭제
         </button>
@@ -209,7 +212,7 @@ function DeletePolicyConfirm({ clubId, policy, onClose }: DeletePolicyConfirmPro
   };
 
   return (
-    <div className="fixed inset-0 z-[70] grid place-items-center bg-black/40 px-4" role="presentation">
+    <div className="fixed inset-0 z-[70] grid place-items-center bg-black/40 px-4 max-md:!mt-0" role="presentation">
       <div
         role="alertdialog"
         aria-modal="true"
@@ -226,7 +229,7 @@ function DeletePolicyConfirm({ clubId, policy, onClose }: DeletePolicyConfirmPro
             type="button"
             onClick={onClose}
             disabled={deletePolicy.isPending}
-            className="flex-1 rounded-md border border-line py-2.5 text-sm font-semibold text-charcoal-2 transition-colors hover:bg-graysoft disabled:opacity-50"
+            className="flex-1 rounded-md border border-line py-2.5 text-sm font-semibold text-charcoal-2 transition-colors hover:bg-graysoft disabled:opacity-50 max-md:min-h-11"
           >
             취소
           </button>
@@ -234,7 +237,7 @@ function DeletePolicyConfirm({ clubId, policy, onClose }: DeletePolicyConfirmPro
             type="button"
             onClick={confirmDelete}
             disabled={deletePolicy.isPending}
-            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-md bg-danger py-2.5 text-sm font-semibold text-paper transition-colors hover:bg-danger-hover disabled:opacity-50"
+            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-md bg-danger py-2.5 text-sm font-semibold text-paper transition-colors hover:bg-danger-hover disabled:opacity-50 max-md:min-h-11"
           >
             {deletePolicy.isPending && <ButtonSpinner />}삭제
           </button>
