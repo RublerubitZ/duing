@@ -253,6 +253,28 @@ describe('AdminMobileBar', () => {
     expect(await screen.findByText(summary)).toBeInTheDocument();
   });
 
+  it('회원 관리 헤더 — 전체와 이용 정지 건수를 적고, 다른 화면에서는 그 건수를 묻지 않는다', async () => {
+    const countRequests: string[] = [];
+    server.use(
+      http.get('*/admin/users', ({ request }) => {
+        const status = new URL(request.url).searchParams.get('status');
+        countRequests.push(status ?? '전체');
+        const totalElements = status === 'SUSPENDED' ? 2 : 3012;
+        return HttpResponse.json({ ok: true, data: { content: [], totalElements }, message: null });
+      }),
+    );
+    mockUsePathname.mockReturnValue('/admin/reports');
+    const { unmount } = render(<AdminMobileBar />);
+    await screen.findByText('총동연 관리자');
+    unmount();
+    expect(countRequests).toHaveLength(0);
+
+    mockUsePathname.mockReturnValue('/admin/users');
+    render(<AdminMobileBar />);
+    expect(await screen.findByText('전체 3,012명 · 이용 정지 2명')).toBeInTheDocument();
+    expect(countRequests.sort()).toEqual(['SUSPENDED', '전체']);
+  });
+
   it('승인 대기 건수를 모르면 요약을 비우고, 다른 화면에는 새 동아리 버튼이 없다', async () => {
     mockUsePathname.mockReturnValue('/admin/clubs');
     const { unmount } = render(<AdminMobileBar />);
