@@ -20,6 +20,8 @@ type Props = {
   facts?: readonly { label: string; value: string }[];
   /** 처리한 사람이 남긴 메모. */
   actionNote?: string | null;
+  /** 창이 열려 있으면 참 — 창이 닫히기 전에 상태가 먼저 바뀌는 화면에서 초점을 창이 닫힌 뒤에 옮긴다. */
+  isDialogOpen?: boolean;
   /** 본문 아래 이미지·링크. */
   children?: ReactNode;
 };
@@ -34,6 +36,7 @@ export function AdminRequestCard({
   body,
   facts = [],
   actionNote,
+  isDialogOpen = false,
   children,
 }: Props) {
   const headRef = useRef<HTMLDivElement>(null);
@@ -41,10 +44,10 @@ export function AdminRequestCard({
 
   // 처리하면 누른 버튼이 사라져 초점이 body 로 빠진다 → 새 상태가 적힌 첫 줄로 옮긴다.
   useEffect(() => {
-    if (shownStatusRef.current === badge.label) return;
+    if (isDialogOpen || shownStatusRef.current === badge.label) return;
     shownStatusRef.current = badge.label;
     if (document.activeElement === document.body) headRef.current?.focus({ preventScroll: true });
-  }, [badge.label]);
+  }, [badge.label, isDialogOpen]);
 
   return (
     <article className="space-y-4 rounded-lg bg-paper p-5 text-sm text-ink [overflow-wrap:anywhere] forced-colors:border">

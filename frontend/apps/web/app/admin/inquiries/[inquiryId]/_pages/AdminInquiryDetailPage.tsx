@@ -16,6 +16,7 @@ import { cn } from '@/app/_lib/cn';
 import { toRoute } from '@/app/_lib/route';
 import { LoadingGate } from '@/components/loading/LoadingGate';
 import { ButtonSpinner } from '@/components/loading/Spinner';
+import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
 import { useToast } from '@/app/_components/toast/ToastProvider';
 import { extractErrorMessage } from '@/app/_lib/extractErrorMessage';
 import { AttachmentImage } from '@/app/_components/AttachmentImage';
@@ -23,6 +24,9 @@ import {
   INQUIRY_STATUS_BADGE_CLASS,
   INQUIRY_STATUS_LABEL,
 } from '@/app/_lib/federationInquiryLabels';
+import { AdminBottomBar } from '../../../_components/AdminBottomBar';
+import { AdminRequestCard } from '../../../_components/AdminRequestCard';
+import { DOUBLE_TAP_MS } from '../../../_lib/confirmDialogMobile';
 import { AdminInquiryCloseDialog } from '../../_components/AdminInquiryCloseDialog';
 import { ArrowLeft } from '@/components/duing/Icon';
 
@@ -58,6 +62,16 @@ export function AdminInquiryDetailPage({ inquiryId }: Props) {
 
   const [isCloseDialogOpen, setIsCloseDialogOpen] = useState(false);
   const [closeError, setCloseError] = useState<string | null>(null);
+
+  const isBelowMd = useIsBelowMd();
+  // 고정 바의 버튼으로 폼을 열면 바가 사라지고 폼은 화면 아래쪽에 생긴다 → 답변 칸으로 초점을 한 번 옮겨 보이게 한다.
+  const shouldFocusAnswerRef = useRef(false);
+  const focusAnswerOnce = (answerInput: HTMLTextAreaElement | null) => {
+    if (!answerInput || !shouldFocusAnswerRef.current) return;
+    shouldFocusAnswerRef.current = false;
+    answerInput.focus();
+  };
+  const editOpenedFromBarAtRef = useRef(0);
 
   const inquiry = detailQuery.data;
 
@@ -279,6 +293,10 @@ export function AdminInquiryDetailPage({ inquiryId }: Props) {
   const showAnswerForm =
     inquiry.status === 'IN_PROGRESS' || (inquiry.status === 'RECEIVED' && isAnswerFormOpen);
   const canClose = inquiry.status !== 'CLOSED';
+  // 글을 쓰는 동안에는 바를 두지 않는다 — 화면 키보드 위에 겹친다.
+  const hasBottomBar =
+    isBelowMd &&
+    ((inquiry.status === 'RECEIVED' && !isAnswerFormOpen) || (inquiry.status === 'ANSWERED' && !isEditingAnswer));
 
   return (
     <main className="max-w-layout mx-auto px-4 sm:px-6 md:px-10 py-10">
@@ -290,67 +308,95 @@ export function AdminInquiryDetailPage({ inquiryId }: Props) {
         <h1 className="text-[22px] font-bold text-ink">1:1 문의 상세</h1>
       </header>
 
-      <div className="rounded-xl bg-paper p-6 space-y-5 forced-colors:border">
-        <div className="flex items-center justify-between">
-          <span className="text-[13px] text-charcoal-2">
-            {inquiry.authorName} ({inquiry.authorStudentId})
-          </span>
-          <span
-            className={cn(
-              'inline-block px-2.5 py-1 rounded-full text-[12px] font-semibold',
-              INQUIRY_STATUS_BADGE_CLASS[inquiry.status],
-            )}
-          >
-            {INQUIRY_STATUS_LABEL[inquiry.status]}
-          </span>
-        </div>
+      {isBelowMd ? (
+        <AdminRequestCard
+          caption={`${inquiry.authorName} (${inquiry.authorStudentId}) · ${formatDateTimeKst(inquiry.createdAt)}`}
+          badge={{ label: INQUIRY_STATUS_LABEL[inquiry.status], className: INQUIRY_STATUS_BADGE_CLASS[inquiry.status] }}
+          title={inquiry.title}
+          bodyLabel="본문"
+          body={inquiry.content}
+          isDialogOpen={isCloseDialogOpen}
+        >
+          {inquiry.attachments.length > 0 && (
+            <div>
+              <p className="text-[13px] text-charcoal-2">첨부 이미지</p>
+              <div className="mt-1 grid grid-cols-3 gap-2">
+                {inquiry.attachments.map((attachment) => (
+                  <AttachmentImage key={attachment.id} inquiryId={inquiry.id} attachment={attachment} />
+                ))}
+              </div>
+            </div>
+          )}
+          {inquiry.status === 'CLOSED' && inquiry.closedReason && (
+            <div>
+              <p className="text-[13px] text-charcoal-2">종료 사유</p>
+              <p className="mt-1 break-keep">{inquiry.closedReason}</p>
+            </div>
+          )}
+        </AdminRequestCard>
+      ) : (
+        <div className="rounded-xl bg-paper p-6 space-y-5 forced-colors:border">
+          <div className="flex items-center justify-between">
+            <span className="text-[13px] text-charcoal-2">
+              {inquiry.authorName} ({inquiry.authorStudentId})
+            </span>
+            <span
+              className={cn(
+                'inline-block px-2.5 py-1 rounded-full text-[12px] font-semibold',
+                INQUIRY_STATUS_BADGE_CLASS[inquiry.status],
+              )}
+            >
+              {INQUIRY_STATUS_LABEL[inquiry.status]}
+            </span>
+          </div>
 
-        <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2 text-[13.5px]">
-          <Row label="작성일">{formatDateTimeKst(inquiry.createdAt)}</Row>
-        </dl>
+          <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2 text-[13.5px]">
+            <Row label="작성일">{formatDateTimeKst(inquiry.createdAt)}</Row>
+          </dl>
 
-        <div>
-          <dt className="text-[12px] font-semibold text-charcoal-2 mb-1">제목</dt>
-          <dd className="text-[13.5px] text-ink">{inquiry.title}</dd>
-        </div>
-
-        <div>
-          <dt className="text-[12px] font-semibold text-charcoal-2 mb-1">본문</dt>
-          <dd className="text-[13.5px] text-ink whitespace-pre-wrap bg-graysoft rounded-lg px-4 py-3">
-            {inquiry.content}
-          </dd>
-        </div>
-
-        {inquiry.attachments.length > 0 && (
           <div>
-            <dt className="text-[12px] font-semibold text-charcoal-2 mb-1">첨부 이미지</dt>
-            <dd className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">
-              {inquiry.attachments.map((attachment) => (
-                <AttachmentImage key={attachment.id} inquiryId={inquiry.id} attachment={attachment} />
-              ))}
+            <dt className="text-[12px] font-semibold text-charcoal-2 mb-1">제목</dt>
+            <dd className="text-[13.5px] text-ink">{inquiry.title}</dd>
+          </div>
+
+          <div>
+            <dt className="text-[12px] font-semibold text-charcoal-2 mb-1">본문</dt>
+            <dd className="text-[13.5px] text-ink whitespace-pre-wrap bg-graysoft rounded-lg px-4 py-3">
+              {inquiry.content}
             </dd>
           </div>
-        )}
 
-        {inquiry.status === 'CLOSED' && inquiry.closedReason && (
-          <div className="pt-5">
-            <dt className="text-[12px] font-semibold text-charcoal-2 mb-1">종료 사유</dt>
-            <dd className="text-[13.5px] text-ink">{inquiry.closedReason}</dd>
-          </div>
-        )}
-      </div>
+          {inquiry.attachments.length > 0 && (
+            <div>
+              <dt className="text-[12px] font-semibold text-charcoal-2 mb-1">첨부 이미지</dt>
+              <dd className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">
+                {inquiry.attachments.map((attachment) => (
+                  <AttachmentImage key={attachment.id} inquiryId={inquiry.id} attachment={attachment} />
+                ))}
+              </dd>
+            </div>
+          )}
+
+          {inquiry.status === 'CLOSED' && inquiry.closedReason && (
+            <div className="pt-5">
+              <dt className="text-[12px] font-semibold text-charcoal-2 mb-1">종료 사유</dt>
+              <dd className="text-[13.5px] text-ink">{inquiry.closedReason}</dd>
+            </div>
+          )}
+        </div>
+      )}
 
       {inquiry.answer && !isEditingAnswer && (
-        <div className="mt-5 rounded-xl border border-line bg-graysoft/30 p-6 space-y-3">
-          <div className="flex items-center justify-between gap-3">
+        <div className="mt-5 rounded-xl border border-line bg-graysoft/30 p-6 space-y-3 max-md:mt-3 max-md:rounded-lg max-md:p-5 max-md:[overflow-wrap:anywhere]">
+          <div className="flex items-center justify-between gap-3 max-md:flex-col max-md:items-start max-md:gap-0.5">
             <span className="text-[13px] font-semibold text-ink">답변</span>
-            <span className="text-[12px] text-charcoal-3">
+            <span className="text-[12px] text-charcoal-3 max-md:text-charcoal-2">
               답변일 {formatDateTimeKst(inquiry.answer.answeredAt)} · 수정일{' '}
               {formatDateTimeKst(inquiry.answer.updatedAt)}
             </span>
           </div>
           <p className="whitespace-pre-wrap text-[13.5px] text-ink">{inquiry.answer.content}</p>
-          {inquiry.status === 'ANSWERED' && (
+          {inquiry.status === 'ANSWERED' && !isBelowMd && (
             <div className="pt-1">
               <button type="button" onClick={startEditAnswer} className="btn btn-secondary btn-sm">
                 답변 수정
@@ -365,6 +411,7 @@ export function AdminInquiryDetailPage({ inquiryId }: Props) {
           <label className="flex flex-col gap-1.5">
             <span className="text-[13px] font-semibold text-charcoal-2">답변 내용</span>
             <textarea
+              ref={focusAnswerOnce}
               value={editAnswerContent}
               onChange={(event) => setEditAnswerContent(event.target.value)}
               maxLength={ANSWER_MAX_LENGTH}
@@ -378,7 +425,7 @@ export function AdminInquiryDetailPage({ inquiryId }: Props) {
               {editAnswerError}
             </p>
           )}
-          <div className="flex justify-end gap-2">
+          <div className="flex justify-end gap-2 max-md:[&>button]:min-h-11 max-md:[&>button]:flex-1">
             <button
               type="button"
               onClick={cancelEditAnswer}
@@ -389,7 +436,11 @@ export function AdminInquiryDetailPage({ inquiryId }: Props) {
             </button>
             <button
               type="button"
-              onClick={handleUpdateAnswer}
+              onClick={() => {
+                // 고정 바의 '답변 수정' 을 두 번 두드린 두 번째가 여기 떨어지면 고치지 않은 답변이 저장된다.
+                if (Date.now() - editOpenedFromBarAtRef.current < DOUBLE_TAP_MS) return;
+                void handleUpdateAnswer();
+              }}
               disabled={updateAnswerMutation.isPending || editAnswerContent.trim().length === 0}
               className="btn btn-primary btn-sm"
             >
@@ -399,7 +450,7 @@ export function AdminInquiryDetailPage({ inquiryId }: Props) {
         </div>
       )}
 
-      {inquiry.status === 'RECEIVED' && !isAnswerFormOpen && (
+      {inquiry.status === 'RECEIVED' && !isAnswerFormOpen && !isBelowMd && (
         <div className="mt-5 space-y-3">
           {ctaError && (
             <p role="alert" className="rounded-[10px] bg-coral/5 px-4 py-3 text-sm text-coral-deep">
@@ -422,6 +473,7 @@ export function AdminInquiryDetailPage({ inquiryId }: Props) {
           <label className="flex flex-col gap-1.5">
             <span className="text-[13px] font-semibold text-charcoal-2">답변 내용</span>
             <textarea
+              ref={focusAnswerOnce}
               value={answerContent}
               onChange={(event) => setAnswerContent(event.target.value)}
               maxLength={ANSWER_MAX_LENGTH}
@@ -441,7 +493,7 @@ export function AdminInquiryDetailPage({ inquiryId }: Props) {
               {revertError}
             </p>
           )}
-          <div className="flex justify-between">
+          <div className="flex justify-between max-md:gap-2 max-md:[&_.btn]:min-h-11 max-md:[&_.btn]:w-full max-md:[&>*]:flex-1 max-md:[&>div:empty]:hidden">
             <div>
               {inquiry.status === 'IN_PROGRESS' && (
                 <button
@@ -466,8 +518,8 @@ export function AdminInquiryDetailPage({ inquiryId }: Props) {
         </div>
       )}
 
-      {canClose && (
-        <div className="mt-5 flex justify-end">
+      {canClose && !hasBottomBar && (
+        <div className="mt-5 flex justify-end max-md:[&>button]:min-h-11 max-md:[&>button]:flex-1">
           <button
             type="button"
             onClick={() => setIsCloseDialogOpen(true)}
@@ -477,6 +529,44 @@ export function AdminInquiryDetailPage({ inquiryId }: Props) {
             종료
           </button>
         </div>
+      )}
+
+      {hasBottomBar && (
+        <AdminBottomBar label="문의 처리" error={inquiry.status === 'RECEIVED' ? ctaError : null}>
+          <button
+            type="button"
+            onClick={() => setIsCloseDialogOpen(true)}
+            disabled={changeStatusMutation.isPending}
+            className="btn btn-danger"
+          >
+            종료
+          </button>
+          {inquiry.status === 'RECEIVED' ? (
+            <button
+              type="button"
+              onClick={() => {
+                shouldFocusAnswerRef.current = true;
+                void handleStartAnswer();
+              }}
+              disabled={changeStatusMutation.isPending}
+              className="btn btn-primary"
+            >
+              {changeStatusMutation.isPending && <ButtonSpinner />}답변 작성
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                shouldFocusAnswerRef.current = true;
+                editOpenedFromBarAtRef.current = Date.now();
+                startEditAnswer();
+              }}
+              className="btn btn-primary"
+            >
+              답변 수정
+            </button>
+          )}
+        </AdminBottomBar>
       )}
 
       {isCloseDialogOpen && (
