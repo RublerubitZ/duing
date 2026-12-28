@@ -185,7 +185,90 @@ describe('현황 — 정족수', () => {
   });
 });
 
+describe('현황 — 정족수 충족 시각', () => {
+  const entry = (id: number, current: number, time: string) => ({
+    id,
+    current,
+    target: 500,
+    changedByName: '관리자',
+    changedAt: `2026-12-28T${time}:00`,
+  });
+
+  it('처음 채운 시각을 공지로 올리고, 올린 뒤에는 다시 묻지 않는다', async () => {
+    const bodies: { title: string; body: string }[] = [];
+    const quorumHistory = [entry(3, 520, '20:20'), entry(2, 501, '20:05'), entry(1, 480, '19:50')];
+    assembly = makeAssembly({ quorumHistory });
+    server.use(
+      http.post('*/admin/assembly/posts', async ({ request }) => {
+        const post = (await request.json()) as { title: string; body: string };
+        bodies.push(post);
+        assembly = makeAssembly({
+          quorumHistory,
+          notices: [{ id: 9, ...post, visible: true, createdAt: '2026-12-28T20:21:00', updatedAt: '2026-12-28T20:21:00' }],
+        });
+        return ok({ id: 9 });
+      }),
+    );
+    const user = renderPage();
+    await user.click(await screen.findByRole('button', { name: '충족 시각 공지하기' }));
+
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: '충족 시각 공지하기' })).not.toBeInTheDocument(),
+    );
+    expect(bodies).toEqual([
+      {
+        type: 'NOTICE',
+        title: '개회 정족수 충족',
+        body: '12월 28일 (월) 20:05에 501명이 모여 개회 정족수 500명을 채웠습니다.',
+        visible: true,
+      },
+    ]);
+  });
+
+  it('이력 50건이 모두 채운 뒤 기록이면 처음 시각을 지어내지 않는다', async () => {
+    assembly = makeAssembly({
+      quorumHistory: Array.from({ length: 50 }, (_, index) => entry(100 - index, 600, '21:00')),
+    });
+    renderPage();
+    await screen.findByLabelText('현재 인원');
+    expect(screen.queryByRole('button', { name: '충족 시각 공지하기' })).not.toBeInTheDocument();
+  });
+});
+
 describe('안내', () => {
+  it('안건에 표결 상태와 표수를 적어 저장하고, 숫자가 아니면 보내지 않는다', async () => {
+    const bodies: { agenda: string[] }[] = [];
+    assembly = makeAssembly({
+      info: { ...makeAssembly().info, agenda: ['회칙 개정', '예산 심의 [찬성 5 · 반대 1 · 기권 2 · 부결]'] },
+    });
+    server.use(
+      http.put('*/admin/assembly/info', async ({ request }) => {
+        bodies.push((await request.json()) as { agenda: string[] });
+        return noContent();
+      }),
+    );
+    const user = renderPage();
+    await user.click(await screen.findByRole('tab', { name: '안내' }));
+    expect(await screen.findByLabelText('안건 2')).toHaveValue('예산 심의');
+    expect(screen.getByLabelText('안건 2 반대 표수')).toHaveValue('1');
+    expect(screen.queryByLabelText('안건 1 찬성 표수')).not.toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText('안건 1 표결 상태'), '표결 중');
+    const approve = screen.getByLabelText('안건 1 찬성 표수');
+    await user.clear(approve);
+    await user.click(screen.getByRole('button', { name: '저장' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('안건 1의 표수는 0 이상의 숫자로');
+    expect(bodies).toHaveLength(0);
+
+    await user.type(approve, '1400');
+    await user.click(screen.getByRole('button', { name: '저장' }));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]?.agenda).toEqual([
+      '회칙 개정 [찬성 1400 · 반대 0 · 기권 0 · 표결 중]',
+      '예산 심의 [찬성 5 · 반대 1 · 기권 2 · 부결]',
+    ]);
+  });
+
   it('작성 중에 재조회가 와도, 다른 탭에 다녀와도 입력을 덮지 않는다', async () => {
     const bodies: unknown[] = [];
     server.use(

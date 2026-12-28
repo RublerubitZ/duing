@@ -10,10 +10,19 @@ import { useToast } from '@/app/_components/toast/ToastProvider';
 import { extractErrorMessage } from '@/app/_lib/extractErrorMessage';
 import { preventEnterSubmit } from '@/app/_lib/preventEnterSubmit';
 import { useUnsavedChangesGuard } from '@/app/_lib/useUnsavedChangesGuard';
-import { toInfoForm, toInfoPayload, type AssemblyInfoForm } from '../_lib/assemblyForms';
+import {
+  newAgendaLine,
+  parseInfoForm,
+  toInfoForm,
+  type AgendaLine,
+  type AssemblyInfoForm,
+} from '../_lib/assemblyForms';
+import { AgendaVoteFields } from './AgendaVoteFields';
 import { FIELDSET_CLASS, FormActions, FormMessage, INPUT_CLASS, PanelCard } from './assemblyUi';
 
 const AGENDA_MAX_LINES = 20;
+// 서버의 안건 한도 300자에서 표결 결과를 덧붙일 자리를 뺀다.
+const AGENDA_TITLE_MAX_LENGTH = 240;
 
 /** 저장이 전체 교체라 불러온 안내(info)가 있을 때만 이 폼을 그린다. */
 export function InfoPanel({ info }: { info: AdminAssemblyInfo }) {
@@ -50,13 +59,23 @@ export function InfoPanel({ info }: { info: AdminAssemblyInfo }) {
   const addAgendaLine = () => {
     const id = Math.max(-1, ...form.agenda.map((line) => line.id)) + 1;
     setAddedAgendaId(id);
-    edit({ agenda: [...form.agenda, { id, text: '' }] });
+    edit({ agenda: [...form.agenda, newAgendaLine(id)] });
   };
+
+  const editAgendaLine = (lineId: number, changes: Partial<AgendaLine>) =>
+    edit({
+      agenda: form.agenda.map((other) => (other.id === lineId ? { ...other, ...changes } : other)),
+    });
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setErrorMessage(null);
-    saveMutation.mutate(toInfoPayload(form), {
+    const parsed = parseInfoForm(form);
+    if ('error' in parsed) {
+      setErrorMessage(parsed.error);
+      return;
+    }
+    saveMutation.mutate(parsed.payload, {
       onSuccess: () => {
         discard();
         addToast('총회 안내를 저장했어요.');
@@ -131,33 +150,34 @@ export function InfoPanel({ info }: { info: AdminAssemblyInfo }) {
 
           <div role="group" aria-label="안건">
             <p className="mb-1.5 text-sm font-semibold text-ink">안건</p>
-            <ul className="space-y-2">
+            <ul className="space-y-5">
               {form.agenda.map((line, index) => (
-                <li key={line.id} className="flex items-center gap-1">
-                  <input
-                    aria-label={`안건 ${index + 1}`}
-                    maxLength={300}
-                    autoFocus={line.id === addedAgendaId}
-                    value={line.text}
-                    onChange={(event) =>
-                      edit({
-                        agenda: form.agenda.map((other) =>
-                          other.id === line.id ? { ...other, text: event.target.value } : other,
-                        ),
-                      })
-                    }
-                    className={INPUT_CLASS}
+                <li key={line.id}>
+                  <div className="flex items-center gap-1">
+                    <input
+                      aria-label={`안건 ${index + 1}`}
+                      maxLength={AGENDA_TITLE_MAX_LENGTH}
+                      autoFocus={line.id === addedAgendaId}
+                      value={line.text}
+                      onChange={(event) => editAgendaLine(line.id, { text: event.target.value })}
+                      className={INPUT_CLASS}
+                    />
+                    <button
+                      type="button"
+                      aria-label={`안건 ${index + 1} 삭제`}
+                      onClick={() =>
+                        edit({ agenda: form.agenda.filter((other) => other.id !== line.id) })
+                      }
+                      className="btn btn-danger-quiet h-11 w-11 shrink-0 p-0"
+                    >
+                      <X size={18} aria-hidden />
+                    </button>
+                  </div>
+                  <AgendaVoteFields
+                    line={line}
+                    agendaNumber={index + 1}
+                    onChange={(changes) => editAgendaLine(line.id, changes)}
                   />
-                  <button
-                    type="button"
-                    aria-label={`안건 ${index + 1} 삭제`}
-                    onClick={() =>
-                      edit({ agenda: form.agenda.filter((other) => other.id !== line.id) })
-                    }
-                    className="btn btn-danger-quiet h-11 w-11 shrink-0 p-0"
-                  >
-                    <X size={18} aria-hidden />
-                  </button>
                 </li>
               ))}
             </ul>

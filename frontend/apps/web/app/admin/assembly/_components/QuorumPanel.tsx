@@ -13,6 +13,7 @@ import { Field } from '@/app/_components/Field';
 import { useToast } from '@/app/_components/toast/ToastProvider';
 import { extractErrorMessage } from '@/app/_lib/extractErrorMessage';
 import { parseCount } from '../_lib/assemblyForms';
+import { QuorumReachedNotice } from './QuorumReachedNotice';
 import { FIELDSET_CLASS, FormActions, FormMessage, INPUT_CLASS, PanelCard } from './assemblyUi';
 
 const QUICK_STEPS = [
@@ -151,6 +152,8 @@ export function QuorumPanel({ assembly }: { assembly: AdminAssembly }) {
             />
           </div>
         )}
+
+        <QuorumReachedNotice assembly={assembly} />
 
         <form onSubmit={handleSubmit} className="mt-6">
           <fieldset disabled={saveMutation.isPending} className={FIELDSET_CLASS}>
