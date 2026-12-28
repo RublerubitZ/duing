@@ -45,8 +45,10 @@ jobs:
           mkdir -p backup
           supabase db dump --db-url "$SUPABASE_DB_URL" --role-only -f backup/roles.sql
           supabase db dump --db-url "$SUPABASE_DB_URL" -f backup/schema.sql
+          # 학생증 사진은 승인·거절 즉시 지우는 자료라 백업에도 담지 않는다(학생총회 재학생 인증).
           supabase db dump --db-url "$SUPABASE_DB_URL" --data-only --use-copy \
-            -x storage.buckets_vectors -x storage.vector_indexes -f backup/data.sql
+            -x storage.buckets_vectors -x storage.vector_indexes \
+            -x public.assembly_verification_photo -f backup/data.sql
           gzip backup/*.sql
 
       - name: Verify backup

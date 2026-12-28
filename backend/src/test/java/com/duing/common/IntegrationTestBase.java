@@ -1,5 +1,6 @@
 package com.duing.common;
 
+import com.duing.domain.assembly.service.AssemblyRateLimiter;
 import com.duing.domain.joincode.service.JoinCodeRateLimiter;
 import com.duing.domain.user.service.StepUpAttemptRateLimiter;
 import com.duing.domain.user.service.UnknownStudentLoginLock;
@@ -63,6 +64,9 @@ public abstract class IntegrationTestBase {
     @Autowired
     private JoinCodeRateLimiter joinCodeRateLimiter;
 
+    @Autowired
+    private AssemblyRateLimiter assemblyRateLimiter;
+
     @BeforeEach
     void cleanDatabase() {
         if (truncateStatement == null) {
@@ -80,6 +84,8 @@ public abstract class IntegrationTestBase {
         // 가입 링크 한도도 userId 키 in-memory 라, RESTART IDENTITY 로 userId 가 매 테스트 1부터 돌아올 때
         // 앞 테스트의 확인·요청이 클래스를 넘어 누적되지 않게 비운다.
         joinCodeRateLimiter.reset();
+        // 총회 신청·택시팟 한도도 IP·id 키 in-memory 라 함께 비운다.
+        assemblyRateLimiter.reset();
     }
 
     private String buildTruncateStatement() {

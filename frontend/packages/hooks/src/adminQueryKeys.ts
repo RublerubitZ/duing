@@ -1,5 +1,8 @@
 import type {
   AdminApplicantSearchParams,
+  AdminAssemblyPhotoKind,
+  AdminAssemblyTaxiPotListParams,
+  AdminAssemblyVerificationListParams,
   AdminClubActivityEventsParams,
   AdminClubMemberHistoryParams,
   AdminClubSearchParams,
@@ -141,4 +144,15 @@ export const adminQueryKeys = {
   // kind 별 목록이 따로 캐시되므로 무효화는 kind 자리 앞까지(clubId)를 접두사로 잡는다.
   feesComments: (clubId: number, kind?: FeeAuditCommentKind) =>
     [...adminQueryKeys.feesAll, 'comments', clubId, kind ?? 'ALL'] as const,
+  // 학생총회 — 안내·정족수·선결제·공지가 한 응답이다. 인증·택시팟은 저장과 무관해 이 키의 접두를 쓰지 않는다.
+  assembly: () => ['admin', 'assembly'] as const,
+  assemblyVerificationsAll: ['admin', 'assembly-verifications'] as const,
+  assemblyVerifications: (params: AdminAssemblyVerificationListParams) =>
+    [...adminQueryKeys.assemblyVerificationsAll, params] as const,
+  // 사진은 목록 접두 밖에 둔다 — 승인·거절 뒤 목록 무효화가 방금 지워진 사진을 다시 부르지 않게.
+  assemblyVerificationPhoto: (verificationId: number, kind: AdminAssemblyPhotoKind) =>
+    ['admin', 'assembly-verification-photo', verificationId, kind] as const,
+  assemblyTaxiPotsAll: ['admin', 'assembly-taxi-pots'] as const,
+  assemblyTaxiPots: (params: AdminAssemblyTaxiPotListParams) =>
+    [...adminQueryKeys.assemblyTaxiPotsAll, params] as const,
 };

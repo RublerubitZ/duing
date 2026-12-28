@@ -218,6 +218,10 @@ duing:
       # 운영에서 DUING_FEDERATION_INQUIRY_PURGE_ENABLED=true 주입 시 활성화한다.
       enabled: ${DUING_FEDERATION_INQUIRY_PURGE_ENABLED:false}
       window: ${DUING_FEDERATION_INQUIRY_PURGE_WINDOW:P45D}
+  assembly:
+    purge:
+      # 학생총회 재학생 인증·택시팟 파기 잡(매시 :25 Asia/Seoul) — 만든 지 7일 뒤 행째 지운다. 기본 비활성, 운영은 활성.
+      enabled: ${DUING_ASSEMBLY_PURGE_ENABLED:false}
   upload:
     purge:
       # 업로드 고아 객체 정리 잡(매시 :20 Asia/Seoul, #791). 업로드 후 24시간(PT24H) 넘게 어떤 엔티티에도 연결되지
