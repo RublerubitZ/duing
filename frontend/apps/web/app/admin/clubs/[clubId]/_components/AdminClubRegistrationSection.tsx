@@ -5,6 +5,7 @@ import { useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 
 import { ApiError } from '@duing/api';
 import { adminQueryKeys, formatDateTimeKst, useUpdateClubStatusMutation } from '@duing/hooks';
+import { isReligionRegistration } from '@duing/schemas';
 import type { AdminClubRegistration, ClubDetail } from '@duing/types';
 
 import { CopyButton } from '@/app/_components/CopyButton';
@@ -289,6 +290,12 @@ const PREVIEW_LABEL: Record<ClubDetail['status'], string> = {
 
 function RegistrationBody({ club, registration }: { club: ClubDetail; registration: AdminClubRegistration }) {
   const advisor = advisorCell(registration);
+  // 총동연이 접수 뒤 분과·카테고리를 바꿀 수 있어, 신청 때가 아니라 지금 동아리 값으로 본다.
+  const isReligionNow = isReligionRegistration({
+    centralClub: registration.centralClub,
+    category: club.category,
+    division: club.division ?? '',
+  });
   return (
     <div className="space-y-5">
       <div className="grid gap-5 md:grid-cols-[minmax(0,1fr)_300px]">
@@ -342,7 +349,16 @@ function RegistrationBody({ club, registration }: { club: ClubDetail; registrati
               label="처리 시각"
               value={registration.reviewedAt ? formatDateTimeKst(registration.reviewedAt) : '심사 전'}
             />
+            {registration.centralClub && registration.sensitiveConsent === true ? (
+              <InfoItem label="종교 명단 별도 동의" value="받음" />
+            ) : null}
           </dl>
+          {isReligionNow && registration.sensitiveConsent === false ? (
+            <p role="alert" className={REGISTRATION_ALERT_CLASS}>
+              지금 분과·카테고리는 종교인데, 신청할 때 명단의 종교 정보 별도 동의를 받지 않았어요.
+              {club.status === 'PENDING_APPROVAL' ? ' 승인하기 전에 신청자에게 확인해 주세요.' : null}
+            </p>
+          ) : null}
         </div>
         {/* 장식 미리보기 — 같은 내용을 위 항목과 기본 정보가 글로 준다. 승인 시점의 현재 동아리 정보로 그린다(가정 A6). */}
         {/* 라벨도 함께 숨긴다 — 라벨만 읽히면 스크린리더에는 뒤따르는 내용이 없는 제목이 된다. */}
@@ -429,7 +445,7 @@ function RegistrationBylaws({ registration }: { registration: AdminClubRegistrat
   );
 }
 
-const DETAILS_UNAVAILABLE_ALERT_CLASS = 'rounded-md bg-coral/10 px-3 py-2 text-[13px] text-coral-deep';
+const REGISTRATION_ALERT_CLASS = 'rounded-md bg-coral/10 px-3 py-2 text-[13px] text-coral-deep';
 // 명단 스크롤 상자의 이름(aria-labelledby)이 가리키는 제목.
 const ROSTER_HEADING_ID = 'admin-club-registration-roster-heading';
 
@@ -445,7 +461,7 @@ function RegistrationRoster({
     return (
       <div className="space-y-2">
         {registration.detailsUnavailable ? (
-          <p role="alert" className={DETAILS_UNAVAILABLE_ALERT_CLASS}>
+          <p role="alert" className={REGISTRATION_ALERT_CLASS}>
             지도교수 정보를 불러오지 못했습니다. 운영팀에 알려 주세요.
           </p>
         ) : null}
@@ -459,7 +475,7 @@ function RegistrationRoster({
   if (registration.detailsUnavailable) {
     // 키 불일치·변조로 복호화하지 못했다(서버가 ERROR 로그를 남긴다). 승인·거절은 그대로 할 수 있다(스펙 §6-2).
     return (
-      <p role="alert" className={DETAILS_UNAVAILABLE_ALERT_CLASS}>
+      <p role="alert" className={REGISTRATION_ALERT_CLASS}>
         {isUnderReview
           ? '명단을 불러오지 못했습니다. 요건 점검·회칙과 승인·거절 버튼은 그대로 씁니다. 운영팀에 알려 주세요.'
           : '명단을 불러오지 못했습니다. 요건 점검·회칙은 그대로 볼 수 있습니다. 운영팀에 알려 주세요.'}
