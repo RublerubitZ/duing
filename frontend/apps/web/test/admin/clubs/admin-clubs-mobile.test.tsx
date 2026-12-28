@@ -48,11 +48,13 @@ const pendingClub = (id: number, name: string, overrides: Partial<AdminClubSumma
 
 let clubs: AdminClubSummary[] = [];
 let decisions: Array<{ path: string; body: unknown }> = [];
+let listRequests: string[] = [];
 let isDesktop = false;
 const widthListeners = new Set<() => void>();
 const server = setupServer(
   http.get('*/admin/clubs', ({ request }) => {
     const params = new URL(request.url).searchParams;
+    listRequests.push(params.toString());
     const status = params.get('status');
     const page = Number(params.get('page') ?? 0);
     const keyword = params.get('keyword') ?? '';
@@ -86,6 +88,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: NOW });
   clubs = [pendingClub(1, '달빛러너'), club(2, '새벽별'), club(3, '모두의책상')];
   decisions = [];
+  listRequests = [];
   search = '';
   isDesktop = false;
   vi.stubGlobal('matchMedia', (query: string) => ({
@@ -447,5 +450,12 @@ describe('동아리 관리 목록 — 데스크탑은 그대로', () => {
     expect(pendingBox()).not.toBeInTheDocument();
     expect(screen.queryByRole('group', { name: '동아리 목록' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /관리$/ })).not.toBeInTheDocument();
+  });
+
+  it('승인 상자 조회를 따로 내지 않는다', async () => {
+    isDesktop = true;
+    search = 'status=ACTIVE';
+    await renderPage({ role: 'table' });
+    expect(listRequests).toEqual([expect.stringContaining('status=ACTIVE')]);
   });
 });
