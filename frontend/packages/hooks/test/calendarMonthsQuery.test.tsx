@@ -430,6 +430,26 @@ describe('useCalendarMonthsQuery', () => {
       await waitFor(() => expect(result.current.events.map(({ id }) => id).sort()).toEqual(['c-1', 'c-2']));
     });
 
+    it('공개 행사만 아직 오지 않았으면 불러오는 중이다', async () => {
+      // 로딩에서 빼면 다른 일정이 없는 달에 "일정이 없어요" 가 떴다가 채워진다.
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      seedNonClubDomains(queryClient);
+      let sendPublicEvents = (_events: PublicClubEventCard[]): void => {};
+      const apiClient = asApiClient({
+        publicEvents: { list: () => new Promise<PublicClubEventCard[]>((resolve) => { sendPublicEvents = resolve; }) },
+      });
+      const { result } = renderHook(
+        () => useCalendarMonthsQuery(['2026-08'], { isAuthenticated: false, isAdmin: false, mappers }),
+        { wrapper: makeWrapper(queryClient, apiClient) },
+      );
+
+      expect(result.current.events).toEqual([]);
+      expect(result.current.isLoading).toBe(true);
+      sendPublicEvents([publicEvent(2)]);
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+      expect(result.current.events.map(({ id }) => id)).toEqual(['c-2']);
+    });
+
     it('내 동아리 일정과 같은 행사는 하나만 남기고 부원 쪽을 남긴다', async () => {
       const { result } = renderCalendar(async () => [publicEvent(1), publicEvent(2)], true);
       // 공개 조회만 먼저 도착해도 두 건이다 — 부원 쪽까지 합쳐진 뒤를 본다.

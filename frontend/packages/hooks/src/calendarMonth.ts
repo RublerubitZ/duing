@@ -171,7 +171,8 @@ export function useCalendarMonthsQuery(
   });
 
   // 공개 행사 — 로그인과 무관하게 모두에게. 총동연은 위 집계에 이미 들어 있어 부르지 않는다.
-  // 곁들이는 조회라 로딩·오류 판정(아래)에 넣지 않는다 — 실패하면 빈 목록이고 원래 일정은 그대로 보인다.
+  // 곁들이는 조회라 오류 판정(아래)에는 넣지 않는다 — 실패하면 빈 목록이고 원래 일정은 그대로 보인다.
+  // 로딩에는 넣는다 — 빼면 받는 동안 "일정이 없어요" 가 떴다가 채워진다.
   const publicEventQueries = useQueries({
     queries: (isAdmin ? [] : ranges).map((range) => ({
       queryKey: publicEventKeys.list({ from: range.from, to: range.to }),
@@ -247,6 +248,7 @@ export function useCalendarMonthsQuery(
 
   // 동아리 일정 로딩·오류는 두 경로를 함께 본다 — ADMIN 경로를 빼면 집계를 받는 동안 isLoading 이
   // false 라 "일정이 없어요" 가 떴다가 채워지고, 실패해도 오류 배너가 뜨지 않는다.
+  // 공개 행사는 로딩에만 더한다(이유는 위 publicEventQueries 주석).
   const clubEventsLoading =
     clubEventQueries.some((query) => query.isLoading)
     || adminClubEventQueries.some((query) => query.isLoading);
@@ -258,7 +260,8 @@ export function useCalendarMonthsQuery(
   const isLoading =
     globalEventQueries.some((query) => query.isLoading)
     || recruitmentQueries.some((query) => query.isLoading)
-    || clubEventsLoading;
+    || clubEventsLoading
+    || publicEventQueries.some((query) => query.isLoading);
 
   const isError =
     globalEventQueries.some((query) => query.isError)
