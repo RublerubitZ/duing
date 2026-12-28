@@ -1,14 +1,25 @@
 import { cn } from '@/app/_lib/cn';
-import { AGENDA_VOTE_STATUS_LABELS, hasVoteCounts, type AgendaVote } from '../_lib/agendaVote';
+import {
+  AGENDA_VOTE_STATUS_LABELS,
+  hasVoteCounts,
+  leadingShareText,
+  totalVotes,
+  VOTE_COUNT_FIELDS,
+  type AgendaVote,
+} from '../_lib/agendaVote';
 import { formatCount } from '../_lib/assemblyView';
 
-/** 안건 아래 표결 결과 — 표수는 관리자가 적은 값 그대로다. */
+/** 비율 막대와 이름 옆 표시의 색 — 표수를 글로도 적어 색만으로 구분하지 않는다. */
+const VOTE_COLORS = {
+  approve: 'bg-ink',
+  against: 'bg-warm',
+  abstain: 'bg-field',
+  invalid: 'border border-field bg-line',
+} as const;
+
+/** 안건 아래 표결 결과 — 표수는 관리자가 적은 값 그대로고, 비율은 전체 투표수로 나눈다. */
 export function AgendaVoteResult({ vote }: { vote: AgendaVote }) {
-  const counts = [
-    { label: '찬성', count: vote.approve },
-    { label: '반대', count: vote.against },
-    { label: '기권', count: vote.abstain },
-  ];
+  const leadingShare = leadingShareText(vote);
   return (
     <div className="mt-3">
       <p
@@ -25,16 +36,43 @@ export function AgendaVoteResult({ vote }: { vote: AgendaVote }) {
         </p>
       )}
       {hasVoteCounts(vote) && (
-        <dl className="mt-3 grid max-w-md grid-cols-3 gap-2">
-          {counts.map(({ label, count }) => (
-            <div key={label} className="min-w-0">
-              <dt className="text-[13px] text-charcoal-2">{label}</dt>
-              <dd className="text-[20px] font-bold tabular-nums text-ink-deep [overflow-wrap:anywhere] md:text-[24px]">
-                {formatCount(count)}표
-              </dd>
-            </div>
-          ))}
-        </dl>
+        <div className="mt-3 max-w-md">
+          <p className="flex flex-wrap items-baseline justify-between gap-x-3">
+            {leadingShare && (
+              <strong className="text-[24px] font-extrabold text-ink-deep md:text-[28px]">
+                {leadingShare}
+              </strong>
+            )}
+            <span className="text-[14px] tabular-nums text-charcoal-2">
+              총 {formatCount(totalVotes(vote))}표
+            </span>
+          </p>
+          <div aria-hidden className="mt-2 flex h-3 gap-0.5 overflow-hidden rounded-full forced-colors:hidden">
+            {VOTE_COUNT_FIELDS.filter(({ key }) => vote[key] > 0).map(({ key }) => (
+              <span
+                key={key}
+                className={cn('min-w-[3px] basis-0', VOTE_COLORS[key])}
+                style={{ flexGrow: vote[key] }}
+              />
+            ))}
+          </div>
+          <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-4">
+            {VOTE_COUNT_FIELDS.map(({ key, label }) => (
+              <div key={key} className="min-w-0">
+                <dt className="flex items-center gap-1.5 text-[13px] text-charcoal-2">
+                  <span
+                    aria-hidden
+                    className={cn('h-2.5 w-2.5 shrink-0 rounded-full forced-colors:hidden', VOTE_COLORS[key])}
+                  />
+                  {label}
+                </dt>
+                <dd className="text-[20px] font-bold tabular-nums text-ink-deep [overflow-wrap:anywhere]">
+                  {formatCount(vote[key])}표
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </div>
       )}
     </div>
   );

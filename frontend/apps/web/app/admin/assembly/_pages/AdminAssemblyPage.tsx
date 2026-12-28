@@ -84,7 +84,7 @@ export function AdminAssemblyPage() {
             ) : value === 'quorum' ? (
               <QuorumPanel assembly={assembly} />
             ) : value === 'info' ? (
-              <InfoPanel info={assembly.info} />
+              <InfoPanel info={assembly.info} attendeeCount={assembly.quorum.current} />
             ) : value === 'donations' ? (
               <DonationPanel donations={assembly.donations} />
             ) : value === 'support' ? (

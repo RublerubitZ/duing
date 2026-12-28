@@ -1,13 +1,7 @@
-import { AGENDA_VOTE_STATUS_LABELS } from '@/app/assembly/_lib/agendaVote';
-import { toKstInputValue } from '@/app/assembly/_lib/assemblyView';
-import type { AgendaLine } from '../_lib/assemblyForms';
-import { INPUT_CLASS } from './assemblyUi';
-
-const COUNT_FIELDS = [
-  { key: 'approve', label: '찬성' },
-  { key: 'against', label: '반대' },
-  { key: 'abstain', label: '기권' },
-] as const;
+import { AGENDA_VOTE_STATUS_LABELS, VOTE_COUNT_FIELDS } from '@/app/assembly/_lib/agendaVote';
+import { formatCount, toKstInputValue } from '@/app/assembly/_lib/assemblyView';
+import { parseCount, type AgendaLine } from '../_lib/assemblyForms';
+import { FormMessage, INPUT_CLASS } from './assemblyUi';
 
 const isDecided = (status: AgendaLine['voteStatus']) =>
   status === 'PASSED' || status === 'REJECTED';
@@ -16,10 +10,13 @@ const isDecided = (status: AgendaLine['voteStatus']) =>
 export function AgendaVoteFields({
   line,
   agendaNumber,
+  attendeeCount,
   onChange,
 }: {
   line: AgendaLine;
   agendaNumber: number;
+  /** 현황에 저장된 현재 인원 — 표수를 잘못 적었는지 견줘 본다. */
+  attendeeCount: number;
   onChange: (changes: Partial<AgendaLine>) => void;
 }) {
   const changeStatus = (voteStatus: AgendaLine['voteStatus']) => {
@@ -29,13 +26,19 @@ export function AgendaVoteFields({
     onChange({ voteStatus, decidedAt: isDecided(voteStatus) ? decidedAt : '' });
   };
 
+  const voteTotal = VOTE_COUNT_FIELDS.reduce(
+    (total, { key }) => total + (parseCount(line[key]) ?? 0),
+    0,
+  );
+  const isOverAttendees = attendeeCount > 0 && voteTotal > attendeeCount;
+
   return (
-    <div className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-4">
+    <div className="mt-2 grid grid-cols-2 gap-2 md:grid-cols-4">
       <select
         aria-label={`안건 ${agendaNumber} 표결 상태`}
         value={line.voteStatus}
         onChange={(event) => changeStatus(event.target.value as AgendaLine['voteStatus'])}
-        className={`${INPUT_CLASS} col-span-3 sm:col-span-1`}
+        className={`${INPUT_CLASS} col-span-2 md:col-span-4`}
       >
         <option value="">표결 전</option>
         {Object.entries(AGENDA_VOTE_STATUS_LABELS).map(([status, label]) => (
@@ -45,7 +48,7 @@ export function AgendaVoteFields({
         ))}
       </select>
       {isDecided(line.voteStatus) &&
-        COUNT_FIELDS.map(({ key, label }) => (
+        VOTE_COUNT_FIELDS.map(({ key, label }) => (
           <label key={key} className="flex min-w-0 items-center gap-2 text-[13px] text-charcoal-2">
             <span className="shrink-0">{label}</span>
             <input
@@ -61,7 +64,7 @@ export function AgendaVoteFields({
           </label>
         ))}
       {isDecided(line.voteStatus) && (
-        <label className="col-span-3 flex min-w-0 items-center gap-2 text-[13px] text-charcoal-2 sm:col-span-2">
+        <label className="col-span-2 flex min-w-0 items-center gap-2 text-[13px] text-charcoal-2">
           <span className="shrink-0">의결 시각</span>
           <input
             type="time"
@@ -71,6 +74,18 @@ export function AgendaVoteFields({
             className={INPUT_CLASS}
           />
         </label>
+      )}
+      {isDecided(line.voteStatus) && (
+        <p className="col-span-2 self-center text-[13px] tabular-nums text-charcoal-2">
+          총 {formatCount(voteTotal)}표
+        </p>
+      )}
+      {isDecided(line.voteStatus) && isOverAttendees && (
+        <div className="col-span-full">
+          <FormMessage tone="notice">
+            {`안건 ${agendaNumber}의 표가 현재 인원 ${formatCount(attendeeCount)}명보다 많아요. 저장하기 전에 표수를 확인해주세요.`}
+          </FormMessage>
+        </div>
       )}
     </div>
   );
