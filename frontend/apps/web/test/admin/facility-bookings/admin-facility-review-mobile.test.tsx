@@ -104,6 +104,11 @@ const resizeTo = (desktop: boolean) => {
   isDesktop = desktop;
   act(() => widthListeners.forEach((notify) => notify()));
 };
+/** Radix 는 창을 연 누름을 바깥 누름으로 받지 않으려고 다음 틱에 듣기 시작한다 — 기다리지 않으면 누름이 헛돈다. */
+const pressOutside = async () => {
+  await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+  fireEvent.pointerDown(document.body);
+};
 const openSheet = async (bookingId: number) => {
   fireEvent.click(await screen.findByRole('button', { name: `#${bookingId} 검토` }));
   await screen.findByText('처리 이력');
@@ -234,11 +239,25 @@ describe('예약 상세 — 모바일', () => {
 
     const close = screen.getByRole('button', { name: '닫기' });
     fireEvent.click(close);
-    fireEvent.pointerDown(document.body);
+    await pressOutside();
     expect(screen.getByRole('dialog', { name: '예약 신청 검토' })).toBeInTheDocument();
 
     passDoubleTapWindow();
     fireEvent.click(close);
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('바깥을 누르면 열린 창이 위에서부터 하나씩 닫힌다', async () => {
+    renderTab();
+    await openSheet(17);
+    openAction('승인');
+    passDoubleTapWindow();
+
+    await pressOutside();
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '승인' })).not.toBeInTheDocument());
+    expect(screen.getByRole('dialog', { name: '예약 신청 검토' })).toBeInTheDocument();
+
+    await pressOutside();
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
@@ -250,7 +269,7 @@ describe('예약 상세 — 모바일', () => {
     const dialog = confirmDialog('승인');
     fireEvent.click(dialog.getByRole('button', { name: '승인' }));
     fireEvent.click(dialog.getByRole('button', { name: '돌아가기' }));
-    fireEvent.pointerDown(document.body);
+    await pressOutside();
     expect(screen.getByRole('dialog', { name: '승인' })).toBeInTheDocument();
     expect(actions).toEqual([]);
 
