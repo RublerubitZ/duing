@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { setupServer } from 'msw/node';
@@ -129,7 +129,7 @@ describe('/events — 행사 목록', () => {
     expect(await screen.findByText('부스 40곳이 열려요')).toBeInTheDocument();
   });
 
-  it('동아리 행사 조회만 실패하면 받은 것은 보이고, 없다고 말하지 않는다', async () => {
+  it('동아리 행사 조회만 실패했고 받은 행사가 없으면, 없다고 말하지 않고 다시 시도를 준다', async () => {
     server.use(http.get(`${BASE}/public-events`, () => new HttpResponse(null, { status: 400 })));
     globalEvents = [];
     renderPage();
@@ -137,6 +137,40 @@ describe('/events — 행사 목록', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('행사를 모두 불러오지 못했어요');
     expect(screen.getByRole('button', { name: '다시 시도' })).toBeInTheDocument();
     expect(screen.queryByText('지금 예정된 행사가 없어요')).not.toBeInTheDocument();
+  });
+
+  it('다시 받는 동안 받은 행사와 누른 버튼이 남고, 성공하면 제목이 초점을 받는다', async () => {
+    globalEvents = [fair];
+    let publicRequestCount = 0;
+    let finishRetry = () => {};
+    const retryHeld = new Promise<void>((resolve) => {
+      finishRetry = resolve;
+    });
+    server.use(
+      http.get(`${BASE}/public-events`, async () => {
+        publicRequestCount += 1;
+        if (publicRequestCount === 1) return new HttpResponse(null, { status: 400 });
+        await retryHeld;
+        return envelope(publicEvents);
+      }),
+    );
+    renderPage();
+    const retryButton = await screen.findByRole('button', { name: '다시 시도' });
+    expect(screen.getByRole('button', { name: /동아리 박람회/ })).toBeInTheDocument();
+
+    await userEvent.click(retryButton);
+    await waitFor(() => expect(publicRequestCount).toBe(2));
+
+    expect(screen.getByRole('button', { name: /동아리 박람회/ })).toBeInTheDocument();
+    const busyButton = screen.getByRole('button', { name: '다시 불러오는 중' });
+    expect(busyButton).toHaveFocus();
+    expect(busyButton).toHaveAttribute('aria-disabled', 'true');
+
+    finishRetry();
+
+    expect(await screen.findByRole('link', { name: /정기공연/ })).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: '행사' })).toHaveFocus();
   });
 });
 

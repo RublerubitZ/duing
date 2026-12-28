@@ -1,12 +1,13 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { todayKstDateString, useGlobalEventListQuery, usePublicEventListQuery } from '@duing/hooks';
 import type { GlobalEventCard } from '@duing/types';
 
 import { PageSegment } from '@/app/_components/PageSegment';
 import { CALENDAR_FACILITY_SEGMENT_ITEMS } from '@/app/_lib/mainNav';
 import { publicEventWindow, splitByEnd, toWallItems, type EventWallItem } from '@/app/_lib/publicEvents';
+import { useRetrySuccessFocus } from '@/app/_lib/useRetrySuccessFocus';
 import { EventDetailModal } from '@/app/calendar/_components/EventDetailModal';
 import { toCalEvent_global } from '@/app/calendar/_lib/calendarMappers';
 import { Skeleton } from '@/components/loading/Skeleton';
@@ -18,6 +19,7 @@ const PAST_STEP = 6;
 const GRID_CLASS = 'grid grid-cols-2 gap-x-4 gap-y-8 md:grid-cols-4 md:gap-x-6';
 
 export function EventsPage() {
+  // useHydrated 없이 써도 된다 — 서버와 하이드레이션 첫 렌더는 늘 로딩이라 날짜에 기대는 내용을 그리지 않는다.
   const now = new Date();
   const eventWindow = publicEventWindow(todayKstDateString(now));
   const publicEvents = usePublicEventListQuery(eventWindow);
@@ -25,8 +27,15 @@ export function EventsPage() {
   const [visiblePastCount, setVisiblePastCount] = useState(PAST_STEP);
   const [openedGlobal, setOpenedGlobal] = useState<GlobalEventCard | null>(null);
 
-  const isLoading = publicEvents.isLoading || globalEvents.isLoading;
+  // 실패 뒤 다시 받는 중(#1756) — 뼈대로 돌아가면 받은 행사와 누른 버튼이 사라진다.
+  const isRetrying = [publicEvents, globalEvents].some(
+    (query) => query.fetchStatus !== 'idle' && query.isFetchedAfterMount && query.data === undefined,
+  );
+  const isLoading = !isRetrying && (publicEvents.isLoading || globalEvents.isLoading);
   const isIncomplete = !publicEvents.data || !globalEvents.data;
+  // 다시 시도가 성공하면 누른 버튼이 안내와 함께 사라진다 — 초점을 제목으로 옮긴다(#1776).
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const markRetry = useRetrySuccessFocus(headingRef, !isLoading && isIncomplete, isRetrying);
   const { upcoming, past } = splitByEnd(toWallItems(publicEvents.data ?? [], globalEvents.data ?? []), now);
 
   const renderCards = (events: EventWallItem[]) => (
@@ -44,7 +53,9 @@ export function EventsPage() {
       <PageSegment label="일정·시설" items={CALENDAR_FACILITY_SEGMENT_ITEMS} />
       <header className="mb-8 flex items-end justify-between gap-4">
         <div>
-          <h1 className="text-[26px] font-bold text-ink md:text-[32px]">행사</h1>
+          <h1 ref={headingRef} tabIndex={-1} className="text-[26px] font-bold text-ink outline-none md:text-[32px]">
+            행사
+          </h1>
           <p className="mt-1.5 break-keep text-sm text-charcoal-2">동아리와 총동연이 여는, 누구나 갈 수 있는 행사예요.</p>
         </div>
         <EventComposeEntry />
@@ -59,13 +70,16 @@ export function EventsPage() {
               행사를 모두 불러오지 못했어요.
               <button
                 type="button"
+                aria-disabled={isRetrying || undefined}
                 onClick={() => {
-                  void publicEvents.refetch();
-                  void globalEvents.refetch();
+                  if (isRetrying) return;
+                  markRetry();
+                  void publicEvents.refetch({ cancelRefetch: false });
+                  void globalEvents.refetch({ cancelRefetch: false });
                 }}
                 className="font-semibold underline"
               >
-                다시 시도
+                {isRetrying ? '다시 불러오는 중' : '다시 시도'}
               </button>
             </p>
           )}

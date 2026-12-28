@@ -26,7 +26,9 @@ export function EventPosterCard({ event, now, onOpenGlobal }: Props) {
         {event.posterImageUrl ? (
           <ImageWithFallback src={event.posterImageUrl} alt="" loading="lazy" className="h-full w-full" />
         ) : (
-          <span aria-hidden className="grid h-full w-full place-items-center bg-ink text-base font-bold text-paper">총동연</span>
+          <span aria-hidden className="grid h-full w-full place-items-center bg-ink text-base font-bold text-paper">
+            {event.hostName}
+          </span>
         )}
         <span
           className={`absolute left-2 top-2 rounded-full bg-paper px-2 py-0.5 text-[11px] font-bold ${
