@@ -16,10 +16,12 @@ type Props = {
   original: Blob;
   onClose: () => void;
   onDone: (masked: Blob) => void;
+  /** 가린 사진을 만들지 못했다 — 가리지 않은 사진이 남지 않게 사진을 비워야 한다. */
+  onSaveFail: () => void;
 };
 
 /** 사진을 문질러 모자이크로 가린다. 가린 결과를 새 이미지로 만들어 바꾸므로 원본은 서버로 가지 않는다. */
-export function PhotoMaskDialog({ open, label, photo, original, onClose, onDone }: Props) {
+export function PhotoMaskDialog({ open, label, photo, original, onClose, onDone, onSaveFail }: Props) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const lastPointRef = useRef<{ x: number; y: number } | null>(null);
   const [isReady, setIsReady] = useState(false);
@@ -84,14 +86,10 @@ export function PhotoMaskDialog({ open, label, photo, original, onClose, onDone 
   const save = async () => {
     if (!canvasRef.current) return;
     setIsSaving(true);
-    setErrorMessage(null);
     const masked = await encodePhoto(canvasRef.current);
     setIsSaving(false);
-    if (masked === null) {
-      setErrorMessage('가린 사진을 저장하지 못했어요. 다시 시도해 주세요.');
-      return;
-    }
-    onDone(masked);
+    if (masked === null) onSaveFail();
+    else onDone(masked);
   };
 
   // 문지른 뒤 바깥을 누르거나 뒤로 가도 가린 결과를 남긴다 — 그냥 닫으면 가리지 않은 사진이 전송된다.

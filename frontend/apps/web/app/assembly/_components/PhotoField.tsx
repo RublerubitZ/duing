@@ -41,6 +41,12 @@ export function PhotoField({ id, label, guide, error, disabled, hidden, buttonRe
     return () => URL.revokeObjectURL(url);
   }, [photo]);
 
+  const clearPhoto = (message: string) => {
+    setOriginal(null);
+    setPhoto(null);
+    onFail(message);
+  };
+
   const selectPhoto = async (event: ChangeEvent<HTMLInputElement>) => {
     const input = event.currentTarget;
     const file = input.files?.[0];
@@ -53,9 +59,7 @@ export function PhotoField({ id, label, guide, error, disabled, hidden, buttonRe
       setPhoto(compressed);
       onChange(compressed);
     } catch (compressError) {
-      setOriginal(null);
-      setPhoto(null);
-      onFail(extractErrorMessage(compressError) ?? '사진을 읽지 못했어요. 다른 사진을 골라 주세요.');
+      clearPhoto(extractErrorMessage(compressError) ?? '사진을 읽지 못했어요. 다른 사진을 골라 주세요.');
     } finally {
       setIsCompressing(false);
       onBusyChange(false);
@@ -127,6 +131,10 @@ export function PhotoField({ id, label, guide, error, disabled, hidden, buttonRe
             setPhoto(masked);
             onChange(masked);
             setMaskOpen(false);
+          }}
+          onSaveFail={() => {
+            setMaskOpen(false);
+            clearPhoto('가린 사진을 저장하지 못했어요. 사진을 다시 골라 주세요.');
           }}
         />
       )}
