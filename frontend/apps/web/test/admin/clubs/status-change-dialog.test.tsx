@@ -33,6 +33,7 @@ function makeAction(overrides: Partial<StatusAction> = {}): StatusAction {
     nextStatus: 'REJECTED',
     tone: 'danger',
     description: '거절 상태로 변경합니다.',
+    result: '사유를 적어 거절합니다',
     ...overrides,
   };
 }

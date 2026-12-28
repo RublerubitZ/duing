@@ -14,6 +14,7 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog';
 import { STATUS_LABEL, type StatusAction } from '../_lib/clubStatus';
+import { CONFIRM_DIALOG_MOBILE_CLASS, useJustOpenedOnMobile } from '../_lib/confirmDialogMobile';
 
 type Props = {
   /** 이름·상태만 읽는다 — 목록 행(AdminClubSummary)과 상세(ClubDetail) 모두 넘길 수 있게 좁힌다(스펙 §8-3). */
@@ -23,6 +24,8 @@ type Props = {
   errorMessage: string | null;
   onConfirm: (rejectionReason?: string) => void;
   onCancel: () => void;
+  /** 닫힐 때 초점을 다른 곳에 둘 소비처용(DialogContent 로 그대로 넘긴다). */
+  onCloseAutoFocus?: (event: Event) => void;
 };
 
 const REASON_MAX = 500;
@@ -37,13 +40,16 @@ export function AdminClubStatusChangeDialog({
   errorMessage,
   onConfirm,
   onCancel,
+  onCloseAutoFocus,
 }: Props) {
+  const isJustOpened = useJustOpenedOnMobile();
   const [reason, setReason] = useState('');
   const isRejection = action.nextStatus === 'REJECTED';
   const trimmedEmpty = reason.trim().length === 0;
   const submitDisabled = isPending || (isRejection && trimmedEmpty);
 
   const handleSubmit = () => {
+    if (isJustOpened()) return;
     if (isRejection) {
       if (trimmedEmpty) return;
       onConfirm(reason.trim());
@@ -65,7 +71,9 @@ export function AdminClubStatusChangeDialog({
       }}
     >
       <DialogContent
+        className={CONFIRM_DIALOG_MOBILE_CLASS}
         busy={isPending}
+        onCloseAutoFocus={onCloseAutoFocus}
       >
         <DialogHeader>
           <DialogTitle>{action.label}</DialogTitle>
