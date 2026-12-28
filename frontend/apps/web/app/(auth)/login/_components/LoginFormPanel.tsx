@@ -7,6 +7,7 @@ import { ApiError } from '@duing/api';
 import { useLinkKakaoMutation, useLoginMutation } from '@duing/hooks';
 import { loginSchema } from '@duing/schemas';
 import { cn } from '@/app/_lib/cn';
+import { parsePositiveIdParam } from '@/app/_lib/idParam';
 import { toReturnRoute, toRoute } from '@/app/_lib/route';
 import { ButtonSpinner } from '@/components/loading/Spinner';
 import { captureEvent } from '@/app/_lib/analytics';
@@ -131,6 +132,9 @@ function LoginForm() {
   const signupHref = validatedNext
     ? toRoute(`/signup?next=${encodeURIComponent(validatedNext)}`)
     : toRoute('/signup');
+  // 로그인 뒤 돌아갈 곳이 지원서 작성 화면일 때 — 왜 로그인 화면이 나왔는지 알려 준다.
+  const applyIdParam = validatedNext?.match(/^\/apply\/([^/?#]+)(?:[?#]|$)/)?.[1];
+  const returnsToApply = applyIdParam !== undefined && parsePositiveIdParam(applyIdParam) !== null;
 
   const [studentId, setStudentId] = useState('');
   const [password, setPassword] = useState('');
@@ -271,6 +275,11 @@ function LoginForm() {
           </h1>
           <p className="mb-8 text-sm text-charcoal-2">
             학번과 비밀번호로 로그인할 수 있어요.
+            {returnsToApply && (
+              <span className="mt-1 block font-medium text-charcoal">
+                로그인하면 지원서 작성으로 이어져요.
+              </span>
+            )}
           </p>
 
           {/* Error message */}
