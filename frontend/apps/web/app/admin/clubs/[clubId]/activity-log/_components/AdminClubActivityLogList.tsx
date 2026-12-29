@@ -115,7 +115,7 @@ export function AdminClubActivityLogList({ clubId }: { clubId: number }) {
                             href={toRoute(
                               `/admin/clubs/${clubId}/join-codes?joinCodeId=${event.joinCodeId}`,
                             )}
-                            className="text-[12.5px] text-ink hover:underline"
+                            className="text-[12.5px] text-ink hover:underline max-md:relative max-md:-my-3 max-md:inline-flex max-md:min-h-11 max-md:min-w-11 max-md:items-center"
                           >
                             링크 보기
                           </Link>
