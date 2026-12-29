@@ -138,7 +138,11 @@ export function Step4Review({ recruitmentId, roundId, clubId }: Props) {
         <button
           type="button"
           aria-haspopup="dialog"
-          onClick={() => setIsSendConfirmOpen(true)}
+          onClick={() => {
+            setIsSendConfirmOpen(true);
+            // 창에 적는 인원이 화면을 열어 둔 사이 바뀌었을 수 있어 열 때 다시 받는다.
+            void detailQuery.refetch();
+          }}
           disabled={!canSend}
           className="inline-flex items-center justify-center gap-1.5 rounded-md bg-ink px-4 py-2 text-sm font-medium text-white hover:bg-ink-deep disabled:cursor-not-allowed disabled:opacity-40"
         >
@@ -149,7 +153,12 @@ export function Step4Review({ recruitmentId, roundId, clubId }: Props) {
       <ConfirmDialog
         open={isSendConfirmOpen}
         title="가능시간 요청 발송"
-        description={`면접 대상 ${detail?.counts.totalMemberCount ?? 0}명에게 가능시간을 묻는 알림이 갑니다. 보낸 알림은 되돌릴 수 없습니다.`}
+        description={
+          canSend
+            ? `면접 대상 ${detail?.counts.totalMemberCount ?? 0}명에게 가능시간을 묻는 알림이 갑니다. 보낸 알림은 되돌릴 수 없습니다.`
+            : '발송 조건이 바뀌어 보낼 수 없습니다. 창을 닫고 발송 조건을 확인해 주세요.'
+        }
+        confirmDisabled={!canSend}
         confirmLabel="발송하기"
         confirmVariant="primary"
         onConfirm={handleSend}
