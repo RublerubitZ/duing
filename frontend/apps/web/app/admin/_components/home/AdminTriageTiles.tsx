@@ -53,7 +53,7 @@ export function AdminTriageTiles() {
                 </span>
                 <span
                   className={cn(
-                    'min-h-7 text-xl font-bold tabular-nums max-md:text-2xl',
+                    'min-h-7 text-xl font-bold tabular-nums max-md:min-h-8 max-md:text-2xl',
                     isAlert ? 'text-coral-deep' : count === 0 ? 'text-charcoal-3' : 'text-ink',
                   )}
                 >
