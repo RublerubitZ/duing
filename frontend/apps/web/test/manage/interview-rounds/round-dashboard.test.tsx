@@ -848,7 +848,7 @@ describe('RoundDashboard — 면접 라운드 dashboard', () => {
     await waitFor(() => {
       expect(screen.getByRole('dialog')).toBeInTheDocument();
     });
-    expect(screen.getByText(/대기열로 복귀/)).toBeInTheDocument();
+    expect(screen.getByText('2명에게 취소되었다는 알림이 가고, 모두 대기열로 돌아갑니다. 되돌릴 수 없습니다.')).toBeInTheDocument();
 
     // 확인 버튼은 "확인" 이 아니라 행동 이름 — 다이얼로그의 "취소" 와 구분된다.
     const confirmButton = within(screen.getByRole('dialog')).getByRole('button', { name: '라운드 취소하기' });
@@ -856,8 +856,8 @@ describe('RoundDashboard — 면접 라운드 dashboard', () => {
 
     await waitFor(() => {
       expect(cancelCalled).toBe(true);
-      // 현황의 [라운드 취소]는 진행 중 단계 취소가 의도된 동작이라 기대 단계를 싣지 않는다(키도 없다).
-      expect(cancelUrl).toMatch(/\/cancel$/);
+      // 초안인 줄 알고 누른 사이 발송됐으면 전원에게 취소 알림이 간다 — 화면이 본 단계를 실어 서버가 거절하게 한다.
+      expect(new URL(cancelUrl).searchParams.get('expectedRoundStatus')).toBe('COLLECTING');
     });
   });
 
@@ -2729,5 +2729,97 @@ describe('라운드 현황 후속 — 확정 409 창 높이', () => {
     expect(listRegion).not.toContainElement(within(dialog).getByText(/자동으로 제외됩니다/));
     expect(listRegion).not.toContainElement(within(dialog).getByRole('button', { name: /강제 확정/ }));
     expect(listRegion).not.toContainElement(within(dialog).getByRole('button', { name: '취소' }));
+  });
+});
+
+describe('라운드 현황 — 사실대로 알리기', () => {
+  const NO_SLOT_MEMBER = DETAIL_WITH_NO_SLOT_MEMBER.members[0]!;
+  const ASSIGNED_THREE = [1, 2, 3].map((id) => ({ ...MEMBER_HOLDS_21, memberId: id, applicationId: id, userName: `배정${id}` }));
+  const collecting = (invitedCount: number, noAvailableSlotCount: number, overrides: object = {}) => ({
+    ...DETAIL_COLLECTING_BEFORE_DEADLINE,
+    availabilityDeadline: '2027-01-03T18:00:00',
+    counts: { ...DETAIL_COLLECTING_BEFORE_DEADLINE.counts, invitedCount, noAvailableSlotCount, unrespondedCount: 0 },
+    ...overrides,
+  });
+
+  async function renderDetail(detail: object, stageLabel: string) {
+    server.use(http.get(`*/interview-rounds/${ROUND_ID}`, () => HttpResponse.json({ ok: true, data: detail, message: null })));
+    renderDashboard();
+    await screen.findByText(stageLabel);
+  }
+  const assignedCountCard = () => screen.getByText('배정됨', { selector: 'p' }).nextElementSibling;
+
+  afterEach(() => vi.useRealTimers());
+
+  it('배정 검토 중의 배정됨은 자리를 가진 사람 수다 — 서버의 수는 확정한 뒤에야 오르고, 제외된 사람은 자리가 남아 있어도 세지 않는다', async () => {
+    await renderDetail(
+      {
+        ...DETAIL_ASSIGNING_FREED_SEAT,
+        members: [...ASSIGNED_THREE, { ...MEMBER_DECIDED, assignedSlotId: 20 }, MEMBER_WANTS_20],
+      },
+      '배정 검토 중',
+    );
+    expect(assignedCountCard()).toHaveTextContent(/^3$/);
+  });
+
+  it.each([
+    { detail: { ...DETAIL_COLLECTING_BEFORE_DEADLINE, members: ASSIGNED_THREE }, stageLabel: '응답 수집 중', count: 0 },
+    { detail: { ...DETAIL_SCHEDULED, counts: { ...DETAIL_SCHEDULED.counts, assignedCount: 7 } }, stageLabel: '확정', count: 7 },
+  ])('$stageLabel 단계의 배정됨은 서버가 센 수 그대로다', async ({ detail, stageLabel, count }) => {
+    await renderDetail(detail, stageLabel);
+    expect(assignedCountCard()).toHaveTextContent(new RegExp(`^${count}$`));
+  });
+
+  it('자동배정 창은 제목·버튼을 그대로 두고, 되돌릴 수 없는 일과 빠지는 사람과 남은 날을 적는다', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-01-01T12:00:00+09:00') });
+    await renderDetail(collecting(5, 3), '응답 수집 중');
+    await userEvent.click(screen.getByRole('button', { name: '자동배정 실행' }));
+
+    const dialog = await screen.findByRole('dialog', { name: '자동배정 실행' });
+    expect(within(dialog).getAllByRole('button').map((dialogButton) => dialogButton.textContent)).toEqual(['취소', '배정 실행']);
+    expect(within(dialog).getAllByRole('listitem').map((notice) => notice.textContent)).toEqual([
+      '응답 받기가 끝나고 다시 열 수 없습니다 지원자는 시간을 고르거나 바꿀 수 없고, 확정하기 전까지 면접 시간도 더 만들 수 없습니다',
+      '답하지 않은 5명과 되는 시간이 없는 3명은 빠집니다 한 명씩 직접 정해 줄 수는 있습니다',
+      '마감까지 2일 남았습니다 기다리면 더 많은 사람을 배정할 수 있습니다',
+    ]);
+    expect(dialog).toHaveAccessibleDescription(expect.stringContaining('다시 열 수 없습니다'));
+  });
+
+  it('배정 검토 중의 재실행 창은 문구가 그대로다', async () => {
+    await renderDetail(DETAIL_ASSIGNING, '배정 검토 중');
+    await userEvent.click(screen.getByRole('button', { name: '자동배정 실행' }));
+    const dialog = await screen.findByRole('dialog', { name: '자동배정 재실행' });
+    expect(dialog).toHaveAccessibleDescription('기존 배정이 다시 계산됩니다. 수동으로 지정한 배정도 갈아엎을 수 있습니다.');
+    expect(within(dialog).getAllByRole('button').map((dialogButton) => dialogButton.textContent)).toEqual(['취소', '재실행']);
+  });
+
+  it.each([
+    {
+      why: '배정 검토 중 — 제외·결과 확정은 세지 않는다', stageLabel: '배정 검토 중', status: 'ASSIGNING',
+      members: [...ASSIGNED_THREE, MEMBER_DECIDED, { ...NO_SLOT_MEMBER, applicationResult: 'REJECTED' }],
+      description: '3명에게 취소되었다는 알림이 가고, 모두 대기열로 돌아갑니다. 되돌릴 수 없습니다.',
+    },
+    {
+      why: '알림 받을 사람이 없음', stageLabel: '응답 수집 중', status: 'COLLECTING', members: [MEMBER_DECIDED],
+      description: '모두 대기열로 돌아갑니다. 되돌릴 수 없습니다.',
+    },
+    {
+      why: '초안 — 아무도 요청을 받지 않았다', stageLabel: '작성 중', status: 'DRAFT', members: ASSIGNED_THREE,
+      description: '라운드를 취소하면 지원자는 대기열로 복귀합니다. 계속하시겠습니까?',
+    },
+  ])('라운드 취소 창은 알림이 가는 사람 수를 적고, 화면이 본 단계를 실어 보낸다 — $why', async ({ stageLabel, status, members, description }) => {
+    const cancelledStages: (string | null)[] = [];
+    server.use(
+      http.post(`*/interview-rounds/${ROUND_ID}/cancel`, ({ request }) => {
+        cancelledStages.push(new URL(request.url).searchParams.get('expectedRoundStatus'));
+        return HttpResponse.json({ ok: true, data: null, message: null });
+      }),
+    );
+    await renderDetail({ ...DETAIL_ASSIGNING_FREED_SEAT, status, members }, stageLabel);
+    await userEvent.click(screen.getByRole('button', { name: '라운드 취소' }));
+    const dialog = await screen.findByRole('dialog', { name: '라운드 취소' });
+    expect(dialog).toHaveAccessibleDescription(description);
+    await userEvent.click(within(dialog).getByRole('button', { name: '라운드 취소하기' }));
+    await waitFor(() => expect(cancelledStages).toEqual([status]));
   });
 });
