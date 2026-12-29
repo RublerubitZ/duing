@@ -13,6 +13,7 @@ import type { FeeAuditCommentKind, FeeAuditCommentStatus } from '@duing/types';
 
 import { useToast } from '@/app/_components/toast/ToastProvider';
 import { extractErrorMessage } from '@/app/_lib/extractErrorMessage';
+import { useUnsavedChangesGuard } from '@/app/_lib/useUnsavedChangesGuard';
 import { ListRowsSkeleton } from '@/components/loading/Skeleton';
 import { ButtonSpinner } from '@/components/loading/Spinner';
 import { ConsoleCard } from '../../_components/ConsoleCard';
@@ -71,6 +72,7 @@ export function FeeAuditCommentPanel({ clubId }: { clubId: number }) {
 
   const comments = commentsQuery.data ?? [];
   const trimmedContent = content.trim();
+  const { leaveDialog } = useUnsavedChangesGuard(trimmedContent !== '');
   const meta = KIND_META[kind];
 
   const notifyFailure = (error: unknown, fallback: string) =>
@@ -254,6 +256,7 @@ export function FeeAuditCommentPanel({ clubId }: { clubId: number }) {
             </ul>
           </ConsoleCard>
         ))}
+      {leaveDialog}
     </div>
   );
 }

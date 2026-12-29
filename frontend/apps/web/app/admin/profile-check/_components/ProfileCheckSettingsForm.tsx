@@ -10,6 +10,7 @@ import { ConsoleCard } from '@/app/admin/_components/ConsoleCard';
 import { FormSwitch } from '@/app/_components/FormSwitch';
 import { useToast } from '@/app/_components/toast/ToastProvider';
 import { formatSemesterLabel } from '@/app/_lib/semesterLabel';
+import { useUnsavedChangesGuard } from '@/app/_lib/useUnsavedChangesGuard';
 import { ButtonSpinner } from '@/components/loading/Spinner';
 
 const TITLE_MAX_LENGTH = 50;
@@ -58,6 +59,7 @@ export function ProfileCheckSettingsForm({ profileCheck }: { profileCheck: Admin
     title !== profileCheck.title ||
     message !== profileCheck.message ||
     enabled !== profileCheck.enabled;
+  const { leaveDialog } = useUnsavedChangesGuard(changed);
   const valid = title.trim() !== '' && message.trim() !== '';
   const currentSemesterLabel = formatSemesterLabel(
     profileCheck.currentSemesterYear,
@@ -174,6 +176,7 @@ export function ProfileCheckSettingsForm({ profileCheck }: { profileCheck: Admin
           </span>
         </fieldset>
       </form>
+      {leaveDialog}
     </ConsoleCard>
   );
 }

@@ -7,6 +7,7 @@ import { useAssignAdminLeaderMutation } from '@duing/hooks';
 import type { AdminUserSearchResult } from '@duing/types';
 import { ButtonSpinner } from '@/components/loading/Spinner';
 import { ConfirmDialog } from '@/app/_components/ConfirmDialog';
+import { useUnsavedChangesGuard } from '@/app/_lib/useUnsavedChangesGuard';
 import { LeaderSearchCombobox } from '../../_components/LeaderSearchCombobox';
 
 type Props = {
@@ -27,6 +28,7 @@ export function AdminAssignLeaderCard({ clubId, currentLeaderName }: Props) {
   const mutation = useAssignAdminLeaderMutation();
 
   const isReasonBlank = reason.trim().length === 0;
+  const { leaveDialog } = useUnsavedChangesGuard(selectedUser !== null || !isReasonBlank);
   const submitDisabled = mutation.isPending || selectedUser === null || isReasonBlank;
   const isReplacing = currentLeaderName !== null;
   const actionLabel = isReplacing ? '강제 교체' : '강제 지정';
@@ -128,6 +130,7 @@ export function AdminAssignLeaderCard({ clubId, currentLeaderName }: Props) {
           setConfirmError(null);
         }}
       />
+      {leaveDialog}
     </section>
   );
 }

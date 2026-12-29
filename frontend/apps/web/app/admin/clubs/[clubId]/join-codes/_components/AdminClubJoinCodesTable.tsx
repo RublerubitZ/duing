@@ -14,6 +14,7 @@ import { joinLinkUrl } from '@/app/_lib/joinLinkUrl';
 import { ConsoleCard } from '@/app/admin/_components/ConsoleCard';
 import { EmptyState } from '@/app/admin/_components/EmptyState';
 import { ErrorState } from '@/app/admin/_components/ErrorState';
+import { useUnsavedChangesGuard } from '@/app/_lib/useUnsavedChangesGuard';
 import { ListRowsSkeleton } from '@/components/loading/Skeleton';
 import {
   JOIN_CODE_STATUS_BADGE_CLASS,
@@ -53,6 +54,7 @@ export function AdminClubJoinCodesTable({ clubId, highlightJoinCodeId = null }: 
   const hasScrolledToHighlightRef = useRef(false);
 
   const joinCodes = joinCodesQuery.data ?? [];
+  const { leaveDialog } = useUnsavedChangesGuard(reason.trim() !== '');
 
   useEffect(() => {
     // 목록이 도착한 뒤에야 강조 행이 존재한다. jsdom 에는 scrollIntoView 가 없어 있을 때만 부른다.
@@ -92,6 +94,7 @@ export function AdminClubJoinCodesTable({ clubId, highlightJoinCodeId = null }: 
           message="가입 링크를 불러오지 못했어요."
           onRetry={() => void joinCodesQuery.refetch()}
         />
+        {leaveDialog}
       </ConsoleCard>
     );
   }
@@ -250,6 +253,7 @@ export function AdminClubJoinCodesTable({ clubId, highlightJoinCodeId = null }: 
           </div>
         </div>
       </ConfirmDialog>
+      {leaveDialog}
     </>
   );
 }

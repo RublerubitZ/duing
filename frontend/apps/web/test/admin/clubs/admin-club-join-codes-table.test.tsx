@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -12,6 +12,11 @@ import type { AdminClubJoinCode } from '@duing/types';
 
 import { AdminClubJoinCodesTable } from '@/app/admin/clubs/[clubId]/join-codes/_components/AdminClubJoinCodesTable';
 import { ToastProvider } from '@/app/_components/toast/ToastProvider';
+
+// 이탈 가드(useUnsavedChangesGuard)가 useRouter 컨텍스트를 요구한다 — 단독 렌더라 스텁한다.
+vi.mock('@/app/_lib/useGuardedRouter', () => ({
+  useGuardedRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+}));
 
 function joinCodeOf(overrides: Partial<AdminClubJoinCode> = {}): AdminClubJoinCode {
   return {
