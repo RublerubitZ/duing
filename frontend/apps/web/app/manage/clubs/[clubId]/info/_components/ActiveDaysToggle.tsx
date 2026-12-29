@@ -30,7 +30,8 @@ export function ActiveDaysToggle({ value, onChange, disabled = false }: Props) {
   }
 
   return (
-    <div className="flex gap-1.5">
+    // 좁은 휴대폰(380px 미만)에서는 카드 안쪽 폭이 일곱 칸보다 좁다 — 한 줄을 지키며 원을 같은 비율로 줄이고, 누르는 범위는 사이 틈까지 채운다.
+    <div className="flex min-w-0 gap-1.5">
       {DAYS.map((day) => {
         const selected = value.includes(day.value);
         return (
@@ -42,7 +43,7 @@ export function ActiveDaysToggle({ value, onChange, disabled = false }: Props) {
             disabled={disabled}
             onClick={() => toggle(day.value)}
             className={cn(
-              'w-9 h-9 rounded-full border text-[13px] font-medium transition-colors',
+              'tap-44 aspect-square w-9 min-w-0 rounded-full border text-[13px] font-medium transition-colors max-md:before:-inset-x-1',
               selected
                 ? 'bg-ink border-ink text-paper'
                 : 'bg-white border-line text-charcoal-2 hover:border-ink hover:text-ink',
