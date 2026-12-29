@@ -46,10 +46,10 @@ function firstRunNoticeTitles(detail: InterviewRoundDetail, now: Date) {
 
   let waitTitle: string | null = null;
   if (availabilityDeadline !== null && !deadlinePassed && pendingCount > 0) {
-    const { daysLeft } = deadlineText(availabilityDeadline, now);
-    // 음수면 적지 않는다 — 오래 열어 둔 화면은 서버의 마감 지남이 아직 false 다.
-    if (daysLeft > 0) waitTitle = `마감까지 ${daysLeft}일 남았습니다`;
-    else if (daysLeft === 0) waitTitle = `오늘 ${formatTimeKst(availabilityDeadline)} 마감입니다`;
+    const { state, daysLeft } = deadlineText(availabilityDeadline, now);
+    // passed 면 적지 않는다 — 마감 전에 받은 상세는 deadlinePassed 가 아직 false 다.
+    if (state === 'upcoming') waitTitle = `마감까지 ${daysLeft}일 남았습니다`;
+    else if (state === 'today') waitTitle = `오늘 ${formatTimeKst(availabilityDeadline)} 마감입니다`;
   }
 
   return { droppedTitle, waitTitle };

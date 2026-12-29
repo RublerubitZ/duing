@@ -19,6 +19,7 @@ import { isUnresolvedMembersPayload } from '@duing/types';
 import type { InterviewRoundDetailMember, UnresolvedMembersPayload } from '@duing/types';
 import { toRoute } from '@/app/_lib/route';
 import { cn } from '@/app/_lib/cn';
+import { ROUND_STATUS_LABEL } from '@/components/interview/interviewRoundStatusLabels';
 import { LoadingGate } from '@/components/loading/LoadingGate';
 import { ButtonSpinner } from '@/components/loading/Spinner';
 import { ConfirmDialog } from '@/app/_components/ConfirmDialog';
@@ -665,11 +666,14 @@ export function RoundDashboard({ clubId, recruitmentId, roundId }: Props) {
           open
           title="라운드 취소"
           description={
-            status === 'COLLECTING' || status === 'ASSIGNING'
-              ? `${cancelNotice}모두 대기열로 돌아갑니다. 되돌릴 수 없습니다.`
-              : '라운드를 취소하면 지원자는 대기열로 복귀합니다. 계속하시겠습니까?'
+            !isNonTerminal
+              ? `이미 ${ROUND_STATUS_LABEL[status]}된 라운드라 취소할 수 없습니다.`
+              : status === 'DRAFT'
+                ? '라운드를 취소하면 지원자는 대기열로 복귀합니다. 계속하시겠습니까?'
+                : `${cancelNotice}모두 대기열로 돌아갑니다. 되돌릴 수 없습니다.`
           }
           confirmLabel="라운드 취소하기"
+          confirmDisabled={!isNonTerminal}
           onConfirm={handleCancel}
           onCancel={() => {
             setShowCancelDialog(false);
