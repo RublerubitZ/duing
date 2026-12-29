@@ -12,7 +12,7 @@ import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { ADMIN_ROUTES, CLUBS_PATH, SUBMISSION_BATCH_PATH } from '../_lib/adminRoutes';
 import { ADMIN_SECTIONS } from '../_lib/adminSections';
 import { submissionListRoute } from '../facility-bookings/submission/_lib/submissionBatches';
-import { AdminUserCountsSummary } from '../users/_components/AdminUserKpis';
+import { AdminHeaderSummary, hasHeaderSummary } from './AdminHeaderSummary';
 import { AdminNavContent, badgeOf } from './AdminNavContent';
 import { AdminSidebarActions } from './AdminSidebar';
 
@@ -59,8 +59,8 @@ export function AdminMobileBar() {
       ),
     }),
     // 요약만 따로 마운트해 이 화면에서만 건수를 받는다 — 헤더째 갈아 끼우면 이동 탭의 초점과 가로 위치가 풀린다.
-    ...(route?.path === '/admin/users' && { summary: <AdminUserCountsSummary /> }),
-    ...(route?.path === CLUBS_PATH && { action: { href: toRoute('/admin/clubs/new'), label: '새 동아리' } }),
+    ...(route && hasHeaderSummary(route.path) && { summary: <AdminHeaderSummary path={route.path} /> }),
+    action: route ? HEADER_ACTION[route.path] : undefined,
     backHref: route?.back && toRoute(route.back),
     expanded: route?.expanded,
     tabs: ADMIN_SECTIONS.filter((section) => section.group === group).map((section) => ({
@@ -118,6 +118,15 @@ export function AdminMobileBar() {
     </>
   );
 }
+
+/** 큰 제목 옆의 새로 만들기 버튼. */
+const HEADER_ACTION: Record<string, ConsoleMobileHeaderProps['action']> = {
+  [CLUBS_PATH]: { href: toRoute('/admin/clubs/new'), label: '새 동아리' },
+  '/admin/notices': { href: toRoute('/admin/notices/new'), label: '새 공지' },
+  '/admin/faqs': { href: toRoute('/admin/faqs/new'), label: '새 FAQ' },
+  '/admin/global-events': { href: toRoute('/admin/global-events/new'), label: '새 이벤트' },
+  '/admin/promotions': { href: toRoute('/admin/promotions/new'), label: '배너 등록' },
+};
 
 /** 큰 제목 아래에 남은 일의 건수를 적는 화면 — 건수는 메뉴 배지와 같은 값이다. */
 const PENDING_SUMMARY_LABEL: Record<string, string | undefined> = {

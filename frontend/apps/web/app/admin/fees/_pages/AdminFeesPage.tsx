@@ -92,8 +92,8 @@ export function AdminFeesPage() {
   return (
     <main className="max-w-layout mx-auto px-4 py-10 sm:px-6 md:px-10">
       <header className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <h1 className="text-[22px] font-bold text-ink max-md:sr-only">회비 감사</h1>
+        <div className="max-md:sr-only">
+          <h1 className="text-[22px] font-bold text-ink">회비 감사</h1>
           <p className="mt-1 text-[13.5px] text-charcoal-2">
             전 동아리의 회비 운영 현황을 조회합니다. 이 콘솔에서는 회비 데이터를 바꿀 수 없습니다.
           </p>
