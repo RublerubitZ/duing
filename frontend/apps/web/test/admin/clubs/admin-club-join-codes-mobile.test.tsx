@@ -227,6 +227,14 @@ describe('총동연 가입 링크 목록 — 모바일', () => {
     expect(within(cardOf('TV90WX')).getByText('소진')).toBeInTheDocument();
   });
 
+  it('복사 버튼은 코드가 아니라 가입 주소를 복사한다', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+    await renderList();
+    await userEvent.click(within(cardOf('AB12CD')).getByRole('button', { name: '링크 복사' }));
+    expect(writeText).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/\/join\/AB12CD$/));
+  });
+
   it('폐기된 링크는 누가 언제 끊었는지 적고, 탈퇴한 사람은 표와 같은 말로 적는다', async () => {
     await renderList();
 

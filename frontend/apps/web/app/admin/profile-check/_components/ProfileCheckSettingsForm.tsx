@@ -114,7 +114,7 @@ export function ProfileCheckSettingsForm({ profileCheck }: { profileCheck: Admin
                 팝업 제목
               </label>
               {/* 입력을 실제로 끊는 건 maxLength 이고 그건 원문 길이를 본다 — 카운터도 같은 값을 센다. */}
-              <span id={titleCountId} className="text-[11px] tabular-nums text-charcoal-2">
+              <span id={titleCountId} className="text-[11px] max-md:text-xs tabular-nums text-charcoal-2">
                 {title.length}/{TITLE_MAX_LENGTH}
               </span>
             </div>
@@ -137,7 +137,7 @@ export function ProfileCheckSettingsForm({ profileCheck }: { profileCheck: Admin
               <label htmlFor={messageId} className="text-[12.5px] font-semibold text-charcoal-2">
                 안내 문구
               </label>
-              <span id={messageCountId} className="text-[11px] tabular-nums text-charcoal-2">
+              <span id={messageCountId} className="text-[11px] max-md:text-xs tabular-nums text-charcoal-2">
                 {message.length}/{MESSAGE_MAX_LENGTH}
               </span>
             </div>

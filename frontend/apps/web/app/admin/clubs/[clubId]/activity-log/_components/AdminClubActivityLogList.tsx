@@ -105,7 +105,7 @@ export function AdminClubActivityLogList({ clubId }: { clubId: number }) {
                         >
                           {formatDateTimeKst(event.createdAt)}
                         </time>
-                        <span className="pill-outline inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-[11.5px] font-semibold">
+                        <span className="pill-outline inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-[11.5px] font-semibold max-md:text-xs">
                           {activityEventLabel(event)}
                         </span>
                         <span className="text-charcoal">{activityActorLabel(event)}</span>
