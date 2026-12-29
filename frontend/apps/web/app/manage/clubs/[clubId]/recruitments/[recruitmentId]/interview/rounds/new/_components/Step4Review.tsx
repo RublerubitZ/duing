@@ -115,7 +115,7 @@ export function Step4Review({ recruitmentId, roundId, clubId }: Props) {
       )}
 
       {/* 발송 조건 체크리스트 */}
-      <div ref={conditionsRef} role="group" aria-label="발송 조건" tabIndex={-1} className="space-y-2 focus:outline-none max-md:card max-md:p-4">
+      <div ref={conditionsRef} role="group" aria-label="발송 조건" tabIndex={-1} className="space-y-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink max-md:card max-md:p-4">
         <h3 className="text-xs font-semibold text-charcoal-3 max-md:text-[13px]">발송 조건</h3>
         <ul className="space-y-1 text-sm max-md:break-keep">
           <li className={hasSlots ? 'text-ink' : 'text-coral-deep'}>
