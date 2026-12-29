@@ -86,13 +86,13 @@ export function Step4Review({ recruitmentId, roundId, clubId }: Props) {
       <div className="space-y-4 text-center">
         <div className="rounded-lg border border-sage-soft bg-sage-mist px-6 py-8">
           <p className="text-lg font-semibold text-ink">발송 완료</p>
-          <p className="mt-2 text-sm text-ink max-md:break-keep">
+          <p className="mt-2 text-sm text-ink">
             {notifiedCount}명에게 알림이 전송되었습니다. 면접 가능시간 요청을 보냈습니다.
           </p>
         </div>
         <Link
           href={toRoute(`/manage/clubs/${clubId}/recruitments/${recruitmentId}/interview`)}
-          className="inline-block rounded-md bg-ink px-4 py-2 text-sm font-medium text-white hover:bg-ink-deep max-md:flex max-md:min-h-12 max-md:items-center max-md:justify-center max-md:font-semibold"
+          className="inline-block rounded-md bg-ink px-4 py-2 text-sm font-medium text-white hover:bg-ink-deep"
         >
           면접 관리로
         </Link>

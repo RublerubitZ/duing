@@ -8,6 +8,7 @@ import {
   useCreateRoundSlotsMutation,
   useDeleteRoundSlotMutation,
 } from '@duing/hooks';
+import { todayKstDateString } from '@duing/hooks/datetime';
 import type { InterviewRoundDetailSlot } from '@duing/types';
 import { ConfirmDialog } from '@/app/_components/ConfirmDialog';
 import { formatSlotRange } from '@/components/interview/_utils/localDateTime';
@@ -20,6 +21,8 @@ import {
   MAX_SLOTS_PER_REQUEST,
   planMultiDaySlots,
   seatCount,
+  withoutExisting,
+  withoutPastDates,
 } from '@/components/interview/_utils/slotPlan';
 import { LoadingGate } from '@/components/loading/LoadingGate';
 import { ButtonSpinner } from '@/components/loading/Spinner';
@@ -65,35 +68,42 @@ export function Step3Slots({ roundId, onNext }: Props) {
   const [isCreating, setIsCreating] = useState(false);
   const [isProblemShown, setIsProblemShown] = useState(false);
   const [creationCount, setCreationCount] = useState(0);
-  const plan = planMultiDaySlots(multiDayInput, slots);
+  const upcomingInput = withoutPastDates(multiDayInput, todayKstDateString(new Date()));
+  const plan = planMultiDaySlots(upcomingInput, slots);
   const isOverLimit = plan.slots.length > MAX_SLOTS_PER_REQUEST;
-  const canCreateMultiDay = isBelowMd && (multiDayInput.dates.length > 0 || slots.length === 0);
+  const canCreateMultiDay = isBelowMd && (upcomingInput.dates.length > 0 || slots.length === 0);
 
   const handleCreateMultiDay = async () => {
     if (isCreating || isOverLimit) return;
-    setIsProblemShown(plan.problem !== null);
-    if (plan.problem !== null) return;
+    // 화면을 그린 뒤 자정을 넘겼을 수 있어 누른 때의 오늘로 다시 뺀다.
+    const requestInput = withoutPastDates(multiDayInput, todayKstDateString(new Date()));
+    const requestPlan = planMultiDaySlots(requestInput, slots);
+    setIsProblemShown(requestPlan.problem !== null);
+    if (requestPlan.problem !== null) return;
 
-    const createdDates = multiDayInput.dates;
+    // 새 목록이 올 때까지 잠가 둔다 — 서버는 같은 시간을 막지 않아, 먼저 풀면 방금 만든 것을 한 번 더 만들 수 있다.
     setIsCreating(true);
+    let isCreated = true;
     try {
-      await createSlotsMutation.mutateAsync({ slots: plan.slots });
-      // 새 목록이 올 때까지 잠가 둔다 — 서버는 같은 시간을 막지 않아, 먼저 풀면 방금 만든 것을 한 번 더 만들 수 있다.
+      await createSlotsMutation.mutateAsync({ slots: requestPlan.slots });
       const refreshed = await detailQuery.refetch({ cancelRefetch: false });
       if (refreshed.isError) {
         addToast('면접 시간은 만들었지만 목록을 새로 받지 못했습니다. 화면을 새로고침해 주세요.', { variant: 'error' });
       }
+    } catch {
+      // 까닭은 폼 아래에 mutation 상태로 그린다. 만들어졌는데 응답만 잃었을 수 있어, 보낸 시간이 모두 목록에 있으면 만든 것으로 친다.
+      const refreshed = await detailQuery.refetch();
+      isCreated = withoutExisting(requestPlan.slots, refreshed.data?.slots ?? []).length === 0;
+      if (isCreated) createSlotsMutation.reset();
+    }
+    if (isCreated) {
       setMultiDayInput((current) => ({
         ...current,
-        dates: current.dates.filter((date) => !createdDates.includes(date)),
+        dates: current.dates.filter((date) => !requestInput.dates.includes(date)),
       }));
       setCreationCount((count) => count + 1);
-    } catch {
-      // 까닭은 폼 아래에 mutation 상태로 그린다. 만들어졌는데 응답만 잃었을 수 있어, 목록을 다시 받아 이미 있는 시간으로 빼게 한다.
-      void detailQuery.refetch();
-    } finally {
-      setIsCreating(false);
     }
+    setIsCreating(false);
   };
 
   const handleDelete = async (slotId: number) => {
@@ -127,7 +137,7 @@ export function Step3Slots({ roundId, onNext }: Props) {
         <>
           <MultiDaySlotForm
             formId={multiDayFormId}
-            value={multiDayInput}
+            value={upcomingInput}
             onChange={setMultiDayInput}
             availabilityDeadline={detail?.availabilityDeadline ?? null}
             // 만든 것이 목록에 온 순간에는 방금 만든 시간이 '이미 있는 시간'으로 세어진다.

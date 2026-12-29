@@ -130,6 +130,13 @@ const fillSlotForm = (days: string[], startTime: string, endTime: string) => {
   fireEvent.change(screen.getByLabelText('시작'), { target: { value: startTime } });
   fireEvent.change(screen.getByLabelText('끝'), { target: { value: endTime } });
 };
+/** 라운드 상세 응답을 붙잡아 둔다 — 돌려준 함수를 부르면 그때의 응답이 나간다. */
+const holdDetail = () => {
+  let release: () => void = () => {};
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  server.use(http.get('*/leader/interview-rounds/30', async () => { await gate; }));
+  return release;
+};
 const THREE_DAYS = ['1월 5일 (화)', '1월 6일 (수)', '1월 7일 (목)'];
 
 describe('새 라운드 마법사 — 모바일', () => {
@@ -306,6 +313,21 @@ describe('새 라운드 마법사 — 모바일', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
+  it('정확히 500개는 만들 수 있고 501개는 잠근다', async () => {
+    slots = [];
+    await openSlotStep();
+    fireEvent.change(screen.getByLabelText('한 번에 몇 분'), { target: { value: '5' } });
+    fireEvent.change(screen.getByLabelText('한 번에 몇 명'), { target: { value: '1' } });
+    // 3일 × 167칸 = 501개
+    fillSlotForm(THREE_DAYS, '08:00', '21:55');
+    expect(button('501자리 만들기')).toBeDisabled();
+    // 4일 × 125칸 = 500개
+    fillSlotForm(['1월 8일 (금)'], '08:00', '18:25');
+    expect(button('500자리 만들기')).toBeEnabled();
+    tap(button('500자리 만들기'));
+    await waitFor(() => expect(createdSlots.map((created) => created.length)).toEqual([500]));
+  });
+
   it('만든 뒤 목록을 다시 받지 못하면 만들어졌다고 알리고, 같은 날을 다시 만들게 두지 않는다', async () => {
     await openSlotStep();
     fillSlotForm(['1월 6일 (수)'], '18:00', '19:00');
@@ -316,18 +338,76 @@ describe('새 라운드 마법사 — 모바일', () => {
     expect(createdSlots).toHaveLength(1);
   });
 
-  it('만들어졌는데 응답만 잃었으면 목록을 다시 받아, 다시 눌러도 같은 시간을 또 만들지 않는다', async () => {
+  it('만들어졌는데 응답만 잃었으면 목록이 올 때까지 다시 보내지 않고, 목록에 있으면 만든 것으로 친다', async () => {
     await openSlotStep();
     fillSlotForm(['1월 6일 (수)'], '18:00', '18:30');
     server.use(http.post('*/leader/interview-rounds/30/slots', () => {
       slots = [...slots, { ...REGISTERED_SLOT, slotId: 2, startTime: '2027-01-06T18:00:00', endTime: '2027-01-06T18:30:00' }];
       return HttpResponse.error();
     }, { once: true }));
+    const releaseDetail = holdDetail();
     tap(button('2자리 만들기'));
-    expect(await screen.findByRole('heading', { name: '등록된 슬롯 (2개)' })).toBeInTheDocument();
-    tap(button('0자리 만들기'));
-    expect(screen.getByRole('alert')).toHaveTextContent('고른 시간은 모두 이미 있습니다. 날이나 시간을 바꿔 주세요.');
+    await screen.findByText('인터넷 연결을 확인해주세요.');
+    // 목록이 오기 전에 다시 눌러도 요청이 나가지 않는다.
+    tap(button('2자리 만들기'));
+    await settle();
     expect(createdSlots).toEqual([]);
+
+    releaseDetail();
+    expect(await screen.findByRole('heading', { name: '등록된 슬롯 (2개)' })).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: '다음' }));
+    expect(currentStep()).toBe('3 슬롯 등록');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.queryByText(/일 고름/)).not.toBeInTheDocument();
+    tap(button('다음'));
+    expect(currentStep()).toBe('4 검토·발송');
+    expect(createdSlots).toEqual([]);
+  });
+
+  it.each([
+    ['목록을 받으면', false],
+    ['목록을 받지 못해도 끝나면', true],
+  ])('정말 만들지 못했으면 까닭과 고른 날을 남기고, %s 다시 누를 수 있다', async (_label, isDetailFailing) => {
+    await openSlotStep();
+    fillSlotForm(['1월 6일 (수)'], '18:00', '18:30');
+    server.use(http.post('*/leader/interview-rounds/30/slots', () => HttpResponse.error(), { once: true }));
+    if (isDetailFailing) server.use(http.get('*/leader/interview-rounds/30', () => HttpResponse.json({ ok: false, message: '서버 오류', data: null }, { status: 500 })));
+    const releaseDetail = holdDetail();
+    tap(button('2자리 만들기'));
+    await screen.findByText('인터넷 연결을 확인해주세요.');
+    expect(button('2자리 만들기')).toHaveAttribute('aria-disabled', 'true');
+    releaseDetail();
+    await waitFor(() => expect(button('2자리 만들기')).not.toHaveAttribute('aria-disabled'));
+    expect(screen.getByRole('alert')).toHaveTextContent('인터넷 연결을 확인해주세요.');
+    expect(screen.getByText('1일 고름')).toBeInTheDocument();
+    tap(button('2자리 만들기'));
+    await waitFor(() => expect(createdSlots).toHaveLength(1));
+  });
+
+  it('고른 채 자정을 넘긴 날은 고름이 풀리고 자리에도 세지 않는다', async () => {
+    slots = [];
+    await openSlotStep();
+    tap(button('이전 주'));
+    fillSlotForm(['12월 29일 (화)', '12월 30일 (수)'], '18:00', '19:00');
+    expect(button('8자리 만들기')).toBeEnabled();
+    vi.setSystemTime(new Date('2026-12-30T00:01:00+09:00'));
+    fireEvent.change(screen.getByLabelText('끝'), { target: { value: '18:30' } });
+    expect(button('12월 29일 (화)')).toBeDisabled();
+    expect(button('12월 29일 (화)')).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByText('1일 고름')).toBeInTheDocument();
+    expect(button('2자리 만들기')).toBeEnabled();
+    expect(screen.getByText('자리가 충분합니다').parentElement?.parentElement).toHaveTextContent('1일2자리 · 2명 부름');
+  });
+
+  it('자정을 넘긴 뒤 화면이 그대로일 때 바로 눌러도 지난 날은 만들지 않는다', async () => {
+    slots = [];
+    await openSlotStep();
+    tap(button('이전 주'));
+    fillSlotForm(['12월 29일 (화)', '12월 30일 (수)'], '18:00', '18:30');
+    vi.setSystemTime(new Date('2026-12-30T00:01:00+09:00'));
+    tap(button('4자리 만들기'));
+    expect(await screen.findByRole('button', { name: '다음' })).toBeInTheDocument();
+    expect(createdSlots).toEqual([[{ startTime: '2026-12-30T18:00:00', endTime: '2026-12-30T18:30:00', capacity: 2 }]]);
   });
 
   it('폰을 돌렸다 되돌려도 고른 날과 시각이 남는다', async () => {

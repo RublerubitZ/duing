@@ -38,6 +38,11 @@ export function weekDates(anchorDate: string): string[] {
   return Array.from({ length: 7 }, (_, index) => addDaysIso(monday, index));
 }
 
+/** 고른 채 자정을 넘긴 날을 뺀다. */
+export function withoutPastDates(input: MultiDaySlotInput, today: string): MultiDaySlotInput {
+  return { ...input, dates: input.dates.filter((date) => date >= today) };
+}
+
 export function seatCount(slots: { capacity: number }[]): number {
   return slots.reduce((total, slot) => total + slot.capacity, 0);
 }

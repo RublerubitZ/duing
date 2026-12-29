@@ -87,8 +87,8 @@ export function MultiDaySlotForm({
             <ChevronRight size={20} aria-hidden />
           </WeekButton>
         </div>
-        {/* 누르는 칸은 빈틈없이 붙이고 보이는 칸만 띄운다 — 좁은 폭에서 누르는 폭을 최대로 둔다. */}
-        <div className="-mx-2 grid grid-cols-7">
+        {/* 누르는 칸은 빈틈없이 붙이고 보이는 칸만 띄운다. 360px 미만은 카드 안쪽 여백까지 써서 누르는 폭을 최대로 둔다. */}
+        <div className="-mx-2 grid grid-cols-7 max-[359px]:-mx-4">
           {week.map((date, index) => {
             const isPicked = value.dates.includes(date);
             return (
