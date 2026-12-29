@@ -107,7 +107,7 @@ export function Step1Candidates({
             />
           </label>
           <h3 className="text-sm font-semibold text-charcoal max-md:break-keep">{groupLabel}</h3>
-          <span className="shrink-0 text-xs text-charcoal-3 max-md:text-[13px]">({groupCandidates.length}명)</span>
+          <span className="text-xs text-charcoal-3 max-md:shrink-0 max-md:text-[13px]">({groupCandidates.length}명)</span>
         </div>
         <ul className="space-y-1">
           {groupCandidates.map((candidate) => {

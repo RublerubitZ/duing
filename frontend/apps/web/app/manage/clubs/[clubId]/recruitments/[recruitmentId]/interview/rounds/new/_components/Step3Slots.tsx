@@ -64,6 +64,8 @@ export function Step3Slots({ roundId, onNext }: Props) {
 
   return (
     <div className="space-y-6 max-md:space-y-3">
+      {/* 끝줄은 상세를 받은 뒤에 나온다 — [라운드 생성]을 이어 두드리던 손이 그 자리에 온 [다음]을 눌러 슬롯 등록을 건너뛰지 않게. */}
+      <DoubleTapGuard />
       <h2 className="text-base font-semibold text-ink-deep max-md:sr-only">슬롯 등록</h2>
 
       <div className="rounded-lg border border-line bg-white p-4 max-md:border-0 max-md:forced-colors:border">
@@ -95,7 +97,7 @@ export function Step3Slots({ roundId, onNext }: Props) {
             {slots.map((slot) => (
               <li
                 key={slot.slotId}
-                className="flex items-center justify-between rounded-md border border-line bg-cream px-3 py-2 text-sm max-md:min-h-12 max-md:rounded-none max-md:border-x-0 max-md:border-b-0 max-md:border-t-0 max-md:bg-transparent max-md:px-0 max-md:py-0"
+                className="flex items-center justify-between rounded-md border border-line bg-cream px-3 py-2 text-sm max-md:min-h-12 max-md:rounded-none max-md:border-0 max-md:bg-transparent max-md:px-0 max-md:py-0"
               >
                 <span className="text-charcoal max-md:break-keep">
                   {formatSlotRange(slot.startTime, slot.endTime)} · 정원 {slot.capacity}명

@@ -156,6 +156,41 @@ describe('새 라운드 마법사 — 모바일', () => {
     expect(requests.map((request) => request.path)).toEqual(['POST /leader/interview-rounds/30/request-availability']);
   });
 
+  it('만든 직후 상세가 늦게 와도, 그때 나온 다음은 이어 두드리던 누름을 받지 않는다', async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    server.use(http.get('*/leader/interview-rounds/30', async () => { await gate; }));
+    renderWizard();
+    tap(await screen.findByRole('checkbox', { name: '정하늘 선택' }));
+    tap(button('다음'));
+    fireEvent.change(screen.getByLabelText('라운드 제목'), { target: { value: '1차 면접' } });
+    fireEvent.change(screen.getByLabelText('가능시간 제출 마감'), { target: { value: '2027-01-03T18:00' } });
+    tap(button('라운드 생성'));
+    await waitFor(() => expect(currentStep()).toBe('3 슬롯 등록'));
+    expect(document.querySelector('[data-bottom-bar]')).toBeNull();
+    passDoubleTapWindow();
+    release();
+    fireEvent.click(await screen.findByRole('button', { name: '다음' }));
+    expect(currentStep()).toBe('3 슬롯 등록');
+    tap(button('다음'));
+    expect(currentStep()).toBe('4 검토·발송');
+  });
+
+  it('슬롯 생성이 거절되면 까닭을 폼 아래에 적고 3단계에 머문다', async () => {
+    server.use(http.post('*/leader/interview-rounds/30/slots', () =>
+      HttpResponse.json({ ok: false, message: '이미 등록된 시간대입니다.', data: null }, { status: 409 }),
+    ));
+    await resumeDraft();
+    tap(button('저장하고 다음'));
+    await waitFor(() => expect(currentStep()).toBe('3 슬롯 등록'));
+    fireEvent.change(screen.getByLabelText('시작 날짜'), { target: { value: '2027-01-06' } });
+    fireEvent.change(screen.getByLabelText('시작 시각'), { target: { value: '18:00' } });
+    fireEvent.change(screen.getByLabelText('종료 시각'), { target: { value: '19:00' } });
+    tap(button('슬롯 생성'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('이미 등록된 시간대입니다.');
+    expect(currentStep()).toBe('3 슬롯 등록');
+  });
+
   it('작성 중인 라운드 창이 막 떴을 때의 누름은 폐기로 받지 않는다', async () => {
     rounds = [DRAFT];
     renderWizard();
