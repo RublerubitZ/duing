@@ -24,8 +24,12 @@ describe('.tap-44 — 모바일 누르는 범위', () => {
         readdirSync(join(WEB_ROOT, folder), { recursive: true, encoding: 'utf-8' }).map((name) => join(folder, name)),
       )
       .filter((path) => /\.tsx?$/.test(path))
-      .flatMap((path) => readFileSync(join(WEB_ROOT, path), 'utf-8').split('\n').map((line) => ({ path, line })))
-      .filter(({ line }) => /\btap-44\b/.test(line) && /(?<!max-md:)\bbefore:/.test(line));
+      .map((path) => ({ path, source: readFileSync(join(WEB_ROOT, path), 'utf-8') }))
+      // 클래스를 여러 줄로 나눠 쓴 곳도 잡도록 줄이 아니라 파일 단위로 본다.
+      .filter(({ source }) => /\btap-44\b/.test(source))
+      .flatMap(({ path, source }) =>
+        [...source.matchAll(/(?<!max-md:)\bbefore:-?(?:inset|top|right|bottom|left)[^\s'"`]*/g)].map(([found]) => `${path} ${found}`),
+      );
 
     expect(leaks).toEqual([]);
   });
