@@ -59,8 +59,8 @@ function holdResponse(path: string, respond: () => Response) {
   );
   return () => release();
 }
-const isHeldBack = (testId: string) => screen.getByTestId(testId).closest('.delayed-show-late') !== null;
-const waitsForCounts = (testId: string) => screen.getByTestId(testId).closest('[style*="animation-delay: 3s"]') !== null;
+const isHeldBack = (testId: string) => screen.getByTestId(testId).closest('.delayed-show-inert') !== null;
+const waitsForCounts = (testId: string) => screen.getByTestId(testId).closest('.delayed-show-inert[style*="animation-delay: 3s"]') !== null;
 
 describe('AdminHomeDashboard', () => {
   it('좁은 폭에서 쌓이는 순서(DOM 순서)는 칸 → 대기열 → 추이 → 회비 감사 → 자동 작업 → 동아리 현황 → 학교 반영 대기다', () => {
