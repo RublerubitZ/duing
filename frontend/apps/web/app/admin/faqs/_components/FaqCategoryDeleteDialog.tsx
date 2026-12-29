@@ -9,7 +9,10 @@ import {
   DialogDescription,
   DialogFooter,
 } from '@/components/ui/dialog';
+import { cn } from '@/app/_lib/cn';
+import { DoubleTapGuard } from '@/app/_lib/doubleTapGuard';
 import { ButtonSpinner } from '@/components/loading/Spinner';
+import { CONFIRM_DIALOG_MOBILE_CLASS } from '../../_lib/confirmDialogMobile';
 
 type CategoryOption = { id: number; name: string };
 
@@ -51,18 +54,19 @@ export function FaqCategoryDeleteDialog({
       }}
     >
       <DialogContent
-        className="max-w-sm"
+        className={cn('max-w-sm', CONFIRM_DIALOG_MOBILE_CLASS)}
         busy={isPending}
       >
+        <DoubleTapGuard />
         <DialogHeader>
           <DialogTitle>카테고리를 삭제할까요?</DialogTitle>
-          <DialogDescription>{`'${category.name}' 카테고리를 삭제합니다.`}</DialogDescription>
+          <DialogDescription className="max-md:break-keep max-md:[overflow-wrap:anywhere]">{`'${category.name}' 카테고리를 삭제합니다.`}</DialogDescription>
         </DialogHeader>
 
         <fieldset>
           <legend className="mb-2 text-sm font-medium text-charcoal-2">FAQ 처리 방법</legend>
           <div className="space-y-2">
-            <label className="flex cursor-pointer items-center gap-3 rounded-md border border-line px-3 py-2 transition-colors hover:bg-sage-tint">
+            <label className="flex cursor-pointer items-center gap-3 rounded-md border border-line px-3 py-2 transition-colors hover:bg-sage-tint max-md:min-h-11">
               <input
                 type="radio"
                 name="faq-category-delete-target"
@@ -76,7 +80,7 @@ export function FaqCategoryDeleteDialog({
             {otherCategories.map((otherCategory) => (
               <label
                 key={otherCategory.id}
-                className="flex cursor-pointer items-center gap-3 rounded-md border border-line px-3 py-2 transition-colors hover:bg-sage-tint"
+                className="flex cursor-pointer items-center gap-3 rounded-md border border-line px-3 py-2 transition-colors hover:bg-sage-tint max-md:min-h-11"
               >
                 <input
                   type="radio"
@@ -85,7 +89,7 @@ export function FaqCategoryDeleteDialog({
                   onChange={() => setSelectedTargetId(otherCategory.id)}
                   className="accent-ink"
                 />
-                <span className="text-sm text-charcoal">{`'${otherCategory.name}'(으)로 FAQ 이관 후 삭제`}</span>
+                <span className="text-sm text-charcoal max-md:min-w-0 max-md:break-keep max-md:[overflow-wrap:anywhere]">{`'${otherCategory.name}'(으)로 FAQ 이관 후 삭제`}</span>
               </label>
             ))}
           </div>
