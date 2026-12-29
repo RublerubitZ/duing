@@ -3,6 +3,7 @@ package com.duing.domain.recruitment.repository;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.duing.common.TestcontainersConfiguration;
+import com.duing.common.fixture.UserFixture;
 import com.duing.domain.application.entity.Application;
 import com.duing.domain.application.entity.ApplicationStatus;
 import com.duing.domain.application.repository.ApplicationRepository;
@@ -14,10 +15,7 @@ import com.duing.domain.recruitment.entity.Recruitment;
 import com.duing.domain.recruitment.entity.RecruitmentClosedVia;
 import com.duing.domain.recruitment.entity.RecruitmentForm;
 import com.duing.domain.recruitment.entity.RecruitmentQuestion;
-import com.duing.domain.user.entity.College;
-import com.duing.domain.user.entity.Grade;
 import com.duing.domain.user.entity.User;
-import com.duing.domain.user.entity.UserRole;
 import com.duing.domain.user.repository.UserRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
@@ -64,9 +62,17 @@ class RecruitmentFormQueryCountTest {
     }
 
     @Test
+    @DisplayName("식별자로 모집을 여러 건 읽어도(가입 링크·신고 목록) 양식을 모집마다 따로 읽지 않는다")
+    void recruitmentsByIdLoadFormsTogether() {
+        List<Long> recruitmentIds = saveClosedRecruitments(saveActiveClub()).stream().map(Recruitment::getId).toList();
+
+        assertSingleQuery(3, () -> recruitmentRepository.findAllById(recruitmentIds));
+    }
+
+    @Test
     @DisplayName("내 지원 목록은 지원한 모집 수만큼 양식을 따로 읽지 않는다")
     void myApplicationsLoadFormsTogether() {
-        User applicant = saveUser();
+        User applicant = userRepository.save(UserFixture.unique());
         applyToAll(applicant, saveClosedRecruitments(saveActiveClub()));
 
         assertSingleQuery(3, () -> applicationRepository.findByUserIdAndStatusInOrderByCreatedAtDesc(
@@ -77,7 +83,7 @@ class RecruitmentFormQueryCountTest {
     @DisplayName("동아리 폐쇄의 지원서 조회는 모집마다 양식을 따로 읽지 않는다")
     void closureApplicationsLoadFormsTogether() {
         List<Recruitment> recruitments = saveClosedRecruitments(saveActiveClub());
-        applyToAll(saveUser(), recruitments);
+        applyToAll(userRepository.save(UserFixture.unique()), recruitments);
         List<Long> recruitmentIds = recruitments.stream().map(Recruitment::getId).toList();
 
         assertSingleQuery(3, () -> applicationRepository.findByRecruitmentIdInAndStatusIn(
@@ -88,7 +94,7 @@ class RecruitmentFormQueryCountTest {
     @DisplayName("운영 중단 정리의 지원서 조회는 모집마다 양식을 따로 읽지 않는다")
     void deactivationApplicationsLoadFormsTogether() {
         Club club = saveActiveClub();
-        applyToAll(saveUser(), saveClosedRecruitments(club));
+        applyToAll(userRepository.save(UserFixture.unique()), saveClosedRecruitments(club));
 
         assertSingleQuery(3, () -> applicationRepository.findByClubIdAndStatusIn(
                 club.getId(), ApplicationStatus.activeSet()));
@@ -132,11 +138,5 @@ class RecruitmentFormQueryCountTest {
         Club club = Club.create("양식쿼리-" + sequence.incrementAndGet(), ClubCategory.ACADEMIC, "분과", "설명", null);
         ReflectionTestUtils.setField(club, "status", ClubStatus.ACTIVE);
         return clubRepository.save(club);
-    }
-
-    private User saveUser() {
-        long unique = sequence.incrementAndGet();
-        return userRepository.save(User.create(String.format("%010d", unique % 10_000_000_000L), "지원자" + unique, "hash",
-                UserRole.STUDENT, Grade.FRESHMAN, College.IT_ENGINEERING, "컴퓨터공학", "010-0000-0000", LocalDateTime.now()));
     }
 }
