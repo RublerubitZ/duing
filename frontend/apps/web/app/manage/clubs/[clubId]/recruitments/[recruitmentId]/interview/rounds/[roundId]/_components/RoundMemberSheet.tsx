@@ -13,10 +13,9 @@ type Props = {
   onClose: () => void;
 };
 
-/** 모바일 지원자 행의 ⋯ 시트 — 데스크탑 행의 버튼과 같은 일(규칙은 roundMemberActions). 할 일이 없으면 그리지 않는다. */
+/** 모바일 지원자 행의 ⋯ 시트 — 데스크탑 행의 버튼과 같은 일(규칙은 roundMemberActions). */
 export function RoundMemberSheet({ member, roundStatus, onManualAssign, onExclude, onClose }: Props) {
   const { assignLabel, blockedNote, canExclude } = roundMemberActions(roundStatus, member);
-  if (assignLabel === null && !canExclude) return null;
 
   const memberState = member.unresponded ? '미응답' : roundMemberBadge(member).label;
   return (

@@ -56,9 +56,10 @@ export function RoundSlotsSection({
   // 슬롯 삭제는 되돌릴 수 없다 — 확인받는 동안 대상 슬롯을 들고 있는다.
   const [deleteTargetSlot, setDeleteTargetSlot] = useState<InterviewRoundDetailSlot | null>(null);
 
-  // 모바일 시트가 다루는 슬롯 — 지금 상세에서 찾는다(다른 탭이 지웠으면 시트도 내려간다).
+  // 모바일 시트가 다루는 슬롯 — 지금 상세에서 찾는다. 다른 탭이 지웠거나 고칠 수 없는 단계가 되면 시트도 닫는다.
   const [sheetSlotId, setSheetSlotId] = useState<number | null>(null);
   const sheetSlot = canEdit ? slots.find((slot) => slot.slotId === sheetSlotId) : undefined;
+  if (sheetSlotId !== null && !sheetSlot) setSheetSlotId(null);
 
   const closeSlotSheet = () => {
     setSheetSlotId(null);
@@ -78,15 +79,22 @@ export function RoundSlotsSection({
     }, 0);
   }, [slots]);
 
-  const handleGenerate = async (generated: RoundSlotEntry[]) => {
-    const result = await createSlotsMutation.mutateAsync({ slots: generated });
-    if (result.reinvitedMemberCount > 0) {
-      onSlotsCreated(result.reinvitedMemberCount);
-    }
-    if (isAddSheetOpen) {
-      isSheetChangePendingRef.current = true;
-      onAddSheetOpenChange?.(false);
-    }
+  // 실패는 아래에 mutation 상태로 그린다 — mutateAsync 로 던지면 받는 곳이 없어 처리되지 않은 거절이 된다.
+  const handleGenerate = (generated: RoundSlotEntry[]) => {
+    createSlotsMutation.mutate(
+      { slots: generated },
+      {
+        onSuccess: (result) => {
+          if (result.reinvitedMemberCount > 0) {
+            onSlotsCreated(result.reinvitedMemberCount);
+          }
+          if (isAddSheetOpen) {
+            isSheetChangePendingRef.current = true;
+            onAddSheetOpenChange?.(false);
+          }
+        },
+      },
+    );
   };
 
   const handleDelete = async (slotId: number) => {
@@ -301,7 +309,7 @@ export function RoundSlotsSection({
         </div>
       )}
 
-      {canEdit && isAddSheetOpen && (
+      {isAddSheetOpen && (
         <RoundActionSheet
           title="슬롯 추가"
           description="날짜와 시간 범위를 입력하면 면접 시간 단위로 슬롯을 만듭니다."

@@ -37,7 +37,7 @@ import { RoundMemberSheet } from './RoundMemberSheet';
 import { RoundSummaryCard } from './RoundSummaryCard';
 import { RoundMemberTable, roundMemberRowId } from './RoundMemberTable';
 import { NoSlotSection } from './NoSlotSection';
-import { isDecidedApplicationResult } from './memberStatusLabels';
+import { isDecidedApplicationResult, roundMemberActions } from './memberStatusLabels';
 import { RoundSlotsSection } from './RoundSlotsSection';
 import { ArrowLeft } from '@/components/duing/Icon';
 
@@ -118,6 +118,17 @@ export function RoundDashboard({ clubId, recruitmentId, roundId }: Props) {
   const [isManageSheetOpen, setIsManageSheetOpen] = useState(false);
   const [sheetMemberId, setSheetMemberId] = useState<number | null>(null);
   const [isAddSlotsSheetOpen, setIsAddSlotsSheetOpen] = useState(false);
+
+  // 시트는 지금 상세로 그린다. 다른 운영진이 단계를 바꾸거나 먼저 제외해 할 일이 없어지면 상태까지 닫는다 —
+  // 가리기만 하면 다음 단계에서 저절로 다시 뜨고, 포커스 표지는 창이 아직 열려 있다고 본다.
+  const roundStatus = detailQuery.data?.status;
+  const sheetMember = detailQuery.data?.members.find((member) => member.memberId === sheetMemberId);
+  const sheetMemberActions = roundStatus && sheetMember && roundMemberActions(roundStatus, sheetMember);
+  if (sheetMemberId !== null && roundStatus && !sheetMemberActions?.assignLabel && !sheetMemberActions?.canExclude) {
+    setSheetMemberId(null);
+  }
+  if (isManageSheetOpen && (roundStatus === 'SCHEDULED' || roundStatus === 'CANCELLED')) setIsManageSheetOpen(false);
+  if (isAddSlotsSheetOpen && (roundStatus === 'ASSIGNING' || roundStatus === 'CANCELLED')) setIsAddSlotsSheetOpen(false);
 
   // 모달 내부 에러 — 전역 피드백으로 빠지지 않게 모달별 로컬 상태로 유지
   const [confirmDialogError, setConfirmDialogError] = useState<string | null>(null);
@@ -425,9 +436,6 @@ export function RoundDashboard({ clubId, recruitmentId, roundId }: Props) {
 
   // ── 렌더링 ────────────────────────────────────────────────────────────────
 
-  // 지금 상세의 그 멤버로 그린다 — 다른 운영진이 단계를 바꾸거나 먼저 제외했으면 시트의 항목도 따라간다.
-  const sheetMember = detail.members.find((member) => member.memberId === sheetMemberId);
-
   return (
     <div
       className={cn(
@@ -564,7 +572,7 @@ export function RoundDashboard({ clubId, recruitmentId, roundId }: Props) {
 
       {/* 모달들 — 시트를 먼저 둔다(시트에서 고른 창이 그 위에 뜬다) */}
 
-      {isManageSheetOpen && isNonTerminal && (
+      {isManageSheetOpen && (
         <RoundManageSheet
           detail={detail}
           remindPending={remindMutation.isPending}
