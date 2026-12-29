@@ -53,7 +53,7 @@ export function HomeFooter() {
               </a>
             </div>
             <div className="flex items-center gap-1">
-              <span className="shrink-0">문의사항 :</span>{' '}
+              <span className="shrink-0">문의사항 :</span>
               <a
                 href={`mailto:${DUING_CONTACT_EMAIL}`}
                 className={cn(mobileLinkClass, 'min-w-0 [overflow-wrap:anywhere]')}
