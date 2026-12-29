@@ -45,7 +45,8 @@ export function RoundBottomBar({
     >
       {/* 다른 운영진이 단계를 바꾸면 [자동배정 실행]을 누르려던 자리에 [확정]이 온다 — 확정은 바로 알림이 나가고 되돌릴 수 없어, 단계가 바뀐 직후의 누름은 삼킨다. */}
       <DoubleTapGuard key={status} />
-      <div className="mx-auto flex max-w-3xl gap-2 px-4 py-3">
+      {/* 320px 에서도 버튼 글이 낱말 중간에서 꺾이지 않게 좌우 여백을 줄인다 */}
+      <div className="mx-auto flex max-w-3xl gap-2 px-4 py-3 [&>.btn]:whitespace-nowrap [&>.btn]:px-2">
         <button
           type="button"
           aria-label="라운드 관리"
