@@ -631,10 +631,10 @@ test.describe('PR-3 인증 초기 상태', () => {
       (response) => response.url().endsWith('/me/favorites/ids') && response.request().method() === 'GET' && response.ok(),
     );
     await page.goto('/clubs');
+    await favoriteIdsLoaded;
     // 프로필이 실린 메뉴 = 서버로 확인된 세션(isVerified) — 여기서부터 만료가 부수효과를 연다.
     await expect(page.getByRole('button', { name: /홍길동님/ })).toBeVisible();
     const hearts = page.locator('button[aria-label="찜 추가"], button[aria-label="찜 해제"]');
-    await favoriteIdsLoaded;
     await expect(hearts.first()).toBeEnabled();
 
     api.setScenario('anonymous');
