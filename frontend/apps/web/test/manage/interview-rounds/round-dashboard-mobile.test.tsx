@@ -583,6 +583,10 @@ describe('라운드 상세 모바일 — 사실대로 알리기', () => {
       title: '시간을 정할까요?', wait: '취소', notices: [STOPS, `아직 답하지 않은 5명은 빠집니다 ${MANUAL}`],
     },
     {
+      why: '당일 마감 전에 받은 상세 — 기기 시각은 마감을 넘김', open: ['라운드 관리', /^응답 그만 받고 시간 정하기/], now: '2027-01-03T19:00:00+09:00', counts: { invitedCount: 5, noAvailableSlotCount: 0 },
+      title: '응답을 그만 받고 시간을 정할까요?', wait: '취소', notices: [STOPS, `아직 답하지 않은 5명은 빠집니다 ${MANUAL}`],
+    },
+    {
       why: '어제 받은 상세라 서버의 마감 지남이 아직 없음', open: ['라운드 관리', /^응답 그만 받고 시간 정하기/], now: '2027-01-04T12:00:00+09:00', counts: { invitedCount: 5, noAvailableSlotCount: 0 },
       title: '응답을 그만 받고 시간을 정할까요?', wait: '취소', notices: [STOPS, `아직 답하지 않은 5명은 빠집니다 ${MANUAL}`],
     },
