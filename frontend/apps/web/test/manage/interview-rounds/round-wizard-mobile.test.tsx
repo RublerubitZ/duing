@@ -84,6 +84,7 @@ afterEach(() => {
   passDoubleTapWindow();
   fireEvent.click(document.body);
   server.resetHandlers();
+  server.events.removeAllListeners();
   vi.useRealTimers();
   vi.unstubAllGlobals();
   widthListeners.clear();
@@ -143,6 +144,9 @@ const holdDetail = () => {
   server.use(http.get('*/leader/interview-rounds/30', async () => { await gate; }));
   return release;
 };
+const failDetail = () =>
+  server.use(http.get('*/leader/interview-rounds/30', () => HttpResponse.json({ ok: false, message: '서버 오류', data: null }, { status: 500 })));
+const WEDNESDAY_SLOT = { ...REGISTERED_SLOT, slotId: 2, startTime: '2027-01-06T18:00:00', endTime: '2027-01-06T18:30:00' };
 const THREE_DAYS = ['1월 5일 (화)', '1월 6일 (수)', '1월 7일 (목)'];
 
 describe('새 라운드 마법사 — 모바일', () => {
@@ -337,27 +341,78 @@ describe('새 라운드 마법사 — 모바일', () => {
   it('만든 뒤 목록을 다시 받지 못하면 만들어졌다고 알리고, 같은 날을 다시 만들게 두지 않는다', async () => {
     await openSlotStep();
     fillSlotForm(['1월 6일 (수)'], '18:00', '19:00');
-    server.use(http.get('*/leader/interview-rounds/30', () => HttpResponse.json({ ok: false, message: '서버 오류', data: null }, { status: 500 })));
+    server.events.on('request:start', ({ request }) => {
+      if (request.method === 'POST') failDetail();
+    });
     tap(button('4자리 만들기'));
     expect(await screen.findByText('면접 시간은 만들었지만 목록을 새로 받지 못했습니다. 화면을 새로고침해 주세요.')).toBeInTheDocument();
     expect(screen.queryByText(/일 고름/)).not.toBeInTheDocument();
     expect(createdSlots).toHaveLength(1);
   });
 
-  it('만들어졌는데 응답만 잃었으면 목록이 올 때까지 다시 보내지 않고, 목록에 있으면 만든 것으로 친다', async () => {
+  it('보내기 전에 목록을 새로 받는 동안에도 잠그고, 받은 목록에 없는 시간만 보낸다', async () => {
     await openSlotStep();
-    fillSlotForm(['1월 6일 (수)'], '18:00', '18:30');
-    server.use(http.post('*/leader/interview-rounds/30/slots', () => {
-      slots = [...slots, { ...REGISTERED_SLOT, slotId: 2, startTime: '2027-01-06T18:00:00', endTime: '2027-01-06T18:30:00' }];
-      return HttpResponse.error();
-    }, { once: true }));
+    fillSlotForm(['1월 6일 (수)'], '18:00', '19:00');
+    slots = [...slots, WEDNESDAY_SLOT];
     const releaseDetail = holdDetail();
-    tap(button('2자리 만들기'));
-    await screen.findByText('인터넷 연결을 확인해주세요.');
-    // 목록이 오기 전에 다시 눌러도 요청이 나가지 않는다.
-    tap(button('2자리 만들기'));
+    tap(button('4자리 만들기'));
+    expect(button('4자리 만들기')).toHaveAttribute('aria-disabled', 'true');
+    tap(button('4자리 만들기'));
     await settle();
     expect(createdSlots).toEqual([]);
+    releaseDetail();
+    expect(await screen.findByRole('button', { name: '다음' })).toBeInTheDocument();
+    expect(createdSlots).toEqual([[{ startTime: '2027-01-06T18:30:00', endTime: '2027-01-06T19:00:00', capacity: 2 }]]);
+  });
+
+  it('보내기 전에 목록을 받지 못하면 보내지 않고, 까닭과 고른 날을 남겨 다시 누를 수 있다', async () => {
+    await openSlotStep();
+    fillSlotForm(['1월 6일 (수)'], '18:00', '18:30');
+    failDetail();
+    tap(button('2자리 만들기'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('서버 오류');
+    expect(createdSlots).toEqual([]);
+    expect(screen.getByText('1일 고름')).toBeInTheDocument();
+    expect(button('2자리 만들기')).not.toHaveAttribute('aria-disabled');
+
+    server.resetHandlers();
+    tap(button('2자리 만들기'));
+    expect(await screen.findByRole('button', { name: '다음' })).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(createdSlots).toHaveLength(1);
+  });
+
+  it('다른 운영진이 같은 시간을 먼저 만들어 뒀으면 보내지 않고 만든 것으로 친다', async () => {
+    await openSlotStep();
+    fillSlotForm(['1월 6일 (수)'], '18:00', '18:30');
+    slots = [...slots, WEDNESDAY_SLOT];
+    tap(button('2자리 만들기'));
+    fireEvent.click(await screen.findByRole('button', { name: '다음' }));
+    expect(currentStep()).toBe('3 슬롯 등록');
+    expect(screen.getByRole('heading', { name: '등록된 슬롯 (2개)' })).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.queryByText(/일 고름/)).not.toBeInTheDocument();
+    expect(createdSlots).toEqual([]);
+  });
+
+  it('만들어졌는데 응답만 잃었으면 목록이 올 때까지 잠근 채 오류를 띄우지 않고, 목록에 있으면 만든 것으로 친다', async () => {
+    await openSlotStep();
+    fillSlotForm(['1월 6일 (수)'], '18:00', '18:30');
+    let postCount = 0;
+    let releaseDetail: () => void = () => {};
+    server.use(http.post('*/leader/interview-rounds/30/slots', () => {
+      postCount += 1;
+      slots = [...slots, WEDNESDAY_SLOT];
+      releaseDetail = holdDetail();
+      return HttpResponse.error();
+    }));
+    tap(button('2자리 만들기'));
+    await waitFor(() => expect(postCount).toBe(1));
+    await settle();
+    expect(button('2자리 만들기')).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    tap(button('2자리 만들기'));
+    await settle();
 
     releaseDetail();
     expect(await screen.findByRole('heading', { name: '등록된 슬롯 (2개)' })).toBeInTheDocument();
@@ -367,24 +422,41 @@ describe('새 라운드 마법사 — 모바일', () => {
     expect(screen.queryByText(/일 고름/)).not.toBeInTheDocument();
     tap(button('다음'));
     expect(currentStep()).toBe('4 검토·발송');
+    expect(postCount).toBe(1);
+  });
+
+  it('응답을 잃고 목록까지 받지 못했어도, 다시 누르면 목록부터 새로 받아 같은 시간을 또 보내지 않는다', async () => {
+    await openSlotStep();
+    fillSlotForm(['1월 6일 (수)'], '18:00', '18:30');
+    let postCount = 0;
+    server.use(http.post('*/leader/interview-rounds/30/slots', () => {
+      postCount += 1;
+      slots = [...slots, WEDNESDAY_SLOT];
+      failDetail();
+      return HttpResponse.error();
+    }));
+    tap(button('2자리 만들기'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('인터넷 연결을 확인해주세요.');
+    expect(screen.getByText('1일 고름')).toBeInTheDocument();
+    // 목록이 아직 안 오면 다시 눌러도 보내지 않는다.
+    tap(button('2자리 만들기'));
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('서버 오류'));
+    expect(postCount).toBe(1);
+
+    server.resetHandlers();
+    tap(button('2자리 만들기'));
+    expect(await screen.findByRole('button', { name: '다음' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '등록된 슬롯 (2개)' })).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(createdSlots).toEqual([]);
   });
 
-  it.each([
-    ['목록을 받으면', false],
-    ['목록을 받지 못해도 끝나면', true],
-  ])('정말 만들지 못했으면 까닭과 고른 날을 남기고, %s 다시 누를 수 있다', async (_label, isDetailFailing) => {
+  it('정말 만들지 못했으면 까닭과 고른 날을 남기고, 다시 누르면 보낸다', async () => {
     await openSlotStep();
     fillSlotForm(['1월 6일 (수)'], '18:00', '18:30');
     server.use(http.post('*/leader/interview-rounds/30/slots', () => HttpResponse.error(), { once: true }));
-    if (isDetailFailing) server.use(http.get('*/leader/interview-rounds/30', () => HttpResponse.json({ ok: false, message: '서버 오류', data: null }, { status: 500 })));
-    const releaseDetail = holdDetail();
     tap(button('2자리 만들기'));
-    await screen.findByText('인터넷 연결을 확인해주세요.');
-    expect(button('2자리 만들기')).toHaveAttribute('aria-disabled', 'true');
-    releaseDetail();
-    await waitFor(() => expect(button('2자리 만들기')).not.toHaveAttribute('aria-disabled'));
-    expect(screen.getByRole('alert')).toHaveTextContent('인터넷 연결을 확인해주세요.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('인터넷 연결을 확인해주세요.');
     expect(screen.getByText('1일 고름')).toBeInTheDocument();
     tap(button('2자리 만들기'));
     await waitFor(() => expect(createdSlots).toHaveLength(1));
@@ -414,6 +486,19 @@ describe('새 라운드 마법사 — 모바일', () => {
     tap(button('4자리 만들기'));
     expect(await screen.findByRole('button', { name: '다음' })).toBeInTheDocument();
     expect(createdSlots).toEqual([[{ startTime: '2026-12-30T18:00:00', endTime: '2026-12-30T18:30:00', capacity: 2 }]]);
+  });
+
+  it('자정이 지나 고른 날이 모두 빠졌으면, 두 번 두드려도 그 자리에 온 다음은 눌리지 않는다', async () => {
+    await openSlotStep();
+    tap(button('이전 주'));
+    fillSlotForm(['12월 29일 (화)'], '18:00', '18:30');
+    vi.setSystemTime(new Date('2026-12-30T00:01:00+09:00'));
+    tap(button('2자리 만들기'));
+    fireEvent.click(button('다음'));
+    expect(currentStep()).toBe('3 슬롯 등록');
+    expect(createdSlots).toEqual([]);
+    tap(button('다음'));
+    expect(currentStep()).toBe('4 검토·발송');
   });
 
   it('폰을 돌렸다 되돌려도 고른 날과 시각이 남는다', async () => {

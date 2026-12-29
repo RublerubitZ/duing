@@ -19,6 +19,7 @@ import type { RoundSlotEntry } from '@/components/interview/_utils/generateSlots
 import {
   EMPTY_MULTI_DAY_SLOT_INPUT,
   MAX_SLOTS_PER_REQUEST,
+  type MultiDaySlotInput,
   planMultiDaySlots,
   seatCount,
   withoutExisting,
@@ -40,6 +41,9 @@ type Props = {
   onNext: () => void;
 };
 
+const createErrorText = (error: Error) =>
+  error instanceof ApiError ? error.message : '슬롯 생성 중 오류가 발생했습니다.';
+
 export function Step3Slots({ roundId, onNext }: Props) {
   const { addToast } = useToast();
   const isBelowMd = useIsBelowMd();
@@ -56,52 +60,73 @@ export function Step3Slots({ roundId, onNext }: Props) {
   const handleGenerate = (generated: RoundSlotEntry[]) => {
     createSlotsMutation.mutate({ slots: generated });
   };
-  const createErrorMessage = createSlotsMutation.isError
-    ? createSlotsMutation.error instanceof ApiError
-      ? createSlotsMutation.error.message
-      : '슬롯 생성 중 오류가 발생했습니다.'
-    : null;
+  const createErrorMessage = createSlotsMutation.isError ? createErrorText(createSlotsMutation.error) : null;
 
   // 모바일 폼의 값은 여기서 든다 — 폰을 돌려 폼이 바뀌어도 고른 날이 남는다.
   const multiDayFormId = useId();
   const [multiDayInput, setMultiDayInput] = useState(EMPTY_MULTI_DAY_SLOT_INPUT);
   const [isCreating, setIsCreating] = useState(false);
   const [isProblemShown, setIsProblemShown] = useState(false);
-  const [creationCount, setCreationCount] = useState(0);
+  const [listErrorMessage, setListErrorMessage] = useState<string | null>(null);
+  const [tapGuardKey, setTapGuardKey] = useState(0);
   const upcomingInput = withoutPastDates(multiDayInput, todayKstDateString(new Date()));
   const plan = planMultiDaySlots(upcomingInput, slots);
   const isOverLimit = plan.slots.length > MAX_SLOTS_PER_REQUEST;
   const canCreateMultiDay = isBelowMd && (upcomingInput.dates.length > 0 || slots.length === 0);
 
+  const multiDayErrorMessage = isOverLimit
+    ? '한 번에 500개까지 만들 수 있습니다. 날이나 시간을 줄여 주세요.'
+    : (isProblemShown ? plan.problem : null) ?? listErrorMessage ?? createErrorMessage;
+
+  /** 고른 시간이 모두 목록에 있게 되면 참. 실패한 까닭은 폼 아래에 그린다. */
+  const createMissingSlots = async (requestInput: MultiDaySlotInput): Promise<boolean> => {
+    // 앞선 요청이 응답만 잃고 만들어졌거나 다른 운영진이 만들었을 수 있어, 보낼 것은 늘 새 목록으로 정한다.
+    const latest = await detailQuery.refetch();
+    setListErrorMessage(latest.isError ? createErrorText(latest.error) : null);
+    if (!latest.isSuccess) return false;
+    const { slots: missingSlots } = planMultiDaySlots(requestInput, latest.data.slots);
+    if (missingSlots.length === 0) {
+      createSlotsMutation.reset();
+      return true;
+    }
+
+    try {
+      await createSlotsMutation.mutateAsync({ slots: missingSlots });
+    } catch {
+      // 만들어졌는데 응답만 잃었을 수 있어, 보낸 시간이 모두 목록에 있으면 만든 것으로 친다.
+      const refreshed = await detailQuery.refetch();
+      const isCreated = withoutExisting(missingSlots, refreshed.data?.slots ?? []).length === 0;
+      if (isCreated) createSlotsMutation.reset();
+      return isCreated;
+    }
+    const refreshed = await detailQuery.refetch({ cancelRefetch: false });
+    if (refreshed.isError) {
+      addToast('면접 시간은 만들었지만 목록을 새로 받지 못했습니다. 화면을 새로고침해 주세요.', { variant: 'error' });
+    }
+    return true;
+  };
+
   const handleCreateMultiDay = async () => {
     if (isCreating || isOverLimit) return;
     // 화면을 그린 뒤 자정을 넘겼을 수 있어 누른 때의 오늘로 다시 뺀다.
     const requestInput = withoutPastDates(multiDayInput, todayKstDateString(new Date()));
-    const requestPlan = planMultiDaySlots(requestInput, slots);
-    setIsProblemShown(requestPlan.problem !== null);
-    if (requestPlan.problem !== null) return;
+    const { problem } = planMultiDaySlots(requestInput, slots);
+    setIsProblemShown(problem !== null);
+    if (problem !== null) {
+      // 자정이 지나 고른 날이 모두 빠졌으면 이 버튼 자리에 [다음]이 온다.
+      setTapGuardKey((key) => key + 1);
+      return;
+    }
 
     // 새 목록이 올 때까지 잠가 둔다 — 서버는 같은 시간을 막지 않아, 먼저 풀면 방금 만든 것을 한 번 더 만들 수 있다.
     setIsCreating(true);
-    let isCreated = true;
-    try {
-      await createSlotsMutation.mutateAsync({ slots: requestPlan.slots });
-      const refreshed = await detailQuery.refetch({ cancelRefetch: false });
-      if (refreshed.isError) {
-        addToast('면접 시간은 만들었지만 목록을 새로 받지 못했습니다. 화면을 새로고침해 주세요.', { variant: 'error' });
-      }
-    } catch {
-      // 까닭은 폼 아래에 mutation 상태로 그린다. 만들어졌는데 응답만 잃었을 수 있어, 보낸 시간이 모두 목록에 있으면 만든 것으로 친다.
-      const refreshed = await detailQuery.refetch();
-      isCreated = withoutExisting(requestPlan.slots, refreshed.data?.slots ?? []).length === 0;
-      if (isCreated) createSlotsMutation.reset();
-    }
+    const isCreated = await createMissingSlots(requestInput);
     if (isCreated) {
       setMultiDayInput((current) => ({
         ...current,
         dates: current.dates.filter((date) => !requestInput.dates.includes(date)),
       }));
-      setCreationCount((count) => count + 1);
+      setTapGuardKey((key) => key + 1);
     }
     setIsCreating(false);
   };
@@ -130,7 +155,7 @@ export function Step3Slots({ roundId, onNext }: Props) {
     <div className="space-y-6 max-md:space-y-3">
       {/* 끝줄은 상세를 받은 뒤에 나온다 — [라운드 생성]을 이어 두드리던 손이 그 자리에 온 [다음]을 눌러 슬롯 등록을 건너뛰지 않게.
           모바일은 만들고 나면 [만들기] 자리에 [다음]이 와서, 만들 때마다 다시 막는다. */}
-      <DoubleTapGuard key={creationCount} />
+      <DoubleTapGuard key={tapGuardKey} />
       <h2 className="text-base font-semibold text-ink-deep max-md:sr-only">슬롯 등록</h2>
 
       {isBelowMd ? (
@@ -142,11 +167,8 @@ export function Step3Slots({ roundId, onNext }: Props) {
             availabilityDeadline={detail?.availabilityDeadline ?? null}
             // 만든 것이 목록에 온 순간에는 방금 만든 시간이 '이미 있는 시간'으로 세어진다.
             skippedCount={isCreating ? 0 : plan.skippedCount}
-            errorMessage={
-              isOverLimit
-                ? '한 번에 500개까지 만들 수 있습니다. 날이나 시간을 줄여 주세요.'
-                : (isProblemShown ? plan.problem : null) ?? createErrorMessage
-            }
+            // 만드는 동안의 실패는 아직 결론이 아니다 — 응답만 잃었고 실제로는 만들어졌을 수 있다.
+            errorMessage={isCreating ? null : multiDayErrorMessage}
             onSubmit={() => void handleCreateMultiDay()}
           />
           {detail && (
