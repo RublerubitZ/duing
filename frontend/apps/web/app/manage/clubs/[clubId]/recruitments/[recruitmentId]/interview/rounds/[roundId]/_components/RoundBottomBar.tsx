@@ -5,9 +5,10 @@ import { Ellipsis } from 'lucide-react';
 
 import type { InterviewRoundStatus } from '@duing/types';
 
-import { DoubleTapGuard } from '@/app/_lib/doubleTapGuard';
 import { toRoute } from '@/app/_lib/route';
 import { ButtonSpinner } from '@/components/loading/Spinner';
+
+import { ROUND_CONFIRM_BUTTON_ID } from './RoundStatusBanner';
 
 type Props = {
   status: InterviewRoundStatus;
@@ -18,7 +19,6 @@ type Props = {
   onAutoAssign: () => void;
   onConfirm: () => void;
   onOpenManage: () => void;
-  confirmPending: boolean;
   remindPending: boolean;
 };
 
@@ -31,7 +31,6 @@ export function RoundBottomBar({
   onAutoAssign,
   onConfirm,
   onOpenManage,
-  confirmPending,
   remindPending,
 }: Props) {
   const isAssigning = status === 'ASSIGNING';
@@ -43,8 +42,6 @@ export function RoundBottomBar({
       data-bottom-bar
       className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-paper pb-[env(safe-area-inset-bottom)]"
     >
-      {/* 다른 운영진이 단계를 바꾸면 [자동배정 실행]을 누르려던 자리에 [확정]이 온다 — 확정은 바로 알림이 나가고 되돌릴 수 없어, 단계가 바뀐 직후의 누름은 삼킨다. */}
-      <DoubleTapGuard key={status} />
       {/* 320px 에서도 버튼 글이 낱말 중간에서 꺾이지 않게 좌우 여백을 줄인다 */}
       <div className="mx-auto flex max-w-3xl gap-2 px-4 py-3 [&>.btn]:whitespace-nowrap [&>.btn]:px-2">
         <button
@@ -52,9 +49,7 @@ export function RoundBottomBar({
           aria-label="라운드 관리"
           aria-haspopup="dialog"
           onClick={onOpenManage}
-          // 확정 요청 중에 시트를 열면 거절 응답의 창이 그 위에 갑자기 뜬다(자동배정 확인 창도 같다).
-          disabled={confirmPending}
-          className="grid h-12 w-12 shrink-0 place-items-center rounded-md border border-line text-charcoal-2 hover:border-sage disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+          className="grid h-12 w-12 shrink-0 place-items-center rounded-md border border-line text-charcoal-2 hover:border-sage focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
         >
           {remindPending ? <ButtonSpinner /> : <Ellipsis size={20} aria-hidden />}
         </button>
@@ -71,7 +66,6 @@ export function RoundBottomBar({
             type="button"
             aria-haspopup="dialog"
             onClick={onAutoAssign}
-            disabled={confirmPending}
             className={isAssigning ? 'btn btn-secondary min-h-12 flex-1' : 'btn btn-primary min-h-12 flex-1'}
           >
             자동배정 실행
@@ -79,12 +73,13 @@ export function RoundBottomBar({
         )}
         {isAssigning && (
           <button
+            id={ROUND_CONFIRM_BUTTON_ID}
             type="button"
+            aria-haspopup="dialog"
             onClick={onConfirm}
-            disabled={confirmPending}
-            className="btn btn-primary min-h-12 flex-1 disabled:opacity-50"
+            className="btn btn-primary min-h-12 flex-1"
           >
-            {confirmPending && <ButtonSpinner />}확정
+            확정
           </button>
         )}
       </div>

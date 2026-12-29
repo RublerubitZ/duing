@@ -363,6 +363,12 @@ beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
 
+/** [확정]을 누르고 확인 창에서 [확정하기]까지 누른다. */
+async function pressConfirm(click: (button: HTMLElement) => unknown = userEvent.click) {
+  await click(screen.getByRole('button', { name: /^확정$/ }));
+  await click(await screen.findByRole('button', { name: '확정하기' }));
+}
+
 function renderDashboard(roundId = ROUND_ID) {
   const queryClient = new QueryClient({
     defaultOptions: {
@@ -701,14 +707,10 @@ describe('RoundDashboard — 면접 라운드 dashboard', () => {
     });
 
     // [확정] 버튼
-    const confirmButton = screen.getByRole('button', { name: /^확정$/ });
-    await userEvent.click(confirmButton);
+    await pressConfirm();
 
     // 409 → ConfirmRoundDialog — 두 그룹 분리 렌더
-    await waitFor(() => {
-      expect(screen.getByRole('dialog')).toBeInTheDocument();
-    });
-    const dialog9 = screen.getByRole('dialog');
+    const dialog9 = await screen.findByRole('dialog', { name: '미처리 지원자가 있습니다' });
     expect(within(dialog9).getByText('홍길동')).toBeInTheDocument();
     expect(within(dialog9).getByText('김철수')).toBeInTheDocument();
 
@@ -741,13 +743,11 @@ describe('RoundDashboard — 면접 라운드 dashboard', () => {
       expect(screen.getByText('배정 검토 중')).toBeInTheDocument();
     });
 
-    const confirmButton = screen.getByRole('button', { name: /^확정$/ });
-    await userEvent.click(confirmButton);
+    await pressConfirm();
 
-    // 확정 성공 — 피드백 메시지에 4명 포함
-    await waitFor(() => {
-      expect(screen.getByRole('status')).toHaveTextContent(/4명/);
-    });
+    // 확정 성공 — 창이 닫히고 피드백 메시지에 4명 포함
+    expect(await screen.findByText('확정 완료 — 4명 알림')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('11. 재알림 성공 시 발송 인원이 보인다', async () => {
@@ -1085,8 +1085,8 @@ describe('배정 검토 — 빈 자리 안내', () => {
 
     renderDashboard();
     await screen.findByText('배정 검토 중');
-    await userEvent.click(screen.getByRole('button', { name: /^확정$/ }));
-    const dialog = await screen.findByRole('dialog');
+    await pressConfirm();
+    const dialog = await screen.findByRole('dialog', { name: '미처리 지원자가 있습니다' });
 
     await waitFor(() =>
       expect(within(dialog).getByText('최유리').closest('li')).toHaveTextContent('선택 슬롯 3개 · 고른 시간에 빈 자리 있음(7월 15일 13:00 ~ 13:30, 7월 15일 15:00 ~ 15:30)'),
@@ -1136,8 +1136,8 @@ describe('배정 검토 — 빈 자리 안내', () => {
 
     renderDashboard();
     await screen.findByText('배정 검토 중');
-    await userEvent.click(screen.getByRole('button', { name: /^확정$/ }));
-    const dialog = await screen.findByRole('dialog');
+    await pressConfirm();
+    const dialog = await screen.findByRole('dialog', { name: '미처리 지원자가 있습니다' });
 
     await waitFor(() =>
       expect(within(dialog).getByText('한지민').closest('li')).toHaveTextContent('선택 슬롯 1개 · 고른 시간에 빈 자리 있음(7월 15일 15:00 ~ 15:30)'),
@@ -1169,10 +1169,10 @@ describe('배정 검토 — 빈 자리 안내', () => {
     try {
       renderDashboard();
       await screen.findByText('배정 검토 중');
-      await userEvent.click(screen.getByRole('button', { name: /^확정$/ }));
+      await pressConfirm();
 
       // 재조회를 붙잡은 동안 — 창과 [강제 확정]은 기다리지 않고, 낡은 상세로는 표시하지 않는다
-      const dialog = await screen.findByRole('dialog');
+      const dialog = await screen.findByRole('dialog', { name: '미처리 지원자가 있습니다' });
       expect(within(dialog).getByRole('button', { name: /강제 확정/ })).toBeEnabled();
       expect(within(dialog).getByText('최유리').closest('li')).not.toHaveTextContent('고른 시간에 빈 자리 있음');
       expect(within(dialog).getByText('한지민').closest('li')).not.toHaveTextContent('고른 시간에 빈 자리 있음');
@@ -1853,8 +1853,8 @@ describe('라운드 현황 다듬기 — 창·레이아웃', () => {
 
     renderDashboard();
     await screen.findByText('배정 검토 중');
-    await userEvent.click(screen.getByRole('button', { name: /^확정$/ }));
-    const dialog = await screen.findByRole('dialog');
+    await pressConfirm();
+    const dialog = await screen.findByRole('dialog', { name: '미처리 지원자가 있습니다' });
 
     const nameCell = within(dialog).getByText('최유리');
     // 이름 칸 40% 상한은 320 폭에서 8자 이름을 '7자 / 1자' 로 쪼갰다 — 상한 대신 줄을 접는다(오른쪽은 시간 한 덩어리 폭 8rem 아래로 줄지 않는다).
@@ -2063,10 +2063,39 @@ describe('라운드 현황 다듬기 — 확정 성공 뒤 상태 배너로 포�
     renderDashboard();
     await screen.findByText('배정 검토 중');
     expect(roundBanner('배정 검토 중 1차 면접')).toHaveAttribute('tabindex', '-1');
-    await clickConfirm(screen.getByRole('button', { name: /^확정$/ }));
+    await pressConfirm(clickConfirm);
 
     await waitFor(() => expect(roundBanner('확정 1차 면접')).toHaveFocus());
     expect(screen.queryByRole('button', { name: /^확정$/ })).not.toBeInTheDocument();
+  });
+
+  it('[확정]은 배정된 인원과 되돌릴 수 없음을 묻고, 취소하면 요청 없이 [확정]으로 돌아온다', async () => {
+    let confirmCount = 0;
+    server.use(
+      http.get(`*/interview-rounds/${ROUND_ID}`, () => HttpResponse.json({ ok: true, data: DETAIL_ASSIGNING_HOLDER_PENDING, message: null })),
+      http.post(`*/interview-rounds/${ROUND_ID}/confirm`, () => {
+        confirmCount += 1;
+        return HttpResponse.json({ ok: false, data: FREED_SEAT_UNRESOLVED_PAYLOAD, message: '미처리 멤버가 있습니다.' }, { status: 409 });
+      }),
+    );
+    renderDashboard();
+    await screen.findByText('배정 검토 중');
+    const confirmButton = screen.getByRole('button', { name: /^확정$/ });
+    await userEvent.click(confirmButton);
+    expect(screen.getByRole('dialog', { name: '라운드 확정' })).toHaveTextContent(
+      `배정된 ${DETAIL_ASSIGNING_HOLDER_PENDING.counts.assignedCount}명에게 면접 일정 알림이 갑니다. 확정하면 되돌릴 수 없습니다.`,
+    );
+    await userEvent.click(screen.getByRole('button', { name: '취소' }));
+    await waitFor(() => expect(confirmButton).toHaveFocus());
+    expect(confirmCount).toBe(0);
+
+    // 미처리 지원자 창으로 바뀐 뒤 취소해도 [확정]으로 돌아온다
+    await pressConfirm();
+    const unresolvedDialog = await screen.findByRole('dialog', { name: '미처리 지원자가 있습니다' });
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    await userEvent.click(within(unresolvedDialog).getByRole('button', { name: '취소' }));
+    await waitFor(() => expect(confirmButton).toHaveFocus());
+    expect(confirmCount).toBe(1);
   });
 
   it('강제 확정이 성공해 창이 닫히고 [확정]이 사라지면 상태 배너로 간다', async () => {
@@ -2086,8 +2115,8 @@ describe('라운드 현황 다듬기 — 확정 성공 뒤 상태 배너로 포�
 
     renderDashboard();
     await screen.findByText('배정 검토 중');
-    await userEvent.click(screen.getByRole('button', { name: /^확정$/ }));
-    const dialog = await screen.findByRole('dialog');
+    await pressConfirm();
+    const dialog = await screen.findByRole('dialog', { name: '미처리 지원자가 있습니다' });
     await userEvent.click(within(dialog).getByRole('button', { name: /강제 확정/ }));
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
@@ -2115,7 +2144,7 @@ describe('라운드 현황 다듬기 — 확정 성공 뒤 상태 배너로 포�
     try {
       renderDashboard();
       await screen.findByText('배정 검토 중');
-      await userEvent.click(screen.getByRole('button', { name: /^확정$/ }));
+      await pressConfirm();
       await screen.findByText('확정 완료 — 1명 알림');
 
       const backLink = screen.getByRole('link', { name: '면접 관리로 돌아가기' });
@@ -2144,9 +2173,12 @@ describe('라운드 현황 다듬기 — 확정 성공 뒤 상태 배너로 포�
 
     const { queryClient } = renderDashboard();
     await screen.findByText('배정 검토 중');
+    await pressConfirm();
+    // 실패는 창 안에 남고, 닫으면 [확정]으로 돌아간다
+    expect(await within(screen.getByRole('dialog', { name: '라운드 확정' })).findByRole('alert')).toHaveTextContent(SERVER_ERROR_MESSAGE);
+    await userEvent.click(screen.getByRole('button', { name: '취소' }));
     const confirmButton = screen.getByRole('button', { name: /^확정$/ });
-    await userEvent.click(confirmButton);
-    expect(await screen.findByRole('alert')).toHaveTextContent(SERVER_ERROR_MESSAGE);
+    await waitFor(() => expect(confirmButton).toHaveFocus());
 
     confirmButton.blur();
     await queryClient.invalidateQueries({ queryKey: interviewRoundKeys.detail(ROUND_ID) });
@@ -2309,7 +2341,7 @@ describe('라운드 현황 다듬기 — 포커스 스크롤 분기', () => {
     try {
       renderDashboard();
       await screen.findByText('배정 검토 중');
-      await userEvent.click(screen.getByRole('button', { name: /^확정$/ }));
+      await pressConfirm();
 
       const banner = await screen.findByRole('group', { name: '확정 1차 면접' });
       await waitFor(() => expect(banner).toHaveFocus());
@@ -2678,8 +2710,8 @@ describe('라운드 현황 후속 — 확정 409 창 높이', () => {
 
     renderDashboard();
     await screen.findByText('배정 검토 중');
-    await userEvent.click(screen.getByRole('button', { name: /^확정$/ }));
-    const dialog = await screen.findByRole('dialog');
+    await pressConfirm();
+    const dialog = await screen.findByRole('dialog', { name: '미처리 지원자가 있습니다' });
     // 첫 포커스는 목록 영역(첫 포커스 가능 요소) — 읽는 순서(제목 → 설명 → 목록 → 버튼)와 맞고 파괴 동작이 아니다(의도).
     await waitFor(() => expect(within(dialog).getByRole('region', { name: '미처리 지원자' })).toHaveFocus());
     await userEvent.click(within(dialog).getByRole('button', { name: /강제 확정/ }));

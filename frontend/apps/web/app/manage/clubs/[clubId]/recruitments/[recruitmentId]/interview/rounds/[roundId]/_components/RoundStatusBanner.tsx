@@ -16,6 +16,8 @@ import { isDecidedApplicationResult } from './memberStatusLabels';
 
 /** 상태 배너의 id — 확정·라운드 취소가 성공해 누른 버튼([확정]·동작 막대)이 사라진 뒤 포커스를 받는 자리다(RoundDashboard 의 포커스 표지). */
 export const ROUND_STATUS_BANNER_ID = 'round-status-banner';
+/** [확정] 버튼의 id(데스크탑 배너·모바일 아래 바 중 하나만 그려진다) — 확인 창이 미처리 지원자 창으로 바뀐 뒤 취소하면 돌아갈 자리다. */
+export const ROUND_CONFIRM_BUTTON_ID = 'round-confirm-button';
 
 type RoundStatusBannerProps = {
   detail: InterviewRoundDetail;
@@ -78,6 +80,7 @@ export function RoundStatusBanner({
           {/* 확정 — ASSIGNING */}
           {status === 'ASSIGNING' && (
             <button
+              id={ROUND_CONFIRM_BUTTON_ID}
               type="button"
               onClick={onConfirm}
               disabled={confirmPending}

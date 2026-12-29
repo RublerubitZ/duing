@@ -492,16 +492,30 @@ describe('라운드 상세 모바일 — 아래 바', () => {
     expect(screen.getByRole('dialog', { name: '이준호 제외' })).toHaveAttribute('data-bottom-bar');
   });
 
-  it('다른 운영진이 단계를 바꿔 확정이 그 자리에 오면 직후의 누름을 삼킨다', async () => {
-    const queryClient = await renderRound('COLLECTING');
+  it('확정은 확인 창을 거치고, 막 열린 창은 두 번 두드린 누름을 확정으로 받지 않는다', async () => {
+    await renderRound('ASSIGNING');
     server.use(http.post('*/leader/interview-rounds/30/confirm', recorded({ assignedMemberCount: 1 })));
-    round = { ...round, status: 'ASSIGNING' };
-    await act(() => queryClient.invalidateQueries());
-    fireEvent.click(await screen.findByRole('button', { name: '확정' }));
+    tap(button('확정'));
+    fireEvent.click(button('확정하기'));
     await settle();
     expect(requests).toEqual([]);
-    tap(button('확정'));
+    tap(button('확정하기'));
     expect(await screen.findByText('확정 완료 — 1명 알림')).toBeInTheDocument();
+    expect(actionPaths()).toEqual(['POST /leader/interview-rounds/30/confirm']);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('확인 창을 연 사이 다른 운영진이 먼저 확정했으면 창 안에 까닭이 남고, 닫으면 맨 위 카드로 간다', async () => {
+    const queryClient = await renderRound('ASSIGNING');
+    server.use(http.post('*/leader/interview-rounds/30/confirm', recorded()));
+    tap(button('확정'));
+    round = { ...round, status: 'SCHEDULED' };
+    await act(() => queryClient.invalidateQueries());
+    failure = '이미 확정된 라운드입니다.';
+    tap(button('확정하기'));
+    expect(await within(screen.getByRole('dialog')).findByRole('alert')).toHaveTextContent(failure);
+    tap(button('취소'));
+    await waitFor(() => expect(screen.getByRole('group', { name: '확정 1차 면접' })).toHaveFocus());
   });
 
   it('확정이 거절돼 뜬 창은 두 번 두드린 누름을 강제 확정으로 받지 않고, 강제 확정 뒤 포커스는 맨 위 카드로 간다', async () => {
@@ -525,6 +539,7 @@ describe('라운드 상세 모바일 — 아래 바', () => {
       }),
     );
     tap(button('확정'));
+    tap(button('확정하기'));
     const force = await screen.findByRole('button', { name: '강제 확정 (미처리 1명 제외)' });
     fireEvent.click(force);
     await settle();
@@ -534,21 +549,12 @@ describe('라운드 상세 모바일 — 아래 바', () => {
     expect(forces).toHaveLength(2);
   });
 
-  it('자동배정은 확인 창을 거쳐 한 번 보내고, 확정을 보내는 동안에는 바의 다른 버튼을 누를 수 없다', async () => {
+  it('자동배정은 확인 창을 거쳐 한 번 보낸다', async () => {
     await renderRound('ASSIGNING');
     tap(button('자동배정 실행'));
     tap(button('재실행'));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(actionPaths()).toEqual(['POST /leader/interview-rounds/30/auto-assign']);
-
-    let release: () => void = () => {};
-    const gate = new Promise<void>((resolve) => { release = resolve; });
-    server.use(http.post('*/leader/interview-rounds/30/confirm', async () => { await gate; return json({ assignedMemberCount: 1 }); }));
-    tap(button('확정'));
-    await waitFor(() => expect(button('라운드 관리')).toBeDisabled());
-    expect(button('자동배정 실행')).toBeDisabled();
-    release();
-    expect(await screen.findByText('확정 완료 — 1명 알림')).toBeInTheDocument();
   });
 
   it('폰을 돌려 데스크탑 폭이 돼도 연 시트와 적던 값이 남는다', async () => {
