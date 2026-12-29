@@ -254,7 +254,7 @@ export default function ClubMembersPage({
 
       {members === undefined ? (
         <ListLoadError
-          message="부원 목록을 불러오지 못했어요"
+          message="부원 목록을 불러오지 못했어요."
           onRetry={() => {
             markRetry();
             void membersQuery.refetch();

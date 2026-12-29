@@ -73,7 +73,7 @@ function expectNoEmptyGuideOrCreateLink() {
 describe('RecruitmentsPage — 조회 실패', () => {
   it.each([
     ['서버 오류(500)', serverError],
-    ['오프라인', () => HttpResponse.error()],
+    ['네트워크 오류', () => HttpResponse.error()],
   ])('첫 조회가 실패하면(%s) 빈 안내·새 모집 버튼 대신 실패 안내를 그린다', async (_failure, respond) => {
     server.use(http.get(RECRUITMENTS_URL, respond));
     renderPage();
@@ -83,6 +83,7 @@ describe('RecruitmentsPage — 조회 실패', () => {
       screen.getByText('인터넷 연결을 확인하고 다시 시도해 주세요. 진행 중인 모집은 그대로 있습니다.'),
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '다시 시도' })).toHaveAccessibleDescription(FAILURE_MESSAGE);
+    expect(screen.getByText(FAILURE_MESSAGE).parentElement?.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
     expectNoEmptyGuideOrCreateLink();
   });
 
@@ -115,6 +116,33 @@ describe('RecruitmentsPage — 조회 실패', () => {
     expect(screen.queryByText(FAILURE_MESSAGE)).not.toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: /새 모집 만들기/ })).toHaveLength(2);
     expect(screen.getByRole('heading', { level: 1, name: '모집 관리' })).toHaveFocus();
+  });
+
+  it('다시 시도가 또 실패하면 버튼이 풀리고 포커스는 그 버튼에 남는다', async () => {
+    server.use(http.get(RECRUITMENTS_URL, serverError));
+    renderPage();
+    const retryButton = await screen.findByRole('button', { name: '다시 시도' });
+    let openGate: () => void = () => undefined;
+    const gateOpened = new Promise<void>((resolve) => {
+      openGate = resolve;
+    });
+    server.use(
+      http.get(RECRUITMENTS_URL, async () => {
+        await gateOpened;
+        return serverError();
+      }),
+    );
+
+    await userEvent.click(retryButton);
+    expect(retryButton).toHaveAttribute('aria-disabled', 'true');
+
+    openGate();
+
+    await waitFor(() => expect(retryButton).toHaveAccessibleName('다시 시도'));
+    expect(retryButton).not.toHaveAttribute('aria-disabled');
+    expect(retryButton).toHaveFocus();
+    expect(screen.getByText(FAILURE_MESSAGE)).toBeInTheDocument();
+    expectNoEmptyGuideOrCreateLink();
   });
 
   // 재시도 대기 뒤 탭이 가려져 있으면 TanStack 이 멈춘다(fetchStatus 'paused') — 그동안 isLoading·isFetching 은 거짓이다.

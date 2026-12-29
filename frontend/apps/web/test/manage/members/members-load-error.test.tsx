@@ -19,7 +19,7 @@ import { ToastProvider } from '@/app/_components/toast/ToastProvider';
 
 const CLUB_ID = 7;
 const MEMBERS_URL = `*/clubs/${CLUB_ID}/members`;
-const FAILURE_MESSAGE = '부원 목록을 불러오지 못했어요';
+const FAILURE_MESSAGE = '부원 목록을 불러오지 못했어요.';
 const apiClient = createApiClient({ baseUrl: 'http://localhost:8080/api/v1' });
 
 const clubMember: ClubMember = {
@@ -101,13 +101,15 @@ function expectNoListDerivedContent() {
 describe('ClubMembersPage — 조회 실패', () => {
   it.each([
     ['서버 오류(500)', serverError],
-    ['오프라인', () => HttpResponse.error()],
+    ['네트워크 오류', () => HttpResponse.error()],
   ])('첫 조회가 실패하면(%s) 0명 명단 대신 실패 안내를 그리고, 명단과 무관한 버튼은 남긴다', async (_failure, respond) => {
     server.use(http.get(MEMBERS_URL, respond));
     renderPage();
 
     expect(await screen.findByText(FAILURE_MESSAGE)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '다시 시도' })).toHaveAccessibleDescription(FAILURE_MESSAGE);
+    // 안내 아이콘은 설명이 있는 자리(모집 관리)에만 둔다.
+    expect(screen.getByText(FAILURE_MESSAGE).parentElement?.querySelector('svg')).toBeNull();
     expectNoListDerivedContent();
     expect(screen.getByRole('button', { name: '부원 초대' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '가입 요청' })).toBeInTheDocument();
@@ -143,8 +145,35 @@ describe('ClubMembersPage — 조회 실패', () => {
     expect(screen.getByRole('heading', { level: 1, name: '부원 관리' })).toHaveFocus();
   });
 
-  // 재시도 대기 뒤 탭이 가려져 있으면 TanStack 이 멈춘다(fetchStatus 'paused') — 그동안 isLoading 은 거짓이다.
-  it('첫 조회가 재시도 대기에서 멈춰 있으면(탭을 가림) 0명 명단이 아니라 로딩을 둔다', async () => {
+  it('다시 시도가 또 실패하면 버튼이 풀리고 포커스는 그 버튼에 남는다', async () => {
+    server.use(http.get(MEMBERS_URL, serverError));
+    renderPage();
+    const retryButton = await screen.findByRole('button', { name: '다시 시도' });
+    let openGate: () => void = () => undefined;
+    const gateOpened = new Promise<void>((resolve) => {
+      openGate = resolve;
+    });
+    server.use(
+      http.get(MEMBERS_URL, async () => {
+        await gateOpened;
+        return serverError();
+      }),
+    );
+
+    await userEvent.click(retryButton);
+    expect(retryButton).toHaveAttribute('aria-disabled', 'true');
+
+    openGate();
+
+    await waitFor(() => expect(retryButton).toHaveAccessibleName('다시 시도'));
+    expect(retryButton).not.toHaveAttribute('aria-disabled');
+    expect(retryButton).toHaveFocus();
+    expect(screen.getByText(FAILURE_MESSAGE)).toBeInTheDocument();
+    expectNoListDerivedContent();
+  });
+
+  // 재시도 대기 뒤 탭이 가려져 있으면 TanStack 이 멈춘다(fetchStatus 'paused') — 그동안 isLoading·isFetching 은 거짓이다.
+  it('재시도 대기에서 멈춰 있어도(탭을 가림) 첫 조회는 로딩, 다시 시도는 잠긴 버튼으로 남는다', async () => {
     server.use(http.get(MEMBERS_URL, serverError));
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: 1, retryDelay: 0, networkMode: 'always', refetchOnWindowFocus: false } },
@@ -152,15 +181,26 @@ describe('ClubMembersPage — 조회 실패', () => {
     focusManager.setFocused(false);
     renderPage(queryClient);
 
-    await waitFor(() => {
-      expect(queryClient.getQueryState(clubQueryKeys.members(CLUB_ID))?.fetchStatus).toBe('paused');
-      expect(queryClient.isFetching({ predicate: (query) => query.state.fetchStatus === 'fetching' })).toBe(0);
-    });
+    const waitForPause = () =>
+      waitFor(() => {
+        expect(queryClient.getQueryState(clubQueryKeys.members(CLUB_ID))?.fetchStatus).toBe('paused');
+        expect(queryClient.isFetching({ predicate: (query) => query.state.fetchStatus === 'fetching' })).toBe(0);
+      });
+
+    await waitForPause();
     expect(screen.getByRole('status', { name: '부원 목록 불러오는 중' })).toBeInTheDocument();
     expectNoListDerivedContent();
 
     act(() => focusManager.setFocused(true));
-    expect(await screen.findByText(FAILURE_MESSAGE)).toBeInTheDocument();
+    const retryButton = await screen.findByRole('button', { name: '다시 시도' });
+    act(() => focusManager.setFocused(false));
+    await userEvent.click(retryButton);
+
+    await waitForPause();
+    expect(retryButton).toHaveAccessibleName('다시 불러오는 중');
+    expect(retryButton).toHaveAttribute('aria-disabled', 'true');
+    expect(retryButton).toHaveFocus();
+    expectNoListDerivedContent();
   });
 
   it('받은 명단이 있으면 재조회가 실패해도 명단과 내려받기를 그대로 둔다', async () => {
