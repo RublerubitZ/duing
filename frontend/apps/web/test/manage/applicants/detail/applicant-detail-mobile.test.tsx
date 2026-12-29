@@ -216,8 +216,9 @@ describe('지원자 상세 — 모바일', () => {
     expect(statusButton()).toHaveFocus();
   });
 
-  it('면접 대상도 시트를 둔 채 확인을 거쳐야 요청이 나간다', async () => {
+  it('면접 대상도 시트를 둔 채 확인을 거쳐야 요청이 나가고, 끝나면 초점이 버튼으로 돌아온다', async () => {
     await renderDetail();
+    statusButton().focus();
     const sheet = await openSheet();
     fireEvent.click(within(sheet).getByRole('button', { name: /^면접 대상/ }));
     const confirmButton = await screen.findByRole('button', { name: '면접 대상 선정' });
@@ -232,6 +233,7 @@ describe('지원자 상세 — 모바일', () => {
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(statusRequests).toEqual([{ status: 'INTERVIEW_PENDING' }]);
+    await waitFor(() => expect(statusButton()).toHaveFocus());
   });
 
   it('합격은 확인을 거친다 — 취소하면 시트로 돌아오고, 확정하면 둘 다 닫히고 바가 초점을 받는다', async () => {
