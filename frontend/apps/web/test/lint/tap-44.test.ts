@@ -25,11 +25,11 @@ describe('.tap-44 — 모바일 누르는 범위', () => {
       )
       .filter((path) => /\.tsx?$/.test(path))
       .map((path) => ({ path, source: readFileSync(join(WEB_ROOT, path), 'utf-8') }))
-      // 클래스를 여러 줄로 나눠 쓴 곳도 잡도록 줄이 아니라 파일 단위로 본다.
+      // 클래스를 여러 줄로 나눠 쓴 곳도 잡도록 tap-44 를 쓰는 파일의 모든 줄을 본다.
       .filter(({ source }) => /\btap-44\b/.test(source))
-      .flatMap(({ path, source }) =>
-        [...source.matchAll(/(?<!max-md:)\bbefore:-?(?:inset|top|right|bottom|left)[^\s'"`]*/g)].map(([found]) => `${path} ${found}`),
-      );
+      .flatMap(({ path, source }) => source.split('\n').map((line) => ({ path, line })))
+      // before:absolute 가 있는 줄은 tap-44 가 아니라 자기 가짜 요소를 직접 그리는 버튼이다.
+      .filter(({ line }) => !line.includes('before:absolute') && /(?<!max-md:)\bbefore:-?(?:inset|top|right|bottom|left)/.test(line));
 
     expect(leaks).toEqual([]);
   });
