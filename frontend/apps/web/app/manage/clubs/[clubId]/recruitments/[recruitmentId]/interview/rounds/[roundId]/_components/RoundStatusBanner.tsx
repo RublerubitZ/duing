@@ -82,6 +82,7 @@ export function RoundStatusBanner({
             <button
               id={ROUND_CONFIRM_BUTTON_ID}
               type="button"
+              aria-haspopup="dialog"
               onClick={onConfirm}
               disabled={confirmPending}
               className="inline-flex items-center gap-1.5 rounded-md bg-ink px-3 py-1.5 text-sm font-medium text-white hover:bg-ink-deep disabled:opacity-50"
