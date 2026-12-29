@@ -71,7 +71,7 @@ export function ClubRosterAccordion({ clubId, clubName }: { clubId: number; club
               <p>동아리원 명단을 불러오지 못했어요.</p>
               <button
                 type="button"
-                className="btn btn-ghost btn-sm mt-1.5"
+                className="btn btn-ghost btn-sm mt-1.5 max-md:min-h-11"
                 onClick={() => void membersQuery.refetch()}
               >
                 다시 시도

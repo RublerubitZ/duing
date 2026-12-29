@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, ArrowRight, Check, ChevronDown, Copy, Ellipsis } from 'lucide-react';
 
@@ -9,6 +9,7 @@ import type { SubmissionCandidateBooking } from '@duing/types';
 
 import { ActionItem, ActionSheet } from '@/app/_components/ActionSheet';
 import { cn } from '@/app/_lib/cn';
+import { DOUBLE_TAP_MS } from '@/app/_lib/doubleTapGuard';
 import { toRoute } from '@/app/_lib/route';
 import { useGuardedRouter } from '@/app/_lib/useGuardedRouter';
 import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
@@ -43,6 +44,8 @@ export function TranscribeCockpitPage({ batchId }: { batchId: number }) {
   const isBelowMd = useIsBelowMd();
   // 모바일에서만 여는 시트 — 건 고르기와 제출 목록 관리(⋯). 한 번에 하나만 열린다.
   const [sheet, setSheet] = useState<'pick' | 'manage' | null>(null);
+  const [copyFailed, setCopyFailed] = useState(false);
+  const completedAtRef = useRef(0);
   // 콕핏은 전 건 작성 후 바로 완료 처리까지 이어지는 화면이다(감사 #12) — 상세 페이지와 같은 훅.
   // 스킵 0 은 즉시 이력 탭으로, 스킵 있으면 결과 Dialog 를 보여준 뒤 닫을 때 이동한다.
   const batchActions = useSubmissionBatchActions({
@@ -82,9 +85,24 @@ export function TranscribeCockpitPage({ batchId }: { batchId: number }) {
     if (nextIdx !== -1) setCursor(nextIdx);
   };
 
+  // 모바일은 완료 버튼이 같은 자리에 남는다 — 두 번 두드리면 옮겨 쓰지 않은 다음 건까지 완료된다.
+  const handleCompleteClick = () => {
+    if (isBelowMd && Math.abs(Date.now() - completedAtRef.current) < DOUBLE_TAP_MS) return;
+    completedAtRef.current = Date.now();
+    completeCurrent();
+  };
+
   // 복사하지 못했으면 시트를 남긴다 — 닫으면 복사된 줄 알고 예전 내용을 붙여넣는다.
-  const copyAndCloseSheet = (text: string) =>
-    void navigator.clipboard?.writeText(text).then(() => setSheet(null)).catch(() => undefined);
+  const copyAndCloseSheet = async (text: string) => {
+    setCopyFailed(false);
+    try {
+      if (!navigator.clipboard) throw new Error('clipboard unavailable');
+      await navigator.clipboard.writeText(text);
+      setSheet(null);
+    } catch {
+      setCopyFailed(true);
+    }
+  };
 
   // Enter = 작성완료·다음. 단, 포커스가 상호작용 요소(버튼·링크·입력)에 있으면 그 요소의 기본 동작
   // (엔터=클릭)을 살린다 — 이 화면은 대부분 버튼이라, 무조건 preventDefault 하면 포커스된 버튼
@@ -136,7 +154,7 @@ export function TranscribeCockpitPage({ batchId }: { batchId: number }) {
   ) : (
     <button
       type="button"
-      onClick={completeCurrent}
+      onClick={handleCompleteClick}
       className="btn btn-primary btn-sm bg-ink-deep hover:bg-ink max-md:whitespace-nowrap max-md:px-2"
     >
       <Check size={15} strokeWidth={3} />작성완료 · 다음
@@ -424,7 +442,10 @@ export function TranscribeCockpitPage({ batchId }: { batchId: number }) {
               type="button"
               aria-label="제출 목록 관리"
               aria-haspopup="dialog"
-              onClick={() => setSheet('manage')}
+              onClick={() => {
+                setCopyFailed(false);
+                setSheet('manage');
+              }}
               className="grid h-12 w-12 place-items-center rounded-md border border-line text-charcoal-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
             >
               <Ellipsis size={20} aria-hidden />
@@ -463,6 +484,11 @@ export function TranscribeCockpitPage({ batchId }: { batchId: number }) {
           busy={isBatchBusy}
           onClose={() => setSheet(null)}
         >
+          {copyFailed && (
+            <p role="alert" className="text-sm text-coral-deep">
+              복사하지 못했어요. 다시 눌러 주세요.
+            </p>
+          )}
           <div className="flex flex-col">
             <ActionItem
               label="CSV"
@@ -474,13 +500,13 @@ export function TranscribeCockpitPage({ batchId }: { batchId: number }) {
               label="한 줄 복사"
               result="지금 건을 양식 순서대로 탭으로 나눠 복사합니다"
               locked={isBatchBusy}
-              onClick={() => copyAndCloseSheet(toTabLine(record))}
+              onClick={() => void copyAndCloseSheet(toTabLine(record))}
             />
             <ActionItem
               label="전체 양식 복사"
               result="지금 건을 ‘이름표: 값’ 여러 줄로 복사합니다"
               locked={isBatchBusy}
-              onClick={() => copyAndCloseSheet(toFormBlock(record))}
+              onClick={() => void copyAndCloseSheet(toFormBlock(record))}
             />
             {isReviewing && (
               <ActionItem

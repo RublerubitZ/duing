@@ -3,6 +3,7 @@
 import { ActionSheet } from '@/app/_components/ActionSheet';
 import { bookingDateLabel, bookingTimeLabel } from '@/app/_lib/bookingDisplay';
 import { cn } from '@/app/_lib/cn';
+import { DoubleTapGuard } from '@/app/_lib/doubleTapGuard';
 
 import type { FacilityGroup } from '../_lib/hwpFields';
 
@@ -40,6 +41,8 @@ export function RecordPickerSheet({
       descriptionClassName="[overflow-wrap:anywhere]"
       onClose={onClose}
     >
+      {/* 시설을 바꾸면 건 수에 따라 시트 높이가 달라져, 둘째 탭이 그 자리에 온 건이나 체크에 떨어진다. */}
+      <DoubleTapGuard key={facilityIndex} />
       <div role="group" aria-label="시설" className="flex flex-wrap gap-2">
         {groups.map((group, index) => (
           <button

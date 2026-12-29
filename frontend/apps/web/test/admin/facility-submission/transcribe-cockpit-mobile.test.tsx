@@ -219,6 +219,20 @@ describe('제출 정보 보기 — 모바일', () => {
     expect(savedProgress()).toEqual([1]);
   });
 
+  it('작성완료 · 다음을 두 번 두드려도 한 건만 완료한다', async () => {
+    bookings = [booking(1), booking(2, { reservationDate: '2027-01-08' }), booking(3, { reservationDate: '2027-01-12' })];
+    await renderPage();
+
+    await press(bar(), '작성완료 · 다음');
+    await press(bar(), '작성완료 · 다음');
+    expect(savedProgress()).toEqual([1]);
+    expect(recordCell()).toHaveTextContent('2 / 3건');
+
+    passDoubleTapWindow();
+    await press(bar(), '작성완료 · 다음');
+    expect(savedProgress()).toEqual([1, 2]);
+  });
+
   it('다시 받기에 실패하면 아래 바가 사라지고 CSV·완료 처리는 머리글로 돌아온다', async () => {
     const queryClient = await renderPage();
     const sheet = await openManage();
@@ -244,6 +258,10 @@ describe('건 고르기 시트', () => {
     await press(sheet, '공동연습실(1) 0/1');
     expect(sheet).toBeInTheDocument();
     expect(within(sheet).getAllByRole('listitem')).toHaveLength(1);
+    // 시트 높이가 바뀌어 둘째 탭이 체크에 떨어져도 완료로 바뀌지 않는다.
+    fireEvent.click(within(sheet).getByRole('checkbox'));
+    expect(savedProgress()).toEqual([1]);
+    passDoubleTapWindow();
     await press(sheet, /1월 8일 \(금\) 19:00~21:00/);
 
     await waitFor(() => expect(sheet).not.toBeInTheDocument());
@@ -295,14 +313,13 @@ describe('제출 목록 관리 시트', () => {
     await waitFor(() => expect(within(bar()).getByRole('button', { name: '제출 목록 관리' })).toHaveFocus());
   });
 
-  it('복사하지 못하면 시트를 닫지 않는다', async () => {
+  it('복사하지 못하면 시트를 닫지 않고 알린다', async () => {
     const writeText = stubClipboard(vi.fn().mockRejectedValue(new Error('denied')));
     await renderPage();
     const sheet = await openManage();
     await press(sheet, /^한 줄 복사/);
-    await act(() => Promise.resolve());
+    expect(await within(sheet).findByRole('alert')).toHaveTextContent('복사하지 못했어요');
     expect(writeText).toHaveBeenCalledTimes(1);
-    expect(sheet).toBeInTheDocument();
   });
 
   it('CSV 는 받는 동안 시트를 두고 항목을 잠그고, 다 받으면 닫는다', async () => {
