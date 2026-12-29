@@ -3,6 +3,11 @@ import { describe, expect, it, vi } from 'vitest';
 import type { AdminClubSummary } from '@duing/types';
 import { PENDING_CLEANUP_ACTION_LABEL, STATUS_ACTIONS, type StatusAction } from '../../../app/admin/clubs/_lib/clubStatus';
 import { AdminClubStatusChangeDialog } from '../../../app/admin/clubs/_components/AdminClubStatusChangeDialog';
+import { describeUnsavedClose } from '../../shared/describeUnsavedClose';
+
+vi.mock('@/app/_lib/useGuardedRouter', () => ({
+  useGuardedRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+}));
 
 /* ── 테스트 데이터 헬퍼 ───────────────────────────────────────── */
 function makeClub(overrides: Partial<AdminClubSummary> = {}): AdminClubSummary {
@@ -143,6 +148,24 @@ describe('AdminClubStatusChangeDialog', () => {
 
     expect(screen.getByText(/'결과 미발표'로 남고/)).toBeInTheDocument();
     expect(screen.getByText(/재활성하면 운영진이 결과를 확정할 수 있습니다/)).toBeInTheDocument();
+  });
+});
+
+describe('거절 사유 창', () => {
+  describeUnsavedClose({
+    renderWindow: ({ isPending, onClose, onDone }) => (
+      <AdminClubStatusChangeDialog
+        club={makeClub()}
+        action={makeAction()}
+        isPending={isPending}
+        errorMessage={null}
+        onConfirm={onDone}
+        onCancel={onClose}
+      />
+    ),
+    inputName: '거절 사유',
+    closeButtonName: '취소',
+    submit: (user) => user.click(screen.getByRole('button', { name: '거절' })),
   });
 });
 
