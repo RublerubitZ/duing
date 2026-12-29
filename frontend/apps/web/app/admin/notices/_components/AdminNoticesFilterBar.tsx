@@ -101,7 +101,7 @@ export function AdminNoticesFilterBar({
       <label
         id={expiredId}
         className={cn(
-          'inline-flex items-center gap-1.5 text-[13px] text-charcoal-2 max-md:min-h-11 max-md:w-full',
+          'inline-flex items-center gap-1.5 text-[13px] text-charcoal-2 max-md:min-h-11 max-md:w-full max-md:accent-ink',
           !isFilterOpen && 'max-md:hidden',
         )}
       >
