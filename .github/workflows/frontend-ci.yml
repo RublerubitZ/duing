@@ -78,14 +78,11 @@ jobs:
         run: pnpm test
 
   # 인증 초기 상태 E2E — 백엔드 없이 API 를 목으로 답하는 유일한 스펙이라 CI 에서 돌릴 수 있다.
-  # 관찰 기간(머지 뒤 2주)이라 실패해도 Gate 를 막지 않는다. 필수로 바꿀 때는 아래 continue-on-error 한 줄만 지운다
-  # (판단 기준·집계: #1877). 필수 체크는 계속 Gate 하나다.
-  # 관찰 중에도 Gate 는 이 잡이 끝나야 결론을 낸다 — 단계 시간 제한 합(45분) + 여유(5분) = 잡 제한(50분)으로 묶는다.
-  # 잡 시간 초과로 끝나면 continue-on-error 로 가려지는지 확인되지 않았으므로 단계 제한이 먼저 끊게 둔다.
+  # 실패하면 Gate 가 막힌다(2주 관찰 231회 동안 흔들림 0건으로 전환 — #1877). 필수 체크는 계속 Gate 하나다.
+  # Gate 는 이 잡이 끝나야 결론을 낸다 — 단계 시간 제한 합(45분) + 여유(5분) = 잡 제한(50분)으로 묶어 단계 제한이 먼저 끊게 둔다.
   e2e:
     name: E2E (auth-initial)
     runs-on: ubuntu-latest
-    continue-on-error: true
     timeout-minutes: 50
     defaults:
       run:
@@ -204,7 +201,7 @@ jobs:
             echo '### E2E observation failure'
             echo "- 분류: \`$category\` (실패 단계: \`$failed_step\`)"
             echo "- 실행: $RUN_URL"
-            echo '- 관찰 기간이라 Gate 는 막지 않는다. 분류·판단 기준: 추적 이슈'
+            echo '- 분류·판단 기준: https://github.com/RublerubitZ/duing/issues/1877'
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload E2E traces
