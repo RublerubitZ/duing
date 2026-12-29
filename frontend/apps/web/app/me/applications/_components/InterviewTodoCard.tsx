@@ -29,6 +29,7 @@ export function InterviewTodoCards({ todos, onOpen }: InterviewTodoCardsProps) {
       {todos.map((todo, index) => (
         <button
           key={todo.applicationId}
+          id={`interview-todo-${todo.applicationId}`}
           type="button"
           onClick={() => onOpen(todo)}
           className="tap-card flex w-full items-center gap-3 rounded-lg bg-ink p-4 text-left text-paper forced-colors:border"
@@ -58,13 +59,12 @@ type InterviewTodoRespondModalProps = {
 /** 할 일 카드에서 연 시간 고르기 창 — 화면을 돌려 PC 폭이 돼 카드가 사라져도 쓰던 글이 남게 카드 밖에서 띄운다. */
 export function InterviewTodoRespondModal({ todo, onClose }: InterviewTodoRespondModalProps) {
   const { data: interviewView } = useMyInterviewQuery(todo.applicationId);
-  if (!interviewView?.slots) return null;
   return (
     <RespondAvailabilityModal
       onClose={onClose}
       applicationId={todo.applicationId}
       clubName={todo.clubName}
-      slots={interviewView.slots}
+      slots={interviewView?.slots ?? null}
     />
   );
 }

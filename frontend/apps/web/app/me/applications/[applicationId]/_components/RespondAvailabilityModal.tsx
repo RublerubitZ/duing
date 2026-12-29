@@ -27,7 +27,8 @@ type Props = {
   onClose: () => void;
   applicationId: number;
   clubName: string;
-  slots: ApplicantInterviewSelectableSlot[];
+  /** null 은 더는 고를 시간이 없는 단계 — 아직 보낸 적이 없으면 스스로 닫는다 */
+  slots: ApplicantInterviewSelectableSlot[] | null;
   initialNoSlot?: boolean;
   initialAlternativeText?: string | null;
 };
@@ -36,11 +37,17 @@ export function RespondAvailabilityModal({
   onClose,
   applicationId,
   clubName,
-  slots,
+  slots: latestSlots,
   initialNoSlot,
   initialAlternativeText,
 }: Props) {
   const isMobile = useIsMobileExplore();
+  const respondMutation = useRespondAvailabilityMutation(applicationId);
+  // 한 번 보낸 뒤로는 창이 새 조회를 따라가지 않는다 — 409 로 거절되면 조회를 새로 받는데, 그 답이 서버 문구와 쓰던 글을 지우면 안 된다.
+  const followsServer = respondMutation.isIdle;
+  const [slots, setSlots] = useState(latestSlots ?? []);
+  if (followsServer && latestSlots !== null && latestSlots !== slots) setSlots(latestSlots);
+
   // 서버 phase 의 selected 로 초기 선택 상태 구성 (프리필).
   const initialSelected = slots.filter((slot) => slot.selected).map((slot) => slot.slotId);
 
@@ -49,7 +56,6 @@ export function RespondAvailabilityModal({
   const [alternativeText, setAlternativeText] = useState(initialAlternativeText ?? '');
   const [inlineError, setInlineError] = useState<string | null>(null);
 
-  const respondMutation = useRespondAvailabilityMutation(applicationId);
   const dialogRef = useRef<HTMLDivElement | null>(null);
 
   const { requestClose, overlayProps, closeDialogs } = useFormModalClose({
@@ -63,11 +69,16 @@ export function RespondAvailabilityModal({
 
   // 서버 응답이 바뀌면 그 값으로 다시 채운다.
   useEffect(() => {
+    if (!followsServer) return;
     setSelectedSlotIds(slots.filter((s) => s.selected).map((s) => s.slotId));
     setNoSlotToggle(initialNoSlot ?? false);
     setAlternativeText(initialAlternativeText ?? '');
     setInlineError(null);
-  }, [slots, initialNoSlot, initialAlternativeText]);
+  }, [followsServer, slots, initialNoSlot, initialAlternativeText]);
+
+  useEffect(() => {
+    if (followsServer && latestSlots === null) onClose();
+  }, [followsServer, latestSlots, onClose]);
 
   // 진입 시 첫 인터랙티브 요소 autofocus.
   useEffect(() => {

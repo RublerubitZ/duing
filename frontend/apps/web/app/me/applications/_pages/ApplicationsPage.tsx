@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 
 import { notFound } from 'next/navigation';
 
@@ -185,21 +185,38 @@ export function ApplicationsPage({ defaultOpenId = null }: Props) {
 
   // 할 일은 모바일에서만 보인다 — PC 에서는 조회도 하지 않는다.
   const isMobile = useIsMobileExplore();
+  // 닫은 뒤에도 남겨 포커스를 돌려줄 자리를 찾는다.
   const [respondingTodo, setRespondingTodo] = useState<InterviewTodo | null>(null);
+  const [isResponding, setIsResponding] = useState(false);
   const interviewTargets = isMobile ? (applicationSummaries ?? []).filter(mayAwaitInterviewTime) : [];
   const interviewQueries = useMyInterviewsQueries(interviewTargets.map((summary) => summary.id));
+  const now = new Date();
   const interviewTodos = interviewTargets
     .flatMap<InterviewTodo>(({ id, clubName }, index) => {
       const interviewView = interviewQueries[index]?.data;
-      return interviewView?.phase === 'AVAILABILITY_REQUESTED' && interviewView.slots !== null
-        ? [{ applicationId: id, clubName, deadline: interviewView.availabilityDeadline }]
-        : [];
+      if (interviewView?.phase !== 'AVAILABILITY_REQUESTED' || interviewView.slots === null) return [];
+      const deadline = interviewView.availabilityDeadline;
+      // 받아 둔 조회는 마감이 지나도 요청 중이라고 말한다. 정각까지는 서버도 받는다.
+      if (deadline !== null && now > parseKstInstant(deadline)) return [];
+      return [{ applicationId: id, clubName, deadline }];
     })
     .sort((left, right) => (left.deadline ?? '9999').localeCompare(right.deadline ?? '9999'));
-  // 할 일 카드가 뒤늦게 끼어들어 목록이 밀리지 않게, 첫 답이 올 때까지 자리표시를 둔다.
-  // 실패한 조회는 다시 부르면 isLoading 으로 돌아가므로(상세 창을 열 때) isFetched 로 처음만 가른다.
+  // 할 일 카드가 뒤늦게 끼어들어 목록이 밀리지 않게, 첫 답이 올 때까지 자리표시를 둔다. 한 번 실패하면 재시도는 기다리지 않는다.
+  // 실패로 끝난 조회는 다시 부르면 isLoading·failureCount 가 처음으로 돌아가므로(상세 창을 열 때) isFetched 로 처음만 가른다.
   const showsListSkeleton =
-    listPending || interviewQueries.some((interviewQuery) => interviewQuery.isLoading && !interviewQuery.isFetched);
+    listPending ||
+    interviewQueries.some(({ isLoading: isFirstLoad, isFetched, failureCount }) => isFirstLoad && !isFetched && failureCount === 0);
+
+  // 할 일 카드로 연 창이 닫히면 그 카드로, 보내서 카드가 사라지면 그 지원의 줄로 포커스를 돌린다 — body 로 빠졌을 때만.
+  const respondingId = respondingTodo?.applicationId;
+  const isRespondingCardShown = interviewTodos.some((todo) => todo.applicationId === respondingId);
+  useEffect(() => {
+    if (respondingId === undefined || isResponding) return;
+    if (document.activeElement !== null && document.activeElement !== document.body) return;
+    const returnTarget =
+      document.getElementById(`interview-todo-${respondingId}`) ?? document.getElementById(`apply-row-${respondingId}`);
+    returnTarget?.focus({ preventScroll: true });
+  }, [respondingId, isResponding, isRespondingCardShown]);
 
   const openApplicationId = openId !== null ? Number(openId) : undefined;
   const { data: openDetail } = useMyApplicationDetailQuery(openApplicationId);
@@ -262,8 +279,22 @@ export function ApplicationsPage({ defaultOpenId = null }: Props) {
     <div className="duing min-h-dvh bg-cream">
       <ExploreNav slimOnMobile />
       <ApplyStatusHero />
-      {!showsListSkeleton && <InterviewTodoCards todos={interviewTodos} onOpen={setRespondingTodo} />}
-      <ApplyTopTabs active={selected} onToggle={toggleFilter} onSelectGroup={setSelected} counts={shownCounts} />
+      {!showsListSkeleton && (
+        <InterviewTodoCards
+          todos={interviewTodos}
+          onOpen={(todo) => {
+            setRespondingTodo(todo);
+            setIsResponding(true);
+          }}
+        />
+      )}
+      <ApplyTopTabs
+        active={selected}
+        onToggle={toggleFilter}
+        onSelectGroup={setSelected}
+        isListPending={showsListSkeleton}
+        counts={shownCounts}
+      />
 
       <section style={{ padding: `16px ${PAGE_PAD} 40px` }}>
         <div
@@ -306,7 +337,11 @@ export function ApplicationsPage({ defaultOpenId = null }: Props) {
                   key={app.id}
                   app={app}
                   todo={interviewTodos.find((todo) => String(todo.applicationId) === app.id)}
-                  onOpen={setOpenId}
+                  onOpen={(id) => {
+                    // 상세 창이 떠 있는 동안 할 일 카드가 사라져도 포커스를 창 뒤로 보내지 않는다.
+                    setRespondingTodo(null);
+                    setOpenId(id);
+                  }}
                 />
               ) : (
                 <ApplyRow
@@ -336,7 +371,9 @@ export function ApplicationsPage({ defaultOpenId = null }: Props) {
         detail={openDetail ?? null}
         onClose={() => setOpenId(null)}
       />
-      {respondingTodo && <InterviewTodoRespondModal todo={respondingTodo} onClose={() => setRespondingTodo(null)} />}
+      {respondingTodo && isResponding && (
+        <InterviewTodoRespondModal todo={respondingTodo} onClose={() => setIsResponding(false)} />
+      )}
     </div>
   );
 }

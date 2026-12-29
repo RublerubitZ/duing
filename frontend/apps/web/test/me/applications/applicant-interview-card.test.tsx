@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { setupServer } from 'msw/node';
 import { http, HttpResponse } from 'msw';
 import { createApiClient } from '@duing/api';
-import { ApiClientProvider } from '@duing/hooks';
+import { ApiClientProvider, interviewRoundKeys } from '@duing/hooks';
 import type { ApplicantInterviewView } from '@duing/types';
 import { ApplicantInterviewCard } from '@/app/me/applications/[applicationId]/_components/ApplicantInterviewCard';
 import { formModalClosers, settleHistory, unsavedConfirm } from '../../shared/formModalClose';
@@ -74,11 +74,14 @@ function renderCard() {
     );
   }
 
-  return render(
-    <Wrapper>
-      <ApplicantInterviewCard applicationId={APPLICATION_ID} clubName="코드브루" />
-    </Wrapper>,
-  );
+  return {
+    ...render(
+      <Wrapper>
+        <ApplicantInterviewCard applicationId={APPLICATION_ID} clubName="코드브루" />
+      </Wrapper>,
+    ),
+    queryClient,
+  };
 }
 
 describe('ApplicantInterviewCard', () => {
@@ -424,6 +427,40 @@ describe('ApplicantInterviewCard', () => {
     // dialog still in DOM
     expect(screen.getByRole('dialog', { hidden: true })).toBeInTheDocument();
   });
+
+  // 거절되면 조회를 새로 받는다 — 카드 단계가 바뀌거나 카드가 아예 사라져도 창의 문구와 쓰던 글은 남아야 한다.
+  it.each<ApplicantInterviewView['phase']>(['SCHEDULING', 'NOT_APPLICABLE'])(
+    '거절된 뒤 단계가 %s 로 바뀌어도 창에 서버 문구와 쓰던 글이 남는다',
+    async (nextPhase) => {
+      const user = userEvent.setup();
+      mockView({
+        phase: 'NO_SLOT_REPORTED',
+        availabilityDeadline: FUTURE_DEADLINE,
+        slots: BASE_SLOTS,
+        myAlternativeText: '주말은 모두 불가합니다.',
+        scheduledInterview: null,
+      });
+      mockRespond(409);
+      const { queryClient } = renderCard();
+      await user.click(await screen.findByRole('button', { name: '변경하기' }));
+      await user.type(screen.getByRole('textbox'), ' 평일은 돼요.');
+
+      const nextView: ApplicantInterviewView = {
+        phase: nextPhase,
+        availabilityDeadline: null,
+        slots: null,
+        myAlternativeText: null,
+        scheduledInterview: null,
+      };
+      mockView(nextView);
+      await user.click(screen.getByRole('button', { name: '저장' }));
+
+      await waitFor(() => expect(queryClient.getQueryData(interviewRoundKeys.myInterview(APPLICATION_ID))).toEqual(nextView));
+      await waitFor(() => expect(screen.queryByRole('button', { name: '변경하기' })).not.toBeInTheDocument());
+      expect(screen.getByRole('alert')).toHaveTextContent('응답 기간이 종료되었습니다.');
+      expect(screen.getByRole('textbox')).toHaveValue('주말은 모두 불가합니다. 평일은 돼요.');
+    },
+  );
 });
 
 describe('면접 시간 응답 창 닫기 — 쓰던 응답 보호', () => {

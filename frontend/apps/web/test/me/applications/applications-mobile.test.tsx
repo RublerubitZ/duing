@@ -13,7 +13,7 @@ import type { ApplicantInterviewView, ApplicationSummary, MyApplicationDetail } 
 import { ToastProvider } from '@/app/_components/toast/ToastProvider';
 import { ApplicationsPage } from '@/app/me/applications/_pages/ApplicationsPage';
 
-import { settleHistory } from '../../shared/formModalClose';
+import { settleHistory, unsavedConfirm } from '../../shared/formModalClose';
 import { stubViewport } from '../../shared/mobileViewport';
 
 vi.mock('next/navigation', () => ({ notFound: vi.fn() }));
@@ -49,6 +49,8 @@ const REQUESTED: ApplicantInterviewView = {
   scheduledInterview: null,
 };
 const RESPONDED: ApplicantInterviewView = { ...REQUESTED, phase: 'RESPONDED' };
+/** 회차가 배정 단계로 넘어가 더는 고를 시간이 없다. */
+const SCHEDULING: ApplicantInterviewView = { ...REQUESTED, phase: 'SCHEDULING', availabilityDeadline: null, slots: null };
 
 const DETAIL: MyApplicationDetail = {
   id: 1,
@@ -84,8 +86,8 @@ function mockApi(summaries: ApplicationSummary[], views: Record<number, () => Ap
   return interviewCalls;
 }
 
-function renderPage(defaultOpenId?: string) {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+function renderPage(defaultOpenId?: string, retry: number | false = false) {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry, retryDelay: 0 } } });
   const wrapper = ({ children }: { children: ReactNode }) => (
     <ApiClientProvider client={apiClient}>
       <QueryClientProvider client={queryClient}>
@@ -93,7 +95,7 @@ function renderPage(defaultOpenId?: string) {
       </QueryClientProvider>
     </ApiClientProvider>
   );
-  return render(<ApplicationsPage defaultOpenId={defaultOpenId} />, { wrapper });
+  return { ...render(<ApplicationsPage defaultOpenId={defaultOpenId} />, { wrapper }), queryClient };
 }
 
 const groupPills = () => screen.getByRole('group', { name: '지원 상태 묶음' });
@@ -155,6 +157,7 @@ describe('지원현황 모바일 — 할 일 카드', () => {
     expect(await findRow('코드브루')).toHaveTextContent('면접 대상');
     expect(await findRow('고정관념')).toHaveTextContent('면접 대상');
     expect(todoCards()).toEqual([]);
+    expect(groupPills()).not.toHaveClass('invisible');
     expect(interviewCalls.sort()).toEqual([1, 2]);
   });
 
@@ -170,11 +173,45 @@ describe('지원현황 모바일 — 할 일 카드', () => {
     await waitFor(() => expect(interviewCalls).toEqual([1]));
     expect(screen.getByLabelText('지원 내역 불러오는 중')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^코드브루/ })).not.toBeInTheDocument();
+    // 카드가 끼어들며 보이던 알약이 밀리지 않게 자리만 차지한다.
+    expect(groupPills()).toHaveClass('invisible');
 
     release(REQUESTED);
     await findRow('코드브루');
     expect(todoCards()).toHaveLength(1);
+    expect(groupPills()).not.toHaveClass('invisible');
     expect(screen.queryByLabelText('지원 내역 불러오는 중')).not.toBeInTheDocument();
+  });
+
+  it('면접 조회가 한 번 실패하면 재시도를 기다리지 않고 받은 목록을 보인다', async () => {
+    stubViewport(true);
+    // 첫 답은 실패, 재시도는 끝나지 않는다.
+    const retryCalls = mockApi([base], { 1: () => new Promise<ApplicantInterviewView>(() => {}) });
+    server.use(
+      http.get('*/applications/1/interview', () => HttpResponse.json({ ok: false, data: null, message: '실패' }, { status: 500 }), {
+        once: true,
+      }),
+    );
+    renderPage(undefined, 1);
+
+    expect(await findRow('코드브루')).toHaveTextContent('면접 대상');
+    await waitFor(() => expect(retryCalls).toEqual([1]));
+    expect(screen.queryByLabelText('지원 내역 불러오는 중')).not.toBeInTheDocument();
+  });
+
+  it('마감 시각이 지난 할 일은 카드도 시간 고르기 배지도 마감 문구도 없다 — 정각까지는 할 일이다', async () => {
+    stubViewport(true);
+    mockApi([base, { ...base, id: 2, clubName: '고정관념' }], {
+      1: () => ({ ...REQUESTED, availabilityDeadline: '2027-01-01T11:59:59' }),
+      2: () => ({ ...REQUESTED, availabilityDeadline: '2027-01-01T12:00:00' }),
+    });
+    renderPage();
+
+    const expiredRow = await findRow('코드브루');
+    expect(expiredRow).toHaveTextContent('면접 대상');
+    expect(expiredRow).not.toHaveTextContent('시간 고르기');
+    expect(expiredRow).not.toHaveTextContent('마감');
+    expect(todoCards().map((card) => card.textContent)).toEqual(['할 일 1개면접 시간 고르기고정관념 · 1월 1일 (금) 12:00까지']);
   });
 
   it('면접 조회가 끝나지 않아도 알림 딥링크는 상세 창을 바로 연다', async () => {
@@ -255,7 +292,102 @@ describe('지원현황 모바일 — 카드에서 바로 고르기', () => {
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     await waitFor(() => expect(todoCards()).toEqual([]));
-    expect(await findRow('코드브루')).toHaveTextContent('면접 대상');
+    const row = await findRow('코드브루');
+    expect(row).toHaveTextContent('면접 대상');
+    // 카드가 사라졌으니 포커스는 그 지원의 줄로 간다.
+    expect(row).toHaveFocus();
+  });
+
+  it('보내지 않고 닫으면 포커스가 그 카드로 돌아간다 — 두 번째로 닫아도 같다', async () => {
+    stubViewport(true);
+    mockApi([base, { ...base, id: 2, clubName: '고정관념' }], { 1: () => REQUESTED, 2: () => REQUESTED });
+    const user = userEvent.setup();
+    renderPage();
+    await findRow('코드브루');
+    const card = screen.getByRole('button', { name: /^할 일 2\/2/ });
+
+    for (let count = 0; count < 2; count += 1) {
+      await user.click(card);
+      await user.click(screen.getByRole('button', { name: '모달 닫기' }));
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(card).toHaveFocus();
+      await settleHistory();
+    }
+  });
+
+  it('보낸 뒤 카드가 사라지기 전에 다른 곳으로 옮긴 포커스는 건드리지 않는다', async () => {
+    stubViewport(true);
+    let view: ApplicantInterviewView | Promise<ApplicantInterviewView> = REQUESTED;
+    let release: (nextView: ApplicantInterviewView) => void = () => {};
+    mockApi([base, { ...base, id: 2, clubName: '고정관념', status: 'SUBMITTED' }], { 1: () => view });
+    server.use(
+      http.put('*/applications/1/interview-availability', () => {
+        view = new Promise<ApplicantInterviewView>((resolve) => {
+          release = resolve;
+        });
+        return HttpResponse.json({ ok: true, data: null, message: null });
+      }),
+    );
+    const user = userEvent.setup();
+    renderPage();
+    const otherRow = await findRow('고정관념');
+    await user.click(screen.getByRole('button', { name: /^할 일/ }));
+    await user.click(screen.getByRole('button', { name: '17:00 ~ 17:30' }));
+    await user.click(screen.getByRole('button', { name: '1개 보내기' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    otherRow.focus();
+    release(RESPONDED);
+    await waitFor(() => expect(todoCards()).toEqual([]));
+    expect(otherRow).toHaveFocus();
+  });
+
+  it('열어 둔 사이 고를 시간이 없어지면 창을 닫고, 다시 생겨도 저절로 열지 않는다', async () => {
+    stubViewport(true);
+    let view = REQUESTED;
+    mockApi([base], { 1: () => view });
+    const user = userEvent.setup();
+    const { queryClient } = renderPage();
+    await findRow('코드브루');
+    await user.click(screen.getByRole('button', { name: /^할 일/ }));
+
+    view = SCHEDULING;
+    await queryClient.invalidateQueries();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    view = REQUESTED;
+    await queryClient.invalidateQueries();
+    await waitFor(() => expect(todoCards()).toHaveLength(1));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('409 로 거절되면 목록은 새 상태를 따르고, 창에는 서버 문구와 적은 말이 남는다', async () => {
+    stubViewport(true);
+    let view = REQUESTED;
+    mockApi([base], { 1: () => view });
+    server.use(
+      http.put('*/applications/1/interview-availability', () => {
+        view = SCHEDULING;
+        return HttpResponse.json({ ok: false, data: null, message: '응답 기간이 종료되었습니다.' }, { status: 409 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderPage();
+    await findRow('코드브루');
+    await user.click(screen.getByRole('button', { name: /^할 일/ }));
+    await user.click(screen.getByRole('checkbox', { name: /되는 시간이 없어요/ }));
+    await user.type(screen.getByRole('textbox'), '주말만 돼요');
+    await user.click(screen.getByRole('button', { name: '되는 시간 없음 보내기' }));
+
+    await waitFor(() => expect(todoCards()).toEqual([]));
+    expect(screen.getByRole('alert')).toHaveTextContent('응답 기간이 종료되었습니다.');
+    expect(screen.getByRole('textbox')).toHaveValue('주말만 돼요');
+
+    await user.click(screen.getByRole('button', { name: '모달 닫기' }));
+    expect(unsavedConfirm()).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '닫기' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(async () => expect(await findRow('코드브루')).toHaveFocus());
   });
 
   it('쓰는 중에 화면을 돌려 폭이 넓어져도 창과 적은 말이 남는다', async () => {
@@ -311,6 +443,9 @@ describe('지원현황 모바일 — 알약 묶음', () => {
 
     expect(groupPills()).toHaveClass('md:hidden');
     const currentTabs = screen.getByRole('button', { name: /최종 불합격/ }).parentElement;
-    expect(currentTabs).toHaveClass('max-md:hidden');
+    expect(currentTabs).toHaveClass('hidden', 'md:flex');
+    // 인라인 display 는 클래스를 이겨 두 묶음이 함께 보인다.
+    expect(currentTabs?.style.display).toBe('');
+    expect(groupPills().style.display).toBe('');
   });
 });

@@ -9,15 +9,21 @@ type Props = {
   onToggle: (key: FilterKey) => void;
   /** 모바일 알약 — 묶음에 든 상태를 한꺼번에 고른다 */
   onSelectGroup: (keys: FilterKey[]) => void;
+  /** 목록을 기다리는 중 — 알약 위에 할 일 카드가 끼어들 수 있어 그때까지 알약은 자리만 차지한다 */
+  isListPending: boolean;
   /** null 은 불러오는 중 — 숫자를 그리지 않는다(거짓 0 방지) */
   counts: Counts | null;
 };
 
-export function ApplyTopTabs({ active, onToggle, onSelectGroup, counts }: Props) {
+export function ApplyTopTabs({ active, onToggle, onSelectGroup, isListPending, counts }: Props) {
   return (
     <section style={{ padding: `22px ${PAGE_PAD} 0` }}>
       {/* 정적 HTML 에 그려지는 자리라 폭은 CSS 로만 가른다 — JS 로 가르면 하이드레이션 뒤 줄 수가 바뀌어 화면이 밀린다. */}
-      <div role="group" aria-label="지원 상태 묶음" className="flex gap-1.5 md:hidden">
+      <div
+        role="group"
+        aria-label="지원 상태 묶음"
+        className={cn('flex gap-1.5 md:hidden', isListPending && 'invisible')}
+      >
         {FILTER_GROUPS.map(({ label, keys }) => {
           const isActive = keys.length === active.length && keys.every((key) => active.includes(key));
           return (
@@ -37,9 +43,10 @@ export function ApplyTopTabs({ active, onToggle, onSelectGroup, counts }: Props)
           );
         })}
       </div>
-      <div className="max-md:hidden" style={{
+      {/* display 를 인라인으로 적으면 hidden 을 이겨 모바일에도 보인다. */}
+      <div className="hidden md:flex" style={{
         maxWidth: PAGE_MAX, margin: '0 auto',
-        display: 'flex', gap: 6, flexWrap: 'wrap',
+        gap: 6, flexWrap: 'wrap',
       }}>
         {FILTERS.map(filterTab => {
           const isActive = active.includes(filterTab.key);

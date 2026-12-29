@@ -134,12 +134,18 @@ describe('확정된 지원 — 모바일 일정 카드', () => {
     expect(hero).not.toHaveTextContent('남음');
   });
 
-  it('면접이 끝났으면 남은 날을 적지 않는다', async () => {
+  it('면접이 끝났으면 남은 날·캘린더 넣기·못 갈 때 안내를 그리지 않는다', async () => {
+    vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (iPhone) KAKAOTALK 10.8.0');
     setNow('2027-01-05T18:30:00');
     renderDetail();
     const hero = await findHero();
+    expect(hero).toHaveTextContent('30분 · 공학관 2201호');
     expect(hero).not.toHaveTextContent('오늘');
     expect(hero).not.toHaveTextContent('남음');
+    expect(hero).not.toHaveTextContent('못 가게 됐나요?');
+    expect(hero).not.toHaveTextContent('카카오톡');
+    expect(screen.queryByRole('button', { name: '내 캘린더에 넣기' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: '동아리 연락처 보기' })).not.toBeInTheDocument();
   });
 
   it.each<[string, Partial<MyApplicationDetail>]>([

@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { parseKstInstant, useMyInterviewQuery } from '@duing/hooks';
-import type { ApplicantInterviewPhase } from '@duing/types';
+import type { ApplicantInterviewPhase, ApplicantInterviewView } from '@duing/types';
 import { useIsMobileExplore } from '@/app/clubs/_lib/useIsMobileExplore';
 import { formatSlotRange } from '@/components/interview/_utils/localDateTime';
 import { RespondAvailabilityModal } from './RespondAvailabilityModal';
@@ -37,12 +37,38 @@ function formatDeadline(isoString: string): string {
 }
 
 export function ApplicantInterviewCard({ applicationId, clubName }: Props) {
-  const isMobile = useIsMobileExplore();
   const { data: interviewView, isLoading } = useMyInterviewQuery(applicationId);
   const [isModalOpen, setModalOpen] = useState(false);
 
   if (isLoading || !interviewView) return null;
 
+  const { phase, slots, myAlternativeText } = interviewView;
+  return (
+    <>
+      <InterviewPhaseSection interviewView={interviewView} onRespond={() => setModalOpen(true)} />
+      {/* RespondAvailabilityModal — AVAILABILITY_REQUESTED / RESPONDED / NO_SLOT_REPORTED.
+          보낸 것이 거절되는 사이 단계가 바뀌어 카드가 사라져도 서버 문구를 읽을 수 있게 카드 밖에 둔다. */}
+      {isModalOpen && (
+        <RespondAvailabilityModal
+          onClose={() => setModalOpen(false)}
+          applicationId={applicationId}
+          clubName={clubName}
+          slots={slots}
+          initialNoSlot={phase === 'NO_SLOT_REPORTED' ? true : undefined}
+          initialAlternativeText={phase === 'NO_SLOT_REPORTED' ? myAlternativeText : undefined}
+        />
+      )}
+    </>
+  );
+}
+
+type InterviewPhaseSectionProps = {
+  interviewView: ApplicantInterviewView;
+  onRespond: () => void;
+};
+
+function InterviewPhaseSection({ interviewView, onRespond }: InterviewPhaseSectionProps) {
+  const isMobile = useIsMobileExplore();
   const { phase, availabilityDeadline, slots, myAlternativeText, scheduledInterview } =
     interviewView;
 
@@ -92,7 +118,7 @@ export function ApplicantInterviewCard({ applicationId, clubName }: Props) {
           {slots !== null && (
             <button
               type="button"
-              onClick={() => setModalOpen(true)}
+              onClick={onRespond}
               className="tap-44"
               style={{
                 padding: '7px 14px',
@@ -150,7 +176,7 @@ export function ApplicantInterviewCard({ applicationId, clubName }: Props) {
           {isBeforeDeadline && slots !== null && (
             <button
               type="button"
-              onClick={() => setModalOpen(true)}
+              onClick={onRespond}
               className="tap-44"
               style={{
                 padding: '6px 12px',
@@ -192,7 +218,7 @@ export function ApplicantInterviewCard({ applicationId, clubName }: Props) {
           {isBeforeDeadline && slots !== null && (
             <button
               type="button"
-              onClick={() => setModalOpen(true)}
+              onClick={onRespond}
               className="tap-44"
               style={{
                 padding: '6px 12px',
@@ -240,18 +266,6 @@ export function ApplicantInterviewCard({ applicationId, clubName }: Props) {
             </dd>
           </div>
         </dl>
-      )}
-
-      {/* RespondAvailabilityModal — AVAILABILITY_REQUESTED / RESPONDED / NO_SLOT_REPORTED */}
-      {isModalOpen && slots && (
-        <RespondAvailabilityModal
-          onClose={() => setModalOpen(false)}
-          applicationId={applicationId}
-          clubName={clubName}
-          slots={slots}
-          initialNoSlot={phase === 'NO_SLOT_REPORTED' ? true : undefined}
-          initialAlternativeText={phase === 'NO_SLOT_REPORTED' ? myAlternativeText : undefined}
-        />
       )}
     </section>
   );

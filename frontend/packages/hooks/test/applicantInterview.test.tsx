@@ -60,4 +60,25 @@ describe('useRespondAvailabilityMutation (스펙 §10.1)', () => {
     // 비대상: 다른 applicationId 는 invalidate 안 함
     expect(queryClient.getQueryState(interviewRoundKeys.myInterview(99))?.isInvalidated).toBe(false);
   });
+
+  // 409 는 화면이 옛 상태라는 뜻이다. 그 밖의 실패(입력 오류·서버 오류)는 상태가 바뀌었다는 뜻이 아니다.
+  it.each([
+    [409, true],
+    [400, false],
+    [500, false],
+  ])('%i 로 실패하면 myInterview invalidate 는 %s 다', async (status, isInvalidated) => {
+    const queryClient = newQueryClient();
+    server.use(
+      http.put('*/applications/42/interview-availability', () =>
+        HttpResponse.json({ ok: false, data: null, message: '거절' }, { status }),
+      ),
+    );
+    queryClient.setQueryData(interviewRoundKeys.myInterview(42), null);
+    const { result } = renderHook(() => useRespondAvailabilityMutation(42), { wrapper: makeWrapper(queryClient) });
+
+    result.current.mutate({ slotIds: [1] });
+    await waitFor(() => expect(result.current.isError).toBe(true));
+
+    expect(queryClient.getQueryState(interviewRoundKeys.myInterview(42))?.isInvalidated).toBe(isInvalidated);
+  });
 });

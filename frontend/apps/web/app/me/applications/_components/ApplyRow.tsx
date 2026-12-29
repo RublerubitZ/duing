@@ -122,9 +122,8 @@ type MobileApplyRowProps = {
   onOpen: (id: string) => void;
 };
 
-const deadlineNote = (deadline: string, now: Date): string | null => {
+const deadlineNote = (deadline: string, now: Date): string => {
   const daysLeft = daysUntilKst(deadline, now);
-  if (daysLeft < 0) return null;
   return daysLeft > 0 ? `마감까지 ${daysLeft}일` : `오늘 ${formatTimeKst(deadline)} 마감`;
 };
 
@@ -134,7 +133,7 @@ export function MobileApplyRow({ app, todo, onOpen }: MobileApplyRowProps) {
     ? todo.deadline && deadlineNote(todo.deadline, new Date())
     : app.status === 'interview-scheduled' && app.right && `${app.right.value} ${app.right.sub ?? ''}`;
   return (
-    <button type="button" onClick={() => onOpen(app.id)} className="card tap-card block w-full p-4 text-left">
+    <button id={`apply-row-${app.id}`} type="button" onClick={() => onOpen(app.id)} className="card tap-card block w-full p-4 text-left">
       <span className="flex items-start justify-between gap-3">
         <span className="min-w-0 text-base font-bold text-ink-deep break-keep [overflow-wrap:anywhere]">{app.name}</span>{' '}
         <span className="shrink-0">

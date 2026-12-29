@@ -1,6 +1,7 @@
 // 지원자 면접 진행 훅 — applicantInterview 클라이언트 그룹 소비.
 // 쿼리키: interviewRoundKeys.myInterview(applicationId) (스펙 §10.1).
 import type { RespondAvailabilityPayload } from '@duing/types';
+import { ApiError } from '@duing/api';
 import type { DuingApiClient } from '@duing/api';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useApiClient } from './api-context';
@@ -43,6 +44,7 @@ export function useMyInterviewsQueries(applicationIds: number[]) {
  * 성공 시:
  *   - interviewRoundKeys.myInterview(applicationId) invalidate (phase 갱신)
  *   - applicationQueryKeys.myDetail(applicationId) invalidate  (상세 잔여 면접 필드 동기화)
+ * 409(마감·단계 변경으로 거절) 시: 화면이 옛 상태라는 뜻이라 myInterview 만 invalidate
  */
 export function useRespondAvailabilityMutation(applicationId: number) {
   const client = useApiClient();
@@ -57,6 +59,11 @@ export function useRespondAvailabilityMutation(applicationId: number) {
       queryClient.invalidateQueries({
         queryKey: applicationQueryKeys.myDetail(applicationId),
       });
+    },
+    onError: (error) => {
+      if (error instanceof ApiError && error.status === 409) {
+        queryClient.invalidateQueries({ queryKey: interviewRoundKeys.myInterview(applicationId) });
+      }
     },
   });
 }

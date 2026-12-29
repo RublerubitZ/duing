@@ -47,30 +47,34 @@ export function InterviewScheduledHero({ applicationId, clubId, clubName, interv
         </p>
       </div>
 
-      <button
-        type="button"
-        className="btn btn-secondary w-full"
-        onClick={() =>
-          downloadTextFile(
-            '면접-일정.ics',
-            buildInterviewIcs({ applicationId, clubName, startTime, endTime, location, now: new Date() }),
-            'text/calendar;charset=utf-8',
-          )
-        }
-      >
-        <CalendarPlus size={18} aria-hidden />내 캘린더에 넣기
-      </button>
-      {/KAKAOTALK/i.test(navigator.userAgent) && (
-        <p className="text-[13px] text-charcoal-2 break-keep">카카오톡에서 열었다면 사파리나 크롬에서 눌러 주세요</p>
-      )}
+      {!isOver && (
+        <>
+          <button
+            type="button"
+            className="btn btn-secondary w-full"
+            onClick={() =>
+              downloadTextFile(
+                '면접-일정.ics',
+                buildInterviewIcs({ applicationId, clubName, startTime, endTime, location, now: new Date() }),
+                'text/calendar;charset=utf-8',
+              )
+            }
+          >
+            <CalendarPlus size={18} aria-hidden />내 캘린더에 넣기
+          </button>
+          {/KAKAOTALK/i.test(navigator.userAgent) && (
+            <p className="text-[13px] text-charcoal-2 break-keep">카카오톡에서 열었다면 사파리나 크롬에서 눌러 주세요</p>
+          )}
 
-      <div className="rounded-lg border border-line p-4">
-        <p className="text-[15px] font-bold text-ink-deep">못 가게 됐나요?</p>
-        <p className="mt-1 text-sm text-charcoal-2 break-keep">빨리 알릴수록 다른 시간으로 바꾸기 쉽습니다.</p>
-        <Link href={toRoute(`/clubs/${clubId}`)} className="btn btn-secondary mt-3 w-full">
-          동아리 연락처 보기
-        </Link>
-      </div>
+          <div className="rounded-lg border border-line p-4">
+            <p className="text-[15px] font-bold text-ink-deep">못 가게 됐나요?</p>
+            <p className="mt-1 text-sm text-charcoal-2 break-keep">빨리 알릴수록 다른 시간으로 바꾸기 쉽습니다.</p>
+            <Link href={toRoute(`/clubs/${clubId}`)} className="btn btn-secondary mt-3 w-full">
+              동아리 연락처 보기
+            </Link>
+          </div>
+        </>
+      )}
     </section>
   );
 }
