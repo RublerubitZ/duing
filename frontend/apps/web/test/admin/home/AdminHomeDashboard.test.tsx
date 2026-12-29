@@ -60,6 +60,7 @@ function holdResponse(path: string, respond: () => Response) {
   return () => release();
 }
 const isHeldBack = (testId: string) => screen.getByTestId(testId).closest('.delayed-show-late') !== null;
+const waitsForCounts = (testId: string) => screen.getByTestId(testId).closest('[style*="animation-delay: 3s"]') !== null;
 
 describe('AdminHomeDashboard', () => {
   it('좁은 폭에서 쌓이는 순서(DOM 순서)는 칸 → 대기열 → 추이 → 회비 감사 → 자동 작업 → 동아리 현황 → 학교 반영 대기다', () => {
@@ -106,8 +107,12 @@ describe('AdminHomeDashboard', () => {
     const release = holdResponse('*/admin/pending-counts', () => json(COUNTS));
     renderDashboard();
     expect(isHeldBack('tiles')).toBe(true);
+    // 건수가 정하는 높이(접히는 칸·대기열 자리) 아래는 칸보다 오래 기다린다 — 칸이 먼저 보여도 카드가 밀리지 않게.
+    for (const testId of ['queue', 'trend', 'signals']) expect(waitsForCounts(testId)).toBe(true);
+    expect(waitsForCounts('tiles')).toBe(false);
     release();
     await waitFor(() => expect(isHeldBack('tiles')).toBe(false));
+    for (const testId of ['queue', 'trend', 'signals']) expect(waitsForCounts(testId)).toBe(false);
   });
 
   it('건수와 목록을 받지 못해도 보이고, 다시 받는 동안 보던 카드를 감추지 않는다', async () => {

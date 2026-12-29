@@ -29,7 +29,7 @@ function useIsFirstLoad(isLoading: boolean) {
  * 동아리 현황은 옛 백엔드(404)면 그리지 않아 오른쪽 칸이 학교 반영 대기부터 시작한다.
  * 받기 전에는 높이를 알 수 없는 두 곳(대기열 행 수, 모바일에서 접히는 0건 칸)이 아래를 밀어내므로, 처음 받는 동안 밀릴 카드를
  * 감췄다가 함께 보인다. 0.8초를 넘기면 기다리지 않고 보인다(.delayed-show-late) —
- * 그때는 대기열 카드가 건수만큼 잡아 둔 자리가 밀림을 막는다.
+ * 그때는 대기열 카드가 건수만큼 잡아 둔 자리가 밀림을 막는다. 건수도 없으면 그 자리를 모르므로 칸 아래는 3초까지 더 기다린다.
  */
 export function AdminHomeDashboard() {
   const pendingCountsQuery = useAdminPendingCountsQuery();
@@ -39,7 +39,10 @@ export function AdminHomeDashboard() {
   return (
     <div className={cn('flex flex-col gap-4', isCountsFirstLoad && 'delayed-show-late')}>
       <AdminTriageTiles />
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
+      <div
+        className={cn('grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]', isCountsFirstLoad && 'delayed-show-late')}
+        style={isCountsFirstLoad ? { animationDelay: '3s' } : undefined}
+      >
         <div className="flex min-w-0 flex-col gap-4">
           <AdminTriageQueueCard />
           {/* 나란한 두 카드는 높이를 맞춘다 — 카드 루트가 칸 높이를 채운다.
