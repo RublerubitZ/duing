@@ -233,7 +233,7 @@ public class RecruitmentRepositoryImpl implements RecruitmentRepositoryCustom {
     }
 
     /**
-     * 동아리는 join 만 하고 이름을 스칼라로 뽑는다 — 지원자 집계(groupBy)와 fetch join 은 함께 쓸 수 없다.
+     * 동아리는 join 만 하고 이름을 스칼라로 뽑는다. 양식만 fetch join 하며, 그 PK 가 groupBy 에 있어야 PostgreSQL 이 양식 컬럼을 받는다.
      * 지원서는 leftJoin 이라 지원자가 없는 모집도 0 으로 남는다.
      * 지원자 수는 지원자 목록처럼 탈퇴한 지원자의 지원서를 세지 않는다(#1594) — 지원자 조인이 비면 user.id 가 NULL 이라 빠진다.
      * user.id 는 지원서의 FK 가 아니라 조인된 users.id 로 번역돼야 한다 — applicantCountsExcludeWithdrawnApplicants 테스트가 지킨다.
