@@ -25,8 +25,15 @@ import { ButtonSpinner } from '@/components/loading/Spinner';
 import { ConfirmDialog } from '@/app/_components/ConfirmDialog';
 import { useOptionalToast } from '@/app/_components/toast/ToastProvider';
 import { DoubleTapGuard } from '@/app/_lib/doubleTapGuard';
-import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
-import { assignedMembers, cancelNoticeCount, matchesRemaining, remainingMembers } from '../_lib/roundProgress';
+import { isBelowMdNow, useIsBelowMd } from '@/app/_lib/useIsBelowMd';
+import {
+  assignedMembers,
+  cancelNoticeCount,
+  deadlineText,
+  matchesRemaining,
+  remainingMembers,
+  remindBlockedReason,
+} from '../_lib/roundProgress';
 import { AutoAssignDialog } from './AutoAssignDialog';
 import { ConfirmRoundDialog } from './ConfirmRoundDialog';
 import { MemberAssignModal } from './MemberAssignModal';
@@ -106,7 +113,8 @@ function ExcludeDialog({
 function focusElementIfFocusLost(elementId: string) {
   const activeElement = document.activeElement;
   if (activeElement !== null && activeElement !== document.body) return;
-  const focusTarget = document.getElementById(elementId) ?? document.getElementById(ROUND_STATUS_BANNER_ID);
+  const focusTarget =
+    document.getElementById(elementId) ?? (isBelowMdNow() ? document.getElementById(ROUND_STATUS_BANNER_ID) : null);
   focusTarget?.focus({ preventScroll: elementId !== ROUND_STATUS_BANNER_ID });
 }
 
@@ -230,6 +238,19 @@ export function RoundDashboard({ clubId, recruitmentId, roundId }: Props) {
     setTimeout(() => focusElementIfFocusLost(guardedElementId), 0);
   }, [detailQuery.dataUpdatedAt, detailQuery.errorUpdatedAt]);
 
+  // 마감 전에 받은 상세를 연 채 마감을 넘기면 deadlinePassed 가 아직 false 다 — 모바일은 한 번 다시 받는다.
+  // 기기 시계만 빨라 서버가 아직 아니라고 하면 이 값이 참인 채라 되풀이하지 않는다.
+  const { data: latestDetail, refetch: refetchDetail } = detailQuery;
+  const isDeadlinePassedOnlyHere =
+    isBelowMd &&
+    latestDetail?.status === 'COLLECTING' &&
+    !latestDetail.deadlinePassed &&
+    latestDetail.availabilityDeadline !== null &&
+    deadlineText(latestDetail.availabilityDeadline, new Date()).state === 'passed';
+  useEffect(() => {
+    if (isDeadlinePassedOnlyHere) void refetchDetail({ cancelRefetch: false });
+  }, [isDeadlinePassedOnlyHere, refetchDetail]);
+
   // Mutations
   const autoAssignMutation = useRoundAutoAssignMutation(recruitmentId, roundId);
   const confirmMutation = useConfirmRoundMutation(recruitmentId, roundId);
@@ -243,7 +264,8 @@ export function RoundDashboard({ clubId, recruitmentId, roundId }: Props) {
     return <LoadingGate label="라운드 정보 불러오는 중" />;
   }
 
-  if (detailQuery.isError || !detailQuery.data) {
+  // 모바일은 받아 둔 상세가 있으면 다시 받기에 실패해도 화면을 지우지 않는다 — 보내기 전 확인이 실패했을 때 다시 누를 버튼이 남아야 한다.
+  if ((detailQuery.isError && !isBelowMd) || !detailQuery.data) {
     const message =
       detailQuery.error instanceof ApiError
         ? detailQuery.error.message
@@ -394,9 +416,15 @@ export function RoundDashboard({ clubId, recruitmentId, roundId }: Props) {
     await detailQuery.refetch({ cancelRefetch: false });
   };
 
-  const sendReminder = async (): Promise<FeedbackMessage> => {
+  const sendReminder = async (checksFirst: boolean): Promise<FeedbackMessage> => {
     setIsReminding(true);
     try {
+      if (checksFirst) {
+        // 서버는 마감이 지나도 알림을 보낸다 — 지원자가 답할 수 없는 알림이 나가지 않게 지금 상세로 확인한다.
+        const { data: freshDetail } = await detailQuery.refetch({ throwOnError: true });
+        const blockedReason = freshDetail && remindBlockedReason(freshDetail);
+        if (blockedReason) return { kind: 'error', text: blockedReason };
+      }
       const { notifiedMemberCount } = await remindMutation.mutateAsync();
       return { kind: 'success', text: `재알림 발송 완료 — ${notifiedMemberCount}명` };
     } catch (remindError) {
@@ -409,7 +437,7 @@ export function RoundDashboard({ clubId, recruitmentId, roundId }: Props) {
     }
   };
 
-  const handleRemind = async () => showFeedback(await sendReminder());
+  const handleRemind = async () => showFeedback(await sendReminder(isBelowMd));
 
   const handleExtendDeadline = async (availabilityDeadline: string, shouldRemind: boolean) => {
     setIsExtending(true);
@@ -425,7 +453,9 @@ export function RoundDashboard({ clubId, recruitmentId, roundId }: Props) {
       return;
     }
     // 연장은 이미 됐다 — 이어 보낸 재알림이 실패해도 창은 닫고, 알림만 다시 보내면 된다고 알린다.
-    const reminder = shouldRemind ? await sendReminder() : null;
+    let reminder = shouldRemind ? await sendReminder(false) : null;
+    // 그사이 마지막 사람이 답해 거절된 것이면 알릴 사람도, 누를 [다시 알리기]도 없다.
+    if (reminder?.kind === 'error' && (await detailQuery.refetch()).data?.counts.invitedCount === 0) reminder = null;
     setIsExtending(false);
     setShowExtendDeadlineModal(false);
     setIsManageSheetOpen(false);
@@ -849,7 +879,7 @@ export function RoundDashboard({ clubId, recruitmentId, roundId }: Props) {
         <ConfirmRoundDialog
           unresolvedPayload={confirmDialogPayload}
           // 409 뒤 상세를 다시 받는 동안엔 낡은 정원·배정으로 빈 자리를 판정하지 않는다(null = 보류) — 다 받은 뒤 표시
-          slots={detailQuery.isFetching ? null : detail.slots}
+          slots={detailQuery.isFetching || detailQuery.isError ? null : detail.slots}
           decidedApplicationIds={
             new Set(
               detail.members

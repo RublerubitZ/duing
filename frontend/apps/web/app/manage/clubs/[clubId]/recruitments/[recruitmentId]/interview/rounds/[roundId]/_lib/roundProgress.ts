@@ -44,6 +44,14 @@ export function remindableCount({ counts, deadlinePassed }: InterviewRoundDetail
   return deadlinePassed ? 0 : counts.invitedCount;
 }
 
+/** 다시 알릴 수 없는 까닭 — 알릴 수 있으면 null. */
+export function remindBlockedReason(detail: InterviewRoundDetail): string | null {
+  if (remindableCount(detail) > 0) return null;
+  return detail.counts.invitedCount > 0
+    ? '마감이 지나 답할 수 없습니다. 마감을 늘리면서 알려 주세요'
+    : '모두 응답해 알릴 사람이 없습니다';
+}
+
 /** 고른 사람이 볼 수 있는 인원의 두 배를 넘은 시간. */
 export function isBusySlot({ selectedCount, capacity }: InterviewRoundDetailSlot): boolean {
   return selectedCount > capacity * 2;

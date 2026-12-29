@@ -284,6 +284,18 @@ describe('라운드 상세 모바일 — 지원자', () => {
     expect(actionPaths()).toEqual(['POST /leader/interview-rounds/30/members/2/exclude']);
   });
 
+  it('데스크탑에서는 돌아갈 줄이 없어져도 포커스를 맨 위로 옮기지 않는다', async () => {
+    await renderAssigning();
+    onSuccess = () => { round = { ...round, members: round.members.filter((each) => each.memberId !== 2) }; };
+    openMember('이준호');
+    tap(button(/^제외/));
+    widenToDesktop();
+    tap(button('제외하기'));
+    await waitFor(() => expect(screen.queryByText('이준호')).not.toBeInTheDocument());
+    await settle();
+    expect(document.body).toHaveFocus();
+  });
+
   it('제외를 취소하면 시트로 돌아오고, 막 열린 확인 창은 누름을 받지 않는다', async () => {
     await renderAssigning();
     openMember('이준호');
