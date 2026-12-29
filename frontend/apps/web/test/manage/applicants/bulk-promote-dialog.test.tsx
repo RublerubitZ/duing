@@ -33,7 +33,7 @@ describe('BulkPromoteDialog', () => {
     expect(screen.getByText(/홍길동 외 5명을/)).toBeInTheDocument();
     expect(screen.getByText(/면접 대상자로 선정하시겠습니까\?/)).toBeInTheDocument();
     expect(
-      screen.getByText('선정된 지원자는 자동배정 대상에 포함됩니다.'),
+      screen.getByText('선정된 지원자는 면접 대기열에 들어갑니다. 면접 시간은 면접 관리에서 라운드를 만들어 정합니다.'),
     ).toBeInTheDocument();
   });
 
