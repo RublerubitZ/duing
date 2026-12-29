@@ -58,6 +58,7 @@ export function ConfirmRoundDialog({
       {/* 미처리 지원자가 많으면 창이 화면을 넘는다 — 높이에 상한을 두고 목록만 스크롤해 설명·실패 문구·[강제 확정]은 늘 보이게 한다 */}
       <DialogContent
         className={cn('flex max-h-[calc(100dvh-4rem)] max-w-md flex-col', ROUND_DIALOG_SHEET_CLASS)}
+        data-bottom-bar=""
         busy={isPending}
         {...doubleTapGuard}
       >

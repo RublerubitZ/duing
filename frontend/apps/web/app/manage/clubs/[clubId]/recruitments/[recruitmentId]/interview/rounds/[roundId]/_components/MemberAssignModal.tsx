@@ -69,6 +69,7 @@ export function MemberAssignModal({
       {/* 슬롯이 많으면 창이 화면을 넘는다 — 높이에 상한을 두고 목록만 스크롤해 제목·안내·실패 문구·버튼은 늘 보이게 한다 */}
       <DialogContent
         className={cn('flex max-h-[calc(100dvh-4rem)] max-w-sm flex-col', ROUND_DIALOG_SHEET_CLASS)}
+        data-bottom-bar=""
         aria-describedby={undefined}
         busy={isPending}
         {...doubleTapGuard}

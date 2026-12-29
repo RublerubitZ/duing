@@ -7,7 +7,7 @@ import { cn } from '@/app/_lib/cn';
 import { useDoubleTapGuard } from '@/app/_lib/doubleTapGuard';
 import { Dialog } from '@/components/ui/dialog';
 
-/** 이 화면의 폼·긴 목록 창(수동 배정·마감 연장·확정 거절)을 모바일에서만 아래 시트로 옮긴다 — 데스크탑 창의 구조와 크기는 그대로다. */
+/** 이 화면의 폼·긴 목록 창(수동 배정·마감 연장·확정 거절)을 모바일에서만 아래 시트로 옮긴다 — 데스크탑 창의 구조와 크기는 그대로다. 토스트가 버튼을 덮지 않게 data-bottom-bar 를 함께 단다. */
 export const ROUND_DIALOG_SHEET_CLASS = cn(
   SHEET_DIALOG_CLASS,
   'max-md:max-h-[90dvh] max-md:px-5 max-md:pb-[max(1.25rem,env(safe-area-inset-bottom))] max-md:pt-5 max-md:data-[state=open]:slide-in-from-bottom max-md:[&_.btn]:min-h-11 max-md:[&_.btn]:flex-1',
