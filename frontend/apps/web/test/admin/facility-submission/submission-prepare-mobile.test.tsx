@@ -11,6 +11,10 @@ import { ApiClientProvider } from '@duing/hooks';
 import { ToastProvider } from '@/app/_components/toast/ToastProvider';
 import { SubmissionPrepareTab } from '@/app/admin/facility-bookings/_tabs/SubmissionPrepareTab';
 
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+}));
+
 /** 제출 준비의 모바일(768px 미만) 모양 — 접힌 필터·동아리 카드·아래 고정 바. 데스크탑은 submission-prepare-tab.test.tsx. */
 const apiClient = createApiClient({ baseUrl: 'http://localhost:8080/api/v1' });
 const json = (data: unknown, status = 200) => HttpResponse.json({ ok: true, message: null, data }, { status });
