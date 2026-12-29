@@ -96,8 +96,6 @@ describe('AdminHomeDashboard', () => {
     await waitFor(() => expect(isHeldBack('tiles')).toBe(false)); // 건수는 왔고 대기열만 기다린다
     expect(isHeldBack('queue')).toBe(false);
     for (const testId of ['trend', 'fee', 'jobs', 'signals', 'school']) expect(isHeldBack(testId)).toBe(true);
-    // 오른쪽 칸은 xl 부터 대기열 옆이라 밀리지 않는다.
-    expect(screen.getByTestId('signals').parentElement).toHaveClass('xl:!animate-none');
 
     release();
     await waitFor(() => expect(isHeldBack('trend')).toBe(false));

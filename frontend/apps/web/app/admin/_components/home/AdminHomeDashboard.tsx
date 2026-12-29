@@ -55,8 +55,7 @@ export function AdminHomeDashboard() {
             <AdminJobStatusCard />
           </div>
         </div>
-        {/* xl 부터는 대기열 옆 칸이라 밀리지 않는다. */}
-        <div className={cn('flex min-w-0 flex-col gap-4', isQueueFirstLoad && 'delayed-show-late xl:!animate-none')}>
+        <div className={cn('flex min-w-0 flex-col gap-4', isQueueFirstLoad && 'delayed-show-late')}>
           <AdminClubSignalsCard />
           <AdminSchoolSyncCard />
         </div>
