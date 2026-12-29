@@ -191,6 +191,8 @@ describe('새 라운드 마법사 — 모바일', () => {
     const dialog = screen.getByRole('dialog', { name: '가능시간 요청 발송' });
     await waitFor(() => expect(dialog).toHaveTextContent('발송 조건이 바뀌어 보낼 수 없습니다.'));
     expect(within(dialog).getByRole('button', { name: '발송하기' })).toBeDisabled();
+    tap(button('취소'));
+    await waitFor(() => expect(screen.getByRole('group', { name: '발송 조건' })).toHaveFocus());
   });
 
   it('만든 직후 상세가 늦게 와도, 그때 나온 다음은 이어 두드리던 누름을 받지 않는다', async () => {
