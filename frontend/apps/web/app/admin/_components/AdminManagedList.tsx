@@ -88,7 +88,10 @@ export function useManagedRow<TItem extends { id: number }>(items: readonly TIte
     },
     handleSheetCloseFocus: (event: Event) => {
       // 순서를 옮겨 다음 쪽으로 넘어간 FAQ 처럼 ⋯ 가 이미 없을 때도 목록으로 보낸다.
-      if (isDecidedRef.current || triggerRef.current?.isConnected === false) focusList(event);
+      if (isDecidedRef.current || !triggerRef.current?.isConnected) return focusList(event);
+      // Safari 는 누른 버튼에 초점을 주지 않아, 그대로 두면 ⋯ 가 아니라 목록 상자로 돌아간다.
+      event.preventDefault();
+      triggerRef.current.focus({ preventScroll: true });
     },
     handleConfirmCloseFocus: (event: Event) => {
       if (isBelowMd && isDecidedRef.current) focusList(event);
