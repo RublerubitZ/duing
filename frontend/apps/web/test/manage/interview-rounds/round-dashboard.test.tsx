@@ -2083,7 +2083,8 @@ describe('라운드 현황 다듬기 — 확정 성공 뒤 상태 배너로 포�
     const confirmButton = screen.getByRole('button', { name: /^확정$/ });
     await userEvent.click(confirmButton);
     expect(screen.getByRole('dialog', { name: '라운드 확정' })).toHaveTextContent(
-      `배정된 ${DETAIL_ASSIGNING_HOLDER_PENDING.counts.assignedCount}명에게 면접 일정 알림이 갑니다. 확정하면 되돌릴 수 없습니다.`,
+      // 배정받은 사람은 오세훈뿐이다 — 서버의 assignedCount 는 확정 뒤에야 오르므로 이 단계에서는 0 이다.
+      '배정된 1명에게 면접 일정 알림이 갑니다. 확정하면 되돌릴 수 없습니다.',
     );
     await userEvent.click(screen.getByRole('button', { name: '취소' }));
     await waitFor(() => expect(confirmButton).toHaveFocus());

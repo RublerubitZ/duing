@@ -220,6 +220,10 @@ export function RoundDashboard({ clubId, recruitmentId, roundId }: Props) {
 
   const detail = detailQuery.data;
   const { status, counts } = detail;
+  // 확정 알림을 받을 사람 — 서버와 같은 기준이다. counts.assignedCount 는 확정한 뒤에야 오른다.
+  const confirmTargetCount = detail.members.filter(
+    (member) => member.status !== 'EXCLUDED' && member.assignedSlotId !== null,
+  ).length;
   const isNonTerminal = status !== 'SCHEDULED' && status !== 'CANCELLED';
 
   // ── 핸들러 ────────────────────────────────────────────────────────────────
@@ -614,7 +618,7 @@ export function RoundDashboard({ clubId, recruitmentId, roundId }: Props) {
         <ConfirmDialog
           open
           title="라운드 확정"
-          description={`배정된 ${counts.assignedCount}명에게 면접 일정 알림이 갑니다. 확정하면 되돌릴 수 없습니다.`}
+          description={`배정된 ${confirmTargetCount}명에게 면접 일정 알림이 갑니다. 확정하면 되돌릴 수 없습니다.`}
           confirmLabel="확정하기"
           confirmVariant="primary"
           onConfirm={handleConfirm}
