@@ -717,6 +717,8 @@ describe('배정 검토 모바일 — 확정', () => {
     confirmAnswers(sameList);
     await renderRound('ASSIGNING', ASSIGNING);
     openSheet();
+    // 시트를 열 때의 다시 받기가 끝난 뒤, 거절된 다음의 다시 받기만 실패시킨다.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
     server.use(http.get('*/leader/interview-rounds/30', () => new HttpResponse(null, { status: 500 }), { once: true }));
     tap(button('4명에게 알리기'));
     expect(await screen.findByRole('dialog', { name: '미처리 지원자가 있습니다' })).toBeInTheDocument();

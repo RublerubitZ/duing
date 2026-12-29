@@ -45,7 +45,7 @@ const server = setupServer(
   http.get('*/leader/interview-rounds/30', () =>
     json({
       ...DRAFT, location: '공학관 2201호', requestSequence: 0, deadlinePassed: false,
-      counts: { totalMemberCount: memberCount, invitedCount: 0, respondedCount: 0, noAvailableSlotCount: 0, assignedCount: 0, excludedCount: 0, unrespondedCount: 0 },
+      counts: { totalMemberCount: memberCount, invitedCount: memberCount, respondedCount: 0, noAvailableSlotCount: 0, assignedCount: 0, excludedCount: 0, unrespondedCount: 0 },
       members: [],
       slots,
     }),
@@ -208,9 +208,9 @@ describe('새 라운드 마법사 — 모바일', () => {
     await settle();
     expect(requests).toEqual([]);
 
-    server.use(http.post('*/leader/interview-rounds/30/request-availability', () => HttpResponse.json({ ok: false, message: '이미 발송된 라운드입니다.', data: null }, { status: 409 }), { once: true }));
+    server.use(http.post('*/leader/interview-rounds/30/request-availability', () => HttpResponse.json({ ok: false, message: '현재 단계에서 허용되지 않는 라운드 상태 변경입니다.', data: null }, { status: 409 }), { once: true }));
     tap(button('발송하기'));
-    expect(await within(screen.getByRole('dialog')).findByRole('alert')).toHaveTextContent('이미 발송된 라운드입니다.');
+    expect(await within(screen.getByRole('dialog')).findByRole('alert')).toHaveTextContent('현재 단계에서 허용되지 않는 라운드 상태 변경입니다.');
     tap(button('취소'));
     await waitFor(() => expect(button('발송')).toHaveFocus());
 
@@ -219,6 +219,29 @@ describe('새 라운드 마법사 — 모바일', () => {
     tap(button('발송하기'));
     expect(await screen.findByRole('heading', { name: '2명에게 보냈습니다' })).toBeInTheDocument();
     expect(requests.map((request) => request.path)).toEqual(['POST /leader/interview-rounds/30/request-availability']);
+  });
+
+  it('발송 확인 창은 열 때 상세를 다시 받아, 그사이 대상이 모두 빠졌으면 보낼 수 없다', async () => {
+    await resumeDraft();
+    tap(button('저장하고 다음'));
+    await waitFor(() => expect(currentStep()).toBe('3 슬롯 등록'));
+    tap(button('다음'));
+    await settle();
+    server.use(
+      http.get('*/leader/interview-rounds/30', () =>
+        json({
+          ...DRAFT, location: '공학관 2201호', requestSequence: 0, deadlinePassed: false, members: [],
+          counts: { totalMemberCount: 0, invitedCount: 0, respondedCount: 0, noAvailableSlotCount: 0, assignedCount: 0, excludedCount: 2, unrespondedCount: 0 },
+          slots: [{ slotId: 1, startTime: '2027-01-05T18:00:00', endTime: '2027-01-05T18:30:00', capacity: 2, selectedCount: 0, assignedCount: 0 }],
+        }),
+      ),
+    );
+    tap(button('발송'));
+    const dialog = screen.getByRole('dialog', { name: '가능시간 요청 발송' });
+    await waitFor(() => expect(dialog).toHaveTextContent('발송 조건이 바뀌어 보낼 수 없습니다.'));
+    expect(within(dialog).getByRole('button', { name: '발송하기' })).toBeDisabled();
+    tap(button('취소'));
+    await waitFor(() => expect(screen.getByRole('group', { name: '발송 조건' })).toHaveFocus());
   });
 
   it('만든 직후 상세가 늦게 와도, 그때 나온 다음은 이어 두드리던 누름을 받지 않는다', async () => {

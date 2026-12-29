@@ -166,7 +166,9 @@ export function RoundConfirmSheet({ detail, days, onSaveLocation, onConfirm, onC
         </ul>
 
         <DialogDescription className="break-keep text-[13px] text-charcoal-2">
-          보낸 뒤에는 라운드를 취소할 수 없고, 한 사람씩 시간만 바꿀 수 있습니다.
+          {assignedCount === 0
+            ? '시간이 정해진 사람이 없어 확정할 수 없습니다.'
+            : '보낸 뒤에는 라운드를 취소할 수 없고, 한 사람씩 시간만 바꿀 수 있습니다.'}
         </DialogDescription>
 
         {errorMessage && (
