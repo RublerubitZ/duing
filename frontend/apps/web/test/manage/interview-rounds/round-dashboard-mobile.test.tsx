@@ -90,12 +90,19 @@ afterAll(() => server.close());
 const passDoubleTapWindow = () => vi.setSystemTime(Date.now() + 400);
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)));
 
+// 서버는 확정할 때 비로소 배정된 사람을 ASSIGNED 로 바꾸고 센다 — 배정 검토 중에는 일정만 잡힌 응답자다.
+const ASSIGNING_ROUND = {
+  counts: { ...COUNTS, respondedCount: 2, assignedCount: 0 },
+  members: MEMBERS.map((each) => (each.status === 'ASSIGNED' ? { ...each, status: 'RESPONDED' } : each)),
+};
+
 async function renderRound(status: InterviewRoundStatus, overrides: object = {}) {
   round = {
     roundId: 30, title: '1차 면접', status, availabilityDeadline: '2027-01-03T18:00:00', location: '공학관 2201호',
     requestSequence: 1, deadlinePassed: false,
     counts: COUNTS,
-    members: MEMBERS, slots: [slot(1, 18, { assignedCount: 1 }), slot(2, 19)], ...overrides,
+    members: MEMBERS, slots: [slot(1, 18, { assignedCount: 1 }), slot(2, 19)],
+    ...(status === 'ASSIGNING' && ASSIGNING_ROUND), ...overrides,
   };
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   render(
@@ -250,7 +257,7 @@ describe('라운드 상세 모바일 — 라운드 관리', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     cleanup();
 
-    failure = '이미 확정된 라운드입니다.';
+    failure = '현재 단계에서 허용되지 않는 라운드 상태 변경입니다.';
     await renderRound('COLLECTING');
     tap(button('라운드 관리'));
     tap(button(/^라운드 취소/));
@@ -359,7 +366,7 @@ describe('라운드 상세 모바일 — 지원자', () => {
   it('시트를 연 사이 확정되면 항목도 일정 변경으로 바뀌고, 할 일이 없어진 사람의 시트는 내려간다', async () => {
     const queryClient = await renderAssigning();
     openMember('정하늘');
-    round = { ...round, status: 'SCHEDULED' };
+    round = { ...round, status: 'SCHEDULED', members: MEMBERS, counts: COUNTS };
     await act(() => queryClient.invalidateQueries());
     expect(await screen.findByRole('button', { name: /^일정 변경/ })).toBeInTheDocument();
     round = { ...round, status: 'CANCELLED' };
@@ -486,13 +493,23 @@ describe('라운드 상세 모바일 — 아래 바', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
+  it('확정 시트는 열 때 상세를 다시 받아 인원을 맞추고, 정해진 사람이 없어졌으면 까닭을 적고 잠근다', async () => {
+    await renderRound('ASSIGNING');
+    round = { ...round, members: ASSIGNING_ROUND.members.map((each) => ({ ...each, assignedSlotId: null })) };
+    tap(button('확정'));
+    const sheet = screen.getByRole('dialog', { name: '면접 일정을 확정할까요?' });
+    expect(sheet).not.toHaveTextContent('확정할 수 없습니다');
+    await waitFor(() => expect(sheet).toHaveTextContent('시간이 정해진 사람이 없어 확정할 수 없습니다.'));
+    expect(button('0명에게 알리기')).toBeDisabled();
+  });
+
   it('확정 시트를 연 사이 다른 운영진이 먼저 확정했으면 시트 안에 까닭이 남고, 닫으면 맨 위 카드로 간다', async () => {
     const queryClient = await renderRound('ASSIGNING');
     server.use(http.post('*/leader/interview-rounds/30/confirm', recorded()));
     tap(button('확정'));
     round = { ...round, status: 'SCHEDULED' };
     await act(() => queryClient.invalidateQueries());
-    failure = '이미 확정된 라운드입니다.';
+    failure = '현재 단계에서 허용되지 않는 라운드 상태 변경입니다.';
     tap(button('1명에게 알리기'));
     expect(await within(screen.getByRole('dialog')).findByRole('alert')).toHaveTextContent(failure);
     tap(button('취소'));

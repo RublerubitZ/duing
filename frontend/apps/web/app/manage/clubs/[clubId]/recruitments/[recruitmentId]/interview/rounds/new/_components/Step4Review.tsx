@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ApiError } from '@duing/api';
 import {
   formatDateTimeKst,
@@ -33,6 +33,7 @@ export function Step4Review({ recruitmentId, roundId, clubId }: Props) {
   const [notifiedCount, setNotifiedCount] = useState<number | null>(null);
   const [isSendConfirmOpen, setIsSendConfirmOpen] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
+  const conditionsRef = useRef<HTMLDivElement>(null);
 
   const detail = detailQuery.data;
 
@@ -114,7 +115,7 @@ export function Step4Review({ recruitmentId, roundId, clubId }: Props) {
       )}
 
       {/* 발송 조건 체크리스트 */}
-      <div className="space-y-2 max-md:card max-md:p-4">
+      <div ref={conditionsRef} role="group" aria-label="발송 조건" tabIndex={-1} className="space-y-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink max-md:card max-md:p-4">
         <h3 className="text-xs font-semibold text-charcoal-3 max-md:text-[13px]">발송 조건</h3>
         <ul className="space-y-1 text-sm max-md:break-keep">
           <li className={hasSlots ? 'text-ink' : 'text-coral-deep'}>
@@ -138,7 +139,11 @@ export function Step4Review({ recruitmentId, roundId, clubId }: Props) {
         <button
           type="button"
           aria-haspopup="dialog"
-          onClick={() => setIsSendConfirmOpen(true)}
+          onClick={() => {
+            setIsSendConfirmOpen(true);
+            // 창에 적는 인원이 화면을 열어 둔 사이 바뀌었을 수 있어 열 때 다시 받는다.
+            void detailQuery.refetch();
+          }}
           disabled={!canSend}
           className="inline-flex items-center justify-center gap-1.5 rounded-md bg-ink px-4 py-2 text-sm font-medium text-white hover:bg-ink-deep disabled:cursor-not-allowed disabled:opacity-40"
         >
@@ -149,7 +154,18 @@ export function Step4Review({ recruitmentId, roundId, clubId }: Props) {
       <ConfirmDialog
         open={isSendConfirmOpen}
         title="가능시간 요청 발송"
-        description={`면접 대상 ${detail?.counts.totalMemberCount ?? 0}명에게 가능시간을 묻는 알림이 갑니다. 보낸 알림은 되돌릴 수 없습니다.`}
+        description={
+          canSend
+            ? `면접 대상 ${detail?.counts.totalMemberCount ?? 0}명에게 가능시간을 묻는 알림이 갑니다. 보낸 알림은 되돌릴 수 없습니다.`
+            : '발송 조건이 바뀌어 보낼 수 없습니다. 창을 닫고 발송 조건을 확인해 주세요.'
+        }
+        confirmDisabled={!canSend}
+        onCloseAutoFocus={(event) => {
+          // 조건이 깨지면 [발송]이 꺼져 초점을 받지 못한다 — 까닭이 적힌 조건 목록으로 보낸다.
+          if (canSend) return;
+          event.preventDefault();
+          conditionsRef.current?.focus();
+        }}
         confirmLabel="발송하기"
         confirmVariant="primary"
         onConfirm={handleSend}
