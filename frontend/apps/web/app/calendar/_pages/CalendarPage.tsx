@@ -392,7 +392,7 @@ export function CalendarPage({ renderedTodayIso }: Props) {
               const accent = ACCENT[KIND_ACCENT[kind]];
               const active = activeKinds.has(kind);
               return (
-                <button key={kind} type="button" onClick={() => toggleKind(kind)} style={{
+                <button key={kind} type="button" onClick={() => toggleKind(kind)} className="tap-44" style={{
                   display: 'inline-flex', alignItems: 'center', gap: 8,
                   padding: '8px 14px', borderRadius: 999,
                   background: active ? accent.bg : 'var(--paper)',
@@ -420,6 +420,7 @@ export function CalendarPage({ renderedTodayIso }: Props) {
                 type="button"
                 onClick={handlePrevMonth}
                 aria-label="이전 달"
+                className="tap-44"
                 style={{
                   width: 36, height: 36, borderRadius: 12, border: '1px solid var(--gray-line)',
                   background: 'var(--paper)', color: 'var(--charcoal-2)',
@@ -433,6 +434,7 @@ export function CalendarPage({ renderedTodayIso }: Props) {
                 type="button"
                 onClick={handleNextMonth}
                 aria-label="다음 달"
+                className="tap-44"
                 style={{
                   width: 36, height: 36, borderRadius: 12, border: '1px solid var(--gray-line)',
                   background: 'var(--paper)', color: 'var(--charcoal-2)',

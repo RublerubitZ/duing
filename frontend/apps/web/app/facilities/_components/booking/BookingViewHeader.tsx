@@ -57,9 +57,12 @@ export function BookingViewHeader({ view, onChangeView, periodLabel, onPrev, onN
               role="tab"
               aria-selected={view === candidate}
               onClick={() => onChangeView(candidate)}
-              className={`rounded-[8px] px-3 py-1 text-sm font-bold motion-safe:transition-colors ${
-                view === candidate ? 'bg-paper text-ink-deep shadow-sm' : 'text-charcoal-3'
-              }`}
+              // 둘이 붙어 있어 누르는 범위는 바깥쪽으로만 넓힌다.
+              className={`tap-44 rounded-[8px] px-3 py-1 text-sm font-bold motion-safe:transition-colors ${
+                candidate === 'month'
+                  ? 'max-md:before:-left-2 max-md:before:right-0'
+                  : 'max-md:before:left-0 max-md:before:-right-2'
+              } ${view === candidate ? 'bg-paper text-ink-deep shadow-sm' : 'text-charcoal-3'}`}
             >
               {candidate === 'month' ? '월' : '주'}
             </button>
@@ -69,7 +72,7 @@ export function BookingViewHeader({ view, onChangeView, periodLabel, onPrev, onN
           <button
             type="button"
             aria-label={view === 'month' ? '이전 달' : '이전 주'}
-            className="btn btn-ghost px-2.5 py-1.5 text-base leading-none disabled:pointer-events-none disabled:opacity-40"
+            className="btn btn-ghost tap-44 px-2.5 py-1.5 text-base leading-none disabled:pointer-events-none disabled:opacity-40"
             onClick={onPrev}
             disabled={!canPrev}
           >
@@ -79,7 +82,7 @@ export function BookingViewHeader({ view, onChangeView, periodLabel, onPrev, onN
           <button
             type="button"
             aria-label={view === 'month' ? '다음 달' : '다음 주'}
-            className="btn btn-ghost px-2.5 py-1.5 text-base leading-none disabled:pointer-events-none disabled:opacity-40"
+            className="btn btn-ghost tap-44 px-2.5 py-1.5 text-base leading-none disabled:pointer-events-none disabled:opacity-40"
             onClick={onNext}
             disabled={!canNext}
           >
