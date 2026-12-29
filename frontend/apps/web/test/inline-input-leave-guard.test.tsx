@@ -9,14 +9,12 @@ import { delay, http, HttpResponse } from 'msw';
 import { createApiClient } from '@duing/api';
 import { ApiClientProvider } from '@duing/hooks';
 import type {
-  AdminClubJoinCode,
   AdminFederationInquiryDetail,
   AdminProfileCheck,
   AdminUserSearchResult,
 } from '@duing/types';
 
 import { AdminAssignLeaderCard } from '@/app/admin/clubs/[clubId]/_components/AdminAssignLeaderCard';
-import { AdminClubJoinCodesTable } from '@/app/admin/clubs/[clubId]/join-codes/_components/AdminClubJoinCodesTable';
 import { FeeAuditCommentPanel } from '@/app/admin/fees/_components/FeeAuditCommentPanel';
 import { AdminInquiryDetailPage } from '@/app/admin/inquiries/[inquiryId]/_pages/AdminInquiryDetailPage';
 import { AdminProfileCheckPage } from '@/app/admin/profile-check/_pages/AdminProfileCheckPage';
@@ -38,12 +36,6 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 const ANSWER = { content: '기존 답변', answeredAt: '2026-12-27T06:00:00Z', updatedAt: '2026-12-27T06:00:00Z' };
 const LEADER: AdminUserSearchResult = {
   id: 5, studentId: '20261234', name: '김회장', role: 'STUDENT', grade: 'FRESHMAN', college: 'IT_ENGINEERING', major: '컴퓨터공학과',
-};
-const JOIN_CODE: AdminClubJoinCode = {
-  joinCodeId: 42, linkType: 'CLUB_INVITE', code: 'ABC123', recruitmentId: null, recruitmentTitle: null, generation: null,
-  maxUses: 30, usedCount: 4, totalRequestCount: 5, pendingCount: 1, autoApprove: true, joinWindowDays: 0,
-  joinExpiresAt: '2027-09-10T03:00:00Z', inviteExpiresAt: '2027-09-10T03:00:00Z', status: 'ACTIVE',
-  createdAt: '2026-09-08T03:00:00Z', createdById: 7, createdByName: '운영진', revokedAt: null, revokedById: null, revokedByName: null,
 };
 const makeInquiry = (overrides: Partial<AdminFederationInquiryDetail> = {}): AdminFederationInquiryDetail => ({
   id: 7, title: '대관 문의', content: '기존 문의', status: 'RECEIVED', version: 3, authorName: '이준호', authorStudentId: '20269102',
@@ -84,8 +76,6 @@ const server = setupServer(
   http.post('*/admin/fees/7/audit-comments', () => json(99)),
   http.get('*/admin/users', () => json({ content: [LEADER], page: 0, size: 8, totalElements: 1, totalPages: 1, hasNext: false })),
   http.post('*/admin/clubs/1/leader', () => json(null)),
-  http.get('*/admin/clubs/1/join-codes', () => json([JOIN_CODE])),
-  http.patch('*/admin/clubs/1/join-codes/42/revoke', () => new HttpResponse(null, { status: 204 })),
   http.get('*/admin/profile-check', () => json(profileCheck)),
   http.put('*/admin/profile-check', async ({ request }) => {
     const body: unknown = await request.json();
@@ -140,7 +130,6 @@ function isUnloadBlocked(): boolean {
   return unloadEvent.defaultPrevented;
 }
 
-// 폐기 사유는 확인 창 안이라 창 밖 링크가 aria-hidden·pointer-events: none 이다 — 이름 대신 글자로 찾아 바로 누른다.
 const clickOtherMenu = () => fireEvent.click(screen.getByText('다른 메뉴'));
 const leaveDialog = () => screen.queryByRole('dialog', { name: LEAVE_TITLE });
 const clickButton = async (user: UserEvent, name: string | RegExp) =>
@@ -150,7 +139,7 @@ type Scenario = {
   name: string;
   prepare?: () => void;
   page: ReactElement;
-  /** 입력칸을 여는 조작(수정 버튼·폐기 버튼). */
+  /** 입력칸을 여는 조작(수정 버튼). */
   open?: (user: UserEvent) => Promise<void>;
   findInput: () => Promise<HTMLElement>;
   save: (user: UserEvent) => Promise<void>;
@@ -197,14 +186,6 @@ const scenarios: Scenario[] = [
       await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '강제 교체' }));
     },
     saveRequest: { method: 'post', url: '*/admin/clubs/1/leader' },
-  },
-  {
-    name: '가입 링크 폐기 사유',
-    page: <AdminClubJoinCodesTable clubId={1} />,
-    open: (user) => clickButton(user, /링크 강제 폐기$/),
-    findInput: () => screen.findByLabelText(/^폐기 사유/),
-    save: (user) => clickButton(user, '강제 폐기'),
-    saveRequest: { method: 'patch', url: '*/admin/clubs/1/join-codes/42/revoke' },
   },
   {
     name: '정보 확인 설정',
@@ -319,7 +300,6 @@ describe('저장 직후 — 재조회가 끝나기 전', () => {
 describe('재조회 실패로 오류 화면이 떠도 링크가 죽지 않는다', () => {
   it.each([
     ['총동연 문의 답변 작성', '*/admin/federation/inquiries/7', '문의를 찾을 수 없습니다'],
-    ['가입 링크 폐기 사유', '*/admin/clubs/1/join-codes', '가입 링크를 불러오지 못했어요.'],
     ['내 문의 수정', '*/api/v1/federation/inquiries/7', '문의를 찾을 수 없습니다.'],
   ])('%s — 적던 글이 있으면 확인 창이 뜬다', async (name, url, errorText) => {
     const { user, input, queryClient } = await openInput(scenarioOf(name));
