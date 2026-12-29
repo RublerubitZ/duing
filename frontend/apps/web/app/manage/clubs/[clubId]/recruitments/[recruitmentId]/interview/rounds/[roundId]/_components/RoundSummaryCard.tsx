@@ -35,7 +35,7 @@ export function RoundSummaryCard({ detail }: Props) {
       <div className="flex items-start justify-between gap-3">
         <h1
           id={`${ROUND_STATUS_BANNER_ID}-title`}
-          className="min-w-0 break-keep text-[20px] font-bold leading-snug text-ink-deep [overflow-wrap:anywhere]"
+          className="min-w-0 break-keep text-[20px] font-bold !leading-snug text-ink-deep [overflow-wrap:anywhere]"
         >
           {title}
         </h1>

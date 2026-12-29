@@ -31,7 +31,10 @@ const MEMBERS = [
   member(4, '오지훈', 'NO_AVAILABLE_SLOT', { alternativeAvailabilityText: '평일 저녁 7시 이후만 가능합니다.' }),
 ];
 
-let round: { status: InterviewRoundStatus; members: ReturnType<typeof member>[]; slots: ReturnType<typeof slot>[]; [key: string]: unknown };
+const COUNTS = { totalMemberCount: 4, invitedCount: 1, respondedCount: 1, noAvailableSlotCount: 1, assignedCount: 1, excludedCount: 0, unrespondedCount: 0 };
+let round: {
+  status: InterviewRoundStatus; members: ReturnType<typeof member>[]; slots: ReturnType<typeof slot>[]; counts: typeof COUNTS; [key: string]: unknown;
+};
 let requests: { path: string; body: unknown }[] = [];
 let failure: string | null = null;
 let onSuccess: () => void = () => {};
@@ -49,6 +52,7 @@ const server = setupServer(
   http.get('*/leader/interview-rounds/30', () => json(round)),
   http.post('*/leader/interview-rounds/30/remind', recorded({ notifiedMemberCount: 1 })),
   http.post('*/leader/interview-rounds/30/cancel', recorded()),
+  http.post('*/leader/interview-rounds/30/auto-assign', recorded({ assignedMemberCount: 1, unassignedMemberCount: 0 })),
   http.post('*/leader/interview-rounds/30/slots', recorded({ createdSlotCount: 1, reinvitedMemberCount: 1 })),
   http.post('*/leader/interview-rounds/30/members/:memberId/exclude', recorded()),
   http.put('*/leader/interview-rounds/30/members/:memberId/schedule', recorded()),
@@ -90,7 +94,7 @@ async function renderRound(status: InterviewRoundStatus, overrides: object = {})
   round = {
     roundId: 30, title: '1차 면접', status, availabilityDeadline: '2027-01-03T18:00:00', location: '공학관 2201호',
     requestSequence: 1, deadlinePassed: false,
-    counts: { totalMemberCount: 4, invitedCount: 1, respondedCount: 1, noAvailableSlotCount: 1, assignedCount: 1, excludedCount: 0, unrespondedCount: 0 },
+    counts: COUNTS,
     members: MEMBERS, slots: [slot(1, 18, { assignedCount: 1 }), slot(2, 19)], ...overrides,
   };
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
@@ -243,8 +247,19 @@ describe('라운드 상세 모바일 — 라운드 관리', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 
+  it('작성 중에 연 시트에 수집이 시작돼 재알림이 끼어들면 직후의 누름을 삼킨다', async () => {
+    const queryClient = await renderRound('DRAFT');
+    tap(button('라운드 관리'));
+    passDoubleTapWindow();
+    round = { ...round, status: 'COLLECTING' };
+    await act(() => queryClient.invalidateQueries());
+    fireEvent.click(await screen.findByRole('button', { name: /^재알림/ }));
+    await settle();
+    expect(requests).toEqual([]);
+  });
+
   it('모두 응답했으면 재알림을 누를 수 없다', async () => {
-    await renderRound('COLLECTING', { counts: { ...{ totalMemberCount: 4, respondedCount: 4, noAvailableSlotCount: 0, assignedCount: 0, excludedCount: 0, unrespondedCount: 0 }, invitedCount: 0 } });
+    await renderRound('COLLECTING', { counts: { ...COUNTS, respondedCount: 4, noAvailableSlotCount: 0, assignedCount: 0, invitedCount: 0 } });
     tap(button('라운드 관리'));
     expect(button(/^재알림/)).toBeDisabled();
     expect(button(/^재알림/)).toHaveTextContent('모두 응답해 알릴 사람이 없습니다');
@@ -348,6 +363,19 @@ describe('라운드 상세 모바일 — 지원자', () => {
     expect(requests).toEqual([{ path: 'PUT /leader/interview-rounds/30/members/2/schedule', body: { slotId: 2, expectedRoundStatus: 'ASSIGNING' } }]);
   });
 
+  it('확정된 라운드의 일정 변경은 알림이 간다고 적고, 다른 슬롯을 골라야 보낸다', async () => {
+    await renderRound('SCHEDULED');
+    openMember('정하늘');
+    expect(button(/^일정 변경/)).toHaveTextContent('알림');
+    tap(button(/^일정 변경/));
+    const dialog = within(screen.getByRole('dialog', { name: '정하늘 일정 변경' }));
+    expect(dialog.getByRole('button', { name: '배정' })).toBeDisabled();
+    tap(dialog.getByRole('radio', { name: /^1월 5일 19:00/ }));
+    tap(dialog.getByRole('button', { name: '배정' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(requests).toEqual([{ path: 'PUT /leader/interview-rounds/30/members/1/schedule', body: { slotId: 2, expectedRoundStatus: 'SCHEDULED' } }]);
+  });
+
   it('시트를 연 사이 확정되면 항목도 일정 변경으로 바뀌고, 할 일이 없어진 사람의 시트는 내려간다', async () => {
     const queryClient = await renderRound('ASSIGNING');
     openMember('정하늘');
@@ -376,6 +404,15 @@ describe('라운드 상세 모바일 — 면접 슬롯', () => {
     tap(button('저장'));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(requests).toEqual([{ path: 'PATCH /leader/interview-slots/2', body: { capacity: 5 } }]);
+  });
+
+  it('정원 저장이 거절되면 까닭을 시트 안에 적는다', async () => {
+    await renderRound('COLLECTING');
+    failure = '배정된 인원보다 적게 줄일 수 없습니다.';
+    openSlot();
+    fireEvent.change(screen.getByLabelText('정원 (명)'), { target: { value: '1' } });
+    tap(button('저장'));
+    expect(await within(screen.getByRole('dialog', { name: '1월 5일 19:00 ~ 19:30' })).findByRole('alert')).toHaveTextContent(failure);
   });
 
   it('삭제가 거절되면 시트가 남아 까닭을 적고, 시트를 닫으면 지운다', async () => {
@@ -434,7 +471,7 @@ describe('라운드 상세 모바일 — 면접 슬롯', () => {
     failure = null;
     // 다시 초대되면 가능없음 카드가 통째로 사라진다 — 연 버튼이 없어져 포커스는 면접 슬롯 제목이 받는다.
     onSuccess = () => {
-      round = { ...round, counts: { ...(round.counts as object), noAvailableSlotCount: 0 }, slots: [...round.slots, slot(3, 20)] };
+      round = { ...round, counts: { ...round.counts, noAvailableSlotCount: 0 }, slots: [...round.slots, slot(3, 20)] };
     };
     tap(within(sheet).getByRole('button', { name: '슬롯 생성' }));
     expect(await screen.findByText('슬롯이 생성되었습니다. 1명에게 재초대가 발송되었습니다.')).toBeInTheDocument();
@@ -495,6 +532,23 @@ describe('라운드 상세 모바일 — 아래 바', () => {
     tap(force);
     await waitFor(() => expect(screen.getByRole('group', { name: '확정 1차 면접' })).toHaveFocus());
     expect(forces).toHaveLength(2);
+  });
+
+  it('자동배정은 확인 창을 거쳐 한 번 보내고, 확정을 보내는 동안에는 바의 다른 버튼을 누를 수 없다', async () => {
+    await renderRound('ASSIGNING');
+    tap(button('자동배정 실행'));
+    tap(button('재실행'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(actionPaths()).toEqual(['POST /leader/interview-rounds/30/auto-assign']);
+
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    server.use(http.post('*/leader/interview-rounds/30/confirm', async () => { await gate; return json({ assignedMemberCount: 1 }); }));
+    tap(button('확정'));
+    await waitFor(() => expect(button('라운드 관리')).toBeDisabled());
+    expect(button('자동배정 실행')).toBeDisabled();
+    release();
+    expect(await screen.findByText('확정 완료 — 1명 알림')).toBeInTheDocument();
   });
 
   it('폰을 돌려 데스크탑 폭이 돼도 연 시트와 적던 값이 남는다', async () => {

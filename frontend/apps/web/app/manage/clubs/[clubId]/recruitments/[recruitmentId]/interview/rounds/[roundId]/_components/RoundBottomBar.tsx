@@ -52,12 +52,13 @@ export function RoundBottomBar({
           aria-label="라운드 관리"
           aria-haspopup="dialog"
           onClick={onOpenManage}
-          // 확정 요청 중에 시트를 열면 거절 응답의 창이 그 위에 갑자기 뜬다.
+          // 확정 요청 중에 시트를 열면 거절 응답의 창이 그 위에 갑자기 뜬다(자동배정 확인 창도 같다).
           disabled={confirmPending}
           className="grid h-12 w-12 shrink-0 place-items-center rounded-md border border-line text-charcoal-2 hover:border-sage disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
         >
           {remindPending ? <ButtonSpinner /> : <Ellipsis size={20} aria-hidden />}
         </button>
+        <span role="status" className="sr-only">{remindPending ? '재알림 보내는 중' : null}</span>
         {status === 'DRAFT' ? (
           <Link
             href={toRoute(`/manage/clubs/${clubId}/recruitments/${recruitmentId}/interview/rounds/new`)}
@@ -70,6 +71,7 @@ export function RoundBottomBar({
             type="button"
             aria-haspopup="dialog"
             onClick={onAutoAssign}
+            disabled={confirmPending}
             className={isAssigning ? 'btn btn-secondary min-h-12 flex-1' : 'btn btn-primary min-h-12 flex-1'}
           >
             자동배정 실행
