@@ -210,7 +210,8 @@ export function RoundDashboard({ clubId, recruitmentId, roundId }: Props) {
     return <LoadingGate label="라운드 정보 불러오는 중" />;
   }
 
-  if (detailQuery.isError || !detailQuery.data) {
+  // 받아 둔 상세가 있으면 다시 받기가 실패해도 그대로 보인다 — 확인 창을 열다 실패했다고 화면이 통째로 사라지면 안 된다.
+  if (!detailQuery.data) {
     const message =
       detailQuery.error instanceof ApiError
         ? detailQuery.error.message
