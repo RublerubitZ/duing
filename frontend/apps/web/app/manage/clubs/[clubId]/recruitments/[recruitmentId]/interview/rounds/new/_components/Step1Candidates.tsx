@@ -97,7 +97,7 @@ export function Step1Candidates({
       <div key={groupLabel} className="space-y-2 max-md:card max-md:p-2">
         <div className="flex items-center gap-2 pb-1 max-md:relative max-md:min-h-11 max-md:px-2 max-md:pb-0">
           {/* 눌리는 영역만 44px — 사방 음수 여백이라 배치 자리는 체크박스 16px 그대로(제목 위치 불변). 모바일은 제목 줄 전체가 눌린다 */}
-          <label className="-m-3.5 grid h-11 w-11 shrink-0 cursor-pointer place-items-center max-md:after:absolute max-md:after:inset-0">
+          <label className="-m-3.5 max-md:-m-3 grid h-11 w-11 shrink-0 cursor-pointer place-items-center max-md:after:absolute max-md:after:inset-0">
             <input
               type="checkbox"
               checked={allSelected}
