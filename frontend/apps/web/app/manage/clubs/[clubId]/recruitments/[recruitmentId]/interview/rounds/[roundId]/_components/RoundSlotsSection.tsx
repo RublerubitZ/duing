@@ -67,12 +67,14 @@ export function RoundSlotsSection({
     updateSlotMutation.reset();
   };
 
-  // 시트에서 지우거나 더하면 다시 받은 상세에서 시트를 연 버튼(그 줄의 ⋯·[추가 슬롯 생성])이 사라질 수 있다 — 포커스가 body 로 빠졌으면 제목이 받는다.
+  // 시트에서 지우면 시트를 연 줄의 ⋯ 도 사라진다 — 확인 창이 닫힐 때 제목이 포커스를 받는다(창은 닫힘 애니메이션이 끝나야 포커스를 놓는다).
   const titleRef = useRef<HTMLHeadingElement>(null);
-  const isSheetChangePendingRef = useRef(false);
+  const isDeletedFromSheetRef = useRef(false);
+  // 시트에서 더하면 다시 받은 상세에서 시트를 연 [추가 슬롯 생성]이 사라질 수 있다 — 포커스가 body 로 빠졌으면 제목이 받는다.
+  const isSheetAddPendingRef = useRef(false);
   useEffect(() => {
-    if (!isSheetChangePendingRef.current) return;
-    isSheetChangePendingRef.current = false;
+    if (!isSheetAddPendingRef.current) return;
+    isSheetAddPendingRef.current = false;
     // 시트가 닫히며 포커스를 돌려놓는 일(setTimeout 0)이 먼저 돌게 한다.
     setTimeout(() => {
       if (document.activeElement === document.body) titleRef.current?.focus({ preventScroll: true });
@@ -89,7 +91,7 @@ export function RoundSlotsSection({
             onSlotsCreated(result.reinvitedMemberCount);
           }
           if (isAddSheetOpen) {
-            isSheetChangePendingRef.current = true;
+            isSheetAddPendingRef.current = true;
             onAddSheetOpenChange?.(false);
           }
         },
@@ -101,7 +103,7 @@ export function RoundSlotsSection({
     setDeleteError(null);
     try {
       await deleteSlotMutation.mutateAsync(slotId);
-      isSheetChangePendingRef.current = sheetSlotId !== null;
+      isDeletedFromSheetRef.current = sheetSlotId !== null;
       setSheetSlotId(null);
     } catch (slotDeleteError) {
       const message =
@@ -355,6 +357,12 @@ export function RoundSlotsSection({
         isPending={deleteSlotMutation.isPending}
         busyLabel="시간대 삭제 중"
         onCancel={() => setDeleteTargetSlot(null)}
+        onCloseAutoFocus={(event) => {
+          if (!isDeletedFromSheetRef.current) return;
+          isDeletedFromSheetRef.current = false;
+          event.preventDefault();
+          titleRef.current?.focus({ preventScroll: true });
+        }}
         onConfirm={() => {
           if (deleteTargetSlot) void handleDelete(deleteTargetSlot.slotId);
         }}
