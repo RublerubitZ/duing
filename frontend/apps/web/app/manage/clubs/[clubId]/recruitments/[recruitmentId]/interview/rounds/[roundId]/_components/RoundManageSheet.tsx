@@ -3,6 +3,8 @@
 import { formatDateTimeKst } from '@duing/hooks';
 import type { InterviewRoundDetail } from '@duing/types';
 
+import { DoubleTapGuard } from '@/app/_lib/doubleTapGuard';
+
 import { RoundActionItem, RoundActionSheet } from './RoundActionSheet';
 import { pendingResponseCount } from './RoundCountCards';
 
@@ -29,6 +31,8 @@ export function RoundManageSheet({
 
   return (
     <RoundActionSheet title={`${title} 관리`} description="할 일을 고르세요." descriptionClassName="sr-only" onClose={onClose}>
+      {/* 시트를 연 사이 수집이 시작되면 [라운드 취소] 자리에 바로 알림이 나가는 [재알림]이 온다 — 아래 바와 같이 직후의 누름을 삼킨다. */}
+      <DoubleTapGuard key={status} />
       <div className="flex flex-col">
         {status === 'COLLECTING' && (
           <>
