@@ -14,6 +14,10 @@ vi.mock('@/app/_components/toast/ToastProvider', () => ({
   useToast: () => ({ addToast: mockAddToast }),
 }));
 
+vi.mock('@/app/_lib/useGuardedRouter', () => ({
+  useGuardedRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+}));
+
 import { FeesHeaderSummary } from '@/app/manage/_components/FeesHeaderSummary';
 import { BillList } from '@/app/manage/clubs/[clubId]/fees/_components/BillList';
 

@@ -18,6 +18,10 @@ vi.mock('@duing/api', () => ({
   },
 }));
 
+vi.mock('@/app/_lib/useGuardedRouter', () => ({
+  useGuardedRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+}));
+
 import { ApiError } from '@duing/api';
 import type { CashbookEntry } from '@duing/types';
 

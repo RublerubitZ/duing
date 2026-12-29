@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { ButtonSpinner } from '@/components/loading/Spinner';
+import { useFormModalClose } from '@/app/_lib/useFormModalClose';
 import {
   Dialog,
   DialogContent,
@@ -31,12 +32,19 @@ export function BatchBulkCreateDialog({ groups, isPending, onClose, onConfirm }:
   const [memoByClubId, setMemoByClubId] = useState<ReadonlyMap<number, string>>(
     () => new Map(groupsSnapshot.map((group) => [group.clubId, defaultBatchMemo(group.clubName)])),
   );
+  const [initialMemoByClubId] = useState(memoByClubId);
+  const { requestClose, closeDialogs } = useFormModalClose({
+    isDirty: groupsSnapshot.some(({ clubId }) => memoByClubId.get(clubId) !== initialMemoByClubId.get(clubId)),
+    isSaving: isPending,
+    onClose,
+    isRadixDialog: true,
+  });
 
   return (
     <Dialog
       open
       onOpenChange={(nextOpen) => {
-        if (!nextOpen && !isPending) onClose();
+        if (!nextOpen) requestClose();
       }}
     >
       <DialogContent busy={isPending} className="w-[calc(100%-2rem)] max-w-md rounded-[22px]">
@@ -70,7 +78,7 @@ export function BatchBulkCreateDialog({ groups, isPending, onClose, onConfirm }:
         </ul>
         <p className="text-xs text-charcoal-3">메모는 목록 이름처럼 표시돼요 — 알아보기 쉽게 남겨주세요.</p>
         <DialogFooter>
-          <button type="button" className="btn btn-ghost btn-sm" disabled={isPending} onClick={onClose}>
+          <button type="button" className="btn btn-ghost btn-sm" disabled={isPending} onClick={requestClose}>
             취소
           </button>
           <button
@@ -83,6 +91,7 @@ export function BatchBulkCreateDialog({ groups, isPending, onClose, onConfirm }:
             목록 만들기
           </button>
         </DialogFooter>
+        {closeDialogs}
         <span role="status" className="sr-only">{isPending ? '제출 목록 만드는 중' : null}</span>
       </DialogContent>
     </Dialog>
