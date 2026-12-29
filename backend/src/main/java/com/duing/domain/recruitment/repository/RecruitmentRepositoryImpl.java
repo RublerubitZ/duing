@@ -103,6 +103,8 @@ public class RecruitmentRepositoryImpl implements RecruitmentRepositoryCustom {
     public List<Recruitment> findByClubIdOrderByStatusOpenFirstAndStartDateDesc(Long clubId) {
         return queryFactory
                 .selectFrom(recruitment)
+                // mappedBy @OneToOne 은 LAZY 가 듣지 않아, 함께 읽지 않으면 모집마다 양식 SELECT 가 하나씩 나간다.
+                .leftJoin(recruitment.form).fetchJoin()
                 .where(recruitment.club.id.eq(clubId))
                 .orderBy(openFirstThenStartDateDesc())
                 .fetch();
