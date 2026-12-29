@@ -1,5 +1,9 @@
 'use client';
 
+import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
+
+import { AdminStatusPills } from '../../_components/AdminStatusPills';
+
 type ActiveFilter = 'ALL' | 'ACTIVE' | 'INACTIVE';
 
 type Props = {
@@ -18,6 +22,11 @@ function isActiveFilter(value: string): value is ActiveFilter {
 }
 
 export function AdminPromotionsFilterBar({ activeFilter, onActiveFilterChange }: Props) {
+  const isBelowMd = useIsBelowMd();
+  if (isBelowMd) {
+    return <AdminStatusPills options={ACTIVE_OPTIONS} value={activeFilter} onChange={onActiveFilterChange} />;
+  }
+
   return (
     <div className="flex flex-wrap items-center gap-3">
       <select
