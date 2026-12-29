@@ -70,6 +70,7 @@ export function AdminNoticeEditPage() {
         <h1 className="text-[20px] font-bold text-ink">공지 수정</h1>
       </header>
       <NoticeForm
+        mode="edit"
         initialState={initialState}
         submitLabel="수정 저장"
         isSubmitting={updateMutation.isPending}
