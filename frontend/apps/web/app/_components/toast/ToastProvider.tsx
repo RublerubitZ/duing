@@ -121,10 +121,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
       const duration = options?.durationMs ?? DEFAULT_DURATION_MS;
       if (duration > 0) {
-        timers.current.set(
-          id,
-          setTimeout(() => dismissToast(id), duration),
-        );
+        timers.current.set(id, setTimeout(() => dismissToast(id), duration));
       }
     },
     [dismissToast],
@@ -169,7 +166,9 @@ export function measureBottomInset(): number {
   // iOS 는 키보드가 떠도 layout viewport 가 줄지 않아 fixed 하단 요소가 키보드 뒤로 들어간다.
   // visual viewport 와의 차이가 곧 키보드(+ 하단 브라우저 UI)가 가린 높이다.
   const visual = window.visualViewport;
-  const keyboardInset = visual ? Math.max(0, viewportHeight - visual.height - visual.offsetTop) : 0;
+  const keyboardInset = visual
+    ? Math.max(0, viewportHeight - visual.height - visual.offsetTop)
+    : 0;
 
   return Math.max(0, barInset, keyboardInset);
 }
