@@ -98,7 +98,7 @@ jobs:
       AUTH_HINT_SECRET: ci-only-auth-hint-secret-at-least-32-bytes
       E2E_AUTH_HINT_SECRET: ci-only-auth-hint-secret-at-least-32-bytes
 
-    # 단계 이름은 build 잡과 같게 둔다 — 관찰 집계가 같은 실행의 build 잡 단계와 이름으로 맞춰 인프라 실패를 가린다(#1877).
+    # 단계 이름은 build 잡과 같게 둔다 — 실패하면 같은 실행의 build 잡과 견줘 인프라 실패인지 가린다.
     steps:
       - name: Checkout
         id: checkout
@@ -152,11 +152,11 @@ jobs:
         # 출력 파일은 보고 단계가 '테스트 전에 끝났는지'를 가리는 데 쓴다(Running 줄은 서버 기동·스펙 로드 뒤에 찍힌다).
         shell: bash
         env:
-          # 색이 켜지면 'Running N tests' 문구 한가운데 색 코드가 끼어 보고 단계·집계의 grep 이 빗나간다.
+          # 색이 켜지면 'Running N tests' 문구 한가운데 색 코드가 끼어 보고 단계의 grep 이 빗나간다.
           NO_COLOR: '1'
         run: pnpm exec playwright test -c playwright.auth-initial.config.ts 2>&1 | tee "$RUNNER_TEMP/auth-initial-e2e.log"
 
-      - name: Report observation failure
+      - name: Report E2E failure
         id: report
         if: ${{ !cancelled() && (steps.checkout.outcome == 'failure' || steps.corepack.outcome == 'failure' || steps.node.outcome == 'failure' || steps.deps.outcome == 'failure' || steps.build.outcome == 'failure' || steps.browser.outcome == 'failure' || steps.e2e.outcome == 'failure') }}
         timeout-minutes: 1
@@ -173,7 +173,6 @@ jobs:
           OUT_E2E: ${{ steps.e2e.outcome }}
           E2E_LOG: ${{ runner.temp }}/auth-initial-e2e.log
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}
-        # 집계(#1877)가 이 제목과 category 값으로 모은다 — 바꾸면 이슈의 집계 명령도 고친다.
         run: |
           category=''
           failed_step=''
@@ -196,12 +195,12 @@ jobs:
               category=load-error
             fi
           fi
-          echo "::warning title=E2E observation failure::category=$category step=$failed_step run=$RUN_URL"
+          echo "::error title=E2E failure::category=$category step=$failed_step run=$RUN_URL"
           {
-            echo '### E2E observation failure'
+            echo '### E2E failure'
             echo "- 분류: \`$category\` (실패 단계: \`$failed_step\`)"
             echo "- 실행: $RUN_URL"
-            echo '- 분류·판단 기준: https://github.com/RublerubitZ/duing/issues/1877'
+            echo '- 분류 설명: https://github.com/RublerubitZ/duing/issues/1877'
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload E2E traces
