@@ -1,5 +1,7 @@
 'use client';
 
+import Link from 'next/link';
+import type { Route } from 'next';
 import type { ReactNode } from 'react';
 
 import { SHEET_DIALOG_CLASS, SheetDialogContent } from '@/app/_components/SheetDialog';
@@ -19,6 +21,8 @@ type ActionSheetProps = {
   descriptionClassName?: string;
   busy?: boolean;
   onClose: () => void;
+  /** 처리로 연 버튼이 곧 사라질 때 초점을 목록으로 보낸다 — 닫히는 순간에는 그 버튼이 아직 있다. */
+  onCloseAutoFocus?: (event: Event) => void;
   children: ReactNode;
 };
 
@@ -29,6 +33,7 @@ export function ActionSheet({
   descriptionClassName,
   busy = false,
   onClose,
+  onCloseAutoFocus,
   children,
 }: ActionSheetProps) {
   useDoubleTapGuard();
@@ -39,7 +44,13 @@ export function ActionSheet({
         if (!open && !busy) onClose();
       }}
     >
-      <SheetDialogContent title={title} description={description} descriptionClassName={descriptionClassName} busy={busy}>
+      <SheetDialogContent
+        title={title}
+        description={description}
+        descriptionClassName={descriptionClassName}
+        busy={busy}
+        onCloseAutoFocus={onCloseAutoFocus}
+      >
         {children}
       </SheetDialogContent>
     </Dialog>
@@ -51,21 +62,45 @@ type ActionItemProps = {
   /** 누르면 무엇이 일어나는지 — 고르기 전에 알 수 있게 적는다. */
   result: string;
   danger?: boolean;
-  disabled?: boolean;
-  onClick: () => void;
-};
+} & (
+  | {
+      onClick: () => void;
+      disabled?: boolean;
+      /** disabled 와 모양은 같고 초점은 남는 잠금 — 누를 때마다 잠겼다 풀리는 항목(순서 옮기기)에 쓴다. */
+      locked?: boolean;
+    }
+  | { href: Route }
+);
 
-/** 할 일 한 줄 — 이름과 누른 결과. */
-export function ActionItem({ label, result, danger = false, disabled, onClick }: ActionItemProps) {
+const ITEM_CLASS =
+  '-mx-3 block min-h-14 rounded-md px-3 py-2.5 text-left outline-none hover:bg-graysoft focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink disabled:opacity-50 aria-disabled:opacity-50';
+
+/** 할 일 한 줄 — 이름과 누른 결과. 다른 화면으로 가는 일은 href 를 준다. */
+export function ActionItem({ label, result, danger = false, ...action }: ActionItemProps) {
+  const text = (
+    <>
+      <span className={cn('block text-[15px] font-semibold', danger ? 'text-danger' : 'text-ink-deep')}>{label}</span>{' '}
+      <span className="mt-0.5 block break-keep text-[13px] text-charcoal-2">{result}</span>
+    </>
+  );
+  if ('href' in action) {
+    return (
+      <Link href={action.href} className={ITEM_CLASS}>
+        {text}
+      </Link>
+    );
+  }
   return (
     <button
       type="button"
-      disabled={disabled}
-      onClick={onClick}
-      className="-mx-3 block min-h-14 rounded-md px-3 py-2.5 text-left outline-none hover:bg-graysoft focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink disabled:opacity-50"
+      disabled={action.disabled}
+      aria-disabled={action.locked || undefined}
+      onClick={() => {
+        if (!action.locked) action.onClick();
+      }}
+      className={ITEM_CLASS}
     >
-      <span className={cn('block text-[15px] font-semibold', danger ? 'text-danger' : 'text-ink-deep')}>{label}</span>{' '}
-      <span className="mt-0.5 block break-keep text-[13px] text-charcoal-2">{result}</span>
+      {text}
     </button>
   );
 }
