@@ -2,6 +2,7 @@
 
 import type { InterviewRoundStatus } from '@duing/types';
 
+import { useDoubleTapGuard } from '@/app/_lib/doubleTapGuard';
 import {
   Dialog,
   DialogContent,
@@ -30,6 +31,7 @@ export function AutoAssignDialog({
   onCancel,
   isPending,
 }: AutoAssignDialogProps) {
+  const doubleTapGuard = useDoubleTapGuard();
   const isRerun = status === 'ASSIGNING';
 
   const title = isRerun ? '자동배정 재실행' : '자동배정 실행';
@@ -47,12 +49,13 @@ export function AutoAssignDialog({
       }}
     >
       <DialogContent
-        className="max-w-sm"
+        className="max-w-sm max-md:w-[calc(100%-2rem)] max-md:[&_.btn]:min-h-11"
         busy={isPending}
+        {...doubleTapGuard}
       >
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
+          <DialogDescription className="max-md:break-keep max-md:text-sm max-md:text-charcoal-2">{description}</DialogDescription>
         </DialogHeader>
 
         <DialogFooter>

@@ -37,24 +37,6 @@ export function RoundStatusBanner({
   confirmPending,
 }: RoundStatusBannerProps) {
   const { status, counts } = detail;
-  const allResponded =
-    status === 'COLLECTING' &&
-    counts.invitedCount === 0 &&
-    detail.members.some((member) => member.status !== 'EXCLUDED');
-  // 결과 확정·제외로 빠진 자리뿐 아니라 자동배정 뒤 미배정 응답자도 함께 알린다 — 남은 자리는 그들이 고른 시간이 아닐 수 있다(사람별 판정은 확정 창).
-  // 결과를 정한 응답자는 수동 배정이 막혀 남은 자리로 살릴 수 없어 세지 않는다(결과 없음·모르는 값은 센다).
-  const unassignedRespondedCount = detail.members.filter(
-    (member) =>
-      member.status === 'RESPONDED' &&
-      member.assignedSlotId === null &&
-      !isDecidedApplicationResult(member.applicationResult),
-  ).length;
-  const freeSeatCount = detail.slots.reduce(
-    (seatSum, slot) => seatSum + Math.max(0, slot.capacity - slot.assignedCount),
-    0,
-  );
-  const showFreedSeatNotice =
-    status === 'ASSIGNING' && unassignedRespondedCount > 0 && freeSeatCount > 0;
 
   return (
     // 탭 순서 밖(클릭·스크립트로만 포커스를 받는다), 단계 배지 + 제목으로 읽힌다 — 포커스 표시는 멤버 행과 같은 안쪽 outline.
@@ -119,9 +101,47 @@ export function RoundStatusBanner({
         </div>
       </div>
 
+      <RoundStatusNotices
+        detail={detail}
+        rescheduleHint="지원자 행의 [일정 변경]을 통해 배정 슬롯을 수정할 수 있습니다"
+      />
+    </div>
+  );
+}
+
+type RoundStatusNoticesProps = {
+  detail: InterviewRoundDetail;
+  /** 확정 라운드에서 일정을 바꾸는 방법 — 버튼이 행에 있는 데스크탑과 ⋯ 시트에 있는 모바일이 다르다. */
+  rescheduleHint: string;
+};
+
+/** 지금 단계에서 알아야 할 안내 띠 — 데스크탑 배너와 모바일 요약 카드가 함께 쓴다. */
+export function RoundStatusNotices({ detail, rescheduleHint }: RoundStatusNoticesProps) {
+  const { status, counts } = detail;
+  const allResponded =
+    status === 'COLLECTING' &&
+    counts.invitedCount === 0 &&
+    detail.members.some((member) => member.status !== 'EXCLUDED');
+  // 결과 확정·제외로 빠진 자리뿐 아니라 자동배정 뒤 미배정 응답자도 함께 알린다 — 남은 자리는 그들이 고른 시간이 아닐 수 있다(사람별 판정은 확정 창).
+  // 결과를 정한 응답자는 수동 배정이 막혀 남은 자리로 살릴 수 없어 세지 않는다(결과 없음·모르는 값은 센다).
+  const unassignedRespondedCount = detail.members.filter(
+    (member) =>
+      member.status === 'RESPONDED' &&
+      member.assignedSlotId === null &&
+      !isDecidedApplicationResult(member.applicationResult),
+  ).length;
+  const freeSeatCount = detail.slots.reduce(
+    (seatSum, slot) => seatSum + Math.max(0, slot.capacity - slot.assignedCount),
+    0,
+  );
+  const showFreedSeatNotice =
+    status === 'ASSIGNING' && unassignedRespondedCount > 0 && freeSeatCount > 0;
+
+  return (
+    <>
       {/* 조기 배정 UX ①: COLLECTING + 전원 응답 완료 배너 */}
       {allResponded && (
-        <div className="mt-3 rounded-md bg-sage-mist px-4 py-2 text-sm text-ink">
+        <div className="mt-3 rounded-md bg-sage-mist px-4 py-2 text-sm text-ink max-md:break-keep">
           전원 응답 완료 — 마감 전이지만 지금 배정할 수 있어요
         </div>
       )}
@@ -146,10 +166,10 @@ export function RoundStatusBanner({
 
       {/* SCHEDULED — 일정 변경 가능 안내 */}
       {status === 'SCHEDULED' && (
-        <div className="mt-3 rounded-md bg-sky/10 px-4 py-2 text-sm text-sky-deep">
-          일정 변경 가능 — 지원자 행의 [일정 변경]을 통해 배정 슬롯을 수정할 수 있습니다
+        <div className="mt-3 rounded-md bg-sky/10 px-4 py-2 text-sm text-sky-deep max-md:break-keep">
+          일정 변경 가능 — {rescheduleHint}
         </div>
       )}
-    </div>
+    </>
   );
 }
