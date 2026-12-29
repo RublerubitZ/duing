@@ -6,6 +6,7 @@ import { formatDateTimeKst, parseKstInstant } from '@duing/hooks/datetime';
 import type { AdminRecruitmentDetail, ForceCloseRecruitmentPayload } from '@duing/types';
 
 import { cn } from '@/app/_lib/cn';
+import { useFormModalClose } from '@/app/_lib/useFormModalClose';
 import { ButtonSpinner } from '@/components/loading/Spinner';
 import {
   Dialog,
@@ -66,12 +67,18 @@ export function AdminForceCloseDialog({
 }: Props) {
   const doubleTapGuard = useDoubleTapGuard();
   const [reason, setReason] = useState('');
+  const { requestClose, closeDialogs } = useFormModalClose({
+    isDirty: reason !== '',
+    isSaving: isPending,
+    onClose: onCancel,
+    isRadixDialog: true,
+  });
 
   return (
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open && !isPending) onCancel();
+        if (!open) requestClose();
       }}
     >
       <DialogContent
@@ -126,7 +133,7 @@ export function AdminForceCloseDialog({
         <DialogFooter>
           <button
             type="button"
-            onClick={onCancel}
+            onClick={requestClose}
             disabled={isPending}
             className="btn btn-ghost btn-sm"
           >
@@ -142,6 +149,7 @@ export function AdminForceCloseDialog({
             강제 마감
           </button>
         </DialogFooter>
+        {closeDialogs}
         <span role="status" className="sr-only">{isPending ? '모집 강제 마감 중' : null}</span>
       </DialogContent>
     </Dialog>

@@ -4,6 +4,7 @@ import { useState } from 'react';
 
 import type { AdminUserDetail, UserStatus } from '@duing/types';
 
+import { useFormModalClose } from '@/app/_lib/useFormModalClose';
 import { ButtonSpinner } from '@/components/loading/Spinner';
 import {
   Dialog,
@@ -32,6 +33,12 @@ type Props = {
 export function AdminUserStatusDialog({ detail, nextStatus, isPending, onConfirm, onCancel }: Props) {
   const doubleTapGuard = useDoubleTapGuard();
   const [reason, setReason] = useState('');
+  const { requestClose, closeDialogs } = useFormModalClose({
+    isDirty: reason !== '',
+    isSaving: isPending,
+    onClose: onCancel,
+    isRadixDialog: true,
+  });
 
   const isSuspending = nextStatus === 'SUSPENDED';
   const reasonLabel = isSuspending ? '정지 사유' : '정지 해제 사유';
@@ -49,7 +56,7 @@ export function AdminUserStatusDialog({ detail, nextStatus, isPending, onConfirm
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open && !isPending) onCancel();
+        if (!open) requestClose();
       }}
     >
       <DialogContent {...doubleTapGuard} busy={isPending} className={CONFIRM_DIALOG_MOBILE_CLASS}>
@@ -119,7 +126,7 @@ export function AdminUserStatusDialog({ detail, nextStatus, isPending, onConfirm
         </div>
 
         <DialogFooter>
-          <button type="button" onClick={onCancel} disabled={isPending} className="btn btn-ghost btn-sm">
+          <button type="button" onClick={requestClose} disabled={isPending} className="btn btn-ghost btn-sm">
             취소
           </button>
           <button
@@ -138,6 +145,7 @@ export function AdminUserStatusDialog({ detail, nextStatus, isPending, onConfirm
             {confirmLabel}
           </button>
         </DialogFooter>
+        {closeDialogs}
         <span role="status" className="sr-only">{isPending ? (isSuspending ? '계정 정지 중' : '정지 해제 중') : null}</span>
       </DialogContent>
     </Dialog>
