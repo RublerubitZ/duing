@@ -8,7 +8,7 @@ import { createApiClient } from '@duing/api';
 import { ApiClientProvider } from '@duing/hooks';
 
 import { ToastProvider } from '@/app/_components/toast/ToastProvider';
-import { RoundWizard } from '@/app/manage/clubs/[clubId]/recruitments/[recruitmentId]/interview/rounds/new/_components/RoundWizard';
+import NewRoundPage from '@/app/manage/clubs/[clubId]/recruitments/[recruitmentId]/interview/rounds/new/page';
 
 /** 새 라운드 마법사의 모바일(768px 미만) 모양 — 단계 표시·묶음 순서·두 번 두드리기. 단계별 규칙은 round-wizard.test.tsx. */
 const apiClient = createApiClient({ baseUrl: 'http://localhost:8080/api/v1' });
@@ -102,19 +102,25 @@ const currentStep = () =>
     .getAllByRole('listitem')
     .find((item) => item.getAttribute('aria-current') === 'step')?.textContent;
 
-const renderWizard = () =>
+/** 주소부터 연다 — 확정 직후 화면이 applicationIds 로 미리 고를 사람을 넘긴다. */
+const renderWizard = async (searchParams: Awaited<Parameters<typeof NewRoundPage>[0]['searchParams']> = {}) => {
+  const page = await NewRoundPage({
+    params: Promise.resolve({ clubId: '1', recruitmentId: '10' }),
+    searchParams: Promise.resolve(searchParams),
+  });
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>
       <ApiClientProvider client={apiClient}>
         <ToastProvider>
-          <RoundWizard clubId={1} recruitmentId={10} />
+          {page}
         </ToastProvider>
       </ApiClientProvider>
     </QueryClientProvider>,
   );
+};
 const resumeDraft = async () => {
   rounds = [DRAFT];
-  renderWizard();
+  await renderWizard();
   await screen.findByRole('dialog', { name: '작성 중인 라운드가 있습니다' });
   tap(button('이어하기'));
   await waitFor(() => expect(screen.getByLabelText('라운드 제목')).toHaveValue('1차 면접'));
@@ -141,7 +147,7 @@ const THREE_DAYS = ['1월 5일 (화)', '1월 6일 (수)', '1월 7일 (목)'];
 
 describe('새 라운드 마법사 — 모바일', () => {
   it('단계는 한 줄과 막대로 보이고, 낭독기에는 네 단계 이름과 지금 단계가 남는다', async () => {
-    renderWizard();
+    await renderWizard();
     await screen.findByRole('checkbox', { name: '정하늘 선택' });
     expect(screen.getByText('1 / 4')).toBeInTheDocument();
     const steps = within(screen.getByRole('list', { name: '라운드 생성 진행 단계' })).getAllByRole('listitem');
@@ -150,7 +156,7 @@ describe('새 라운드 마법사 — 모바일', () => {
   });
 
   it('면접 대상 묶음을 미결정보다 먼저 둔다', async () => {
-    renderWizard();
+    await renderWizard();
     await screen.findByRole('checkbox', { name: '정하늘 선택' });
     expect(screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent)).toEqual([
       '면접 대상',
@@ -159,7 +165,7 @@ describe('새 라운드 마법사 — 모바일', () => {
   });
 
   it('미결정을 숨겨도 고른 사람은 남고, 라운드를 만들 때 함께 보낸다', async () => {
-    renderWizard();
+    await renderWizard();
     tap(await screen.findByRole('checkbox', { name: '이준호 선택' }));
     tap(screen.getByRole('checkbox', { name: '정하늘 선택' }));
     tap(screen.getByRole('checkbox', { name: '미결정 포함' }));
@@ -212,7 +218,7 @@ describe('새 라운드 마법사 — 모바일', () => {
     let release: () => void = () => {};
     const gate = new Promise<void>((resolve) => { release = resolve; });
     server.use(http.get('*/leader/interview-rounds/30', async () => { await gate; }));
-    renderWizard();
+    await renderWizard();
     tap(await screen.findByRole('checkbox', { name: '정하늘 선택' }));
     tap(button('다음'));
     fireEvent.change(screen.getByLabelText('라운드 제목'), { target: { value: '1차 면접' } });
@@ -447,7 +453,7 @@ describe('새 라운드 마법사 — 모바일', () => {
 
   it('작성 중인 라운드 창이 막 떴을 때의 누름은 폐기로 받지 않는다', async () => {
     rounds = [DRAFT];
-    renderWizard();
+    await renderWizard();
     fireEvent.click(await screen.findByRole('button', { name: '폐기하고 새로 만들기' }));
     await settle();
     expect(requests).toEqual([]);
@@ -462,5 +468,80 @@ describe('새 라운드 마법사 — 모바일', () => {
     act(() => widthListeners.forEach((listener) => listener()));
     expect(screen.queryByText('2 / 4')).not.toBeInTheDocument();
     expect(screen.getByLabelText('장소')).toHaveValue('학생회관 3층');
+  });
+});
+
+describe('새 라운드 마법사 — 확정 직후 화면에서 이어 만들기', () => {
+  const isChecked = (name: string) => screen.getByRole<HTMLInputElement>('checkbox', { name: `${name} 선택` }).checked;
+  const createRound = async () => {
+    tap(button('다음'));
+    fireEvent.change(screen.getByLabelText('라운드 제목'), { target: { value: '2차 면접' } });
+    fireEvent.change(screen.getByLabelText('가능시간 제출 마감'), { target: { value: '2027-01-03T18:00' } });
+    tap(button('라운드 생성'));
+    await waitFor(() => expect(currentStep()).toBe('3 슬롯 등록'));
+  };
+  const createdApplicationIds = () =>
+    requests.filter((request) => request.path === 'POST /leader/recruitments/10/interview-rounds').map((request) => request.body);
+
+  it('주소로 받은 사람을 미리 고르되, 후보에 없는 사람은 빼고 만든다', async () => {
+    await renderWizard({ applicationIds: '1,3,99' });
+    await screen.findByRole('checkbox', { name: '정하늘 선택' });
+    expect([isChecked('이준호'), isChecked('정하늘'), isChecked('박지민')]).toEqual([true, false, true]);
+    expect(screen.getByText('2명 선택')).toBeInTheDocument();
+    await createRound();
+    expect(createdApplicationIds()).toEqual([expect.objectContaining({ applicationIds: [1, 3] })]);
+  });
+
+  it('미리 고른 사람을 빼고 더할 수 있고, 미결정을 숨겨도 남는다', async () => {
+    await renderWizard({ applicationIds: '1,3' });
+    await screen.findByRole('checkbox', { name: '정하늘 선택' });
+    tap(screen.getByRole('checkbox', { name: '미결정 포함' }));
+    expect(await screen.findByRole('button', { name: '이준호 선택 해제' })).toBeInTheDocument();
+    expect(isChecked('박지민')).toBe(true);
+    tap(screen.getByRole('checkbox', { name: '박지민 선택' }));
+    tap(screen.getByRole('checkbox', { name: '정하늘 선택' }));
+    await createRound();
+    expect(createdApplicationIds()).toEqual([expect.objectContaining({ applicationIds: [1, 2] })]);
+  });
+
+  it.each([
+    ['없음', undefined], ['빈 값', ''], ['숫자가 아님', 'abc,,-3'], ['모두 후보에 없음', '98,99'],
+  ])('주소가 %s 이면 아무도 고르지 않는다', async (_case, applicationIds) => {
+    await renderWizard({ applicationIds });
+    await screen.findByRole('checkbox', { name: '정하늘 선택' });
+    expect(screen.getByText('후보를 선택하세요')).toBeInTheDocument();
+    expect(button('다음')).toBeDisabled();
+  });
+
+  it('작성 중이던 라운드를 폐기하면 미리 고르기가 남고, 그 라운드에 있던 사람도 돌아오면 고른다', async () => {
+    rounds = [DRAFT];
+    let isDraftDiscarded = false;
+    server.use(
+      http.get('*/leader/recruitments/10/interview-round-candidates', () => json(isDraftDiscarded ? CANDIDATES : CANDIDATES.slice(0, 2))),
+      http.post('*/leader/interview-rounds/30/cancel', () => {
+        isDraftDiscarded = true;
+        rounds = [];
+        return json(null);
+      }),
+    );
+    await renderWizard({ applicationIds: '2,3' });
+    await screen.findByRole('dialog', { name: '작성 중인 라운드가 있습니다' });
+    tap(button('폐기하고 새로 만들기'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await screen.findByRole('checkbox', { name: '박지민 선택' });
+    expect([isChecked('이준호'), isChecked('정하늘'), isChecked('박지민')]).toEqual([false, true, true]);
+    await createRound();
+    expect(createdApplicationIds()).toEqual([expect.objectContaining({ applicationIds: [2, 3] })]);
+  });
+
+  it('작성 중이던 라운드를 이어 쓰면 미리 고르기는 쓰지 않는다', async () => {
+    rounds = [DRAFT];
+    await renderWizard({ applicationIds: '2,3' });
+    await screen.findByRole('dialog', { name: '작성 중인 라운드가 있습니다' });
+    tap(button('이어하기'));
+    await waitFor(() => expect(screen.getByLabelText('라운드 제목')).toHaveValue('1차 면접'));
+    tap(button('저장하고 다음'));
+    await waitFor(() => expect(currentStep()).toBe('3 슬롯 등록'));
+    expect(requests).toEqual([]);
   });
 });

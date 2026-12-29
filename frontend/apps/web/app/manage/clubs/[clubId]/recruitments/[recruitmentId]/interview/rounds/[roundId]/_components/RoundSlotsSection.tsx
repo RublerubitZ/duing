@@ -91,9 +91,7 @@ export function RoundSlotsSection({
       { slots: generated },
       {
         onSuccess: (result) => {
-          if (result.reinvitedMemberCount > 0) {
-            onSlotsCreated(result.reinvitedMemberCount);
-          }
+          onSlotsCreated(result.reinvitedMemberCount);
           if (isAddSheetOpen) {
             isSheetAddPendingRef.current = true;
             onAddSheetOpenChange?.(false);

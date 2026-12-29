@@ -34,16 +34,20 @@ import { ExtendDeadlineModal } from './ExtendDeadlineModal';
 import { RoundStatusBanner, ROUND_CONFIRM_BUTTON_ID, ROUND_STATUS_BANNER_ID } from './RoundStatusBanner';
 import { RoundAssigningMembers, type AssigningView } from './RoundAssigningMembers';
 import { RoundBottomBar } from './RoundBottomBar';
+import { RoundConfirmedResult, type ConfirmedRound } from './RoundConfirmedResult';
 import { RoundConfirmSheet } from './RoundConfirmSheet';
 import { RoundCountCards } from './RoundCountCards';
 import { RoundManageSheet } from './RoundManageSheet';
 import { RoundMemberFold } from './RoundMemberFold';
 import { RoundMemberSheet } from './RoundMemberSheet';
+import { RoundNextInterviewCard, shownScheduleDay } from './RoundNextInterviewCard';
+import { RoundCopySheet, RoundScheduleSheet, type RoundCopyKind } from './RoundScheduleSheet';
 import { RoundSummaryCard } from './RoundSummaryCard';
 import { RoundMemberTable, roundMemberRowId } from './RoundMemberTable';
 import { NoSlotSection } from './NoSlotSection';
 import { isDecidedApplicationResult, roundMemberActions } from './memberStatusLabels';
 import { RoundSlotsSection } from './RoundSlotsSection';
+import { RoundTimetable } from './RoundTimetable';
 import { ArrowLeft } from '@/components/duing/Icon';
 
 // 라운드 dashboard 컨테이너 — detail 단일 쿼리를 섹션 5종에 분배하고
@@ -134,6 +138,12 @@ export function RoundDashboard({ clubId, recruitmentId, roundId }: Props) {
   const [chosenAssigningView, setChosenAssigningView] = useState<AssigningView | null>(null);
   const [timetableDateKey, setTimetableDateKey] = useState<string | null>(null);
 
+  // 모바일 확정 단계 — 방금 여기서 확정한 결과(일정표를 열면 지운다), 일정표에서 고른 날, ⋯ 시트, 복사할 글.
+  const [confirmedRound, setConfirmedRound] = useState<ConfirmedRound | null>(null);
+  const [scheduleDateKey, setScheduleDateKey] = useState<string | null>(null);
+  const [isScheduleSheetOpen, setIsScheduleSheetOpen] = useState(false);
+  const [copyKind, setCopyKind] = useState<RoundCopyKind | null>(null);
+
   // 시트는 지금 상세로 그린다. 다른 운영진이 단계를 바꾸거나 먼저 제외해 할 일이 없어지면 상태까지 닫는다 —
   // 가리기만 하면 다음 단계에서 저절로 다시 뜨고, 포커스 표지는 창이 아직 열려 있다고 본다.
   const roundStatus = detailQuery.data?.status;
@@ -190,7 +200,9 @@ export function RoundDashboard({ clubId, recruitmentId, roundId }: Props) {
     confirmDialogPayload !== null ||
     isManageSheetOpen ||
     isAddSlotsSheetOpen ||
-    isConfirmSheetOpen;
+    isConfirmSheetOpen ||
+    isScheduleSheetOpen ||
+    copyKind !== null;
 
   useEffect(() => {
     if (isAnyDialogOpen) focusGuardTargetIdRef.current = null;
@@ -247,6 +259,9 @@ export function RoundDashboard({ clubId, recruitmentId, roundId }: Props) {
   const isNonTerminal = status !== 'SCHEDULED' && status !== 'CANCELLED';
   const isCollectingOnMobile = isBelowMd && status === 'COLLECTING';
   const isAssigningOnMobile = isBelowMd && status === 'ASSIGNING';
+  const isScheduledOnMobile = isBelowMd && status === 'SCHEDULED';
+  const shownResult = isScheduledOnMobile ? confirmedRound : null;
+  const scheduleDay = shownScheduleDay(detail, scheduleDateKey, new Date());
   const assigningView = chosenAssigningView ?? (remainingMembers(detail).length > 0 ? 'remaining' : 'timetable');
 
   // ── 핸들러 ────────────────────────────────────────────────────────────────
@@ -319,6 +334,7 @@ export function RoundDashboard({ clubId, recruitmentId, roundId }: Props) {
       onSuccess: (result) => {
         // 창이 닫히고 확정 상세를 다시 받으면 [확정]이 사라진다 — 위 handleConfirm 과 같다.
         focusGuardTargetIdRef.current = ROUND_STATUS_BANNER_ID;
+        setConfirmedRound({ assignedMemberCount: result.assignedMemberCount, leftOut: confirmDialogPayload });
         setConfirmDialogPayload(null);
         setConfirmDialogError(null);
         showFeedback({
@@ -344,6 +360,7 @@ export function RoundDashboard({ clubId, recruitmentId, roundId }: Props) {
     setConfirmActionError(null);
     try {
       let confirmResult: RoundConfirmResult;
+      let leftOut: UnresolvedMembersPayload | null = null;
       try {
         confirmResult = await confirmMutation.mutateAsync(false);
       } catch (confirmError) {
@@ -356,10 +373,12 @@ export function RoundDashboard({ clubId, recruitmentId, roundId }: Props) {
           setConfirmDialogPayload(confirmError.payload);
           return;
         }
+        leftOut = confirmError.payload;
         confirmResult = await confirmMutation.mutateAsync(true);
       }
       // 확정한 상세를 다시 받으면 [확정]이 사라진다 — 위 handleConfirm 과 같다.
       focusGuardTargetIdRef.current = ROUND_STATUS_BANNER_ID;
+      setConfirmedRound({ assignedMemberCount: confirmResult.assignedMemberCount, leftOut });
       setIsConfirmSheetOpen(false);
       showFeedback({ kind: 'success', text: `확정 완료 — ${confirmResult.assignedMemberCount}명 알림` });
     } catch (confirmError) {
@@ -505,10 +524,22 @@ export function RoundDashboard({ clubId, recruitmentId, roundId }: Props) {
   };
 
   const handleSlotsCreated = (reinvitedCount: number) => {
-    showFeedback({
-      kind: 'success',
-      text: `슬롯이 생성되었습니다. ${reinvitedCount}명에게 재초대가 발송되었습니다.`,
-    });
+    if (reinvitedCount > 0) {
+      showFeedback({
+        kind: 'success',
+        text: `슬롯이 생성되었습니다. ${reinvitedCount}명에게 재초대가 발송되었습니다.`,
+      });
+    } else if (isScheduleSheetOpen) {
+      // 아래 바의 ⋯ 에서 만들면 늘어난 목록이 화면 밖이다.
+      showFeedback({ kind: 'success', text: '면접 시간을 추가했습니다.' });
+    }
+    setIsScheduleSheetOpen(false);
+  };
+
+  const handleShowSchedule = () => {
+    setConfirmedRound(null);
+    // 누른 버튼이 사라진다 — 바뀐 화면의 맨 위부터 보게 한다.
+    setTimeout(() => focusElementIfFocusLost(ROUND_STATUS_BANNER_ID), 0);
   };
 
   // ── 렌더링 ────────────────────────────────────────────────────────────────
@@ -518,7 +549,7 @@ export function RoundDashboard({ clubId, recruitmentId, roundId }: Props) {
       className={cn(
         'mx-auto max-w-3xl px-6 py-10 max-md:px-4 max-md:py-4',
         // 아래 고정 바에 본문 끝이 가리지 않게 한다.
-        isNonTerminal && 'max-md:pb-[calc(6rem+env(safe-area-inset-bottom))]',
+        status !== 'CANCELLED' && 'max-md:pb-[calc(6rem+env(safe-area-inset-bottom))]',
         // 바에 확정할 수 없는 까닭이 한두 줄 더 있다.
         status === 'ASSIGNING' && confirmTargetCount === 0 && 'max-md:pb-[calc(9rem+env(safe-area-inset-bottom))]',
       )}
@@ -550,7 +581,17 @@ export function RoundDashboard({ clubId, recruitmentId, roundId }: Props) {
       )}
 
       <div className="space-y-4">
-        {isBelowMd ? (
+        {shownResult ? (
+          <RoundConfirmedResult
+            detail={detail}
+            clubId={clubId}
+            recruitmentId={recruitmentId}
+            confirmed={shownResult}
+            onCopyNotice={() => setCopyKind('notice')}
+          />
+        ) : isScheduledOnMobile ? (
+          <RoundNextInterviewCard detail={detail} />
+        ) : isBelowMd ? (
           <RoundSummaryCard detail={detail} />
         ) : (
           <>
@@ -581,7 +622,7 @@ export function RoundDashboard({ clubId, recruitmentId, roundId }: Props) {
           />
         )}
 
-        {/* 멤버 테이블 — 모바일에서 응답을 모으는 동안은 슬롯 아래의 접이 목록이, 배정 검토는 알약으로 고르는 보기가 대신한다 */}
+        {/* 멤버 테이블 — 모바일에서 응답을 모으는 동안은 슬롯 아래의 접이 목록이, 배정 검토는 알약으로 고르는 보기가, 확정 뒤에는 일정표가 대신한다 */}
         {isAssigningOnMobile && (
           <RoundAssigningMembers
             detail={detail}
@@ -595,7 +636,25 @@ export function RoundDashboard({ clubId, recruitmentId, roundId }: Props) {
             onOpenActions={openMemberSheet}
           />
         )}
-        {!isCollectingOnMobile && !isAssigningOnMobile && (
+        {isScheduledOnMobile && !shownResult && (
+          <>
+            <RoundTimetable
+              detail={detail}
+              clubId={clubId}
+              recruitmentId={recruitmentId}
+              dateKey={scheduleDay?.dateKey ?? null}
+              onDateKeyChange={setScheduleDateKey}
+              onOpenActions={openMemberSheet}
+            />
+            <RoundMemberFold
+              title="빠진 사람"
+              members={detail.members.filter((member) => member.status === 'EXCLUDED')}
+              detail={detail}
+              onOpenActions={openMemberSheet}
+            />
+          </>
+        )}
+        {!isCollectingOnMobile && !isAssigningOnMobile && !isScheduledOnMobile && (
           <RoundMemberTable
             detail={detail}
             onExclude={setExcludeTarget}
@@ -605,12 +664,14 @@ export function RoundDashboard({ clubId, recruitmentId, roundId }: Props) {
         )}
 
         {/* 슬롯 섹션 — 폭·단계가 바뀌어도 이 자리에 둔다. 옮기면 다시 마운트돼 열어 둔 시트와 적던 값이 사라진다. */}
-        <RoundSlotsSection
-          detail={detail}
-          onSlotsCreated={handleSlotsCreated}
-          isAddSheetOpen={isAddSlotsSheetOpen}
-          onAddSheetOpenChange={setIsAddSlotsSheetOpen}
-        />
+        {!shownResult && (
+          <RoundSlotsSection
+            detail={detail}
+            onSlotsCreated={handleSlotsCreated}
+            isAddSheetOpen={isAddSlotsSheetOpen}
+            onAddSheetOpenChange={setIsAddSlotsSheetOpen}
+          />
+        )}
 
         {isCollectingOnMobile && (
           <>
@@ -674,7 +735,7 @@ export function RoundDashboard({ clubId, recruitmentId, roundId }: Props) {
         )}
       </div>
 
-      {isBelowMd && isNonTerminal && (
+      {isBelowMd && status !== 'CANCELLED' && (
         <RoundBottomBar
           detail={detail}
           clubId={clubId}
@@ -682,7 +743,9 @@ export function RoundDashboard({ clubId, recruitmentId, roundId }: Props) {
           onRemind={handleRemind}
           onAutoAssign={handleAutoAssign}
           onConfirm={() => setIsConfirmSheetOpen(true)}
-          onOpenManage={() => setIsManageSheetOpen(true)}
+          onOpenManage={() => (status === 'SCHEDULED' ? setIsScheduleSheetOpen(true) : setIsManageSheetOpen(true))}
+          onCopyRoster={() => setCopyKind('roster')}
+          onShowSchedule={shownResult ? handleShowSchedule : undefined}
           isReminding={isReminding}
         />
       )}
@@ -696,6 +759,28 @@ export function RoundDashboard({ clubId, recruitmentId, roundId }: Props) {
           onAutoAssign={handleAutoAssign}
           onCancelRound={() => setShowCancelDialog(true)}
           onClose={() => setIsManageSheetOpen(false)}
+        />
+      )}
+
+      {isScheduleSheetOpen && (
+        <RoundScheduleSheet
+          detail={detail}
+          onCopyNotice={() => setCopyKind('notice')}
+          onAddSlots={() => setIsAddSlotsSheetOpen(true)}
+          onClose={() => setIsScheduleSheetOpen(false)}
+        />
+      )}
+
+      {copyKind && scheduleDay && (
+        <RoundCopySheet
+          kind={copyKind}
+          detail={detail}
+          clubId={clubId}
+          day={scheduleDay}
+          onClose={() => {
+            setCopyKind(null);
+            setIsScheduleSheetOpen(false);
+          }}
         />
       )}
 
