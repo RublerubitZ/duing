@@ -713,12 +713,34 @@ describe('배정 검토 모바일 — 확정', () => {
     await waitFor(() => expect(button('확정')).toHaveFocus());
   });
 
+  it('Safari 처럼 누른 버튼이 포커스를 갖지 않아도, 시트를 취소하면 포커스가 [확정]으로 간다', async () => {
+    await renderRound('ASSIGNING', ASSIGNING);
+    fireEvent.click(button('확정'));
+    tap(within(screen.getByRole('dialog', { name: '면접 일정을 확정할까요?' })).getByRole('button', { name: '취소' }));
+    await waitFor(() => expect(button('확정')).toHaveFocus());
+  });
+
+  it('미처리 창이 뜬 사이 정해진 사람이 없어져 [확정]이 잠기면, 창을 닫을 때 포커스는 맨 위 카드가 받는다', async () => {
+    confirmAnswers(() => {
+      round = roundOf('ASSIGNING', { ...ASSIGNING, members: REMAINING_MEMBERS });
+      return unresolved([NO_SLOT, INVITED, ASSIGNED_MEMBERS[0]!], [[RESPONDED, [1]], [DECIDED, [3]]]);
+    });
+    await renderRound('ASSIGNING', ASSIGNING);
+    openSheet();
+    tap(button('4명에게 알리기'));
+    const dialog = await screen.findByRole('dialog', { name: '미처리 지원자가 있습니다' });
+    await settle();
+    tap(within(dialog).getByRole('button', { name: '취소' }));
+    expect(button('확정')).toBeDisabled();
+    await waitFor(() => expect(summary()).toHaveFocus());
+  });
+
   it('상세를 다시 받지 못했으면 빈자리를 알 수 없어 이어 확정하지 않고 미처리 창을 띄운다', async () => {
     confirmAnswers(sameList);
     await renderRound('ASSIGNING', ASSIGNING);
     openSheet();
     // 시트를 열 때의 다시 받기가 끝난 뒤, 거절된 다음의 다시 받기만 실패시킨다.
-    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    await settle();
     server.use(http.get('*/leader/interview-rounds/30', () => new HttpResponse(null, { status: 500 }), { once: true }));
     tap(button('4명에게 알리기'));
     expect(await screen.findByRole('dialog', { name: '미처리 지원자가 있습니다' })).toBeInTheDocument();

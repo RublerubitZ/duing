@@ -542,8 +542,14 @@ export function RoundDashboard({ clubId, recruitmentId, roundId }: Props) {
 
   const focusAfterConfirmDialogs = () =>
     setTimeout(
-      // 창이 열린 사이 다른 운영진이 확정·취소했으면 돌아갈 [확정]이 없다 — 라운드 취소 창과 같다.
-      () => focusElementIfFocusLost(status === 'ASSIGNING' ? ROUND_CONFIRM_BUTTON_ID : ROUND_STATUS_BANNER_ID),
+      // 창이 열린 사이 다른 운영진이 확정·취소했으면 돌아갈 [확정]이 없고(라운드 취소 창과 같다),
+      // 정해진 사람이 없어졌으면 모바일은 [확정]이 잠겨 포커스를 받지 못한다.
+      () =>
+        focusElementIfFocusLost(
+          status === 'ASSIGNING' && !(isBelowMd && confirmTargetCount === 0)
+            ? ROUND_CONFIRM_BUTTON_ID
+            : ROUND_STATUS_BANNER_ID,
+        ),
       0,
     );
 
@@ -802,10 +808,7 @@ export function RoundDashboard({ clubId, recruitmentId, roundId }: Props) {
           onCancel={() => {
             setIsConfirmSheetOpen(false);
             setConfirmActionError(null);
-            // 시트를 연 사이 단계가 바뀌었거나 정해진 사람이 없어졌으면 돌아갈 [확정]이 없거나 잠겨 있다.
-            if (status !== 'ASSIGNING' || confirmTargetCount === 0) {
-              setTimeout(() => focusElementIfFocusLost(ROUND_STATUS_BANNER_ID), 0);
-            }
+            focusAfterConfirmDialogs();
           }}
           isPending={isConfirmingFromSheet}
           errorMessage={confirmActionError}
