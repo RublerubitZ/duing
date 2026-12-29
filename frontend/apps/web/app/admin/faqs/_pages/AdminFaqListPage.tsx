@@ -91,6 +91,9 @@ export function AdminFaqListPage() {
   // 시트에서는 순서를 옮긴 뒤 전체 목록을 다시 받을 때까지도 잠근다 — 옛 순서로 계산하면 방금 옮긴 것이 되돌아간다.
   const isOrderRefreshing = reorderMutation.isPending || fullListQuery.fetchStatus !== 'idle';
 
+  // 고정·공개 전환은 줄에 보이는 값 전체를 보낸다 — 다시 받는 동안 누르면 옛 값이 나가 방금 한 변경이 되돌아간다.
+  const isListRefreshing = listQuery.fetchStatus !== 'idle';
+
   // 쪽 목록에 없으면 전체 목록에서 찾는다 — 순서를 옮겨 다음 쪽으로 넘어가도 시트가 닫히지 않는다.
   // 필터가 걸리면 전체 조회가 꺼져 낡은 값이 남으므로 쪽 목록에서만 찾는다(그 값으로 수정 요청이 나간다).
   const managed = useManagedRow(
@@ -367,13 +370,21 @@ export function AdminFaqListPage() {
             isIncomplete: fullListIncomplete,
           }}
           busy={updateMutation.isPending || reorderMutation.isPending || deleteMutation.isPending}
+          isListRefreshing={isListRefreshing}
           errorMessage={actionError}
           movedPosition={movedPosition}
           onClose={handleSheetClose}
           onCloseAutoFocus={managed.handleSheetCloseFocus}
-          onMove={(direction) => handleMove(managedFaq.id, direction)}
-          onToggle={(field) => handleToggleField(managedFaq, field)}
-          onDelete={() => setDeleteTarget(managedFaq)}
+          onMove={(direction) => {
+            if (!isOrderRefreshing && !fullListQuery.isError) handleMove(managedFaq.id, direction);
+          }}
+          onToggle={(field) => {
+            if (!isListRefreshing) handleToggleField(managedFaq, field);
+          }}
+          onDelete={() => {
+            setActionError(null);
+            setDeleteTarget(managedFaq);
+          }}
         />
       )}
 

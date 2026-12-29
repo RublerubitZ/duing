@@ -64,7 +64,10 @@ beforeEach(async () => {
       startAt: '2026-12-01T00:00:00', endAt: '2026-12-31T23:59:00',
     }),
     promotion(2, '신입 모집 안내', { startAt: '2027-01-02T00:00:00' }),
-    promotion(3, '가을 박람회', { endAt: '2026-10-01T00:00:00', renderMode: 'FULL_BLEED_IMAGE' }),
+    promotion(3, '가을 박람회', {
+      endAt: '2026-10-01T00:00:00', renderMode: 'FULL_BLEED_IMAGE',
+      bannerImageUrl: 'https://img.example.com/3.png', imageAltText: '가을 박람회 안내',
+    }),
     promotion(4, '내린 배너', { active: false }),
   ];
   activeParams = [];

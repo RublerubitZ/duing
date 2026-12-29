@@ -23,6 +23,8 @@ type Props = {
   order: FaqOrder;
   /** 요청이 나가 있는 동안 — 시트가 닫히지 않고 항목이 잠긴다. */
   busy: boolean;
+  /** 목록을 다시 받는 중 — 고정·공개 값이 아직 옛 값일 수 있다. */
+  isListRefreshing: boolean;
   errorMessage: string | null;
   /** 방금 옮긴 자리(1부터) — 화면낭독기에 알린다. */
   movedPosition: number | null;
@@ -38,6 +40,7 @@ export function AdminFaqManageSheet({
   faq,
   order,
   busy,
+  isListRefreshing,
   errorMessage,
   movedPosition,
   onClose,
@@ -58,6 +61,14 @@ export function AdminFaqManageSheet({
       />
     );
   };
+  const renderToggleItem = (field: 'pinned' | 'published', label: string, result: string) => (
+    <ActionItem
+      label={label}
+      result={isListRefreshing ? '목록을 다시 불러오는 중이에요' : result}
+      locked={busy || isListRefreshing}
+      onClick={() => onToggle(field)}
+    />
+  );
   const editItem = { label: '수정', result: '질문, 답변, 카테고리를 바꿉니다' };
 
   return (
@@ -82,18 +93,12 @@ export function AdminFaqManageSheet({
         )}
         {renderMoveItem('up')}
         {renderMoveItem('down')}
-        <ActionItem
-          label={faq.pinned ? '고정 해제' : '고정'}
-          result={faq.pinned ? '맨 위에서 내려 원래 순서에 둡니다' : '목록 맨 위에 둡니다'}
-          locked={busy}
-          onClick={() => onToggle('pinned')}
-        />
-        <ActionItem
-          label={faq.published ? '비공개 전환' : '공개 전환'}
-          result={faq.published ? '사용자 화면에서 사라집니다' : '사용자 화면에 보입니다'}
-          locked={busy}
-          onClick={() => onToggle('published')}
-        />
+        {faq.pinned
+          ? renderToggleItem('pinned', '고정 해제', '맨 위에서 내려 원래 순서에 둡니다')
+          : renderToggleItem('pinned', '고정', '목록 맨 위에 둡니다')}
+        {faq.published
+          ? renderToggleItem('published', '비공개 전환', '사용자 화면에서 사라집니다')
+          : renderToggleItem('published', '공개 전환', '사용자 화면에 보입니다')}
         <ActionItem danger label="삭제" result="한 번 더 확인합니다" locked={busy} onClick={onDelete} />
       </div>
       <span role="status" className="sr-only">

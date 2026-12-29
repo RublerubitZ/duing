@@ -100,7 +100,7 @@ beforeEach(async () => {
   faqs = [
     faq(1, '가입 방법', { pinned: true, viewCount: 12 }),
     faq(2, '회비 문의', { helpfulCount: 2, notHelpfulCount: 5, viewCount: 30 }),
-    faq(3, '시설 예약', { published: false, categoryName: null, helpfulCount: 5, notHelpfulCount: 2 }),
+    faq(3, '시설 예약', { published: false, categoryId: 2, categoryName: '시설', helpfulCount: 5, notHelpfulCount: 2 }),
     faq(4, '탈퇴 방법'),
   ];
   updates = [];
@@ -137,7 +137,7 @@ describe('FAQ 목록 — 모바일', () => {
 
     expect(screen.getByRole('link', { name: /회비 문의/ })).toHaveTextContent('동아리 · 조회 30 · 도움 2 · 아쉬워요 5');
     const hiddenRow = screen.getByRole('link', { name: /시설 예약/ });
-    expect(hiddenRow).toHaveTextContent('비공개 시설 예약 — · 조회 0');
+    expect(hiddenRow).toHaveTextContent('비공개 시설 예약 시설 · 조회 0');
     expect(hiddenRow).not.toHaveTextContent('아쉬워요');
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
   });
@@ -297,6 +297,33 @@ describe('FAQ 고정·공개·삭제 — 모바일', () => {
     ]);
     await waitFor(() => expect(listBox()).toHaveFocus());
     await waitFor(() => expect(screen.getByRole('link', { name: /회비 문의/ })).toHaveTextContent('고정'));
+  });
+
+  it('바꾼 뒤 목록을 다시 받는 동안에는 잠긴다 — 옛 값이 나가면 방금 한 변경이 되돌아간다', async () => {
+    renderPage(<AdminFaqListPage />);
+    const first = await openSheet('회비 문의');
+    await waitFor(() => expect(fullListRequests).toBe(1));
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    server.use(
+      http.get('*/admin/federation/faqs', async ({ request }) => {
+        await held;
+        return listFaqs(request);
+      }),
+    );
+    await userEvent.click(itemOf(first, '비공개 전환'));
+    await waitFor(() => expect(first).not.toBeInTheDocument());
+    passDoubleTapWindow();
+
+    const second = await openSheet('회비 문의');
+    expect(itemOf(second, '고정')).toHaveTextContent('목록을 다시 불러오는 중이에요');
+    await userEvent.click(itemOf(second, '고정'));
+    release();
+    await waitFor(() => expect(itemOf(second, '공개 전환')).not.toHaveAttribute('aria-disabled'));
+    await userEvent.click(itemOf(second, '고정'));
+    await waitFor(() => expect(updates.map(({ pinned, published }) => [pinned, published])).toEqual([[false, false], [true, false]]));
   });
 
   it('필터가 걸린 채 두 번 바꿔도 화면에 보이는 값에서 뒤집는다', async () => {
