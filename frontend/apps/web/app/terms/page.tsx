@@ -51,13 +51,13 @@ export default function TermsPage() {
         <nav className="mt-6 flex flex-wrap gap-2 text-[13px]">
           <a
             href="#terms"
-            className="rounded-full border border-line bg-paper px-3.5 py-1.5 font-medium text-charcoal-2 hover:border-ink hover:text-ink"
+            className="tap-44 max-md:before:-inset-y-[5px] rounded-full border border-line bg-paper px-3.5 py-1.5 font-medium text-charcoal-2 hover:border-ink hover:text-ink"
           >
             제1부 · 이용약관
           </a>
           <a
             href="#privacy"
-            className="rounded-full border border-line bg-paper px-3.5 py-1.5 font-medium text-charcoal-2 hover:border-ink hover:text-ink"
+            className="tap-44 max-md:before:-inset-y-[5px] rounded-full border border-line bg-paper px-3.5 py-1.5 font-medium text-charcoal-2 hover:border-ink hover:text-ink"
           >
             제2부 · 개인정보 처리방침
           </a>

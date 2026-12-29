@@ -348,6 +348,7 @@ export function NoticePage() {
                   type="button"
                   aria-pressed={segActive}
                   onClick={() => handleSourceChange(seg.value)}
+                  className="tap-44"
                   style={{
                     padding: '8px 18px', borderRadius: 9, border: 'none',
                     background: segActive ? 'var(--ink)' : 'transparent',
@@ -376,7 +377,7 @@ export function NoticePage() {
                   display 는 인라인 style 에 두면 md:hidden(클래스)을 덮어쓰므로 클래스로만 제어한다. */}
               <Link
                 href={toRoute('/faq')}
-                className="inline-flex md:hidden"
+                className="tap-44 inline-flex md:hidden"
                 style={{
                   alignItems: 'center', gap: 4,
                   marginTop: 10, fontSize: 12.5, fontWeight: 700,
@@ -408,6 +409,7 @@ export function NoticePage() {
                   onKeyDown={(e) => { if (e.key === 'Enter') handleSearch(); }}
                   placeholder="제목 또는 요약을 검색하세요"
                   aria-label="소식 검색"
+                  className="max-md:h-11"
                   style={{
                     flex: 1, minWidth: 0, border: 'none', outline: 'none',
                     fontSize: 13, background: 'transparent', fontFamily: 'inherit',
@@ -418,6 +420,7 @@ export function NoticePage() {
                   type="button"
                   onClick={handleSearch}
                   aria-label="검색"
+                  className="tap-44"
                   style={{
                     width: 32, height: 32, borderRadius: 8,
                     background: 'var(--ink)', color: 'var(--paper)', border: 'none',
@@ -440,7 +443,8 @@ export function NoticePage() {
                     key={opt.value}
                     type="button"
                     onClick={() => handleCategoryChange(opt.value)}
-                    className="tap-pill"
+                    // 항상 두 줄로 꺾여 위아래는 줄 간격(8px)의 절반까지만 넓힌다(테두리 1px 을 더한 값).
+                    className="tap-pill tap-44 max-md:before:-inset-y-[5px]"
                     style={{
                       padding: '7px 14px', borderRadius: 999,
                       border: `1px solid ${isActive ? 'var(--ink)' : 'var(--gray-line)'}`,
@@ -472,7 +476,7 @@ export function NoticePage() {
           {listQuery.isError && !listQuery.data && (
             <div role="alert" style={{ padding: '48px 0', textAlign: 'center' }}>
               <p style={{ color: 'var(--coral-deep)', fontSize: 13 }}>공지를 불러오지 못했습니다.</p>
-              <button type="button" className="btn btn-secondary btn-sm mt-3" onClick={() => void listQuery.refetch()}>
+              <button type="button" className="btn btn-secondary btn-sm tap-44 mt-3" onClick={() => void listQuery.refetch()}>
                 다시 시도
               </button>
             </div>
@@ -490,7 +494,7 @@ export function NoticePage() {
                   연타가 진행 중 요청을 취소·재시작하지 않게 막는다(refetch 의 cancelRefetch 기본값이 true). */}
               <button
                 type="button"
-                className="btn btn-secondary btn-sm"
+                className="btn btn-secondary btn-sm tap-44"
                 disabled={listQuery.isFetching}
                 onClick={() => void listQuery.refetch()}
               >
@@ -735,6 +739,7 @@ export function NoticePage() {
                     }}
                     aria-label="이전 페이지"
                     disabled={page === 0}
+                    className="tap-44 max-md:before:-right-0.5"
                     style={{
                       width: 32, height: 32, borderRadius: 8, border: 'none',
                       background: 'transparent', color: 'var(--charcoal-3)',
@@ -749,6 +754,7 @@ export function NoticePage() {
                     <button
                       key={i}
                       type="button"
+                      className="tap-44 max-md:before:-inset-x-0.5"
                       onClick={(event) => {
                         setPage(i);
                         // 현재 번호를 다시 누른 것은 이동이 아니다 — 새 페이지일 때만 첫머리로 옮긴다.
@@ -771,6 +777,7 @@ export function NoticePage() {
                     }}
                     aria-label="다음 페이지"
                     disabled={page === totalPages - 1}
+                    className="tap-44 max-md:before:-left-0.5"
                     style={{
                       width: 32, height: 32, borderRadius: 8, border: 'none',
                       background: 'transparent', color: 'var(--charcoal-3)',
