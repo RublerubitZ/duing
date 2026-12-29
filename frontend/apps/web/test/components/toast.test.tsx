@@ -199,6 +199,7 @@ describe('열린 창 위의 토스트를 눌러도 창이 닫히지 않는다', 
         <Root open onOpenChange={onOpenChange}>
           <Content aria-describedby={undefined}>
             <Title>슬롯 추가</Title>
+            <input aria-label="장소" />
           </Content>
         </Root>
       </ToastProvider>,
@@ -226,16 +227,28 @@ describe('열린 창 위의 토스트를 눌러도 창이 닫히지 않는다', 
 
     // 창이 열려 있는 동안 토스트는 접근성 트리에서 가려져 있어 라벨로 찾는다.
     press(screen.getByLabelText('알림 닫기'), pointerType);
-    expect(screen.getByText('저장하지 못했어요').parentElement).toHaveAttribute(
-      'data-exiting',
-      'true',
-    );
+    const exitingToast = screen.getByText('저장하지 못했어요').parentElement;
+    expect(exitingToast).toHaveAttribute('data-exiting', 'true');
+    // 카드가 누름을 흘리면 두 번째 탭이 뒤의 창 바깥에 떨어진다(jsdom 은 pointer-events 를 따르지 않아 클래스로 본다).
+    expect(exitingToast).not.toHaveClass('pointer-events-none');
     // 사라지는 카드를 연달아 누른 두 번째 탭
     press(screen.getByText('저장하지 못했어요'), pointerType);
     expect(onOpenChange).not.toHaveBeenCalled();
 
     press(document.body, pointerType);
     expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it('적던 칸에 이어서 쓸 수 있다', async () => {
+    await openWithToast('창');
+    // 모달 창은 body 의 누름을 막아 둔다 — 토스트 카드는 클래스로 다시 켜지만 jsdom 에는 CSS 가 없다.
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    const placeInput = screen.getByLabelText('장소');
+    await user.type(placeInput, '공학관');
+    await user.click(screen.getByLabelText('알림 닫기'));
+    await user.keyboard(' 2201호');
+
+    expect(placeInput).toHaveValue('공학관 2201호');
   });
 
   it('창 바깥을 끌다 만 터치가 남아 있어도 닫히지 않는다', async () => {

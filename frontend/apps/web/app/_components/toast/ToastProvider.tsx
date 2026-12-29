@@ -64,6 +64,9 @@ export function useOptionalToast(): ToastContextValue['addToast'] | null {
 // 터치는 앞선 바깥 누름의 판정이 다음 click 까지 남아 있을 수 있어 click 도 함께 멈춘다.
 const keepInsideToast = (event: SyntheticEvent) => event.stopPropagation();
 
+// 누르는 순간 초점이 토스트의 버튼으로 가면, 열린 창이 초점을 되찾으며 적던 칸의 글을 모두 선택한다 — 이어 쓰면 덮어써진다.
+const keepFocusInPlace = (event: SyntheticEvent) => event.preventDefault();
+
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const nextId = useRef(0);
@@ -254,6 +257,7 @@ function Toaster({ toasts, onDismiss }: { toasts: Toast[]; onDismiss: (id: numbe
           {toast.action && (
             <button
               type="button"
+              onMouseDown={keepFocusInPlace}
               onClick={() => {
                 onDismiss(toast.id);
                 toast.action?.onClick();
@@ -265,6 +269,7 @@ function Toaster({ toasts, onDismiss }: { toasts: Toast[]; onDismiss: (id: numbe
           )}
           <button
             type="button"
+            onMouseDown={keepFocusInPlace}
             onClick={() => onDismiss(toast.id)}
             aria-label="알림 닫기"
             className="grid h-6 w-6 shrink-0 place-items-center rounded-full text-cream/70 transition hover:bg-white/10 hover:text-cream"
