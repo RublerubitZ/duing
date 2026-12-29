@@ -6,7 +6,7 @@ import type { InterviewRoundDetail, UnresolvedMembersPayload } from '@duing/type
 
 import { toRoute } from '@/app/_lib/route';
 
-import { formatDayRange, scheduleDays } from '../_lib/roundProgress';
+import { formatDayRange, type ScheduleDay } from '../_lib/roundProgress';
 import { ScheduledRoundCard } from './RoundNextInterviewCard';
 
 export type ConfirmedRound = {
@@ -18,6 +18,7 @@ export type ConfirmedRound = {
 
 type Props = {
   detail: InterviewRoundDetail;
+  days: ScheduleDay[];
   clubId: number;
   recruitmentId: number;
   confirmed: ConfirmedRound;
@@ -25,9 +26,15 @@ type Props = {
 };
 
 /** 모바일의 확정 직후 화면 — 몇 명에게 알렸는지와, 못 정한 사람·단체방으로 이어지는 일. */
-export function RoundConfirmedResult({ detail, clubId, recruitmentId, confirmed, onCopyNotice }: Props) {
+export function RoundConfirmedResult({ detail, days, clubId, recruitmentId, confirmed, onCopyNotice }: Props) {
   const { assignedMemberCount, leftOut } = confirmed;
-  const leftOutMembers = leftOut ? [...leftOut.unresponded, ...leftOut.respondedUnassigned] : [];
+  // 거절된 뒤 이어 확정되기 전에 자리를 얻은 사람은 빠지지 않았다 — 지금 상세에서 제외된 사람만 적는다.
+  const excludedIds = new Set(
+    detail.members.filter((member) => member.status === 'EXCLUDED').map((member) => member.applicationId),
+  );
+  const leftOutMembers = (leftOut ? [...leftOut.unresponded, ...leftOut.respondedUnassigned] : []).filter((member) =>
+    excludedIds.has(member.applicationId),
+  );
   const leftOutCount = leftOutMembers.length;
   const shownNames = leftOutMembers.slice(0, 3).map((member) => member.applicantName).join(', ');
 
@@ -36,7 +43,8 @@ export function RoundConfirmedResult({ detail, clubId, recruitmentId, confirmed,
       <ScheduledRoundCard
         roundTitle={detail.title}
         headline={`${assignedMemberCount}명에게 알렸습니다`}
-        note={`${formatDayRange(scheduleDays(detail))} · ${detail.location || '장소 미정'}`}
+        note={`${formatDayRange(days)} · ${detail.location || '장소 미정'}`}
+        focusesHeadline
       />
       {leftOutCount > 0 && (
         <div className="card break-keep p-4 text-[13px] text-charcoal-2">

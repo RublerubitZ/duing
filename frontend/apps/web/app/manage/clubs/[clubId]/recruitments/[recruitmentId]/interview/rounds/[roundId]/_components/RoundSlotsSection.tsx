@@ -48,7 +48,7 @@ export function RoundSlotsSection({
   // 배정 참조 슬롯 삭제·시간 변경은 서버가 409 로 거부 — 메시지 그대로 노출.
   const canEdit = status === 'DRAFT' || status === 'COLLECTING' || status === 'SCHEDULED';
   const showsDemand = isBelowMd && status === 'COLLECTING';
-  const addLabel = showsDemand ? '시간 추가' : '슬롯 추가';
+  const addLabel = isBelowMd && status !== 'DRAFT' ? '시간 추가' : '슬롯 추가';
   const createSlotsMutation = useCreateRoundSlotsMutation(roundId);
   const deleteSlotMutation = useDeleteRoundSlotMutation(roundId);
   const updateSlotMutation = useUpdateRoundSlotMutation(roundId);

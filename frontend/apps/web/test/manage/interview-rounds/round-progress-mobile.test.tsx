@@ -693,10 +693,10 @@ describe('배정 검토 모바일 — 확정', () => {
     tap(notify);
     expect(actionPaths()).toHaveLength(1);
     releaseDetail();
-    expect(await screen.findByText('확정 완료 — 4명 알림')).toBeInTheDocument();
+    const result = await screen.findByRole('heading', { name: '4명에게 알렸습니다' });
     expect(actionPaths()).toEqual(['POST /confirm?force=false', 'POST /confirm?force=true']);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    await waitFor(() => expect(screen.getByRole('group', { name: '확정 1차 면접' })).toHaveFocus());
+    await waitFor(() => expect(result).toHaveFocus());
   });
 
   it.each([

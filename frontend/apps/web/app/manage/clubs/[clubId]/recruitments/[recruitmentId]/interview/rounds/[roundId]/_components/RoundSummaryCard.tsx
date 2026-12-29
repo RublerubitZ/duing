@@ -11,7 +11,7 @@ import {
 
 import { assignedMembers, deadlineText, remainingMembers } from '../_lib/roundProgress';
 import { roundCounts } from './RoundCountCards';
-import { ROUND_STATUS_BANNER_ID, RoundStatusNotices } from './RoundStatusBanner';
+import { ROUND_STATUS_BANNER_ID } from './RoundStatusBanner';
 
 type Props = {
   detail: InterviewRoundDetail;
@@ -32,7 +32,7 @@ function deadlineCaption({ availabilityDeadline, deadlinePassed }: InterviewRoun
   return state === 'today' ? `오늘 ${formatTimeKst(availabilityDeadline)} 마감` : `마감까지 ${daysLeft}일 · ${dateTime}`;
 }
 
-/** 진행 중인 단계에서 얼마나 왔는지 — 초안과 끝난 라운드는 null(숫자 네 칸을 그린다). */
+/** 진행 중인 단계에서 얼마나 왔는지 — 초안과 취소된 라운드는 null(숫자 네 칸을 그린다). */
 function roundProgress(detail: InterviewRoundDetail, now: Date): Progress | null {
   if (detail.status === 'ASSIGNING') {
     const assignedCount = assignedMembers(detail).length;
@@ -64,7 +64,7 @@ function roundProgress(detail: InterviewRoundDetail, now: Date): Progress | null
 
 /**
  * 모바일(768px 미만)의 맨 위 카드 — 데스크탑의 상태 배너와 숫자 카드를 한 장으로 합친다. 버튼은 아래 고정 바에 있다.
- * id·이름표·포커스 규칙은 배너와 같다(확정·라운드 취소 뒤 포커스를 받는 자리).
+ * 확정된 라운드는 RoundNextInterviewCard 가 대신한다. id·이름표·포커스 규칙은 배너와 같다(라운드 취소 뒤 포커스를 받는 자리).
  */
 export function RoundSummaryCard({ detail }: Props) {
   const { status, title, availabilityDeadline, location } = detail;
@@ -100,7 +100,7 @@ export function RoundSummaryCard({ detail }: Props) {
       </div>
       {meta && <p className="mt-0.5 break-keep text-[13px] text-charcoal-3 [overflow-wrap:anywhere]">{meta}</p>}
 
-      {progress ? <ProgressFigures progress={progress} /> : <CountsAndNotices detail={detail} />}
+      {progress ? <ProgressFigures progress={progress} /> : <Counts detail={detail} />}
     </div>
   );
 }
@@ -133,29 +133,22 @@ function ProgressFigures({ progress: { figures, doneCount, totalCount } }: { pro
   );
 }
 
-function CountsAndNotices({ detail }: Props) {
+function Counts({ detail }: Props) {
   return (
-    <>
-      <dl className="mt-3 grid grid-cols-4 rounded-md bg-graysoft py-2.5 text-center">
-        {roundCounts(detail).map(({ label, value, needsAttention }) => (
-          <div key={label} className="flex flex-col-reverse">
-            <dt className="text-[13px] text-charcoal-2">{label}</dt>
-            <dd
-              className={cn(
-                'text-lg font-bold tabular-nums',
-                needsAttention && value > 0 ? 'text-coral-deep' : 'text-ink-deep',
-              )}
-            >
-              {value}
-            </dd>
-          </div>
-        ))}
-      </dl>
-
-      <RoundStatusNotices
-        detail={detail}
-        rescheduleHint="지원자 옆 점 세 개를 누르면 배정된 시간을 바꿀 수 있습니다"
-      />
-    </>
+    <dl className="mt-3 grid grid-cols-4 rounded-md bg-graysoft py-2.5 text-center">
+      {roundCounts(detail).map(({ label, value, needsAttention }) => (
+        <div key={label} className="flex flex-col-reverse">
+          <dt className="text-[13px] text-charcoal-2">{label}</dt>
+          <dd
+            className={cn(
+              'text-lg font-bold tabular-nums',
+              needsAttention && value > 0 ? 'text-coral-deep' : 'text-ink-deep',
+            )}
+          >
+            {value}
+          </dd>
+        </div>
+      ))}
+    </dl>
   );
 }

@@ -14,8 +14,10 @@ export default async function Page({ params, searchParams }: PageParams) {
     <RoundWizard
       clubId={Number(clubId)}
       recruitmentId={Number(recruitmentId)}
-      // 숫자가 아닌 값은 어느 후보와도 맞지 않아 저절로 빠진다.
-      preselectedApplicationIds={String(applicationIds ?? '').split(',').map(Number)}
+      preselectedApplicationIds={String(applicationIds ?? '')
+        .split(',')
+        .map(Number)
+        .filter((applicationId) => Number.isInteger(applicationId) && applicationId > 0)}
     />
   );
 }

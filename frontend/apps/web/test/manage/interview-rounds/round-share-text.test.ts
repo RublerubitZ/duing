@@ -5,9 +5,11 @@ import type { InterviewRoundDetail, InterviewRoundDetailMember } from '@duing/ty
 import { scheduleDays } from '@/app/manage/clubs/[clubId]/recruitments/[recruitmentId]/interview/rounds/[roundId]/_lib/roundProgress';
 import { confirmedNoticeText, rosterText } from '@/app/manage/clubs/[clubId]/recruitments/[recruitmentId]/interview/rounds/[roundId]/_lib/roundShareText';
 
-const member = (memberId: number, userName: string, assignedSlotId: number): InterviewRoundDetailMember => ({
+const member = (
+  memberId: number, userName: string, assignedSlotId: number, applicationResult: InterviewRoundDetailMember['applicationResult'] = null,
+): InterviewRoundDetailMember => ({
   memberId, applicationId: memberId, userName, studentId: `2026910${memberId}`, status: 'ASSIGNED', unresponded: false,
-  alternativeAvailabilityText: null, selectedSlotCount: 1, assignedSlotId,
+  alternativeAvailabilityText: null, selectedSlotCount: 1, assignedSlotId, applicationResult,
 });
 const slot = (slotId: number, startTime: string) => ({ slotId, startTime, endTime: startTime, capacity: 2, selectedCount: 0, assignedCount: 0 });
 const daysOf = (members: InterviewRoundDetailMember[], slots: InterviewRoundDetail['slots']) =>
@@ -31,6 +33,19 @@ describe('rosterText — 운영진 단체방에 붙일 하루 명단', () => {
   it('동아리 이름을 모르면 라운드 이름만, 장소가 없으면 장소 미정이라 적는다', () => {
     expect(rosterText({ ...ROUND, clubName: null, location: null, day: DAYS[1]! })).toBe('[1차 면접]\n1월 7일 (목) 장소 미정\n09:00 한유나');
   });
+
+  it('불합격 처리된 사람은 빼고, 그러면 아무도 없는 시각은 줄을 만들지 않는다', () => {
+    const [day] = daysOf(
+      [member(1, '김서연', 1), member(2, '박불합', 1, 'REJECTED'), member(3, '최불합', 2, 'REJECTED'), member(4, '이합격', 3, 'ACCEPTED')],
+      [slot(1, '2027-01-05T17:00:00'), slot(2, '2027-01-05T17:30:00'), slot(3, '2027-01-05T18:00:00')],
+    );
+    expect(rosterText({ ...ROUND, day: day! })).toBe('[코드브루 1차 면접]\n1월 5일 (화) 공학관 2201호\n17:00 김서연\n18:00 이합격');
+  });
+
+  it('적을 사람이 없으면 글을 만들지 않는다', () => {
+    const [day] = daysOf([member(1, '박불합', 1, 'REJECTED')], [slot(1, '2027-01-05T17:00:00')]);
+    expect(rosterText({ ...ROUND, day: day! })).toBeNull();
+  });
 });
 
 describe('confirmedNoticeText — 지원자 단체방에 붙일 확정 안내문', () => {
@@ -51,6 +66,6 @@ describe('confirmedNoticeText — 지원자 단체방에 붙일 확정 안내문
   it('해를 넘기는 면접은 양쪽 달을 적는다', () => {
     const days = daysOf([member(1, '김서연', 1), member(2, '박가온', 2)], [slot(1, '2026-12-31T17:00:00'), slot(2, '2027-01-01T09:00:00')]);
     expect(confirmedNoticeText({ ...ROUND, days }).split('\n')[1]).toBe('12월 31일 (목) ~ 1월 1일 (금) · 공학관 2201호');
-    expect(rosterText({ ...ROUND, day: days[0]! }).split('\n')[1]).toBe('12월 31일 (목) 공학관 2201호');
+    expect(rosterText({ ...ROUND, day: days[0]! })).toBe('[코드브루 1차 면접]\n12월 31일 (목) 공학관 2201호\n17:00 김서연');
   });
 });

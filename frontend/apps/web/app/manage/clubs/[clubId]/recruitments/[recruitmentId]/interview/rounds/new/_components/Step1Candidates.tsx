@@ -173,7 +173,10 @@ export function Step1Candidates({
     renderGroup(APPLICATION_STATUS_OPERATOR_LABEL.INTERVIEW_PENDING, interviewPendingCandidates),
   ];
 
-  if (candidatesQuery.isLoading) {
+  // 미리 고를 사람이 있으면 새 목록을 기다린다 — 옛 목록에서 건드리면 고르기가 그 목록에 굳어, 대기열로 막 돌아온 사람이 빠진다.
+  const isAwaitingPreselection =
+    chosenMap === null && preselectedApplicationIds.length > 0 && candidatesQuery.isFetching;
+  if (candidatesQuery.isLoading || isAwaitingPreselection) {
     return <LoadingGate label="후보 목록 불러오는 중" className="min-h-0 py-8" />;
   }
 

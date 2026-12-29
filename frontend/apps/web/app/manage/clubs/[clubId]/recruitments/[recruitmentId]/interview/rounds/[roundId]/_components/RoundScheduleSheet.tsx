@@ -6,7 +6,7 @@ import type { InterviewRoundDetail } from '@duing/types';
 import { ActionItem, ActionSheet } from '@/app/_components/ActionSheet';
 import { CopyTextSheet } from '@/components/interview/CopyTextSheet';
 
-import { assignedMembers, scheduleDays, type ScheduleDay } from '../_lib/roundProgress';
+import { assignedMembers, type ScheduleDay } from '../_lib/roundProgress';
 import { confirmedNoticeText, rosterText } from '../_lib/roundShareText';
 
 type RoundScheduleSheetProps = {
@@ -43,13 +43,14 @@ type RoundCopySheetProps = {
   kind: RoundCopyKind;
   detail: InterviewRoundDetail;
   clubId: number;
+  days: ScheduleDay[];
   /** 명단에 적을 날 */
   day: ScheduleDay;
   onClose: () => void;
 };
 
 /** 고른 날의 명단이나 확정 안내문을 미리 보고 복사하는 시트. */
-export function RoundCopySheet({ kind, detail, clubId, day, onClose }: RoundCopySheetProps) {
+export function RoundCopySheet({ kind, detail, clubId, days, day, onClose }: RoundCopySheetProps) {
   const { data: managedClubs } = useManagedClubsQuery();
   const roundNames = {
     clubName: managedClubs?.find((managedClub) => managedClub.clubId === clubId)?.clubName ?? null,
@@ -57,18 +58,31 @@ export function RoundCopySheet({ kind, detail, clubId, day, onClose }: RoundCopy
     location: detail.location,
   };
 
-  return kind === 'roster' ? (
-    <CopyTextSheet
+  if (kind === 'notice') {
+    return (
+      <CopyTextSheet
+        title="안내문 복사"
+        text={confirmedNoticeText({ ...roundNames, days })}
+        note="이름은 넣지 않습니다."
+        onClose={onClose}
+      />
+    );
+  }
+
+  const roster = rosterText({ ...roundNames, day });
+  return roster === null ? (
+    <ActionSheet
       title="명단 복사"
-      text={rosterText({ ...roundNames, day })}
-      note="이름과 시간만 넣습니다. 학번과 연락처는 넣지 않습니다."
+      description="이날 명단에 넣을 사람이 없습니다. 불합격한 사람은 넣지 않습니다."
       onClose={onClose}
-    />
+    >
+      {null}
+    </ActionSheet>
   ) : (
     <CopyTextSheet
-      title="안내문 복사"
-      text={confirmedNoticeText({ ...roundNames, days: scheduleDays(detail) })}
-      note="이름은 넣지 않습니다."
+      title="명단 복사"
+      text={roster}
+      note="이름과 시간만 넣습니다. 학번과 연락처는 넣지 않습니다."
       onClose={onClose}
     />
   );

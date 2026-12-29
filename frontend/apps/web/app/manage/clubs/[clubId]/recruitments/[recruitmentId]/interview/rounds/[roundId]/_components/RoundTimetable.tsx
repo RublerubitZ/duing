@@ -9,13 +9,14 @@ import type { InterviewRoundDetail, InterviewRoundDetailMember } from '@duing/ty
 import { cn } from '@/app/_lib/cn';
 import { toRoute } from '@/app/_lib/route';
 
-import { scheduleDays } from '../_lib/roundProgress';
+import type { ScheduleDay } from '../_lib/roundProgress';
 import { decidedResultBadge } from './memberStatusLabels';
 import { MemberActionsButton, roundMemberRowId } from './RoundMemberTable';
 import { RoundPills } from './RoundPills';
 
 type Props = {
   detail: InterviewRoundDetail;
+  days: ScheduleDay[];
   clubId: number;
   recruitmentId: number;
   /** 고른 날 — 고르지 않았거나 그날 면접이 없어졌으면 첫날을 보인다. */
@@ -25,8 +26,7 @@ type Props = {
 };
 
 /** 모바일 시간표 — 하루씩, 시간순으로 누가 오는지. 이름을 누르면 지원서로 간다. */
-export function RoundTimetable({ detail, clubId, recruitmentId, dateKey, onDateKeyChange, onOpenActions }: Props) {
-  const days = scheduleDays(detail);
+export function RoundTimetable({ detail, days, clubId, recruitmentId, dateKey, onDateKeyChange, onOpenActions }: Props) {
   const shownDay = days.find((day) => day.dateKey === dateKey) ?? days[0];
 
   if (!shownDay) {

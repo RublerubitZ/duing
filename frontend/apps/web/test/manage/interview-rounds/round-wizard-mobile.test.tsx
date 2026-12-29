@@ -5,7 +5,7 @@ import { setupServer } from 'msw/node';
 import { http, HttpResponse, type PathParams } from 'msw';
 
 import { createApiClient } from '@duing/api';
-import { ApiClientProvider } from '@duing/hooks';
+import { ApiClientProvider, interviewRoundKeys } from '@duing/hooks';
 
 import { ToastProvider } from '@/app/_components/toast/ToastProvider';
 import NewRoundPage from '@/app/manage/clubs/[clubId]/recruitments/[recruitmentId]/interview/rounds/new/page';
@@ -104,13 +104,16 @@ const currentStep = () =>
     .find((item) => item.getAttribute('aria-current') === 'step')?.textContent;
 
 /** 주소부터 연다 — 확정 직후 화면이 applicationIds 로 미리 고를 사람을 넘긴다. */
-const renderWizard = async (searchParams: Awaited<Parameters<typeof NewRoundPage>[0]['searchParams']> = {}) => {
+const renderWizard = async (
+  searchParams: Awaited<Parameters<typeof NewRoundPage>[0]['searchParams']> = {},
+  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } }),
+) => {
   const page = await NewRoundPage({
     params: Promise.resolve({ clubId: '1', recruitmentId: '10' }),
     searchParams: Promise.resolve(searchParams),
   });
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>
+    <QueryClientProvider client={queryClient}>
       <ApiClientProvider client={apiClient}>
         <ToastProvider>
           {page}
@@ -575,6 +578,31 @@ describe('새 라운드 마법사 — 확정 직후 화면에서 이어 만들�
     expect(screen.getByText('2명 선택')).toBeInTheDocument();
     await createRound();
     expect(createdApplicationIds()).toEqual([expect.objectContaining({ applicationIds: [1, 3] })]);
+  });
+
+  it('같은 이름이 여러 번 온 주소도 모두 읽는다', async () => {
+    await renderWizard({ applicationIds: ['1', '3'] });
+    await screen.findByRole('checkbox', { name: '정하늘 선택' });
+    expect([isChecked('이준호'), isChecked('정하늘'), isChecked('박지민')]).toEqual([true, false, true]);
+  });
+
+  it.each([
+    ['미리 고를 사람이 있으면 후보를 다시 받을 때까지 옛 목록을 보이지 않는다', '1,3', false],
+    ['미리 고를 사람이 없으면 받아 둔 목록을 바로 보인다', undefined, true],
+    ['쓸 수 없는 번호뿐이면 없는 것과 같다', ',0,-3,1.5,abc', true],
+  ])('%s', async (_case, applicationIds, showsCachedCandidates) => {
+    const queryClient = new QueryClient();
+    // 확정하기 전에 받아 둔 목록 — 라운드에 있던 이준호·박지민이 아직 없다.
+    queryClient.setQueryData(interviewRoundKeys.candidates(10, true), CANDIDATES.slice(1, 2));
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    server.use(http.get('*/leader/recruitments/10/interview-round-candidates', async () => { await gate; return json(CANDIDATES); }));
+    await renderWizard({ applicationIds }, queryClient);
+    await waitFor(() => expect(currentStep()).toMatch(/^1/));
+    expect(screen.queryByRole('checkbox', { name: '정하늘 선택' }) !== null).toBe(showsCachedCandidates);
+    release();
+    await screen.findByRole('checkbox', { name: '박지민 선택' });
+    expect([isChecked('이준호'), isChecked('박지민')]).toEqual([!showsCachedCandidates, !showsCachedCandidates]);
   });
 
   it('미리 고른 사람을 빼고 더할 수 있고, 미결정을 숨겨도 남는다', async () => {

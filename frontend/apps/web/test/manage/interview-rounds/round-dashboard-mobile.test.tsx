@@ -434,7 +434,7 @@ describe('라운드 상세 모바일 — 면접 슬롯', () => {
       await screen.findByRole('group', { name: status === 'ASSIGNING' ? '배정 검토 중 1차 면접' : '확정 1차 면접' });
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     }
-    expect(button('슬롯 추가')).toBeInTheDocument();
+    expect(button('시간 추가')).toBeInTheDocument();
   });
 
   it('가능없음 카드에서 연 슬롯 추가 시트는 실패하면 남고, 성공하면 닫히며 다시 초대한 수를 알린다', async () => {
@@ -481,8 +481,9 @@ describe('라운드 상세 모바일 — 아래 바', () => {
     fireEvent.click(button('1명에게 알리기'));
     await settle();
     expect(requests).toEqual([]);
+    round = { ...round, status: 'SCHEDULED' };
     tap(button('1명에게 알리기'));
-    expect(await screen.findByText('확정 완료 — 1명 알림')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: '1명에게 알렸습니다' })).toBeInTheDocument();
     expect(actionPaths()).toEqual(['POST /leader/interview-rounds/30/confirm']);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
@@ -500,7 +501,7 @@ describe('라운드 상세 모바일 — 아래 바', () => {
     await waitFor(() => expect(screen.getByRole('group', { name: '확정 1차 면접' })).toHaveFocus());
   });
 
-  it('확정이 거절돼 뜬 창은 두 번 두드린 누름을 강제 확정으로 받지 않고, 강제 확정 뒤 포커스는 맨 위 카드로 간다', async () => {
+  it('확정이 거절돼 뜬 창은 두 번 두드린 누름을 강제 확정으로 받지 않고, 강제 확정 뒤 포커스는 결과 카드의 제목으로 간다', async () => {
     await renderRound('ASSIGNING');
     const forces: (string | null)[] = [];
     server.use(
@@ -527,7 +528,7 @@ describe('라운드 상세 모바일 — 아래 바', () => {
     await settle();
     expect(forces).toHaveLength(1);
     tap(force);
-    await waitFor(() => expect(screen.getByRole('group', { name: '확정 1차 면접' })).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole('heading', { name: '1명에게 알렸습니다' })).toHaveFocus());
     expect(forces).toHaveLength(2);
   });
 
