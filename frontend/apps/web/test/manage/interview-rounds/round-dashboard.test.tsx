@@ -2106,12 +2106,7 @@ describe('라운드 현황 다듬기 — 확정 성공 뒤 상태 배너로 포�
       http.get(`*/interview-rounds/${ROUND_ID}`, () => {
         detailGetCount += 1;
         // 화면을 열어 둔 사이 다른 운영진이 유일한 배정자의 결과를 정해 라운드에서 빠졌다.
-        const data = detailGetCount === 1 ? DETAIL_ASSIGNING_HOLDER_PENDING : {
-          ...DETAIL_ASSIGNING_HOLDER_PENDING,
-          members: DETAIL_ASSIGNING_HOLDER_PENDING.members.map((member) =>
-            member.assignedSlotId === null ? member : { ...member, status: 'EXCLUDED', assignedSlotId: null },
-          ),
-        };
+        const data = detailGetCount === 1 ? DETAIL_ASSIGNING_HOLDER_PENDING : DETAIL_ASSIGNING_HOLDER_DECIDED;
         return HttpResponse.json({ ok: true, data, message: null });
       }),
     );
@@ -2122,6 +2117,31 @@ describe('라운드 현황 다듬기 — 확정 성공 뒤 상태 배너로 포�
     const dialog = screen.getByRole('dialog', { name: '라운드 확정' });
     await waitFor(() => expect(dialog).toHaveTextContent('아직 배정된 사람이 없어 확정할 수 없습니다.'));
     expect(within(dialog).getByRole('button', { name: '확정하기' })).toBeDisabled();
+  });
+
+  it('확인 창을 열 때 다시 받기가 실패해도 화면과 창이 남아 확정할 수 있다', async () => {
+    let detailGetCount = 0;
+    let confirmCount = 0;
+    server.use(
+      http.get(`*/interview-rounds/${ROUND_ID}`, () => {
+        detailGetCount += 1;
+        return detailGetCount === 1
+          ? HttpResponse.json({ ok: true, data: DETAIL_ASSIGNING_HOLDER_PENDING, message: null })
+          : HttpResponse.json({ ok: false, data: null, message: SERVER_ERROR_MESSAGE }, { status: 500 });
+      }),
+      http.post(`*/interview-rounds/${ROUND_ID}/confirm`, () => {
+        confirmCount += 1;
+        return HttpResponse.json({ ok: true, data: { assignedMemberCount: 1 }, message: null });
+      }),
+    );
+    const { queryClient } = renderDashboard();
+    await screen.findByText('배정 검토 중');
+    await userEvent.click(screen.getByRole('button', { name: /^확정$/ }));
+    await waitFor(() => expect(queryClient.getQueryState(interviewRoundKeys.detail(ROUND_ID))?.status).toBe('error'));
+
+    expect(screen.getByText('배정 검토 중')).toBeInTheDocument();
+    await userEvent.click(within(screen.getByRole('dialog', { name: '라운드 확정' })).getByRole('button', { name: '확정하기' }));
+    await waitFor(() => expect(confirmCount).toBe(1));
   });
 
   it('강제 확정이 성공해 창이 닫히고 [확정]이 사라지면 상태 배너로 간다', async () => {
