@@ -281,6 +281,21 @@ describe('AdminClubDetailPage', () => {
     );
   });
 
+  it('기본 정보를 수정하고 돌아와도 회장 지정 카드에 적던 사유가 남는다', async () => {
+    renderPage();
+    const reason = await screen.findByPlaceholderText(/사유를 입력하세요/);
+    await userEvent.type(reason, '연락이 안 됨');
+
+    await userEvent.click(screen.getByRole('button', { name: '수정' }));
+    await screen.findByLabelText('동아리명');
+    expect(reason).not.toBeVisible();
+
+    await userEvent.click(screen.getByRole('button', { name: '취소' }));
+    expect(screen.queryByLabelText('동아리명')).not.toBeInTheDocument();
+    expect(screen.getByPlaceholderText(/사유를 입력하세요/)).toHaveValue('연락이 안 됨');
+    expect(reason).toBeVisible();
+  });
+
   it('학생 신청이 아니면(신청 자료 200 + null) 신청 자료 섹션 없이 지금 상세 그대로다', async () => {
     registrationRequestCount = 0;
     renderPage();

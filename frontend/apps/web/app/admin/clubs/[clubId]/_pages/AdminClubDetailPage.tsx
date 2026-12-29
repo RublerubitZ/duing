@@ -189,17 +189,19 @@ export function AdminClubDetailPage({ clubId }: Props) {
         <p className="py-12 text-center text-coral-deep text-[13px]">동아리 정보를 불러오지 못했습니다.</p>
       )}
 
-      {club &&
-        (editing ? (
-          <ClubInfoForm
-            detail={club}
-            mode="admin"
-            mutation={updateMutation}
-            onCancel={() => setEditing(false)}
-            onSaved={() => setEditing(false)}
-          />
-        ) : (
-          <div className="space-y-8">
+      {club && (
+        <>
+          {editing && (
+            <ClubInfoForm
+              detail={club}
+              mode="admin"
+              mutation={updateMutation}
+              onCancel={() => setEditing(false)}
+              onSaved={() => setEditing(false)}
+            />
+          )}
+          {/* 수정하는 동안에도 내리지 않고 숨긴다 — 회장 지정 카드에 고른 회장과 적던 사유가 남는다. */}
+          <div hidden={editing} className="space-y-8">
             {/* 학생 등록 신청이면 맨 위에 신청 자료(스펙 §8-3) — 아니면 아무것도 그리지 않는다. */}
             <AdminClubRegistrationSection club={club} registrationQuery={registrationQuery} />
 
@@ -341,7 +343,8 @@ export function AdminClubDetailPage({ clubId }: Props) {
               <AdminAssignLeaderCard clubId={clubId} currentLeaderName={currentLeaderName} />
             )}
           </div>
-        ))}
+        </>
+      )}
     </main>
   );
 }
