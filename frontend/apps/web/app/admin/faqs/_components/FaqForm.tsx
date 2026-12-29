@@ -53,7 +53,7 @@ export function FaqForm({ mode = 'create', initialState, submitLabel, isSubmitti
   const canSubmit = state.categoryId > 0 && state.question.trim() !== '' && state.answer.trim() !== '';
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-6">
+    <form onSubmit={handleSubmit} className="space-y-6 max-md:accent-ink">
       <Field label="카테고리">
         <select
           value={state.categoryId || ''}

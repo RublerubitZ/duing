@@ -285,7 +285,7 @@ export function AdminPromotionForm(props: Props) {
   const hasBannerImage = state.bannerImageUrl.trim().length > 0;
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-6 max-md:flex max-md:flex-col max-md:gap-6 max-md:space-y-0">
+    <form onSubmit={handleSubmit} className="space-y-6 max-md:flex max-md:flex-col max-md:gap-6 max-md:space-y-0 max-md:accent-ink">
       {/* 배너 유형 (모드 선택) — 가장 먼저 결정해야 다른 필드 의미가 정해진다. */}
       <div className="space-y-2">
         <span className="block text-[12.5px] font-semibold text-charcoal-2">배너 유형</span>

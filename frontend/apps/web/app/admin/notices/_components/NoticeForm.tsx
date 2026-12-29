@@ -72,7 +72,7 @@ export function NoticeForm({ mode = 'create', initialState, submitLabel, isSubmi
   );
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-6">
+    <form onSubmit={handleSubmit} className="space-y-6 max-md:accent-ink">
       <Field label="제목 (≤120자)">
         <input
           type="text" maxLength={120}
