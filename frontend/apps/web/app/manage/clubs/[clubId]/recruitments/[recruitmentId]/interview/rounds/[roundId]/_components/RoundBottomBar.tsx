@@ -9,7 +9,7 @@ import { DoubleTapGuard } from '@/app/_lib/doubleTapGuard';
 import { toRoute } from '@/app/_lib/route';
 import { ButtonSpinner } from '@/components/loading/Spinner';
 
-import { remindableCount } from '../_lib/roundProgress';
+import { assignedMembers, remindableCount } from '../_lib/roundProgress';
 import { ROUND_CONFIRM_BUTTON_ID } from './RoundStatusBanner';
 
 type Props = {
@@ -38,6 +38,7 @@ export function RoundBottomBar({
   const isAssigning = status === 'ASSIGNING';
   // 마감 전이고 아직 답하지 않은 사람이 있으면 기다리는 일이 먼저다.
   const remindCount = status === 'COLLECTING' ? remindableCount(detail) : 0;
+  const hasNothingToConfirm = isAssigning && assignedMembers(detail).length === 0;
 
   return (
     <div
@@ -48,6 +49,11 @@ export function RoundBottomBar({
     >
       {/* 다시 알리기는 누르면 바로 나간다 — 보내기 시작·끝난 직후와, 다른 버튼이던 자리에 막 나타났을 때의 누름을 삼킨다. */}
       {status === 'COLLECTING' && <DoubleTapGuard key={`${remindCount > 0}-${isReminding}`} />}
+      {hasNothingToConfirm && (
+        <p className="mx-auto max-w-3xl break-keep px-4 pt-3 text-[13px] text-charcoal-2">
+          시간이 정해진 사람이 없어 아직 확정할 수 없습니다
+        </p>
+      )}
       {/* 320px 에서도 버튼 글이 낱말 중간에서 꺾이지 않게 좌우 여백을 줄인다 */}
       <div className="mx-auto flex max-w-3xl gap-2 px-4 py-3 [&>.btn]:whitespace-nowrap [&>.btn]:px-2">
         <button
@@ -88,7 +94,7 @@ export function RoundBottomBar({
             onClick={onAutoAssign}
             className={isAssigning ? 'btn btn-secondary min-h-12 flex-1' : 'btn btn-primary min-h-12 flex-1'}
           >
-            {isAssigning ? '자동배정 실행' : '시간 정하기'}
+            {isAssigning ? '자동배정 다시' : '시간 정하기'}
           </button>
         )}
         {isAssigning && (
@@ -97,7 +103,8 @@ export function RoundBottomBar({
             type="button"
             aria-haspopup="dialog"
             onClick={onConfirm}
-            className="btn btn-primary min-h-12 flex-1"
+            disabled={hasNothingToConfirm}
+            className="btn btn-primary min-h-12 flex-1 disabled:opacity-50"
           >
             확정
           </button>

@@ -9,7 +9,8 @@ import { roundMemberActions, roundMemberBadge } from './memberStatusLabels';
 type Props = {
   member: InterviewRoundDetailMember;
   roundStatus: InterviewRoundStatus;
-  onManualAssign: () => void;
+  /** 줄에 배정 버튼이 따로 있으면 넘기지 않는다 — 시트에 같은 일을 또 두지 않는다. */
+  onManualAssign?: () => void;
   onExclude: () => void;
   onClose: () => void;
 };
@@ -26,7 +27,7 @@ export function RoundMemberSheet({ member, roundStatus, onManualAssign, onExclud
       onClose={onClose}
     >
       <div className="flex flex-col">
-        {assignLabel && (
+        {assignLabel && onManualAssign && (
           <ActionItem
             label={assignLabel}
             result={

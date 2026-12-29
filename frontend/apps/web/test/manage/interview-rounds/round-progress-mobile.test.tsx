@@ -386,3 +386,283 @@ describe('응답 모으기 모바일 — 사람 목록', () => {
     await waitFor(() => expect(summary()).toHaveFocus());
   });
 });
+
+const ASSIGNING_SLOTS = [
+  slot(1, '2027-01-05T17:00', { assignedCount: 2 }), slot(2, '2027-01-05T18:00', { capacity: 1, assignedCount: 1 }), slot(3, '2027-01-07T17:00', { assignedCount: 1 }),
+];
+const ASSIGNED_MEMBERS = [
+  member(1, '정하늘', { assignedSlotId: 1 }),
+  member(2, '이준호', { assignedSlotId: 3 }),
+  member(3, '가합격', { assignedSlotId: 1, applicationResult: 'ACCEPTED' }),
+  noSlot(4, '배정된이', { assignedSlotId: 2 }),
+];
+const REMAINING_MEMBERS = [
+  noSlot(5, '오지훈'), invited(6, '최소율', { unresponded: true }), member(7, '한지민'), member(8, '가불합', { applicationResult: 'REJECTED' }),
+];
+const ASSIGNING = {
+  members: [...ASSIGNED_MEMBERS, ...REMAINING_MEMBERS, excluded(9, '빠진이')], slots: ASSIGNING_SLOTS, deadlinePassed: true,
+};
+const pill = (name: string) => within(screen.getByRole('group', { name: '지원자 보기' })).getByRole('button', { name });
+const pressedPills = () => texts(screen.getAllByRole('button', { pressed: true }));
+
+describe('배정 검토 모바일 — 요약과 알약', () => {
+  it('정해진 사람과 남은 사람을 세고, 아직 알리지 않았다고 적는다. 가능없음 섹션은 없다', async () => {
+    await renderRound('ASSIGNING', ASSIGNING);
+    expect(within(summary()).getByText('아직 아무에게도 알리지 않았습니다')).toBeInTheDocument();
+    expect(texts(within(summary()).getAllByRole('listitem'))).toEqual(['4명 시간 정해짐', '4명 남음']);
+    expect(progressBar()).toHaveStyle({ width: '50%' });
+    expect(screen.queryByText(/가능한 시간이 없는 지원자/)).not.toBeInTheDocument();
+    expect(texts(within(screen.getByRole('group', { name: '지원자 보기' })).getAllByRole('button'))).toEqual(['남은 사람 4', '전체 8', '시간표']);
+    expect(barButtons()).toEqual(['자동배정 다시', '확정']);
+    expect(screen.getByRole('heading', { name: '면접 슬롯' })).toBeInTheDocument();
+  });
+
+  it('남은 사람이 있으면 남은 사람부터, 없으면 시간표부터 보인다', async () => {
+    await renderRound('ASSIGNING', ASSIGNING);
+    expect(pressedPills()).toEqual(['남은 사람 4']);
+    cleanup();
+    await renderRound('ASSIGNING', { ...ASSIGNING, members: ASSIGNED_MEMBERS });
+    expect(pressedPills()).toContain('시간표');
+    tap(pill('남은 사람 0'));
+    expect(screen.getByText('남은 사람이 없습니다')).toBeInTheDocument();
+  });
+});
+
+describe('배정 검토 모바일 — 남은 사람', () => {
+  it('까닭과 적어 낸 말을 줄이지 않고 적고, 결과가 정해진 사람은 버튼 대신 까닭을 적는다', async () => {
+    await renderRound('ASSIGNING', ASSIGNING);
+    expect(screen.getByText('남은 자리 1개')).toBeInTheDocument();
+    expect(memberRows()).toEqual([
+      '오지훈 20265되는 시간 없음 · 평일 저녁 7시 이후만 가능합니다.시간 정하기',
+      '최소율 20266답하지 않음시간 정하기',
+      '한지민 20267답했지만 아직 못 정함시간 정하기',
+      '가불합 20268답했지만 아직 못 정함결과 확정 — 수동 배정 불가',
+    ]);
+    // 배정은 줄의 버튼이 맡으므로 ⋯ 에는 제외만 있다.
+    tap(button('오지훈 20265 관리'));
+    expect(sheetButtons()).toHaveLength(1);
+    expect(button(/^제외/)).toBeInTheDocument();
+  });
+
+  it('시간 정하기는 수동 배정 창을 열고, 정해져 줄이 사라지면 포커스는 맨 위 카드가 받는다', async () => {
+    server.use(http.put('*/leader/interview-rounds/30/members/5/schedule', recorded(() => {
+      round = roundOf('ASSIGNING', { ...ASSIGNING, members: [...ASSIGNED_MEMBERS, noSlot(5, '오지훈', { assignedSlotId: 3 }), invited(6, '최소율')] });
+      return null;
+    })));
+    await renderRound('ASSIGNING', ASSIGNING);
+    tap(within(screen.getByRole('group', { name: /^오지훈/ })).getByRole('button', { name: '오지훈 시간 정하기' }));
+    tap(within(screen.getByRole('dialog', { name: '오지훈 수동 배정' })).getByRole('radio', { name: /^1월 7일 17:00/ }));
+    tap(button('배정'));
+    await waitFor(() => expect(memberRows()).toHaveLength(1));
+    expect(texts(within(summary()).getAllByRole('listitem'))).toEqual(['5명 시간 정해짐', '1명 남음']);
+    await waitFor(() => expect(summary()).toHaveFocus());
+    expect(requests).toEqual([{ path: 'PUT /members/5/schedule', body: { slotId: 3, expectedRoundStatus: 'ASSIGNING' } }]);
+  });
+});
+
+describe('배정 검토 모바일 — 전체와 시간표', () => {
+  it('전체는 제외되지 않은 모두와 접힌 빠진 사람이고, 배정된 뒤에도 적어 낸 말을 보인다', async () => {
+    await renderRound('ASSIGNING', ASSIGNING);
+    tap(pill('전체 8'));
+    expect(memberRows()).toHaveLength(8);
+    expect(memberRows()[3]).toBe('배정된이 202641월 5일 18:00 ~ 18:59평일 저녁 7시 이후만 가능합니다.가능없음');
+    expect(memberRows()[4]).toBe('오지훈 20265배정 없음 · 선택 0개평일 저녁 7시 이후만 가능합니다.가능없음');
+    expect(button('빠진 사람 1명')).toHaveAttribute('aria-expanded', 'false');
+    tap(button('정하늘 20261 관리'));
+    expect(sheetButtons().map((text) => text?.split(' ')[0])).toEqual(['수동', '제외']);
+  });
+
+  it('시간표는 고른 날의 사람을 시간순으로 보이고, 이름은 지원서로 간다', async () => {
+    await renderRound('ASSIGNING', ASSIGNING);
+    tap(pill('시간표'));
+    const dates = within(screen.getByRole('group', { name: '면접 날짜' }));
+    expect(texts(dates.getAllByRole('button'))).toEqual(['5일 (화) 3', '7일 (목) 1']);
+    expect(pressedPills()).toEqual(['시간표', '5일 (화) 3']);
+    expect(texts(screen.getAllByRole('listitem').filter((item) => /^\d\d:\d\d/.test(item.textContent ?? '')))).toEqual([
+      '17:00정하늘 20261가합격 20263합격', '18:00배정된이 20264',
+    ]);
+    expect(screen.getByRole('link', { name: '정하늘 20261' })).toHaveAttribute('href', '/manage/clubs/1/recruitments/10/applicants/101');
+    tap(button('가합격 20263 관리'));
+    expect(sheetButtons()).toHaveLength(1);
+    tap(button('창 닫기'));
+    tap(dates.getByRole('button', { name: '7일 (목) 1' }));
+    expect(memberRows()).toEqual(['이준호 20262']);
+  });
+
+  it('하루뿐이면 날짜 알약이 없고, 아무도 정해지지 않았으면 그렇다고 적는다', async () => {
+    await renderRound('ASSIGNING', { ...ASSIGNING, members: [ASSIGNED_MEMBERS[0]!] });
+    expect(memberRows()).toEqual(['정하늘 20261']);
+    expect(screen.queryByRole('group', { name: '면접 날짜' })).not.toBeInTheDocument();
+    cleanup();
+    await renderRound('ASSIGNING', { ...ASSIGNING, members: REMAINING_MEMBERS });
+    tap(pill('시간표'));
+    expect(screen.getByText('아직 시간이 정해진 사람이 없습니다')).toBeInTheDocument();
+  });
+
+  it('해를 넘긴 날짜는 달까지 적는다', async () => {
+    await renderRound('ASSIGNING', {
+      members: [member(1, '정하늘', { assignedSlotId: 2 }), member(2, '이준호', { assignedSlotId: 1 })],
+      slots: [slot(1, '2026-12-31T17:00'), slot(2, '2027-01-01T09:00')],
+    });
+    expect(texts(within(screen.getByRole('group', { name: '면접 날짜' })).getAllByRole('button'))).toEqual(['12월 31일 (목) 1', '1월 1일 (금) 1']);
+  });
+});
+
+describe('배정 검토 모바일 — 확정', () => {
+  const CONFIRM = '*/leader/interview-rounds/30/confirm';
+  const unresolved = (unresponded: InterviewRoundDetailMember[], responded: [InterviewRoundDetailMember, number[]][]) =>
+    HttpResponse.json({
+      ok: false, message: '미처리 지원자가 있습니다',
+      data: {
+        code: 'INTERVIEW_ROUND_HAS_UNRESOLVED_MEMBERS',
+        unresponded: unresponded.map(({ applicationId, userName, status }) => ({ applicationId, applicantName: userName, memberStatus: status })),
+        respondedUnassigned: responded.map(([{ applicationId, userName }, selectedSlotIds]) => ({ applicationId, applicantName: userName, selectedSlotIds })),
+      },
+    }, { status: 409 });
+  const [NO_SLOT, INVITED, RESPONDED, DECIDED] = REMAINING_MEMBERS as [InterviewRoundDetailMember, InterviewRoundDetailMember, InterviewRoundDetailMember, InterviewRoundDetailMember];
+  /** 화면이 보여 준 남은 사람 그대로 — 한지민이 고른 시간은 찼고, 가불합은 결과가 정해져 빈자리를 따지지 않는다. */
+  const sameList = () => unresolved([NO_SLOT, INVITED], [[RESPONDED, [1, 2]], [DECIDED, [3]]]);
+  const confirmAnswers = (whenAsked: () => unknown, whenForced: () => unknown = () => {
+    round = { ...round, status: 'SCHEDULED' };
+    return { assignedMemberCount: 4, excludedMemberCount: 4 };
+  }) => server.use(http.post(CONFIRM, (info) => recorded(new URL(info.request.url).searchParams.get('force') === 'true' ? whenForced : whenAsked)(info)));
+  const openSheet = () => {
+    tap(button('확정'));
+    return within(screen.getByRole('dialog', { name: '면접 일정을 확정할까요?' }));
+  };
+
+  it('누구에게 알림이 가고 누가 빠지는지 먼저 보인다', async () => {
+    await renderRound('ASSIGNING', ASSIGNING);
+    const sheet = openSheet();
+    expect(sheet.getByText('공학관 2201호')).toBeInTheDocument();
+    expect(sheet.getByText('확정한 뒤에는 장소를 고칠 수 없습니다')).toBeInTheDocument();
+    expect(texts(sheet.getAllByRole('listitem'))).toEqual([
+      '4명 일정 확정 알림이 갑니다 1월 5일 (화) ~ 1월 7일 (목)',
+      '4명 이 라운드에서 빠지고 대기열로 돌아갑니다 알림이 가지 않으니 다음 라운드에서 부르거나 따로 연락해 주세요',
+    ]);
+    expect(screen.getByRole('dialog')).toHaveAccessibleDescription('보낸 뒤에는 라운드를 취소할 수 없고, 한 사람씩 시간만 바꿀 수 있습니다.');
+    expect(sheetButtons()).toEqual(['고치기', '취소', '4명에게 알리기']);
+  });
+
+  it('모두 정해졌으면 빠지는 사람을 적지 않는다', async () => {
+    await renderRound('ASSIGNING', { ...ASSIGNING, members: ASSIGNED_MEMBERS });
+    expect(openSheet().getAllByRole('listitem')).toHaveLength(1);
+  });
+
+  it('시트를 연 사이 상세가 바뀌면 숫자가 따라 바뀌고 시트는 닫히지 않는다', async () => {
+    const queryClient = await renderRound('ASSIGNING', ASSIGNING);
+    openSheet();
+    await receive(queryClient, 'ASSIGNING', { ...ASSIGNING, members: [...ASSIGNED_MEMBERS.slice(0, 1), NO_SLOT, INVITED] });
+    expect(await screen.findByRole('button', { name: '1명에게 알리기' })).toBeInTheDocument();
+    expect(texts(within(screen.getByRole('dialog')).getAllByRole('listitem'))).toEqual([
+      expect.stringMatching(/^1명 .*1월 5일 \(화\)$/), expect.stringMatching(/^2명 이 라운드에서/),
+    ]);
+  });
+
+  it('거절된 명단이 보여 준 남은 사람과 같으면 다시 묻지 않고 확정한다. 끝날 때까지 잠겨 있고 두 번 눌러도 한 번이다', async () => {
+    let releaseDetail: () => void = () => {};
+    const detailGate = new Promise<void>((resolve) => { releaseDetail = resolve; });
+    confirmAnswers(sameList);
+    await renderRound('ASSIGNING', ASSIGNING);
+    openSheet();
+    server.use(http.get('*/leader/interview-rounds/30', async () => { await detailGate; return json(round); }));
+    const notify = button('4명에게 알리기');
+    passDoubleTapWindow();
+    fireEvent.click(notify);
+    fireEvent.click(notify);
+    await waitFor(() => expect(actionPaths()).toEqual(['POST /confirm?force=false']));
+    // 상세를 다시 받는 사이 요청은 없지만 시트는 잠겨 있다.
+    await settle();
+    expect(notify).toBeDisabled();
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    tap(notify);
+    expect(actionPaths()).toHaveLength(1);
+    releaseDetail();
+    expect(await screen.findByText('확정 완료 — 4명 알림')).toBeInTheDocument();
+    expect(actionPaths()).toEqual(['POST /confirm?force=false', 'POST /confirm?force=true']);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('group', { name: '확정 1차 면접' })).toHaveFocus());
+  });
+
+  it.each([
+    ['그사이 한 사람이 더 남음', () => unresolved([NO_SLOT, INVITED, ASSIGNED_MEMBERS[0]!], [[RESPONDED, [1]], [DECIDED, [3]]])],
+    ['고른 시간에 빈자리가 있는 사람이 있음', () => unresolved([NO_SLOT, INVITED], [[RESPONDED, [1, 3]], [DECIDED, [3]]])],
+  ])('%s — 지금 미처리 창을 띄운다', async (_case, answer) => {
+    confirmAnswers(answer);
+    await renderRound('ASSIGNING', ASSIGNING);
+    openSheet();
+    tap(button('4명에게 알리기'));
+    const dialog = await screen.findByRole('dialog', { name: '미처리 지원자가 있습니다' });
+    expect(actionPaths()).toEqual(['POST /confirm?force=false']);
+    tap(within(dialog).getByRole('button', { name: '취소' }));
+    await waitFor(() => expect(button('확정')).toHaveFocus());
+  });
+
+  it('상세를 다시 받지 못했으면 빈자리를 알 수 없어 이어 확정하지 않고, 다시 받은 뒤 미처리 창을 띄운다', async () => {
+    confirmAnswers(sameList);
+    const queryClient = await renderRound('ASSIGNING', ASSIGNING);
+    openSheet();
+    server.use(http.get('*/leader/interview-rounds/30', () => new HttpResponse(null, { status: 500 }), { once: true }));
+    tap(button('4명에게 알리기'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await settle();
+    await receive(queryClient, 'ASSIGNING', ASSIGNING);
+    expect(await screen.findByRole('dialog', { name: '미처리 지원자가 있습니다' })).toBeInTheDocument();
+    expect(actionPaths()).toEqual(['POST /confirm?force=false']);
+  });
+
+  it('이어진 확정이 실패하면 시트 안에 까닭을 적고 다시 누를 수 있다', async () => {
+    confirmAnswers(sameList, () => fail('이미 확정된 라운드입니다.'));
+    await renderRound('ASSIGNING', ASSIGNING);
+    openSheet();
+    tap(button('4명에게 알리기'));
+    expect(await within(screen.getByRole('dialog', { name: '면접 일정을 확정할까요?' })).findByRole('alert')).toHaveTextContent('이미 확정된 라운드입니다.');
+    expect(button('4명에게 알리기')).toBeEnabled();
+  });
+
+  it('시간이 정해진 사람이 없으면 확정을 잠그고 까닭을 적는다', async () => {
+    await renderRound('ASSIGNING', { ...ASSIGNING, members: [...REMAINING_MEMBERS, excluded(9, '빠진이', { assignedSlotId: 1 })] });
+    expect(button('확정')).toBeDisabled();
+    expect(within(screen.getByRole('region', { name: '라운드 작업' })).getByText('시간이 정해진 사람이 없어 아직 확정할 수 없습니다')).toBeInTheDocument();
+    cleanup();
+    await renderRound('ASSIGNING', ASSIGNING);
+    expect(button('확정')).toBeEnabled();
+    expect(screen.queryByText(/아직 확정할 수 없습니다/)).not.toBeInTheDocument();
+  });
+
+  it('장소는 시트에서 고친다 — 고치는 동안 알리기를 잠그고, 빈 값은 저장할 수 없다', async () => {
+    server.use(http.patch('*/leader/interview-rounds/30', recorded(() => { round = { ...round, location: '학생회관 301호' }; return null; })));
+    await renderRound('ASSIGNING', { ...ASSIGNING, location: null });
+    const sheet = openSheet();
+    expect(sheet.getByText('아직 없음')).toBeInTheDocument();
+    expect(sheet.getByText("적지 않으면 지원자에게 '미정'으로 보입니다")).toBeInTheDocument();
+    tap(button('장소 고치기'));
+    expect(button('4명에게 알리기')).toBeDisabled();
+    const input = sheet.getByLabelText('장소');
+    expect(input).toHaveFocus();
+    fireEvent.change(input, { target: { value: '   ' } });
+    expect(button('저장')).toBeDisabled();
+    fireEvent.change(input, { target: { value: ' 학생회관 301호 ' } });
+    tap(button('저장'));
+    expect(await sheet.findByText('학생회관 301호')).toBeInTheDocument();
+    expect(sheet.queryByLabelText('장소')).not.toBeInTheDocument();
+    expect(button('4명에게 알리기')).toBeEnabled();
+    expect(requests).toEqual([{ path: 'PATCH ', body: { location: '학생회관 301호' } }]);
+  });
+
+  it('장소 저장이 거절되면 적던 값을 둔 채 까닭을 적고, 그만두면 알리기가 풀린다', async () => {
+    server.use(http.patch('*/leader/interview-rounds/30', recorded(() => fail('이미 확정된 라운드입니다.'))));
+    await renderRound('ASSIGNING', ASSIGNING);
+    const sheet = openSheet();
+    tap(button('장소 고치기'));
+    expect(sheet.getByLabelText('장소')).toHaveValue('공학관 2201호');
+    fireEvent.change(sheet.getByLabelText('장소'), { target: { value: '학생회관' } });
+    tap(button('저장'));
+    expect(await sheet.findByRole('alert')).toHaveTextContent('이미 확정된 라운드입니다.');
+    expect(sheet.getByLabelText('장소')).toHaveValue('학생회관');
+    tap(button('장소 고치기 취소'));
+    expect(sheet.queryByRole('alert')).not.toBeInTheDocument();
+    expect(sheet.getByText('공학관 2201호')).toBeInTheDocument();
+    expect(button('4명에게 알리기')).toBeEnabled();
+  });
+});

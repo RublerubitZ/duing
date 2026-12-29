@@ -1,5 +1,10 @@
 import { daysUntilKst, kstDateTimeFormatter, parseKstInstant } from '@duing/hooks';
-import type { InterviewRoundDetail, InterviewRoundDetailMember, InterviewRoundDetailSlot } from '@duing/types';
+import type {
+  InterviewRoundDetail,
+  InterviewRoundDetailMember,
+  InterviewRoundDetailSlot,
+  UnresolvedMembersPayload,
+} from '@duing/types';
 
 import { isDecidedApplicationResult } from '../_components/memberStatusLabels';
 
@@ -11,6 +16,21 @@ export function activeMembers(detail: InterviewRoundDetail): InterviewRoundDetai
 /** 자리를 가진 사람 — 서버의 확정 대상과 같다(결과가 정해졌어도 자리가 있으면 든다). counts.assignedCount 는 확정한 뒤에야 오른다. */
 export function assignedMembers(detail: InterviewRoundDetail): InterviewRoundDetailMember[] {
   return activeMembers(detail).filter((member) => member.assignedSlotId !== null);
+}
+
+/** 아직 자리가 없는 사람 — 지금 확정하면 라운드에서 빠진다. */
+export function remainingMembers(detail: InterviewRoundDetail): InterviewRoundDetailMember[] {
+  return activeMembers(detail).filter((member) => member.assignedSlotId === null);
+}
+
+/** 아직 자리가 없는 까닭 — 되는 시간이 없다고 한 사람은 적어 낸 말까지. */
+export function remainingReason({ status, alternativeAvailabilityText }: InterviewRoundDetailMember): string {
+  if (status === 'NO_AVAILABLE_SLOT') return ['되는 시간 없음', alternativeAvailabilityText].filter(Boolean).join(' · ');
+  return status === 'INVITED' ? '답하지 않음' : '답했지만 아직 못 정함';
+}
+
+export function freeSeatCount(slots: InterviewRoundDetailSlot[]): number {
+  return slots.reduce((seatSum, slot) => seatSum + Math.max(0, slot.capacity - slot.assignedCount), 0);
 }
 
 /** 라운드를 취소하면 알림을 받을 사람 수 — 초안은 아무도 요청을 받지 않았고, 결과가 정해진 사람은 서버가 거른다. */
@@ -98,4 +118,82 @@ export function busyNotice(slots: InterviewRoundDetailSlot[]): string | null {
     ? `${firstTime}${first.time.endsWith(':00') ? '와' : '과'} ${second.date === first.date ? second.time : `${second.date} ${second.time}`}`
     : firstTime;
   return `${joined}에 몰렸습니다. 시간을 더 열면 더 많이 배정할 수 있습니다.`;
+}
+
+export type ScheduleDay = {
+  dateKey: string;
+  label: string;
+  times: { startTime: string; endTime: string; members: InterviewRoundDetailMember[] }[];
+  count: number;
+};
+
+/** 자리를 가진 사람을 날짜·시각 순으로 — 아무도 없는 시간은 넣지 않는다. */
+export function scheduleDays(detail: InterviewRoundDetail): ScheduleDay[] {
+  const slotById = new Map(detail.slots.map((slot) => [slot.slotId, slot]));
+  const seats = assignedMembers(detail)
+    .flatMap((member) => {
+      const slot = member.assignedSlotId === null ? undefined : slotById.get(member.assignedSlotId);
+      return slot ? [{ member, startTime: slot.startTime, endTime: slot.endTime }] : [];
+    })
+    .sort((left, right) => left.startTime.localeCompare(right.startTime));
+  const withMonth = spansMonths(seats.map((seat) => seat.startTime));
+
+  const days: ScheduleDay[] = [];
+  for (const { member, startTime, endTime } of seats) {
+    const dateKey = startTime.slice(0, 10);
+    let day = days.at(-1);
+    if (day?.dateKey !== dateKey) {
+      const { date, weekday } = dateWords(startTime, withMonth);
+      day = { dateKey, label: `${date} (${weekday})`, times: [], count: 0 };
+      days.push(day);
+    }
+    let time = day.times.at(-1);
+    if (time?.startTime !== startTime) {
+      time = { startTime, endTime, members: [] };
+      day.times.push(time);
+    }
+    time.members.push(member);
+    day.count += 1;
+  }
+  return days;
+}
+
+/** 면접 기간 — 하루뿐이면 그날만. */
+export function formatDayRange(days: ScheduleDay[]): string {
+  return days
+    .filter((_, index) => index === 0 || index === days.length - 1)
+    .map(({ dateKey }) => {
+      const { date, weekday } = dateWords(`${dateKey}T00:00:00`, true);
+      return `${date} (${weekday})`;
+    })
+    .join(' ~ ');
+}
+
+/**
+ * 확정이 거절되며 온 명단이 화면이 이미 보여 준 남은 사람 그대로인가 — 그러면 같은 것을 다시 묻지 않는다.
+ * 고른 시간에 빈자리가 있는 사람은 빼지 않고 배정할 수 있으므로 다시 묻는다(결과가 정해진 지원은 배정이 막혀 있어 따지지 않는다).
+ */
+export function matchesRemaining(
+  payload: UnresolvedMembersPayload,
+  shownRemainingIds: number[],
+  freshDetail: InterviewRoundDetail,
+): boolean {
+  const refusedIds = new Set(
+    [...payload.unresponded, ...payload.respondedUnassigned].map(({ applicationId }) => applicationId),
+  );
+  if (refusedIds.size !== shownRemainingIds.length || !shownRemainingIds.every((shownId) => refusedIds.has(shownId))) {
+    return false;
+  }
+  const freeSlotIds = new Set(
+    freshDetail.slots.filter((slot) => slot.assignedCount < slot.capacity).map((slot) => slot.slotId),
+  );
+  const decidedIds = new Set(
+    freshDetail.members
+      .filter((member) => isDecidedApplicationResult(member.applicationResult))
+      .map((member) => member.applicationId),
+  );
+  return !payload.respondedUnassigned.some(
+    ({ applicationId, selectedSlotIds }) =>
+      !decidedIds.has(applicationId) && selectedSlotIds.some((slotId) => freeSlotIds.has(slotId)),
+  );
 }

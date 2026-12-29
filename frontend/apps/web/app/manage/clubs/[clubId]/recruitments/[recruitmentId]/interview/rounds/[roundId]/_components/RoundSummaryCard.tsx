@@ -9,7 +9,7 @@ import {
   ROUND_STATUS_LABEL,
 } from '@/components/interview/interviewRoundStatusLabels';
 
-import { deadlineText } from '../_lib/roundProgress';
+import { assignedMembers, deadlineText, remainingMembers } from '../_lib/roundProgress';
 import { roundCounts } from './RoundCountCards';
 import { ROUND_STATUS_BANNER_ID, RoundStatusNotices } from './RoundStatusBanner';
 
@@ -34,6 +34,19 @@ function deadlineCaption({ availabilityDeadline, deadlinePassed }: InterviewRoun
 
 /** 진행 중인 단계에서 얼마나 왔는지 — 초안과 끝난 라운드는 null(숫자 네 칸을 그린다). */
 function roundProgress(detail: InterviewRoundDetail, now: Date): Progress | null {
+  if (detail.status === 'ASSIGNING') {
+    const assignedCount = assignedMembers(detail).length;
+    const remainingCount = remainingMembers(detail).length;
+    return {
+      caption: '아직 아무에게도 알리지 않았습니다',
+      figures: [
+        { value: assignedCount, label: '명 시간 정해짐' },
+        { value: remainingCount, label: '명 남음', needsAttention: true },
+      ],
+      doneCount: assignedCount,
+      totalCount: assignedCount + remainingCount,
+    };
+  }
   if (detail.status !== 'COLLECTING') return null;
   const { respondedCount, noAvailableSlotCount, invitedCount } = detail.counts;
   const answeredCount = respondedCount + noAvailableSlotCount;

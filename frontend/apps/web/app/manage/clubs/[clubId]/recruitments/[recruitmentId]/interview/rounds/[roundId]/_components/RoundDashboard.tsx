@@ -16,7 +16,7 @@ import {
   interviewRoundKeys,
 } from '@duing/hooks';
 import { isUnresolvedMembersPayload } from '@duing/types';
-import type { InterviewRoundDetailMember, UnresolvedMembersPayload } from '@duing/types';
+import type { InterviewRoundDetailMember, RoundConfirmResult, UnresolvedMembersPayload } from '@duing/types';
 import { toRoute } from '@/app/_lib/route';
 import { cn } from '@/app/_lib/cn';
 import { LoadingGate } from '@/components/loading/LoadingGate';
@@ -25,13 +25,15 @@ import { ConfirmDialog } from '@/app/_components/ConfirmDialog';
 import { useOptionalToast } from '@/app/_components/toast/ToastProvider';
 import { DoubleTapGuard } from '@/app/_lib/doubleTapGuard';
 import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
-import { assignedMembers, cancelNoticeCount } from '../_lib/roundProgress';
+import { assignedMembers, cancelNoticeCount, matchesRemaining, remainingMembers } from '../_lib/roundProgress';
 import { AutoAssignDialog } from './AutoAssignDialog';
 import { ConfirmRoundDialog } from './ConfirmRoundDialog';
 import { MemberAssignModal } from './MemberAssignModal';
 import { ExtendDeadlineModal } from './ExtendDeadlineModal';
 import { RoundStatusBanner, ROUND_CONFIRM_BUTTON_ID, ROUND_STATUS_BANNER_ID } from './RoundStatusBanner';
+import { RoundAssigningMembers, type AssigningView } from './RoundAssigningMembers';
 import { RoundBottomBar } from './RoundBottomBar';
+import { RoundConfirmSheet } from './RoundConfirmSheet';
 import { RoundCountCards } from './RoundCountCards';
 import { RoundManageSheet } from './RoundManageSheet';
 import { RoundMemberFold } from './RoundMemberFold';
@@ -124,6 +126,12 @@ export function RoundDashboard({ clubId, recruitmentId, roundId }: Props) {
   const [isManageSheetOpen, setIsManageSheetOpen] = useState(false);
   const [sheetMemberId, setSheetMemberId] = useState<number | null>(null);
   const [isAddSlotsSheetOpen, setIsAddSlotsSheetOpen] = useState(false);
+  // 데스크탑의 확정 창과 따로 둔다 — 폭이 바뀌어도 열어 둔 창과 고치던 장소가 남는다.
+  const [isConfirmSheetOpen, setIsConfirmSheetOpen] = useState(false);
+
+  // 모바일 배정 검토에서 고른 보기 — 아직 고르지 않았으면(null) 남은 사람이 있는지에 따른다.
+  const [chosenAssigningView, setChosenAssigningView] = useState<AssigningView | null>(null);
+  const [timetableDateKey, setTimetableDateKey] = useState<string | null>(null);
 
   // 시트는 지금 상세로 그린다. 다른 운영진이 단계를 바꾸거나 먼저 제외해 할 일이 없어지면 상태까지 닫는다 —
   // 가리기만 하면 다음 단계에서 저절로 다시 뜨고, 포커스 표지는 창이 아직 열려 있다고 본다.
@@ -139,6 +147,8 @@ export function RoundDashboard({ clubId, recruitmentId, roundId }: Props) {
   // 요청의 isPending 은 한 박자 늦게 그려진다 — 그 사이의 두 번째 누름까지 막게 누른 순간 잠근다(재알림은 서버에 횟수 제한이 없다).
   const [isReminding, setIsReminding] = useState(false);
   const [isExtending, setIsExtending] = useState(false);
+  // 확정은 거절되면 상세를 다시 받아 이어질 수 있다 — 그 사이 요청이 없는 틈까지 시트를 잠근다.
+  const [isConfirmingFromSheet, setIsConfirmingFromSheet] = useState(false);
 
   // 모달 내부 에러 — 전역 피드백으로 빠지지 않게 모달별 로컬 상태로 유지
   const [confirmDialogError, setConfirmDialogError] = useState<string | null>(null);
@@ -178,7 +188,8 @@ export function RoundDashboard({ clubId, recruitmentId, roundId }: Props) {
     showExtendDeadlineModal ||
     confirmDialogPayload !== null ||
     isManageSheetOpen ||
-    isAddSlotsSheetOpen;
+    isAddSlotsSheetOpen ||
+    isConfirmSheetOpen;
 
   useEffect(() => {
     if (isAnyDialogOpen) focusGuardTargetIdRef.current = null;
@@ -234,6 +245,8 @@ export function RoundDashboard({ clubId, recruitmentId, roundId }: Props) {
   const cancelNotice = noticeCount > 0 ? `${noticeCount}명에게 취소되었다는 알림이 가고, ` : '';
   const isNonTerminal = status !== 'SCHEDULED' && status !== 'CANCELLED';
   const isCollectingOnMobile = isBelowMd && status === 'COLLECTING';
+  const isAssigningOnMobile = isBelowMd && status === 'ASSIGNING';
+  const assigningView = chosenAssigningView ?? (remainingMembers(detail).length > 0 ? 'remaining' : 'timetable');
 
   // ── 핸들러 ────────────────────────────────────────────────────────────────
 
@@ -321,6 +334,44 @@ export function RoundDashboard({ clubId, recruitmentId, roundId }: Props) {
         setConfirmDialogError(message);
       },
     });
+  };
+
+  const handleConfirmFromSheet = async () => {
+    // 누른 순간 시트가 보여 준 사람들 — 기다리는 사이 상세가 바뀌어도 운영진이 본 것과 견준다.
+    const shownRemainingIds = remainingMembers(detail).map((member) => member.applicationId);
+    setIsConfirmingFromSheet(true);
+    setConfirmActionError(null);
+    try {
+      let confirmResult: RoundConfirmResult;
+      try {
+        confirmResult = await confirmMutation.mutateAsync(false);
+      } catch (confirmError) {
+        if (!(confirmError instanceof ApiError) || !isUnresolvedMembersPayload(confirmError.payload)) throw confirmError;
+        // 빈자리는 다시 받은 상세로 본다 — 훅이 409 에 이미 다시 받기 시작했으니 그것을 기다린다.
+        const refreshed = await detailQuery.refetch({ cancelRefetch: false });
+        if (!refreshed.isSuccess || !matchesRemaining(confirmError.payload, shownRemainingIds, refreshed.data)) {
+          setIsConfirmSheetOpen(false);
+          setConfirmDialogError(null);
+          setConfirmDialogPayload(confirmError.payload);
+          return;
+        }
+        confirmResult = await confirmMutation.mutateAsync(true);
+      }
+      // 확정한 상세를 다시 받으면 [확정]이 사라진다 — 위 handleConfirm 과 같다.
+      focusGuardTargetIdRef.current = ROUND_STATUS_BANNER_ID;
+      setIsConfirmSheetOpen(false);
+      showFeedback({ kind: 'success', text: `확정 완료 — ${confirmResult.assignedMemberCount}명 알림` });
+    } catch (confirmError) {
+      setConfirmActionError(confirmError instanceof ApiError ? confirmError.message : '확정 중 오류가 발생했습니다.');
+    } finally {
+      setIsConfirmingFromSheet(false);
+    }
+  };
+
+  const handleSaveLocation = async (location: string) => {
+    await updateMutation.mutateAsync({ location });
+    // 시트가 새 장소를 보일 수 있을 때까지 기다린다.
+    await detailQuery.refetch({ cancelRefetch: false });
   };
 
   const sendReminder = async (): Promise<FeedbackMessage> => {
@@ -467,6 +518,8 @@ export function RoundDashboard({ clubId, recruitmentId, roundId }: Props) {
         'mx-auto max-w-3xl px-6 py-10 max-md:px-4 max-md:py-4',
         // 아래 고정 바에 본문 끝이 가리지 않게 한다.
         isNonTerminal && 'max-md:pb-[calc(6rem+env(safe-area-inset-bottom))]',
+        // 바에 확정할 수 없는 까닭이 한두 줄 더 있다.
+        status === 'ASSIGNING' && confirmTargetCount === 0 && 'max-md:pb-[calc(9rem+env(safe-area-inset-bottom))]',
       )}
     >
       {/* 헤더 — 모바일은 콘솔 헤더의 뒤로가 맡는다 */}
@@ -516,8 +569,8 @@ export function RoundDashboard({ clubId, recruitmentId, roundId }: Props) {
           </>
         )}
 
-        {/* 가능없음 섹션 */}
-        {counts.noAvailableSlotCount > 0 && (
+        {/* 가능없음 섹션 — 모바일 배정 검토에서는 남은 사람 목록이 적어 낸 말까지 보인다 */}
+        {counts.noAvailableSlotCount > 0 && !isAssigningOnMobile && (
           <NoSlotSection
             detail={detail}
             onExclude={setExcludeTarget}
@@ -527,8 +580,21 @@ export function RoundDashboard({ clubId, recruitmentId, roundId }: Props) {
           />
         )}
 
-        {/* 멤버 테이블 — 모바일에서 응답을 모으는 동안은 슬롯 아래의 접이 목록이 대신한다 */}
-        {!isCollectingOnMobile && (
+        {/* 멤버 테이블 — 모바일에서 응답을 모으는 동안은 슬롯 아래의 접이 목록이, 배정 검토는 알약으로 고르는 보기가 대신한다 */}
+        {isAssigningOnMobile && (
+          <RoundAssigningMembers
+            detail={detail}
+            clubId={clubId}
+            recruitmentId={recruitmentId}
+            view={assigningView}
+            onViewChange={setChosenAssigningView}
+            dateKey={timetableDateKey}
+            onDateKeyChange={setTimetableDateKey}
+            onManualAssign={openAssignDialog}
+            onOpenActions={openMemberSheet}
+          />
+        )}
+        {!isCollectingOnMobile && !isAssigningOnMobile && (
           <RoundMemberTable
             detail={detail}
             onExclude={setExcludeTarget}
@@ -614,7 +680,7 @@ export function RoundDashboard({ clubId, recruitmentId, roundId }: Props) {
           recruitmentId={recruitmentId}
           onRemind={handleRemind}
           onAutoAssign={handleAutoAssign}
-          onConfirm={() => setShowConfirmDialog(true)}
+          onConfirm={() => setIsConfirmSheetOpen(true)}
           onOpenManage={() => setIsManageSheetOpen(true)}
           isReminding={isReminding}
         />
@@ -636,7 +702,9 @@ export function RoundDashboard({ clubId, recruitmentId, roundId }: Props) {
         <RoundMemberSheet
           member={sheetMember}
           roundStatus={status}
-          onManualAssign={() => openAssignDialog(sheetMember)}
+          onManualAssign={
+            isAssigningOnMobile && assigningView === 'remaining' ? undefined : () => openAssignDialog(sheetMember)
+          }
           onExclude={() => setExcludeTarget(sheetMember)}
           onClose={() => setSheetMemberId(null)}
         />
@@ -671,6 +739,24 @@ export function RoundDashboard({ clubId, recruitmentId, roundId }: Props) {
         >
           <DoubleTapGuard />
         </ConfirmDialog>
+      )}
+
+      {isConfirmSheetOpen && (
+        <RoundConfirmSheet
+          detail={detail}
+          onSaveLocation={handleSaveLocation}
+          onConfirm={handleConfirmFromSheet}
+          onCancel={() => {
+            setIsConfirmSheetOpen(false);
+            setConfirmActionError(null);
+            // 시트를 연 사이 단계가 바뀌었거나 정해진 사람이 없어졌으면 돌아갈 [확정]이 없거나 잠겨 있다.
+            if (status !== 'ASSIGNING' || confirmTargetCount === 0) {
+              setTimeout(() => focusElementIfFocusLost(ROUND_STATUS_BANNER_ID), 0);
+            }
+          }}
+          isPending={isConfirmingFromSheet}
+          errorMessage={confirmActionError}
+        />
       )}
 
       {confirmDialogPayload && (
