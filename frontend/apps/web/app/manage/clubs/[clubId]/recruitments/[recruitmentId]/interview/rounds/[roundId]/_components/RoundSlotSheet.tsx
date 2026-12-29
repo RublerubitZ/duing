@@ -5,9 +5,10 @@ import { useState, type FormEvent } from 'react';
 import type { InterviewRoundDetailSlot } from '@duing/types';
 
 import { formatSlotRange } from '@/components/interview/_utils/localDateTime';
+import { ActionItem, ActionSheet } from '@/app/_components/ActionSheet';
+
 import { ButtonSpinner } from '@/components/loading/Spinner';
 
-import { RoundActionItem, RoundActionSheet } from './RoundActionSheet';
 
 type Props = {
   slot: InterviewRoundDetailSlot;
@@ -32,7 +33,7 @@ export function RoundSlotSheet({ slot, isSaving, errorMessage, onSaveCapacity, o
   }
 
   return (
-    <RoundActionSheet
+    <ActionSheet
       title={formatSlotRange(slot.startTime, slot.endTime)}
       description={`선택 ${slot.selectedCount} · 배정 ${slot.assignedCount}`}
       busy={isSaving}
@@ -63,7 +64,7 @@ export function RoundSlotSheet({ slot, isSaving, errorMessage, onSaveCapacity, o
           </button>
         </div>
       </form>
-      <RoundActionItem label="슬롯 삭제" result="지우면 되돌릴 수 없습니다" danger disabled={isSaving} onClick={onDelete} />
-    </RoundActionSheet>
+      <ActionItem label="슬롯 삭제" result="지우면 되돌릴 수 없습니다" danger disabled={isSaving} onClick={onDelete} />
+    </ActionSheet>
   );
 }
