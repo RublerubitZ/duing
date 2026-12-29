@@ -49,8 +49,13 @@ function renderModal(slots = SLOTS) {
     </ApiClientProvider>
   );
   const onClose = vi.fn();
-  render(<RespondAvailabilityModal onClose={onClose} applicationId={42} clubName="코드브루" slots={slots} />, { wrapper });
-  return onClose;
+  const modal = (latestSlots: ApplicantInterviewSelectableSlot[] | null) => (
+    <RespondAvailabilityModal onClose={onClose} applicationId={42} clubName="코드브루" slots={latestSlots} />
+  );
+  const { rerender } = render(modal(slots), { wrapper });
+  return Object.assign(onClose, {
+    refetch: (latestSlots: ApplicantInterviewSelectableSlot[] | null) => rerender(modal(latestSlots)),
+  });
 }
 
 const noSlotToggle = () => screen.getByRole('checkbox', { name: /되는 시간이 없어요/ });
@@ -124,6 +129,40 @@ describe('면접 가능한 시간 고르기 — 모바일', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('응답 기간이 종료되었습니다.');
     expect(screen.getByRole('button', { name: '1개 보내기' })).toBeEnabled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('고른 시간이 그사이 지워져 거절되면, 다시 받은 목록에서 그 시간만 빠지고 나머지 선택과 문구는 남는다', async () => {
+    stubViewport(true);
+    mockRespond(400);
+    const user = userEvent.setup();
+    const onClose = renderModal();
+    await user.click(screen.getByRole('button', { name: '17:00 ~ 17:30' }));
+    await user.click(screen.getByRole('button', { name: '18:00 ~ 18:30' }));
+    await user.click(screen.getByRole('button', { name: '2개 보내기' }));
+    await screen.findByRole('alert');
+
+    onClose.refetch([slot(2, '05', '17:30', '18:00'), slot(3, '06', '18:00', '18:30')]);
+    expect(screen.queryByRole('button', { name: '17:00 ~ 17:30' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '18:00 ~ 18:30' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '1개 보내기' }));
+    await waitFor(() => expect(sentBodies).toEqual([{ slotIds: [1, 3] }, { slotIds: [3] }]));
+  });
+
+  it('배정이 시작돼 거절되고 고를 시간이 없어져도 창과 고른 시간은 남는다', async () => {
+    stubViewport(true);
+    mockRespond(409);
+    const user = userEvent.setup();
+    const onClose = renderModal();
+    await user.click(screen.getByRole('button', { name: '17:00 ~ 17:30' }));
+    await user.click(screen.getByRole('button', { name: '1개 보내기' }));
+    await screen.findByRole('alert');
+
+    onClose.refetch(null);
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '17:00 ~ 17:30' })).toHaveAttribute('aria-pressed', 'true');
     expect(onClose).not.toHaveBeenCalled();
   });
 

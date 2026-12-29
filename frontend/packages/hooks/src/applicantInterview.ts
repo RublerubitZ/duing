@@ -44,7 +44,7 @@ export function useMyInterviewsQueries(applicationIds: number[]) {
  * 성공 시:
  *   - interviewRoundKeys.myInterview(applicationId) invalidate (phase 갱신)
  *   - applicationQueryKeys.myDetail(applicationId) invalidate  (상세 잔여 면접 필드 동기화)
- * 409(마감·단계 변경으로 거절) 시: 화면이 옛 상태라는 뜻이라 myInterview 만 invalidate
+ * 거절(400 고른 시간이 지워짐·404 라운드 취소·제외·409 마감·배정 시작) 시: 화면이 옛 상태라는 뜻이라 myInterview + 지원 목록·상세 invalidate
  */
 export function useRespondAvailabilityMutation(applicationId: number) {
   const client = useApiClient();
@@ -61,8 +61,9 @@ export function useRespondAvailabilityMutation(applicationId: number) {
       });
     },
     onError: (error) => {
-      if (error instanceof ApiError && error.status === 409) {
+      if (error instanceof ApiError && [400, 404, 409].includes(error.status)) {
         queryClient.invalidateQueries({ queryKey: interviewRoundKeys.myInterview(applicationId) });
+        queryClient.invalidateQueries({ queryKey: applicationQueryKeys.allMyLists });
       }
     },
   });

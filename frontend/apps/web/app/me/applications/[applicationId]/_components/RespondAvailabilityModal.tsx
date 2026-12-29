@@ -43,15 +43,18 @@ export function RespondAvailabilityModal({
 }: Props) {
   const isMobile = useIsMobileExplore();
   const respondMutation = useRespondAvailabilityMutation(applicationId);
-  // 한 번 보낸 뒤로는 창이 새 조회를 따라가지 않는다 — 409 로 거절되면 조회를 새로 받는데, 그 답이 서버 문구와 쓰던 글을 지우면 안 된다.
+  // 한 번 보낸 뒤로는 지워진 시간만 빼고 새 조회를 따라가지 않는다 — 거절되면 조회를 새로 받는데, 그 답이 서버 문구와 쓰던 글을 지우면 안 된다.
   const followsServer = respondMutation.isIdle;
   const [slots, setSlots] = useState(latestSlots ?? []);
-  if (followsServer && latestSlots !== null && latestSlots !== slots) setSlots(latestSlots);
 
   // 서버 phase 의 selected 로 초기 선택 상태 구성 (프리필).
   const initialSelected = slots.filter((slot) => slot.selected).map((slot) => slot.slotId);
 
   const [selectedSlotIds, setSelectedSlotIds] = useState<number[]>(initialSelected);
+  if (latestSlots !== null && latestSlots !== slots) {
+    setSlots(latestSlots);
+    setSelectedSlotIds((slotIds) => slotIds.filter((slotId) => latestSlots.some((slot) => slot.slotId === slotId)));
+  }
   const [noSlotToggle, setNoSlotToggle] = useState(initialNoSlot ?? false);
   const [alternativeText, setAlternativeText] = useState(initialAlternativeText ?? '');
   const [inlineError, setInlineError] = useState<string | null>(null);
