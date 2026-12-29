@@ -335,7 +335,7 @@ export function CalendarPage({ renderedTodayIso }: Props) {
             {canOperate && (
               <button
                 type="button"
-                className="cal-add-btn"
+                className="cal-add-btn tap-44"
                 onClick={() => setAddModalOpen(true)}
                 style={{
                   display: 'inline-flex', alignItems: 'center', gap: 8,
