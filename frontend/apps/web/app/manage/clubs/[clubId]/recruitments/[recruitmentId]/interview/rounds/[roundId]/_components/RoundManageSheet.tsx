@@ -5,7 +5,7 @@ import type { InterviewRoundDetail } from '@duing/types';
 
 import { ActionItem, ActionSheet } from '@/app/_components/ActionSheet';
 
-import { cancelNoticeCount, remindableCount } from '../_lib/roundProgress';
+import { cancelNoticeCount, remindBlockedReason } from '../_lib/roundProgress';
 
 type Props = {
   detail: InterviewRoundDetail;
@@ -24,7 +24,7 @@ export function RoundManageSheet({
   onClose,
 }: Props) {
   const { title, status, availabilityDeadline } = detail;
-  const canRemind = remindableCount(detail) > 0;
+  const blockedReason = remindBlockedReason(detail);
   const noticeCount = cancelNoticeCount(detail);
 
   return (
@@ -32,18 +32,7 @@ export function RoundManageSheet({
       <div className="flex flex-col">
         {status === 'COLLECTING' && (
           <>
-            {!canRemind && (
-              <ActionItem
-                label="다시 알리기"
-                result={
-                  detail.counts.invitedCount > 0
-                    ? '마감이 지나 답할 수 없습니다. 마감을 늘리면서 알려 주세요'
-                    : '모두 응답해 알릴 사람이 없습니다'
-                }
-                disabled
-                onClick={() => {}}
-              />
-            )}
+            {blockedReason && <ActionItem label="다시 알리기" result={blockedReason} disabled onClick={() => {}} />}
             <ActionItem
               label="마감 연장"
               result={
@@ -53,7 +42,7 @@ export function RoundManageSheet({
               }
               onClick={onExtendDeadline}
             />
-            {canRemind && (
+            {!blockedReason && (
               <ActionItem
                 label="응답 그만 받고 시간 정하기"
                 result="지금까지 온 답으로 면접 시간을 정합니다"

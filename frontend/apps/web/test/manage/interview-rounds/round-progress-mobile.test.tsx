@@ -51,6 +51,13 @@ const roundOf = (status: InterviewRoundStatus, overrides: RoundOverrides): Inter
 
 let round: InterviewRoundDetail;
 let requests: { path: string; body: unknown }[] = [];
+let detailRequestCount = 0;
+let isDesktop = false;
+const widthListeners = new Set<() => void>();
+const widenToDesktop = () => {
+  isDesktop = true;
+  act(() => widthListeners.forEach((listener) => listener()));
+};
 const actionPaths = () => requests.map((request) => request.path);
 /** 요청을 적고 응답한다 — 응답 함수를 넘기면 그때의 라운드를 바꿀 수 있다. */
 const recorded = (respond: () => unknown = () => null) => async ({ request }: { request: Request }) => {
@@ -66,9 +73,19 @@ beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-01-01T12:00:00+09:00') });
   requests = [];
-  vi.stubGlobal('matchMedia', (query: string) => ({ matches: false, media: query, addEventListener: () => {}, removeEventListener: () => {} }));
+  detailRequestCount = 0;
+  isDesktop = false;
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: query.includes('min-width') && isDesktop,
+    media: query,
+    addEventListener: (_type: string, listener: () => void) => widthListeners.add(listener),
+    removeEventListener: (_type: string, listener: () => void) => widthListeners.delete(listener),
+  }));
   server.use(
-    http.get('*/leader/interview-rounds/30', () => json(round)),
+    http.get('*/leader/interview-rounds/30', () => {
+      detailRequestCount += 1;
+      return json(round);
+    }),
     http.post('*/leader/interview-rounds/30/remind', recorded(() => ({ notifiedMemberCount: round.counts.invitedCount }))),
     http.patch('*/leader/interview-rounds/30', recorded()),
     http.post('*/leader/interview-rounds/30/auto-assign', recorded(() => ({ assignedMemberCount: 1, unassignedMemberCount: 0 }))),
@@ -215,6 +232,90 @@ describe('응답 모으기 모바일 — 아래 바와 관리 시트', () => {
     expect(button('2명에게 다시 알리기')).not.toHaveAttribute('aria-disabled');
   });
 
+  const DEADLINE_PASSED = '마감이 지나 답할 수 없습니다. 마감을 늘리면서 알려 주세요';
+  it.each([
+    ['마감이 지났으면', { members: COLLECTING_MEMBERS, deadlinePassed: true }, DEADLINE_PASSED],
+    ['그사이 모두 답했으면', { members: ALL_ANSWERED }, '모두 응답해 알릴 사람이 없습니다'],
+  ])('보내기 전에 받은 새 상세에서 %s 알리지 않고 까닭을 알린다', async (_case, fresh, reason) => {
+    await renderRound('COLLECTING', { members: COLLECTING_MEMBERS });
+    round = roundOf('COLLECTING', fresh);
+    tap(button('2명에게 다시 알리기'));
+    expect(await screen.findByText(reason)).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: '시간 정하기' })).toBeInTheDocument();
+    expect(requests).toEqual([]);
+  });
+
+  it('보내기 전에 상세를 받는 동안에도 잠겨 있어 두 번 눌러도 한 번만 묻고 한 번만 보낸다', async () => {
+    await renderRound('COLLECTING', { members: COLLECTING_MEMBERS });
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    server.use(http.get('*/leader/interview-rounds/30', async () => { detailRequestCount += 1; await gate; return json(round); }));
+    const remind = button('2명에게 다시 알리기');
+    passDoubleTapWindow();
+    fireEvent.click(remind);
+    fireEvent.click(remind);
+    await waitFor(() => expect(remind).toHaveAttribute('aria-disabled', 'true'));
+    tap(remind);
+    await settle();
+    expect(detailRequestCount).toBe(2);
+    expect(requests).toEqual([]);
+    release();
+    expect(await screen.findByText('재알림 발송 완료 — 2명')).toBeInTheDocument();
+    expect(actionPaths()).toEqual(['POST /remind']);
+  });
+
+  it('보내기 전에 상세를 받지 못하면 보내지 않고 까닭을 알리며, 화면이 남아 다시 누를 수 있다', async () => {
+    await renderRound('COLLECTING', { members: COLLECTING_MEMBERS });
+    server.use(http.get('*/leader/interview-rounds/30', () => fail('라운드를 찾을 수 없습니다.'), { once: true }));
+    tap(button('2명에게 다시 알리기'));
+    expect(await screen.findByText('라운드를 찾을 수 없습니다.')).toBeInTheDocument();
+    expect(requests).toEqual([]);
+    tap(button('2명에게 다시 알리기'));
+    expect(await screen.findByText('재알림 발송 완료 — 2명')).toBeInTheDocument();
+  });
+
+  it('상세를 연 채 마감을 넘기면 한 번 다시 받아 주 버튼도 바뀐다', async () => {
+    await renderRound('COLLECTING', { members: COLLECTING_MEMBERS });
+    round = roundOf('COLLECTING', { members: COLLECTING_MEMBERS, deadlinePassed: true });
+    vi.setSystemTime(new Date('2027-01-03T18:00:01+09:00'));
+    tap(button('라운드 관리'));
+    await waitFor(() => expect(button(/^다시 알리기/)).toHaveTextContent(DEADLINE_PASSED));
+    tap(button('창 닫기'));
+    expect(barButtons()).toEqual(['시간 정하기']);
+    expect(detailRequestCount).toBe(2);
+  });
+
+  it('기기 시계만 빨라 서버가 아직 마감 전이라 하면 되풀이해 받지 않는다', async () => {
+    const queryClient = await renderRound('COLLECTING', { members: COLLECTING_MEMBERS });
+    vi.setSystemTime(new Date('2027-01-03T18:00:01+09:00'));
+    tap(button('라운드 관리'));
+    await waitFor(() => expect(detailRequestCount).toBe(2));
+    tap(button('창 닫기'));
+    await settle();
+    expect(detailRequestCount).toBe(2);
+    await receive(queryClient, 'COLLECTING', { members: COLLECTING_MEMBERS });
+    await settle();
+    expect(detailRequestCount).toBe(3);
+  });
+
+  it('데스크탑은 마감을 넘겨도 다시 받지 않고, 재알림도 바로 보낸다', async () => {
+    await renderRound('COLLECTING', { members: COLLECTING_MEMBERS });
+    widenToDesktop();
+    vi.setSystemTime(new Date('2027-01-03T18:00:01+09:00'));
+    tap(button('마감 연장'));
+    tap(button('취소'));
+    await settle();
+    expect(detailRequestCount).toBe(1);
+    let detailRequestsBeforeRemind = 0;
+    server.use(http.post('*/leader/interview-rounds/30/remind', recorded(() => {
+      detailRequestsBeforeRemind = detailRequestCount;
+      return { notifiedMemberCount: 2 };
+    })));
+    tap(button('재알림'));
+    expect(await screen.findByText('재알림 발송 완료 — 2명')).toBeInTheDocument();
+    expect(detailRequestsBeforeRemind).toBe(1);
+  });
+
   it.each([
     ['마감이 늘어 시간 정하기', 'COLLECTING'],
     ['수집이 시작돼 이어서 작성', 'DRAFT'],
@@ -298,6 +399,20 @@ describe('응답 모으기 모바일 — 마감 연장', () => {
     expect(await within(screen.getByRole('dialog', { name: '마감 연장' })).findByRole('alert')).toHaveTextContent('마감은 지금보다 뒤여야 합니다.');
     expect(button('연장하고 알리기')).toBeEnabled();
     expect(actionPaths()).toEqual(['PATCH ']);
+  });
+
+  it('연장하는 사이 마지막 사람이 답해 알림이 거절되면 연장된 것만 알린다', async () => {
+    server.use(http.post('*/leader/interview-rounds/30/remind', recorded(() => {
+      round = roundOf('COLLECTING', { members: [member(3, '김서연'), member(4, '최소율')] });
+      return fail('알림을 보낼 대상이 없습니다.');
+    })));
+    await renderRound('COLLECTING', { members: COLLECTING_MEMBERS });
+    openExtend();
+    tap(button('연장하고 알리기'));
+    expect(await screen.findByText('마감 일시가 연장되었습니다.')).toBeInTheDocument();
+    expect(screen.queryByText(/알림을 보내지 못했습니다/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(actionPaths()).toEqual(['PATCH ', 'POST /remind']);
   });
 
   it('알림만 실패하면 마감은 늘었다고 알린다', async () => {
@@ -598,15 +713,12 @@ describe('배정 검토 모바일 — 확정', () => {
     await waitFor(() => expect(button('확정')).toHaveFocus());
   });
 
-  it('상세를 다시 받지 못했으면 빈자리를 알 수 없어 이어 확정하지 않고, 다시 받은 뒤 미처리 창을 띄운다', async () => {
+  it('상세를 다시 받지 못했으면 빈자리를 알 수 없어 이어 확정하지 않고 미처리 창을 띄운다', async () => {
     confirmAnswers(sameList);
-    const queryClient = await renderRound('ASSIGNING', ASSIGNING);
+    await renderRound('ASSIGNING', ASSIGNING);
     openSheet();
     server.use(http.get('*/leader/interview-rounds/30', () => new HttpResponse(null, { status: 500 }), { once: true }));
     tap(button('4명에게 알리기'));
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    await settle();
-    await receive(queryClient, 'ASSIGNING', ASSIGNING);
     expect(await screen.findByRole('dialog', { name: '미처리 지원자가 있습니다' })).toBeInTheDocument();
     expect(actionPaths()).toEqual(['POST /confirm?force=false']);
   });
