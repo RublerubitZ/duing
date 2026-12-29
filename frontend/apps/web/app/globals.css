@@ -283,6 +283,20 @@ body {
     transform: scale(0.96);
   }
 
+  /* 모바일에서 누르는 범위만 44px 로 넓힌다 — 보이는 크기는 그대로다(DESIGN.md 터치 타깃).
+     둘레의 빈 자리를 쓰므로 옆 버튼과 가까우면 max-md:before:left-0 처럼 그쪽 값만 덮어쓴다. 안에 버튼·링크가 든 요소에는
+     붙이지 않는다(가짜 요소가 자식을 덮는다). 경계는 max-md: 와 같은 식이다(max-width: 767px 는 767.x 폭이 빠진다). */
+  @media not all and (min-width: 768px) {
+    .tap-44 {
+      position: relative;
+    }
+    .tap-44::before {
+      content: '';
+      position: absolute;
+      inset: min(0px, calc(50% - 22px));
+    }
+  }
+
   /* 토스트 진입·퇴장. 진입은 @starting-style 로만 — 옵서버 없이 마운트 1회 재생되고,
      미지원 브라우저(iOS 16 이하 등)에서는 전이 없이 즉시 표시된다(시작 상태를 박아 두지 않는다).
      @apply 와 섞지 않는다 — @starting-style 안은 순수 CSS 여야 한다.
