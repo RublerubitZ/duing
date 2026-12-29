@@ -1,12 +1,10 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, act } from '@testing-library/react';
+import { render, screen, act, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-import {
-  ToastProvider,
-  measureBottomInset,
-  useToast,
-} from '@/app/_components/toast/ToastProvider';
+import { ToastProvider, measureBottomInset, useToast } from '@/app/_components/toast/ToastProvider';
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 
 function Trigger({ message, durationMs }: { message: string; durationMs?: number }) {
   const { addToast } = useToast();
@@ -182,6 +180,71 @@ describe('ToastProvider', () => {
     const alerts = screen.getAllByRole('alert');
     expect(alerts).toHaveLength(2);
     expect(alerts.filter((alert) => alert.getAttribute('data-exiting') === 'true')).toHaveLength(1);
+  });
+});
+
+// 토스트는 창의 React 트리 밖이라, 누름이 document 까지 올라가면 Radix 가 바깥 누름으로 보고 창을 닫는다.
+describe('열린 창 위의 토스트를 눌러도 창이 닫히지 않는다', () => {
+  const layers = {
+    창: [Dialog, DialogContent, DialogTitle],
+    시트: [Sheet, SheetContent, SheetTitle],
+  } as const;
+
+  async function openWithToast(layer: keyof typeof layers) {
+    const [Root, Content, Title] = layers[layer];
+    const onOpenChange = vi.fn();
+    render(
+      <ToastProvider>
+        <Trigger message="저장하지 못했어요" />
+        <Root open onOpenChange={onOpenChange}>
+          <Content aria-describedby={undefined}>
+            <Title>슬롯 추가</Title>
+          </Content>
+        </Root>
+      </ToastProvider>,
+    );
+    fireEvent.click(screen.getByText('띄우기'));
+    // Radix 는 바깥 감지 리스너를 setTimeout(0) 안에서 등록한다 — 한 틱을 흘려야 실제 경로를 탄다.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 1));
+    });
+    return onOpenChange;
+  }
+
+  const press = (element: HTMLElement, pointerType: 'touch' | 'mouse') => {
+    fireEvent.pointerDown(element, { pointerType, button: 0 });
+    fireEvent.click(element);
+  };
+
+  it.each([
+    ['창', 'touch'],
+    ['창', 'mouse'],
+    ['시트', 'touch'],
+    ['시트', 'mouse'],
+  ] as const)('%s — %s', async (layer, pointerType) => {
+    const onOpenChange = await openWithToast(layer);
+
+    // 창이 열려 있는 동안 토스트는 접근성 트리에서 가려져 있어 라벨로 찾는다.
+    press(screen.getByLabelText('알림 닫기'), pointerType);
+    expect(screen.getByText('저장하지 못했어요').parentElement).toHaveAttribute(
+      'data-exiting',
+      'true',
+    );
+    // 사라지는 카드를 연달아 누른 두 번째 탭
+    press(screen.getByText('저장하지 못했어요'), pointerType);
+    expect(onOpenChange).not.toHaveBeenCalled();
+
+    press(document.body, pointerType);
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it('창 바깥을 끌다 만 터치가 남아 있어도 닫히지 않는다', async () => {
+    const onOpenChange = await openWithToast('시트');
+
+    fireEvent.pointerDown(document.body, { pointerType: 'touch', button: 0 }); // click 없이 끝난 끌기
+    press(screen.getByLabelText('알림 닫기'), 'touch');
+
+    expect(onOpenChange).not.toHaveBeenCalled();
   });
 });
 

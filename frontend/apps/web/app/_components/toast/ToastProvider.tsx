@@ -11,6 +11,7 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type SyntheticEvent,
 } from 'react';
 import { createPortal } from 'react-dom';
 
@@ -58,6 +59,10 @@ export function useOptionalToast(): ToastContextValue['addToast'] | null {
   const context = useContext(ToastContext);
   return context ? context.addToast : null;
 }
+
+// 토스트 누름이 document 까지 올라가면 열린 창·시트(Radix)가 바깥 누름으로 보고 닫혀 적던 내용이 사라진다.
+// 터치는 앞선 바깥 누름의 판정이 다음 click 까지 남아 있을 수 있어 click 도 함께 멈춘다.
+const keepInsideToast = (event: SyntheticEvent) => event.stopPropagation();
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -116,7 +121,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
       const duration = options?.durationMs ?? DEFAULT_DURATION_MS;
       if (duration > 0) {
-        timers.current.set(id, setTimeout(() => dismissToast(id), duration));
+        timers.current.set(
+          id,
+          setTimeout(() => dismissToast(id), duration),
+        );
       }
     },
     [dismissToast],
@@ -161,9 +169,7 @@ export function measureBottomInset(): number {
   // iOS 는 키보드가 떠도 layout viewport 가 줄지 않아 fixed 하단 요소가 키보드 뒤로 들어간다.
   // visual viewport 와의 차이가 곧 키보드(+ 하단 브라우저 UI)가 가린 높이다.
   const visual = window.visualViewport;
-  const keyboardInset = visual
-    ? Math.max(0, viewportHeight - visual.height - visual.offsetTop)
-    : 0;
+  const keyboardInset = visual ? Math.max(0, viewportHeight - visual.height - visual.offsetTop) : 0;
 
   return Math.max(0, barInset, keyboardInset);
 }
@@ -227,12 +233,14 @@ function Toaster({ toasts, onDismiss }: { toasts: Toast[]; onDismiss: (id: numbe
           // role 이 암묵적 live region 을 부여한다(alert=assertive, status=polite). 별도 aria-live 중복 선언은 피한다.
           role={toast.variant === 'error' ? 'alert' : 'status'}
           data-exiting={toast.exiting || undefined}
+          onPointerDown={keepInsideToast}
+          onClick={keepInsideToast}
           className={cn(
             'pointer-events-auto flex w-full max-w-sm items-center gap-3 rounded-[14px] px-4 py-3 shadow-3',
             'bg-ink-deep text-cream',
             // 진입·퇴장 전이는 globals.css 의 클래스가 갖는다(@starting-style 은 순수 CSS 여야 한다).
-            // 퇴장 중인 카드는 클릭을 받지 않는다 — 사라지는 중에 닫기·액션이 눌리는 걸 막는다.
-            toast.exiting ? 'toast-exit pointer-events-none' : 'toast-enter',
+            // 퇴장 중인 카드의 닫기·액션은 눌리지 않는다. 카드 자체는 누름을 받아, 연달아 누른 두 번째 탭이 뒤의 창 바깥으로 새지 않게 한다.
+            toast.exiting ? 'toast-exit [&_button]:pointer-events-none' : 'toast-enter',
           )}
         >
           <span
