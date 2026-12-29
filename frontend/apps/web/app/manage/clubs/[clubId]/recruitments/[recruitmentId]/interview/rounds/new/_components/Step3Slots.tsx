@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useId, useState } from 'react';
 
 import { ApiError } from '@duing/api';
 import {
@@ -11,15 +11,25 @@ import {
 import type { InterviewRoundDetailSlot } from '@duing/types';
 import { ConfirmDialog } from '@/app/_components/ConfirmDialog';
 import { formatSlotRange } from '@/components/interview/_utils/localDateTime';
+import { MultiDaySlotForm } from '@/components/interview/MultiDaySlotForm';
+import { SeatCheck } from '@/components/interview/SeatCheck';
 import { SlotPatternForm } from '@/components/interview/SlotPatternForm';
 import type { RoundSlotEntry } from '@/components/interview/_utils/generateSlotsFromPattern';
+import {
+  EMPTY_MULTI_DAY_SLOT_INPUT,
+  MAX_SLOTS_PER_REQUEST,
+  planMultiDaySlots,
+  seatCount,
+} from '@/components/interview/_utils/slotPlan';
 import { LoadingGate } from '@/components/loading/LoadingGate';
+import { ButtonSpinner } from '@/components/loading/Spinner';
 import { useToast } from '@/app/_components/toast/ToastProvider';
 import { DoubleTapGuard } from '@/app/_lib/doubleTapGuard';
+import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
 import { WizardFooter } from './WizardFooter';
 
 // Step3: 슬롯 등록
-// SlotPatternForm(패턴 입력) → useCreateRoundSlotsMutation → detailQuery.data.slots 표시.
+// SlotPatternForm(패턴 입력, 모바일은 여러 날을 고르는 MultiDaySlotForm) → useCreateRoundSlotsMutation → detailQuery.data.slots 표시.
 // 행별 [삭제] → useDeleteRoundSlotMutation. 삭제 409 메시지 noisy 노출.
 
 type Props = {
@@ -29,17 +39,61 @@ type Props = {
 
 export function Step3Slots({ roundId, onNext }: Props) {
   const { addToast } = useToast();
+  const isBelowMd = useIsBelowMd();
   const detailQuery = useInterviewRoundDetailQuery(roundId, { enabled: true });
   const createSlotsMutation = useCreateRoundSlotsMutation(roundId);
   const deleteSlotMutation = useDeleteRoundSlotMutation(roundId);
 
-  const slots = detailQuery.data?.slots ?? [];
+  const detail = detailQuery.data;
+  const slots = detail?.slots ?? [];
   // 슬롯 삭제는 되돌릴 수 없다 — 확인받는 동안 대상 슬롯을 들고 있는다.
   const [deleteTargetSlot, setDeleteTargetSlot] = useState<InterviewRoundDetailSlot | null>(null);
 
   // 실패는 아래에 mutation 상태로 그린다 — mutateAsync 로 던지면 받는 곳이 없어 처리되지 않은 거절이 된다.
   const handleGenerate = (generated: RoundSlotEntry[]) => {
     createSlotsMutation.mutate({ slots: generated });
+  };
+  const createErrorMessage = createSlotsMutation.isError
+    ? createSlotsMutation.error instanceof ApiError
+      ? createSlotsMutation.error.message
+      : '슬롯 생성 중 오류가 발생했습니다.'
+    : null;
+
+  // 모바일 폼의 값은 여기서 든다 — 폰을 돌려 폼이 바뀌어도 고른 날이 남는다.
+  const multiDayFormId = useId();
+  const [multiDayInput, setMultiDayInput] = useState(EMPTY_MULTI_DAY_SLOT_INPUT);
+  const [isCreating, setIsCreating] = useState(false);
+  const [isProblemShown, setIsProblemShown] = useState(false);
+  const [creationCount, setCreationCount] = useState(0);
+  const plan = planMultiDaySlots(multiDayInput, slots);
+  const isOverLimit = plan.slots.length > MAX_SLOTS_PER_REQUEST;
+  const canCreateMultiDay = isBelowMd && (multiDayInput.dates.length > 0 || slots.length === 0);
+
+  const handleCreateMultiDay = async () => {
+    if (isCreating || isOverLimit) return;
+    setIsProblemShown(plan.problem !== null);
+    if (plan.problem !== null) return;
+
+    const createdDates = multiDayInput.dates;
+    setIsCreating(true);
+    try {
+      await createSlotsMutation.mutateAsync({ slots: plan.slots });
+      // 새 목록이 올 때까지 잠가 둔다 — 서버는 같은 시간을 막지 않아, 먼저 풀면 방금 만든 것을 한 번 더 만들 수 있다.
+      const refreshed = await detailQuery.refetch({ cancelRefetch: false });
+      if (refreshed.isError) {
+        addToast('면접 시간은 만들었지만 목록을 새로 받지 못했습니다. 화면을 새로고침해 주세요.', { variant: 'error' });
+      }
+      setMultiDayInput((current) => ({
+        ...current,
+        dates: current.dates.filter((date) => !createdDates.includes(date)),
+      }));
+      setCreationCount((count) => count + 1);
+    } catch {
+      // 까닭은 폼 아래에 mutation 상태로 그린다. 만들어졌는데 응답만 잃었을 수 있어, 목록을 다시 받아 이미 있는 시간으로 빼게 한다.
+      void detailQuery.refetch();
+    } finally {
+      setIsCreating(false);
+    }
   };
 
   const handleDelete = async (slotId: number) => {
@@ -64,31 +118,51 @@ export function Step3Slots({ roundId, onNext }: Props) {
 
   return (
     <div className="space-y-6 max-md:space-y-3">
-      {/* 끝줄은 상세를 받은 뒤에 나온다 — [라운드 생성]을 이어 두드리던 손이 그 자리에 온 [다음]을 눌러 슬롯 등록을 건너뛰지 않게. */}
-      <DoubleTapGuard />
+      {/* 끝줄은 상세를 받은 뒤에 나온다 — [라운드 생성]을 이어 두드리던 손이 그 자리에 온 [다음]을 눌러 슬롯 등록을 건너뛰지 않게.
+          모바일은 만들고 나면 [만들기] 자리에 [다음]이 와서, 만들 때마다 다시 막는다. */}
+      <DoubleTapGuard key={creationCount} />
       <h2 className="text-base font-semibold text-ink-deep max-md:sr-only">슬롯 등록</h2>
 
-      <div className="rounded-lg border border-line bg-white p-4 max-md:border-0 max-md:forced-colors:border">
-        <p className="mb-3 text-xs text-charcoal-3 max-md:break-keep max-md:text-[13px]">
-          날짜와 시간 범위를 입력하면 면접 시간 단위로 슬롯을 자동 생성합니다.
-        </p>
-        <SlotPatternForm
-          onGenerate={handleGenerate}
-          isPending={createSlotsMutation.isPending}
-          // 모바일의 주 버튼은 아래에 붙은 [다음] 하나다.
-          submitClassName="max-md:border max-md:border-line max-md:bg-paper max-md:text-ink max-md:hover:bg-paper"
-        />
-        {createSlotsMutation.isError && (
-          <div
-            role="alert"
-            className="mt-2 rounded-md border border-coral/40 bg-coral/10 px-3 py-2 text-sm text-coral-deep"
-          >
-            {createSlotsMutation.error instanceof ApiError
-              ? createSlotsMutation.error.message
-              : '슬롯 생성 중 오류가 발생했습니다.'}
-          </div>
-        )}
-      </div>
+      {isBelowMd ? (
+        <>
+          <MultiDaySlotForm
+            formId={multiDayFormId}
+            value={multiDayInput}
+            onChange={setMultiDayInput}
+            availabilityDeadline={detail?.availabilityDeadline ?? null}
+            // 만든 것이 목록에 온 순간에는 방금 만든 시간이 '이미 있는 시간'으로 세어진다.
+            skippedCount={isCreating ? 0 : plan.skippedCount}
+            errorMessage={
+              isOverLimit
+                ? '한 번에 500개까지 만들 수 있습니다. 날이나 시간을 줄여 주세요.'
+                : (isProblemShown ? plan.problem : null) ?? createErrorMessage
+            }
+            onSubmit={() => void handleCreateMultiDay()}
+          />
+          {detail && (
+            <SeatCheck
+              seats={seatCount(slots) + seatCount(plan.slots)}
+              memberCount={detail.counts.totalMemberCount}
+              dayCount={new Set([...slots, ...plan.slots].map((slot) => slot.startTime.slice(0, 10))).size}
+            />
+          )}
+        </>
+      ) : (
+        <div className="rounded-lg border border-line bg-white p-4">
+          <p className="mb-3 text-xs text-charcoal-3">
+            날짜와 시간 범위를 입력하면 면접 시간 단위로 슬롯을 자동 생성합니다.
+          </p>
+          <SlotPatternForm onGenerate={handleGenerate} isPending={createSlotsMutation.isPending} />
+          {createErrorMessage && (
+            <div
+              role="alert"
+              className="mt-2 rounded-md border border-coral/40 bg-coral/10 px-3 py-2 text-sm text-coral-deep"
+            >
+              {createErrorMessage}
+            </div>
+          )}
+        </div>
+      )}
 
       {slots.length > 0 && (
         <div className="space-y-2 max-md:card max-md:p-4">
@@ -116,14 +190,32 @@ export function Step3Slots({ roundId, onNext }: Props) {
         </div>
       )}
 
+      {!isBelowMd && detail && slots.length > 0 && (
+        <SeatCheck seats={seatCount(slots)} memberCount={detail.counts.totalMemberCount} onlyWhenShort />
+      )}
+
       <WizardFooter className="flex justify-end pt-4">
-        <button
-          type="button"
-          onClick={onNext}
-          className="rounded-md bg-ink px-4 py-2 text-sm font-medium text-white hover:bg-ink-deep"
-        >
-          다음
-        </button>
+        {canCreateMultiDay ? (
+          <button
+            type="submit"
+            form={multiDayFormId}
+            disabled={isOverLimit}
+            // 보내는 동안은 aria-disabled — 만든 뒤 [다음]으로 바뀌는 같은 버튼에 포커스가 남는다.
+            aria-disabled={isCreating || undefined}
+            className="inline-flex items-center gap-1.5 rounded-md bg-ink px-4 py-2 text-sm font-medium text-white hover:bg-ink-deep disabled:cursor-not-allowed disabled:opacity-40 aria-disabled:cursor-not-allowed aria-disabled:opacity-40"
+          >
+            {isCreating && <ButtonSpinner />}
+            {seatCount(plan.slots)}자리 만들기
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={onNext}
+            className="rounded-md bg-ink px-4 py-2 text-sm font-medium text-white hover:bg-ink-deep"
+          >
+            다음
+          </button>
+        )}
       </WizardFooter>
 
       <ConfirmDialog
