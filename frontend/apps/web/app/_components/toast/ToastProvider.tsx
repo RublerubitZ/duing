@@ -226,7 +226,7 @@ function Toaster({ toasts, onDismiss }: { toasts: Toast[]; onDismiss: (id: numbe
       className={cn(
         'duing pointer-events-none fixed inset-x-0 z-[80] flex flex-col items-center gap-2 bg-transparent px-4',
         // 가운데 뜬 창이 화면만큼 크면 그 위에 자리가 없다 — 화면을 넘는 만큼 아래 스페이서를 줄여 안내가 위로 밀려 나가지 않게 한다.
-        'bottom-0 pb-3 max-md:max-h-dvh max-md:pt-[max(0.5rem,env(safe-area-inset-top))]',
+        'bottom-0 pb-3 max-md:max-h-dvh max-md:justify-end max-md:pt-[max(0.5rem,env(safe-area-inset-top))]',
         'md:bottom-auto md:top-0 md:pb-0 md:pt-[calc(0.75rem+env(safe-area-inset-top))]',
       )}
     >
