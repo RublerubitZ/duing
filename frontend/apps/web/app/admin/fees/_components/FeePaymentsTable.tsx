@@ -209,7 +209,7 @@ function PaymentRows({ payments }: { payments: AdminFeePaymentRow[] }) {
               {formatFeeAmount(payment.amount)}원 · 입금 {formatDateTimeKst(payment.paidAt)}
             </p>
             <p className="mt-0.5 text-xs text-charcoal-3">
-              {FEE_MATCH_TYPE_LABEL[payment.matchType]} 매칭 ·{' '}
+              매칭 {FEE_MATCH_TYPE_LABEL[payment.matchType]} ·{' '}
               <span className={voidedCls}>기록자 {payment.recordedByName ?? '—'}</span>
             </p>
             {voided && <p className="mt-1 text-xs text-charcoal-2">{voidNote(payment)}</p>}

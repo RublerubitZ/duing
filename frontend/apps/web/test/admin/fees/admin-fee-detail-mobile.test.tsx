@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { http, HttpResponse } from 'msw';
@@ -253,7 +253,7 @@ describe('회비 감사 상세 — 모바일', () => {
   it('납부 줄에 표의 열이 모두 있다', async () => {
     renderPage('tab=payments');
     await expectRowCoversTable(/^한도윤$/, {
-      입금자: '입금자 한도윤12기', 회원: '한도윤', 금액: '15,000원', 입금일: '입금 2026.09.02 12:00', 매칭: '수동 매칭',
+      입금자: '입금자 한도윤12기', 회원: '한도윤', 금액: '15,000원', 입금일: '입금 2026.09.02 12:00', 매칭: '매칭 수동',
       기록자: '기록자 정하늘', 상태: '유효',
     });
   });
@@ -273,6 +273,33 @@ describe('회비 감사 상세 — 모바일', () => {
     expect(note).not.toHaveClass('line-through');
     expect(amount.closest('li')).toHaveTextContent('입금자 —');
     expect(amount.closest('li')).toHaveTextContent('정정됨');
+  });
+
+  it('의견 삭제를 두 번 두드리면 되묻기만 하고, 잠시 뒤 눌러야 지운다', async () => {
+    let deleteCount = 0;
+    server.use(
+      http.get('*/admin/fees/10/audit-comments', () =>
+        json([{
+          commentId: 7, kind: 'OPERATION_MEMO', status: null, content: '영수증 확인함', authorName: '김총무',
+          createdAt: '2026-12-28T03:00:00Z', updatedAt: '2026-12-28T03:00:00Z',
+        }]),
+      ),
+      http.delete('*/admin/fees/10/audit-comments/7', () => {
+        deleteCount += 1;
+        return json(null);
+      }),
+    );
+    renderPage('tab=comments');
+    const memo = within((await screen.findByText('영수증 확인함')).closest('li')!);
+    fireEvent.click(memo.getByRole('button', { name: '삭제' }));
+    fireEvent.click(memo.getByRole('button', { name: '정말 삭제' }));
+    // 요청은 누른 뒤 조금 있다 나간다.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(deleteCount).toBe(0);
+
+    vi.setSystemTime(Date.now() + 301);
+    fireEvent.click(memo.getByRole('button', { name: '정말 삭제' }));
+    await waitFor(() => expect(deleteCount).toBe(1));
   });
 
   it('정책 줄에 표의 열이 모두 있다', async () => {

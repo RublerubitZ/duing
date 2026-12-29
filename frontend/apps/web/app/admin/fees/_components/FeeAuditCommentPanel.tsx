@@ -12,6 +12,7 @@ import { formatDateTimeKst } from '@duing/hooks/datetime';
 import type { FeeAuditCommentKind, FeeAuditCommentStatus } from '@duing/types';
 
 import { useToast } from '@/app/_components/toast/ToastProvider';
+import { DoubleTapGuard } from '@/app/_lib/doubleTapGuard';
 import { extractErrorMessage } from '@/app/_lib/extractErrorMessage';
 import { ListRowsSkeleton } from '@/components/loading/Skeleton';
 import { ButtonSpinner } from '@/components/loading/Spinner';
@@ -217,6 +218,8 @@ export function FeeAuditCommentPanel({ clubId }: { clubId: number }) {
 
                       {isConfirmingDelete ? (
                         <>
+                          {/* '삭제' 자리에 바로 뜨므로 두 번 두드리면 확인 없이 지워진다. */}
+                          <DoubleTapGuard />
                           <button
                             type="button"
                             disabled={deleteComment.isPending}
