@@ -28,7 +28,8 @@ function useIsFirstLoad(isLoading: boolean) {
  * 사이드바(248px+여백)가 붙는 구간에서 본문이 좁아 두 칸은 xl 부터 나눈다. 그 아래는 DOM 순서대로 쌓인다.
  * 동아리 현황은 옛 백엔드(404)면 그리지 않아 오른쪽 칸이 학교 반영 대기부터 시작한다.
  * 받기 전에는 높이를 알 수 없는 두 곳(대기열 행 수, 모바일에서 접히는 0건 칸)이 아래를 밀어내므로, 처음 받는 동안 밀릴 카드를
- * 감췄다가 함께 보인다. 0.8초를 넘기면 기다리지 않고 보인다(.delayed-show-late).
+ * 감췄다가 함께 보인다. 0.8초를 넘기면 기다리지 않고 보인다(.delayed-show-late) —
+ * 그때는 대기열 카드가 건수만큼 잡아 둔 자리가 밀림을 막는다.
  */
 export function AdminHomeDashboard() {
   const pendingCountsQuery = useAdminPendingCountsQuery();

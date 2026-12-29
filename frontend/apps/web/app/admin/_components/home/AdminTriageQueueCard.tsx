@@ -23,6 +23,11 @@ const ROW_LINK_CLASS =
 const ACTION_LABEL_CLASS = 'shrink-0 rounded-md border border-sage-soft bg-paper px-3 py-1.5 text-xs font-semibold text-ink max-md:sr-only';
 const ROW_END_CLASS = 'ml-auto flex flex-wrap items-center justify-end gap-2 max-md:shrink-0 max-md:flex-nowrap';
 const AREA_BADGE_CLASS = 'rounded border px-1.5 text-[11px] font-semibold max-md:text-xs';
+// 한 줄짜리 행의 카드 높이(px) — 머리·요약·여백 80, 행 56(간격 포함), 페이지 이동 44.
+const reservedCardHeight = (totalPendingCount: number): number =>
+  80 +
+  Math.min(totalPendingCount, ADMIN_TRIAGE_QUEUE_LIMIT) * 56 +
+  (totalPendingCount > ADMIN_TRIAGE_QUEUE_LIMIT ? 44 : 0);
 
 export function AdminTriageQueueCard() {
   const queue = useAdminTriageQueue();
@@ -37,6 +42,9 @@ export function AdminTriageQueueCard() {
   // 운영 중단 미결도 같은 판정(건수 ≥1 인데 영역 행 0 — 100곳 초과·목록 실패·두 요청 사이 어긋남). 필드가 없으면(옛 백엔드) 0 이라 줄이 없다.
   const inactiveClubCount = pendingCounts?.inactiveClubPending ?? 0;
   const showInactiveClubFallback = clubApprovalFallbackShown(inactiveClubCount, queue.areas.INACTIVE_CLUB);
+  // 건수가 행보다 먼저 온다 — 그만큼 자리를 잡아 두어 행이 늦게 와도 아래 카드가 밀리지 않는다(줄이 접힌 행만큼만 어긋난다).
+  const expectedCount = queue.isLoading ? (pendingCounts?.totalPendingCount ?? 0) : 0;
+  const reservedHeight = expectedCount > 0 ? reservedCardHeight(expectedCount) : undefined;
   const now = new Date();
   const [page, setPage] = useState(0);
   const totalPages = Math.ceil(queue.items.length / ADMIN_TRIAGE_QUEUE_LIMIT);
@@ -51,7 +59,7 @@ export function AdminTriageQueueCard() {
 
   return (
     // 페이지를 넘기면 카드 첫머리(제목)로 스크롤·초점이 온다(Pagination). 상단 고정 바만큼 비킨다.
-    <div data-pagination-anchor="" className="scroll-mt-16 md:scroll-mt-6">
+    <div data-pagination-anchor="" className="flex scroll-mt-16 flex-col md:scroll-mt-6 [&>*]:grow" style={{ minHeight: reservedHeight }}>
       <DashboardCard
         title="처리 대기열"
         // 목록이 먼저 0행으로 끝나도 건수(동아리 승인 줄)가 정해지기 전에는 "없어요"를 띄우지 않는다.
