@@ -1,16 +1,24 @@
 'use client';
 
 import Link from 'next/link';
+import type { Route } from 'next';
 import { useState } from 'react';
 import { ApiError } from '@duing/api';
 import {
   formatDateTimeKst,
   useInterviewRoundDetailQuery,
+  useManagedClubsQuery,
   useRequestAvailabilityMutation,
 } from '@duing/hooks';
 import { ConfirmDialog } from '@/app/_components/ConfirmDialog';
 import { DoubleTapGuard } from '@/app/_lib/doubleTapGuard';
 import { toRoute } from '@/app/_lib/route';
+import { useCopyText } from '@/app/_lib/useCopyText';
+import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
+import { CopyTextPreview } from '@/components/interview/CopyTextSheet';
+import { SeatCheck } from '@/components/interview/SeatCheck';
+import { seatCount } from '@/components/interview/_utils/slotPlan';
+import { availabilityNoticeText } from '@/components/interview/shareText';
 import { LoadingGate } from '@/components/loading/LoadingGate';
 import { Check, X } from 'lucide-react';
 import { WizardFooter } from './WizardFooter';
@@ -18,7 +26,7 @@ import { WizardFooter } from './WizardFooter';
 // Step4: 검토·발송
 // 발송 조건 3종 (§10.3):  슬롯≥1 && 멤버≥1 && deadline≠null
 // 미충족 항목은 rose 텍스트로 사유 표시. 조건 충족 시에만 [발송] 활성 — 누르면 확인 창에서 한 번 더 묻는다.
-// 발송 성공 → 완료 화면 ({notifiedMemberCount}명에게 알림 + 면접 관리로 링크).
+// 발송 성공 → 완료 화면 ({notifiedMemberCount}명에게 알림 + 면접 관리로 링크). 모바일은 단체방 안내문 복사 + 현황 링크.
 
 type Props = {
   recruitmentId: number;
@@ -27,6 +35,7 @@ type Props = {
 };
 
 export function Step4Review({ recruitmentId, roundId, clubId }: Props) {
+  const isBelowMd = useIsBelowMd();
   const detailQuery = useInterviewRoundDetailQuery(roundId, { enabled: true });
   const requestAvailabilityMutation = useRequestAvailabilityMutation(recruitmentId, roundId);
 
@@ -61,18 +70,29 @@ export function Step4Review({ recruitmentId, roundId, clubId }: Props) {
   }
 
   // 완료 화면
+  if (notifiedCount !== null && isBelowMd && detail?.availabilityDeadline) {
+    return (
+      <SentNotice
+        notifiedCount={notifiedCount}
+        clubId={clubId}
+        roundTitle={detail.title}
+        deadline={detail.availabilityDeadline}
+        roundHref={toRoute(`/manage/clubs/${clubId}/recruitments/${recruitmentId}/interview/rounds/${roundId}`)}
+      />
+    );
+  }
   if (notifiedCount !== null) {
     return (
       <div className="space-y-4 text-center">
         <div className="rounded-lg border border-sage-soft bg-sage-mist px-6 py-8">
           <p className="text-lg font-semibold text-ink">발송 완료</p>
-          <p className="mt-2 text-sm text-ink max-md:break-keep">
+          <p className="mt-2 text-sm text-ink">
             {notifiedCount}명에게 알림이 전송되었습니다. 면접 가능시간 요청을 보냈습니다.
           </p>
         </div>
         <Link
           href={toRoute(`/manage/clubs/${clubId}/recruitments/${recruitmentId}/interview`)}
-          className="inline-block rounded-md bg-ink px-4 py-2 text-sm font-medium text-white hover:bg-ink-deep max-md:flex max-md:min-h-12 max-md:items-center max-md:justify-center max-md:font-semibold"
+          className="inline-block rounded-md bg-ink px-4 py-2 text-sm font-medium text-white hover:bg-ink-deep"
         >
           면접 관리로
         </Link>
@@ -134,6 +154,10 @@ export function Step4Review({ recruitmentId, roundId, clubId }: Props) {
         </ul>
       </div>
 
+      {detail && hasSlots && (
+        <SeatCheck seats={seatCount(detail.slots)} memberCount={detail.counts.totalMemberCount} onlyWhenShort />
+      )}
+
       <WizardFooter className="flex justify-end pt-4">
         <button
           type="button"
@@ -163,6 +187,39 @@ export function Step4Review({ recruitmentId, roundId, clubId }: Props) {
       >
         <DoubleTapGuard />
       </ConfirmDialog>
+    </div>
+  );
+}
+
+type SentNoticeProps = {
+  notifiedCount: number;
+  clubId: number;
+  roundTitle: string;
+  deadline: string;
+  roundHref: Route;
+};
+
+/** 모바일의 발송 뒤 화면 — 두잉 알림은 앱을 열어야 보여서 단체방에 붙일 글을 함께 준다. */
+function SentNotice({ notifiedCount, clubId, roundTitle, deadline, roundHref }: SentNoticeProps) {
+  const { data: managedClubs } = useManagedClubsQuery();
+  const clubName = managedClubs?.find((managedClub) => managedClub.clubId === clubId)?.clubName ?? null;
+  const noticeText = availabilityNoticeText({ clubName, roundTitle, deadline });
+  const { copied, failed, copy } = useCopyText(noticeText);
+
+  return (
+    <div className="card space-y-3 p-4">
+      <h2 className="text-lg font-bold text-ink-deep">{notifiedCount}명에게 보냈습니다</h2>
+      <CopyTextPreview text={noticeText} failed={failed} />
+      <p className="text-[13px] text-charcoal-3">이름은 넣지 않습니다.</p>
+      <WizardFooter className="flex">
+        <Link href={roundHref} className="btn btn-secondary min-h-12 flex-1">
+          현황 보기
+        </Link>
+        <button type="button" onClick={copy} className="btn btn-primary">
+          {copied ? '복사됨' : '안내문 복사'}
+        </button>
+        <span role="status" className="sr-only">{copied ? '복사됨' : null}</span>
+      </WizardFooter>
     </div>
   );
 }
