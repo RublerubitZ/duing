@@ -2822,4 +2822,49 @@ describe('라운드 현황 — 사실대로 알리기', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: '라운드 취소하기' }));
     await waitFor(() => expect(cancelledStages).toEqual([status]));
   });
+
+  /** 창을 연 사이 다른 운영진이 단계를 바꿔 첫 취소가 409 로 거절되고, 다시 받은 상세가 그 단계로 온다. */
+  async function pressCancelOnStaleRound(openedStatus: string, stageLabel: string, latestStatus: string) {
+    const cancelledStages: (string | null)[] = [];
+    let currentStatus = openedStatus;
+    server.use(
+      http.get(`*/interview-rounds/${ROUND_ID}`, () =>
+        HttpResponse.json({ ok: true, data: { ...DETAIL_COLLECTING_BEFORE_DEADLINE, status: currentStatus }, message: null }),
+      ),
+      http.post(`*/interview-rounds/${ROUND_ID}/cancel`, ({ request }) => {
+        cancelledStages.push(new URL(request.url).searchParams.get('expectedRoundStatus'));
+        if (currentStatus === latestStatus) return HttpResponse.json({ ok: true, data: null, message: null });
+        currentStatus = latestStatus;
+        return HttpResponse.json({ ok: false, data: null, message: STALE_ROUND_MESSAGE }, { status: 409 });
+      }),
+    );
+    renderDashboard();
+    await screen.findByText(stageLabel);
+    await userEvent.click(screen.getByRole('button', { name: '라운드 취소' }));
+    const dialog = await screen.findByRole('dialog', { name: '라운드 취소' });
+    const confirmButton = within(dialog).getByRole('button', { name: '라운드 취소하기' });
+    await userEvent.click(confirmButton);
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(STALE_ROUND_MESSAGE);
+    return { dialog, confirmButton, cancelledStages };
+  }
+
+  it('초안 화면에서 누른 취소가 그사이 발송돼 거절되면, 창이 알림 받을 사람 수를 적고 다시 누를 때 새 단계를 실어 보낸다', async () => {
+    const { dialog, confirmButton, cancelledStages } = await pressCancelOnStaleRound('DRAFT', '작성 중', 'COLLECTING');
+    await waitFor(() =>
+      expect(dialog).toHaveAccessibleDescription('2명에게 취소되었다는 알림이 가고, 모두 대기열로 돌아갑니다. 되돌릴 수 없습니다.'),
+    );
+    await userEvent.click(confirmButton);
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(cancelledStages).toEqual(['DRAFT', 'COLLECTING']);
+  });
+
+  it.each([
+    ['SCHEDULED', '이미 확정된 라운드라 취소할 수 없습니다.'],
+    ['CANCELLED', '이미 취소된 라운드라 취소할 수 없습니다.'],
+  ])('취소 창을 연 사이 라운드가 먼저 끝났으면(%s) 까닭을 적고 [라운드 취소하기]를 잠근다', async (latestStatus, description) => {
+    const { dialog, confirmButton } = await pressCancelOnStaleRound('COLLECTING', '응답 수집 중', latestStatus);
+    await waitFor(() => expect(dialog).toHaveAccessibleDescription(description));
+    expect(confirmButton).toBeDisabled();
+    expect(within(dialog).getByRole('button', { name: '취소' })).toBeEnabled();
+  });
 });
