@@ -178,7 +178,7 @@ export function formatDayRange(days: ScheduleDay[]): string {
 }
 
 /**
- * 확정이 거절되며 온 명단이 화면이 이미 보여 준 남은 사람 그대로인가 — 그러면 같은 것을 다시 묻지 않는다.
+ * 확정이 거절되며 온 명단과 다시 받은 상세가 화면이 이미 보여 준 남은 사람 그대로인가 — 그러면 같은 것을 다시 묻지 않는다.
  * 고른 시간에 빈자리가 있는 사람은 빼지 않고 배정할 수 있으므로 다시 묻는다(결과가 정해진 지원은 배정이 막혀 있어 따지지 않는다).
  */
 export function matchesRemaining(
@@ -189,9 +189,10 @@ export function matchesRemaining(
   const refusedIds = new Set(
     [...payload.unresponded, ...payload.respondedUnassigned].map(({ applicationId }) => applicationId),
   );
-  if (refusedIds.size !== shownRemainingIds.length || !shownRemainingIds.every((shownId) => refusedIds.has(shownId))) {
-    return false;
-  }
+  const freshRemainingIds = new Set(remainingMembers(freshDetail).map((member) => member.applicationId));
+  const isAsShown = (ids: Set<number>) =>
+    ids.size === shownRemainingIds.length && shownRemainingIds.every((shownId) => ids.has(shownId));
+  if (!isAsShown(refusedIds) || !isAsShown(freshRemainingIds)) return false;
   const freeSlotIds = new Set(
     freshDetail.slots.filter((slot) => slot.assignedCount < slot.capacity).map((slot) => slot.slotId),
   );

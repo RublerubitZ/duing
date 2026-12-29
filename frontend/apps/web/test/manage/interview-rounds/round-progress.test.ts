@@ -162,7 +162,10 @@ describe('확정이 거절된 명단이 화면이 보여 준 남은 사람과 �
     unresponded: unresponded.map((applicationId) => ({ applicationId, applicantName: '', memberStatus: 'INVITED' })),
     respondedUnassigned: responded.map(([applicationId, selectedSlotIds]) => ({ applicationId, applicantName: '', selectedSlotIds })),
   });
-  const fresh = (overrides: Partial<InterviewRoundDetailMember> = {}) => ({ ...round('ASSIGNING', [member(2, overrides)]), slots: [FULL, FREE] });
+  const fresh = (overrides: Partial<InterviewRoundDetailMember> = {}, others: InterviewRoundDetailMember[] = []) => ({
+    ...round('ASSIGNING', [member(1, {}), member(2, overrides), ...others]),
+    slots: [FULL, FREE],
+  });
 
   it.each([
     ['같은 사람, 고른 시간이 모두 참', unresolved([1], [[2, [1]]]), [2, 1], fresh(), true],
@@ -171,6 +174,8 @@ describe('확정이 거절된 명단이 화면이 보여 준 남은 사람과 �
     ['수는 같지만 다른 사람', unresolved([3], [[2, [1]]]), [1, 2], fresh(), false],
     ['고른 시간에 빈자리가 있음', unresolved([1], [[2, [1, 2]]]), [1, 2], fresh(), false],
     ['빈자리가 있어도 결과가 정해진 지원', unresolved([1], [[2, [1, 2]]]), [1, 2], fresh({ applicationResult: 'REJECTED' }), true],
+    ['거절된 뒤 다른 사람의 배정이 풀림', unresolved([1], [[2, [1]]]), [1, 2], fresh({}, [member(3, {})]), false],
+    ['거절된 뒤 남은 사람이 배정됨', unresolved([1], [[2, [1]]]), [1, 2], fresh({ assignedSlotId: 2 }), false],
   ])('%s', (_case, payload, shownIds, freshDetail, expected) => {
     expect(matchesRemaining(payload, shownIds, freshDetail)).toBe(expected);
   });
