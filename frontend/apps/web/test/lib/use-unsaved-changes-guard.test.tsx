@@ -211,6 +211,22 @@ describe('useUnsavedChangesGuard', () => {
     expect(dispatchUnload()).toBe(true);
   });
 
+  it('한 화면에 더러운 가드가 둘이어도 로그아웃을 마치고 떠날 때 다시 묻지 않는다', () => {
+    render(
+      <>
+        <Probe dirty />
+        <Probe dirty />
+      </>,
+    );
+    skipNextUnloadWarning();
+    const leaving = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(leaving);
+    expect(leaving.defaultPrevented).toBe(false);
+    const next = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(next);
+    expect(next.defaultPrevented).toBe(true);
+  });
+
   it('dirty 면 beforeunload 를 막는다', () => {
     render(<Probe dirty />);
     const event = new Event('beforeunload', { cancelable: true });

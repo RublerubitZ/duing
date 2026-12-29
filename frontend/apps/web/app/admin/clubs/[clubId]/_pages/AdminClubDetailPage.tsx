@@ -338,8 +338,8 @@ export function AdminClubDetailPage({ clubId }: Props) {
               )}
             </section>
 
-            {/* 강제 회장 지정·교체 카드 — 회원 로딩 완료 후에만 (현재 회장 이름을 확정한 뒤 노출) */}
-            {membersQuery.isSuccess && (
+            {/* 강제 회장 지정·교체 카드 — 회원을 한 번 받은 뒤에만 (현재 회장 이름을 확정한 뒤 노출). 다시 받다 실패해도 적던 입력이 남게 내리지 않는다. */}
+            {membersQuery.data && (
               <AdminAssignLeaderCard clubId={clubId} currentLeaderName={currentLeaderName} />
             )}
           </div>
