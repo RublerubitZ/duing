@@ -91,7 +91,8 @@ export function MyInquiriesPage() {
           </Link>
         </header>
 
-        <div className="mb-5 flex flex-wrap gap-1">
+        {/* 좁은 폭(320px)에서 두 줄로 꺾일 때만 줄 사이를 12px 로 벌려 44px 누르는 범위가 겹치지 않게 한다. */}
+        <div className="mb-5 flex flex-wrap gap-1 max-md:gap-y-3">
           {STATUS_TABS.map((tab) => (
             <button
               key={tab}
