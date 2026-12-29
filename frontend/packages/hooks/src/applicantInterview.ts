@@ -1,10 +1,18 @@
 // 지원자 면접 진행 훅 — applicantInterview 클라이언트 그룹 소비.
 // 쿼리키: interviewRoundKeys.myInterview(applicationId) (스펙 §10.1).
 import type { RespondAvailabilityPayload } from '@duing/types';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { DuingApiClient } from '@duing/api';
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useApiClient } from './api-context';
 import { applicationQueryKeys } from './applicationQueryKeys';
 import { interviewRoundKeys } from './interviewRoundQueryKeys';
+
+function myInterviewQueryOptions(client: DuingApiClient, applicationId: number) {
+  return {
+    queryKey: interviewRoundKeys.myInterview(applicationId),
+    queryFn: () => client.applicantInterview.view(applicationId),
+  };
+}
 
 /**
  * 지원자 본인의 면접 진행 단계 조회 (BE#7)
@@ -17,9 +25,16 @@ export function useMyInterviewQuery(
 ) {
   const client = useApiClient();
   return useQuery({
-    queryKey: interviewRoundKeys.myInterview(applicationId),
-    queryFn: () => client.applicantInterview.view(applicationId),
+    ...myInterviewQueryOptions(client, applicationId),
     enabled: options.enabled ?? true,
+  });
+}
+
+/** 여러 지원의 면접 진행 단계를 한 번에 조회한다 — 결과는 넘긴 순서 그대로이고, 캐시는 useMyInterviewQuery 와 같다. */
+export function useMyInterviewsQueries(applicationIds: number[]) {
+  const client = useApiClient();
+  return useQueries({
+    queries: applicationIds.map((applicationId) => myInterviewQueryOptions(client, applicationId)),
   });
 }
 

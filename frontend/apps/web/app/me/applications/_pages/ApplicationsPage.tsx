@@ -11,6 +11,7 @@ import {
   parseKstInstant,
   useMyApplicationsQuery,
   useMyApplicationDetailQuery,
+  useMyInterviewsQueries,
 } from '@duing/hooks';
 import type {
   ApplicationSummary,
@@ -27,13 +28,16 @@ import {
   isEndedByClubDeactivation,
 } from '@/app/_constants/application-status';
 import { useHydrated } from '@/app/_lib/useHydrated';
+import { useIsMobileExplore } from '@/app/clubs/_lib/useIsMobileExplore';
 import { ListRowsSkeleton } from '@/components/loading/Skeleton';
 
 import { FILTERS, STATUS_TO_FILTER, PAGE_PAD, PAGE_MAX } from '../_constants/data';
 import type { App, FilterKey, Counts, Logo, AppStatus, Step } from '../_constants/data';
 import { ApplyStatusHero } from '../_components/ApplyStatusHero';
 import { ApplyTopTabs } from '../_components/ApplyTopTabs';
-import { ApplyRow } from '../_components/ApplyRow';
+import { ApplyRow, MobileApplyRow } from '../_components/ApplyRow';
+import { InterviewTodoCards, InterviewTodoRespondModal } from '../_components/InterviewTodoCard';
+import type { InterviewTodo } from '../_components/InterviewTodoCard';
 import { ApplySummaryCard } from '../_components/ApplySummaryCard';
 import { StageFilterCard } from '../_components/StageFilterCard';
 import { InfoNoteBox } from '../_components/InfoNoteBox';
@@ -161,6 +165,10 @@ function toApp(summary: ApplicationSummary): App {
   };
 }
 
+// 면접 시간 요청이 와 있을 수 있는 지원 — 면접을 쓰는 열린 모집의 면접 대상 가운데 일정이 아직 없는 것.
+const mayAwaitInterviewTime = ({ status, interview, recruitmentStatus, useInterview }: ApplicationSummary): boolean =>
+  useInterview !== false && toAppStatus(status, interview, recruitmentStatus) === 'interview-pending';
+
 type Props = {
   defaultOpenId?: string | null;
 };
@@ -174,6 +182,24 @@ export function ApplicationsPage({ defaultOpenId = null }: Props) {
   // 정적 HTML·하이드레이션 프레임은 조회가 꺼져 있어 isLoading 이 false 다 — 하이드레이션 전에는 로딩으로 둔다(#1500).
   // 숫자(탭·요약·필터)는 최소한 목록 스켈레톤과 같은 조건에서 숨겨야 "불러오는 중인데 0건" 이 보이지 않는다.
   const listPending = !hydrated || isLoading;
+
+  // 할 일은 모바일에서만 보인다 — PC 에서는 조회도 하지 않는다.
+  const isMobile = useIsMobileExplore();
+  const [respondingTodo, setRespondingTodo] = useState<InterviewTodo | null>(null);
+  const interviewTargets = isMobile ? (applicationSummaries ?? []).filter(mayAwaitInterviewTime) : [];
+  const interviewQueries = useMyInterviewsQueries(interviewTargets.map((summary) => summary.id));
+  const interviewTodos = interviewTargets
+    .flatMap<InterviewTodo>(({ id, clubName }, index) => {
+      const interviewView = interviewQueries[index]?.data;
+      return interviewView?.phase === 'AVAILABILITY_REQUESTED' && interviewView.slots !== null
+        ? [{ applicationId: id, clubName, deadline: interviewView.availabilityDeadline }]
+        : [];
+    })
+    .sort((left, right) => (left.deadline ?? '9999').localeCompare(right.deadline ?? '9999'));
+  // 할 일 카드가 뒤늦게 끼어들어 목록이 밀리지 않게, 첫 답이 올 때까지 자리표시를 둔다.
+  // 실패한 조회는 다시 부르면 isLoading 으로 돌아가므로(상세 창을 열 때) isFetched 로 처음만 가른다.
+  const showsListSkeleton =
+    listPending || interviewQueries.some((interviewQuery) => interviewQuery.isLoading && !interviewQuery.isFetched);
 
   const openApplicationId = openId !== null ? Number(openId) : undefined;
   const { data: openDetail } = useMyApplicationDetailQuery(openApplicationId);
@@ -236,7 +262,8 @@ export function ApplicationsPage({ defaultOpenId = null }: Props) {
     <div className="duing min-h-dvh bg-cream">
       <ExploreNav slimOnMobile />
       <ApplyStatusHero />
-      <ApplyTopTabs active={selected} onToggle={toggleFilter} counts={shownCounts} />
+      {!showsListSkeleton && <InterviewTodoCards todos={interviewTodos} onOpen={setRespondingTodo} />}
+      <ApplyTopTabs active={selected} onToggle={toggleFilter} onSelectGroup={setSelected} counts={shownCounts} />
 
       <section style={{ padding: `16px ${PAGE_PAD} 40px` }}>
         <div
@@ -244,7 +271,7 @@ export function ApplicationsPage({ defaultOpenId = null }: Props) {
           style={{ maxWidth: PAGE_MAX }}
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {listPending ? (
+            {showsListSkeleton ? (
               <ListRowsSkeleton
                 rows={4}
                 rowClassName="h-[84px] rounded-[14px]"
@@ -274,7 +301,14 @@ export function ApplicationsPage({ defaultOpenId = null }: Props) {
                 {apps.length === 0 ? '아직 지원한 동아리가 없습니다.' : '선택한 단계에 해당하는 지원 내역이 없습니다.'}
               </div>
             ) : (
-              visibleApps.map(app => (
+              visibleApps.map(app => isMobile ? (
+                <MobileApplyRow
+                  key={app.id}
+                  app={app}
+                  todo={interviewTodos.find((todo) => String(todo.applicationId) === app.id)}
+                  onOpen={setOpenId}
+                />
+              ) : (
                 <ApplyRow
                   key={app.id}
                   app={app}
@@ -302,6 +336,7 @@ export function ApplicationsPage({ defaultOpenId = null }: Props) {
         detail={openDetail ?? null}
         onClose={() => setOpenId(null)}
       />
+      {respondingTodo && <InterviewTodoRespondModal todo={respondingTodo} onClose={() => setRespondingTodo(null)} />}
     </div>
   );
 }

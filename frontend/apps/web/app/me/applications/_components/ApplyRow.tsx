@@ -1,19 +1,22 @@
 /* a-apply-status-parts.jsx → TypeScript 변환: ApplyRow */
 
+import { daysUntilKst, formatTimeKst } from '@duing/hooks/datetime';
+
 import { CAT_LABEL_COLOR } from '../_constants/data';
 import { ClubLogo } from './ClubLogo';
 import { StepTimeline } from './StepTimeline';
 import { StatusBadge } from './StatusBadge';
 import type React from 'react';
 import type { App } from '../_constants/data';
+import type { InterviewTodo } from './InterviewTodoCard';
 
-type Props = {
+type ApplyRowProps = {
   app: App;
   onOpen: (id: string) => void;
   isActive: boolean;
 };
 
-export function ApplyRow({ app, onOpen, isActive }: Props) {
+export function ApplyRow({ app, onOpen, isActive }: ApplyRowProps) {
   const labelColor = CAT_LABEL_COLOR[app.cat] ?? 'var(--sage-deep)';
   return (
     <div
@@ -109,5 +112,39 @@ export function ApplyRow({ app, onOpen, isActive }: Props) {
         </svg>
       </div>
     </div>
+  );
+}
+
+type MobileApplyRowProps = {
+  app: App;
+  /** 면접 시간을 골라야 하는 지원이면 그 할 일 */
+  todo?: InterviewTodo;
+  onOpen: (id: string) => void;
+};
+
+const deadlineNote = (deadline: string, now: Date): string | null => {
+  const daysLeft = daysUntilKst(deadline, now);
+  if (daysLeft < 0) return null;
+  return daysLeft > 0 ? `마감까지 ${daysLeft}일` : `오늘 ${formatTimeKst(deadline)} 마감`;
+};
+
+/** 모바일 줄 — 동아리·모집·상태만 두고, 할 일의 마감이나 확정된 면접 일시를 한 줄 더한다. */
+export function MobileApplyRow({ app, todo, onOpen }: MobileApplyRowProps) {
+  const note = todo
+    ? todo.deadline && deadlineNote(todo.deadline, new Date())
+    : app.status === 'interview-scheduled' && app.right && `${app.right.value} ${app.right.sub ?? ''}`;
+  return (
+    <button type="button" onClick={() => onOpen(app.id)} className="card tap-card block w-full p-4 text-left">
+      <span className="flex items-start justify-between gap-3">
+        <span className="min-w-0 text-base font-bold text-ink-deep break-keep [overflow-wrap:anywhere]">{app.name}</span>{' '}
+        <span className="shrink-0">
+          {todo ? <span className="pill pill-warm">시간 고르기</span> : <StatusBadge status={app.status} />}
+        </span>
+      </span>
+      <span className="mt-1 block text-sm text-charcoal-2 break-keep [overflow-wrap:anywhere]">{app.tag}</span>
+      {note && (
+        <span className="mt-1.5 block text-[13px] font-semibold tabular-nums text-ink-deep [overflow-wrap:anywhere]">{note}</span>
+      )}
+    </button>
   );
 }
