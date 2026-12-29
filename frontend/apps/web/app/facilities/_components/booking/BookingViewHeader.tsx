@@ -82,7 +82,8 @@ export function BookingViewHeader({ view, onChangeView, periodLabel, onPrev, onN
           <button
             type="button"
             aria-label={view === 'month' ? '다음 달' : '다음 주'}
-            className="btn btn-ghost tap-44 px-2.5 py-1.5 text-base leading-none disabled:pointer-events-none disabled:opacity-40"
+            // 320px 폭에서 카드 끝에 닿아 오른쪽으로 넓히면 화면이 옆으로 밀린다 — 왼쪽(기간 글자 쪽)으로만 넓힌다.
+            className="btn btn-ghost tap-44 max-md:before:-left-2 max-md:before:right-0 px-2.5 py-1.5 text-base leading-none disabled:pointer-events-none disabled:opacity-40"
             onClick={onNext}
             disabled={!canNext}
           >
