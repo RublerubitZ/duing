@@ -192,7 +192,8 @@ export function AdminGlobalEventForm({
       </Field>
 
       {isBelowMd ? (
-        <AdminBottomBar label="이벤트 저장" error={errorMessage}>
+        // 틀린 칸이 화면 밖이면 칸 아래 문구만으로는 눌러도 반응이 없어 보인다.
+        <AdminBottomBar label="이벤트 저장" error={Object.values(fieldErrors)[0] ?? errorMessage}>
           <button type="submit" disabled={isSubmitting} className="btn btn-primary">
             {isSubmitting && <ButtonSpinner />}
             {submitLabel}

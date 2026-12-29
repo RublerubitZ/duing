@@ -94,6 +94,13 @@ describe('글로벌 이벤트 작성·수정 — 모바일', () => {
     ]);
   });
 
+  it('입력이 틀려 보내지 못하면 까닭을 바에도 적는다', async () => {
+    renderPage(<AdminGlobalEventEditPage />);
+    fireEvent.change(await screen.findByLabelText('종료 일시'), { target: { value: '2027-03-09T18:00' } });
+    await userEvent.click(screen.getByRole('button', { name: '저장하기' }));
+    expect(within(saveBar()).getByRole('alert')).toHaveTextContent('종료 시각은');
+  });
+
   it('저장이 실패하면 문구는 바에만 뜬다', async () => {
     renderPage(<AdminGlobalEventEditPage />);
     await userEvent.click(await screen.findByRole('button', { name: '저장하기' }));

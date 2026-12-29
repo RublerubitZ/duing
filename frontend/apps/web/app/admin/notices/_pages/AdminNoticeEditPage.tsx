@@ -26,7 +26,7 @@ export function AdminNoticeEditPage() {
 
   if (detailQuery.isLoading) {
     return (
-      <main className="max-w-[760px] mx-auto px-6 py-10">
+      <main className="max-w-[760px] mx-auto px-4 sm:px-6 py-10">
         <LoadingGate label="공지 불러오는 중" />
       </main>
     );
@@ -34,7 +34,7 @@ export function AdminNoticeEditPage() {
 
   if (detailQuery.isError || !detailQuery.data) {
     return (
-      <main className="max-w-[760px] mx-auto px-6 py-10">
+      <main className="max-w-[760px] mx-auto px-4 sm:px-6 py-10">
         <p className="text-coral-deep text-[13px]">공지를 불러오지 못했습니다.</p>
       </main>
     );
@@ -65,7 +65,7 @@ export function AdminNoticeEditPage() {
   };
 
   return (
-    <main className="max-w-[760px] mx-auto px-6 py-10">
+    <main className="max-w-[760px] mx-auto px-4 sm:px-6 py-10">
       <header className="mb-6 max-md:sr-only">
         <h1 className="text-[20px] font-bold text-ink">공지 수정</h1>
       </header>
