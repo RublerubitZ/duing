@@ -8,15 +8,16 @@ import {
   useInterviewRoundDetailQuery,
   useRequestAvailabilityMutation,
 } from '@duing/hooks';
+import { ConfirmDialog } from '@/app/_components/ConfirmDialog';
+import { DoubleTapGuard } from '@/app/_lib/doubleTapGuard';
 import { toRoute } from '@/app/_lib/route';
 import { LoadingGate } from '@/components/loading/LoadingGate';
-import { ButtonSpinner } from '@/components/loading/Spinner';
 import { Check, X } from 'lucide-react';
 import { WizardFooter } from './WizardFooter';
 
 // Step4: 검토·발송
 // 발송 조건 3종 (§10.3):  슬롯≥1 && 멤버≥1 && deadline≠null
-// 미충족 항목은 rose 텍스트로 사유 표시. 조건 충족 시에만 [발송] 활성.
+// 미충족 항목은 rose 텍스트로 사유 표시. 조건 충족 시에만 [발송] 활성 — 누르면 확인 창에서 한 번 더 묻는다.
 // 발송 성공 → 완료 화면 ({notifiedMemberCount}명에게 알림 + 면접 관리로 링크).
 
 type Props = {
@@ -30,6 +31,7 @@ export function Step4Review({ recruitmentId, roundId, clubId }: Props) {
   const requestAvailabilityMutation = useRequestAvailabilityMutation(recruitmentId, roundId);
 
   const [notifiedCount, setNotifiedCount] = useState<number | null>(null);
+  const [isSendConfirmOpen, setIsSendConfirmOpen] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
 
   const detail = detailQuery.data;
@@ -132,25 +134,35 @@ export function Step4Review({ recruitmentId, roundId, clubId }: Props) {
         </ul>
       </div>
 
-      {apiError && (
-        <div
-          role="alert"
-          className="rounded-md border border-coral/40 bg-coral/10 px-3 py-2 text-sm text-coral-deep"
-        >
-          {apiError}
-        </div>
-      )}
-
       <WizardFooter className="flex justify-end pt-4">
         <button
           type="button"
-          onClick={handleSend}
-          disabled={!canSend || requestAvailabilityMutation.isPending}
+          aria-haspopup="dialog"
+          onClick={() => setIsSendConfirmOpen(true)}
+          disabled={!canSend}
           className="inline-flex items-center justify-center gap-1.5 rounded-md bg-ink px-4 py-2 text-sm font-medium text-white hover:bg-ink-deep disabled:cursor-not-allowed disabled:opacity-40"
         >
-          {requestAvailabilityMutation.isPending && <ButtonSpinner />}발송
+          발송
         </button>
       </WizardFooter>
+
+      <ConfirmDialog
+        open={isSendConfirmOpen}
+        title="가능시간 요청 발송"
+        description={`면접 대상 ${detail?.counts.totalMemberCount ?? 0}명에게 가능시간을 묻는 알림이 갑니다. 보낸 알림은 되돌릴 수 없습니다.`}
+        confirmLabel="발송하기"
+        confirmVariant="primary"
+        onConfirm={handleSend}
+        onCancel={() => {
+          setIsSendConfirmOpen(false);
+          setApiError(null);
+        }}
+        isPending={requestAvailabilityMutation.isPending}
+        busyLabel="발송 중"
+        errorMessage={apiError}
+      >
+        <DoubleTapGuard />
+      </ConfirmDialog>
     </div>
   );
 }

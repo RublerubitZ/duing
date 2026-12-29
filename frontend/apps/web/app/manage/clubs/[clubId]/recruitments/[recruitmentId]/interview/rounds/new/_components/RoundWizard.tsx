@@ -138,7 +138,7 @@ export function RoundWizard({ clubId, recruitmentId }: Props) {
 
   return (
     <div className="mx-auto max-w-3xl px-6 py-10 max-md:px-4 max-md:pb-[calc(6rem+env(safe-area-inset-bottom))]">
-      {/* 모바일은 단계마다 같은 자리에 다음 단계의 버튼이 온다 — 3단계 [다음]을 두 번 두드려 [발송]이 나가지 않게 단계가 바뀐 직후의 누름을 삼킨다. */}
+      {/* 모바일은 단계마다 같은 자리에 다음 단계의 버튼이 온다 — [다음]을 두 번 두드려 단계를 건너뛰지 않게 단계가 바뀐 직후의 누름을 삼킨다. */}
       <DoubleTapGuard key={step} />
       <div className="mb-6 max-md:sr-only">
         <h1 className="text-xl font-bold text-ink-deep">새 면접 라운드 만들기</h1>

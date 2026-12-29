@@ -142,7 +142,7 @@ describe('새 라운드 마법사 — 모바일', () => {
     ]);
   });
 
-  it('3단계 다음을 두 번 두드려도 그 자리에 온 발송은 눌리지 않고, 시간이 지난 뒤에는 보낸다', async () => {
+  it('3단계 다음을 두 번 두드려도 그 자리에 온 발송은 눌리지 않고, 발송은 확인 창을 거쳐 한 번 보낸다', async () => {
     await resumeDraft();
     tap(button('저장하고 다음'));
     await waitFor(() => expect(currentStep()).toBe('3 슬롯 등록'));
@@ -150,8 +150,24 @@ describe('새 라운드 마법사 — 모바일', () => {
     expect(button('발송')).toBeEnabled();
     fireEvent.click(button('발송'));
     await settle();
-    expect(requests).toEqual([]);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    button('발송').focus();
     tap(button('발송'));
+    expect(screen.getByRole('dialog', { name: '가능시간 요청 발송' })).toHaveTextContent('면접 대상 2명에게 가능시간을 묻는 알림이 갑니다. 보낸 알림은 되돌릴 수 없습니다.');
+    fireEvent.click(button('발송하기'));
+    await settle();
+    expect(requests).toEqual([]);
+
+    server.use(http.post('*/leader/interview-rounds/30/request-availability', () => HttpResponse.json({ ok: false, message: '이미 발송된 라운드입니다.', data: null }, { status: 409 }), { once: true }));
+    tap(button('발송하기'));
+    expect(await within(screen.getByRole('dialog')).findByRole('alert')).toHaveTextContent('이미 발송된 라운드입니다.');
+    tap(button('취소'));
+    await waitFor(() => expect(button('발송')).toHaveFocus());
+
+    tap(button('발송'));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    tap(button('발송하기'));
     expect(await screen.findByText('발송 완료')).toBeInTheDocument();
     expect(requests.map((request) => request.path)).toEqual(['POST /leader/interview-rounds/30/request-availability']);
   });
