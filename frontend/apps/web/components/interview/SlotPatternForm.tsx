@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { cn } from '@/app/_lib/cn';
 import { ButtonSpinner } from '@/components/loading/Spinner';
 import { generateRoundSlotsFromPattern, type RoundSlotEntry } from './_utils/generateSlotsFromPattern';
 
@@ -12,6 +13,8 @@ type Props = {
   onGenerate: (slots: RoundSlotEntry[]) => void;
   /** 슬롯 생성 요청이 진행 중이면 true — 제출 버튼 비활성화 */
   isPending?: boolean;
+  /** 제출 버튼에 더할 클래스 — 화면에 다른 주 버튼이 있으면 모바일에서 보조 모양으로 낮춘다 */
+  submitClassName?: string;
 };
 
 function readNumberInput(event: React.ChangeEvent<HTMLInputElement>, fallback: number): number {
@@ -19,7 +22,7 @@ function readNumberInput(event: React.ChangeEvent<HTMLInputElement>, fallback: n
   return Number.isFinite(value) ? value : fallback;
 }
 
-export function SlotPatternForm({ onGenerate, isPending = false }: Props) {
+export function SlotPatternForm({ onGenerate, isPending = false, submitClassName }: Props) {
   const [date, setDate] = useState('');
   const [startTime, setStartTime] = useState('');
   const [endTime, setEndTime] = useState('');
@@ -135,7 +138,10 @@ export function SlotPatternForm({ onGenerate, isPending = false }: Props) {
       <button
         type="submit"
         disabled={isPending}
-        className="inline-flex items-center gap-1.5 rounded-md bg-ink px-4 py-2 text-sm font-medium text-white hover:bg-ink-deep disabled:cursor-not-allowed disabled:opacity-50 max-md:min-h-11 max-md:w-full max-md:justify-center"
+        className={cn(
+          'inline-flex items-center gap-1.5 rounded-md bg-ink px-4 py-2 text-sm font-medium text-white hover:bg-ink-deep disabled:cursor-not-allowed disabled:opacity-50 max-md:min-h-11 max-md:w-full max-md:justify-center',
+          submitClassName,
+        )}
       >
         {isPending && <ButtonSpinner />}슬롯 생성
       </button>

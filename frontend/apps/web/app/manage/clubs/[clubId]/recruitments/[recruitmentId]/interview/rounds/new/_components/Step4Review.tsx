@@ -12,6 +12,7 @@ import { toRoute } from '@/app/_lib/route';
 import { LoadingGate } from '@/components/loading/LoadingGate';
 import { ButtonSpinner } from '@/components/loading/Spinner';
 import { Check, X } from 'lucide-react';
+import { WizardFooter } from './WizardFooter';
 
 // Step4: 검토·발송
 // 발송 조건 3종 (§10.3):  슬롯≥1 && 멤버≥1 && deadline≠null
@@ -63,13 +64,13 @@ export function Step4Review({ recruitmentId, roundId, clubId }: Props) {
       <div className="space-y-4 text-center">
         <div className="rounded-lg border border-sage-soft bg-sage-mist px-6 py-8">
           <p className="text-lg font-semibold text-ink">발송 완료</p>
-          <p className="mt-2 text-sm text-ink">
+          <p className="mt-2 text-sm text-ink max-md:break-keep">
             {notifiedCount}명에게 알림이 전송되었습니다. 면접 가능시간 요청을 보냈습니다.
           </p>
         </div>
         <Link
           href={toRoute(`/manage/clubs/${clubId}/recruitments/${recruitmentId}/interview`)}
-          className="inline-block rounded-md bg-ink px-4 py-2 text-sm font-medium text-white hover:bg-ink-deep"
+          className="inline-block rounded-md bg-ink px-4 py-2 text-sm font-medium text-white hover:bg-ink-deep max-md:flex max-md:min-h-12 max-md:items-center max-md:justify-center max-md:font-semibold"
         >
           면접 관리로
         </Link>
@@ -78,11 +79,11 @@ export function Step4Review({ recruitmentId, roundId, clubId }: Props) {
   }
 
   return (
-    <div className="space-y-6">
-      <h2 className="text-base font-semibold text-ink-deep">검토·발송</h2>
+    <div className="space-y-6 max-md:space-y-3">
+      <h2 className="text-base font-semibold text-ink-deep max-md:sr-only">검토·발송</h2>
 
       {detail && (
-        <div className="rounded-lg border border-line bg-cream p-4 text-sm space-y-2">
+        <div className="rounded-lg border border-line bg-cream p-4 text-sm space-y-2 max-md:border-0 max-md:bg-white max-md:forced-colors:border max-md:[&>div]:gap-4 max-md:[&_span:first-child]:shrink-0 max-md:[&_span:last-child]:min-w-0 max-md:[&_span:last-child]:break-keep max-md:[&_span:last-child]:text-right max-md:[&_span:last-child]:[overflow-wrap:anywhere]">
           <div className="flex justify-between">
             <span className="text-charcoal-3">제목</span>
             <span className="font-medium text-ink-deep">{detail.title}</span>
@@ -111,9 +112,9 @@ export function Step4Review({ recruitmentId, roundId, clubId }: Props) {
       )}
 
       {/* 발송 조건 체크리스트 */}
-      <div className="space-y-2">
-        <h3 className="text-xs font-semibold text-charcoal-3">발송 조건</h3>
-        <ul className="space-y-1 text-sm">
+      <div className="space-y-2 max-md:card max-md:p-4">
+        <h3 className="text-xs font-semibold text-charcoal-3 max-md:text-[13px]">발송 조건</h3>
+        <ul className="space-y-1 text-sm max-md:break-keep">
           <li className={hasSlots ? 'text-ink' : 'text-coral-deep'}>
             {hasSlots ? <Check size={14} aria-hidden className="mr-1 inline-block align-[-2px]" /> : <X size={14} aria-hidden className="mr-1 inline-block align-[-2px]" />}
             {hasSlots ? `슬롯 ${detail?.slots.length ?? 0}개 등록됨` : '슬롯을 1개 이상 등록해야 합니다'}
@@ -140,7 +141,7 @@ export function Step4Review({ recruitmentId, roundId, clubId }: Props) {
         </div>
       )}
 
-      <div className="flex justify-end pt-4">
+      <WizardFooter className="flex justify-end pt-4">
         <button
           type="button"
           onClick={handleSend}
@@ -149,7 +150,7 @@ export function Step4Review({ recruitmentId, roundId, clubId }: Props) {
         >
           {requestAvailabilityMutation.isPending && <ButtonSpinner />}발송
         </button>
-      </div>
+      </WizardFooter>
     </div>
   );
 }

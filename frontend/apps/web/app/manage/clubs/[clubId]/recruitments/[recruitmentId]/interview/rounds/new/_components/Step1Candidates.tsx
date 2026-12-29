@@ -4,12 +4,14 @@ import { useState } from 'react';
 import { useInterviewRoundCandidatesQuery } from '@duing/hooks';
 import type { InterviewRoundCandidate } from '@duing/types';
 import { cn } from '@/app/_lib/cn';
+import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
 import {
   APPLICATION_STATUS_BADGE_CLASS,
   APPLICATION_STATUS_OPERATOR_LABEL,
 } from '@/app/_constants/application-status';
 import { COLLEGE_DISPLAY_NAME, GRADE_DISPLAY_NAME } from '@duing/types';
 import { LoadingGate } from '@/components/loading/LoadingGate';
+import { WizardFooter } from './WizardFooter';
 
 // Step1: 면접 라운드 대상 후보 선정 (ephemeral — 서버에 저장하지 않음).
 // 미결정(SUBMITTED·ON_HOLD) / 면접 대상(INTERVIEW_PENDING) 그룹 헤더로 분리.
@@ -38,6 +40,7 @@ export function Step1Candidates({
   onSelectionMapChange,
   onNext,
 }: Props) {
+  const isBelowMd = useIsBelowMd();
   const [includeUndecided, setIncludeUndecided] = useState(true);
   const candidatesQuery = useInterviewRoundCandidatesQuery(recruitmentId, includeUndecided);
 
@@ -91,20 +94,20 @@ export function Step1Candidates({
     );
 
     return (
-      <div key={groupLabel} className="space-y-2">
-        <div className="flex items-center gap-2 pb-1">
-          {/* 눌리는 영역만 44px — 사방 음수 여백이라 배치 자리는 체크박스 16px 그대로(제목 위치 불변) */}
-          <label className="-m-3.5 grid h-11 w-11 shrink-0 cursor-pointer place-items-center">
+      <div key={groupLabel} className="space-y-2 max-md:card max-md:p-2">
+        <div className="flex items-center gap-2 pb-1 max-md:relative max-md:min-h-11 max-md:px-2 max-md:pb-0">
+          {/* 눌리는 영역만 44px — 사방 음수 여백이라 배치 자리는 체크박스 16px 그대로(제목 위치 불변). 모바일은 제목 줄 전체가 눌린다 */}
+          <label className="-m-3.5 grid h-11 w-11 shrink-0 cursor-pointer place-items-center max-md:after:absolute max-md:after:inset-0">
             <input
               type="checkbox"
               checked={allSelected}
               onChange={(event) => toggleAll(groupCandidates, event.target.checked)}
-              className="h-4 w-4 rounded border-line"
+              className="h-4 w-4 rounded border-line max-md:h-5 max-md:w-5"
               aria-label={`${groupLabel} 전체 선택`}
             />
           </label>
-          <h3 className="text-sm font-semibold text-charcoal">{groupLabel}</h3>
-          <span className="text-xs text-charcoal-3">({groupCandidates.length}명)</span>
+          <h3 className="text-sm font-semibold text-charcoal max-md:break-keep">{groupLabel}</h3>
+          <span className="shrink-0 text-xs text-charcoal-3 max-md:text-[13px]">({groupCandidates.length}명)</span>
         </div>
         <ul className="space-y-1">
           {groupCandidates.map((candidate) => {
@@ -120,7 +123,7 @@ export function Step1Candidates({
                     라벨 클릭은 click 이 두 번 오므로 라벨에 부수효과 핸들러를 달지 않는다 */}
                 <label
                   className={cn(
-                    'flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-md px-3 py-2 text-sm hover:bg-cream lg:min-h-0',
+                    'flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-md px-3 py-2 text-sm hover:bg-cream max-md:px-2 lg:min-h-0',
                     isSelected && 'bg-cream',
                   )}
                 >
@@ -129,18 +132,18 @@ export function Step1Candidates({
                     checked={isSelected}
                     onChange={() => toggleCandidate(candidate)}
                     aria-label={`${candidate.userName} 선택`}
-                    className="h-4 w-4 shrink-0 rounded border-line"
+                    className="h-4 w-4 shrink-0 rounded border-line max-md:h-5 max-md:w-5"
                   />
                   {/* lg 미만은 이름 아래 학과·학년을 글줄로 잇는다(한 줄에 다 넣으면 이름·학년이 글자 단위로 꺾였다).
                       PC(lg)는 lg:contents 로 감싼 칸이 사라져 기존 한 줄 배치 그대로 — 사이 공백은 flex 에서 그려지지 않는다 */}
                   <span className="min-w-0 break-keep [overflow-wrap:anywhere] lg:contents">
                     <span className="block font-medium text-ink-deep">{candidate.userName}</span>
-                    <span className="text-charcoal-3">
+                    <span className="text-charcoal-3 max-md:text-[13px]">
                       {COLLEGE_DISPLAY_NAME[candidate.college]} · {candidate.major}
                     </span>{' '}
-                    <span className="text-charcoal-3">{GRADE_DISPLAY_NAME[candidate.grade]}</span>
+                    <span className="text-charcoal-3 max-md:text-[13px]">{GRADE_DISPLAY_NAME[candidate.grade]}</span>
                   </span>
-                  <span className={cn(badgeClass, 'ml-auto shrink-0 px-2 py-0.5 text-[11px]')}>
+                  <span className={cn(badgeClass, 'ml-auto shrink-0 px-2 py-0.5 text-[11px] max-md:text-xs')}>
                     {statusLabel}
                   </span>
                 </label>
@@ -151,6 +154,14 @@ export function Step1Candidates({
       </div>
     );
   }
+
+  const groups = [
+    renderGroup(
+      `미결정(${APPLICATION_STATUS_OPERATOR_LABEL.SUBMITTED}·${APPLICATION_STATUS_OPERATOR_LABEL.ON_HOLD})`,
+      undecidedCandidates,
+    ),
+    renderGroup(APPLICATION_STATUS_OPERATOR_LABEL.INTERVIEW_PENDING, interviewPendingCandidates),
+  ];
 
   if (candidatesQuery.isLoading) {
     return <LoadingGate label="후보 목록 불러오는 중" className="min-h-0 py-8" />;
@@ -165,37 +176,34 @@ export function Step1Candidates({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 max-md:space-y-3">
       <div className="flex items-center justify-between">
-        <h2 className="text-base font-semibold text-ink-deep">대상 선정</h2>
-        <label className="flex cursor-pointer items-center gap-2 text-sm text-charcoal-2">
+        <h2 className="text-base font-semibold text-ink-deep max-md:sr-only">대상 선정</h2>
+        <label className="flex cursor-pointer items-center gap-2 text-sm text-charcoal-2 max-md:min-h-11 max-md:pr-3">
           <input
             type="checkbox"
             aria-label="미결정 포함"
             checked={includeUndecided}
             onChange={(event) => setIncludeUndecided(event.target.checked)}
-            className="h-4 w-4 rounded border-line"
+            className="h-4 w-4 rounded border-line max-md:h-5 max-md:w-5"
           />
           미결정 포함
         </label>
       </div>
 
       {candidates.length === 0 ? (
-        <p className="text-sm text-charcoal-3">후보가 없습니다.</p>
+        <p className="text-sm text-charcoal-3 max-md:card max-md:p-4">후보가 없습니다.</p>
       ) : (
-        <div className="space-y-4">
-          {renderGroup(
-            `미결정(${APPLICATION_STATUS_OPERATOR_LABEL.SUBMITTED}·${APPLICATION_STATUS_OPERATOR_LABEL.ON_HOLD})`,
-            undecidedCandidates,
-          )}
-          {renderGroup(APPLICATION_STATUS_OPERATOR_LABEL.INTERVIEW_PENDING, interviewPendingCandidates)}
+        <div className="space-y-4 max-md:space-y-3">
+          {/* 모바일은 이미 면접 대상인 사람을 먼저 — 미결정이 길면 아래로 한참 밀린다 */}
+          {isBelowMd ? groups.reverse() : groups}
         </div>
       )}
 
       {/* 토글 off 상태에서 화면에 안 보이지만 이미 선택된 미결정 후보 안내 */}
       {hiddenSelectedUndecided.length > 0 && (
         <div className="space-y-2 rounded-md border border-warm/40 bg-warm/10 px-3 py-2">
-          <p className="text-xs text-warm-deep">
+          <p className="text-xs text-warm-deep max-md:break-keep max-md:text-[13px]">
             화면에 표시되지 않지만 선택된 미결정 후보 {hiddenSelectedUndecided.length}명:
           </p>
           <ul className="flex flex-wrap gap-1">
@@ -205,7 +213,7 @@ export function Step1Candidates({
                   type="button"
                   onClick={() => toggleCandidate(candidate)}
                   aria-label={`${candidate.userName} 선택 해제`}
-                  className="flex items-center gap-1 rounded-full bg-warm/20 px-2 py-0.5 text-xs text-warm-deep hover:ring-1 hover:ring-inset hover:ring-warm-deep/40"
+                  className="flex items-center gap-1 rounded-full bg-warm/20 px-2 py-0.5 text-xs text-warm-deep max-md:min-h-11 max-md:px-3.5 max-md:text-[13px] hover:ring-1 hover:ring-inset hover:ring-warm-deep/40"
                 >
                   {candidate.userName}
                   <span aria-hidden="true">×</span>
@@ -216,13 +224,13 @@ export function Step1Candidates({
         </div>
       )}
 
-      <div className="flex items-center justify-between pt-4">
-        <span className="text-sm text-charcoal-2">
+      <WizardFooter className="flex items-center justify-between pt-4">
+        <span className="text-sm text-charcoal-2 max-md:break-keep">
           {selectedMap.size > 0 ? (
             <>
               {selectedMap.size}명 선택
               {hiddenSelectedUndecided.length > 0 && (
-                <span className="ml-1 text-warm-deep">
+                <span className="ml-1 text-warm-deep max-md:ml-0 max-md:block max-md:text-[13px]">
                   (미결정 {hiddenSelectedUndecided.length}명 포함)
                 </span>
               )}
@@ -239,7 +247,7 @@ export function Step1Candidates({
         >
           다음
         </button>
-      </div>
+      </WizardFooter>
     </div>
   );
 }
