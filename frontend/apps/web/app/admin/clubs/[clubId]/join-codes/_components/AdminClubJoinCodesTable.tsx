@@ -12,6 +12,7 @@ import { useToast } from '@/app/_components/toast/ToastProvider';
 import { cn } from '@/app/_lib/cn';
 import { DoubleTapGuard } from '@/app/_lib/doubleTapGuard';
 import { joinLinkUrl } from '@/app/_lib/joinLinkUrl';
+import { useFormModalClose } from '@/app/_lib/useFormModalClose';
 import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
 import { ConsoleCard } from '@/app/admin/_components/ConsoleCard';
 import { EmptyState } from '@/app/admin/_components/EmptyState';
@@ -46,12 +47,9 @@ function revokeErrorMessage(error: unknown): string {
  */
 export function AdminClubJoinCodesTable({ clubId, highlightJoinCodeId = null }: Props) {
   const joinCodesQuery = useAdminClubJoinCodesQuery(clubId);
-  const forceRevoke = useForceRevokeAdminClubJoinCodeMutation(clubId);
-  const { addToast } = useToast();
   const isBelowMd = useIsBelowMd();
 
   const [revokeTarget, setRevokeTarget] = useState<AdminClubJoinCode | null>(null);
-  const [reason, setReason] = useState('');
   const highlightRowRef = useRef<HTMLTableRowElement | null>(null);
   const highlightCardRef = useRef<HTMLLIElement | null>(null);
   const cardListRef = useRef<HTMLUListElement | null>(null);
@@ -78,12 +76,10 @@ export function AdminClubJoinCodesTable({ clubId, highlightJoinCodeId = null }: 
   function openRevokeDialog(joinCode: AdminClubJoinCode) {
     isRevokedRef.current = false;
     setRevokeTarget(joinCode);
-    setReason('');
   }
 
   function closeDialog() {
     setRevokeTarget(null);
-    setReason('');
   }
 
   /** 폐기한 카드의 버튼은 재조회 뒤 사라져 초점이 빠진다 — 카드 목록으로 보낸다(표에는 이 목록이 없어 전과 같다). */
@@ -91,22 +87,6 @@ export function AdminClubJoinCodesTable({ clubId, highlightJoinCodeId = null }: 
     if (!isRevokedRef.current || cardListRef.current === null) return;
     event.preventDefault();
     cardListRef.current.focus({ preventScroll: true });
-  }
-
-  function confirmRevoke() {
-    if (revokeTarget === null) return;
-    forceRevoke.mutate(
-      { joinCodeId: revokeTarget.joinCodeId, payload: { reason: reason.trim() } },
-      {
-        onSuccess: () => {
-          isRevokedRef.current = true;
-          addToast('가입 링크를 폐기했어요');
-          closeDialog();
-        },
-        // 실패해도 닫지 않는다 — 사유를 다시 치게 만들지 않고 그 자리에서 재시도할 수 있다.
-        onError: (error) => addToast(revokeErrorMessage(error), { variant: 'error' }),
-      },
-    );
   }
 
   if (joinCodesQuery.isLoading) {
@@ -241,21 +221,69 @@ export function AdminClubJoinCodesTable({ clubId, highlightJoinCodeId = null }: 
         </div>
       )}
 
+      {revokeTarget !== null && (
+        <RevokeJoinCodeDialog
+          clubId={clubId}
+          joinCode={revokeTarget}
+          onClose={closeDialog}
+          onRevoked={() => {
+            isRevokedRef.current = true;
+            closeDialog();
+          }}
+          onCloseAutoFocus={handleDialogCloseFocus}
+        />
+      )}
+    </>
+  );
+}
+
+type RevokeJoinCodeDialogProps = {
+  clubId: number;
+  joinCode: AdminClubJoinCode;
+  onClose: () => void;
+  onRevoked: () => void;
+  onCloseAutoFocus: (event: Event) => void;
+};
+
+/** 닫기 훅은 창을 연 주소를 처음 그릴 때 읽는다 — 표와 함께 두지 않고 여는 순간에 마운트한다. */
+function RevokeJoinCodeDialog({ clubId, joinCode, onClose, onRevoked, onCloseAutoFocus }: RevokeJoinCodeDialogProps) {
+  const forceRevoke = useForceRevokeAdminClubJoinCodeMutation(clubId);
+  const { addToast } = useToast();
+  const [reason, setReason] = useState('');
+  const { requestClose, closeDialogs } = useFormModalClose({
+    isDirty: reason.trim() !== '',
+    isSaving: forceRevoke.isPending,
+    onClose,
+    isRadixDialog: true,
+  });
+
+  function confirmRevoke() {
+    forceRevoke.mutate(
+      { joinCodeId: joinCode.joinCodeId, payload: { reason: reason.trim() } },
+      {
+        onSuccess: () => {
+          addToast('가입 링크를 폐기했어요');
+          onRevoked();
+        },
+        // 실패해도 닫지 않는다 — 사유를 다시 치게 만들지 않고 그 자리에서 재시도할 수 있다.
+        onError: (error) => addToast(revokeErrorMessage(error), { variant: 'error' }),
+      },
+    );
+  }
+
+  return (
+    <>
       <ConfirmDialog
-        open={revokeTarget !== null}
+        open
         title="가입 링크를 폐기할까요?"
-        description={
-          revokeTarget === null
-            ? undefined
-            : `${joinCodeKindLabel(revokeTarget)} · 폐기하면 이 링크로는 더 이상 가입할 수 없습니다. 이미 접수된 요청은 그대로 남습니다.`
-        }
+        description={`${joinCodeKindLabel(joinCode)} · 폐기하면 이 링크로는 더 이상 가입할 수 없습니다. 이미 접수된 요청은 그대로 남습니다.`}
         confirmLabel="강제 폐기"
         isPending={forceRevoke.isPending}
         busyLabel="가입 링크 폐기 중"
         confirmDisabled={reason.trim() === ''}
         onConfirm={confirmRevoke}
-        onCancel={closeDialog}
-        onCloseAutoFocus={handleDialogCloseFocus}
+        onCancel={requestClose}
+        onCloseAutoFocus={onCloseAutoFocus}
       >
         <DoubleTapGuard />
         <div>
@@ -287,6 +315,7 @@ export function AdminClubJoinCodesTable({ clubId, highlightJoinCodeId = null }: 
           </div>
         </div>
       </ConfirmDialog>
+      {closeDialogs}
     </>
   );
 }
