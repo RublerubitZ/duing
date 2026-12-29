@@ -38,7 +38,12 @@ export function RoundMemberSheet({ member, roundStatus, onManualAssign, onExclud
           />
         )}
         {canExclude && (
-          <ActionItem label="제외" result="이 라운드에서 빠지고 대기열로 돌아갑니다" danger onClick={onExclude} />
+          <ActionItem
+            label="제외"
+            result="이 라운드에서 빠지고 대기열로 돌아갑니다. 지원자에게 알림은 가지 않습니다"
+            danger
+            onClick={onExclude}
+          />
         )}
       </div>
     </ActionSheet>

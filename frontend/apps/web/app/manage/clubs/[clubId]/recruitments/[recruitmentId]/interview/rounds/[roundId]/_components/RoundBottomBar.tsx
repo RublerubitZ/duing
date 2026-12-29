@@ -3,37 +3,41 @@
 import Link from 'next/link';
 import { Ellipsis } from 'lucide-react';
 
-import type { InterviewRoundStatus } from '@duing/types';
+import type { InterviewRoundDetail } from '@duing/types';
 
+import { DoubleTapGuard } from '@/app/_lib/doubleTapGuard';
 import { toRoute } from '@/app/_lib/route';
 import { ButtonSpinner } from '@/components/loading/Spinner';
 
+import { remindableCount } from '../_lib/roundProgress';
 import { ROUND_CONFIRM_BUTTON_ID } from './RoundStatusBanner';
 
 type Props = {
-  status: InterviewRoundStatus;
+  detail: InterviewRoundDetail;
   clubId: number;
   recruitmentId: number;
-  /** 남은 면접 대상이 없는 초안은 이어 쓸 수 없다 — 버튼 이름이 정리하기로 바뀐다. */
-  hasNoMembers: boolean;
+  onRemind: () => void;
   onAutoAssign: () => void;
   onConfirm: () => void;
   onOpenManage: () => void;
-  remindPending: boolean;
+  isReminding: boolean;
 };
 
 /** 모바일(768px 미만) 아래 고정 바 — 지금 단계에서 할 일과 라운드 관리(⋯). 끝난 라운드에는 그리지 않는다. */
 export function RoundBottomBar({
-  status,
+  detail,
   clubId,
   recruitmentId,
-  hasNoMembers,
+  onRemind,
   onAutoAssign,
   onConfirm,
   onOpenManage,
-  remindPending,
+  isReminding,
 }: Props) {
+  const { status, counts } = detail;
   const isAssigning = status === 'ASSIGNING';
+  // 마감 전이고 아직 답하지 않은 사람이 있으면 기다리는 일이 먼저다.
+  const remindCount = status === 'COLLECTING' ? remindableCount(detail) : 0;
 
   return (
     <div
@@ -42,6 +46,8 @@ export function RoundBottomBar({
       data-bottom-bar
       className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-paper pb-[env(safe-area-inset-bottom)]"
     >
+      {/* 다시 알리기는 누르면 바로 나간다 — 보내기 시작·끝난 직후와, 다른 버튼이던 자리에 막 나타났을 때의 누름을 삼킨다. */}
+      {status === 'COLLECTING' && <DoubleTapGuard key={`${remindCount > 0}-${isReminding}`} />}
       {/* 320px 에서도 버튼 글이 낱말 중간에서 꺾이지 않게 좌우 여백을 줄인다 */}
       <div className="mx-auto flex max-w-3xl gap-2 px-4 py-3 [&>.btn]:whitespace-nowrap [&>.btn]:px-2">
         <button
@@ -51,16 +57,30 @@ export function RoundBottomBar({
           onClick={onOpenManage}
           className="grid h-12 w-12 shrink-0 place-items-center rounded-md border border-line text-charcoal-2 hover:border-sage focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
         >
-          {remindPending ? <ButtonSpinner /> : <Ellipsis size={20} aria-hidden />}
+          <Ellipsis size={20} aria-hidden />
         </button>
-        <span role="status" className="sr-only">{remindPending ? '재알림 보내는 중' : null}</span>
+        <span role="status" className="sr-only">{isReminding ? '재알림 보내는 중' : null}</span>
         {status === 'DRAFT' ? (
           <Link
             href={toRoute(`/manage/clubs/${clubId}/recruitments/${recruitmentId}/interview/rounds/new`)}
             className="btn btn-primary min-h-12 flex-1"
           >
-            {hasNoMembers ? '정리하기' : '이어서 작성'}
+            {/* 남은 면접 대상이 없는 초안은 이어 쓸 수 없다. */}
+            {counts.totalMemberCount === 0 ? '정리하기' : '이어서 작성'}
           </Link>
+        ) : remindCount > 0 ? (
+          <button
+            type="button"
+            // 잠겼다 풀리는 버튼이라 disabled 로 초점을 떨어뜨리지 않는다.
+            aria-disabled={isReminding || undefined}
+            onClick={() => {
+              if (!isReminding) onRemind();
+            }}
+            className="btn btn-primary min-h-12 flex-1 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+          >
+            {isReminding && <ButtonSpinner />}
+            {remindCount}명에게 다시 알리기
+          </button>
         ) : (
           <button
             type="button"
@@ -68,7 +88,7 @@ export function RoundBottomBar({
             onClick={onAutoAssign}
             className={isAssigning ? 'btn btn-secondary min-h-12 flex-1' : 'btn btn-primary min-h-12 flex-1'}
           >
-            자동배정 실행
+            {isAssigning ? '자동배정 실행' : '시간 정하기'}
           </button>
         )}
         {isAssigning && (

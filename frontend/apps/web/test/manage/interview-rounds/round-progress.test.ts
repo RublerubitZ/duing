@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import type { InterviewRoundDetail, InterviewRoundDetailMember, InterviewRoundStatus } from '@duing/types';
+import type { InterviewRoundDetail, InterviewRoundDetailMember, InterviewRoundDetailSlot, InterviewRoundStatus } from '@duing/types';
 
 import {
   activeMembers,
   assignedMembers,
+  busyNotice,
+  busySlots,
   cancelNoticeCount,
   deadlineText,
 } from '@/app/manage/clubs/[clubId]/recruitments/[recruitmentId]/interview/rounds/[roundId]/_lib/roundProgress';
@@ -56,5 +58,34 @@ describe('마감까지 남은 날', () => {
     ['다음 날', '2027-01-03T00:00:00', '2027-01-04T00:00:00+09:00', { state: 'passed', daysLeft: -1, dateTime: '1월 3일 (일) 00:00' }],
   ])('%s', (_case, deadline, now, expected) => {
     expect(deadlineText(deadline, new Date(now))).toEqual(expected);
+  });
+});
+
+const slot = (slotId: number, startTime: string, overrides: Partial<InterviewRoundDetailSlot> = {}): InterviewRoundDetailSlot => ({
+  slotId, startTime: `${startTime}:00`, endTime: `${startTime.slice(0, 14)}59:00`, capacity: 2, selectedCount: 0, assignedCount: 0, ...overrides,
+});
+
+describe('몰린 시간', () => {
+  it('정원의 두 배를 넘게 고른 시간만, 많이 고른 순으로 두 개까지 고른다', () => {
+    const slots = [
+      slot(1, '2027-01-05T17:00', { selectedCount: 5 }),
+      slot(2, '2027-01-05T17:30', { selectedCount: 9 }),
+      slot(3, '2027-01-05T18:00', { selectedCount: 4 }),
+      slot(4, '2027-01-05T18:30', { selectedCount: 8, capacity: 4 }),
+      slot(5, '2027-01-05T19:00', { selectedCount: 6 }),
+    ];
+    expect(busySlots(slots).map(({ slotId }) => slotId)).toEqual([2, 5]);
+  });
+
+  const busy = (slotId: number, startTime: string, selectedCount: number) => slot(slotId, startTime, { selectedCount });
+  it.each([
+    ['없음', [slot(1, '2027-01-05T17:00', { selectedCount: 4 })], null],
+    ['하나', [busy(1, '2027-01-05T17:00', 5)], '5일 17:00에'],
+    ['같은 날 둘', [busy(1, '2027-01-05T17:30', 9), busy(2, '2027-01-05T18:00', 8)], '5일 17:30과 18:00에'],
+    ['정각은 와로 잇는다', [busy(1, '2027-01-05T17:30', 8), busy(2, '2027-01-05T18:00', 9)], '5일 18:00와 17:30에'],
+    ['다른 날 둘', [busy(1, '2027-01-05T17:30', 9), busy(2, '2027-01-06T18:00', 8)], '5일 17:30과 6일 18:00에'],
+    ['해를 넘김', [busy(1, '2026-12-31T17:30', 9), busy(2, '2027-01-01T18:00', 8)], '12월 31일 17:30과 1월 1일 18:00에'],
+  ])('안내 — %s', (_case, slots, when) => {
+    expect(busyNotice(slots)).toBe(when && `${when} 몰렸습니다. 시간을 더 열면 더 많이 배정할 수 있습니다.`);
   });
 });

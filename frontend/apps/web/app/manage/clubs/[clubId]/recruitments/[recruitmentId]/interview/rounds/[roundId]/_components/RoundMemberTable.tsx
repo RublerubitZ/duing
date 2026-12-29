@@ -50,27 +50,7 @@ export function RoundMemberTable({ detail, onExclude, onManualAssign, onOpenActi
           const memberBadge = roundMemberBadge(member);
 
           if (isBelowMd) {
-            const selectedCount = `선택 ${member.selectedSlotCount}개`;
-            // 배정을 하기 전 단계에서는 '배정 없음'이 당연하다 — 고른 수만 적는다.
-            const canHaveAssignment = status === 'ASSIGNING' || status === 'SCHEDULED';
-            return (
-              <MobileMemberRow
-                key={member.memberId}
-                member={member}
-                roundStatus={status}
-                badge={
-                  member.unresponded ? { label: '미응답', className: 'bg-warm/20 text-warm-deep' } : memberBadge
-                }
-                className={cn('px-4', member.unresponded && 'bg-warm/10')}
-                onOpenActions={onOpenActions}
-              >
-                {assignedSlot
-                  ? formatSlotRange(assignedSlot.startTime, assignedSlot.endTime)
-                  : canHaveAssignment
-                    ? `배정 없음 · ${selectedCount}`
-                    : selectedCount}
-              </MobileMemberRow>
-            );
+            return <RoundMemberRow key={member.memberId} detail={detail} member={member} onOpenActions={onOpenActions} />;
           }
 
           const { assignLabel, blockedNote, canExclude } = roundMemberActions(status, member);
@@ -148,6 +128,35 @@ export function RoundMemberTable({ detail, onExclude, onManualAssign, onOpenActi
         })}
       </div>
     </div>
+  );
+}
+
+type RoundMemberRowProps = Pick<RoundMemberListProps, 'detail' | 'onOpenActions'> & {
+  member: InterviewRoundDetailMember;
+};
+
+/** 모바일 멤버 줄의 기본 모양 — 배정된 시간(없으면 고른 수)과 상태 배지. 표와 접이 목록이 함께 쓴다. */
+export function RoundMemberRow({ detail: { slots, status }, member, onOpenActions }: RoundMemberRowProps) {
+  const assignedSlot = slots.find((slot) => slot.slotId === member.assignedSlotId);
+  const selectedCount = `선택 ${member.selectedSlotCount}개`;
+  // 배정을 하기 전 단계에서는 '배정 없음'이 당연하다 — 고른 수만 적는다.
+  const canHaveAssignment = status === 'ASSIGNING' || status === 'SCHEDULED';
+  return (
+    <MobileMemberRow
+      member={member}
+      roundStatus={status}
+      badge={
+        member.unresponded ? { label: '미응답', className: 'bg-warm/20 text-warm-deep' } : roundMemberBadge(member)
+      }
+      className={cn('px-4', member.unresponded && 'bg-warm/10')}
+      onOpenActions={onOpenActions}
+    >
+      {assignedSlot
+        ? formatSlotRange(assignedSlot.startTime, assignedSlot.endTime)
+        : canHaveAssignment
+          ? `배정 없음 · ${selectedCount}`
+          : selectedCount}
+    </MobileMemberRow>
   );
 }
 

@@ -126,7 +126,7 @@ const actionPaths = () => requests.map((request) => request.path);
 describe('라운드 상세 모바일 — 단계마다 할 수 있는 일', () => {
   it.each([
     ['DRAFT', ['이어서 작성'], ['라운드 취소']],
-    ['COLLECTING', ['자동배정 실행'], ['재알림', '마감 연장', '라운드 취소']],
+    ['COLLECTING', ['1명에게 다시 알리기'], ['마감 연장', '응답 그만 받고 시간 정하기', '라운드 취소']],
     ['ASSIGNING', ['자동배정 실행', '확정'], ['라운드 취소']],
   ] as const)('%s — 아래 바와 라운드 관리 시트', async (status, barActions, manageItems) => {
     await renderRound(status);
@@ -198,6 +198,7 @@ describe('라운드 상세 모바일 — 한눈에 보는 글', () => {
 
   it('배정하기 전 단계에서는 배정 없음이라 하지 않고, 확정 라운드는 점 세 개로 안내한다', async () => {
     await renderRound('COLLECTING', { members: [MEMBERS[1]] });
+    tap(button('답한 사람 1명'));
     expect(screen.getByRole('group', { name: /^이준호/ })).toHaveTextContent('이준호 20269102선택 1개응답 완료');
     cleanup();
     await renderRound('SCHEDULED');
@@ -206,69 +207,13 @@ describe('라운드 상세 모바일 — 한눈에 보는 글', () => {
 });
 
 describe('라운드 상세 모바일 — 라운드 관리', () => {
-  it('재알림은 시트를 닫고 한 번 보내며, 결과를 토스트로 알린다', async () => {
-    await renderRound('COLLECTING');
-    tap(button('라운드 관리'));
-    expect(button(/^재알림/)).toHaveTextContent('아직 응답하지 않은 1명에게 다시 알립니다');
-    tap(button(/^재알림/));
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(await screen.findByText('재알림 발송 완료 — 1명')).toBeInTheDocument();
-    expect(actionPaths()).toEqual(['POST /leader/interview-rounds/30/remind']);
-  });
-
-  it('보내는 동안 다시 연 시트에서는 재알림을 누를 수 없고, 실패는 토스트로 알린다', async () => {
-    let release: () => void = () => {};
-    const gate = new Promise<void>((resolve) => { release = resolve; });
-    let remindCount = 0;
-    server.use(
-      http.post('*/leader/interview-rounds/30/remind', async () => {
-        remindCount += 1;
-        await gate;
-        return fail('알림을 보낼 대상이 없습니다.');
-      }),
-    );
-    await renderRound('COLLECTING');
-    tap(button('라운드 관리'));
-    tap(button(/^재알림/));
-    tap(button('라운드 관리'));
-    await waitFor(() => expect(button(/^재알림/)).toBeDisabled());
-    tap(button(/^재알림/));
-    release();
-    expect(await screen.findByText('알림을 보낼 대상이 없습니다.')).toBeInTheDocument();
-    expect(remindCount).toBe(1);
-  });
-
-  it('막 열린 시트는 두 번 두드린 누름을 재알림으로 받지 않는다', async () => {
-    await renderRound('COLLECTING');
-    tap(button('라운드 관리'));
-    fireEvent.click(button(/^재알림/));
-    await settle();
-    expect(requests).toEqual([]);
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
-  });
-
-  it('작성 중에 연 시트에 수집이 시작돼 재알림이 끼어들면 직후의 누름을 삼킨다', async () => {
-    const queryClient = await renderRound('DRAFT');
-    tap(button('라운드 관리'));
-    passDoubleTapWindow();
-    round = { ...round, status: 'COLLECTING' };
-    await act(() => queryClient.invalidateQueries());
-    fireEvent.click(await screen.findByRole('button', { name: /^재알림/ }));
-    await settle();
-    expect(requests).toEqual([]);
-  });
-
-  it('모두 응답했으면 재알림을 누를 수 없다', async () => {
-    await renderRound('COLLECTING', { counts: { ...COUNTS, respondedCount: 4, noAvailableSlotCount: 0, assignedCount: 0, invitedCount: 0 } });
-    tap(button('라운드 관리'));
-    expect(button(/^재알림/)).toBeDisabled();
-    expect(button(/^재알림/)).toHaveTextContent('모두 응답해 알릴 사람이 없습니다');
-  });
-
   it.each([
-    ['마감 연장', '저장', 'PATCH /leader/interview-rounds/30', '마감 일시가 연장되었습니다.'],
-    ['라운드 취소', '라운드 취소하기', 'POST /leader/interview-rounds/30/cancel', '라운드가 취소되었습니다.'],
-  ])('%s 은 취소하면 시트로 돌아오고, 성공하면 창과 시트가 함께 닫힌다', async (item, confirmLabel, path, toast) => {
+    [
+      '마감 연장', '연장하고 알리기', ['PATCH /leader/interview-rounds/30', 'POST /leader/interview-rounds/30/remind'],
+      '마감 일시가 연장되었습니다. 재알림 발송 완료 — 1명',
+    ],
+    ['라운드 취소', '라운드 취소하기', ['POST /leader/interview-rounds/30/cancel'], '라운드가 취소되었습니다.'],
+  ])('%s 은 취소하면 시트로 돌아오고, 성공하면 창과 시트가 함께 닫힌다', async (item, confirmLabel, paths, toast) => {
     await renderRound('COLLECTING');
     tap(button('라운드 관리'));
     tap(button(new RegExp(`^${item}`)));
@@ -278,7 +223,7 @@ describe('라운드 상세 모바일 — 라운드 관리', () => {
     tap(button(confirmLabel));
     expect(await screen.findByText(toast)).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(actionPaths()).toEqual([path]);
+    expect(actionPaths()).toEqual(paths);
   });
 
   it('라운드 취소에 성공해 바가 사라지면 포커스는 맨 위 카드로 간다', async () => {
@@ -426,27 +371,27 @@ describe('라운드 상세 모바일 — 면접 슬롯', () => {
     expect(screen.queryByText(failure)).not.toBeInTheDocument();
   });
 
-  it('삭제에 성공하면 둘 다 닫히고, 줄이 사라진 뒤 포커스는 면접 슬롯 제목으로 간다', async () => {
+  it('삭제에 성공하면 둘 다 닫히고, 줄이 사라진 뒤 포커스는 면접 시간 제목으로 간다', async () => {
     await renderRound('COLLECTING');
     onSuccess = () => { round = { ...round, slots: round.slots.slice(0, 1) }; };
     openSlot();
     tap(button(/^슬롯 삭제/));
     tap(within(screen.getByRole('dialog', { name: '이 시간대를 삭제할까요?' })).getByRole('button', { name: '삭제' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    await waitFor(() => expect(screen.getByRole('heading', { name: '면접 슬롯' })).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole('heading', { name: '어느 시간이 몰리나요' })).toHaveFocus());
     expect(actionPaths()).toEqual(['DELETE /leader/interview-slots/2']);
   });
 
   it('배정 검토 중에는 슬롯을 고칠 수 없다', async () => {
     await renderRound('ASSIGNING');
     expect(screen.queryByRole('button', { name: /~ .* 관리$/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '슬롯 추가' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^(슬롯|시간) 추가$/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '추가 슬롯 생성' })).not.toBeInTheDocument();
   });
 
   it('슬롯 추가 시트를 연 사이 배정이 시작되면 시트를 닫고, 확정된 뒤에도 저절로 다시 뜨지 않는다', async () => {
     const queryClient = await renderRound('COLLECTING');
-    tap(button('슬롯 추가'));
+    tap(button('시간 추가'));
     for (const status of ['ASSIGNING', 'SCHEDULED'] as const) {
       round = { ...round, status };
       await act(() => queryClient.invalidateQueries());
@@ -460,7 +405,7 @@ describe('라운드 상세 모바일 — 면접 슬롯', () => {
     await renderRound('COLLECTING');
     failure = '겹치는 슬롯이 있습니다.';
     tap(button('추가 슬롯 생성'));
-    const sheet = screen.getByRole('dialog', { name: '슬롯 추가' });
+    const sheet = screen.getByRole('dialog', { name: '시간 추가' });
     const fill = (label: string, value: string) => fireEvent.change(within(sheet).getByLabelText(label), { target: { value } });
     fill('시작 날짜', '2027-01-06');
     fill('시작 시각', '18:00');
@@ -469,14 +414,14 @@ describe('라운드 상세 모바일 — 면접 슬롯', () => {
     expect(await within(sheet).findByRole('alert')).toHaveTextContent(failure);
 
     failure = null;
-    // 다시 초대되면 가능없음 카드가 통째로 사라진다 — 연 버튼이 없어져 포커스는 면접 슬롯 제목이 받는다.
+    // 다시 초대되면 가능없음 카드가 통째로 사라진다 — 연 버튼이 없어져 포커스는 면접 시간 제목이 받는다.
     onSuccess = () => {
       round = { ...round, counts: { ...round.counts, noAvailableSlotCount: 0 }, slots: [...round.slots, slot(3, 20)] };
     };
     tap(within(sheet).getByRole('button', { name: '슬롯 생성' }));
     expect(await screen.findByText('슬롯이 생성되었습니다. 1명에게 재초대가 발송되었습니다.')).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    await waitFor(() => expect(screen.getByRole('heading', { name: '면접 슬롯' })).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole('heading', { name: '어느 시간이 몰리나요' })).toHaveFocus());
   });
 });
 
@@ -583,36 +528,36 @@ describe('라운드 상세 모바일 — 사실대로 알리기', () => {
   const WAIT = '기다리면 더 많은 사람을 배정할 수 있습니다';
   it.each([
     {
-      why: '마감 전 — 답하지 않은 사람이 있음', now: '2027-01-01T12:00:00+09:00', counts: { invitedCount: 5, noAvailableSlotCount: 0 },
+      why: '마감 전 — 답하지 않은 사람이 있음', open: ['라운드 관리', /^응답 그만 받고 시간 정하기/], now: '2027-01-01T12:00:00+09:00', counts: { invitedCount: 5, noAvailableSlotCount: 0 },
       title: '응답을 그만 받고 시간을 정할까요?', wait: '더 기다리기',
       notices: [STOPS, `아직 답하지 않은 5명은 빠집니다 ${MANUAL}`, `마감까지 2일 남았습니다 ${WAIT}`],
     },
     {
-      why: '마감 당일 — 되는 시간 없는 사람도 있음', now: '2027-01-03T09:00:00+09:00', counts: { invitedCount: 5, noAvailableSlotCount: 3 },
+      why: '마감 당일 — 되는 시간 없는 사람도 있음', open: ['라운드 관리', /^응답 그만 받고 시간 정하기/], now: '2027-01-03T09:00:00+09:00', counts: { invitedCount: 5, noAvailableSlotCount: 3 },
       title: '응답을 그만 받고 시간을 정할까요?', wait: '더 기다리기',
       notices: [STOPS, `답하지 않은 5명과 되는 시간이 없는 3명은 빠집니다 ${MANUAL}`, `오늘 18:00 마감입니다 ${WAIT}`],
     },
     {
-      why: '모두 답함 — 되는 시간 없는 사람만', now: '2027-01-01T12:00:00+09:00', counts: { invitedCount: 0, noAvailableSlotCount: 3 },
+      why: '모두 답함 — 되는 시간 없는 사람만', open: ['시간 정하기'], now: '2027-01-01T12:00:00+09:00', counts: { invitedCount: 0, noAvailableSlotCount: 3 },
       title: '응답을 그만 받고 시간을 정할까요?', wait: '취소',
       notices: [STOPS, `되는 시간이 없는 3명은 빠집니다 ${MANUAL}`],
     },
     {
-      why: '모두 답함 — 빠질 사람 없음', now: '2027-01-01T12:00:00+09:00', counts: { invitedCount: 0, noAvailableSlotCount: 0 },
+      why: '모두 답함 — 빠질 사람 없음', open: ['시간 정하기'], now: '2027-01-01T12:00:00+09:00', counts: { invitedCount: 0, noAvailableSlotCount: 0 },
       title: '응답을 그만 받고 시간을 정할까요?', wait: '취소', notices: [STOPS],
     },
     {
-      why: '마감 뒤', now: '2027-01-04T12:00:00+09:00', deadlinePassed: true, counts: { invitedCount: 5, unrespondedCount: 5, noAvailableSlotCount: 0 },
+      why: '마감 뒤', open: ['시간 정하기'], now: '2027-01-04T12:00:00+09:00', deadlinePassed: true, counts: { invitedCount: 5, unrespondedCount: 5, noAvailableSlotCount: 0 },
       title: '시간을 정할까요?', wait: '취소', notices: [STOPS, `아직 답하지 않은 5명은 빠집니다 ${MANUAL}`],
     },
     {
-      why: '어제 받은 상세라 서버의 마감 지남이 아직 없음', now: '2027-01-04T12:00:00+09:00', counts: { invitedCount: 5, noAvailableSlotCount: 0 },
+      why: '어제 받은 상세라 서버의 마감 지남이 아직 없음', open: ['라운드 관리', /^응답 그만 받고 시간 정하기/], now: '2027-01-04T12:00:00+09:00', counts: { invitedCount: 5, noAvailableSlotCount: 0 },
       title: '응답을 그만 받고 시간을 정할까요?', wait: '취소', notices: [STOPS, `아직 답하지 않은 5명은 빠집니다 ${MANUAL}`],
     },
-  ])('자동배정 창 — $why', async ({ now, deadlinePassed = false, counts, title, wait, notices }) => {
+  ])('자동배정 창 — $why', async ({ open, now, deadlinePassed = false, counts, title, wait, notices }) => {
     vi.setSystemTime(new Date(now));
     await renderRound('COLLECTING', { deadlinePassed, counts: { ...COUNTS, ...counts } });
-    tap(button('자동배정 실행'));
+    for (const name of open) tap(button(name));
     const dialog = screen.getByRole('dialog', { name: title });
     expect(dialog).toHaveAttribute('data-bottom-bar');
     expect(within(dialog).getAllByRole('listitem').map((notice) => notice.textContent)).toEqual(notices);

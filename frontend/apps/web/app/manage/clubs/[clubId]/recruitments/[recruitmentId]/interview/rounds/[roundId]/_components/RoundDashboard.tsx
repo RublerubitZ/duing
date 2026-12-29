@@ -34,6 +34,7 @@ import { RoundStatusBanner, ROUND_CONFIRM_BUTTON_ID, ROUND_STATUS_BANNER_ID } fr
 import { RoundBottomBar } from './RoundBottomBar';
 import { RoundCountCards } from './RoundCountCards';
 import { RoundManageSheet } from './RoundManageSheet';
+import { RoundMemberFold } from './RoundMemberFold';
 import { RoundMemberSheet } from './RoundMemberSheet';
 import { RoundSummaryCard } from './RoundSummaryCard';
 import { RoundMemberTable, roundMemberRowId } from './RoundMemberTable';
@@ -74,11 +75,12 @@ function ExcludeDialog({
   isPending,
   errorMessage,
 }: ExcludeDialogProps) {
+  const isBelowMd = useIsBelowMd();
   return (
     <ConfirmDialog
       open
       title={`${memberName} 제외`}
-      description="제외된 지원자는 대기열로 복귀합니다. 계속하시겠습니까?"
+      description={`제외된 지원자는 대기열로 복귀합니다. ${isBelowMd ? '지원자에게 알림은 가지 않습니다. ' : ''}계속하시겠습니까?`}
       confirmLabel="제외하기"
       onConfirm={onConfirm}
       onCancel={onCancel}
@@ -93,10 +95,12 @@ function ExcludeDialog({
 
 // 포커스가 body 로 빠졌을 때만 그 요소(멤버 행·상태 배너)로 보낸다 — 공용 복귀가 돌려놓은 버튼이나 사용자가 옮긴 자리는 건드리지 않는다.
 // 멤버 행은 화면이 튀지 않게 그 자리에서 받고, 상태 배너는 [확정]을 누른 뒤 스크롤했거나 [라운드 취소](페이지 아래 동작 막대)를 눌러 화면 밖이면 보이게 한다.
+// 모바일은 처리한 사람의 행이 접힌 목록으로 옮겨 가 없을 수 있다 — 상태 배너가 대신 받되, 다음 사람을 이어서 보게 화면은 옮기지 않는다.
 function focusElementIfFocusLost(elementId: string) {
   const activeElement = document.activeElement;
   if (activeElement !== null && activeElement !== document.body) return;
-  document.getElementById(elementId)?.focus({ preventScroll: elementId !== ROUND_STATUS_BANNER_ID });
+  const focusTarget = document.getElementById(elementId) ?? document.getElementById(ROUND_STATUS_BANNER_ID);
+  focusTarget?.focus({ preventScroll: elementId !== ROUND_STATUS_BANNER_ID });
 }
 
 // ── RoundDashboard ───────────────────────────────────────────────────────────
@@ -131,6 +135,10 @@ export function RoundDashboard({ clubId, recruitmentId, roundId }: Props) {
   }
   if (isManageSheetOpen && (roundStatus === 'SCHEDULED' || roundStatus === 'CANCELLED')) setIsManageSheetOpen(false);
   if (isAddSlotsSheetOpen && (roundStatus === 'ASSIGNING' || roundStatus === 'CANCELLED')) setIsAddSlotsSheetOpen(false);
+
+  // 요청의 isPending 은 한 박자 늦게 그려진다 — 그 사이의 두 번째 누름까지 막게 누른 순간 잠근다(재알림은 서버에 횟수 제한이 없다).
+  const [isReminding, setIsReminding] = useState(false);
+  const [isExtending, setIsExtending] = useState(false);
 
   // 모달 내부 에러 — 전역 피드백으로 빠지지 않게 모달별 로컬 상태로 유지
   const [confirmDialogError, setConfirmDialogError] = useState<string | null>(null);
@@ -225,6 +233,7 @@ export function RoundDashboard({ clubId, recruitmentId, roundId }: Props) {
   const noticeCount = cancelNoticeCount(detail);
   const cancelNotice = noticeCount > 0 ? `${noticeCount}명에게 취소되었다는 알림이 가고, ` : '';
   const isNonTerminal = status !== 'SCHEDULED' && status !== 'CANCELLED';
+  const isCollectingOnMobile = isBelowMd && status === 'COLLECTING';
 
   // ── 핸들러 ────────────────────────────────────────────────────────────────
 
@@ -236,6 +245,7 @@ export function RoundDashboard({ clubId, recruitmentId, roundId }: Props) {
     autoAssignMutation.mutate(undefined, {
       onSuccess: (autoAssignResult) => {
         setShowAutoAssignDialog(false);
+        setIsManageSheetOpen(false);
         // unassignedMemberCount = 매칭 입력(RESPONDED) 중 고른 슬롯이 모두 차 못 받은 사람 수
         showFeedback({
           kind: 'success',
@@ -247,6 +257,7 @@ export function RoundDashboard({ clubId, recruitmentId, roundId }: Props) {
       },
       onError: (mutationError) => {
         setShowAutoAssignDialog(false);
+        setIsManageSheetOpen(false);
         const message =
           mutationError instanceof ApiError
             ? mutationError.message
@@ -312,43 +323,45 @@ export function RoundDashboard({ clubId, recruitmentId, roundId }: Props) {
     });
   };
 
-  const handleRemind = () => {
-    remindMutation.mutate(undefined, {
-      onSuccess: (result) => {
-        showFeedback({
-          kind: 'success',
-          text: `재알림 발송 완료 — ${result.notifiedMemberCount}명`,
-        });
-      },
-      onError: (remindError) => {
-        const message =
-          remindError instanceof ApiError
-            ? remindError.message
-            : '재알림 발송 중 오류가 발생했습니다.';
-        showFeedback({ kind: 'error', text: message });
-      },
-    });
+  const sendReminder = async (): Promise<FeedbackMessage> => {
+    setIsReminding(true);
+    try {
+      const { notifiedMemberCount } = await remindMutation.mutateAsync();
+      return { kind: 'success', text: `재알림 발송 완료 — ${notifiedMemberCount}명` };
+    } catch (remindError) {
+      return {
+        kind: 'error',
+        text: remindError instanceof ApiError ? remindError.message : '재알림 발송 중 오류가 발생했습니다.',
+      };
+    } finally {
+      setIsReminding(false);
+    }
   };
 
-  const handleExtendDeadline = (availabilityDeadline: string) => {
-    updateMutation.mutate(
-      { availabilityDeadline },
-      {
-        onSuccess: () => {
-          setShowExtendDeadlineModal(false);
-          setIsManageSheetOpen(false);
-          setExtendDeadlineError(null);
-          showFeedback({ kind: 'success', text: '마감 일시가 연장되었습니다.' });
-        },
-        onError: (updateError) => {
-          // 단축 거부 등 서버 메시지를 모달 내부 alert 로 노출
-          const message =
-            updateError instanceof ApiError
-              ? updateError.message
-              : '마감 연장 중 오류가 발생했습니다.';
-          setExtendDeadlineError(message);
-        },
-      },
+  const handleRemind = async () => showFeedback(await sendReminder());
+
+  const handleExtendDeadline = async (availabilityDeadline: string, shouldRemind: boolean) => {
+    setIsExtending(true);
+    setExtendDeadlineError(null);
+    try {
+      await updateMutation.mutateAsync({ availabilityDeadline });
+    } catch (updateError) {
+      // 단축 거부 등 서버 메시지를 모달 내부 alert 로 노출
+      setExtendDeadlineError(
+        updateError instanceof ApiError ? updateError.message : '마감 연장 중 오류가 발생했습니다.',
+      );
+      setIsExtending(false);
+      return;
+    }
+    // 연장은 이미 됐다 — 이어 보낸 재알림이 실패해도 창은 닫고, 알림만 다시 보내면 된다고 알린다.
+    const reminder = shouldRemind ? await sendReminder() : null;
+    setIsExtending(false);
+    setShowExtendDeadlineModal(false);
+    setIsManageSheetOpen(false);
+    showFeedback(
+      reminder?.kind === 'error'
+        ? { kind: 'error', text: '마감은 늘렸지만 알림을 보내지 못했습니다. 다시 알리기를 눌러 주세요.' }
+        : { kind: 'success', text: ['마감 일시가 연장되었습니다.', reminder?.text].filter(Boolean).join(' ') },
     );
   };
 
@@ -432,6 +445,8 @@ export function RoundDashboard({ clubId, recruitmentId, roundId }: Props) {
     if (status === 'SCHEDULED') void detailQuery.refetch();
   };
 
+  const openMemberSheet = (member: InterviewRoundDetailMember) => setSheetMemberId(member.memberId);
+
   const openExtendDeadlineModal = () => {
     setExtendDeadlineError(null);
     setShowExtendDeadlineModal(true);
@@ -507,26 +522,52 @@ export function RoundDashboard({ clubId, recruitmentId, roundId }: Props) {
             detail={detail}
             onExclude={setExcludeTarget}
             onManualAssign={openAssignDialog}
-            onOpenActions={(member) => setSheetMemberId(member.memberId)}
+            onOpenActions={openMemberSheet}
             onAddSlots={() => setIsAddSlotsSheetOpen(true)}
           />
         )}
 
-        {/* 멤버 테이블 */}
-        <RoundMemberTable
-          detail={detail}
-          onExclude={setExcludeTarget}
-          onManualAssign={openAssignDialog}
-          onOpenActions={(member) => setSheetMemberId(member.memberId)}
-        />
+        {/* 멤버 테이블 — 모바일에서 응답을 모으는 동안은 슬롯 아래의 접이 목록이 대신한다 */}
+        {!isCollectingOnMobile && (
+          <RoundMemberTable
+            detail={detail}
+            onExclude={setExcludeTarget}
+            onManualAssign={openAssignDialog}
+            onOpenActions={openMemberSheet}
+          />
+        )}
 
-        {/* 슬롯 섹션 */}
+        {/* 슬롯 섹션 — 폭·단계가 바뀌어도 이 자리에 둔다. 옮기면 다시 마운트돼 열어 둔 시트와 적던 값이 사라진다. */}
         <RoundSlotsSection
           detail={detail}
           onSlotsCreated={handleSlotsCreated}
           isAddSheetOpen={isAddSlotsSheetOpen}
           onAddSheetOpenChange={setIsAddSlotsSheetOpen}
         />
+
+        {isCollectingOnMobile && (
+          <>
+            <RoundMemberFold
+              title="아직 답하지 않은 사람"
+              members={detail.members.filter((member) => member.status === 'INVITED')}
+              defaultOpen
+              detail={detail}
+              onOpenActions={openMemberSheet}
+            />
+            <RoundMemberFold
+              title="답한 사람"
+              members={detail.members.filter((member) => member.status === 'RESPONDED')}
+              detail={detail}
+              onOpenActions={openMemberSheet}
+            />
+            <RoundMemberFold
+              title="빠진 사람"
+              members={detail.members.filter((member) => member.status === 'EXCLUDED')}
+              detail={detail}
+              onOpenActions={openMemberSheet}
+            />
+          </>
+        )}
 
         {/* 액션 바 — 비터미널 상태(모바일은 아래 고정 바의 ⋯) */}
         {isNonTerminal && !isBelowMd && (
@@ -568,14 +609,14 @@ export function RoundDashboard({ clubId, recruitmentId, roundId }: Props) {
 
       {isBelowMd && isNonTerminal && (
         <RoundBottomBar
-          status={status}
+          detail={detail}
           clubId={clubId}
           recruitmentId={recruitmentId}
-          hasNoMembers={counts.totalMemberCount === 0}
+          onRemind={handleRemind}
           onAutoAssign={handleAutoAssign}
           onConfirm={() => setShowConfirmDialog(true)}
           onOpenManage={() => setIsManageSheetOpen(true)}
-          remindPending={remindMutation.isPending}
+          isReminding={isReminding}
         />
       )}
 
@@ -584,12 +625,8 @@ export function RoundDashboard({ clubId, recruitmentId, roundId }: Props) {
       {isManageSheetOpen && (
         <RoundManageSheet
           detail={detail}
-          remindPending={remindMutation.isPending}
-          onRemind={() => {
-            setIsManageSheetOpen(false);
-            handleRemind();
-          }}
           onExtendDeadline={openExtendDeadlineModal}
+          onAutoAssign={handleAutoAssign}
           onCancelRound={() => setShowCancelDialog(true)}
           onClose={() => setIsManageSheetOpen(false)}
         />
@@ -688,12 +725,13 @@ export function RoundDashboard({ clubId, recruitmentId, roundId }: Props) {
       {showExtendDeadlineModal && (
         <ExtendDeadlineModal
           currentDeadline={detail.availabilityDeadline}
+          pendingCount={counts.invitedCount}
           onSave={handleExtendDeadline}
           onCancel={() => {
             setShowExtendDeadlineModal(false);
             setExtendDeadlineError(null);
           }}
-          isPending={updateMutation.isPending}
+          isPending={isExtending}
           errorMessage={extendDeadlineError}
         />
       )}
