@@ -168,6 +168,9 @@ function CandidateQueueSection({ clubId, recruitmentId }: CandidateQueueSectionP
 
   const candidates = candidatesQuery.data ?? [];
   const previewCandidates = candidates.slice(0, 5);
+  // 모바일은 이름만 잇는다 — 이름이 같은 지원자가 있을 때만 학번으로 가른다.
+  const isNameShared = (userName: string) =>
+    candidates.filter((candidate) => candidate.userName === userName).length > 1;
 
   return (
     <div className="rounded-xl bg-white px-5 py-4 forced-colors:border max-md:p-4">
@@ -197,7 +200,9 @@ function CandidateQueueSection({ clubId, recruitmentId }: CandidateQueueSectionP
         <p className="text-sm text-charcoal-3">대기 중인 지원자가 없습니다</p>
       ) : isBelowMd ? (
         <p className="break-keep text-[13px] leading-relaxed text-charcoal-2 [overflow-wrap:anywhere]">
-          {previewCandidates.map((candidate) => candidate.userName).join(', ')}
+          {previewCandidates
+            .map(({ userName, studentId }) => (isNameShared(userName) ? `${userName}(${studentId})` : userName))
+            .join(', ')}
           {candidates.length > 5 && ` 외 ${candidates.length - 5}명`}
         </p>
       ) : (
