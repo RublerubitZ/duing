@@ -194,7 +194,7 @@ describe('오픈일 설정 — 모바일', () => {
   it('저장이 거절되면 두 창을 그대로 두고, 취소하면 적던 날짜가 있는 시트로 돌아온다', async () => {
     server.use(
       http.patch('*/admin/facilities/:facilityId/booking-open-date', () =>
-        HttpResponse.json({ ok: false, message: '마감일은 오픈일보다 빠를 수 없습니다.', data: null }, { status: 400 }),
+        HttpResponse.json({ ok: false, message: '예약 마감일은 오픈일보다 빠를 수 없습니다.', data: null }, { status: 400 }),
       ),
     );
     renderTab();
@@ -204,7 +204,7 @@ describe('오픈일 설정 — 모바일', () => {
     await confirmButton();
     passDoubleTapWindow();
     fireEvent.click(await confirmButton());
-    expect(await screen.findByText('마감일은 오픈일보다 빠를 수 없습니다.')).toBeInTheDocument();
+    expect(await screen.findByText('예약 마감일은 오픈일보다 빠를 수 없습니다.')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: '취소' }));
     await waitFor(() => expect(screen.queryByRole('button', { name: '확인' })).not.toBeInTheDocument());

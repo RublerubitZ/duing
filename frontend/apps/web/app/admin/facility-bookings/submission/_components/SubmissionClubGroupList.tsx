@@ -98,7 +98,6 @@ export function SubmissionClubGroupList({ bookings, selection, onToggleSelect, o
                   </p>
                   <ul>
                     {facilityGroup.bookings.map((booking) => {
-                      const visual = submissionBlockVisual(booking);
                       if (isBelowMd) {
                         return (
                           <MobileBookingRow
@@ -111,6 +110,7 @@ export function SubmissionClubGroupList({ bookings, selection, onToggleSelect, o
                           />
                         );
                       }
+                      const visual = submissionBlockVisual(booking);
                       return (
                         <li key={booking.bookingId} className="flex flex-wrap items-center gap-2 border-b border-line/40 px-3 py-2 text-sm last:border-b-0">
                           <input
