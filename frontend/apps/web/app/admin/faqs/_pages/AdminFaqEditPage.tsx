@@ -61,6 +61,7 @@ export function AdminFaqEditPage() {
         <h1 className="text-[20px] font-bold text-ink">FAQ 수정</h1>
       </header>
       <FaqForm
+        mode="edit"
         initialState={initialState}
         submitLabel="수정 저장"
         isSubmitting={updateMutation.isPending}

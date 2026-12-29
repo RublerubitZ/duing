@@ -9,9 +9,11 @@ import {
   isGlobalEventCategory,
 } from '../_lib/categoryLabels';
 import type { GlobalEventFormState } from '../_lib/parseGlobalEventFormState';
+import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
 import { useUnsavedChangesGuard } from '@/app/_lib/useUnsavedChangesGuard';
 import { ButtonSpinner } from '@/components/loading/Spinner';
 import { ImageUploader } from '../../../_components/ImageUploader';
+import { AdminBottomBar } from '../../_components/AdminBottomBar';
 
 const FORM_STATE_KEYS = [
   'title',
@@ -46,6 +48,7 @@ export function AdminGlobalEventForm({
   errorMessage,
 }: Props) {
   const [state, setState] = useState<GlobalEventFormState>(initialState);
+  const isBelowMd = useIsBelowMd();
 
   // 새로고침·다른 메뉴로 나가기 전에 묻는다. 저장에 성공하면 페이지가 이동하므로 기준은 처음 값 하나면 된다.
   const snapshot = JSON.stringify(state);
@@ -82,13 +85,15 @@ export function AdminGlobalEventForm({
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
       <Field label="표지 이미지 (선택)" error={fieldErrors.coverImageUrl}>
-        <ImageUploader
-          value={state.coverImageUrl}
-          onChange={(url) => update('coverImageUrl', url)}
-          purpose="GLOBAL_EVENT_COVER"
-          placeholder="표지 이미지를 업로드하세요 (선택)"
-          altText="표지 이미지"
-        />
+        <div className="max-md:[&_button]:min-h-11 max-md:[&_button]:min-w-11">
+          <ImageUploader
+            value={state.coverImageUrl}
+            onChange={(url) => update('coverImageUrl', url)}
+            purpose="GLOBAL_EVENT_COVER"
+            placeholder="표지 이미지를 업로드하세요 (선택)"
+            altText="표지 이미지"
+          />
+        </div>
       </Field>
 
       <Field label="카테고리" error={fieldErrors.category}>
@@ -105,7 +110,7 @@ export function AdminGlobalEventForm({
               update('category', next);
             }
           }}
-          className="w-full px-3.5 py-2 rounded-md border border-field bg-paper text-[14px]"
+          className="w-full px-3.5 py-2 rounded-md border border-field bg-paper text-[14px] max-md:min-h-11"
         >
           <option value="" disabled hidden>
             카테고리 선택
@@ -130,7 +135,7 @@ export function AdminGlobalEventForm({
           required
           value={state.title}
           onChange={(changeEvent) => update('title', changeEvent.target.value)}
-          className="w-full px-3.5 py-2 rounded-md border border-field bg-paper text-[14px]"
+          className="w-full px-3.5 py-2 rounded-md border border-field bg-paper text-[14px] max-md:min-h-11"
         />
       </Field>
 
@@ -141,7 +146,7 @@ export function AdminGlobalEventForm({
             required
             value={state.startAt}
             onChange={(changeEvent) => update('startAt', changeEvent.target.value)}
-            className="w-full px-3.5 py-2 rounded-md border border-field bg-paper text-[14px]"
+            className="w-full px-3.5 py-2 rounded-md border border-field bg-paper text-[14px] max-md:min-h-11"
           />
         </Field>
         <Field label="종료 일시" error={fieldErrors.endAt}>
@@ -150,7 +155,7 @@ export function AdminGlobalEventForm({
             required
             value={state.endAt}
             onChange={(changeEvent) => update('endAt', changeEvent.target.value)}
-            className="w-full px-3.5 py-2 rounded-md border border-field bg-paper text-[14px]"
+            className="w-full px-3.5 py-2 rounded-md border border-field bg-paper text-[14px] max-md:min-h-11"
           />
         </Field>
       </div>
@@ -161,7 +166,7 @@ export function AdminGlobalEventForm({
           maxLength={200}
           value={state.location}
           onChange={(changeEvent) => update('location', changeEvent.target.value)}
-          className="w-full px-3.5 py-2 rounded-md border border-field bg-paper text-[14px]"
+          className="w-full px-3.5 py-2 rounded-md border border-field bg-paper text-[14px] max-md:min-h-11"
         />
       </Field>
 
@@ -172,7 +177,7 @@ export function AdminGlobalEventForm({
           placeholder="https://..."
           value={state.linkUrl}
           onChange={(changeEvent) => update('linkUrl', changeEvent.target.value)}
-          className="w-full px-3.5 py-2 rounded-md border border-field bg-paper text-[14px]"
+          className="w-full px-3.5 py-2 rounded-md border border-field bg-paper text-[14px] max-md:min-h-11"
         />
       </Field>
 
@@ -186,21 +191,31 @@ export function AdminGlobalEventForm({
         />
       </Field>
 
-      {errorMessage && (
-        <p className="rounded-md bg-coral/10 border border-coral/40 px-3 py-2 text-[13px] text-coral-deep">
-          {errorMessage}
-        </p>
+      {isBelowMd ? (
+        <AdminBottomBar label="이벤트 저장" error={errorMessage}>
+          <button type="submit" disabled={isSubmitting} className="btn btn-primary">
+            {isSubmitting && <ButtonSpinner />}
+            {submitLabel}
+          </button>
+        </AdminBottomBar>
+      ) : (
+        <>
+          {errorMessage && (
+            <p className="rounded-md bg-coral/10 border border-coral/40 px-3 py-2 text-[13px] text-coral-deep">
+              {errorMessage}
+            </p>
+          )}
+          <div className="flex justify-end">
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-ink text-paper text-[13.5px] font-semibold disabled:opacity-60"
+            >
+              {isSubmitting && <ButtonSpinner />}{submitLabel}
+            </button>
+          </div>
+        </>
       )}
-
-      <div className="flex justify-end">
-        <button
-          type="submit"
-          disabled={isSubmitting}
-          className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-ink text-paper text-[13.5px] font-semibold disabled:opacity-60"
-        >
-          {isSubmitting && <ButtonSpinner />}{submitLabel}
-        </button>
-      </div>
       {leaveDialog}
     </form>
   );

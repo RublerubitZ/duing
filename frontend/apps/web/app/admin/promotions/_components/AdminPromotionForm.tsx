@@ -11,9 +11,11 @@ import type {
   UpdatePromotionPayload,
 } from '@duing/types';
 import { ImageUploader } from '../../../_components/ImageUploader';
+import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
 import { useUnsavedChangesGuard } from '@/app/_lib/useUnsavedChangesGuard';
 import { ButtonSpinner } from '@/components/loading/Spinner';
 import { PALETTE_OPTIONS, PROMOTION_PALETTE } from '../../../_lib/promotionPalette';
+import { AdminBottomBar } from '../../_components/AdminBottomBar';
 import { ClubSelector } from './ClubSelector';
 import { NoticeSelector } from './NoticeSelector';
 import { Check } from 'lucide-react';
@@ -123,6 +125,8 @@ function buildInitialState(initialValues?: AdminPromotionSummary): FormState {
 
 export function AdminPromotionForm(props: Props) {
   const { mode, isSubmitting, errorMessage } = props;
+  const isBelowMd = useIsBelowMd();
+  const submitLabel = mode === 'create' ? '배너 등록' : '수정 저장';
   const [state, setState] = useState<FormState>(() =>
     buildInitialState(mode === 'edit' ? props.initialValues : undefined),
   );
@@ -281,12 +285,12 @@ export function AdminPromotionForm(props: Props) {
   const hasBannerImage = state.bannerImageUrl.trim().length > 0;
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-6">
+    <form onSubmit={handleSubmit} className="space-y-6 max-md:flex max-md:flex-col max-md:gap-6 max-md:space-y-0">
       {/* 배너 유형 (모드 선택) — 가장 먼저 결정해야 다른 필드 의미가 정해진다. */}
       <div className="space-y-2">
         <span className="block text-[12.5px] font-semibold text-charcoal-2">배너 유형</span>
-        <div className="flex flex-col gap-2 text-[13.5px]">
-          <label className="inline-flex items-start gap-2">
+        <div className="flex flex-col gap-2 text-[13.5px] max-md:gap-0 max-md:divide-y max-md:divide-line max-md:rounded-lg max-md:bg-paper max-md:px-4 max-md:forced-colors:border">
+          <label className="inline-flex items-start gap-2 max-md:py-3">
             <input
               type="radio"
               name="renderMode"
@@ -299,7 +303,7 @@ export function AdminPromotionForm(props: Props) {
               <div className="text-charcoal-3 text-[12px]">제목/부제목/CTA/팔레트를 자동 조합해 렌더링합니다.</div>
             </div>
           </label>
-          <label className="inline-flex items-start gap-2">
+          <label className="inline-flex items-start gap-2 max-md:py-3">
             <input
               type="radio"
               name="renderMode"
@@ -334,7 +338,7 @@ export function AdminPromotionForm(props: Props) {
           value={state.title}
           onChange={(event) => update('title', event.target.value)}
           required
-          className="w-full px-3.5 py-2 rounded-md border border-field bg-paper text-[14px]"
+          className="w-full px-3.5 py-2 rounded-md border border-field bg-paper text-[14px] max-md:min-h-11"
         />
         {state.renderMode === 'FULL_BLEED_IMAGE' && (
           <p className="mt-1 text-[12px] text-charcoal-3">
@@ -352,7 +356,7 @@ export function AdminPromotionForm(props: Props) {
               value={state.tag}
               onChange={(event) => update('tag', event.target.value)}
               placeholder="EVENT · 9.25 — 9.27"
-              className="w-full px-3.5 py-2 rounded-md border border-field bg-paper text-[14px]"
+              className="w-full px-3.5 py-2 rounded-md border border-field bg-paper text-[14px] max-md:min-h-11"
             />
           </Field>
 
@@ -363,7 +367,7 @@ export function AdminPromotionForm(props: Props) {
               value={state.subtitle}
               onChange={(event) => update('subtitle', event.target.value)}
               placeholder="67개 동아리 · 80개 부스 · 중앙광장"
-              className="w-full px-3.5 py-2 rounded-md border border-field bg-paper text-[14px]"
+              className="w-full px-3.5 py-2 rounded-md border border-field bg-paper text-[14px] max-md:min-h-11"
             />
           </Field>
 
@@ -375,7 +379,7 @@ export function AdminPromotionForm(props: Props) {
                 value={state.ctaLabel}
                 onChange={(event) => update('ctaLabel', event.target.value)}
                 placeholder="박람회 자세히 보기"
-                className="w-full px-3.5 py-2 rounded-md border border-field bg-paper text-[14px]"
+                className="w-full px-3.5 py-2 rounded-md border border-field bg-paper text-[14px] max-md:min-h-11"
               />
             </Field>
             <Field label="이모지 (선택, 1자 권장)">
@@ -385,14 +389,14 @@ export function AdminPromotionForm(props: Props) {
                 value={state.emoji}
                 onChange={(event) => update('emoji', event.target.value)}
                 placeholder="🍂"
-                className="w-full px-3.5 py-2 rounded-md border border-field bg-paper text-[14px]"
+                className="w-full px-3.5 py-2 rounded-md border border-field bg-paper text-[14px] max-md:min-h-11"
               />
             </Field>
           </div>
         </>
       )}
 
-      <div>
+      <div className="max-md:[&_button]:min-h-11 max-md:[&_button]:min-w-11">
         <span className="block text-[12.5px] font-semibold text-charcoal-2 mb-1.5">배너 이미지 (선택)</span>
         <ImageUploader
           value={state.bannerImageUrl}
@@ -421,7 +425,7 @@ export function AdminPromotionForm(props: Props) {
           value={state.imageAltText}
           onChange={(event) => update('imageAltText', event.target.value)}
           placeholder="2026 AI 학과 해커톤 참가자 모집"
-          className="w-full px-3.5 py-2 rounded-md border border-field bg-paper text-[14px]"
+          className="w-full px-3.5 py-2 rounded-md border border-field bg-paper text-[14px] max-md:min-h-11"
         />
         <p className="mt-1 text-[12px] text-charcoal-3">
           이미지가 보이지 않을 때 대신 보여주거나 읽어주는 설명입니다.
@@ -458,14 +462,14 @@ export function AdminPromotionForm(props: Props) {
       {/* 연결 대상 라디오 */}
       <div className="space-y-2">
         <span className="block text-[12.5px] font-semibold text-charcoal-2">연결 대상</span>
-        <div className="flex flex-col gap-2 text-[13.5px]">
+        <div className="flex flex-col gap-2 text-[13.5px] max-md:gap-0 max-md:divide-y max-md:divide-line max-md:rounded-lg max-md:bg-paper max-md:px-4 max-md:forced-colors:border">
           {([
             { type: 'NONE' as const, label: '연결 안 함 — 클릭 불가 배너' },
             { type: 'URL' as const, label: '외부/내부 URL' },
             { type: 'NOTICE' as const, label: '공지 연결' },
             { type: 'CLUB' as const, label: '동아리 연결' },
           ]).map(({ type, label }) => (
-            <label key={type} className="inline-flex items-center gap-2">
+            <label key={type} className="inline-flex items-center gap-2 max-md:min-h-12">
               <input
                 type="radio"
                 name="linkType"
@@ -487,7 +491,7 @@ export function AdminPromotionForm(props: Props) {
             value={state.linkUrl}
             onChange={(event) => update('linkUrl', event.target.value)}
             placeholder="https://..."
-            className="w-full px-3.5 py-2 rounded-md border border-field bg-paper text-[14px]"
+            className="w-full px-3.5 py-2 rounded-md border border-field bg-paper text-[14px] max-md:min-h-11"
           />
         </Field>
       )}
@@ -525,12 +529,13 @@ export function AdminPromotionForm(props: Props) {
         </Field>
       )}
 
-      <div className="flex items-center gap-6">
-        <label className="inline-flex items-center gap-2 text-[13.5px]">
+      <div className="flex items-center gap-6 max-md:rounded-lg max-md:bg-paper max-md:px-4 max-md:forced-colors:border">
+        <label className="inline-flex items-center gap-2 text-[13.5px] max-md:min-h-12 max-md:w-full">
           <input
             type="checkbox"
             checked={state.active}
             onChange={(event) => update('active', event.target.checked)}
+            className="max-md:order-last max-md:ml-auto max-md:h-5 max-md:w-5 max-md:shrink-0"
           />
           활성 (배너 노출)
         </label>
@@ -538,8 +543,8 @@ export function AdminPromotionForm(props: Props) {
 
       <div className="space-y-2">
         <span className="block text-[12.5px] font-semibold text-charcoal-2">노출 기간</span>
-        <div className="flex items-center gap-5 text-[13.5px]">
-          <label className="inline-flex items-center gap-2">
+        <div className="flex items-center gap-5 text-[13.5px] max-md:flex-col max-md:items-stretch max-md:gap-0 max-md:divide-y max-md:divide-line max-md:rounded-lg max-md:bg-paper max-md:px-4 max-md:forced-colors:border">
+          <label className="inline-flex items-center gap-2 max-md:min-h-12">
             <input
               type="radio"
               name="scheduleMode"
@@ -548,7 +553,7 @@ export function AdminPromotionForm(props: Props) {
             />
             상시 노출
           </label>
-          <label className="inline-flex items-center gap-2">
+          <label className="inline-flex items-center gap-2 max-md:min-h-12">
             <input
               type="radio"
               name="scheduleMode"
@@ -566,7 +571,7 @@ export function AdminPromotionForm(props: Props) {
                 type="datetime-local"
                 value={state.startAt}
                 onChange={(event) => update('startAt', event.target.value)}
-                className="w-full px-3 py-2 rounded-md border border-field bg-paper text-[13.5px]"
+                className="w-full px-3 py-2 rounded-md border border-field bg-paper text-[13.5px] max-md:min-h-11"
               />
             </label>
             <label className="block">
@@ -575,7 +580,7 @@ export function AdminPromotionForm(props: Props) {
                 type="datetime-local"
                 value={state.endAt}
                 onChange={(event) => update('endAt', event.target.value)}
-                className="w-full px-3 py-2 rounded-md border border-field bg-paper text-[13.5px]"
+                className="w-full px-3 py-2 rounded-md border border-field bg-paper text-[13.5px] max-md:min-h-11"
               />
             </label>
             <p className="col-span-1 text-[12px] text-charcoal-3 sm:col-span-2">
@@ -592,12 +597,12 @@ export function AdminPromotionForm(props: Props) {
           value={state.displayOrder}
           onChange={(event) => update('displayOrder', event.target.value)}
           required
-          className="w-32 px-3.5 py-2 rounded-md border border-field bg-paper text-[14px]"
+          className="w-32 px-3.5 py-2 rounded-md border border-field bg-paper text-[14px] max-md:min-h-11"
         />
       </Field>
 
       {/* 라이브 미리보기 — 모드별 분기 */}
-      <div>
+      <div className="max-md:order-first">
         <span className="block text-[12.5px] font-semibold text-charcoal-2 mb-1.5">미리보기</span>
         {state.renderMode === 'FULL_BLEED_IMAGE' ? (
           <div className="relative h-[200px] overflow-hidden rounded-xl bg-graysoft">
@@ -617,7 +622,7 @@ export function AdminPromotionForm(props: Props) {
               </div>
             )}
             {state.bannerImageUrl && state.imageAltText.trim() === '' && (
-              <span className="absolute right-2 top-2 rounded bg-danger px-2 py-1 text-[11px] font-bold text-paper">
+              <span className="absolute right-2 top-2 rounded bg-danger px-2 py-1 text-[11px] font-bold text-paper max-md:text-xs">
                 Alt 미입력
               </span>
             )}
@@ -664,7 +669,7 @@ export function AdminPromotionForm(props: Props) {
             )}
             {state.tag && (
               <div
-                className="relative inline-flex items-center gap-2 self-start rounded-full px-3 py-[5px] text-[11.5px] font-extrabold"
+                className="relative inline-flex items-center gap-2 self-start rounded-full px-3 py-[5px] text-[11.5px] font-extrabold max-md:text-xs"
                 style={{
                   background: hasBannerImage ? 'rgba(255,255,255,0.95)' : 'rgba(255,255,255,0.14)',
                   color: hasBannerImage ? 'var(--ink-deep)' : previewStyle.accent,
@@ -695,22 +700,32 @@ export function AdminPromotionForm(props: Props) {
         )}
       </div>
 
-      {errorMessage && (
-        <p className="rounded-md bg-coral/10 border border-coral/40 px-3 py-2 text-[13px] text-coral-deep">
-          {errorMessage}
-        </p>
+      {isBelowMd ? (
+        <AdminBottomBar label="배너 저장" error={errorMessage}>
+          <button type="submit" disabled={isSubmitting} className="btn btn-primary">
+            {isSubmitting && <ButtonSpinner />}
+            {submitLabel}
+          </button>
+        </AdminBottomBar>
+      ) : (
+        <>
+          {errorMessage && (
+            <p className="rounded-md bg-coral/10 border border-coral/40 px-3 py-2 text-[13px] text-coral-deep">
+              {errorMessage}
+            </p>
+          )}
+          <div className="flex justify-end">
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-ink text-paper text-[13.5px] font-semibold disabled:opacity-50"
+            >
+              {isSubmitting && <ButtonSpinner />}
+              {submitLabel}
+            </button>
+          </div>
+        </>
       )}
-
-      <div className="flex justify-end">
-        <button
-          type="submit"
-          disabled={isSubmitting}
-          className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-ink text-paper text-[13.5px] font-semibold disabled:opacity-50"
-        >
-          {isSubmitting && <ButtonSpinner />}
-          {mode === 'create' ? '배너 등록' : '수정 저장'}
-        </button>
-      </div>
       {leaveDialog}
     </form>
   );

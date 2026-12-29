@@ -4,8 +4,10 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import type { CreateFederationFaqPayload } from '@duing/types';
 import { useFederationFaqCategoriesQuery } from '@duing/hooks';
+import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
 import { useUnsavedChangesGuard } from '@/app/_lib/useUnsavedChangesGuard';
 import { ButtonSpinner } from '@/components/loading/Spinner';
+import { AdminBottomBar } from '../../_components/AdminBottomBar';
 
 // CreateFederationFaqPayload 와 UpdateFederationFaqPayload 가 동일 필드 구성이라
 // 폼 상태를 그대로 payload 로 사용한다 (NoticeForm 과 달리 별도 parse/lib 불필요).
@@ -20,6 +22,7 @@ export const EMPTY_FAQ_FORM: FaqFormState = {
 };
 
 type Props = {
+  mode?: 'create' | 'edit';
   initialState: FaqFormState;
   submitLabel: string;
   isSubmitting: boolean;
@@ -27,8 +30,9 @@ type Props = {
   errorMessage?: string | null;
 };
 
-export function FaqForm({ initialState, submitLabel, isSubmitting, onSubmit, errorMessage }: Props) {
+export function FaqForm({ mode = 'create', initialState, submitLabel, isSubmitting, onSubmit, errorMessage }: Props) {
   const [state, setState] = useState<FaqFormState>(initialState);
+  const isBelowMd = useIsBelowMd();
 
   // 새로고침·다른 메뉴로 나가기 전에 묻는다. 저장에 성공하면 페이지가 이동하므로 기준은 처음 값 하나면 된다.
   const snapshot = JSON.stringify(state);
@@ -55,7 +59,7 @@ export function FaqForm({ initialState, submitLabel, isSubmitting, onSubmit, err
           value={state.categoryId || ''}
           onChange={(event) => update('categoryId', Number(event.target.value))}
           required
-          className="px-3 py-2 rounded-md border border-field bg-paper text-[13.5px]"
+          className="px-3 py-2 rounded-md border border-field bg-paper text-[13.5px] max-md:min-h-11 max-md:w-full"
         >
           <option value="" disabled>
             카테고리를 선택하세요
@@ -74,7 +78,7 @@ export function FaqForm({ initialState, submitLabel, isSubmitting, onSubmit, err
           value={state.question}
           onChange={(event) => update('question', event.target.value)}
           required
-          className="w-full px-3.5 py-2 rounded-md border border-field bg-paper text-[14px]"
+          className="w-full px-3.5 py-2 rounded-md border border-field bg-paper text-[14px] max-md:min-h-11"
         />
       </Field>
 
@@ -87,38 +91,54 @@ export function FaqForm({ initialState, submitLabel, isSubmitting, onSubmit, err
         />
       </Field>
 
-      <div className="flex items-center gap-6">
-        <label className="inline-flex items-center gap-2 text-[13.5px]">
+      <div className="flex items-center gap-6 max-md:flex-col max-md:items-stretch max-md:gap-0 max-md:divide-y max-md:divide-line max-md:rounded-lg max-md:bg-paper max-md:px-4 max-md:forced-colors:border">
+        <label className="inline-flex items-center gap-2 text-[13.5px] max-md:min-h-12">
           <input
             type="checkbox"
             checked={state.pinned}
             onChange={(event) => update('pinned', event.target.checked)}
+            className="max-md:order-last max-md:ml-auto max-md:h-5 max-md:w-5 max-md:shrink-0"
           />
           상단 고정
         </label>
-        <label className="inline-flex items-center gap-2 text-[13.5px]">
+        <label className="inline-flex items-center gap-2 text-[13.5px] max-md:min-h-12">
           <input
             type="checkbox"
             checked={state.published}
             onChange={(event) => update('published', event.target.checked)}
+            className="max-md:order-last max-md:ml-auto max-md:h-5 max-md:w-5 max-md:shrink-0"
           />
           공개
         </label>
       </div>
 
-      {errorMessage && (
-        <p className="rounded-md bg-coral/10 border border-coral/40 px-3 py-2 text-[13px] text-coral-deep">
-          {errorMessage}
-        </p>
+      {isBelowMd ? (
+        <AdminBottomBar
+          label="FAQ 저장"
+          error={errorMessage}
+          note={canSubmit ? null : `카테고리를 고르고 질문과 답변을 적으면 ${mode === 'create' ? '등록' : '저장'}할 수 있어요`}
+        >
+          <button type="submit" disabled={isSubmitting || !canSubmit} className="btn btn-primary">
+            {isSubmitting && <ButtonSpinner />}
+            {submitLabel}
+          </button>
+        </AdminBottomBar>
+      ) : (
+        <>
+          {errorMessage && (
+            <p className="rounded-md bg-coral/10 border border-coral/40 px-3 py-2 text-[13px] text-coral-deep">
+              {errorMessage}
+            </p>
+          )}
+          <div className="flex justify-end">
+            <button
+              type="submit"
+              disabled={isSubmitting || !canSubmit}
+              className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-ink text-paper text-[13.5px] font-semibold disabled:opacity-50"
+            >{isSubmitting && <ButtonSpinner />}{submitLabel}</button>
+          </div>
+        </>
       )}
-
-      <div className="flex justify-end">
-        <button
-          type="submit"
-          disabled={isSubmitting || !canSubmit}
-          className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-ink text-paper text-[13.5px] font-semibold disabled:opacity-50"
-        >{isSubmitting && <ButtonSpinner />}{submitLabel}</button>
-      </div>
       {leaveDialog}
     </form>
   );
