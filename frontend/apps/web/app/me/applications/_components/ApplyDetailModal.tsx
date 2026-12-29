@@ -185,7 +185,7 @@ export function ApplyDetailModal({ app, detail, onClose }: ApplyDetailModalProps
           }}>
             지원 상세 정보
           </h2>
-          <button onClick={onClose} aria-label="닫기" style={{
+          <button onClick={onClose} aria-label="닫기" className="tap-44" style={{
             width: 28, height: 28, borderRadius: 999,
             border: 'none', background: 'transparent',
             cursor: 'pointer', color: 'var(--charcoal-2)',
@@ -229,7 +229,7 @@ export function ApplyDetailModal({ app, detail, onClose }: ApplyDetailModalProps
 
               {/* 상세가 아직 안 왔으면 링크를 걸지 않는다 — 갈 곳 없는 링크보다 없는 편이 낫다. */}
               {detail && (
-                <Link href={toRoute(`/clubs/${detail.clubId}`)} style={{
+                <Link href={toRoute(`/clubs/${detail.clubId}`)} className="tap-44" style={{
                   fontSize: 11, color: 'var(--charcoal-2)',
                   textDecoration: 'underline', textUnderlineOffset: 3,
                   display: 'inline-block', marginBottom: 16,
@@ -290,6 +290,7 @@ export function ApplyDetailModal({ app, detail, onClose }: ApplyDetailModalProps
                   type="button"
                   onClick={() => setConfirmingWithdraw(false)}
                   disabled={withdrawMutation.isPending}
+                  className="tap-44"
                   style={{
                     fontSize: 13, fontWeight: 600, padding: '8px 14px', borderRadius: 10,
                     border: '1px solid var(--gray-line)', background: 'var(--paper)',
@@ -302,6 +303,7 @@ export function ApplyDetailModal({ app, detail, onClose }: ApplyDetailModalProps
                   type="button"
                   onClick={handleWithdraw}
                   disabled={withdrawMutation.isPending}
+                  className="tap-44"
                   style={{
                     fontSize: 13, fontWeight: 700, padding: '8px 16px', borderRadius: 10,
                     border: 'none', background: 'var(--danger)', color: 'var(--paper)',
@@ -316,6 +318,7 @@ export function ApplyDetailModal({ app, detail, onClose }: ApplyDetailModalProps
               <button
                 type="button"
                 onClick={() => setConfirmingWithdraw(true)}
+                className="tap-44"
                 style={{
                   fontSize: 13, fontWeight: 600, padding: '8px 16px', borderRadius: 10,
                   border: '1px solid var(--coral)', background: 'transparent',

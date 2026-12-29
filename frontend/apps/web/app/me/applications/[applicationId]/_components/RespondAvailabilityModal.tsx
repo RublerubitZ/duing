@@ -162,6 +162,7 @@ export function RespondAvailabilityModal({
             type="button"
             onClick={onClose}
             aria-label="모달 닫기"
+            className="tap-44"
             style={{
               width: 28,
               height: 28,
@@ -275,6 +276,7 @@ export function RespondAvailabilityModal({
           <button
             type="button"
             onClick={onClose}
+            className="tap-44"
             style={{
               padding: '8px 16px',
               borderRadius: 8,
@@ -291,7 +293,7 @@ export function RespondAvailabilityModal({
             type="button"
             onClick={handleSave}
             disabled={isSaveDisabled}
-            className="inline-flex items-center gap-1.5"
+            className="tap-44 inline-flex items-center gap-1.5"
             style={{
               padding: '8px 16px',
               borderRadius: 8,

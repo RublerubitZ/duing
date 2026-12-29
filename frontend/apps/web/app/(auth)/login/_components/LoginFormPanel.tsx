@@ -248,7 +248,7 @@ function LoginForm() {
       <nav className="flex items-center justify-between px-8 pt-6">
         <Link
           href="/"
-          className="flex items-center gap-1 text-sm text-charcoal-2 transition-colors hover:text-charcoal"
+          className="tap-44 flex items-center gap-1 text-sm text-charcoal-2 transition-colors hover:text-charcoal"
         >
           <IconChevronLeft />
           홈으로
@@ -348,7 +348,8 @@ function LoginForm() {
                 // 제출 중 취소는 막는다 — 진행 중인 제출은 이미 쥔 증표로 연결 요청을 보낸다.
                 // 로그인이 끝난 뒤에도 막는다 — 연결을 마치고 새 문서가 뜨기 전까지 이 안내가 남는다.
                 disabled={isSubmitting || login.isSuccess}
-                className="mt-2 text-xs text-charcoal-2 underline underline-offset-2 transition-colors enabled:hover:text-charcoal disabled:opacity-50"
+                // 바로 위 문장의 회원가입 링크를 덮지 않게 위로는 글 사이 간격(8px)까지만 넓힌다.
+                className="tap-44 max-md:before:-top-2 mt-2 text-xs text-charcoal-2 underline underline-offset-2 transition-colors enabled:hover:text-charcoal disabled:opacity-50"
               >
                 카카오 연결 취소
               </button>
@@ -403,7 +404,8 @@ function LoginForm() {
                 </label>
                 <Link
                   href="/forgot-password"
-                  className="text-xs text-charcoal-2 underline underline-offset-2 transition-colors hover:text-charcoal"
+                  // 위아래 입력 칸 사이의 빈 자리(위 18px·아래 8px)만 쓴다 — 입력 칸을 덮지 않게.
+                  className="tap-44 max-md:before:-bottom-2 max-md:before:-top-[18px] text-xs text-charcoal-2 underline underline-offset-2 transition-colors hover:text-charcoal"
                 >
                   비밀번호를 잊으셨나요?
                 </Link>
@@ -428,7 +430,7 @@ function LoginForm() {
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
                   aria-label={showPassword ? '비밀번호 숨기기' : '비밀번호 표시'}
-                  className="absolute inset-y-0 right-3 flex items-center px-1 text-charcoal-3 transition-colors hover:text-charcoal"
+                  className="tap-44 absolute inset-y-0 right-3 flex items-center px-1 text-charcoal-3 transition-colors hover:text-charcoal"
                 >
                   <IconEye crossed={showPassword} />
                 </button>

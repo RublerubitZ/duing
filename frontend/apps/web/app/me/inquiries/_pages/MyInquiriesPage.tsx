@@ -86,7 +86,7 @@ export function MyInquiriesPage() {
               총동아리연합회에 궁금한 점을 1:1로 문의할 수 있습니다.
             </p>
           </div>
-          <Link href={toRoute('/me/inquiries/new')} className="btn btn-primary btn-sm shrink-0">
+          <Link href={toRoute('/me/inquiries/new')} className="btn btn-primary btn-sm tap-44 shrink-0">
             새 문의
           </Link>
         </header>
@@ -98,7 +98,7 @@ export function MyInquiriesPage() {
               type="button"
               onClick={() => handleStatusTabChange(tab)}
               className={cn(
-                'px-3 py-1.5 rounded-full text-[13px] font-semibold transition-colors',
+                'tap-44 px-3 py-1.5 rounded-full text-[13px] font-semibold transition-colors',
                 statusFilter === tab ? 'bg-ink text-paper' : 'text-charcoal-2 hover:bg-graysoft',
               )}
             >
@@ -130,12 +130,12 @@ export function MyInquiriesPage() {
                   markRetry();
                   void listQuery.refetch({ cancelRefetch: false });
                 }}
-                className="btn btn-secondary btn-sm"
+                className="btn btn-secondary btn-sm tap-44"
               >
                 {isRetrying ? '다시 불러오는 중' : '다시 시도'}
               </button>
               {showsFirstPageButton && (
-                <button type="button" onClick={() => setPage(0)} className="btn btn-ghost btn-sm">
+                <button type="button" onClick={() => setPage(0)} className="btn btn-ghost btn-sm tap-44">
                   첫 페이지로
                 </button>
               )}
@@ -154,7 +154,7 @@ export function MyInquiriesPage() {
               </Link>
               에서 답을 찾아보세요.
             </p>
-            <Link href={toRoute('/me/inquiries/new')} className="btn btn-primary btn-sm mt-4 inline-flex">
+            <Link href={toRoute('/me/inquiries/new')} className="btn btn-primary btn-sm tap-44 mt-4 inline-flex">
               새 문의 작성
             </Link>
           </div>
