@@ -3,6 +3,7 @@ package com.duing.domain.recruitment.repository;
 import static com.duing.domain.application.entity.QApplication.application;
 import static com.duing.domain.club.entity.QClub.club;
 import static com.duing.domain.recruitment.entity.QRecruitment.recruitment;
+import static com.duing.domain.recruitment.entity.QRecruitmentForm.recruitmentForm;
 import static com.duing.domain.user.entity.QUser.user;
 
 import com.duing.domain.club.entity.ClubStatus;
@@ -243,6 +244,8 @@ public class RecruitmentRepositoryImpl implements RecruitmentRepositoryCustom {
                 .select(recruitment, club.name, user.id.count())
                 .from(recruitment)
                 .join(recruitment.club, club)
+                // mappedBy @OneToOne 은 LAZY 가 듣지 않아, 함께 읽지 않으면 모집마다 양식 SELECT 가 하나씩 나간다.
+                .leftJoin(recruitment.form, recruitmentForm).fetchJoin()
                 .leftJoin(application)
                     .on(application.recruitment.eq(recruitment)
                             .and(application.deletedAt.isNull()))
@@ -253,7 +256,7 @@ public class RecruitmentRepositoryImpl implements RecruitmentRepositoryCustom {
                         statusEq(searchCondition.status()),
                         modeEq(searchCondition.mode())
                 )
-                .groupBy(recruitment.id, club.name)
+                .groupBy(recruitment.id, club.name, recruitmentForm.id)
                 .orderBy(orderSpecifiers(searchCondition.sort()))
                 .fetch();
 
