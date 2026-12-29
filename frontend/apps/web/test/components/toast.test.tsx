@@ -251,6 +251,18 @@ describe('열린 창 위의 토스트를 눌러도 창이 닫히지 않는다', 
     expect(placeInput).toHaveValue('공학관 2201호');
   });
 
+  it('닫기를 연달아 눌러 둘째 누름이 사라지는 카드에 떨어져도 쓰던 칸의 초점이 남는다', async () => {
+    await openWithToast('창');
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    const placeInput = screen.getByLabelText('장소');
+    await user.type(placeInput, '공학관');
+    await user.click(screen.getByLabelText('알림 닫기'));
+    await user.click(screen.getByText('저장하지 못했어요'));
+    await user.keyboard(' 2201호');
+
+    expect(placeInput).toHaveValue('공학관 2201호');
+  });
+
   it('창 바깥을 끌다 만 터치가 남아 있어도 닫히지 않는다', async () => {
     const onOpenChange = await openWithToast('시트');
 

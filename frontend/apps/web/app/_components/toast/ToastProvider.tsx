@@ -225,7 +225,8 @@ function Toaster({ toasts, onDismiss }: { toasts: Toast[]; onDismiss: (id: numbe
     <div
       className={cn(
         'duing pointer-events-none fixed inset-x-0 z-[80] flex flex-col items-center gap-2 bg-transparent px-4',
-        'bottom-0 pb-3',
+        // 가운데 뜬 창이 화면만큼 크면 그 위에 자리가 없다 — 화면을 넘는 만큼 아래 스페이서를 줄여 안내가 위로 밀려 나가지 않게 한다.
+        'bottom-0 pb-3 max-md:max-h-dvh max-md:pt-[max(0.5rem,env(safe-area-inset-top))]',
         'md:bottom-auto md:top-0 md:pb-0 md:pt-[calc(0.75rem+env(safe-area-inset-top))]',
       )}
     >
@@ -237,8 +238,10 @@ function Toaster({ toasts, onDismiss }: { toasts: Toast[]; onDismiss: (id: numbe
           data-exiting={toast.exiting || undefined}
           onPointerDown={keepInsideToast}
           onClick={keepInsideToast}
+          // 닫기를 연달아 누르면 둘째 누름은 퇴장 중인 카드가 받는다 — 입력 칸의 초점(키보드)을 놓치지 않는다.
+          onMouseDown={toast.exiting ? keepFocusInPlace : undefined}
           className={cn(
-            'pointer-events-auto flex w-full max-w-sm items-center gap-3 rounded-[14px] px-4 py-3 shadow-3',
+            'pointer-events-auto flex w-full max-w-sm shrink-0 items-center gap-3 rounded-[14px] px-4 py-3 shadow-3',
             'bg-ink-deep text-cream',
             // 진입·퇴장 전이는 globals.css 의 클래스가 갖는다(@starting-style 은 순수 CSS 여야 한다).
             // 퇴장 중인 카드의 닫기·액션은 눌리지 않는다. 카드 자체는 누름을 받아, 연달아 누른 두 번째 탭이 뒤의 창 바깥으로 새지 않게 한다.
@@ -284,7 +287,7 @@ function Toaster({ toasts, onDismiss }: { toasts: Toast[]; onDismiss: (id: numbe
       <div
         aria-hidden
         style={{ height: bottomInset }}
-        className="min-h-[env(safe-area-inset-bottom)] w-full shrink-0 md:hidden"
+        className="min-h-[env(safe-area-inset-bottom)] w-full md:hidden"
       />
     </div>,
     document.body,
