@@ -6,6 +6,9 @@ import type { SubmissionCandidateBooking } from '@duing/types';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { SUBMISSION_STATUS_LABELS, submissionBlockVisual } from '../_lib/submissionTimetable';
 import { bookingTimeLabel } from '@/app/_lib/bookingDisplay';
+import { cn } from '@/app/_lib/cn';
+import { DoubleTapGuard } from '@/app/_lib/doubleTapGuard';
+import { SIDE_SHEET_MOBILE_CLASS } from '../../../_lib/confirmDialogMobile';
 
 type Props = {
   booking: SubmissionCandidateBooking | null;
@@ -33,22 +36,23 @@ export function SubmissionDetailSheet({
 
   return (
     <Sheet open={booking !== null} onOpenChange={(open) => { if (!open) onClose(); }}>
-      <SheetContent side="right">
+      <SheetContent side="right" className={cn('max-md:px-5 max-md:pt-5', SIDE_SHEET_MOBILE_CLASS)}>
+        <DoubleTapGuard />
         {shown !== null && (
           <>
-            <SheetHeader>
+            <SheetHeader className="max-md:pr-8">
               <SheetTitle>
                 {/* 취소된 예약은 제목에 취소선 + '취소됨' 배지로 표시(PR-2 이월). */}
                 <span className={shown.status === 'CANCELLED' ? 'line-through' : undefined}>
                   {shown.clubName ?? '동아리'} 예약 상세
                 </span>
                 {shown.status === 'CANCELLED' && (
-                  <span className="ml-2 rounded-full bg-coral/10 px-2 py-0.5 align-middle text-[11px] font-medium text-coral-deep">
+                  <span className="ml-2 rounded-full bg-coral/10 px-2 py-0.5 align-middle text-[11px] font-medium text-coral-deep max-md:text-xs">
                     취소됨
                   </span>
                 )}
               </SheetTitle>
-              <SheetDescription>
+              <SheetDescription className="max-md:break-keep max-md:text-sm max-md:text-charcoal-2">
                 {facilityName} · {shown.reservationDate} {bookingTimeLabel(shown.startTime, shown.endTime)}
               </SheetDescription>
             </SheetHeader>
@@ -62,7 +66,7 @@ export function SubmissionDetailSheet({
               {shown.submitted && shown.submissionNo !== null && (
                 <div className="flex justify-between gap-2">
                   <dt className="text-charcoal-3">{submissionRelationLabel}</dt>
-                  <dd className="tabular-nums text-xs">{shown.submissionNo}</dd>
+                  <dd className="tabular-nums text-xs max-md:text-sm">{shown.submissionNo}</dd>
                 </div>
               )}
               <div className="flex justify-between gap-2">
@@ -74,8 +78,8 @@ export function SubmissionDetailSheet({
                 <dd>{shown.contactPhone ?? '-'}</dd>
               </div>
               <div className="flex justify-between gap-2">
-                <dt className="text-charcoal-3">사용목적</dt>
-                <dd className="text-right">{shown.purpose}</dd>
+                <dt className="text-charcoal-3 max-md:shrink-0">사용목적</dt>
+                <dd className="text-right max-md:min-w-0 max-md:break-words">{shown.purpose}</dd>
               </div>
               <div className="flex justify-between gap-2">
                 <dt className="text-charcoal-3">사용인원</dt>
