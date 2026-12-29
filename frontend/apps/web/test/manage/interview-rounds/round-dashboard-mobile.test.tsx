@@ -450,6 +450,9 @@ describe('라운드 상세 모바일 — 아래 바', () => {
     expect(screen.getByRole('dialog', { name: '이준호' })).toHaveAttribute('data-bottom-bar');
     tap(button(/^수동 배정/));
     expect(screen.getByRole('dialog', { name: '이준호 수동 배정' })).toHaveAttribute('data-bottom-bar');
+    tap(button('취소'));
+    tap(button(/^제외/));
+    expect(screen.getByRole('dialog', { name: '이준호 제외' })).toHaveAttribute('data-bottom-bar');
   });
 
   it('다른 운영진이 단계를 바꿔 확정이 그 자리에 오면 직후의 누름을 삼킨다', async () => {
