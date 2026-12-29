@@ -212,7 +212,8 @@ export function RoundDashboard({ clubId, recruitmentId, roundId }: Props) {
     return <LoadingGate label="라운드 정보 불러오는 중" />;
   }
 
-  if (detailQuery.isError || !detailQuery.data) {
+  // 받아 둔 상세가 있으면 다시 받기가 실패해도 그대로 보인다 — 확인 창을 열다 실패했다고 화면이 통째로 사라지면 안 된다.
+  if (!detailQuery.data) {
     const message =
       detailQuery.error instanceof ApiError
         ? detailQuery.error.message
@@ -433,6 +434,19 @@ export function RoundDashboard({ clubId, recruitmentId, roundId }: Props) {
     if (status === 'SCHEDULED') void detailQuery.refetch();
   };
 
+  // 창에 적는 인원이 화면을 열어 둔 사이 바뀌었을 수 있어 열 때 다시 받는다.
+  const openConfirmDialog = () => {
+    setShowConfirmDialog(true);
+    void detailQuery.refetch();
+  };
+
+  const focusAfterConfirmDialogs = () =>
+    setTimeout(
+      // 창이 열린 사이 다른 운영진이 확정·취소했으면 돌아갈 [확정]이 없다 — 라운드 취소 창과 같다.
+      () => focusElementIfFocusLost(status === 'ASSIGNING' ? ROUND_CONFIRM_BUTTON_ID : ROUND_STATUS_BANNER_ID),
+      0,
+    );
+
   const openExtendDeadlineModal = () => {
     setExtendDeadlineError(null);
     setShowExtendDeadlineModal(true);
@@ -492,7 +506,7 @@ export function RoundDashboard({ clubId, recruitmentId, roundId }: Props) {
               clubId={clubId}
               recruitmentId={recruitmentId}
               onAutoAssign={handleAutoAssign}
-              onConfirm={() => setShowConfirmDialog(true)}
+              onConfirm={openConfirmDialog}
               autoAssignPending={autoAssignMutation.isPending}
               confirmPending={confirmMutation.isPending}
             />
@@ -574,7 +588,7 @@ export function RoundDashboard({ clubId, recruitmentId, roundId }: Props) {
           recruitmentId={recruitmentId}
           hasNoMembers={counts.totalMemberCount === 0}
           onAutoAssign={handleAutoAssign}
-          onConfirm={() => setShowConfirmDialog(true)}
+          onConfirm={openConfirmDialog}
           onOpenManage={() => setIsManageSheetOpen(true)}
           remindPending={remindMutation.isPending}
         />
@@ -619,15 +633,19 @@ export function RoundDashboard({ clubId, recruitmentId, roundId }: Props) {
         <ConfirmDialog
           open
           title="라운드 확정"
-          description={`배정된 ${confirmTargetCount}명에게 면접 일정 알림이 갑니다. 확정하면 되돌릴 수 없습니다.`}
+          description={
+            confirmTargetCount === 0
+              ? '아직 배정된 사람이 없어 확정할 수 없습니다.'
+              : `배정된 ${confirmTargetCount}명에게 면접 일정 알림이 갑니다. 확정하면 되돌릴 수 없습니다.`
+          }
+          confirmDisabled={confirmTargetCount === 0}
           confirmLabel="확정하기"
           confirmVariant="primary"
           onConfirm={handleConfirm}
           onCancel={() => {
             setShowConfirmDialog(false);
             setConfirmActionError(null);
-            // 창이 열린 사이 다른 운영진이 확정·취소했으면 돌아갈 [확정]이 없다 — 라운드 취소 창과 같다.
-            if (status !== 'ASSIGNING') setTimeout(() => focusElementIfFocusLost(ROUND_STATUS_BANNER_ID), 0);
+            focusAfterConfirmDialogs();
           }}
           isPending={confirmMutation.isPending}
           busyLabel="라운드 확정 중"
@@ -653,8 +671,8 @@ export function RoundDashboard({ clubId, recruitmentId, roundId }: Props) {
           onCancel={() => {
             setConfirmDialogPayload(null);
             setConfirmDialogError(null);
-            // 앞의 확인 창이 닫히며 열려 돌아갈 자리를 기억하지 못한다 — [확정]으로 돌려보낸다.
-            setTimeout(() => focusElementIfFocusLost(ROUND_CONFIRM_BUTTON_ID), 0);
+            // 앞의 확인 창이 닫히며 열려 돌아갈 자리를 기억하지 못한다.
+            focusAfterConfirmDialogs();
           }}
           isPending={confirmMutation.isPending}
           errorMessage={confirmDialogError}
