@@ -159,7 +159,7 @@ export function ClubDetailHero({ club, recruitmentDisplayStatus }: Props) {
                   <button
                     type="button"
                     onClick={() => setReportOpen(true)}
-                    className="tap-44 mt-4 flex items-center gap-1.5 text-xs text-charcoal-3 underline-offset-2 hover:text-danger hover:underline"
+                    className="mt-4 flex items-center gap-1.5 text-xs text-charcoal-3 underline-offset-2 hover:text-danger hover:underline"
                   >
                     <FlagIcon />
                     신고하기

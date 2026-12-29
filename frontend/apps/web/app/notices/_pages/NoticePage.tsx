@@ -443,7 +443,7 @@ export function NoticePage() {
                     key={opt.value}
                     type="button"
                     onClick={() => handleCategoryChange(opt.value)}
-                    // 항상 두 줄로 꺾여 위아래는 줄 간격(8px)의 절반까지만 넓힌다(테두리 1px 을 더한 값).
+                    // 휴대폰 폭에서 두 줄로 꺾여 위아래는 줄 간격(8px)의 절반까지만 넓힌다(테두리 1px 을 더한 값).
                     className="tap-pill tap-44 max-md:before:-inset-y-[5px]"
                     style={{
                       padding: '7px 14px', borderRadius: 999,
