@@ -50,8 +50,9 @@ export function ManageMobileHeader({ club, onOpenMenu }: Props) {
   else if (route?.path === PHOTOS_PATH) summary = '대표 활동 사진과 소개';
 
   let action: ConsoleMobileHeaderProps['action'];
-  if (route?.path === INTERVIEW_PATH) {
-    const recruitmentId = Number(pathname.split('/')[5]);
+  const recruitmentId = Number(pathname.split('/')[5]);
+  // 숫자가 아닌 모집 번호로 들어오면 본문은 오류다 — 그 번호로 조회하거나 만들기로 보내지 않는다.
+  if (route?.path === INTERVIEW_PATH && Number.isInteger(recruitmentId)) {
     summary = <InterviewHeaderSummary recruitmentId={recruitmentId} />;
     action = {
       href: toRoute(`/manage/clubs/${club.clubId}/recruitments/${recruitmentId}/interview/rounds/new`),

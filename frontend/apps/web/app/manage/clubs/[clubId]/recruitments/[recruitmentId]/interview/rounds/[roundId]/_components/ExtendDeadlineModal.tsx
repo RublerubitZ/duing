@@ -44,6 +44,7 @@ export function ExtendDeadlineModal({
     >
       <DialogContent
         className={cn('max-w-sm', ROUND_DIALOG_SHEET_CLASS, 'max-md:overflow-y-auto')}
+        data-bottom-bar=""
         aria-describedby={undefined}
         busy={isPending}
         {...doubleTapGuard}

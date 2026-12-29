@@ -47,6 +47,8 @@ export function SheetDialogContent({
   return (
     <DialogContent
       busy={busy}
+      // 토스트가 시트 위로 비켜 뜬다 — 앞 작업의 결과 토스트가 항목·버튼을 덮으면, 그 자리를 누른 것이 바깥 누름이 되어 시트가 닫힌다.
+      data-bottom-bar=""
       // scroll-p*: 오류 칸으로 초점이 갈 때 위아래에 붙은 줄에 가려지지 않게 한다.
       className={cn(
         SHEET_DIALOG_CLASS,

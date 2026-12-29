@@ -444,6 +444,14 @@ describe('라운드 상세 모바일 — 면접 슬롯', () => {
 });
 
 describe('라운드 상세 모바일 — 아래 바', () => {
+  it('시트와 창은 토스트가 비켜 뜨는 자리로 표시한다 — 앞사람을 처리한 토스트가 다음 사람의 항목을 덮지 않게', async () => {
+    await renderRound('ASSIGNING');
+    tap(button('이준호 20269102 관리'));
+    expect(screen.getByRole('dialog', { name: '이준호' })).toHaveAttribute('data-bottom-bar');
+    tap(button(/^수동 배정/));
+    expect(screen.getByRole('dialog', { name: '이준호 수동 배정' })).toHaveAttribute('data-bottom-bar');
+  });
+
   it('다른 운영진이 단계를 바꿔 확정이 그 자리에 오면 직후의 누름을 삼킨다', async () => {
     const queryClient = await renderRound('COLLECTING');
     server.use(http.post('*/leader/interview-rounds/30/confirm', recorded({ assignedMemberCount: 1 })));

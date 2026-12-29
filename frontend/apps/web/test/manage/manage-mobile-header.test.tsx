@@ -153,6 +153,14 @@ describe('ManageMobileHeader — 면접 관리', () => {
     expect(screen.getByRole('link', { name: '새 라운드' })).toHaveAttribute('href', `${INTERVIEW}/rounds/new`);
   });
 
+  it('모집 번호가 숫자가 아니면 조회하지도, 새 라운드로 보내지도 않는다', () => {
+    stubMobile();
+    mockCandidates.mockClear();
+    renderAt(INTERVIEW.replace('/10/', '/12abc/'));
+    expect(mockCandidates).not.toHaveBeenCalled();
+    expect(screen.queryByRole('link', { name: '새 라운드' })).not.toBeInTheDocument();
+  });
+
   it('기다리는 사람이 없으면 없다고, 불러오지 못했으면 아무 말도 하지 않는다', () => {
     stubMobile();
     mockCandidates.mockReturnValue({ isSuccess: true, data: [] });
