@@ -743,7 +743,7 @@ export function ClubExplorePage() {
               onChange={(event) => setKeywordDraft(event.target.value)}
               placeholder={CLUB_SEARCH_PLACEHOLDER}
               aria-label="동아리 검색"
-              className="-my-3 h-11 min-w-0 flex-1 border-none bg-transparent text-sm outline-none"
+              className="-my-3 min-w-0 flex-1 border-none bg-transparent py-3 text-sm outline-none"
               style={{ fontFamily: 'inherit' }}
             />
           </form>

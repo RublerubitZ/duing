@@ -11,7 +11,7 @@ export const FAQ_SEARCH_BAR_CLASS =
 
 /** 모바일은 누르는 높이만 44px — 되당긴 여백으로 검색줄 높이는 그대로다. */
 export const FAQ_SEARCH_INPUT_CLASS =
-  'min-w-0 flex-1 border-none bg-transparent text-sm outline-none max-md:-my-1 max-md:h-11';
+  'min-w-0 flex-1 border-none bg-transparent text-sm outline-none max-md:-my-1 max-md:py-3';
 
 export const FAQ_SEARCH_INPUT_STYLE: CSSProperties = { fontFamily: 'inherit' };
 

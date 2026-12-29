@@ -409,7 +409,7 @@ export function NoticePage() {
                   onKeyDown={(e) => { if (e.key === 'Enter') handleSearch(); }}
                   placeholder="제목 또는 요약을 검색하세요"
                   aria-label="소식 검색"
-                  className="max-md:h-11"
+                  className="max-md:py-2.5"
                   style={{
                     flex: 1, minWidth: 0, border: 'none', outline: 'none',
                     fontSize: 13, background: 'transparent', fontFamily: 'inherit',

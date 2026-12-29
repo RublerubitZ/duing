@@ -34,7 +34,7 @@ export function HomeMobileSearchBar() {
           maxLength={SEARCH_KEYWORD_MAX_LENGTH}
           placeholder="찾으시는 동아리를 검색해주세요."
           aria-label="동아리 검색"
-          className="-my-1 h-11 min-w-0 flex-1 border-none bg-transparent py-1.5 tracking-tightest text-charcoal outline-none placeholder:text-[13px] placeholder:text-charcoal-3"
+          className="-my-1 min-w-0 flex-1 border-none bg-transparent py-2.5 tracking-tightest text-charcoal outline-none placeholder:text-[13px] placeholder:text-charcoal-3"
         />
         <button
           type="submit"
