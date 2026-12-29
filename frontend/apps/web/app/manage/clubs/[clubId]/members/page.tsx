@@ -1,6 +1,6 @@
 'use client';
 
-import { use, useId, useState } from 'react';
+import { use, useId, useRef, useState } from 'react';
 import Link from 'next/link';
 import type { ClubMember } from '@duing/types';
 import {
@@ -30,8 +30,10 @@ import {
 } from './_lib/memberFilters';
 import { memberPermissions } from './_lib/memberPermissions';
 import { successionRequestBadgeText, successionRequestStatusChip } from './_lib/successionRequestStatus';
+import { ListLoadError } from '@/app/_components/ListLoadError';
 import { cn } from '@/app/_lib/cn';
 import { toRoute } from '@/app/_lib/route';
+import { useRetrySuccessFocus } from '@/app/_lib/useRetrySuccessFocus';
 import { LoadingGate } from '@/components/loading/LoadingGate';
 
 // 권한 가드는 [clubId]/layout.tsx 의 ManageGuard 공통이라 이 페이지에는 두지 않는다.
@@ -46,9 +48,13 @@ export default function ClubMembersPage({
 
   const { data: me, isLoading: isMeLoading } = useMeQuery();
   const { data: managedClubs, isLoading: isManagedLoading } = useManagedClubsQuery();
-  const { data: members, isLoading: isMembersLoading } = useClubMembersQuery(
-    isValidId ? currentClubId : undefined,
-  );
+  const membersQuery = useClubMembersQuery(isValidId ? currentClubId : undefined);
+  const members = membersQuery.data;
+  // 실패한 뒤 받은 명단 없이 다시 받는 중 — 실패 안내를 두고 버튼만 잠근다. isFetching 이 아니라 fetchStatus 인 이유는 찜 목록과 같다(#1756).
+  const isRetryingMembers =
+    membersQuery.fetchStatus !== 'idle' && membersQuery.isFetchedAfterMount && members === undefined;
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const markRetry = useRetrySuccessFocus(headingRef, members === undefined, isRetryingMembers);
   const { data: clubDetail, isLoading: isDetailLoading } = useClubDetailQuery(
     isValidId ? currentClubId : undefined,
   );
@@ -74,6 +80,7 @@ export default function ClubMembersPage({
   const [transferError, setTransferError] = useState<string | null>(null);
   const [successionOpen, setSuccessionOpen] = useState(false);
 
+  const isMembersLoading = !isRetryingMembers && membersQuery.isPending;
   if (isMeLoading || isManagedLoading || isMembersLoading || isDetailLoading) {
     return <LoadingGate label="부원 목록 불러오는 중" />;
   }
@@ -181,7 +188,9 @@ export default function ClubMembersPage({
           md 부터는 사이드바가 280px 을 먹어 오히려 더 좁으므로, 액션이 확실히 들어가는 lg 에서만 한 줄로 둔다. */}
       <header className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between lg:gap-4">
         <div className="min-w-0">
-          <h1 className="text-xl font-bold max-md:sr-only">부원 관리</h1>
+          <h1 ref={headingRef} tabIndex={-1} className="text-xl font-bold outline-none max-md:sr-only">
+            부원 관리
+          </h1>
           <p className="mt-1 text-sm text-charcoal-3">
             {useGeneration
               ? '부원을 검색·필터하고 기수를 정리할 수 있어요. 역할 변경·탈퇴·회장 인계는 회장 전용이에요.'
@@ -206,12 +215,14 @@ export default function ClubMembersPage({
               )}
             </Link>
             {/* 명단 다운로드는 운영진(LEADER/OFFICER) 공통 — 운영 권한 자체는 레이아웃 가드가 이미 보장한다. */}
-            <MemberCsvDownloadPopover
-              clubId={currentClubId}
-              clubName={clubName}
-              memberIds={filteredIds}
-              useGeneration={useGeneration}
-            />
+            {members !== undefined && (
+              <MemberCsvDownloadPopover
+                clubId={currentClubId}
+                clubName={clubName}
+                memberIds={filteredIds}
+                useGeneration={useGeneration}
+              />
+            )}
             {/* 대기 중이면 disabled 대신 aria-disabled — 제출 직후 재조회로 잠겨도 포커스가 body 로 빠지지 않고, Tab 으로 닿아 배지 설명이 읽힌다. */}
             {permissions.canRequestSuccession && (
               <button
@@ -241,55 +252,68 @@ export default function ClubMembersPage({
         </div>
       </header>
 
-      <MemberKpis members={memberList} useGeneration={useGeneration} />
-
-      <div className="space-y-3">
-        <MemberFilterChips
-          query={query}
-          filters={effectiveFilters}
-          onQueryChange={setQuery}
-          onChange={handleFiltersChange}
-          useGeneration={useGeneration}
-          generations={generations}
+      {members === undefined ? (
+        <ListLoadError
+          message="부원 목록을 불러오지 못했어요"
+          onRetry={() => {
+            markRetry();
+            void membersQuery.refetch();
+          }}
+          isRetrying={isRetryingMembers}
         />
-        <p className="text-sm font-medium text-charcoal-2">결과 {filtered.length}명</p>
-      </div>
+      ) : (
+        <>
+          <MemberKpis members={memberList} useGeneration={useGeneration} />
 
-      <div
-        className={
-          detailOpen
-            ? 'gap-5 lg:grid lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start'
-            : undefined
-        }
-      >
-        <div className="min-w-0">
-          <MemberTable
-            members={filtered}
-            useGeneration={useGeneration}
-            selectedIds={selectedIds}
-            onToggleSelect={toggleSelect}
-            onToggleAll={toggleAll}
-            onOpenDetail={openDetail}
-            query={query}
-            selectable={permissions.bulkSelectable}
-          />
-        </div>
-        <div className="lg:sticky lg:top-4">
-          <MemberDetailPanel
-            member={detailMember}
-            clubId={currentClubId}
-            useGeneration={useGeneration}
-            viewerRole={viewerRole}
-            viewerUserId={viewerUserId}
-            open={detailOpen}
-            onClose={() => setDetailMemberId(null)}
-            onTransferLeader={(target) => {
-              setDetailMemberId(null);
-              setTransferTarget(target);
-            }}
-          />
-        </div>
-      </div>
+          <div className="space-y-3">
+            <MemberFilterChips
+              query={query}
+              filters={effectiveFilters}
+              onQueryChange={setQuery}
+              onChange={handleFiltersChange}
+              useGeneration={useGeneration}
+              generations={generations}
+            />
+            <p className="text-sm font-medium text-charcoal-2">결과 {filtered.length}명</p>
+          </div>
+
+          <div
+            className={
+              detailOpen
+                ? 'gap-5 lg:grid lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start'
+                : undefined
+            }
+          >
+            <div className="min-w-0">
+              <MemberTable
+                members={filtered}
+                useGeneration={useGeneration}
+                selectedIds={selectedIds}
+                onToggleSelect={toggleSelect}
+                onToggleAll={toggleAll}
+                onOpenDetail={openDetail}
+                query={query}
+                selectable={permissions.bulkSelectable}
+              />
+            </div>
+            <div className="lg:sticky lg:top-4">
+              <MemberDetailPanel
+                member={detailMember}
+                clubId={currentClubId}
+                useGeneration={useGeneration}
+                viewerRole={viewerRole}
+                viewerUserId={viewerUserId}
+                open={detailOpen}
+                onClose={() => setDetailMemberId(null)}
+                onTransferLeader={(target) => {
+                  setDetailMemberId(null);
+                  setTransferTarget(target);
+                }}
+              />
+            </div>
+          </div>
+        </>
+      )}
 
       {permissions.bulkSelectable && (
         <MemberBulkToolbar
