@@ -240,7 +240,6 @@ export function ApplicantInterviewCard({ applicationId }: Props) {
       {/* RespondAvailabilityModal — AVAILABILITY_REQUESTED / RESPONDED / NO_SLOT_REPORTED */}
       {isModalOpen && slots && (
         <RespondAvailabilityModal
-          isOpen={isModalOpen}
           onClose={() => setModalOpen(false)}
           applicationId={applicationId}
           slots={slots}

@@ -1,13 +1,12 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useSubmitReportMutation } from '@duing/hooks';
 import type { ReportTargetType } from '@duing/types';
-import { useBackDismiss } from '@/app/_lib/backDismiss';
 import { cn } from '@/app/_lib/cn';
+import { useFormModalClose } from '@/app/_lib/useFormModalClose';
 import { ButtonSpinner } from '@/components/loading/Spinner';
 import { useToast } from '@/app/_components/toast/ToastProvider';
 
@@ -43,8 +42,6 @@ const REASON_OPTIONS: { value: ReasonCode; label: string }[] = [
 
 export function ReportModal({ targetType, targetId, targetLabel, onClose }: Props) {
   const { addToast } = useToast();
-  useBackDismiss(true, onClose);
-  const overlayRef = useRef<HTMLDivElement>(null);
   const submitReport = useSubmitReportMutation();
 
   const {
@@ -58,13 +55,11 @@ export function ReportModal({ targetType, targetId, targetLabel, onClose }: Prop
 
   const detailValue = watch('detail') ?? '';
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
+  const { requestClose, overlayProps, closeDialogs } = useFormModalClose({
+    isDirty: Boolean(watch('reasonCode')) || detailValue !== '',
+    isSaving: submitReport.isPending,
+    onClose,
+  });
 
   const onSubmit = (formData: ReportFormValues) => {
     submitReport.mutate(
@@ -83,14 +78,9 @@ export function ReportModal({ targetType, targetId, targetLabel, onClose }: Prop
     );
   };
 
-  const handleOverlayClick = (event: React.MouseEvent<HTMLDivElement>) => {
-    if (event.target === overlayRef.current) onClose();
-  };
-
   return (
     <div
-      ref={overlayRef}
-      onClick={handleOverlayClick}
+      {...overlayProps}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
@@ -107,9 +97,10 @@ export function ReportModal({ targetType, targetId, targetLabel, onClose }: Prop
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={requestClose}
+            disabled={submitReport.isPending}
             aria-label="닫기"
-            className="tap-44 grid h-8 w-8 shrink-0 place-items-center rounded-full text-charcoal-3 hover:bg-graysoft hover:text-ink"
+            className="tap-44 grid h-8 w-8 shrink-0 place-items-center rounded-full text-charcoal-3 hover:bg-graysoft hover:text-ink disabled:opacity-50"
           >
             <CloseIcon />
           </button>
@@ -189,8 +180,9 @@ export function ReportModal({ targetType, targetId, targetLabel, onClose }: Prop
           <div className="flex gap-2 pt-1">
             <button
               type="button"
-              onClick={onClose}
-              className="flex-1 rounded-xl border border-line py-3 text-sm font-semibold text-charcoal-2 hover:bg-graysoft"
+              onClick={requestClose}
+              disabled={submitReport.isPending}
+              className="flex-1 rounded-xl border border-line py-3 text-sm font-semibold text-charcoal-2 hover:bg-graysoft disabled:opacity-50"
             >
               취소
             </button>
@@ -208,6 +200,7 @@ export function ReportModal({ targetType, targetId, targetLabel, onClose }: Prop
           </div>
         </form>
       </div>
+      {closeDialogs}
     </div>
   );
 }
