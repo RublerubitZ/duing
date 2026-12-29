@@ -42,7 +42,7 @@ type Props = {
   mobileBar?: { clubId: number; applicantName: string; filters: ApplicantsFilters };
 };
 
-// 보류만 되돌릴 수 있고 지원자에게 보이지 않아 즉시 처리한다 — 나머지는 확인 모달을 거친다 (스펙 §5-3).
+// 보류만 다음에 고를 수 있는 상태를 줄이지 않고 지원자에게 보이지 않아 즉시 처리한다 — 나머지는 확인 모달을 거친다 (스펙 §5-3).
 function needsConfirm(status: NextStatus): status is ConfirmedStatus {
   return status !== 'ON_HOLD';
 }

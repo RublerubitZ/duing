@@ -14,7 +14,7 @@ import { ButtonSpinner } from '@/components/loading/Spinner';
 import type { NextStatus } from '../../_components/applicationStatusTransitions';
 
 // 스펙 §5-3 — 운영진 지원자 상세의 단건 상태 변경 확인 모달. 되돌릴 수 없고 지원자에게 보이는 상태(면접 대상·합격·불합격)만 거친다.
-// ON_HOLD 는 가역이고 지원자에게 보이지 않아 StatusActionBar 에서 확인 없이 즉시 처리한다.
+// ON_HOLD 는 다음에 고를 수 있는 상태를 줄이지 않고 지원자에게 보이지 않아 StatusActionBar 에서 확인 없이 즉시 처리한다.
 // 골격(취소 정책·isPending 가드)은 BulkConfirmDialog 와 동일하게 유지.
 
 /** 확인을 거치는 상태 — 보류를 뺀 전부. */
