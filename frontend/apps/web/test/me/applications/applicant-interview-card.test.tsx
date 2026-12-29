@@ -76,7 +76,7 @@ function renderCard() {
 
   return render(
     <Wrapper>
-      <ApplicantInterviewCard applicationId={APPLICATION_ID} />
+      <ApplicantInterviewCard applicationId={APPLICATION_ID} clubName="코드브루" />
     </Wrapper>,
   );
 }

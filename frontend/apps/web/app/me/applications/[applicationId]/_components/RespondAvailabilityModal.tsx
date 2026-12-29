@@ -2,11 +2,14 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { X } from 'lucide-react';
 import { ApiError } from '@duing/api';
 import { useRespondAvailabilityMutation } from '@duing/hooks';
 import type { ApplicantInterviewSelectableSlot } from '@duing/types';
 import { useFormModalClose } from '@/app/_lib/useFormModalClose';
+import { useIsMobileExplore } from '@/app/clubs/_lib/useIsMobileExplore';
 import { SlotPickerByDateGroup } from '@/components/interview/SlotPickerByDateGroup';
+import { uniformSlotMinutes } from '@/components/interview/_utils/localDateTime';
 import { ButtonSpinner } from '@/components/loading/Spinner';
 
 // 지원자 면접 가능 시간 응답 모달 (BE#8 — XOR payload).
@@ -16,11 +19,14 @@ import { ButtonSpinner } from '@/components/loading/Spinner';
 // XOR 는 UI 구조로 강제 — 토글 ON 이면 slotIds 를 payload 에 포함하지 않는다.
 // 400/409 응답 시 서버 메시지를 인라인 에러로 표시(모달 유지).
 //
+// 모바일은 같은 상태·전송을 전체 화면 창으로 그린다(아래 isMobile 분기).
+//
 // 닫기(취소·바깥 클릭·Esc·뒤로가기)는 useFormModalClose 가 맡는다 — 마운트가 곧 열림이라 부모가 열 때만 그린다.
 
 type Props = {
   onClose: () => void;
   applicationId: number;
+  clubName: string;
   slots: ApplicantInterviewSelectableSlot[];
   initialNoSlot?: boolean;
   initialAlternativeText?: string | null;
@@ -29,10 +35,12 @@ type Props = {
 export function RespondAvailabilityModal({
   onClose,
   applicationId,
+  clubName,
   slots,
   initialNoSlot,
   initialAlternativeText,
 }: Props) {
+  const isMobile = useIsMobileExplore();
   // 서버 phase 의 selected 로 초기 선택 상태 구성 (프리필).
   const initialSelected = slots.filter((slot) => slot.selected).map((slot) => slot.slotId);
 
@@ -96,6 +104,116 @@ export function RespondAvailabilityModal({
         setInlineError(message);
       },
     });
+  }
+
+  const alternativeTextField = (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <p style={{ fontSize: 12.5, color: 'var(--charcoal-3)', margin: 0 }}>
+        사유를 남겨주세요 (선택, 500자 이내)
+      </p>
+      <textarea
+        value={alternativeText}
+        onChange={(event) =>
+          setAlternativeText(event.target.value.slice(0, 500))
+        }
+        placeholder="운영진에게 전달할 내용을 입력하세요."
+        rows={4}
+        style={{
+          width: '100%',
+          padding: '10px 12px',
+          borderRadius: 8,
+          border: '1px solid var(--field)',
+          fontSize: 13,
+          resize: 'vertical',
+          color: 'var(--ink-deep)',
+          boxSizing: 'border-box',
+        }}
+      />
+    </div>
+  );
+
+  if (isMobile) {
+    const slotMinutes = uniformSlotMinutes(slots);
+    return createPortal(
+      <div {...overlayProps} className="duing fixed inset-0 z-50">
+        <div
+          ref={dialogRef}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="respond-availability-title"
+          onClick={(event) => event.stopPropagation()}
+          className="flex h-full flex-col"
+        >
+          <header className="flex items-center justify-between gap-2 bg-paper pb-2 pl-5 pr-2 pt-[calc(0.5rem+env(safe-area-inset-top))]">
+            <div className="min-w-0">
+              <h3 id="respond-availability-title" className="text-[17px] font-bold text-ink-deep">
+                면접 가능한 시간 고르기
+              </h3>
+              <p className="truncate text-[13px] text-charcoal-3">{clubName}</p>
+            </div>
+            <button
+              type="button"
+              onClick={requestClose}
+              disabled={respondMutation.isPending}
+              aria-label="모달 닫기"
+              className="grid h-11 w-11 shrink-0 place-items-center text-charcoal-2 disabled:opacity-50"
+            >
+              <X size={20} aria-hidden />
+            </button>
+          </header>
+
+          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-4">
+            {!noSlotToggle && (
+              <>
+                <p className="px-1 text-sm text-charcoal-2 break-keep">
+                  <b className="font-bold text-ink-deep">되는 시간을 모두 골라 주세요.</b>{' '}
+                  <span>
+                    많이 고를수록 원하는 때에 잡히기 쉽습니다.
+                    {slotMinutes !== null && ` 한 번에 ${slotMinutes}분입니다.`}
+                  </span>
+                </p>
+                <SlotPickerByDateGroup
+                  isMobile
+                  slots={slots}
+                  selectedSlotIds={selectedSlotIds}
+                  onChange={setSelectedSlotIds}
+                />
+              </>
+            )}
+            <label className="flex cursor-pointer items-center gap-3 rounded-lg bg-paper p-4">
+              <input
+                type="checkbox"
+                checked={noSlotToggle}
+                onChange={(event) => setNoSlotToggle(event.target.checked)}
+                className="h-5 w-5 shrink-0 accent-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+              />
+              <span>
+                <span className="block text-[15px] font-bold text-ink-deep">되는 시간이 없어요</span>{' '}
+                <span className="block text-[13px] text-charcoal-3">가능한 때를 적어 보내기</span>
+              </span>
+            </label>
+            {noSlotToggle && <div className="rounded-lg bg-paper p-4">{alternativeTextField}</div>}
+          </div>
+
+          <footer className="border-t border-line bg-paper px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3">
+            {inlineError && (
+              <p
+                role="alert"
+                className="mb-3 rounded-sm border border-coral/30 bg-coral/10 px-3 py-2 text-[13px] text-coral-deep [overflow-wrap:anywhere]"
+              >
+                {inlineError}
+              </p>
+            )}
+            <button type="button" onClick={handleSave} disabled={isSaveDisabled} className="btn btn-primary w-full">
+              {respondMutation.isPending && <ButtonSpinner />}
+              {noSlotToggle ? '되는 시간 없음 보내기' : `${selectedSlotIds.length}개 보내기`}
+            </button>
+          </footer>
+        </div>
+        {closeDialogs}
+      </div>,
+      document.body,
+    );
   }
 
   // body 로 포털한다 — 지원 상세 모달(transform 이 걸린 대화상자) 안에서 열리는데, 그 안에 그리면 fixed 가
@@ -206,29 +324,7 @@ export function RespondAvailabilityModal({
         {/* 슬롯 피커 또는 사유 textarea */}
         <div style={{ minHeight: 0, flex: 1, overflowY: 'auto' }}>
           {noSlotToggle ? (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <p style={{ fontSize: 12.5, color: 'var(--charcoal-3)', margin: 0 }}>
-                사유를 남겨주세요 (선택, 500자 이내)
-              </p>
-              <textarea
-                value={alternativeText}
-                onChange={(event) =>
-                  setAlternativeText(event.target.value.slice(0, 500))
-                }
-                placeholder="운영진에게 전달할 내용을 입력하세요."
-                rows={4}
-                style={{
-                  width: '100%',
-                  padding: '10px 12px',
-                  borderRadius: 8,
-                  border: '1px solid var(--field)',
-                  fontSize: 13,
-                  resize: 'vertical',
-                  color: 'var(--ink-deep)',
-                  boxSizing: 'border-box',
-                }}
-              />
-            </div>
+            alternativeTextField
           ) : (
             <SlotPickerByDateGroup
               slots={slots}
