@@ -72,6 +72,12 @@ describe('면접 관리 — 모바일', () => {
     expect(screen.getByText('7명')).toBeInTheDocument();
   });
 
+  it('이름이 같은 지원자가 있으면 그 이름에만 학번을 붙인다', async () => {
+    candidateNames = ['김민수', '정하늘', '김민수'];
+    renderLanding();
+    expect(await screen.findByText('김민수(20269100), 정하늘, 김민수(20269102)')).toBeInTheDocument();
+  });
+
   it('라운드가 없어도 본문에 새 라운드로 가는 버튼을 두지 않는다 — 콘솔 헤더에 있다', async () => {
     renderLanding();
     expect(await screen.findByText('아직 면접 라운드가 없습니다')).toBeInTheDocument();
