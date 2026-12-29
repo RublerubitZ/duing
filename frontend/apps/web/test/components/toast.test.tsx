@@ -219,6 +219,13 @@ describe('measureBottomInset', () => {
     expect(measureBottomInset()).toBe(56);
   });
 
+  it('닫히는 중인 창은 무시한다 — 결과 토스트가 창 위에 떴다가 아래로 떨어지지 않게', () => {
+    vi.stubGlobal('innerHeight', 800);
+    addBar(744, 56);
+    addBar(300, 200).setAttribute('data-state', 'closed');
+    expect(measureBottomInset()).toBe(56);
+  });
+
   it('키보드가 하단 바보다 많이 가리면 키보드 높이를 쓴다', () => {
     vi.stubGlobal('innerHeight', 800);
     addBar(744, 56);
