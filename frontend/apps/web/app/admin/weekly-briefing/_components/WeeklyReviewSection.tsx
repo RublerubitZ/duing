@@ -60,7 +60,7 @@ export function WeeklyReviewSection({
           {/* tabIndex -1: '지난주로 돌아가기'를 누르면 버튼이 사라져 포커스가 여기로 온다(ProfileCheckPanel 제목 선례). */}
           <h2 id="weekly-review-heading" tabIndex={-1} className="text-base font-semibold text-ink outline-none max-md:[@media_screen]:col-span-3">한 주 돌아보기</h2>
           <p aria-live="polite" className="mt-1 flex flex-wrap items-center gap-2 text-xl font-bold text-ink-deep max-md:[@media_screen]:col-start-2 max-md:[@media_screen]:row-start-2 max-md:[@media_screen]:mt-0 max-md:[@media_screen]:justify-center max-md:[@media_screen]:gap-y-1 max-md:[@media_screen]:break-keep max-md:[@media_screen]:text-center max-md:[@media_screen]:text-base">
-            <span>{screenWeekRange(weekStart, todayIso)}</span>
+            <span className="max-md:[@media_screen]:[text-wrap:balance]">{screenWeekRange(weekStart, todayIso)}</span>
             {weekStart === range.latestWeek ? (
               <span className="rounded-full bg-sage-mist px-2 py-0.5 text-xs font-semibold text-ink-deep">지난주</span>
             ) : null}
