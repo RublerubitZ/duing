@@ -1,12 +1,13 @@
 // @vitest-environment node
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
 // 모바일에서 누르는 범위만 44px 로 넓히는 공용 클래스 — 768px 이상에 새면 데스크탑의 빽빽한 버튼끼리 덮는다.
 // jsdom 은 배치를 재지 못해 규칙의 자리와 값만 지키고, 실제 크기·겹침은 브라우저로 측정한다.
-const GLOBALS_CSS = readFileSync(resolve(__dirname, '../../app/globals.css'), 'utf-8');
+const WEB_ROOT = resolve(__dirname, '../..');
+const GLOBALS_CSS = readFileSync(join(WEB_ROOT, 'app/globals.css'), 'utf-8');
 
 describe('.tap-44 — 모바일 누르는 범위', () => {
   it('768px 미만에서만 요소 둘레를 44px 까지 채운다', () => {
@@ -14,5 +15,18 @@ describe('.tap-44 — 모바일 누르는 범위', () => {
 
     expect(block).toMatch(/\.tap-44::before \{[^}]*inset: min\(0px, calc\(50% - 22px\)\);/);
     expect(GLOBALS_CSS.match(/\.tap-44\b[^{]*\{/g)).toHaveLength(2);
+  });
+
+  // before: 유틸리티는 content 까지 만들어, max-md: 가 빠지면 768px 이상에도 빈 가짜 요소가 생겨 flex 간격이 한 칸 늘어난다.
+  it('방향별 조정은 모두 max-md: 를 붙인다', () => {
+    const leaks = ['app', 'components']
+      .flatMap((folder) =>
+        readdirSync(join(WEB_ROOT, folder), { recursive: true, encoding: 'utf-8' }).map((name) => join(folder, name)),
+      )
+      .filter((path) => /\.tsx?$/.test(path))
+      .flatMap((path) => readFileSync(join(WEB_ROOT, path), 'utf-8').split('\n').map((line) => ({ path, line })))
+      .filter(({ line }) => /\btap-44\b/.test(line) && /(?<!max-md:)\bbefore:/.test(line));
+
+    expect(leaks).toEqual([]);
   });
 });
