@@ -48,7 +48,7 @@ export function SubmissionClubGroupList({ bookings, selection, onToggleSelect, o
     });
 
   return (
-    <ul className="space-y-2 max-md:space-y-2.5">
+    <ul className="space-y-2 max-md:space-y-2.5 max-md:accent-ink">
       {sections.map((section) => {
         const clubLabel = section.clubName ?? `동아리 ${section.clubId}`;
         const clubBookings = section.facilityGroups.flatMap((facilityGroup) => facilityGroup.bookings);
