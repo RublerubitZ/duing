@@ -239,8 +239,8 @@ export function AdminFaqListPage() {
         <FaqSearchMissPanel />
       </div>
 
-      {/* 시트가 열려 있으면 시트 안에 적는다 — 여기 두면 시트 뒤에 갇힌다. */}
-      {actionError && !managedFaq && <p className="mb-4 text-[13px] text-coral-deep">{actionError}</p>}
+      {/* 모바일은 시트 안에 적는다 — 여기 두면 시트가 닫힌 뒤에야 옛 문구가 뜬다. */}
+      {actionError && !managed.isBelowMd && <p className="mb-4 text-[13px] text-coral-deep">{actionError}</p>}
 
       {/* 페이지 이동은 이 표의 위로 돌아온다 — 위의 분류 관리·검색 누락 패널을 펼치면 화면 맨 위에서 표가 보이지 않는다. */}
       <div data-pagination-anchor="" className="scroll-mt-16 md:scroll-mt-6" {...managed.listBoxProps('FAQ 목록')}>
