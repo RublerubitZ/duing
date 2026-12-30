@@ -196,6 +196,11 @@ function VoidPaymentConfirm({
       cancelLabel="닫기"
       isPending={voidPayment.isPending}
       busyLabel="납부 기록 취소 중"
+      // 사유 칸이 첫 초점을 받으면 모바일에서 키보드가 곧바로 올라와 버튼을 가릴 수 있다 — 창이 받는다.
+      onOpenAutoFocus={(event) => {
+        event.preventDefault();
+        if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus();
+      }}
       onCloseAutoFocus={(event) => {
         if (!isRequestedRef.current) return;
         event.preventDefault();
