@@ -172,6 +172,7 @@ beforeEach(() => {
 afterEach(() => {
   server.resetHandlers();
   mockAddToast.mockClear();
+  vi.unstubAllGlobals();
 });
 afterAll(() => server.close());
 
@@ -388,6 +389,27 @@ describe('보내는 동안의 잠금', () => {
 });
 
 describe('납부 기록 취소 창과 납부 내역 창', () => {
+  it.each([
+    { width: '모바일', isDesktop: false },
+    { width: '데스크탑', isDesktop: true },
+  ])('$width 에서 열면 사유 칸이 아니라 창이 초점을 받고, 닫으면 누른 버튼으로 돌아온다', async ({ isDesktop }) => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query.includes('min-width') && isDesktop,
+      media: query,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    const { user, triggerButton, dialog } = await openConfirm(VOID_PAYMENT);
+    expect(dialog).toHaveFocus();
+
+    await user.tab();
+    expect(within(dialog).getByLabelText('취소 사유 (선택)')).toHaveFocus();
+
+    await user.click(within(dialog).getByRole('button', { name: '닫기' }));
+    await waitFor(() => expect(triggerButton).toHaveFocus());
+    expect(sentRequests).toEqual([]);
+  });
+
   it.each([
     { way: 'Esc', close: () => userEvent.keyboard('{Escape}') },
     { way: '바깥 누름', close: pressOutside },

@@ -16,7 +16,7 @@ import {
 
 /**
  * 가운데 Dialog 를 768px 미만에서만 화면 바닥에 붙는 시트로 옮기는 자리·모서리 클래스.
- * transform-none: 0 만큼 옮긴 transform 도 안쪽 fixed 확인 창(납부 기록 취소)을 시트에 가둔다.
+ * transform-none: 가운데 창의 절반 이동(-translate-x/y-1/2)을 푼다 — 남으면 시트가 왼쪽 위로 밀려난다.
  */
 export const SHEET_DIALOG_CLASS =
   'max-md:inset-x-0 max-md:bottom-0 max-md:top-auto max-md:max-w-none max-md:transform-none max-md:rounded-b-none max-md:rounded-t-xl max-md:border-x-0 max-md:border-b-0 max-md:data-[state=open]:zoom-in-100';
@@ -80,7 +80,7 @@ export function SheetDialogContent({
         </DialogDescription>
       </DialogHeader>
 
-      {/* space-y 가 아니라 gap — space-y 는 안쪽 fixed 확인 창에도 위 여백을 얹는다. 아래 여백은 버튼 줄이 있으면 그 줄이 갖는다. */}
+      {/* 아래 여백은 버튼 줄이 있으면 그 줄이 갖는다. */}
       <div className="md:contents max-md:flex max-md:flex-col max-md:gap-4 max-md:px-5 max-md:pb-[calc(1.25rem+env(safe-area-inset-bottom))] max-md:has-[[data-sheet-dialog-footer]]:pb-0">
         {children}
       </div>
