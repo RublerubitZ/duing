@@ -11,6 +11,7 @@ import {
 import { ListLoadError } from '@/app/_components/ListLoadError';
 import { RetryButton } from '@/app/_components/RetryButton';
 import { useLoadFailure, withoutStaleData } from '@/app/_lib/useLoadFailure';
+import { cn } from '../../../../../../../_lib/cn';
 import { toRoute } from '../../../../../../../_lib/route';
 import { SummaryCards } from './SummaryCards';
 import { DailyLineChart } from './DailyLineChart';
@@ -49,10 +50,32 @@ export function StatsClient({ params }: StatsClientProps) {
   const funnelFailureId = useId();
   const funnelFailure = useLoadFailure(withoutStaleData(funnelQuery), funnelHeadingRef);
 
+  const detailPath = toRoute(`/manage/clubs/${clubId}/recruitments/${recruitmentId}`);
+  // 모바일 헤더에 '통계' 와 뒤로가 있다 — 본문에는 모집 제목만 보이고, 제목을 모르면 자리도 차지하지 않는다.
+  const header = (
+    <div className={cn('mb-8 flex flex-col gap-1', !recruitment && 'max-md:sr-only')}>
+      <Link href={detailPath} className="inline-flex items-center gap-1 text-sm text-charcoal-3 hover:text-charcoal max-md:hidden">
+        <ArrowLeft size={14} aria-hidden />
+        모집 상세로 돌아가기
+      </Link>
+      <h1 ref={headingRef} tabIndex={-1} className="text-xl font-bold text-ink-deep outline-none">
+        {recruitment ? (
+          <>
+            <span className="max-md:sr-only">통계 — </span>
+            {recruitment.title}
+          </>
+        ) : (
+          '통계'
+        )}
+      </h1>
+    </div>
+  );
+
   // 외부 폼 모집은 통계가 전부 0 으로 온다 — 모집을 받기 전에는 그 0 이 진짜인지 몰라 통계를 그리지 않는다.
   if (recruitmentFailure.isShown) {
     return (
       <div className="mx-auto max-w-3xl px-6 py-10">
+        {header}
         <ListLoadError
           message="모집 정보를 불러오지 못했어요."
           onRetry={() => {
@@ -71,22 +94,11 @@ export function StatsClient({ params }: StatsClientProps) {
     return <LoadingGate label="모집 정보 불러오는 중" />;
   }
 
-  const detailPath = toRoute(`/manage/clubs/${clubId}/recruitments/${recruitmentId}`);
-
   // 외부 폼 모집은 지원서를 두잉에서 받지 않아 통계가 전부 0 이다 — 빈 차트 대신 안내를 보여준다(§5.1).
   if (recruitment.applicationMode === 'EXTERNAL') {
     return (
       <div className="mx-auto max-w-3xl px-6 py-10">
-        <div className="mb-8 flex flex-col gap-1">
-          <Link href={detailPath} className="inline-flex items-center gap-1 text-sm text-charcoal-3 hover:text-charcoal max-md:hidden">
-            <ArrowLeft size={14} aria-hidden />
-            모집 상세로 돌아가기
-          </Link>
-          <h1 ref={headingRef} tabIndex={-1} className="text-xl font-bold text-ink-deep outline-none">
-            <span className="max-md:sr-only">통계 — </span>
-            {recruitment.title}
-          </h1>
-        </div>
+        {header}
         <div className="rounded-xl bg-paper px-6 py-8 text-center forced-colors:border">
           <p className="text-sm text-charcoal-2">
             외부 폼 모집은 지원서를 두잉에서 받지 않아 통계를 제공하지 않아요.
@@ -101,21 +113,7 @@ export function StatsClient({ params }: StatsClientProps) {
 
   return (
     <div className="mx-auto max-w-3xl px-6 py-10">
-      {/* 헤더 */}
-      <div className="mb-8 flex flex-col gap-1">
-        <Link
-          href={toRoute(`/manage/clubs/${clubId}/recruitments/${recruitmentId}`)}
-          className="inline-flex items-center gap-1 text-sm text-charcoal-3 hover:text-charcoal max-md:hidden"
-        >
-          <ArrowLeft size={14} aria-hidden />
-          모집 상세로 돌아가기
-        </Link>
-        {/* 모바일 헤더에 '통계' 가 있어 본문에는 모집 제목만 보인다. */}
-        <h1 ref={headingRef} tabIndex={-1} className="text-xl font-bold text-ink-deep outline-none">
-          <span className="max-md:sr-only">통계 — </span>
-          {recruitment.title}
-        </h1>
-      </div>
+      {header}
 
       {/* Summary 카드 */}
       <section className="mb-8">

@@ -394,6 +394,15 @@ describe('운영진 화면 — 알리지 않던 불러오기 실패', () => {
     expect(requestCount()).toBe(failures + 2);
   });
 
+  it('통계 — 모집을 받지 못해도 제목과 모집 상세로 가는 링크는 남는다', async () => {
+    server.use(http.get(URL_OF.recruitment, () => fail()));
+    renderScreen(STATS_UI());
+
+    await retryButtonFor(RECRUITMENT_FAILURE);
+    expect(screen.getAllByRole('heading', { level: 1 }).map((title) => title.textContent)).toEqual(['통계']);
+    expect(screen.getByRole('link', { name: '모집 상세로 돌아가기' })).toHaveAttribute('href', '/manage/clubs/1/recruitments/10');
+  });
+
   it('모집을 다시 받아 보니 남의 동아리 모집이면 레이아웃이 그대로 막는다', async () => {
     const { answer } = failFirstThenHold('recruitment', { failures: 2 });
     renderScreen(DETAIL_UI());
