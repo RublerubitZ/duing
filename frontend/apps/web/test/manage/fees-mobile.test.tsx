@@ -186,6 +186,13 @@ describe('회비 청구(모바일) — 카드', () => {
     renderFees(<BillList clubId={CLUB_ID} />);
     expect(await screen.findByText('부원 #99')).toBeInTheDocument();
   });
+
+  it('나간 부원은 이름·학번과 "나간 부원"으로 보인다', async () => {
+    bills = [bill({ userId: 99, memberName: '문태윤', memberStudentId: '22110395', formerMember: true })];
+    renderFees(<BillList clubId={CLUB_ID} />);
+    expect(await screen.findByText('문태윤')).toHaveTextContent('문태윤 22110395');
+    expect(screen.getByText('나간 부원')).toBeInTheDocument();
+  });
 });
 
 describe('회비 청구(모바일) — 납부 기록 시트', () => {

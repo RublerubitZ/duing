@@ -1,7 +1,7 @@
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-import type { FeeBill } from '@duing/types';
+import type { ClubMember, FeeBill } from '@duing/types';
 
 const mockUseClubFeeBillsQuery = vi.fn();
 const mockCancelMutate = vi.fn();
@@ -12,25 +12,27 @@ const mockUseBillPaymentsQuery = vi.fn((_clubId: number, _billId: number) => ({
 const mockRecordMutate = vi.fn();
 const mockVoidMutate = vi.fn();
 // 부원 이름·학번 해석용. buildBill 의 userId(42, 99) 와 매칭되는 부원을 돌려준다.
+const buildMember = (over: Partial<ClubMember>): ClubMember => ({
+  memberId: 1,
+  userId: 42,
+  name: '김민지',
+  studentId: '20210001',
+  role: 'MEMBER',
+  joinedAt: '2026-01-01',
+  major: '컴퓨터공학',
+  grade: 'FRESHMAN',
+  generation: null,
+  phoneMasked: null,
+  feeStatus: 'NONE',
+  ...over,
+});
+const minji = buildMember({});
 const members = [
-  {
-    memberId: 1,
-    userId: 42,
-    name: '김민지',
-    studentId: '20210001',
-    role: 'MEMBER' as const,
-    joinedAt: '2026-01-01',
-  },
-  {
-    memberId: 2,
-    userId: 99,
-    name: '박서준',
-    studentId: '20210002',
-    role: 'OFFICER' as const,
-    joinedAt: '2026-01-02',
-  },
+  minji,
+  buildMember({ memberId: 2, userId: 99, name: '박서준', studentId: '20210002', role: 'OFFICER' }),
 ];
-const mockUseClubMembersQuery = vi.fn((_clubId: number) => ({ data: members, isLoading: false }));
+type MembersResult = { data: ClubMember[] | undefined; isLoading: boolean; isError?: boolean };
+const mockUseClubMembersQuery = vi.fn<(clubId: number) => MembersResult>();
 vi.mock('@duing/hooks', () => ({
   useClubFeeBillsQuery: (clubId: number, params: unknown) =>
     mockUseClubFeeBillsQuery(clubId, params),
@@ -67,6 +69,7 @@ vi.mock('@/app/_lib/useGuardedRouter', () => ({
 }));
 
 import { BillList } from '@/app/manage/clubs/[clubId]/fees/_components/BillList';
+import { billMemberName } from '@/app/manage/clubs/[clubId]/fees/_lib/billMemberName';
 
 const buildBill = (over: Partial<FeeBill> = {}): FeeBill => ({
   id: 100,
@@ -98,6 +101,7 @@ const buildPage = (content: ReturnType<typeof buildBill>[]) => ({
 describe('BillList', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockUseClubMembersQuery.mockReturnValue({ data: members, isLoading: false });
   });
 
   it('청구가 없으면 빈 상태 안내를 표시한다', () => {
@@ -173,6 +177,58 @@ describe('BillList', () => {
     render(<BillList clubId={1} />);
     const row = screen.getByRole('listitem');
     expect(within(row).getByText('부원 #1818')).toBeInTheDocument();
+  });
+
+  it('나간 부원은 서버가 준 이름·학번에 "나간 부원"을 붙이고, 창에서도 같은 이름으로 부른다', () => {
+    mockUseClubFeeBillsQuery.mockReturnValue({
+      data: buildPage([
+        buildBill({ userId: 1818, memberName: '문태윤', memberStudentId: '22110395', formerMember: true }),
+      ]),
+      isLoading: false,
+    });
+    render(<BillList clubId={1} />);
+    const row = screen.getByRole('listitem');
+    expect(within(row).getByText('문태윤')).toBeInTheDocument();
+    expect(within(row).getByText('22110395')).toBeInTheDocument();
+    expect(within(row).getByText('나간 부원')).toBeInTheDocument();
+
+    fireEvent.click(within(row).getByRole('button', { name: '취소' }));
+    const cancelDialog = screen.getByRole('dialog', { name: '청구 취소' });
+    expect(cancelDialog).toHaveTextContent('문태윤 의 2026-07 청구를 취소할까요?');
+    fireEvent.click(within(cancelDialog).getByRole('button', { name: '닫기' }));
+
+    fireEvent.click(within(row).getByRole('button', { name: '납부 기록' }));
+    expect(screen.getByRole('dialog', { name: '납부 기록' })).toHaveTextContent('문태윤 · 2026-07');
+    fireEvent.click(screen.getByRole('button', { name: '취소' }));
+
+    fireEvent.click(within(row).getByRole('button', { name: '내역' }));
+    expect(screen.getByText('납부 내역 · 문태윤')).toBeInTheDocument();
+  });
+
+  it('지금 부원과 계정을 지운 사람에게는 "나간 부원"을 붙이지 않는다', () => {
+    mockUseClubFeeBillsQuery.mockReturnValue({
+      data: buildPage([
+        buildBill({ id: 1, memberName: '김민지', memberStudentId: '20210001', formerMember: false }),
+        buildBill({ id: 2, userId: 1818, memberName: null, memberStudentId: null, formerMember: true }),
+      ]),
+      isLoading: false,
+    });
+    render(<BillList clubId={1} />);
+    expect(screen.getByText('김민지')).toBeInTheDocument();
+    expect(screen.getByText('탈퇴 회원 #1818')).toBeInTheDocument();
+    expect(screen.queryByText('나간 부원')).not.toBeInTheDocument();
+  });
+
+  it('옛 서버 응답인데 부원 목록까지 실패하면 모두 "부원 #번호"로 보인다', () => {
+    mockUseClubMembersQuery.mockReturnValue({ data: undefined, isLoading: false, isError: true });
+    mockUseClubFeeBillsQuery.mockReturnValue({
+      data: buildPage([buildBill({ id: 1, userId: 42 }), buildBill({ id: 2, userId: 1818 })]),
+      isLoading: false,
+    });
+    render(<BillList clubId={1} />);
+    expect(screen.getByText('부원 #42')).toBeInTheDocument();
+    expect(screen.getByText('부원 #1818')).toBeInTheDocument();
+    expect(screen.queryByText(/탈퇴 회원|나간 부원/)).not.toBeInTheDocument();
   });
 
   it('취소 버튼을 누르면 확인 다이얼로그에서 취소 뮤테이션을 호출한다', () => {
@@ -295,5 +351,48 @@ describe('BillList', () => {
     fireEvent.click(screen.getByRole('button', { name: '부원 필터 해제' }));
     const afterClear = mockUseClubFeeBillsQuery.mock.calls.at(-1);
     expect(afterClear?.[1]).not.toHaveProperty('userId');
+  });
+});
+
+describe('billMemberName', () => {
+  it.each<[string, Partial<FeeBill>, ClubMember | undefined, ReturnType<typeof billMemberName>]>([
+    [
+      '서버 이름이 부원 목록보다 앞선다',
+      { memberName: '김민서', memberStudentId: '20210009', formerMember: false },
+      minji,
+      { name: '김민서', studentId: '20210009', isFormer: false },
+    ],
+    [
+      '서버 이름에 부원 목록의 학번을 섞지 않는다',
+      { memberName: '김민서', memberStudentId: null, formerMember: false },
+      minji,
+      { name: '김민서', studentId: null, isFormer: false },
+    ],
+    [
+      '나간 부원은 서버 이름에 표시를 단다',
+      { memberName: '문태윤', memberStudentId: '22110395', formerMember: true },
+      undefined,
+      { name: '문태윤', studentId: '22110395', isFormer: true },
+    ],
+    [
+      '서버 이름이 없으면 부원 목록에서 찾는다',
+      {},
+      minji,
+      { name: '김민지', studentId: '20210001', isFormer: false },
+    ],
+    [
+      '계정을 지운 사람은 탈퇴 회원 번호로 부른다',
+      { memberName: null, memberStudentId: null, formerMember: true },
+      undefined,
+      { name: '탈퇴 회원 #42', studentId: null, isFormer: false },
+    ],
+    [
+      '나갔는지 모르면 부원 번호로 부른다',
+      {},
+      undefined,
+      { name: '부원 #42', studentId: null, isFormer: false },
+    ],
+  ])('%s', (_label, over, member, expected) => {
+    expect(billMemberName(buildBill(over), member)).toEqual(expected);
   });
 });

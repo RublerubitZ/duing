@@ -80,6 +80,10 @@ export type FeeBill = {
   displayStatus: FeeStatus;
   paidAmount: number;
   remainingAmount: number;
+  // 이름·학번은 계정을 지운 사람이면 null, formerMember 는 지금 이 동아리 부원이 아니면 true. 옛 서버는 셋 다 보내지 않는다.
+  memberName?: string | null;
+  memberStudentId?: string | null;
+  formerMember?: boolean;
 };
 
 // MyFeeResponse 미러(회원 본인 조회). 본인 데이터라 userId 가 없다(백엔드 DTO 와 정합).
@@ -166,10 +170,12 @@ export type FeeBillSummary = {
   paidCount: number;
 };
 
-// GET /leader/clubs/{clubId}/fee-bills/summary 의 옵션 필터.
+// GET /leader/clubs/{clubId}/fee-bills/summary 의 옵션 필터. from/to 는 BillSearchParams 와 같다.
 export type FeeSummaryParams = {
   billingPeriod?: string;
   policyId?: number;
+  from?: string;
+  to?: string;
 };
 
 // GenerateBillsResponse(created, skipped, skippedUserIds) 미러.
@@ -202,10 +208,14 @@ export type GenerateBillsPayload = {
 };
 
 // GET /leader/clubs/{clubId}/fee-bills 의 동적 필터 + 페이지네이션 쿼리.
+// from/to(YYYY-MM-DD, 양 끝 포함)는 청구 기간 시작일 기준이다(연 회비는 그해 3월 1일로 친다).
 export type BillSearchParams = {
   billingPeriod?: string;
   status?: FeeStatus;
   userId?: number;
+  from?: string;
+  to?: string;
+  unpaidOnly?: boolean;
   page?: number;
   size?: number;
 };

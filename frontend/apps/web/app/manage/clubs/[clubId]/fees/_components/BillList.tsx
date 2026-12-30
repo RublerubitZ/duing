@@ -22,6 +22,7 @@ import { useRetryFailedStatus } from '@/app/_lib/useRetryFailedStatus';
 import { useRetrySuccessFocus } from '@/app/_lib/useRetrySuccessFocus';
 
 import { billActions, billProgressPercent } from '../_lib/billActions';
+import { billMemberName } from '../_lib/billMemberName';
 import { FEE_STATUSES } from '../_lib/feeTabs';
 import { BillCard, type BillItemProps } from './BillCard';
 import { RecordPaymentDialog } from './RecordPaymentDialog';
@@ -65,8 +66,7 @@ export function BillList({ clubId, initialStatusFilter = '', headingRef }: BillL
   }, [members]);
 
   const memberOf = (userId: number): ClubMember | undefined => memberByUserId.get(userId);
-  // 표시용 라벨 — 부원을 못 찾으면(탈퇴 등) `부원 #id` 로 폴백한다.
-  const memberLabel = (userId: number): string => memberOf(userId)?.name ?? `부원 #${userId}`;
+  const memberLabel = (bill: FeeBill): string => billMemberName(bill, memberOf(bill.userId)).name;
 
   // 이름·학번 부분 일치(대소문자 무시) 검색 결과. 비어 있는 질의는 빈 배열.
   const memberSearchResults = useMemo(() => {
@@ -338,7 +338,7 @@ export function BillList({ clubId, initialStatusFilter = '', headingRef }: BillL
         <CancelBillConfirm
           clubId={clubId}
           bill={cancelTarget}
-          memberName={memberLabel(cancelTarget.userId)}
+          memberName={memberLabel(cancelTarget)}
           headingRef={headingRef}
           onClose={() => setCancelTarget(null)}
         />
@@ -348,7 +348,7 @@ export function BillList({ clubId, initialStatusFilter = '', headingRef }: BillL
         <RecordPaymentDialog
           clubId={clubId}
           bill={recordTarget}
-          memberName={memberLabel(recordTarget.userId)}
+          memberName={memberLabel(recordTarget)}
           onClose={() => setRecordTarget(null)}
         />
       )}
@@ -357,7 +357,7 @@ export function BillList({ clubId, initialStatusFilter = '', headingRef }: BillL
         <PaymentHistory
           clubId={clubId}
           bill={historyTarget}
-          memberName={memberLabel(historyTarget.userId)}
+          memberName={memberLabel(historyTarget)}
           onClose={() => setHistoryTarget(null)}
         />
       )}
@@ -368,17 +368,23 @@ export function BillList({ clubId, initialStatusFilter = '', headingRef }: BillL
 function BillRow({ clubId, bill, member, onCancel, onRecord, onHistory }: BillItemProps) {
   const { isCancelled, hasPayments, canRecord, canCancel, hasReceipt } = billActions(bill);
   const statusChip = feeStatusChip(bill.displayStatus);
+  const { name, studentId, isFormer } = billMemberName(bill, member);
 
   return (
     <li className="flex items-center justify-between gap-4 rounded-xl border border-line px-4 py-3">
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
           <p className="truncate text-sm font-semibold text-ink">
-            {member ? member.name : `부원 #${bill.userId}`}
-            {member && (
-              <span className="ml-1.5 text-xs font-normal text-charcoal-3">{member.studentId}</span>
+            {name}
+            {studentId && (
+              <span className="ml-1.5 text-xs font-normal text-charcoal-3">{studentId}</span>
             )}
           </p>
+          {isFormer && (
+            <span className="shrink-0 rounded-full bg-graysoft px-2 py-0.5 text-[11px] font-medium text-charcoal-2">
+              나간 부원
+            </span>
+          )}
           <span
             className={cn(
               'shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium',
