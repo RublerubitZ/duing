@@ -24,6 +24,7 @@ import { FeePeriodSelect } from '../../_components/FeePeriodSelect';
 import { FeePoliciesTable } from '../../_components/FeePoliciesTable';
 import { formatFeeAmount } from '../../_lib/feeAuditLabels';
 import {
+  buildPeriodQuery,
   readPeriodValue,
   resolvePeriodParams,
   writePeriodParams,
@@ -105,7 +106,7 @@ export function AdminFeeClubDetailPage({ clubId }: { clubId: number }) {
       <header className="mb-6 flex flex-col gap-3 max-md:mb-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
           <Link
-            href={toRoute('/admin/fees')}
+            href={toRoute(`/admin/fees${buildPeriodQuery(period)}`)}
             className="inline-flex items-center gap-1 text-[13px] text-charcoal-2 hover:text-ink max-md:hidden"
           >
             <ArrowLeft size={14} aria-hidden />

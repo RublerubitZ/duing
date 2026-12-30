@@ -152,6 +152,11 @@ function readPage(raw: string | null): number {
   return parsed - FIRST_PAGE_IN_URL;
 }
 
+/** 목록과 상세를 오갈 때 물려주는 주소 — 기간만 싣는다. 필터·정렬·쪽은 목록만의 값이다. */
+export function buildPeriodQuery(period: FeePeriodValue): string {
+  return buildFeesQuery({ period, sort: DEFAULT_FEE_CLUB_SORT, page: 0 });
+}
+
 export function buildFeesQuery(state: FeesQueryState): string {
   const params = new URLSearchParams();
   writePeriodParams(params, state.period);

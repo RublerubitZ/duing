@@ -404,6 +404,18 @@ describe('AdminMobileBar', () => {
     expect(await screen.findByText('이번 학기 미수금 0원')).toBeInTheDocument();
   });
 
+  it.each([
+    ['tab=bills', '/admin/fees'],
+    ['period=PREV_SEMESTER&tab=bills', '/admin/fees?period=PREV_SEMESTER'],
+    ['period=CUSTOM&from=2026-04-01&to=2026-04-30', '/admin/fees?period=CUSTOM&from=2026-04-01&to=2026-04-30'],
+  ])('회비 감사 상세의 뒤로는 고른 기간만 싣는다 — "%s"', (search, href) => {
+    searchParams = search;
+    mockUsePathname.mockReturnValue('/admin/fees/3');
+    render(<AdminMobileBar />);
+    expect(screen.getByText('회비 감사 상세')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '뒤로' })).toHaveAttribute('href', href);
+  });
+
   it('자동매칭 헤더 — 옛 서버가 등록 수를 주지 않으면 0개라고 적지 않는다', async () => {
     stubPhoneWidth();
     const asked = answerSummary('/admin/clubs/bank-matching', () => HttpResponse.json({ ok: true, data: { clubs: [] }, message: null }));

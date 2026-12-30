@@ -213,6 +213,17 @@ describe('관리자 회비 감사 상세', () => {
     }
   });
 
+  it.each([
+    ['tab=bills', '/admin/fees'],
+    ['period=PREV_SEMESTER&tab=bills', '/admin/fees?period=PREV_SEMESTER'],
+    ['period=CUSTOM&from=2026-04-01&to=2026-04-30', '/admin/fees?period=CUSTOM&from=2026-04-01&to=2026-04-30'],
+  ])('"목록으로"는 고른 기간만 싣는다 — "%s"', (search, href) => {
+    currentSearch = search;
+    renderDetail();
+
+    expect(screen.getByRole('link', { name: '목록으로' })).toHaveAttribute('href', href);
+  });
+
   it('마감이 지난 미납 청구는 저장된 상태보다 연체를 앞세워 보여준다', () => {
     currentSearch = 'tab=bills';
     mockBillsQuery.mockReturnValue(

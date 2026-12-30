@@ -23,6 +23,7 @@ import { FeePeriodSelect } from '../_components/FeePeriodSelect';
 import {
   DEFAULT_FEE_CLUB_SORT,
   buildFeesQuery,
+  buildPeriodQuery,
   readFeesQuery,
   resolvePeriodParams,
   type FeesQueryState,
@@ -84,8 +85,8 @@ export function AdminFeesPage() {
     if (query.page !== 0) syncQuery({});
   };
 
-  // 상세도 지금 보는 기간으로 연다 — 필터·정렬·쪽은 목록만의 값이라 넘기지 않는다.
-  const detailQuery = buildFeesQuery({ period: query.period, sort: DEFAULT_FEE_CLUB_SORT, page: 0 });
+  // 상세도 지금 보는 기간으로 연다.
+  const detailQuery = buildPeriodQuery(query.period);
   const detailRoute = (club: AdminFeeClubSummary) => toRoute(`/admin/fees/${club.clubId}${detailQuery}`);
   const openDetail = (club: AdminFeeClubSummary) => router.push(detailRoute(club));
 
