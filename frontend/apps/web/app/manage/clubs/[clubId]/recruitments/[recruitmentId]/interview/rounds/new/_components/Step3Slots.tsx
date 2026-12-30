@@ -118,7 +118,7 @@ export function Step3Slots({ roundId, onNext }: Props) {
       return;
     }
 
-    // 새 목록이 올 때까지 잠가 둔다 — 먼저 풀면 방금 만든 것을 한 번 더 보내 거절될 수 있다.
+    // 요청과 목록 갱신이 모두 끝날 때까지 잠가 둔다.
     setIsCreating(true);
     const isCreated = await createMissingSlots(requestInput);
     if (isCreated) {
