@@ -425,6 +425,14 @@ describe('라운드 상세 모바일 — 면접 슬롯', () => {
     expect(actionPaths()).toEqual(['DELETE /leader/interview-slots/2']);
   });
 
+  const createSlot = (sheet: HTMLElement) => {
+    const fill = (label: string, value: string) => fireEvent.change(within(sheet).getByLabelText(label), { target: { value } });
+    fill('시작 날짜', '2027-01-06');
+    fill('시작 시각', '18:00');
+    fill('종료 시각', '18:30');
+    tap(within(sheet).getByRole('button', { name: '슬롯 생성' }));
+  };
+
   it('배정 검토 중에는 슬롯을 고칠 수 없다', async () => {
     await renderRound('ASSIGNING');
     expect(screen.queryByRole('button', { name: /~ .* 관리$/ })).not.toBeInTheDocument();
@@ -444,16 +452,29 @@ describe('라운드 상세 모바일 — 면접 슬롯', () => {
     expect(button('시간 추가')).toBeInTheDocument();
   });
 
+  it('다른 운영진이 배정을 시작해 슬롯 추가가 거절되면, 시트가 닫혀도 까닭이 남는다. 확정된 뒤 다시 연 시트에는 없다', async () => {
+    const queryClient = await renderRound('COLLECTING');
+    tap(button('시간 추가'));
+    const sheet = screen.getByRole('dialog', { name: '시간 추가' });
+    failure = '현재 단계에서는 슬롯을 추가할 수 없습니다.';
+    round = { ...round, status: 'ASSIGNING', ...ASSIGNING_ROUND };
+    createSlot(sheet);
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.getByRole('alert')).toHaveTextContent('현재 단계에서는 슬롯을 추가할 수 없습니다.');
+
+    round = { ...round, status: 'SCHEDULED' };
+    await act(() => queryClient.invalidateQueries());
+    await screen.findByRole('group', { name: '확정 1차 면접' });
+    tap(button('시간 추가'));
+    expect(within(screen.getByRole('dialog', { name: '시간 추가' })).queryByRole('alert')).not.toBeInTheDocument();
+  });
+
   it('가능없음 카드에서 연 슬롯 추가 시트는 실패하면 남고, 성공하면 닫히며 다시 초대한 수를 알린다', async () => {
     await renderRound('COLLECTING');
     failure = '겹치는 슬롯이 있습니다.';
     tap(button('추가 슬롯 생성'));
     const sheet = screen.getByRole('dialog', { name: '시간 추가' });
-    const fill = (label: string, value: string) => fireEvent.change(within(sheet).getByLabelText(label), { target: { value } });
-    fill('시작 날짜', '2027-01-06');
-    fill('시작 시각', '18:00');
-    fill('종료 시각', '18:30');
-    tap(within(sheet).getByRole('button', { name: '슬롯 생성' }));
+    createSlot(sheet);
     expect(await within(sheet).findByRole('alert')).toHaveTextContent(failure);
 
     failure = null;

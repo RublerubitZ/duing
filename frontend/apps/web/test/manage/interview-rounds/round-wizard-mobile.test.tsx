@@ -28,6 +28,7 @@ let slots: object[] = [];
 /** 슬롯 만들기 요청마다 보낸 목록 */
 let createdSlots: NewSlot[][] = [];
 let memberCount = 2;
+let detailRequestCount = 0;
 let requests: { path: string; body: unknown }[] = [];
 let isDesktop = false;
 const widthListeners = new Set<() => void>();
@@ -42,14 +43,15 @@ const server = setupServer(
   http.get('*/leader/recruitments/10/interview-round-candidates', ({ request }) =>
     json(new URL(request.url).searchParams.get('includeUndecided') === 'false' ? CANDIDATES.slice(1) : CANDIDATES),
   ),
-  http.get('*/leader/interview-rounds/30', () =>
-    json({
+  http.get('*/leader/interview-rounds/30', () => {
+    detailRequestCount += 1;
+    return json({
       ...DRAFT, location: '공학관 2201호', requestSequence: 0, deadlinePassed: false,
       counts: { totalMemberCount: memberCount, invitedCount: memberCount, respondedCount: 0, noAvailableSlotCount: 0, assignedCount: 0, excludedCount: 0, unrespondedCount: 0 },
       members: [],
       slots,
-    }),
-  ),
+    });
+  }),
   http.post('*/leader/recruitments/10/interview-rounds', recorded({ roundId: 30 })),
   http.post('*/leader/interview-rounds/30/request-availability', recorded({ notifiedMemberCount: 2 })),
   http.post('*/leader/interview-rounds/30/cancel', recorded(null)),
@@ -71,6 +73,7 @@ beforeEach(() => {
   slots = [REGISTERED_SLOT];
   createdSlots = [];
   memberCount = 2;
+  detailRequestCount = 0;
   isDesktop = false;
   vi.stubGlobal('matchMedia', (query: string) => ({
     matches: query.includes('min-width') && isDesktop,
@@ -480,10 +483,13 @@ describe('새 라운드 마법사 — 모바일', () => {
   it('정말 만들지 못했으면 까닭과 고른 날을 남기고, 다시 누르면 보낸다', async () => {
     await openSlotStep();
     fillSlotForm(['1월 6일 (수)'], '18:00', '18:30');
+    detailRequestCount = 0;
     server.use(http.post('*/leader/interview-rounds/30/slots', () => HttpResponse.error(), { once: true }));
     tap(button('2자리 만들기'));
     expect(await screen.findByRole('alert')).toHaveTextContent('인터넷 연결을 확인해주세요.');
     expect(screen.getByText('1일 고름')).toBeInTheDocument();
+    // 보내기 전에 한 번, 실패한 뒤에 한 번만 다시 받는다.
+    expect(detailRequestCount).toBe(2);
     tap(button('2자리 만들기'));
     await waitFor(() => expect(createdSlots).toHaveLength(1));
   });
