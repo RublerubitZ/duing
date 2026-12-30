@@ -181,7 +181,7 @@ class ClubRosterCheckControllerTest extends IntegrationTestBase {
     }
 
     @Test
-    @DisplayName("비로그인과 만료된 토큰의 조회는 401 이다 — clubs/** GET permitAll 보다 앞선 규칙 잠금")
+    @DisplayName("비로그인의 조회·기록과 만료된 토큰의 조회는 401 이다 — clubs/** GET permitAll 보다 앞선 규칙 잠금")
     void anonymousAndExpiredTokenAreUnauthorized() {
         String expiredToken = JWT.create()
                 .withSubject(String.valueOf(leader.getId()))
@@ -198,6 +198,12 @@ class ClubRosterCheckControllerTest extends IntegrationTestBase {
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + expiredToken)
                 .when().get(PATH, club.getId())
                 .then().statusCode(HttpStatus.UNAUTHORIZED.value());
+        RestAssured.given()
+                .contentType(ContentType.JSON)
+                .body(Map.of("semesterYear", 2027, "semesterTerm", 1, "result", "DONE"))
+                .when().put(PATH, club.getId())
+                .then().statusCode(HttpStatus.UNAUTHORIZED.value());
+        assertThat(rosterCheckRepository.count()).isZero();
     }
 
     @Test
@@ -286,6 +292,23 @@ class ClubRosterCheckControllerTest extends IntegrationTestBase {
         // 지금의 탈퇴는 멤버십도 함께 지운다 — 그 전에 탈퇴한 계정처럼 멤버십 행만 남긴다.
         jdbcTemplate.update("UPDATE users SET deleted_at = NOW() WHERE id = ?", withdrawing.getId());
         assertPending(smallClubLeader, smallClub, false);
+    }
+
+    @Test
+    @DisplayName("회장이 남은 부원을 모두 탈퇴 처리해 혼자 남아도 점검을 끝낼 수 있다")
+    void leaderCanFinishAfterRemovingEveryone() {
+        Long officerMemberId = clubMemberRepository.findByClubIdAndUserId(club.getId(), officer.getId())
+                .orElseThrow().getId();
+        RestAssured.given()
+                .header(HttpHeaders.AUTHORIZATION, bearer(leader))
+                .when().delete("/api/v1/clubs/{clubId}/members/{memberId}", club.getId(), officerMemberId)
+                .then().statusCode(HttpStatus.NO_CONTENT.value());
+        assertPending(leader, club, false);
+
+        // 화면은 탈퇴 처리를 마친 뒤 DONE 을 보낸다 — 기록에 부원 수 검사를 더하면 이 순서가 깨진다.
+        record(leader, club, 2027, 1, "DONE").statusCode(HttpStatus.NO_CONTENT.value());
+
+        assertOnlyRecord(ClubRosterCheckResult.DONE, leader, clock.instant());
     }
 
     @Test
