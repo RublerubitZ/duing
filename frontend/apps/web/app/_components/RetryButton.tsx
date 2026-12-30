@@ -12,7 +12,7 @@ type Props = {
   className?: string;
 };
 
-/** 불러오기 실패 문구 옆의 '다시 시도' 버튼 — 다시 받는 동안 잠그는 규칙은 ListLoadError 의 버튼과 같다. 모바일은 누르는 높이 44px 를 채운다. */
+/** 불러오기 실패 문구 옆의 '다시 시도' 버튼 — 모양과 다시 받는 동안 잠그는 규칙은 ListLoadError 의 버튼과 같다. 모바일에서는 누르는 범위만 44px 로 넓힌다. */
 export function RetryButton({ onRetry, isRetrying, describedBy, className }: Props) {
   return (
     // 다시 받는 동안에도 같은 버튼 노드를 둔다 — disabled 는 포커스를 떨어뜨리므로 aria-disabled 로 잠근다. 누름을 무시하는 건
@@ -24,7 +24,7 @@ export function RetryButton({ onRetry, isRetrying, describedBy, className }: Pro
       }}
       aria-disabled={isRetrying || undefined}
       aria-describedby={describedBy}
-      className={cn('btn btn-secondary btn-sm max-md:min-h-11', className)}
+      className={cn('btn btn-secondary btn-sm tap-44', className)}
     >
       {isRetrying ? '다시 불러오는 중' : '다시 시도'}
     </button>

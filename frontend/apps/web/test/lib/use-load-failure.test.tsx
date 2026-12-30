@@ -56,8 +56,9 @@ describe('useLoadFailure — 첫 조회 실패와 다시 시도', () => {
     const button = await retryButton();
     expect(button).not.toHaveAttribute('aria-disabled');
     expect(screen.queryByText('불러오는 중')).not.toBeInTheDocument();
-    // 모바일에서만 누르는 높이 44px
-    expect(button).toHaveClass('btn-secondary', 'btn-sm', 'max-md:min-h-11', 'mt-3');
+    // 보이는 높이는 목록 실패 안내(ListLoadError)의 버튼과 같고, 모바일에서 누르는 범위만 44px
+    expect(button).toHaveClass('btn-secondary', 'btn-sm', 'tap-44', 'mt-3');
+    expect(button).not.toHaveClass('max-md:min-h-11');
   });
 
   it('다시 받는 동안 마지막 실패 문구와 잠긴 같은 버튼이 남고, 누름은 무시한다', async () => {
