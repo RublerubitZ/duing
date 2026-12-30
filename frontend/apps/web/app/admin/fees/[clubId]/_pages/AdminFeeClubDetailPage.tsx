@@ -149,7 +149,7 @@ export function AdminFeeClubDetailPage({ clubId }: { clubId: number }) {
         </ConsoleCard>
       )}
 
-      {detail && <FeeKpiCards detail={detail} period={periodParams} />}
+      {detail && <FeeKpiCards detail={detail} preset={period.preset} period={periodParams} />}
 
       <div
         ref={tabStripRef}

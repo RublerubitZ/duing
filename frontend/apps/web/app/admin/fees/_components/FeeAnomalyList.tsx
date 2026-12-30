@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 
 import { useAdminFeeAnomaliesQuery } from '@duing/hooks';
-import { formatDateTimeKst } from '@duing/hooks/datetime';
+import { formatDateTimeKst, todayKstDateString } from '@duing/hooks/datetime';
 import type { AdminFeePeriodParams } from '@duing/types';
 
 import { toRoute } from '@/app/_lib/route';
@@ -18,7 +18,13 @@ import {
   feeEvidenceKeyLabel,
   formatEvidenceValue,
 } from '../_lib/feeAuditLabels';
-import { isAllPeriod, readPeriodValue } from '../_lib/feePeriod';
+import {
+  isAllPeriod,
+  readPeriodValue,
+  writePeriodParams,
+  type FeePeriodPreset,
+  type FeePeriodValue,
+} from '../_lib/feePeriod';
 import { FEE_AUDIT_GROUP_PARAM, type FeeEventGroup } from './FeeAuditLogList';
 
 /**
@@ -27,7 +33,7 @@ import { FEE_AUDIT_GROUP_PARAM, type FeeEventGroup } from './FeeAuditLogList';
  * <p>FA-01~04 는 청구·납부·거래 테이블 집계라 대응하는 감사 이벤트가 아예 없다.
  * FA-05(동일 운영진 반복 변경)는 판정 축이 행위자인데 evidence 에 actor 식별자가 없고 감사 로그에도
  * 행위자 필터가 없어, 링크를 걸어 봐야 "로그 탭 열기" 이상이 못 된다 — 근거로 데려가지 못하는 링크는 걸지 않는다.
- * FA-06 은 회비 변이 전체가 곧 판정 근거라 그룹 없이 전체 목록으로 보낸다(기간 어긋남은 항목 캡션이 알린다).
+ * FA-06 은 회비 변이 전체가 곧 판정 근거라 그룹 없이 전체 목록으로 보낸다.
  */
 const RULE_AUDIT_GROUP: Record<string, FeeEventGroup | 'ALL' | undefined> = {
   'FA-06': 'ALL',
@@ -62,9 +68,8 @@ export function FeeAnomalyList({
   clubId: number;
   period: AdminFeePeriodParams;
 }) {
-  const searchParams = useSearchParams();
-  // 이번 학기를 그대로 물으면 학기 초에는 며칠만 보고 학기 말에는 여섯 달을 본다 — 날짜 없이 물어 서버 기본(최근 30일)에 맡긴다.
-  const evaluationPeriod = readPeriodValue(searchParams).preset === 'SEMESTER' ? {} : period;
+  const selectedPeriod = readPeriodValue(useSearchParams());
+  const evaluationPeriod = resolveEvaluationPeriod(selectedPeriod.preset, period);
   const anomaliesQuery = useAdminFeeAnomaliesQuery(clubId, evaluationPeriod);
   const report = anomaliesQuery.data;
 
@@ -159,7 +164,7 @@ export function FeeAnomalyList({
                       )}
                       {auditGroup !== undefined && (
                         <Link
-                          href={auditLogHref(clubId, searchParams.toString(), auditGroup)}
+                          href={auditLogHref(clubId, selectedPeriod, anomaly.ruleId, auditGroup)}
                           className="mt-2 inline-block text-[12px] font-semibold text-ink underline underline-offset-2 max-md:mt-0 max-md:inline-flex max-md:min-h-11 max-md:items-center"
                         >
                           관련 감사 로그 보기
@@ -177,15 +182,34 @@ export function FeeAnomalyList({
   );
 }
 
+/** 이상징후를 물을 구간 — 이번 학기와 미래 날짜는 헤더의 기간 그대로 보내지 않는다. */
+function resolveEvaluationPeriod(
+  preset: FeePeriodPreset,
+  period: AdminFeePeriodParams,
+): AdminFeePeriodParams {
+  // 이번 학기를 그대로 물으면 학기 초에는 며칠만 보고 학기 말에는 여섯 달을 본다 — 날짜 없이 물어 서버 기본(최근 30일)에 맡긴다.
+  if (preset === 'SEMESTER') return {};
+  // 서버는 끝 날짜에서 90일을 거꾸로 센다(FA-08) — "올해"의 12/31 을 그대로 보내면 지난해 말의 계좌 교체가 빠진다.
+  // 시작도 함께 잘라 시작이 끝보다 늦어지지 않게 한다.
+  const today = todayKstDateString(new Date());
+  const untilToday = (date?: string) => (date !== undefined && date > today ? today : date);
+  return { from: untilToday(period.from), to: untilToday(period.to) };
+}
+
 /**
- * 감사 로그 탭으로 가는 주소. 지금 주소의 기간을 그대로 물고 탭·유형그룹만 갈아 끼운다.
- * 이번 학기만은 전체로 연다 — 이상징후는 최근 30일로 평가하므로, 학기 초에 물려주면 지난달의 근거가 빈 목록이 된다.
+ * 감사 로그 탭으로 가는 주소. 고른 기간을 물려주되, 판정이 본 구간이 그 기간과 다르면 전체로 연다 —
+ * 이번 학기(최근 30일로 평가)와 고유 윈도우 규칙은 고른 기간으로 열면 근거가 빈 목록이 될 수 있다.
  */
-function auditLogHref(clubId: number, currentQuery: string, group: FeeEventGroup | 'ALL') {
-  const params = new URLSearchParams(currentQuery);
-  if (readPeriodValue(params).preset === 'SEMESTER') params.set('period', 'ALL');
+function auditLogHref(
+  clubId: number,
+  selectedPeriod: FeePeriodValue,
+  ruleId: string,
+  group: FeeEventGroup | 'ALL',
+) {
+  const opensAll = selectedPeriod.preset === 'SEMESTER' || RULE_WINDOW_NOTE[ruleId] !== undefined;
+  const params = new URLSearchParams();
+  writePeriodParams(params, opensAll ? { preset: 'ALL' } : selectedPeriod);
   params.set('tab', 'audit-logs');
-  if (group === 'ALL') params.delete(FEE_AUDIT_GROUP_PARAM);
-  else params.set(FEE_AUDIT_GROUP_PARAM, group);
+  if (group !== 'ALL') params.set(FEE_AUDIT_GROUP_PARAM, group);
   return toRoute(`/admin/fees/${clubId}?${params.toString()}`);
 }

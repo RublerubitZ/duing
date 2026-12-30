@@ -199,6 +199,18 @@ describe('회비 감사 상세 — 모바일', () => {
     expect(await findCard()).not.toHaveTextContent('전체 기간');
   });
 
+  it('이번 학기 청구가 0건이면 카드에 까닭을 적고, 지난 학기가 0건이면 적지 않는다', async () => {
+    detail = makeDetail({ billCount: 0, totalBilled: 0, totalPaid: 0, outstanding: 0, collectionRate: 0 });
+    const { unmount } = renderPage();
+    expect(await findCard()).toHaveTextContent('이번 학기에 시작한 청구가 아직 없어요.');
+    unmount();
+
+    renderPage('period=PREV_SEMESTER');
+    const card = await findCard();
+    expect(card).toHaveTextContent('청구 0건');
+    expect(card).not.toHaveTextContent('아직 없어요');
+  });
+
   it.each([
     ['bills', '한도윤'],
     ['payments', '한도윤'],

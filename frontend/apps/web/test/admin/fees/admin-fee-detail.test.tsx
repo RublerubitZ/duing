@@ -238,6 +238,28 @@ describe('관리자 회비 감사 상세', () => {
     expect(screen.queryByText(/전체 기간/)).toBeNull();
   });
 
+  it('이번 학기 청구가 0건이면 요약 아래에 까닭을 적는다', () => {
+    mockDetailQuery.mockReturnValue(success(makeDetail({ billCount: 0, totalBilled: 0, collectionRate: 0 })));
+    renderDetail();
+
+    expect(screen.getByText('이번 학기에 시작한 청구가 아직 없어요.')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['지난 학기가 0건이면', 'period=PREV_SEMESTER', 0],
+    // 취소만 있으면 청구액은 0 이지만 건수는 2 다 — "청구 건수 2건"과 부딪히지 않게 한다.
+    ['이번 학기에 취소된 청구만 있으면', '', 2],
+  ])('%s 이번 학기에 청구가 없다고 적지 않는다', (_label, search, billCount) => {
+    currentSearch = search;
+    mockDetailQuery.mockReturnValue(
+      success(makeDetail({ billCount, cancelledCount: billCount, totalBilled: 0, collectionRate: 0 })),
+    );
+    renderDetail();
+
+    expect(screen.getByRole('list', { name: '동아리 회비 현황' })).toHaveTextContent(`청구 건수${billCount}건`);
+    expect(screen.queryByText(/아직 없어요/)).toBeNull();
+  });
+
   it.each([
     ['청구', 'bills'],
     ['납부', 'payments'],
