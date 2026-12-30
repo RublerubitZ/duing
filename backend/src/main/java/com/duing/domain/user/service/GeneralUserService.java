@@ -382,8 +382,8 @@ public class GeneralUserService implements UserService {
         String previousName = user.getName();
         user.updateProfile(updateProfileCommand.name(), updateProfileCommand.grade(),
                 updateProfileCommand.college(), updateProfileCommand.major(), clock.instant());
-        // 학기 중 프로필 저장은 ON/OFF 와 무관하게 그 학기 정보 확인으로 기록한다 — 이미 새 학년으로 고친 사람에게
-        // 확인 팝업이 +1 을 다시 제안해 학년이 두 번 오르는 경로를 막는다. 학기 시작 앞 2주만 새 학기 팝업이 켜져 있으면
+        // 학기 시작 앞 2주를 빼면 프로필 저장은 ON/OFF 와 무관하게 그 학기 정보 확인으로 기록한다 — 이미 새 학년으로 고친
+        // 사람에게 확인 팝업이 +1 을 다시 제안해 학년이 두 번 오르는 경로를 막는다. 앞 2주에는 새 학기 팝업이 켜져 있으면
         // 새 학기, 꺼져 있으면 지난 학기로 남긴다. 같은 트랜잭션이라 저장이 실패하면 기록도 없다.
         profileCheckConfirmationRecorder.recordOnSave(user.getId(), LocalDate.now(clock));
         // 회장 이름은 동아리 상세 정보 탭("동아리 회장")의 서버 HTML 에 실린다 — 이름이 실제로 바뀌었을 때만, 이 회원이
