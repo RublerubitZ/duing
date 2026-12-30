@@ -7,7 +7,7 @@ import { http, HttpResponse } from 'msw';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { createApiClient } from '@duing/api';
-import { ApiClientProvider, interviewRoundKeys } from '@duing/hooks';
+import { ApiClientProvider, clubQueryKeys, interviewRoundKeys } from '@duing/hooks';
 import type { RecruitmentDetail } from '@duing/types';
 
 import { ToastProvider } from '@/app/_components/toast/ToastProvider';
@@ -556,5 +556,55 @@ describe('운영진 화면 — 다시 시도가 건드리지 않는 것', () => 
     await answer(ok({ bank: 'KB', accountNumber: '1', accountHolder: '김새로' }));
     expect(await screen.findByText('예금주 김새로')).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('heading', { name: '회비 관리' })).toHaveFocus());
+  });
+
+  it('옛 값을 숨긴 실패 화면을 떠났다 돌아와 다시 받는 동안에도 버튼이 잠겨 요청이 늘지 않는다', async () => {
+    const queryClient = renderScreen(<ClubFeesPage clubId={CLUB_ID} initialTab="account" />);
+    await screen.findByText('예금주 홍길동');
+    const { requestCount, answer } = failFirstThenHold('feeAccount');
+    void queryClient.refetchQueries({ type: 'active' });
+    await retryButtonFor(SERVER_MESSAGE);
+
+    await userEvent.click(screen.getByRole('tab', { name: '거래' }));
+    await userEvent.click(screen.getByRole('tab', { name: '계좌' }));
+
+    const retryButton = await screen.findByRole('button', { name: '다시 불러오는 중', description: SERVER_MESSAGE });
+    await waitFor(() => expect(requestCount()).toBe(2));
+    await userEvent.click(retryButton);
+    await userEvent.click(retryButton);
+    expect(requestCount()).toBe(2);
+
+    await answer(ok(LOADED.feeAccount));
+    expect(await screen.findByText('예금주 홍길동')).toBeInTheDocument();
+  });
+
+  it('거래 — 받아 둔 쪽이 비었는데 다시 받기가 실패하면 "없습니다" 대신 실패를 알린다', async () => {
+    server.use(http.get(URL_OF.bankTransactions, () => ok(pageOf([]))));
+    const queryClient = renderScreen(<BankReviewQueue clubId={CLUB_ID} />);
+    await screen.findByText('검토할 입금 거래가 없습니다.');
+    const { answer } = failFirstThenHold('bankTransactions', (query) => query.get('status') === 'PENDING', 1);
+    void queryClient.refetchQueries({ type: 'active' });
+
+    const retryButton = await retryButtonFor('거래를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.');
+    expect(screen.queryByText('검토할 입금 거래가 없습니다.')).not.toBeInTheDocument();
+
+    await userEvent.click(retryButton);
+    await answer(ok(pageOf([])));
+    expect(await screen.findByText('검토할 입금 거래가 없습니다.')).toBeInTheDocument();
+  });
+
+  it('동아리 정보 — 적던 중 다시 받기가 실패해도 폼과 적던 값이 남는다', async () => {
+    const queryClient = renderScreen(<ClubInfoPage params={taggedParams({ clubId: '1' })} />);
+    await userEvent.type(await screen.findByLabelText('한줄 소개'), '적던 소개');
+    const { requestCount } = failFirstThenHold('club');
+
+    await act(() => queryClient.refetchQueries({ queryKey: clubQueryKeys.detail(CLUB_ID) }));
+
+    expect(requestCount()).toBe(1);
+    expect(queryClient.getQueryState(clubQueryKeys.detail(CLUB_ID))?.status).toBe('error');
+    // 실패 알림은 setTimeout 0 뒤에 묶여 온다 — 화면까지 닿게 한 바퀴 흘린다.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    expect(screen.getByLabelText('한줄 소개')).toHaveValue('적던 소개');
+    expect(screen.queryByRole('button', { name: '다시 시도' })).not.toBeInTheDocument();
   });
 });

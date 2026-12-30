@@ -15,6 +15,7 @@ import type { GenerateBillsInput } from '@duing/schemas';
 import type { FeePolicy, GenerateBillsPayload } from '@duing/types';
 
 import { cn } from '@/app/_lib/cn';
+import { useFormModalClose } from '@/app/_lib/useFormModalClose';
 import { Field } from '@/app/_components/Field';
 import { ListLoadError } from '@/app/_components/ListLoadError';
 import { useToast } from '@/app/_components/toast/ToastProvider';
@@ -44,11 +45,18 @@ export function GenerateBillsDialog({ clubId, onClose }: GenerateBillsDialogProp
   // 발행 요청은 자식 폼이 들고 있어 pending 이 여기 스코프에 없다 — 전송 중 ESC·바깥 클릭을
   // 막으려면 DialogContent 가 있는 이 계층으로 올려야 한다.
   const [submitting, setSubmitting] = useState(false);
+  // 입력칸은 정책을 골라야 나오고 고른 정책은 비울 수 없다 — 정책을 골랐으면 적은 것이 있는 것이다.
+  const { requestClose, closeDialogs } = useFormModalClose({
+    isDirty: selectedPolicy !== null,
+    isSaving: submitting,
+    onClose,
+    isRadixDialog: true,
+  });
 
   const activePolicies = (policies ?? []).filter((policy) => policy.active);
 
   return (
-    <Dialog open onOpenChange={(open) => !open && !submitting && onClose()}>
+    <Dialog open onOpenChange={(open) => !open && requestClose()}>
       <FeeDialogContent
         title={<span ref={titleRef} tabIndex={-1} className="outline-none">회비 청구 발행</span>}
         description="정책을 선택하고 회차·기간을 입력해 청구서를 발행합니다. 특정 부원 정책은 대상 부원을 선택합니다."
@@ -110,10 +118,12 @@ export function GenerateBillsDialog({ clubId, onClose }: GenerateBillsDialogProp
               policy={selectedPolicy}
               titleRef={titleRef}
               onClose={onClose}
+              onCancel={requestClose}
               onSubmittingChange={setSubmitting}
             />
           )}
         </div>
+        {closeDialogs}
       </FeeDialogContent>
     </Dialog>
   );
@@ -124,11 +134,13 @@ type GenerateBillsFormProps = {
   policy: FeePolicy;
   /** 부원 명단 다시 시도가 성공하면 포커스를 받을 창 제목. */
   titleRef: RefObject<HTMLElement | null>;
+  /** 발행에 성공해 닫을 때. 취소는 onCancel 이다. */
   onClose: () => void;
+  onCancel: () => void;
   onSubmittingChange: (submitting: boolean) => void;
 };
 
-function GenerateBillsForm({ clubId, policy, titleRef, onClose, onSubmittingChange }: GenerateBillsFormProps) {
+function GenerateBillsForm({ clubId, policy, titleRef, onClose, onCancel, onSubmittingChange }: GenerateBillsFormProps) {
   const generateBills = useGenerateBillsMutation(clubId);
   const { addToast } = useToast();
 
@@ -406,7 +418,7 @@ function GenerateBillsForm({ clubId, policy, titleRef, onClose, onSubmittingChan
       <FeeDialogFooter status={generateBills.isPending ? '청구 발행 중' : null}>
         <button
           type="button"
-          onClick={onClose}
+          onClick={onCancel}
           disabled={isSubmitting || generateBills.isPending}
           className="flex-1 rounded-md border border-line py-3 text-sm font-semibold text-charcoal-2 transition-colors hover:bg-graysoft disabled:opacity-50"
         >

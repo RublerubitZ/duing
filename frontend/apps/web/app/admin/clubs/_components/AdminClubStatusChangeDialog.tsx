@@ -4,6 +4,7 @@ import { useState } from 'react';
 
 import type { AdminClubSummary } from '@duing/types';
 
+import { useFormModalClose } from '@/app/_lib/useFormModalClose';
 import { ButtonSpinner } from '@/components/loading/Spinner';
 import {
   Dialog,
@@ -44,6 +45,12 @@ export function AdminClubStatusChangeDialog({
 }: Props) {
   const isJustOpened = useJustOpenedOnMobile();
   const [reason, setReason] = useState('');
+  const { requestClose, closeDialogs } = useFormModalClose({
+    isDirty: reason !== '',
+    isSaving: isPending,
+    onClose: onCancel,
+    isRadixDialog: true,
+  });
   const isRejection = action.nextStatus === 'REJECTED';
   const trimmedEmpty = reason.trim().length === 0;
   const submitDisabled = isPending || (isRejection && trimmedEmpty);
@@ -67,7 +74,7 @@ export function AdminClubStatusChangeDialog({
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open && !isPending) onCancel();
+        if (!open) requestClose();
       }}
     >
       <DialogContent
@@ -111,13 +118,14 @@ export function AdminClubStatusChangeDialog({
         )}
 
         <DialogFooter>
-          <button type="button" onClick={onCancel} disabled={isPending} className="btn btn-ghost btn-sm">
+          <button type="button" onClick={requestClose} disabled={isPending} className="btn btn-ghost btn-sm">
             취소
           </button>
           <button type="button" onClick={handleSubmit} disabled={submitDisabled} className={confirmClass}>
             {isPending && <ButtonSpinner />}{action.label}
           </button>
         </DialogFooter>
+        {closeDialogs}
         <span role="status" className="sr-only">{isPending ? `${action.label} 중` : null}</span>
       </DialogContent>
     </Dialog>
