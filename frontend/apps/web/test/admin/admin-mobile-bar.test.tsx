@@ -323,7 +323,7 @@ describe('AdminMobileBar', () => {
     ['/admin/faqs', AdminFaqListPage, '/admin/federation/faqs?page=0&size=20', { content: [], totalElements: 4 }, '질문 4건'],
     ['/admin/global-events', AdminGlobalEventsListPage, '/admin/global-events?page=0&size=20', { content: [], totalElements: 0 }, '이벤트 0건'],
     ['/admin/promotions', AdminPromotionsListPage, '/admin/promotions?page=0&size=20', { content: [], totalElements: 3 }, '배너 3건'],
-    ['/admin/fees', AdminFeesPage, '/admin/fees/dashboard?from=2026-09-01&to=2026-09-30', FEE_DASHBOARD, '미수금 111,200원 · 수납률 16.5%'],
+    ['/admin/fees', AdminFeesPage, '/admin/fees/dashboard?from=2026-09-01&to=2026-09-30', FEE_DASHBOARD, '고른 기간 미수금 111,200원 · 수납률 16.5%'],
     ['/admin/bank-matching', AdminBankMatchingPage, '/admin/clubs/bank-matching', { registeredCount: 1, clubs: [] }, '자동매칭 등록 1개 동아리'],
   ];
   /** address 에만 답하고 나머지 조회는 비워 둔다. 돌려주는 배열에 address 로 온 요청이 쌓인다. */
@@ -371,6 +371,20 @@ describe('AdminMobileBar', () => {
     render(<AdminMobileBar />);
     await waitFor(() => expect(asked).toHaveLength(1));
     expect(screen.queryByText(/\d건$|개 동아리|미수금/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['', '/admin/fees/dashboard?from=2026-09-01', '이번 학기 미수금 111,200원 · 수납률 16.5%'],
+    ['period=PREV_SEMESTER', '/admin/fees/dashboard?from=2026-03-01&to=2026-08-31', '지난 학기 미수금 111,200원 · 수납률 16.5%'],
+    ['period=ALL', '/admin/fees/dashboard', '전체 미수금 111,200원 · 수납률 16.5%'],
+  ])('회비 감사 헤더 — 주소가 "%s" 면 그 기간의 이름을 앞에 붙인다', async (search, address, summary) => {
+    stubPhoneWidth();
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-30T12:00:00+09:00') });
+    searchParams = search;
+    answerSummary(address, () => HttpResponse.json({ ok: true, data: FEE_DASHBOARD, message: null }));
+    mockUsePathname.mockReturnValue('/admin/fees');
+    render(<AdminMobileBar />);
+    expect(await screen.findByText(summary)).toBeInTheDocument();
   });
 
   it('자동매칭 헤더 — 옛 서버가 등록 수를 주지 않으면 0개라고 적지 않는다', async () => {

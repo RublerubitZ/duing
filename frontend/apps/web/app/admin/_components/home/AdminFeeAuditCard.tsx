@@ -6,12 +6,11 @@ import { cn } from '@/app/_lib/cn';
 import { formatWon } from '@/app/_lib/feeLabels';
 import { toRoute } from '@/app/_lib/route';
 import { DashboardCard } from '@/components/dashboard/DashboardCard';
-
-// 회비 감사 화면 기본 프리셋(전체 기간 → {})과 같은 키 — 캐시를 공유하고 의견 작성 뒤 dashboard 무효화가 닿는다.
-const ALL_PERIOD = {};
+import { DEFAULT_FEE_PERIOD, resolvePeriodParams } from '../../fees/_lib/feePeriod';
 
 export function AdminFeeAuditCard() {
-  const feeDashboardQuery = useAdminFeeDashboardQuery(ALL_PERIOD);
+  // 회비 감사 화면을 처음 열 때와 같은 키 — 캐시를 공유하고 의견 작성 뒤 dashboard 무효화가 닿는다.
+  const feeDashboardQuery = useAdminFeeDashboardQuery(resolvePeriodParams({ preset: DEFAULT_FEE_PERIOD }));
   const feeDashboard = feeDashboardQuery.data;
   // 서버가 KST 오늘 0시부터 센 변경 건수 + 새 의견 수
   const todayActivityCount = feeDashboard
@@ -42,10 +41,15 @@ export function AdminFeeAuditCard() {
           </dd>
           <dt className="break-keep text-charcoal-2">오늘 회비 활동</dt>
           <dd className="text-right font-semibold tabular-nums text-ink">{todayActivityCount}건</dd>
-          <dt className="break-keep text-charcoal-2">수납률(금액)</dt>
+          <dt className="break-keep text-charcoal-2">이번 학기 수납률</dt>
           <dd className="text-right tabular-nums text-ink">{feeDashboard.collectionRate}%</dd>
-          <dt className="break-keep text-charcoal-2">미수금</dt>
-          <dd className="text-right tabular-nums text-ink">{formatWon(feeDashboard.totalOutstanding)}</dd>
+          <dt className="break-keep text-charcoal-2">
+            미수금 <span className="text-xs text-charcoal-3">(전체 기간)</span>
+          </dt>
+          {/* 옛 서버는 전체 기간 값을 주지 않는다 — 이번 학기 금액으로 메우면 전체 기간인 줄 안다. */}
+          <dd className="text-right tabular-nums text-ink">
+            {feeDashboard.totalOutstandingAllTime === undefined ? '—' : formatWon(feeDashboard.totalOutstandingAllTime)}
+          </dd>
           <dt className="break-keep text-charcoal-2">회비 쓰는 동아리</dt>
           <dd className="text-right tabular-nums text-ink">
             {feeDashboard.feeUsingClubCount} / {feeDashboard.clubCount}곳

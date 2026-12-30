@@ -1,22 +1,26 @@
 'use client';
 
 import { useAdminFeeDashboardQuery } from '@duing/hooks';
-import type { AdminFeePeriodParams, AdminFeeRecentActivity } from '@duing/types';
+import type { AdminFeeRecentActivity } from '@duing/types';
 
 import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
 import { ListRowsSkeleton } from '@/components/loading/Skeleton';
 import { ErrorState } from '../../_components/ErrorState';
 import { feeEventTypeLabel, formatFeeAmount } from '../_lib/feeAuditLabels';
+import { periodCaption, resolvePeriodParams, type FeePeriodValue } from '../_lib/feePeriod';
 import { FeeOverviewCard } from './FeeOverviewCard';
 
 /**
  * 전 동아리 회비 현황 요약. 기간 셀렉터가 고른 구간을 그대로 받아 조회한다 —
  * 목록과 같은 기간을 보고 있어야 "미수금 685만"과 아래 표의 합이 어긋나지 않는다.
  */
-export function FeeDashboardStrip({ period }: { period: AdminFeePeriodParams }) {
-  const dashboardQuery = useAdminFeeDashboardQuery(period);
+export function FeeDashboardStrip({ period }: { period: FeePeriodValue }) {
+  const dashboardQuery = useAdminFeeDashboardQuery(resolvePeriodParams(period));
   const dashboard = dashboardQuery.data;
   const isBelowMd = useIsBelowMd();
+  // 구간이 없으면 미수금 자체가 전체 기간이라 같은 금액을 두 번 적지 않는다. 옛 서버는 이 값을 주지 않는다.
+  const isAllPeriod = periodCaption(period) === null;
+  const allTimeOutstanding = isAllPeriod ? undefined : dashboard?.totalOutstandingAllTime;
 
   if (dashboardQuery.isError) {
     return (
@@ -30,15 +34,24 @@ export function FeeDashboardStrip({ period }: { period: AdminFeePeriodParams }) 
     );
   }
 
+  const notes = (
+    <>
+      {period.preset === 'SEMESTER' && dashboard?.totalBilled === 0 && (
+        <p className="mt-2.5 text-[12.5px] text-charcoal-2">이번 학기에 시작한 청구가 아직 없어요.</p>
+      )}
+      <RecentActivityLine activity={dashboard?.recentActivity} />
+    </>
+  );
+
   if (isBelowMd) {
     return dashboard ? (
-      <FeeOverviewCard dashboard={dashboard}>
-        <RecentActivityLine activity={dashboard.recentActivity} />
+      <FeeOverviewCard dashboard={dashboard} allTimeOutstanding={allTimeOutstanding}>
+        {notes}
       </FeeOverviewCard>
     ) : (
       <ListRowsSkeleton
         rows={1}
-        rowClassName="h-[150px] rounded-lg"
+        rowClassName={`${isAllPeriod ? 'h-[150px]' : 'h-[190px]'} rounded-lg`}
         label="회비 전체 현황 조회 중"
         className="mb-3"
       />
@@ -64,6 +77,12 @@ export function FeeDashboardStrip({ period }: { period: AdminFeePeriodParams }) 
           value={dashboard && `${formatFeeAmount(dashboard.totalOutstanding)}원`}
           // 미수금이 있을 때만 시선을 끈다 — 0 원에 경고색을 칠하면 경고가 배경이 된다.
           warn={(dashboard?.totalOutstanding ?? 0) > 0}
+          // 받는 동안에는 빈 줄로 자리만 지킨다 — 금액이 들어올 때 아래 목록이 밀리지 않게 한다.
+          caption={
+            allTimeOutstanding === undefined
+              ? !dashboard && !isAllPeriod && '\u00A0'
+              : `전체 기간 ${formatFeeAmount(allTimeOutstanding)}원`
+          }
         />
         {/* 수납률·진행중 의견은 필드 부재까지 막는다 — `dashboard &&` 는 객체 부재만 막는다.
             의견 집계는 PR-3 에서 붙은 필드라, BE 가 아직 안 올라간 창구간에는 키 자체가 없다. */}
@@ -75,7 +94,7 @@ export function FeeDashboardStrip({ period }: { period: AdminFeePeriodParams }) 
         />
       </ul>
 
-      <RecentActivityLine activity={dashboard?.recentActivity} />
+      {notes}
     </div>
   );
 }
@@ -101,11 +120,14 @@ function RecentActivityLine({ activity }: { activity?: AdminFeeRecentActivity })
 function Kpi({
   label,
   value,
+  caption,
   warn = false,
 }: {
   label: string;
   /** 아직 도착하지 않았으면 undefined — 자리만 지켜 숫자가 들어올 때 카드가 튀지 않게 한다. */
   value: string | undefined;
+  /** 숫자만으로는 오해할 수 있는 칸에 덧붙이는 한 줄. */
+  caption?: string | false;
   warn?: boolean;
 }) {
   return (
@@ -123,6 +145,7 @@ function Kpi({
           {value}
         </p>
       )}
+      {caption && <p className="mt-0.5 text-xs tabular-nums text-charcoal-3">{caption}</p>}
     </li>
   );
 }

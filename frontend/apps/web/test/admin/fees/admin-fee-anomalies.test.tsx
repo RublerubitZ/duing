@@ -249,6 +249,7 @@ describe('관리자 회비 이상징후 탭', () => {
   });
 
   it('기간을 정하지 않으면 이상징후는 최근 30일로 평가한다고 적고, 기간을 고르면 적지 않는다', () => {
+    currentSearch = 'tab=anomalies&period=ALL';
     const { unmount } = renderAnomalyTab();
     expect(screen.getByText(/기간을 정하지 않으면 이상징후는 최근 30일로 평가합니다/)).toBeInTheDocument();
     unmount();

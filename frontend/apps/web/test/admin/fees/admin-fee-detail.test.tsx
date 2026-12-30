@@ -67,8 +67,8 @@ import { AdminFeeClubDetailPage } from '@/app/admin/fees/[clubId]/_pages/AdminFe
 import { resolvePeriodParams } from '@/app/admin/fees/_lib/feePeriod';
 
 const CLUB_ID = 7;
-/** 상세의 기본 기간은 전체다 — 주소에 기간이 없으면 from/to 를 하나도 싣지 않고 묻는다. */
-const DEFAULT_PERIOD: AdminFeePeriodParams = {};
+/** 상세의 기본 기간은 이번 학기다 — 주소에 기간이 없으면 학기 시작일만 싣고 묻는다. */
+const DEFAULT_PERIOD: AdminFeePeriodParams = resolvePeriodParams({ preset: 'SEMESTER' });
 /** 절대 날짜를 박으면 그날이 오는 순간 테스트가 깨진다. */
 const LAST_30D_PERIOD = resolvePeriodParams({ preset: 'LAST_30D' });
 
@@ -272,7 +272,7 @@ describe('관리자 회비 감사 상세', () => {
 
     // 검색어를 문 채 주소가 실제로 갱신되는 경로(기간 변경)까지 태운다 — replace 가 아예 안 일어나는 상태만
     // 단언하면 "회원명·학번이 주소에 실리지 않는다"는 약속을 사실상 검사하지 않는 셈이다.
-    await user.selectOptions(screen.getByLabelText('기간'), 'SEMESTER');
+    await user.selectOptions(screen.getByLabelText('기간'), 'PREV_SEMESTER');
 
     expect(mockReplace).toHaveBeenLastCalledWith(
       expect.not.stringContaining('김회원'),
@@ -374,17 +374,16 @@ describe('관리자 회비 감사 상세', () => {
     expect(refetch).toHaveBeenCalled();
   });
 
-  it('주소에 기간이 없으면 전체 기간으로 연다', () => {
+  it('주소에 기간이 없으면 이번 학기로 연다', () => {
     renderDetail();
 
-    // 전체 = from/to 없이 묻는다(undefined 키는 요청·쿼리키에서 어차피 빠지지만 모양을 고정해 둔다).
+    // 이번 학기 = from 만 묻는다(undefined 키는 요청·쿼리키에서 어차피 빠지지만 모양을 고정해 둔다).
     expect(mockDetailQuery.mock.lastCall).toStrictEqual([CLUB_ID, DEFAULT_PERIOD]);
-    expect(screen.getByLabelText('기간')).toHaveValue('ALL');
+    expect(screen.getByLabelText('기간')).toHaveValue('SEMESTER');
   });
 
   it('기간을 전체로 바꾸면 from/to 없이 다시 묻는다', async () => {
     const user = userEvent.setup();
-    // 기본값이 전체라 빈 주소에서 시작하면 이미 전체인 상태를 다시 고르는 셈이 된다.
     currentSearch = 'period=LAST_30D';
     const { rerender } = renderDetail();
 
@@ -395,11 +394,11 @@ describe('관리자 회비 감사 상세', () => {
     await user.selectOptions(screen.getByLabelText('기간'), 'ALL');
     rerender(<AdminFeeClubDetailPage clubId={CLUB_ID} />);
 
-    // 전체는 이 화면의 기본값이라 주소에서 빠진다 — 기간이 없는 주소는 그대로 전체로 복원된다.
-    expect(mockReplace).toHaveBeenLastCalledWith(`/admin/fees/${CLUB_ID}`, { scroll: false });
+    // 전체는 기본값이 아니라 주소에 적는다 — 빼면 다음 렌더가 이번 학기로 되돌린다.
+    expect(mockReplace).toHaveBeenLastCalledWith(`/admin/fees/${CLUB_ID}?period=ALL`, { scroll: false });
     expect(screen.getByLabelText('기간')).toHaveValue('ALL');
     // 조회 인자가 그대로면 쿼리키가 안 바뀌어 재요청 자체가 일어나지 않는다.
-    expect(mockDetailQuery.mock.lastCall).toStrictEqual([CLUB_ID, DEFAULT_PERIOD]);
+    expect(mockDetailQuery.mock.lastCall).toStrictEqual([CLUB_ID, {}]);
   });
 
   it('최근 30일을 고르면 주소에 실려 다시 렌더해도 30일로 남는다', async () => {
@@ -409,7 +408,7 @@ describe('관리자 회비 감사 상세', () => {
     await user.selectOptions(screen.getByLabelText('기간'), 'LAST_30D');
     rerender(<AdminFeeClubDetailPage clubId={CLUB_ID} />);
 
-    // 기본값이 아닌 기간을 주소에서 빼면 다음 렌더가 전체로 되돌린다(#1039 의 반대 방향).
+    // 기본값이 아닌 기간을 주소에서 빼면 다음 렌더가 이번 학기로 되돌린다(#1039 의 반대 방향).
     expect(mockReplace).toHaveBeenLastCalledWith(`/admin/fees/${CLUB_ID}?period=LAST_30D`, {
       scroll: false,
     });
@@ -419,7 +418,7 @@ describe('관리자 회비 감사 상세', () => {
 
   it('탭을 바꾸면 기간을 유지한 채 주소에 탭만 얹는다', async () => {
     const user = userEvent.setup();
-    // 기본값(전체)에서 시작하면 탭 클릭이 기간을 전체로 초기화해도 같은 결과라 회귀를 못 잡는다 — 30일에서 시작한다.
+    // 기본값에서 시작하면 탭 클릭이 기간을 초기화해도 같은 결과라 회귀를 못 잡는다 — 30일에서 시작한다.
     currentSearch = 'period=LAST_30D';
     renderDetail();
 

@@ -222,7 +222,7 @@ describe('회비 감사 상세 — 모바일', () => {
 
     await user.selectOptions(screen.getByRole('combobox', { name: '기간' }), 'LAST_30D');
 
-    await waitFor(() => expect(detailRequests).toEqual(['', '?from=2026-11-29&to=2026-12-29']));
+    await waitFor(() => expect(detailRequests).toEqual(['?from=2026-09-01', '?from=2026-11-29&to=2026-12-29']));
   });
 
   it('청구 줄에 표의 열이 모두 있다', async () => {

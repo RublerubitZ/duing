@@ -1,6 +1,6 @@
 import { screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AdminFeeDashboard } from '@duing/types';
 
 vi.mock('next/link', () => ({
@@ -23,6 +23,7 @@ const FEE_DASHBOARD: AdminFeeDashboard = {
   totalBilled: 10_000_000,
   totalPaid: 8_100_000,
   totalOutstanding: 1_900_000,
+  totalOutstandingAllTime: 2_400_000,
   collectionRate: 81,
   openOpinionCount: 4,
   recentActivity: { since: '2026-10-28T15:00:00Z', eventCounts: { FEE_PAYMENT_RECORDED: 7, FEE_BILL_ISSUED: 3 }, newOpinionCount: 2 },
@@ -30,19 +31,34 @@ const FEE_DASHBOARD: AdminFeeDashboard = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-30T12:00:00+09:00') });
   mockFeeDashboard.mockReturnValue({ data: FEE_DASHBOARD, isLoading: false, isError: false });
 });
 
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+const outstandingValue = () => screen.getByText('미수금').nextElementSibling;
+
 describe('AdminFeeAuditCard', () => {
-  it('회비 감사 화면 기본(전체 기간) 키로 할 일 신호와 현황을 보인다', () => {
+  it('대시보드를 이번 학기로 한 번만 부르고 미수금은 totalOutstandingAllTime 이다', () => {
     renderWithQueryClient(<AdminFeeAuditCard />);
-    expect(mockFeeDashboard).toHaveBeenCalledWith({});
+    expect(mockFeeDashboard.mock.calls).toStrictEqual([[{ from: '2026-09-01' }]]);
     expect(screen.getByText('진행중 의견').nextElementSibling).toHaveTextContent('4건');
     expect(screen.getByText('오늘 회비 활동').nextElementSibling).toHaveTextContent('12건');
-    expect(screen.getByText('수납률(금액)').nextElementSibling).toHaveTextContent('81%');
-    expect(screen.getByText('미수금').nextElementSibling).toHaveTextContent('1,900,000원');
+    expect(screen.getByText('이번 학기 수납률').nextElementSibling).toHaveTextContent('81%');
+    expect(screen.getByText('미수금')).toHaveTextContent('미수금 (전체 기간)');
+    expect(outstandingValue()).toHaveTextContent('2,400,000원');
     expect(screen.getByText('회비 쓰는 동아리').nextElementSibling).toHaveTextContent('27 / 62곳');
     expect(screen.getByRole('link', { name: '회비 감사' })).toHaveAttribute('href', '/admin/fees');
+  });
+
+  it('totalOutstandingAllTime 이 없으면(옛 서버) "—" 이고 이번 학기 금액으로 메우지 않는다', () => {
+    mockFeeDashboard.mockReturnValue({ data: { ...FEE_DASHBOARD, totalOutstandingAllTime: undefined }, isLoading: false, isError: false });
+    renderWithQueryClient(<AdminFeeAuditCard />);
+    expect(outstandingValue()?.textContent).toBe('—');
+    expect(screen.queryByText(/1,900,000/)).toBeNull();
   });
 
   it('진행중 의견은 1건 이상일 때만 경고색이다', () => {
@@ -80,6 +96,7 @@ describe('AdminFeeAuditCard', () => {
         totalBilled: 0,
         totalPaid: 0,
         totalOutstanding: 0,
+        totalOutstandingAllTime: 0,
         collectionRate: 0,
         openOpinionCount: 0,
         recentActivity: { since: '2026-10-28T15:00:00Z', eventCounts: {}, newOpinionCount: 0 },
@@ -90,7 +107,7 @@ describe('AdminFeeAuditCard', () => {
     renderWithQueryClient(<AdminFeeAuditCard />);
     expect(screen.getByText('진행중 의견').nextElementSibling).toHaveTextContent('0건');
     expect(screen.getByText('오늘 회비 활동').nextElementSibling).toHaveTextContent('0건');
-    expect(screen.getByText('미수금').nextElementSibling).toHaveTextContent('0원');
+    expect(outstandingValue()?.textContent).toBe('0원');
     expect(screen.getByRole('link', { name: '회비 감사' })).toBeInTheDocument();
   });
 });

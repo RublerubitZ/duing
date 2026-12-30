@@ -14,7 +14,7 @@ import {
 import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
 
 import { formatFeeAmount } from '../fees/_lib/feeAuditLabels';
-import { readFeesQuery, resolvePeriodParams } from '../fees/_lib/feePeriod';
+import { FEE_PERIOD_LABEL, readFeesQuery, resolvePeriodParams } from '../fees/_lib/feePeriod';
 import { AdminUserCountsSummary } from '../users/_components/AdminUserKpis';
 import { AdminHomeHeadlineText } from './home/AdminHomeHeadline';
 
@@ -45,7 +45,10 @@ function BannerCount() {
 function FeeOutstanding() {
   const { period } = readFeesQuery(useSearchParams());
   const { data } = useAdminFeeDashboardQuery(resolvePeriodParams(period));
-  return data ? `미수금 ${formatFeeAmount(data.totalOutstanding)}원 · 수납률 ${data.collectionRate ?? 0}%` : null;
+  const periodLabel = period.preset === 'CUSTOM' ? '고른 기간' : FEE_PERIOD_LABEL[period.preset];
+  return data
+    ? `${periodLabel} 미수금 ${formatFeeAmount(data.totalOutstanding)}원 · 수납률 ${data.collectionRate ?? 0}%`
+    : null;
 }
 
 function BankMatchingCount() {

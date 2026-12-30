@@ -102,6 +102,8 @@ export type AdminFeeDashboard = {
   totalBilled: number;
   totalPaid: number;
   totalOutstanding: number;
+  /** 고른 기간과 무관한 전체 기간 미수금. 옛 서버는 주지 않는다 — 0 이나 기간 금액으로 메우지 않는다. */
+  totalOutstandingAllTime?: number;
   collectionRate: number;
   /** 전 동아리에서 아직 열려 있는(OPEN·IN_REVIEW) 감사 의견 수. */
   openOpinionCount: number;
@@ -127,6 +129,8 @@ export type AdminFeeClubDetail = {
   totalBilled: number;
   totalPaid: number;
   outstanding: number;
+  /** 고른 기간과 무관한 전체 기간 미수금. 옛 서버는 주지 않는다. */
+  totalOutstandingAllTime?: number;
   collectionRate: number;
   bankMatchingActive: boolean;
 };
@@ -162,6 +166,8 @@ export type AdminFeeBillRow = {
   /** 탈퇴 회원이면 userId 는 남고 이름·학번·기수만 비워진다. */
   userId: number;
   userName: string | null;
+  /** 지금 이 동아리 부원이 아니면 true(이름은 남아 있을 수 있다). 옛 서버는 주지 않는다. */
+  formerMember?: boolean;
   studentId: string | null;
   generation: number | null;
   /** 삭제된 정책의 청구는 null. */
@@ -192,6 +198,8 @@ export type AdminFeePaymentRow = {
   billId: number;
   /** 탈퇴 회원이면 null. */
   userName: string | null;
+  /** 지금 이 동아리 부원이 아니면 true(이름은 남아 있을 수 있다). 옛 서버는 주지 않는다. */
+  formerMember?: boolean;
   amount: number;
   method: PaymentMethod;
   paidAt: string;

@@ -21,7 +21,13 @@ export function useAdminFeeClubsQuery(params: AdminFeeClubSearchParams) {
   return useQuery({
     queryKey: adminQueryKeys.feesList(params),
     queryFn: () => client.admin.fees.list(params),
-    placeholderData: keepPreviousData,
+    // 기간이 바뀌면 이전 목록을 남기지 않는다 — 옛 기간의 금액이 새 기간 이름 아래 보인다.
+    placeholderData: (previousClubs, previousQuery) => {
+      const previousParams = previousQuery?.queryKey[3];
+      return previousParams?.from === params.from && previousParams?.to === params.to
+        ? previousClubs
+        : undefined;
+    },
   });
 }
 
