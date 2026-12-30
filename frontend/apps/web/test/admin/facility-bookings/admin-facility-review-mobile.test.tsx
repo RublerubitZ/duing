@@ -146,6 +146,20 @@ describe('시설 예약 검토 목록 — 모바일', () => {
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
   });
 
+  it('올해가 아닌 예약은 카드·상세·데스크탑 표에 연도를 붙인다', async () => {
+    bookings = [makeBooking(17, '들꽃', { date: '2025-03-14' })];
+    renderTab();
+    const usageTime = '2025년 3월 14일 (금) 14:00~16:00';
+    expect(await screen.findByText(usageTime)).toBeInTheDocument();
+
+    await openSheet(17);
+    expect(within(screen.getByRole('dialog', { name: '예약 신청 검토' })).getByText(usageTime)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '닫기' }));
+
+    resizeTo(true);
+    expect(within(await screen.findByRole('table')).getByText(usageTime)).toBeInTheDocument();
+  });
+
   it('숫자 칸은 고른 칸의 보조 문구만 한 줄로 보이고, 누르면 그 상태를 불러온다', async () => {
     renderTab();
     const approved = await screen.findByRole('button', { name: /^학교 반영 대기/ });

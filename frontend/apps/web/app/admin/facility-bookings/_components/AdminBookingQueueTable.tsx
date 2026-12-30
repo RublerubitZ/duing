@@ -2,7 +2,7 @@
 
 import { formatDateTimeKst } from '@duing/hooks';
 import type { AdminFacilityBookingSummary } from '@duing/types';
-import { bookingDateLabel, bookingTimeLabel } from '@/app/_lib/bookingDisplay';
+import { bookingDateWithYearLabel, bookingTimeLabel } from '@/app/_lib/bookingDisplay';
 import { BookingStatusBadge } from '@/app/_components/BookingStatusBadge';
 import { requestAgeLabel } from '../_lib/adminBookingDisplay';
 
@@ -80,7 +80,7 @@ export function AdminBookingQueueTable({ rows, onSelect }: Props) {
                 </td>
                 <td className="py-[13px] pr-3.5">
                   <p className="whitespace-nowrap tabular-nums text-[12.5px] text-charcoal">
-                    {bookingDateLabel(row.date)} {bookingTimeLabel(row.startTime, row.endTime)}
+                    {bookingDateWithYearLabel(row.date)} {bookingTimeLabel(row.startTime, row.endTime)}
                   </p>
                   <p className="mt-0.5 whitespace-nowrap text-[11px] text-charcoal-3">
                     <BookingRequestTime row={row} now={now} />
