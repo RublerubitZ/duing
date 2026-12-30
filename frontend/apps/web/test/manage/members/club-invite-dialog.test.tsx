@@ -10,6 +10,12 @@ import { ApiClientProvider, formatDateTimeKst } from '@duing/hooks';
 import type { JoinCodeSummary } from '@duing/types';
 import { ClubInviteDialog } from '@/app/manage/clubs/[clubId]/members/_components/ClubInviteDialog';
 
+import { closersFor, discardConfirm, settleHistory } from '../../shared/describeUnsavedClose';
+
+vi.mock('@/app/_lib/useGuardedRouter', () => ({
+  useGuardedRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+}));
+
 // 회원 관리 헤더의 [부원 초대] 다이얼로그 (스펙 2026-08-08 §7) — 모집과 무관한 동아리 단위 초대 링크다.
 // 유효기간은 발급 시각 기준 절대 만료(24/72시간)이고, 자동 승인 옵션이 있으며 폐기는 단일 확인이다.
 
@@ -341,5 +347,123 @@ describe('부원 초대 다이얼로그 — 활성 링크 카드', () => {
     await userEvent.click(await screen.findByRole('button', { name: '새로 만들기' }));
 
     expect(await screen.findByRole('spinbutton', { name: '최대 인원' })).toBeInTheDocument();
+  });
+});
+
+describe('부원 초대 다이얼로그 — 적은 내용이 있을 때의 닫기', () => {
+  const maxUses = () => screen.findByRole('spinbutton', { name: '최대 인원' });
+  const inviteDialog = () => screen.queryByRole('dialog', { name: '부원 초대' });
+  // 이 창에는 취소 버튼이 없다.
+  const closers = closersFor('취소').slice(1);
+  afterEach(settleHistory);
+
+  it.each(closers)('%s — 적은 내용이 없으면 바로 닫히고 초점이 여는 버튼으로 돌아간다', async (_name, close) => {
+    await openDialog();
+    await maxUses();
+    await settleHistory();
+    await close(userEvent.setup());
+    await settleHistory();
+    expect(discardConfirm()).not.toBeInTheDocument();
+    expect(inviteDialog()).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '부원 초대' })).toHaveFocus();
+  });
+
+  it.each(closers)('%s — 적었으면 묻고, 계속 쓰기는 남기고 닫기는 닫는다', async (_name, close) => {
+    const user = userEvent.setup();
+    await openDialog();
+    await user.type(await maxUses(), '40');
+    await settleHistory();
+
+    await close(user);
+    expect(discardConfirm()).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '계속 쓰기' }));
+    await settleHistory();
+    expect(await maxUses()).toHaveValue(40);
+
+    await close(user);
+    await user.click(screen.getByRole('button', { name: '닫기' }));
+    await settleHistory();
+    expect(inviteDialog()).not.toBeInTheDocument();
+    expect(window.history.state?.__overlayId).toBeUndefined();
+
+    // 버린 내용은 다시 열 때 남지 않는다.
+    await user.click(screen.getByRole('button', { name: '부원 초대' }));
+    expect(await maxUses()).toHaveValue(null);
+  });
+
+  it('유효기간·기수·자동 승인도 바꾸면 묻고, 되돌리면 묻지 않는다', async () => {
+    const user = userEvent.setup();
+    await openDialog();
+    await maxUses();
+    const generation = screen.getByRole('spinbutton', { name: '기수 (선택)' });
+    const autoApprove = screen.getByRole('checkbox', { name: '자동 승인' });
+    const steps: [() => Promise<void>, () => Promise<void>][] = [
+      [
+        () => user.click(screen.getByRole('radio', { name: '72시간' })),
+        () => user.click(screen.getByRole('radio', { name: '24시간' })),
+      ],
+      [() => user.type(generation, '12'), () => user.clear(generation)],
+      [() => user.click(autoApprove), () => user.click(autoApprove)],
+    ];
+    for (const [edit, revert] of steps) {
+      await edit();
+      await user.keyboard('{Escape}');
+      expect(discardConfirm()).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: '계속 쓰기' }));
+      await revert();
+    }
+    await user.keyboard('{Escape}');
+    expect(discardConfirm()).not.toBeInTheDocument();
+    expect(inviteDialog()).not.toBeInTheDocument();
+  });
+
+  it('링크를 만든 뒤에는 새 링크를 받아 오는 동안에도, 링크 카드에서도 묻지 않는다', async () => {
+    const user = userEvent.setup();
+    let reload = () => {};
+    await openDialog();
+    await user.type(await maxUses(), '40');
+    server.use(
+      http.post(`*/clubs/${CLUB_ID}/join-codes`, () =>
+        HttpResponse.json({ ok: true, message: null, data: inviteCode() }, { status: 201 }),
+      ),
+      http.get(`*/clubs/${CLUB_ID}/join-codes/active`, async () => {
+        await new Promise<void>((resolve) => {
+          reload = resolve;
+        });
+        return json(inviteCode());
+      }),
+    );
+    const unloadWarned = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+    expect(unloadWarned()).toBe(true);
+    await user.click(screen.getByRole('button', { name: '초대 링크 만들기' }));
+    await waitFor(() => expect(unloadWarned()).toBe(false));
+    expect(await maxUses()).toHaveValue(40);
+
+    await waitFor(() => {
+      reload();
+      expect(screen.getByRole('button', { name: '링크 재생성' })).toBeInTheDocument();
+    });
+    await user.keyboard('{Escape}');
+    expect(discardConfirm()).not.toBeInTheDocument();
+    expect(inviteDialog()).not.toBeInTheDocument();
+  });
+
+  // 화면이 그려진 뒤에야 주소가 바뀌는 이동(Next 라우터)에서도 창을 연 주소를 기준으로 삼는다.
+  it('버튼이 다른 주소에서 처음 그려졌어도 적은 내용이 있으면 묻는다', async () => {
+    const user = userEvent.setup();
+    window.history.replaceState({}, '', '/manage');
+    server.use(http.get(`*/clubs/${CLUB_ID}/join-codes/active`, () => json(null)));
+    render(
+      <ApiClientProvider client={apiClient}>
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <ClubInviteDialog clubId={CLUB_ID} useGeneration />
+        </QueryClientProvider>
+      </ApiClientProvider>,
+    );
+    window.history.replaceState({}, '', `/manage/clubs/${CLUB_ID}/members`);
+    await user.click(screen.getByRole('button', { name: '부원 초대' }));
+    await user.type(await maxUses(), '40');
+    await user.keyboard('{Escape}');
+    expect(discardConfirm()).toBeInTheDocument();
   });
 });
