@@ -94,6 +94,13 @@ class FeeBillQueryTest extends IntegrationTestBase {
                 Instant.parse("2027-01-10T00:00:00Z"), bill.getUserId(), null));
     }
 
+    private void saveVoidedPayment(FeeBill bill, long amount) {
+        Payment payment = Payment.record(bill.getId(), amount, PaymentMethod.CASH,
+                Instant.parse("2027-01-10T00:00:00Z"), bill.getUserId(), null);
+        payment.voidPayment(bill.getUserId(), "정정", Instant.parse("2027-01-11T00:00:00Z"));
+        paymentRepository.save(payment);
+    }
+
     private Page<FeeBill> searchBetween(LocalDate from, LocalDate to) {
         return feeBillRepository.searchClubBills(
                 clubId, new BillSearchQuery(null, null, null, from, to, false), TODAY, PageRequest.of(0, 20));
@@ -354,11 +361,17 @@ class FeeBillQueryTest extends IntegrationTestBase {
         savePayment(monthly, 1000L);
         savePayment(yearly, 2000L);
         savePayment(semester, 4000L);
+        // 취소된 청구와 정정된 납부는 어느 구간에서도 미수금을 바꾸지 않는다.
+        FeeBill cancelled = saveBillWithDates(clubId, "2027-03-01", "2027-08-31");
+        cancelled.cancel();
+        feeBillRepository.save(cancelled);
+        saveVoidedPayment(semester, 500L);
 
         FeeBillSummaryQuery summaryQuery = new FeeBillSummaryQuery(null, null, from, to);
         long summaryOutstanding = feeBillRepository.summarizeBills(clubId, summaryQuery, TODAY).totalBilled()
                 - feeBillRepository.sumActivePaid(clubId, summaryQuery);
         long listedRemaining = searchBetween(from, to).getContent().stream()
+                .filter(bill -> bill.getStatus() != FeeStatus.CANCELLED)
                 .mapToLong(bill -> bill.remainingAfter(paidByBillId.get(bill.getId())))
                 .sum();
 
@@ -400,6 +413,16 @@ class FeeBillQueryTest extends IntegrationTestBase {
                 .containsExactly(FeeStatus.PARTIAL_PAID);
         assertThat(searchUnpaidOnly(FeeStatus.PAID)).isEmpty();
         assertThat(countBills(new BillSearchQuery(null, null, null, null, null, true))).isEqualTo(3L);
+    }
+
+    @Test
+    @DisplayName("연체 필터와 미납만 보기를 함께 쓰면 마감이 지난 납부대기 청구도 나온다")
+    void overdueFilterWithUnpaidOnlyReturnsPastDuePendingBill() {
+        FeeBill pastDuePending = saveBill(clubId, saveUserId(), "2026-05", FeeStatus.PENDING); // 마감 2026-05-31 < TODAY
+        saveBill(clubId, saveUserId(), "2026-07", FeeStatus.PENDING);
+
+        assertThat(searchUnpaidOnly(FeeStatus.OVERDUE)).extracting(FeeBill::getId)
+                .containsExactly(pastDuePending.getId());
     }
 
     private Page<FeeBill> searchUnpaidOnly(FeeStatus status) {
