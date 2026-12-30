@@ -6,7 +6,7 @@ import type { InterviewRoundDetail } from '@duing/types';
 const deleteMutateAsync = vi.fn().mockResolvedValue(undefined);
 vi.mock('@duing/hooks', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@duing/hooks')>()),
-  useCreateRoundSlotsMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useCreateRoundSlotsMutation: () => ({ mutateAsync: vi.fn(), isPending: false, error: null, reset: vi.fn() }),
   useDeleteRoundSlotMutation: () => ({ mutateAsync: deleteMutateAsync, isPending: false }),
   useUpdateRoundSlotMutation: () => ({ mutate: vi.fn(), isPending: false, isError: false, error: null }),
 }));
