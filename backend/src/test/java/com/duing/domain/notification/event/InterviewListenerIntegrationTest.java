@@ -44,6 +44,8 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationEventPublisher;
@@ -333,6 +335,23 @@ class InterviewListenerIntegrationTest extends IntegrationTestBase {
                 .isEqualTo(1);
         assertThat(countNotifications(acceptedApplicant, NotificationType.INTERVIEW_AVAILABILITY_REQUESTED))
                 .isZero();
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = RoundStatus.class, names = {"COLLECTING", "ASSIGNING", "CANCELLED"})
+    @DisplayName("요청을 보내는 사이 라운드가 취소됐으면 INTERVIEW_AVAILABILITY_REQUESTED 알림을 만들지 않는다 — 다른 단계로 넘어간 것은 막지 않는다")
+    void 취소된_라운드에는_INTERVIEW_AVAILABILITY_REQUESTED_알림_생략(RoundStatus statusWhenHandled) {
+        Recruitment recruitment = saveRecruitment(saveActiveClub());
+        InterviewRound round = roundRepository.save(InterviewRoundFixture.withStatus(
+                recruitment.getId(), LocalDateTime.now().plusDays(3), null, statusWhenHandled));
+        User applicant = saveUser("면접대상");
+        Application application = saveInterviewPendingApplication(recruitment, applicant);
+        roundMemberRepository.save(InterviewRoundMember.invite(round.getId(), application.getId()));
+
+        publishAfterCommit(new InterviewAvailabilityRequestedEvent(round.getId(), application.getId(), 1));
+
+        assertThat(countNotifications(applicant, NotificationType.INTERVIEW_AVAILABILITY_REQUESTED))
+                .isEqualTo(statusWhenHandled == RoundStatus.CANCELLED ? 0 : 1);
     }
 
     @Test
