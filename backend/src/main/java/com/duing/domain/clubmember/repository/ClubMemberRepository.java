@@ -228,7 +228,7 @@ public interface ClubMemberRepository extends JpaRepository<ClubMember, Long>, C
     /**
      * 회장 말고 부원(임원 포함)이 있는지. User 를 조인하는 이유는 탈퇴한 계정의 잔존 멤버십 행을 빼기 위해서다 —
      * 명단({@link #findAllByClubIdOrderedByRoleAndJoinedAt})에 나오지 않는 사람을 세지 않는다.
-     * {@code u.deletedAt IS NULL} 을 지우면 Hibernate 가 쓰이지 않는 조인을 없애 그 행이 다시 세어진다.
+     * {@code u.deletedAt IS NULL} 을 지우면 탈퇴한 계정이 다시 세어진다(ClubRosterCheckControllerTest 로 고정).
      */
     @Query("""
             SELECT COUNT(cm) > 0 FROM ClubMember cm
