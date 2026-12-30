@@ -96,6 +96,15 @@ class ClubRosterCheckRepositoryTest extends IntegrationTestBase {
                 .hasMessageContaining("chk_club_roster_check_term");
     }
 
+    @Test
+    @DisplayName("DONE·SKIPPED 가 아닌 결과는 거절된다")
+    void unknownResultIsRejected() {
+        assertThatThrownBy(() -> transactionTemplate.execute(status -> rosterCheckRepository.insertIfAbsent(
+                clubId, 2027, 1, "UNKNOWN", leaderId, FIRST_ACTED_AT)))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("chk_club_roster_check_result");
+    }
+
     private int insert(Long targetClubId, int semesterYear, int semesterTerm, ClubRosterCheckResult result,
                        Long actorId, Instant actedAt) {
         return transactionTemplate.execute(status -> rosterCheckRepository.insertIfAbsent(

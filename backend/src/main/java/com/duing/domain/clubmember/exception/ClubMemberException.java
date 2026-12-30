@@ -10,6 +10,10 @@ public class ClubMemberException extends ApplicationException {
         super(message, status);
     }
 
+    protected ClubMemberException(String message, HttpStatus status, String code) {
+        super(message, status, code);
+    }
+
     public static class NotClubMemberException extends ClubMemberException {
         private static final String MESSAGE = "해당 동아리의 회원이 아닙니다.";
 
@@ -154,6 +158,15 @@ public class ClubMemberException extends ApplicationException {
         public ConcurrentSuccessionUpdateException() {
             super("다른 운영진이 먼저 요청을 처리했습니다. 새로고침 후 다시 시도해주세요.",
                   HttpStatus.CONFLICT);
+        }
+    }
+
+    /** 명단 점검 기간이 아니거나 요청 학기가 지금 점검하는 학기가 아닐 때. 프론트는 코드로 분기해 끝난 것으로 본다. */
+    public static class RosterCheckClosedException extends ClubMemberException {
+        private static final String MESSAGE = "지금은 명단을 점검하는 기간이 아닙니다.";
+
+        public RosterCheckClosedException() {
+            super(MESSAGE, HttpStatus.CONFLICT, "ROSTER_CHECK_CLOSED");
         }
     }
 

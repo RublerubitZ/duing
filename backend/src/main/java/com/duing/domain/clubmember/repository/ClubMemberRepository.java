@@ -225,6 +225,20 @@ public interface ClubMemberRepository extends JpaRepository<ClubMember, Long>, C
     @Query("SELECT COUNT(cm) FROM ClubMember cm WHERE cm.club.id = :clubId")
     long countActiveByClubId(@Param("clubId") Long clubId);
 
+    /**
+     * 회장 말고 부원(임원 포함)이 있는지. User 를 조인하는 이유는 탈퇴한 계정의 잔존 멤버십 행을 빼기 위해서다 —
+     * 명단({@link #findAllByClubIdOrderedByRoleAndJoinedAt})에 나오지 않는 사람을 세지 않는다.
+     * {@code u.deletedAt IS NULL} 을 지우면 Hibernate 가 쓰이지 않는 조인을 없애 그 행이 다시 세어진다.
+     */
+    @Query("""
+            SELECT COUNT(cm) > 0 FROM ClubMember cm
+            JOIN cm.user u
+            WHERE cm.club.id = :clubId
+              AND cm.role <> com.duing.domain.clubmember.entity.ClubMemberRole.LEADER
+              AND u.deletedAt IS NULL
+            """)
+    boolean existsNonLeaderByClubId(@Param("clubId") Long clubId);
+
     /** 선택 회원 청구 대상 검증용: 이 동아리 활성 회원(soft-delete 제외, @SQLRestriction) 중 요청 user_id 집합. */
     @Query("SELECT cm.user.id FROM ClubMember cm WHERE cm.club.id = :clubId AND cm.user.id IN :userIds")
     List<Long> findActiveClubMemberUserIds(@Param("clubId") Long clubId, @Param("userIds") Collection<Long> userIds);
