@@ -3,6 +3,7 @@ import { cn } from '@/app/_lib/cn';
 import { toRoute } from '@/app/_lib/route';
 import { DASHBOARD_CHIP_TONE_CLASS } from '@/components/dashboard/dashboardChipTone';
 import { DASHBOARD_TASK_GROUP_LABEL, presentDashboardTask } from './dashboardTaskPresentation';
+import { RosterCheckTaskRow } from './RosterCheckTaskRow';
 import type { DashboardTaskGroup, DashboardTaskGroupKey } from '@duing/types';
 import type { TaskRowVariant } from './dashboardTaskPresentation';
 
@@ -34,6 +35,13 @@ export function DashboardTaskGroupList({ clubId, groups, now, variant, showCount
           <ul className="flex flex-col gap-1">
             {group.tasks.map((task) => {
               const row = presentDashboardTask(clubId, task, now, { variant });
+              if (task.source === 'OPERATION' && task.item.type === 'ROSTER_CHECK') {
+                return (
+                  <li key={row.key} className="relative flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 rounded-md px-2 py-2 transition hover:bg-sage-tint">
+                    <RosterCheckTaskRow clubId={clubId} item={task.item} row={row} />
+                  </li>
+                );
+              }
               return (
                 <li key={row.key}>
                   {/* 행 전체가 링크 하나 — 같은 이름의 버튼이 여러 개 생기지 않게 처리 문구는 span 이다. */}
