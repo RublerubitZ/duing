@@ -139,7 +139,7 @@ class ProfileCheckTwoWeeksEarlyTest extends IntegrationTestBase {
     @Test
     @DisplayName("2/20 에 3학년으로 확인하면 3/1 에 다시 뜨지 않고 학년은 한 번만 오른다")
     void confirmingBeforeSemesterStartRaisesGradeOnce() {
-        mutableClockConfig.setToday(LocalDate.of(2027, 2, 20));
+        mutableClockConfig.setToday(BEFORE_SEMESTER_START);
         turnOn(2027, 1).statusCode(HttpStatus.NO_CONTENT.value());
         User sophomore = saveSophomore();
         User unconfirmed = saveSophomore();
@@ -161,6 +161,8 @@ class ProfileCheckTwoWeeksEarlyTest extends IntegrationTestBase {
     @Test
     @DisplayName("팝업이 꺼진 2/20 에 전공만 저장하면 전년도 2학기로 기록되고, 3/2 에 켜면 3학년을 제안한다")
     void savingMajorWhileOffKeepsNextGradeSuggestion() {
+        // 지난 2학기에 켜 둔 채 멈춘 설정 — 켜짐 표시만 보고 새 학기로 기록하면 안 된다.
+        turnOn(2026, 2).statusCode(HttpStatus.NO_CONTENT.value());
         mutableClockConfig.setToday(BEFORE_SEMESTER_START);
         User sophomore = saveSophomore();
         saveProfile(sophomore, Grade.SOPHOMORE);
