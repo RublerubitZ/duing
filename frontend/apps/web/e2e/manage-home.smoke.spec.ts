@@ -56,6 +56,13 @@ const FOREIGN_CLUB_DATA_PATH = new RegExp(
 const QUEUE_GROUP_HEADING = /^(지금 처리|처리 대기|확인만)$/;
 const CARD_FAILURE_TEXT = /^(일부 정보를 불러오지 못했어요\.|불러오지 못했어요\. 잠시 후 다시 시도해 주세요\.)$/;
 
+/** 이번 학기 시작일(KST) — 1학기 3/1, 2학기 9/1. 앱 함수로 만들면 같은 함수끼리 비교하게 된다. */
+function semesterStart(): string {
+  const [year = 0, month = 0] = new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().split('-').map(Number);
+  if (month >= 3 && month <= 8) return `${year}-03-01`;
+  return `${month >= 9 ? year : year - 1}-09-01`;
+}
+
 // trace 에는 로그인 요청 본문이 평문으로 남고, 실패 스크린샷에는 실명·학번이 든 화면이 남는다.
 test.use({ trace: 'off', screenshot: 'off' });
 test.describe.configure({ timeout: 120_000 });
@@ -209,20 +216,27 @@ test.describe('회장 홈', () => {
       await expect(activeCard.getByText('진행 중인 모집이 없어요', { exact: true })).toBeVisible();
     }
 
-    const feeSummary = await apiData(page, `leader/clubs/${clubId}/fee-bills/summary`);
+    const semesterFeeSummary = await apiData(page, `leader/clubs/${clubId}/fee-bills/summary?from=${semesterStart()}`);
+    const allPeriodFeeSummary = await apiData(page, `leader/clubs/${clubId}/fee-bills/summary`);
     const cashbookSummary = await apiData(page, `leader/clubs/${clubId}/cashbook/summary`);
     const feeCard = card(page, '회비 · 장부');
-    if (num(field(feeSummary, 'billCount')) === 0) {
+    // 수납률은 이번 학기, 연체·미납액은 전체 기간 값이다.
+    if (num(field(allPeriodFeeSummary, 'billCount')) === 0) {
       await expect(feeCard.getByText('아직 발행된 청구가 없어요.', { exact: true })).toBeVisible();
     } else {
-      await expect(feeCard.getByText(`${num(field(feeSummary, 'collectionRate'))}%`, { exact: true })).toBeVisible();
-      await expect(
-        feeCard.getByText(`총 ${won(num(field(feeSummary, 'totalPaid')))} / ${won(num(field(feeSummary, 'totalBilled')))}`, {
-          exact: true,
-        }),
-      ).toBeVisible();
-      await expect(feeCard.locator('dt:text-is("연체") + dd')).toHaveText(`${num(field(feeSummary, 'overdueCount'))}건`);
-      await expect(feeCard.locator('dt:text-is("미납액") + dd')).toHaveText(won(num(field(feeSummary, 'outstanding'))));
+      if (num(field(semesterFeeSummary, 'billCount')) === 0) {
+        await expect(feeCard.getByText('이번 학기 청구가 아직 없어요', { exact: true })).toBeVisible();
+      } else {
+        await expect(feeCard.getByText(`${num(field(semesterFeeSummary, 'collectionRate'))}%`, { exact: true })).toBeVisible();
+        await expect(
+          feeCard.getByText(
+            `이번 학기 총 ${won(num(field(semesterFeeSummary, 'totalPaid')))} / ${won(num(field(semesterFeeSummary, 'totalBilled')))}`,
+            { exact: true },
+          ),
+        ).toBeVisible();
+      }
+      await expect(feeCard.locator('dt:text-is("연체") + dd')).toHaveText(`${num(field(allPeriodFeeSummary, 'overdueCount'))}건`);
+      await expect(feeCard.locator('dt:text-is("미납액") + dd')).toHaveText(won(num(field(allPeriodFeeSummary, 'outstanding'))));
     }
     await expect(feeCard.locator('dt:text-is("장부 잔액") + dd')).toHaveText(won(num(field(cashbookSummary, 'bookBalance'))));
     // 사이드바에도 '회비 관리' 링크가 있어 카드 안에서 찾는다.

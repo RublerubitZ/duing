@@ -14,6 +14,7 @@ vi.mock('@/app/_lib/useGuardedRouter', () => ({
   useGuardedRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
 }));
 
+import { FeeLedgerCard } from '@/app/manage/_components/dashboard/FeeLedgerCard';
 import { ClubFeesPage } from '@/app/manage/clubs/[clubId]/fees/_pages/ClubFeesPage';
 
 // 청구 탭의 세 보기(이번 학기·전체 기간·이전 학기 미납). 오늘은 2026-12-30 — 이번 학기는 2026-09-01 부터다.
@@ -227,6 +228,30 @@ describe('회비 청구 탭 — 처음 보기', () => {
     expect(summaryRequests.map(conditionsOf)).toEqual([{}]);
     expect(screen.getByText('전체 기간')).toBeInTheDocument();
     expect(screen.queryByText(/이전 학기 미납/)).not.toBeInTheDocument();
+  });
+});
+
+describe('운영진 홈 회비 카드에서 온 청구 탭', () => {
+  it('홈이 받은 이번 학기·전체 기간 요약을 다시 부르지 않는다', async () => {
+    server.use(http.get(`${LEADER_URL}/cashbook/summary`, () => json({ totalIncome: 0, totalExpense: 0, bookBalance: 0 })));
+    // 앱과 같은 staleTime(providers.tsx) — 없으면 화면을 옮길 때마다 늘 다시 받는다.
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
+    const withProviders = (screenElement: React.ReactNode) => (
+      <ApiClientProvider client={apiClient}>
+        <QueryClientProvider client={queryClient}>{screenElement}</QueryClientProvider>
+      </ApiClientProvider>
+    );
+    const { rerender } = render(withProviders(<FeeLedgerCard clubId={CLUB_ID} />));
+    await screen.findByText('전체 기간 합계');
+    expect(summaryRequests.map(conditionsOf)).toEqual([{ from: SEMESTER_START }, {}]);
+
+    rerender(withProviders(<ClubFeesPage clubId={CLUB_ID} initialTab="bill" />));
+    expect(await screen.findByText('청구 2건')).toBeInTheDocument();
+    expect(await screen.findByText(hasText(PAST_UNPAID_TEXT))).toBeInTheDocument();
+    await press(userEvent.setup(), '전체 기간 보기');
+    expect(await screen.findByText('청구 6건')).toBeInTheDocument();
+    // 새로 나간 요약은 이전 학기 미납 줄뿐이다.
+    expect(summaryRequests.slice(2).map(conditionsOf)).toEqual([{ to: DAY_BEFORE }]);
   });
 });
 
