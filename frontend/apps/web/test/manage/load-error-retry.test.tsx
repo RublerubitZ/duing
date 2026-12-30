@@ -434,9 +434,11 @@ describe('운영진 화면 — 불러오기 실패와 다시 시도', () => {
     await userEvent.click(retryButton);
     expect(requestCount()).toBe(attemptsPerLoad + 1);
 
-    // 또 실패 — 버튼이 풀리고 초점도 남는다
+    // 또 실패 — 버튼이 풀리고 초점도 남으며, 스크린리더에 한 번 알린다
+    expect(screen.queryByText('다시 불러오지 못했어요.')).not.toBeInTheDocument();
     for (let attempt = 0; attempt < attemptsPerLoad; attempt += 1) await answer(fail());
     await waitFor(() => expect(retryButton).toHaveAccessibleName('다시 시도'));
+    expect(screen.getByText('다시 불러오지 못했어요.')).toHaveAttribute('aria-live', 'polite');
     expect(retryButton).toBeInTheDocument();
     expect(retryButton).toHaveAccessibleDescription(failureText);
     expect(retryButton).toHaveFocus();

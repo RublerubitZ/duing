@@ -15,6 +15,7 @@ import { ConfirmDialog } from '@/app/_components/ConfirmDialog';
 import { useToast } from '@/app/_components/toast/ToastProvider';
 import { cashbookCategoryLabel, formatWon } from '@/app/_lib/feeLabels';
 import { scrollToPaginatedListStart } from '@/app/_lib/paginationScroll';
+import { useRetryFailedStatus } from '@/app/_lib/useRetryFailedStatus';
 import { useRetrySuccessFocus } from '@/app/_lib/useRetrySuccessFocus';
 
 import { CashbookEntryDialog } from './CashbookEntryDialog';
@@ -99,7 +100,9 @@ export function CashbookPanel({ clubId, headingRef }: CashbookPanelProps) {
   const isLastPage = entryPage?.hasNext === false;
   const isPreviousLocked = isFirstPage || isPlaceholderData;
   const isNextLocked = isLastPage || isPlaceholderData;
-  const markRetry = useRetrySuccessFocus(headingRef, !isListLoading && (isRetrying || !entryPage), isRetrying);
+  const isRetryShown = !isListLoading && (isRetrying || !entryPage);
+  const markRetry = useRetrySuccessFocus(headingRef, isRetryShown, isRetrying);
+  const { status: retryFailedStatus, markRetryPressed } = useRetryFailedStatus(isRetrying, isRetryShown);
 
   const onDelete = (entry: CashbookEntry) => {
     deleteEntry.mutate(entry.id, {
@@ -237,6 +240,7 @@ export function CashbookPanel({ clubId, headingRef }: CashbookPanelProps) {
               onClick={() => {
                 if (isRetrying) return;
                 markRetry();
+                markRetryPressed();
                 void refetchEntries();
                 // 함께 실패한 합계도 다시 받는다 — 받은 합계는 그대로 둔다(쪽 이동처럼 다시 부르지 않는다).
                 if (isSummaryError) void refetchSummary({ cancelRefetch: false });
@@ -255,6 +259,7 @@ export function CashbookPanel({ clubId, headingRef }: CashbookPanelProps) {
               </button>
             )}
           </div>
+          {retryFailedStatus}
         </div>
       ) : entryPage.content.length === 0 ? (
         <div className="rounded-xl border border-dashed border-line px-6 py-12 text-center">

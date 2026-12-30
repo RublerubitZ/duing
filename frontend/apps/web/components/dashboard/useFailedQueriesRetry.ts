@@ -24,7 +24,8 @@ export function useFailedQueriesRetry(currentBranch: ErrorBranch | null, heading
   // 다시 받는 동안은 누른 때의 안내를 그대로 둔다 — 데이터 없는 실패 쿼리는 재조회 시작 때 pending 으로 돌아가 isLoading 이 참이 되는데,
   // 로딩으로 바꾸면 누른 버튼이 사라져 포커스가 body 로 빠진다
   const errorBranch = retryingBranch ?? currentBranch;
-  const markRetry = useRetrySuccessFocus(headingRef, errorBranch !== null && errorBranch === pressedBranch, isRetrying);
+  const isPressedRetryShown = errorBranch !== null && errorBranch === pressedBranch;
+  const markRetry = useRetrySuccessFocus(headingRef, isPressedRetryShown, isRetrying);
 
   // 카드 훅이 여러 쿼리를 묶어 어느 쿼리가 실패했는지 카드가 모른다 — 화면에서 실패한 활성 쿼리를 한꺼번에 다시 부른다(같은 쿼리를 쓰는 카드도 함께 풀린다)
   const retry = async () => {
@@ -43,5 +44,5 @@ export function useFailedQueriesRetry(currentBranch: ErrorBranch | null, heading
     }
   };
 
-  return { errorBranch, isRetrying, retry };
+  return { errorBranch, isRetrying, isPressedRetryShown, retry };
 }
