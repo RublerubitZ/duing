@@ -42,7 +42,10 @@ export function AdminFeeAuditCard() {
           <dt className="break-keep text-charcoal-2">오늘 회비 활동</dt>
           <dd className="text-right font-semibold tabular-nums text-ink">{todayActivityCount}건</dd>
           <dt className="break-keep text-charcoal-2">이번 학기 수납률</dt>
-          <dd className="text-right tabular-nums text-ink">{feeDashboard.collectionRate}%</dd>
+          {/* 서버는 청구가 없어도 0% 를 준다 — 걷을 것이 없는 것과 하나도 못 걷은 것을 가른다. */}
+          <dd className="text-right tabular-nums text-ink">
+            {feeDashboard.totalBilled === 0 ? '청구 없음' : `${feeDashboard.collectionRate}%`}
+          </dd>
           <dt className="break-keep text-charcoal-2">
             미수금 <span className="text-xs text-charcoal-3">(전체 기간)</span>
           </dt>

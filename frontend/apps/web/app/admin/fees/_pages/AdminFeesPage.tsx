@@ -113,7 +113,7 @@ export function AdminFeesPage() {
         />
       </header>
 
-      <FeeDashboardStrip period={query.period} />
+      <FeeDashboardStrip preset={query.period.preset} period={periodParams} />
 
       <div className="mb-5 flex flex-col gap-3 max-md:mb-3">
         <div className="flex flex-col gap-3 min-[360px]:flex-row sm:flex-row sm:items-center">

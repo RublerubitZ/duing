@@ -317,7 +317,9 @@ test.describe('총동연 홈', () => {
     const feeCard = card(page, '회비 감사 요약');
     await expect(feeCard.locator('dt:text-is("진행중 의견") + dd')).toHaveText(`${num(field(feeDashboard, 'openOpinionCount'))}건`);
     await expect(feeCard.locator('dt:text-is("오늘 회비 활동") + dd')).toHaveText(`${todayActivityCount}건`);
-    await expect(feeCard.locator('dt:text-is("이번 학기 수납률") + dd')).toHaveText(`${num(field(feeDashboard, 'collectionRate'))}%`);
+    await expect(feeCard.locator('dt:text-is("이번 학기 수납률") + dd')).toHaveText(
+      num(field(feeDashboard, 'totalBilled')) === 0 ? '청구 없음' : `${num(field(feeDashboard, 'collectionRate'))}%`,
+    );
     // 옛 서버는 전체 기간 미수금을 주지 않는다 — 카드는 이번 학기 금액으로 메우지 않고 "—" 를 적는다.
     const allTimeOutstanding = field(feeDashboard, 'totalOutstandingAllTime');
     await expect(feeCard.locator('dt').filter({ hasText: '미수금' })).toHaveText('미수금 (전체 기간)');

@@ -377,6 +377,8 @@ describe('AdminMobileBar', () => {
     ['', '/admin/fees/dashboard?from=2026-09-01', '이번 학기 미수금 111,200원 · 수납률 16.5%'],
     ['period=PREV_SEMESTER', '/admin/fees/dashboard?from=2026-03-01&to=2026-08-31', '지난 학기 미수금 111,200원 · 수납률 16.5%'],
     ['period=ALL', '/admin/fees/dashboard', '전체 미수금 111,200원 · 수납률 16.5%'],
+    // 날짜를 둘 다 비운 직접 선택은 구간이 없어 전체 금액이다.
+    ['period=CUSTOM', '/admin/fees/dashboard', '전체 미수금 111,200원 · 수납률 16.5%'],
   ])('회비 감사 헤더 — 주소가 "%s" 면 그 기간의 이름을 앞에 붙인다', async (search, address, summary) => {
     stubPhoneWidth();
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-30T12:00:00+09:00') });
@@ -385,6 +387,21 @@ describe('AdminMobileBar', () => {
     mockUsePathname.mockReturnValue('/admin/fees');
     render(<AdminMobileBar />);
     expect(await screen.findByText(summary)).toBeInTheDocument();
+  });
+
+  it('회비 감사 헤더 — 청구가 없으면 수납률을 적지 않는다', async () => {
+    stubPhoneWidth();
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-30T12:00:00+09:00') });
+    answerSummary('/admin/fees/dashboard?from=2026-09-01', () =>
+      HttpResponse.json({
+        ok: true,
+        data: { ...FEE_DASHBOARD, totalBilled: 0, totalPaid: 0, totalOutstanding: 0, collectionRate: 0 },
+        message: null,
+      }),
+    );
+    mockUsePathname.mockReturnValue('/admin/fees');
+    render(<AdminMobileBar />);
+    expect(await screen.findByText('이번 학기 미수금 0원')).toBeInTheDocument();
   });
 
   it('자동매칭 헤더 — 옛 서버가 등록 수를 주지 않으면 0개라고 적지 않는다', async () => {

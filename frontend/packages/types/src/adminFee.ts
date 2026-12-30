@@ -137,7 +137,7 @@ export type AdminFeeClubDetail = {
 
 /**
  * AdminFeePolicyResponse 미러. 비활성 정책도 감사 대상이라 함께 실린다.
- * billCount·paidCount 는 기간 내 발행 청구 기준(취소 제외)이라 정책의 전체 이력이 아니다.
+ * billCount·paidCount 는 기간 안에 시작한 청구 기준(취소 제외)이라 정책의 전체 이력이 아니다.
  */
 export type AdminFeePolicy = {
   policyId: number;
@@ -163,10 +163,10 @@ export type AdminFeePolicy = {
  */
 export type AdminFeeBillRow = {
   billId: number;
-  /** 탈퇴 회원이면 userId 는 남고 이름·학번·기수만 비워진다. */
+  /** 계정을 지운 사람도 userId 는 남는다. 이름·학번은 그때만 비고, 기수는 지금 부원이 아니면 빈다. */
   userId: number;
   userName: string | null;
-  /** 지금 이 동아리 부원이 아니면 true(이름은 남아 있을 수 있다). 옛 서버는 주지 않는다. */
+  /** 지금 이 동아리 부원이 아니면 true(계정을 지운 사람도 포함). 옛 서버는 주지 않는다. */
   formerMember?: boolean;
   studentId: string | null;
   generation: number | null;
@@ -196,9 +196,9 @@ export type AdminFeeMatchType = 'AUTO' | 'MANUAL' | 'DIRECT';
 export type AdminFeePaymentRow = {
   paymentId: number;
   billId: number;
-  /** 탈퇴 회원이면 null. */
+  /** 계정을 지운 사람이면 null. */
   userName: string | null;
-  /** 지금 이 동아리 부원이 아니면 true(이름은 남아 있을 수 있다). 옛 서버는 주지 않는다. */
+  /** 지금 이 동아리 부원이 아니면 true(계정을 지운 사람도 포함). 옛 서버는 주지 않는다. */
   formerMember?: boolean;
   amount: number;
   method: PaymentMethod;

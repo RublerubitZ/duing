@@ -61,6 +61,16 @@ describe('AdminFeeAuditCard', () => {
     expect(screen.queryByText(/1,900,000/)).toBeNull();
   });
 
+  it('이번 학기 청구가 없으면 수납률 0% 대신 청구 없음이라고 적고, 하나도 못 걷었으면 0% 다', () => {
+    mockFeeDashboard.mockReturnValue({ data: { ...FEE_DASHBOARD, totalBilled: 0, totalPaid: 0, collectionRate: 0 }, isLoading: false, isError: false });
+    const { rerender } = renderWithQueryClient(<AdminFeeAuditCard />);
+    expect(screen.getByText('이번 학기 수납률').nextElementSibling?.textContent).toBe('청구 없음');
+
+    mockFeeDashboard.mockReturnValue({ data: { ...FEE_DASHBOARD, totalPaid: 0, collectionRate: 0 }, isLoading: false, isError: false });
+    rerender(<AdminFeeAuditCard />);
+    expect(screen.getByText('이번 학기 수납률').nextElementSibling?.textContent).toBe('0%');
+  });
+
   it('진행중 의견은 1건 이상일 때만 경고색이다', () => {
     const { rerender } = renderWithQueryClient(<AdminFeeAuditCard />);
     expect(screen.getByText('진행중 의견').nextElementSibling).toHaveClass('text-coral-deep');

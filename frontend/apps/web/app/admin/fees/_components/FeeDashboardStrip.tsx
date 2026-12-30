@@ -1,25 +1,32 @@
 'use client';
 
 import { useAdminFeeDashboardQuery } from '@duing/hooks';
-import type { AdminFeeRecentActivity } from '@duing/types';
+import type { AdminFeePeriodParams, AdminFeeRecentActivity } from '@duing/types';
 
 import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
 import { ListRowsSkeleton } from '@/components/loading/Skeleton';
 import { ErrorState } from '../../_components/ErrorState';
 import { feeEventTypeLabel, formatFeeAmount } from '../_lib/feeAuditLabels';
-import { periodCaption, resolvePeriodParams, type FeePeriodValue } from '../_lib/feePeriod';
+import type { FeePeriodPreset } from '../_lib/feePeriod';
 import { FeeOverviewCard } from './FeeOverviewCard';
 
 /**
  * 전 동아리 회비 현황 요약. 기간 셀렉터가 고른 구간을 그대로 받아 조회한다 —
  * 목록과 같은 기간을 보고 있어야 "미수금 685만"과 아래 표의 합이 어긋나지 않는다.
+ * 여기서 다시 환산하지 않는다 — 자정을 넘겨 요약만 다시 그려지면 목록과 구간이 갈린다.
  */
-export function FeeDashboardStrip({ period }: { period: FeePeriodValue }) {
-  const dashboardQuery = useAdminFeeDashboardQuery(resolvePeriodParams(period));
+export function FeeDashboardStrip({
+  preset,
+  period,
+}: {
+  preset: FeePeriodPreset;
+  period: AdminFeePeriodParams;
+}) {
+  const dashboardQuery = useAdminFeeDashboardQuery(period);
   const dashboard = dashboardQuery.data;
   const isBelowMd = useIsBelowMd();
   // 구간이 없으면 미수금 자체가 전체 기간이라 같은 금액을 두 번 적지 않는다. 옛 서버는 이 값을 주지 않는다.
-  const isAllPeriod = periodCaption(period) === null;
+  const isAllPeriod = period.from === undefined && period.to === undefined;
   const allTimeOutstanding = isAllPeriod ? undefined : dashboard?.totalOutstandingAllTime;
 
   if (dashboardQuery.isError) {
@@ -36,7 +43,7 @@ export function FeeDashboardStrip({ period }: { period: FeePeriodValue }) {
 
   const notes = (
     <>
-      {period.preset === 'SEMESTER' && dashboard?.totalBilled === 0 && (
+      {preset === 'SEMESTER' && dashboard?.totalBilled === 0 && (
         <p className="mt-2.5 text-[12.5px] text-charcoal-2">이번 학기에 시작한 청구가 아직 없어요.</p>
       )}
       <RecentActivityLine activity={dashboard?.recentActivity} />

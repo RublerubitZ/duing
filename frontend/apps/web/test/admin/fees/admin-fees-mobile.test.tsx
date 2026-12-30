@@ -200,6 +200,30 @@ describe('회비 감사 목록 — 모바일', () => {
     expect(await findCard()).toHaveTextContent('이번 학기에 시작한 청구가 아직 없어요.');
   });
 
+  it('자정이 지나 요약만 다시 그려져도 목록과 같은 구간을 본다', async () => {
+    vi.setSystemTime(new Date('2026-12-29T23:59:00+09:00'));
+    navigation.search = 'period=LAST_30D';
+    let answerDashboard = () => {};
+    server.use(
+      http.get('*/admin/fees/dashboard', async ({ request }) => {
+        dashboardRequests.push(new URL(request.url).search);
+        await new Promise<void>((resolve) => (answerDashboard = resolve));
+        return json(dashboard);
+      }),
+    );
+    renderPage();
+    await findRow('들꽃');
+    await waitFor(() => expect(dashboardRequests).toHaveLength(1));
+
+    // 목록은 어제 그려졌고, 요약만 오늘 응답을 받아 다시 그려진다.
+    vi.setSystemTime(new Date('2026-12-30T00:01:00+09:00'));
+    answerDashboard();
+    await findCard();
+
+    expect(dashboardRequests).toEqual(['?from=2026-11-29&to=2026-12-29']);
+    expect(listRequests.at(-1)).toContain('from=2026-11-29&to=2026-12-29');
+  });
+
   it('기간을 바꿔 새로 받는 동안 이전 기간의 금액을 보이지 않는다', async () => {
     const user = userEvent.setup();
     renderPage();
