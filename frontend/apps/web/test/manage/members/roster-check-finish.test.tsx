@@ -740,6 +740,27 @@ describe('부원 명단 점검 끝내기 — 기록', () => {
     expect(screen.getAllByText(DONE_TOAST)).toHaveLength(1);
   });
 
+  it('끝낸 뒤 홈으로 못 간 채 사람을 더 골라 처리하면 끝냄을 다시 기록하지 않는다', async () => {
+    const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+    onRecord(() => {
+      onLine.mockReturnValue(false);
+      return noContent();
+    });
+    const { user } = renderPage();
+    await screen.findByText(GRADUATE.name);
+    await user.click(finishButton());
+    await screen.findByText(DONE_TOAST);
+    await waitUntilSettled();
+    onLine.mockReturnValue(true);
+    pushSpy.mockReset();
+
+    await removeAndFinish(user, [GRADUATE]);
+
+    expect(await screen.findByText('명단 점검을 끝냈어요. 1명을 탈퇴 처리했어요.')).toBeInTheDocument();
+    expect(requests).toEqual(['DONE', 'DELETE 4']);
+    expect(pushSpy).toHaveBeenCalledExactlyOnceWith(HOME);
+  });
+
   it('점검 기간이 끝났다는 409(ROSTER_CHECK_CLOSED)면 홈으로 간다', async () => {
     onRecord(() => failWith(409, '지금은 명단을 점검하는 기간이 아닙니다.', 'ROSTER_CHECK_CLOSED'));
     const { user } = renderPage();

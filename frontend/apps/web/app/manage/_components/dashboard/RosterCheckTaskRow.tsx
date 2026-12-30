@@ -6,6 +6,7 @@ import { ApiError } from '@duing/api';
 import { useManagedClubsQuery, useRecordRosterCheckMutation } from '@duing/hooks';
 import { ConfirmDialog } from '@/app/_components/ConfirmDialog';
 import { toRoute } from '@/app/_lib/route';
+import { formatSemesterLabel } from '@/app/_lib/semesterLabel';
 import type { OperationItem } from '@duing/types';
 import type { TaskRowModel } from './dashboardTaskPresentation';
 
@@ -74,8 +75,9 @@ export function RosterCheckTaskRow({ clubId, item, row }: Props) {
       </span>
       <ConfirmDialog
         open={isConfirmOpen}
-        title="이번 학기에는 안 볼까요?"
-        description="임원에게도 안 보여요. 다음 학기에 다시 알려 드려요. 부원 정리는 부원 관리에서 언제든 할 수 있어요."
+        // 학기 시작 전 2주는 달력의 '이번 학기'와 점검 학기가 다르다 — 학기 이름으로 묻는다.
+        title={`${formatSemesterLabel(item.semesterYear, item.semesterTerm)} 명단 점검을 안 볼까요?`}
+        description={`임원에게도 안 보여요. ${item.semesterTerm === 1 ? 2 : 1}학기 점검 때 다시 알려 드려요. 부원 정리는 부원 관리에서 언제든 할 수 있어요.`}
         confirmLabel="안 보기"
         confirmVariant="primary"
         confirmDisabled={!isLeader}

@@ -77,7 +77,7 @@ async function openConfirm() {
   const card = await renderCard();
   const skipButton = await screen.findByRole('button', { name: '이번 학기 안 보기' });
   await card.user.click(skipButton);
-  const dialog = await screen.findByRole('dialog', { name: '이번 학기에는 안 볼까요?' });
+  const dialog = await screen.findByRole('dialog', { name: '2027학년도 1학기 명단 점검을 안 볼까요?' });
   return { ...card, skipButton, dialog, confirmButton: within(dialog).getByRole('button', { name: '안 보기' }) };
 }
 
@@ -125,7 +125,7 @@ describe('RosterCheckTaskRow', () => {
     const { user, dialog, confirmButton, skipButton } = await openConfirm();
 
     expect(dialog).toHaveAccessibleDescription(
-      '임원에게도 안 보여요. 다음 학기에 다시 알려 드려요. 부원 정리는 부원 관리에서 언제든 할 수 있어요.',
+      '임원에게도 안 보여요. 2학기 점검 때 다시 알려 드려요. 부원 정리는 부원 관리에서 언제든 할 수 있어요.',
     );
     expect(confirmButton).toHaveClass('btn-primary');
 
@@ -133,6 +133,17 @@ describe('RosterCheckTaskRow', () => {
     await waitFor(() => expect(dialog).not.toBeInTheDocument());
     await waitFor(() => expect(skipButton).toHaveFocus());
     expect(sentBodies).toEqual([]);
+  });
+
+  it('2학기 점검이면 확인 창이 1학기 점검 때 다시 알린다고 한다', async () => {
+    rosterCheck = { pending: true, semesterYear: 2027, semesterTerm: 2, endsOn: '2027-09-14' };
+    const { user } = await renderCard();
+
+    await user.click(await screen.findByRole('button', { name: '이번 학기 안 보기' }));
+
+    expect(await screen.findByRole('dialog', { name: '2027학년도 2학기 명단 점검을 안 볼까요?' })).toHaveAccessibleDescription(
+      /1학기 점검 때 다시 알려 드려요\./,
+    );
   });
 
   it('확인하면 SKIPPED 를 보내고 줄이 사라지며, 초점은 카드 제목으로 간다', async () => {

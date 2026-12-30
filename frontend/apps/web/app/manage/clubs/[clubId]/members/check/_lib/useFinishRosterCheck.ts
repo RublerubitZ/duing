@@ -51,7 +51,7 @@ export function useFinishRosterCheck({ clubId, openCheck, isLeader, onSelectionC
   const [finishError, setFinishError] = useState<string | null>(null);
   // 이 화면에서 처리한 사람 전부 — 결과 문구의 인원이고, 명단을 다시 받지 못했을 때 명단에서 뺄 사람이다.
   const removedIdsRef = useRef(new Set<number>());
-  // 끝냄이 기록됐다 — 연결이 끊겨 홈으로 못 갔을 때 다시 누르면 이동만 한다.
+  // 끝냄이 기록됐다 — 연결이 끊겨 홈으로 못 갔을 때 다시 기록하지 않는다.
   const isRecordedRef = useRef(false);
 
   const isOnPageRef = useRef(false);
@@ -174,7 +174,8 @@ export function useFinishRosterCheck({ clubId, openCheck, isLeader, onSelectionC
     setIsRunning(true);
     clearResult();
     const isFinished =
-      (membersToRemove.length === 0 || (await removeMembers(membersToRemove))) && (await recordDone(openCheck));
+      (membersToRemove.length === 0 || (await removeMembers(membersToRemove))) &&
+      (isRecordedRef.current || (await recordDone(openCheck)));
 
     // 임원의 확인 창은 실패해도 열어 두고 이유를 창 안에 보인다.
     if (isFinished || membersToRemove.length > 0) setConfirming(null);
