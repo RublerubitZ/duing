@@ -1,11 +1,11 @@
 'use client';
 
-import { use, useRef, useState } from 'react';
+import { use, useId, useRef, useState } from 'react';
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
-import type { RosterCheckStatus } from '@duing/types';
 import { useClubMembersQuery, useClubRosterCheckQuery, useManagedClubsQuery } from '@duing/hooks';
 
+import { ConfirmDialog } from '@/app/_components/ConfirmDialog';
 import { ListLoadError } from '@/app/_components/ListLoadError';
 import { cn } from '@/app/_lib/cn';
 import { parsePositiveIdParam } from '@/app/_lib/idParam';
@@ -14,8 +14,11 @@ import { formatSemesterLabel } from '@/app/_lib/semesterLabel';
 import { useLoadFailure, withoutStaleData } from '@/app/_lib/useLoadFailure';
 import { ArrowLeft } from '@/components/duing/Icon';
 import { LoadingGate } from '@/components/loading/LoadingGate';
+import { ButtonSpinner } from '@/components/loading/Spinner';
 import { RosterCheckList } from './_components/RosterCheckList';
+import { RosterRemoveConfirmDialog } from './_components/RosterRemoveConfirmDialog';
 import { groupRoster } from './_lib/rosterGroups';
+import { useFinishRosterCheck, type OpenRosterCheck } from './_lib/useFinishRosterCheck';
 
 // 권한 가드는 [clubId]/layout.tsx 의 ManageGuard 공통이라 이 페이지에는 두지 않는다.
 export default function RosterCheckPage({ params }: { params: Promise<{ clubId: string }> }) {
@@ -36,7 +39,7 @@ function RosterCheckView({ clubId }: { clubId: number }) {
   const members = membersQuery.data;
 
   // 한 번 열린 점검은 닫지 않는다 — 고르는 중에 다른 운영진이 끝내거나 상태를 다시 받지 못해도 선택이 남는다.
-  const [openCheck, setOpenCheck] = useState<Extract<RosterCheckStatus, { pending: true }> | null>(null);
+  const [openCheck, setOpenCheck] = useState<OpenRosterCheck | null>(null);
   if (statusQuery.data?.pending && statusQuery.data !== openCheck) setOpenCheck(statusQuery.data);
 
   // 옛 캐시의 명단으로는 열지 않는다 — 다시 받기가 끝나고 성공해야 연다. 한 번 연 뒤에는 다시 받지 못해도 명단과 선택을 남긴다.
@@ -50,6 +53,18 @@ function RosterCheckView({ clubId }: { clubId: number }) {
   const selectedMembers = isLeader
     ? [...checkFirst, ...others].filter((member) => selectedIds.has(member.memberId))
     : [];
+
+  const finishing = useFinishRosterCheck({ clubId, openCheck, isLeader, onSelectionChange: setSelectedIds });
+  // 그 뒤 명단에서 빠진 사람은 실패로 보이지 않는다.
+  const removalFailures = finishing.failures.filter((failure) =>
+    members?.some((member) => member.memberId === failure.member.memberId),
+  );
+  const removalFailureRef = useRef<HTMLDivElement>(null);
+  const finishErrorId = useId();
+  // 확인 창이 열려 있으면 창이 대신 보인다 — 진행 표시도, 끝내지 못한 이유도.
+  const isDialogOpen = finishing.confirming !== null;
+  const isFinishErrorShown = finishing.finishError !== null && !isDialogOpen;
+  const isFinishingWithoutDialog = finishing.isRunning && !isDialogOpen;
 
   const headingRef = useRef<HTMLHeadingElement>(null);
   // 다시 받지 못했으면 옛 캐시의 '점검할 것 없음'을 믿지 않는다.
@@ -76,6 +91,7 @@ function RosterCheckView({ clubId }: { clubId: number }) {
           'mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 pb-10 md:px-6 md:pt-10',
           // 모바일 고정 바가 마지막 줄을 가리지 않게.
           isListShown && 'max-md:pb-[calc(6.5rem+env(safe-area-inset-bottom))]',
+          isListShown && isFinishErrorShown && 'max-md:pb-[calc(10rem+env(safe-area-inset-bottom))]',
         )}
       >
         <header className="max-md:sr-only">
@@ -103,13 +119,32 @@ function RosterCheckView({ clubId }: { clubId: number }) {
                   : '그만둔 부원이 있으면 회장에게 알려 주세요. 탈퇴 처리는 회장만 할 수 있어요.'}
               </p>
             </div>
-            <RosterCheckList
-              checkFirst={checkFirst}
-              others={others}
-              selectable={isLeader}
-              selectedIds={selectedIds}
-              onToggleSelect={toggleSelect}
-            />
+            {removalFailures.length > 0 && (
+              <div
+                ref={removalFailureRef}
+                role="alert"
+                tabIndex={-1}
+                className="break-keep rounded-md bg-coral/5 px-4 py-3 text-sm text-coral-deep outline-none [overflow-wrap:anywhere]"
+              >
+                <p className="font-semibold">{removalFailures.length}명을 탈퇴 처리하지 못했어요.</p>
+                <ul className="mt-1 list-disc pl-4">
+                  {removalFailures.map(({ member, message }) => (
+                    <li key={member.memberId}>
+                      {member.name} <span className="tabular-nums">{member.studentId}</span> · {message}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            <fieldset disabled={finishing.isRunning} className="min-w-0 space-y-4">
+              <RosterCheckList
+                checkFirst={checkFirst}
+                others={others}
+                selectable={isLeader}
+                selectedIds={selectedIds}
+                onToggleSelect={toggleSelect}
+              />
+            </fieldset>
           </>
         ) : isNothingToCheck ? (
           <div className="card px-6 py-12 text-center">
@@ -137,23 +172,66 @@ function RosterCheckView({ clubId }: { clubId: number }) {
           // md 부터는 본문 안에 붙인다 — 화면 전체에 고정하면 늘 떠 있는 이 바가 사이드바 아래쪽(로그아웃)을 덮는다.
           className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-paper pb-[env(safe-area-inset-bottom)] md:sticky md:mt-auto"
         >
-          <div className="mx-auto flex max-w-3xl items-center px-4 py-3 md:px-6">
-            <span aria-live="polite" className="sr-only">
-              {selectedMembers.length > 0 && `${selectedMembers.length}명 선택`}
-            </span>
-            {selectedMembers.length > 0 && (
-              <p aria-hidden="true" className="text-sm font-semibold text-charcoal max-md:hidden">
-                {selectedMembers.length}명 선택
+          <div className="mx-auto max-w-3xl px-4 py-3 md:px-6">
+            {isFinishErrorShown && (
+              <p id={finishErrorId} role="alert" className="mb-2 break-keep text-sm text-coral-deep [overflow-wrap:anywhere]">
+                {finishing.finishError}
               </p>
             )}
-            <button type="button" disabled className="btn btn-primary min-h-12 max-md:flex-1 md:ml-auto md:min-h-11">
-              {selectedMembers.length > 0
-                ? `${selectedMembers.length}명 탈퇴 처리하고 점검 끝내기`
-                : '모두 맞아요, 점검 끝내기'}
-            </button>
+            <div className="flex items-center">
+              {/* 확인 창이 떠 있어도 이 영역은 읽힌다 — 처리되며 줄어드는 인원은 알리지 않는다. */}
+              <span aria-live="polite" className="sr-only">
+                {isFinishingWithoutDialog && '점검 끝내는 중'}
+                {!finishing.isRunning && selectedMembers.length > 0 && `${selectedMembers.length}명 선택`}
+              </span>
+              {selectedMembers.length > 0 && (
+                <p aria-hidden="true" className="text-sm font-semibold text-charcoal max-md:hidden">
+                  {selectedMembers.length}명 선택
+                </p>
+              )}
+              <button
+                type="button"
+                disabled={finishing.isRunning}
+                aria-describedby={isFinishErrorShown ? finishErrorId : undefined}
+                onClick={() => finishing.start(selectedMembers)}
+                className="btn btn-primary min-h-12 max-md:flex-1 md:ml-auto md:min-h-11"
+              >
+                {isFinishingWithoutDialog && <ButtonSpinner />}
+                {selectedMembers.length > 0
+                  ? `${selectedMembers.length}명 탈퇴 처리하고 점검 끝내기`
+                  : '모두 맞아요, 점검 끝내기'}
+              </button>
+            </div>
           </div>
         </div>
       )}
+
+      <RosterRemoveConfirmDialog
+        open={finishing.confirming === 'REMOVE'}
+        members={finishing.targets}
+        isPending={finishing.isRunning}
+        confirmDisabled={!isLeader}
+        // 처리하지 못한 사람이 있으면 목록 위 안내로 옮긴다 — 아래 버튼으로 돌아가면 긴 명단에서는 안내가 화면 밖이다.
+        onCloseAutoFocus={(event) => {
+          if (removalFailureRef.current === null) return;
+          event.preventDefault();
+          removalFailureRef.current.focus();
+        }}
+        onConfirm={finishing.confirm}
+        onCancel={finishing.cancel}
+      />
+      <ConfirmDialog
+        open={finishing.confirming === 'FINISH'}
+        title="명단 점검을 끝낼까요?"
+        description="회장의 할 일에서도 사라져요. 그만둔 부원이 있으면 끝내지 말고 회장에게 알려 주세요."
+        confirmLabel="점검 끝내기"
+        confirmVariant="primary"
+        isPending={finishing.isRunning}
+        busyLabel="점검 끝내는 중"
+        errorMessage={finishing.finishError}
+        onConfirm={finishing.confirm}
+        onCancel={finishing.cancel}
+      />
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { useId } from 'react';
-import type { ClubMember } from '@duing/types';
+import type { ClubMember, Grade } from '@duing/types';
 import { GRADE_DISPLAY_NAME } from '@duing/types';
 import { formatDateKst } from '@duing/hooks';
 
@@ -79,26 +79,35 @@ function RosterGroup({ title, hint, members, selectable, selectedIds, onToggleSe
 const ROW_CLASS = 'flex items-center gap-3 px-4 py-2.5 md:px-5 lg:min-h-12 lg:gap-3.5 lg:py-1.5';
 const BADGE_CLASS = 'shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold';
 
+// 졸업·휴학은 학년 자리가 아니라 이름 옆 배지로 보인다.
+const isGradeBadge = (grade: Grade) => grade === 'GRADUATED' || grade === 'ON_LEAVE';
+
+/** 이름 옆 표시 — 임원·졸업생/휴학생·회비 미납. 탈퇴 확인 창도 같은 표시를 쓴다. */
+export function RosterMemberBadges({ member }: { member: ClubMember }) {
+  return (
+    <>
+      {member.role === 'OFFICER' && <span className="text-xs text-charcoal-3">{clubMemberRoleLabel(member.role)}</span>}{' '}
+      {isGradeBadge(member.grade) && (
+        <span className={cn(BADGE_CLASS, 'bg-graysoft text-charcoal-2')}>{GRADE_DISPLAY_NAME[member.grade]}</span>
+      )}{' '}
+      {member.feeStatus === 'UNPAID' && <span className={cn(BADGE_CLASS, 'bg-coral/10 text-coral-deep')}>회비 미납</span>}
+    </>
+  );
+}
+
 /** 세 줄로 쌓고, 사이드바를 빼고도 폭이 남는 lg 부터 한 줄로 편다. 칸 사이 {' '} 는 화면 낭독기가 칸을 붙여 읽지 않게 한다. */
 function RosterMemberInfo({ member }: { member: ClubMember }) {
-  // 졸업·휴학은 학년 자리가 아니라 이름 옆 배지로 보인다.
-  const isGradeBadge = member.grade === 'GRADUATED' || member.grade === 'ON_LEAVE';
   const joinedDate = formatDateKst(member.joinedAt);
 
   return (
     <span className="min-w-0 flex-1 break-keep text-[13px] tabular-nums text-charcoal-3 [overflow-wrap:anywhere] lg:grid lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_4.25rem_6.5rem_6.5rem] lg:items-center lg:gap-x-3.5 lg:text-charcoal-2">
       <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-        <span className="text-[15px] font-semibold text-ink-deep">{member.name}</span>{' '}
-        {member.role === 'OFFICER' && <span className="text-xs text-charcoal-3">{clubMemberRoleLabel(member.role)}</span>}{' '}
-        {isGradeBadge && (
-          <span className={cn(BADGE_CLASS, 'bg-graysoft text-charcoal-2')}>{GRADE_DISPLAY_NAME[member.grade]}</span>
-        )}{' '}
-        {member.feeStatus === 'UNPAID' && <span className={cn(BADGE_CLASS, 'bg-coral/10 text-coral-deep')}>회비 미납</span>}
+        <span className="text-[15px] font-semibold text-ink-deep">{member.name}</span> <RosterMemberBadges member={member} />
       </span>{' '}
       <span className="mt-0.5 block lg:contents">
         <span>
           {member.major}
-          {!isGradeBadge && ` · ${GRADE_DISPLAY_NAME[member.grade]}`}
+          {!isGradeBadge(member.grade) && ` · ${GRADE_DISPLAY_NAME[member.grade]}`}
         </span>{' '}
         <span className="lg:hidden">· </span>
         <span>{member.studentId}</span>

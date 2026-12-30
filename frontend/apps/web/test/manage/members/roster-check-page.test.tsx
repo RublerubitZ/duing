@@ -3,12 +3,15 @@ import userEvent from '@testing-library/user-event';
 import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { setupServer } from 'msw/node';
 import { http, HttpResponse } from 'msw';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createApiClient } from '@duing/api';
 import { ApiClientProvider, clubQueryKeys } from '@duing/hooks';
 import type { ClubMember, ManagedClub, RosterCheckStatus } from '@duing/types';
 
+vi.mock('@/app/_lib/useGuardedRouter', () => ({ useGuardedRouter: () => ({ push: vi.fn() }) }));
+
+import { ToastProvider } from '@/app/_components/toast/ToastProvider';
 import RosterCheckPage from '@/app/manage/clubs/[clubId]/members/check/page';
 
 const CLUB_ID = 7;
@@ -84,7 +87,9 @@ function renderPage(queryClient = newQueryClient()) {
   render(
     <ApiClientProvider client={apiClient}>
       <QueryClientProvider client={queryClient}>
-        <RosterCheckPage params={params} />
+        <ToastProvider>
+          <RosterCheckPage params={params} />
+        </ToastProvider>
       </QueryClientProvider>
     </ApiClientProvider>,
   );
