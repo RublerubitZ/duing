@@ -33,6 +33,7 @@ export default function EditRecruitmentPage({
   if (loadFailure.isShown) {
     return (
       <div className="mx-auto max-w-[1240px] px-6 py-9">
+        <h1 className="sr-only">모집 수정</h1>
         <ListLoadError message="모집 정보를 불러오지 못했어요." onRetry={loadFailure.retry} isRetrying={loadFailure.isRetrying} />
       </div>
     );

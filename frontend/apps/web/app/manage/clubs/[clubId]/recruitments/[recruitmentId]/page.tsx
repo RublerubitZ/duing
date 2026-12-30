@@ -73,6 +73,7 @@ export default function RecruitmentDetailPage({
   if (loadFailure.isShown) {
     return (
       <div className="mx-auto max-w-2xl px-6 py-10">
+        <h1 className="sr-only">모집 상세</h1>
         <ListLoadError message="모집 정보를 불러오지 못했어요." onRetry={loadFailure.retry} isRetrying={loadFailure.isRetrying} />
       </div>
     );

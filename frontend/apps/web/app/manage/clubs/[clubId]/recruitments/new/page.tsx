@@ -142,6 +142,7 @@ export default function NewRecruitmentPage({
   if (errorBranch !== null) {
     return (
       <div className="mx-auto max-w-[1240px] px-6 py-9">
+        <h1 className="sr-only">{isValidCloneFromId ? '모집 양식 복제' : '신규 모집 작성'}</h1>
         <ListLoadError message="모집 작성에 필요한 정보를 불러오지 못했어요." onRetry={retry} isRetrying={isRetrying} />
       </div>
     );

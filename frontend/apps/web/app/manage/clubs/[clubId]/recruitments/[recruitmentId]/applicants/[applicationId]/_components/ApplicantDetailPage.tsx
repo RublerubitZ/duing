@@ -55,6 +55,7 @@ export function ApplicantDetailPage({ clubId, recruitmentId, applicationId }: Pr
   if (detailFailure.isShown || recruitmentFailure.isShown) {
     return (
       <div className="mx-auto max-w-6xl px-4 py-4 sm:px-6">
+        <h1 className="sr-only">지원자 상세</h1>
         <ListLoadError
           message={detailFailure.isShown ? '지원서를 불러오지 못했어요.' : '모집 정보를 불러오지 못했어요.'}
           onRetry={() => {

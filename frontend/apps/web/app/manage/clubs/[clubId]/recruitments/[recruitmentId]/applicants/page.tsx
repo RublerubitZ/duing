@@ -286,6 +286,7 @@ export default function ApplicantsPage({ params }: PageParams) {
   if (recruitmentFailure.isShown) {
     return (
       <div className="mx-auto max-w-6xl px-4 pb-10 pt-6 sm:px-6 sm:pt-10">
+        <h1 className="sr-only">지원자 관리</h1>
         <ListLoadError
           message="모집 정보를 불러오지 못했어요."
           onRetry={recruitmentFailure.retry}

@@ -394,6 +394,21 @@ describe('운영진 화면 — 알리지 않던 불러오기 실패', () => {
     expect(requestCount()).toBe(failures + 2);
   });
 
+  it.each<{ name: string; endpoint: Endpoint; ui: () => ReactElement; failureText: string; pageName: string }>([
+    { name: '모집 상세', endpoint: 'recruitment', ui: DETAIL_UI, failureText: RECRUITMENT_FAILURE, pageName: '모집 상세' },
+    { name: '모집 수정', endpoint: 'recruitment', ui: EDIT_UI, failureText: RECRUITMENT_FAILURE, pageName: '모집 수정' },
+    { name: '지원자 목록', endpoint: 'recruitment', ui: APPLICANTS_UI, failureText: RECRUITMENT_FAILURE, pageName: '지원자 관리' },
+    { name: '지원자 상세', endpoint: 'applicantDetail', ui: APPLICANT_DETAIL_UI, failureText: '지원서를 불러오지 못했어요.', pageName: '지원자 상세' },
+    { name: '새 모집', endpoint: 'me', ui: NEW_UI(), failureText: NEW_FAILURE, pageName: '신규 모집 작성' },
+    { name: '새 모집 — 복제', endpoint: 'cloneSource', ui: NEW_UI({ cloneFrom: String(CLONE_SOURCE_ID) }), failureText: NEW_FAILURE, pageName: '모집 양식 복제' },
+  ])('$name — 화면 전체가 실패 안내여도 제목(h1)이 하나 있다', async ({ endpoint, ui, failureText, pageName }) => {
+    server.use(http.get(URL_OF[endpoint], () => fail()));
+    renderScreen(ui());
+
+    await retryButtonFor(failureText);
+    expect(screen.getAllByRole('heading', { level: 1 }).map((title) => title.textContent)).toEqual([pageName]);
+  });
+
   it('통계 — 모집을 받지 못해도 제목과 모집 상세로 가는 링크는 남는다', async () => {
     server.use(http.get(URL_OF.recruitment, () => fail()));
     renderScreen(STATS_UI());
