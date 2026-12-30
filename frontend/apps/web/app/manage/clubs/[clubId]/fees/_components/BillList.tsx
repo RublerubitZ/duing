@@ -66,7 +66,10 @@ export function BillList({ clubId, initialStatusFilter = '', headingRef }: BillL
   }, [members]);
 
   const memberOf = (userId: number): ClubMember | undefined => memberByUserId.get(userId);
-  const memberLabel = (bill: FeeBill): string => billMemberName(bill, memberOf(bill.userId)).name;
+  const memberLabel = (bill: FeeBill): string => {
+    const { name, isFormer } = billMemberName(bill, memberOf(bill.userId));
+    return isFormer ? `${name}(나간 부원)` : name;
+  };
 
   // 이름·학번 부분 일치(대소문자 무시) 검색 결과. 비어 있는 질의는 빈 배열.
   const memberSearchResults = useMemo(() => {

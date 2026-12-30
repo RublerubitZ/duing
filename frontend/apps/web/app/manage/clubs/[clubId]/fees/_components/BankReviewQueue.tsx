@@ -258,7 +258,7 @@ function PendingTransactionCard({ clubId, transaction, headingRef }: PendingTran
             >
               <div className="min-w-0">
                 <p className="break-keep break-words text-sm font-semibold text-ink">
-                  {/* 계정을 지운 부원은 이름이 오지 않는다 — 청구 탭(billMemberName)과 같은 번호로 구분한다. */}
+                  {/* 계정을 지운 부원은 이름이 오지 않는다(옛 서버는 나간 부원 모두) — 청구 탭(billMemberName)과 같은 번호로 구분한다. */}
                   {reviewMemberName(candidate.memberName, candidate.formerMemberName, `탈퇴한 부원 #${candidate.userId}`)} ·{' '}
                   <span className="inline-block max-w-full">{candidate.billingPeriod}</span>
                 </p>

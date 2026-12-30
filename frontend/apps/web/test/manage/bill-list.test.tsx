@@ -179,7 +179,7 @@ describe('BillList', () => {
     expect(within(row).getByText('부원 #1818')).toBeInTheDocument();
   });
 
-  it('나간 부원은 서버가 준 이름·학번에 "나간 부원"을 붙이고, 창에서도 같은 이름으로 부른다', () => {
+  it('나간 부원은 서버가 준 이름·학번에 "나간 부원"을 붙이고, 창에서도 이름 옆에 붙인다', () => {
     mockUseClubFeeBillsQuery.mockReturnValue({
       data: buildPage([
         buildBill({ userId: 1818, memberName: '문태윤', memberStudentId: '22110395', formerMember: true }),
@@ -194,15 +194,15 @@ describe('BillList', () => {
 
     fireEvent.click(within(row).getByRole('button', { name: '취소' }));
     const cancelDialog = screen.getByRole('dialog', { name: '청구 취소' });
-    expect(cancelDialog).toHaveTextContent('문태윤 의 2026-07 청구를 취소할까요?');
+    expect(cancelDialog).toHaveTextContent('문태윤(나간 부원) 의 2026-07 청구를 취소할까요?');
     fireEvent.click(within(cancelDialog).getByRole('button', { name: '닫기' }));
 
     fireEvent.click(within(row).getByRole('button', { name: '납부 기록' }));
-    expect(screen.getByRole('dialog', { name: '납부 기록' })).toHaveTextContent('문태윤 · 2026-07');
+    expect(screen.getByRole('dialog', { name: '납부 기록' })).toHaveTextContent('문태윤(나간 부원) · 2026-07');
     fireEvent.click(screen.getByRole('button', { name: '취소' }));
 
     fireEvent.click(within(row).getByRole('button', { name: '내역' }));
-    expect(screen.getByText('납부 내역 · 문태윤')).toBeInTheDocument();
+    expect(screen.getByText('납부 내역 · 문태윤(나간 부원)')).toBeInTheDocument();
   });
 
   it('지금 부원과 계정을 지운 사람에게는 "나간 부원"을 붙이지 않는다', () => {
@@ -379,6 +379,12 @@ describe('billMemberName', () => {
       {},
       minji,
       { name: '김민지', studentId: '20210001', isFormer: false },
+    ],
+    [
+      '나간 부원인데 서버 이름이 없고 부원 목록에는 있으면 목록 이름에 표시를 단다',
+      { memberName: null, memberStudentId: null, formerMember: true },
+      minji,
+      { name: '김민지', studentId: '20210001', isFormer: true },
     ],
     [
       '계정을 지운 사람은 탈퇴 회원 번호로 부른다',
