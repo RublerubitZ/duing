@@ -49,6 +49,8 @@ export function RosterCheckTaskRow({ clubId, item, row }: Props) {
       >
         <span className="block text-sm font-medium text-charcoal">{row.label}</span>
         <span className="block break-words break-keep text-xs text-charcoal-3">{row.context}</span>
+        {/* 보이는 표시는 링크 밖에 있다 — 음성 제어로 '점검하기'라고 말해도 이 링크가 눌리게 이름에 넣는다. */}
+        <span className="sr-only">{row.actionLabel}</span>
       </Link>
       <span className="ml-auto flex flex-wrap items-center justify-end gap-2">
         {isLeader ? (
@@ -76,6 +78,7 @@ export function RosterCheckTaskRow({ clubId, item, row }: Props) {
         description="임원에게도 안 보여요. 다음 학기에 다시 알려 드려요. 부원 정리는 부원 관리에서 언제든 할 수 있어요."
         confirmLabel="안 보기"
         confirmVariant="primary"
+        confirmDisabled={!isLeader}
         isPending={recordRosterCheck.isPending}
         errorMessage={skipError}
         // 누른 버튼이 줄과 함께(또는 회장이 아니게 돼) 사라졌으면 돌아갈 곳이 없다 — 카드 제목으로 보낸다.

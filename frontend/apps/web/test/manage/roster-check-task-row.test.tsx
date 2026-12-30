@@ -91,17 +91,25 @@ describe('RosterCheckTaskRow', () => {
     expect(screen.getAllByRole('link')).toEqual([link]);
     expect(link).toHaveAttribute('href', `/manage/clubs/${CLUB_ID}/members/check`);
     expect(within(link).getByText('2027학년도 1학기 · 3월 14일까지')).toBeInTheDocument();
-    // 링크의 누르는 영역이 줄 전체를 덮어야 어디를 눌러도 열린다 — '점검하기'는 링크 밖의 표시일 뿐이다.
+    // 링크의 누르는 영역이 줄 전체를 덮어야 어디를 눌러도 열린다.
     expect(link).toHaveClass('after:absolute', 'after:inset-0');
     expect(link.closest('li')).toHaveClass('relative');
-    expect(screen.getByText('점검하기')).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  it('링크 이름에 점검하기가 들어가고, 보이는 점검하기는 따로 읽히지 않는다', async () => {
+    const { link } = await renderCard();
+
+    expect(link).toHaveAccessibleName(/부원 명단 점검.*점검하기/);
+    const visibleAction = screen.getByText('점검하기', { ignore: '.sr-only' });
+    expect(visibleAction.closest('a')).toBeNull();
+    expect(visibleAction).toHaveAttribute('aria-hidden', 'true');
   });
 
   it('임원에게는 안 보기 버튼이 없다', async () => {
     myRole = 'OFFICER';
     await renderCard();
 
-    expect(screen.getByText('점검하기')).toBeInTheDocument();
+    expect(screen.getByText('점검하기', { ignore: '.sr-only' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '이번 학기 안 보기' })).not.toBeInTheDocument();
   });
 
@@ -171,6 +179,7 @@ describe('RosterCheckTaskRow', () => {
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('회장만 할 수 있습니다.');
     await waitFor(() => expect(skipButton).not.toBeInTheDocument());
     expect(link).toBeInTheDocument();
+    expect(confirmButton).toBeDisabled();
 
     await user.click(within(dialog).getByRole('button', { name: '취소' }));
     await waitFor(() => expect(cardHeading()).toHaveFocus());
