@@ -40,7 +40,7 @@ type BillListProps = {
   onViewChange?: (view: BillView) => void;
   /** KST yyyy-MM-dd — 요약 카드와 같은 값을 받는다. */
   today?: string;
-  /** 다시 시도가 성공해 누른 버튼이 사라지거나(#1776) 청구 취소를 보낸 뒤 포커스를 받을 화면 제목. */
+  /** 다시 시도가 성공해 누른 버튼이 사라지거나(#1776) 청구 취소를 보내거나 납부를 기록한 뒤 포커스를 받을 화면 제목. */
   headingRef?: RefObject<HTMLHeadingElement | null>;
 };
 
@@ -372,6 +372,7 @@ export function BillList({
           clubId={clubId}
           bill={recordTarget}
           memberName={memberLabel(recordTarget)}
+          headingRef={headingRef}
           onClose={() => setRecordTarget(null)}
         />
       )}
@@ -408,6 +409,8 @@ function EmptyBills({ view, isFiltered, onSearchAll }: EmptyBillsProps) {
         </>
       ) : view === 'PAST_UNPAID' ? (
         <p className="text-sm text-charcoal-2">이전 학기 미납이 없어요.</p>
+      ) : isFiltered ? (
+        <p className="text-sm text-charcoal-2">조건에 맞는 청구가 없어요.</p>
       ) : (
         <>
           <p className="text-sm text-charcoal-2">발행된 청구가 없습니다.</p>

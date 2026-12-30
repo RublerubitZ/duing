@@ -48,9 +48,10 @@ export function ClubFeesPage({ clubId, initialTab = 'policy', initialBillStatus 
     initialStatus: initialBillStatus,
   });
   const showBills = (view: BillView) => setBills({ view, initialStatus: '' });
+  const [pastIssueCount, setPastIssueCount] = useState(0);
   const changeBillView = (view: BillView) => {
     showBills(view);
-    // 보기를 바꾸는 버튼은 누르면 사라진다.
+    // 보기를 바꾸는 버튼은 누르면 사라지거나 다른 버튼으로 바뀐다.
     headingRef.current?.focus({ preventScroll: true });
   };
   // 이름·요약·목록이 같은 날을 보게 한 번만 구해 내려 준다.
@@ -136,8 +137,8 @@ export function ClubFeesPage({ clubId, initialTab = 'policy', initialBillStatus 
           )}
 
           <BillList
-            // 이전 학기 미납을 드나들 때만 새로 그려 쪽과 필터를 비운다 — 다른 두 보기 사이에서는 필터가 남는다.
-            key={bills.view === 'PAST_UNPAID' ? 'past-unpaid' : 'bills'}
+            // 이전 학기 미납을 드나들거나 지난 귀속일 청구를 발행했을 때만 새로 그려 쪽과 필터를 비운다 — 다른 두 보기 사이에서는 필터가 남는다.
+            key={bills.view === 'PAST_UNPAID' ? 'past-unpaid' : `bills-${pastIssueCount}`}
             clubId={clubId}
             initialStatusFilter={bills.initialStatus}
             view={bills.view}
@@ -151,8 +152,10 @@ export function ClubFeesPage({ clubId, initialTab = 'policy', initialBillStatus 
               clubId={clubId}
               onClose={() => setGenerateOpen(false)}
               onIssued={(date) => {
-                // 이번 학기 보기에는 없는 청구다 — 방금 발행한 것이 보이게 한다.
-                if (date < currentSemesterPeriod(today).from) showBills('ALL');
+                if (date >= currentSemesterPeriod(today).from) return;
+                // 이번 학기 보기에는 없는 청구다 — 전체 기간으로 바꾸고 필터도 비워 방금 발행한 것이 보이게 한다.
+                showBills('ALL');
+                setPastIssueCount((count) => count + 1);
               }}
               returnFocusRef={generateButtonRef}
             />

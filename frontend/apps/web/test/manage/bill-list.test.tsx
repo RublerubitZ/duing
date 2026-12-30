@@ -139,6 +139,14 @@ describe('BillList', () => {
     expect(onViewChange).toHaveBeenCalledWith('ALL');
   });
 
+  it('전체 기간에서도 필터 결과가 없으면 발행된 청구가 없다고 하지 않는다', () => {
+    mockUseClubFeeBillsQuery.mockReturnValue({ data: buildPage([]), isLoading: false, fetchStatus: 'idle' });
+    render(<BillList clubId={1} initialStatusFilter="OVERDUE" />);
+    expect(screen.getByText('조건에 맞는 청구가 없어요.')).toBeInTheDocument();
+    expect(screen.queryByText('발행된 청구가 없습니다.')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '전체 기간에서 찾기' })).not.toBeInTheDocument();
+  });
+
   it('행에 부원 이름·학번·회차·금액·마감일과 상태 뱃지를 표시한다', () => {
     mockUseClubFeeBillsQuery.mockReturnValue({ data: buildPage([buildBill()]), isLoading: false });
     render(<BillList clubId={1} />);

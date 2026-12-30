@@ -134,6 +134,14 @@ const server = setupServer(
       return json({ created: 1, skipped: 0, skippedUserIds: [] });
     },
   ),
+  http.post<{ billId: string }>(`${LEADER_URL}/fee-bills/:billId/payments`, ({ params }) => {
+    serverBills = serverBills.map((target) =>
+      target.id === Number(params.billId)
+        ? { ...target, status: 'PAID', displayStatus: 'PAID', paidAmount: target.amount, remainingAmount: 0 }
+        : target,
+    );
+    return json(1);
+  }),
 );
 
 /** 이전 학기 요약(to 조건)만 바꿔 답한다. */
@@ -462,5 +470,52 @@ describe('회비 청구 탭 — 발행한 뒤', () => {
     expect(await screen.findByText('총 3건')).toBeInTheDocument();
     expect(screen.getByText('이번 학기')).toBeInTheDocument();
     expect(lastListConditions()).toEqual({ page: '0', size: '20', from: SEMESTER_START });
+  });
+
+  it('지난 귀속일 청구를 발행하면 회차·부원·상태 필터도 비워 방금 발행한 청구가 보인다', async () => {
+    const user = renderBills();
+    await screen.findByText('총 2건');
+    await user.selectOptions(screen.getByRole('combobox', { name: '청구 상태 필터' }), 'PAID');
+    await user.type(screen.getByLabelText('회차'), '2026-09');
+    await user.type(screen.getByRole('textbox', { name: '부원 검색' }), '민지');
+    await press(user, '김민지 · 20210001');
+    await waitFor(() => expect(lastListConditions()).toMatchObject({ status: 'PAID', billingPeriod: '2026-09', userId: '42' }));
+
+    await issue(user, '1', /청구 회차/, '2026-08');
+
+    expect(await screen.findByText('총 8건')).toBeInTheDocument();
+    expect(lastListConditions()).toEqual({ page: '0', size: '20' });
+    expect(statusFilter()).toHaveValue('');
+    expect(screen.getByLabelText('회차')).toHaveValue('');
+    expect(screen.queryByRole('button', { name: '부원 필터 해제' })).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: '청구 발행' })).toHaveFocus());
+  });
+});
+
+describe('회비 청구 탭 — 납부 기록 창을 닫은 뒤 포커스', () => {
+  const openRecord = async (user: ReturnType<typeof userEvent.setup>) => {
+    const recordButton = (await screen.findAllByRole('button', { name: '납부 기록' }))[0]!;
+    await user.click(recordButton);
+    return { recordButton, dialog: await screen.findByRole('dialog', { name: '납부 기록' }) };
+  };
+
+  it('기록에 성공하면 화면 제목으로 간다 — 완납이면 누른 버튼이 잠긴다', async () => {
+    const user = renderBills();
+    const { dialog } = await openRecord(user);
+    await user.click(within(dialog).getByRole('button', { name: '기록' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(pageHeading()).toHaveFocus());
+    await waitFor(() => expect(screen.getAllByRole('button', { name: '납부 기록' })[0]).toBeDisabled());
+    expect(pageHeading()).toHaveFocus();
+  });
+
+  it('취소하고 닫으면 누른 버튼으로 돌아간다', async () => {
+    const user = renderBills();
+    const { recordButton, dialog } = await openRecord(user);
+    await user.click(within(dialog).getByRole('button', { name: '취소' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(recordButton).toHaveFocus());
   });
 });

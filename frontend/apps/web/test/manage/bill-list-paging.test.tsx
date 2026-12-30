@@ -315,7 +315,7 @@ describe('청구 목록 — 빈 페이지 보정(#1762)', () => {
     await cancelOnlyBillOnPage(user);
 
     expect(await screen.findByText('2 / 2')).toBeInTheDocument();
-    expect(screen.queryByText('발행된 청구가 없습니다.')).not.toBeInTheDocument();
+    expect(screen.queryByText('조건에 맞는 청구가 없어요.')).not.toBeInTheDocument();
   });
 
   it('다시 받은 결과가 0건이면 0쪽 빈 상태로 돌아간다', async () => {
@@ -335,7 +335,7 @@ describe('청구 목록 — 빈 페이지 보정(#1762)', () => {
 
     // 빈 상태 문구는 보정 없이 2쪽에 남아도 뜬다 — 취소 뒤 page=0 요청이 나갔는지로 보정을 가른다.
     await waitFor(() => expect(listRequests.slice(requestCountBeforeCancel).some(pageIs(0))).toBe(true));
-    expect(await screen.findByText('발행된 청구가 없습니다.')).toBeInTheDocument();
+    expect(await screen.findByText('조건에 맞는 청구가 없어요.')).toBeInTheDocument();
   });
 
   // 보정 effect 의 isFetching 가드를 지킨다 — 가드를 빼면 옛 빈 캐시(totalPages 1)를 보고 1쪽으로 튕겨 로딩 표시가 안 보인다.
@@ -463,7 +463,7 @@ describe('청구 목록 — 쪽 이동 중 상태(#1762)', () => {
     expect(screen.getByText('총 25건').closest('.opacity-60')).not.toBeNull();
 
     gate.open();
-    expect(await screen.findByText('발행된 청구가 없습니다.')).toBeInTheDocument();
+    expect(await screen.findByText('조건에 맞는 청구가 없어요.')).toBeInTheDocument();
   });
 
   it('빈 결과를 캐시한 조건으로 돌아가 다시 받는 동안 빈 안내 대신 로딩을 보인다', async () => {
@@ -472,7 +472,7 @@ describe('청구 목록 — 쪽 이동 중 상태(#1762)', () => {
     await screen.findByText('1 / 1');
     const statusFilter = screen.getByRole('combobox', { name: '청구 상태 필터' });
     await user.selectOptions(statusFilter, 'OVERDUE');
-    expect(await screen.findByText('발행된 청구가 없습니다.')).toBeInTheDocument();
+    expect(await screen.findByText('조건에 맞는 청구가 없어요.')).toBeInTheDocument();
     await user.selectOptions(statusFilter, '전체');
     await screen.findByText('총 3건');
 
@@ -481,10 +481,10 @@ describe('청구 목록 — 쪽 이동 중 상태(#1762)', () => {
     overrideList({ when: (query) => query.get('status') === 'OVERDUE', gate: gate.opened });
     await user.selectOptions(statusFilter, 'OVERDUE');
 
-    expect(screen.queryByText('발행된 청구가 없습니다.')).not.toBeInTheDocument();
+    expect(screen.queryByText('조건에 맞는 청구가 없어요.')).not.toBeInTheDocument();
     expect(screen.getByRole('status', { name: '청구 목록 불러오는 중' })).toBeInTheDocument();
 
     gate.open();
-    expect(await screen.findByText('발행된 청구가 없습니다.')).toBeInTheDocument();
+    expect(await screen.findByText('조건에 맞는 청구가 없어요.')).toBeInTheDocument();
   });
 });
