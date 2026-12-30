@@ -343,6 +343,11 @@ function GenerateBillsForm({ clubId, policy, titleRef, onClose, onIssued, onCanc
             label="시작일"
             required
             error={'billingStartDate' in errors ? errors.billingStartDate?.message : undefined}
+            hint={
+              <p className="mt-1 text-xs text-charcoal-3">
+                3월 1일·9월 1일보다 이르면 지난 학기 청구로 잡혀요.
+              </p>
+            }
           >
             <input
               id="bill-start-semester"

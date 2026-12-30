@@ -145,6 +145,23 @@ describe('GenerateBillsDialog', () => {
     expect(screen.getByLabelText(/^마감일/)).toBeInTheDocument();
   });
 
+  it('학기 회비일 때만 시작일 아래에 어느 학기 청구로 잡히는지 알린다', async () => {
+    const user = userEvent.setup();
+    const oneTimePolicy = { ...semesterPolicy, id: 5, name: 'MT 참가비', billingType: 'ONE_TIME' as const };
+    mockUseClubFeePoliciesQuery.mockReturnValue({ data: [monthlyPolicy, semesterPolicy, oneTimePolicy], isLoading: false });
+    render(<GenerateBillsDialog clubId={1} onClose={() => {}} />);
+    const policySelect = screen.getByRole('combobox', { name: '회비 정책 선택' });
+    const semesterHint = '3월 1일·9월 1일보다 이르면 지난 학기 청구로 잡혀요.';
+
+    await user.selectOptions(policySelect, '2');
+    expect(screen.getByText(semesterHint).parentElement).toContainElement(screen.getByLabelText(/시작일/));
+
+    for (const otherPolicyId of ['1', '5']) {
+      await user.selectOptions(policySelect, otherPolicyId);
+      expect(screen.queryByText(semesterHint)).not.toBeInTheDocument();
+    }
+  });
+
   it('MONTHLY 회차가 비면 검증 에러를 띄우고 제출하지 않는다', async () => {
     const user = userEvent.setup();
     mockUseClubFeePoliciesQuery.mockReturnValue({ data: [monthlyPolicy], isLoading: false });
