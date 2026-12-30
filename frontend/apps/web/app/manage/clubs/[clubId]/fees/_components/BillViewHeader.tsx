@@ -16,8 +16,9 @@ type BillViewProps = {
   onViewChange: (view: BillView) => void;
 };
 
+// 폰에서는 누르는 폭도 44 로 넓힌다 — 넓어진 만큼은 글자 왼쪽에 둬 글자가 오른쪽 끝 선에 그대로 맞는다.
 export const viewButtonCls =
-  'min-h-8 shrink-0 whitespace-nowrap rounded-md text-[13px] font-semibold text-ink underline decoration-sage underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ink max-md:min-h-11';
+  'min-h-8 shrink-0 whitespace-nowrap rounded-md text-[13px] font-semibold text-ink underline decoration-sage underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ink max-md:min-h-11 max-md:min-w-11 max-md:text-right';
 
 type ViewHeaderRowProps = { name?: string; detail?: ReactNode; children: ReactNode };
 
@@ -63,7 +64,7 @@ export function PastUnpaidLine({ clubId, today, onViewChange }: BillViewProps) {
   const pastUnpaid = usePastUnpaid(clubId, today);
   if (pastUnpaid === null) return null;
   return (
-    <div className="flex items-center justify-between gap-3 rounded-lg border border-line px-4 py-2 max-md:border-transparent max-md:bg-card max-md:py-1">
+    <div className="flex items-center justify-between gap-3 rounded-lg border border-line px-4 py-2 max-md:gap-0 max-md:border-transparent max-md:bg-card max-md:py-1">
       <p id={lineId} className="min-w-0 break-keep text-sm text-charcoal-2">
         이전 학기 미납 <strong className="font-bold tabular-nums text-coral-deep">{pastUnpaid}</strong>
       </p>
