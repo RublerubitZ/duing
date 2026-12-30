@@ -38,8 +38,9 @@ public class ProfileCheckException extends ApplicationException {
     }
 
     /**
-     * 서버 제안값이 아닌 학년으로 확인하려는 요청. 앱 화면에서는 생기지 않는다 — 학년이 바뀌는 경로(프로필 저장·가입)는
-     * 모두 그 학기 확인 기록을 남겨 확인 요청이 멱등 분기에서 끝난다.
+     * 서버 제안값이 아닌 학년으로 확인하려는 요청. 앱 화면에서는 거의 생기지 않는다 — 팝업이 켜진 동안 학년이 바뀌는
+     * 경로(프로필 저장·가입)는 그 학기 확인 기록을 남겨 확인 요청이 멱등 분기에서 끝난다. 예외는 학기 시작 앞 2주에 확인 창을
+     * 띄워 둔 채, 팝업이 꺼졌다 다시 켜지는 사이 다른 화면에서 학년을 고친 때다.
      */
     public static class InvalidProfileCheckGradeException extends ProfileCheckException {
         private static final String MESSAGE = "확인할 수 없는 학년입니다.";
