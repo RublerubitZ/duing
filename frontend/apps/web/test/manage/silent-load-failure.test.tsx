@@ -7,7 +7,7 @@ import { http, HttpResponse } from 'msw';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createApiClient } from '@duing/api';
-import { ApiClientProvider, clubQueryKeys } from '@duing/hooks';
+import { ApiClientProvider, applicationQueryKeys, clubQueryKeys } from '@duing/hooks';
 import type { FeeBill } from '@duing/types';
 
 import { ToastProvider } from '@/app/_components/toast/ToastProvider';
@@ -37,6 +37,7 @@ import EditRecruitmentPage from '@/app/manage/clubs/[clubId]/recruitments/[recru
 import { Step2RoundForm } from '@/app/manage/clubs/[clubId]/recruitments/[recruitmentId]/interview/rounds/new/_components/Step2RoundForm';
 import { Step3Slots } from '@/app/manage/clubs/[clubId]/recruitments/[recruitmentId]/interview/rounds/new/_components/Step3Slots';
 import { Step4Review } from '@/app/manage/clubs/[clubId]/recruitments/[recruitmentId]/interview/rounds/new/_components/Step4Review';
+import { StatsClient } from '@/app/manage/clubs/[clubId]/recruitments/[recruitmentId]/stats/_components/StatsClient';
 import NewRecruitmentPage from '@/app/manage/clubs/[clubId]/recruitments/new/page';
 
 /**
@@ -92,6 +93,8 @@ const URL_OF = {
   cloneSource: '*/api/v1/recruitments/9',
   clubRecruitments: '*/api/v1/clubs/1/recruitments',
   statsSummary: '*/leader/recruitments/10/stats/summary',
+  statsDaily: '*/leader/recruitments/10/stats/daily',
+  statsFunnel: '*/leader/recruitments/10/stats/funnel',
   applicants: '*/leader/recruitments/10/applications',
   applicantDetail: '*/leader/applications/100',
   neighbors: '*/leader/recruitments/10/applications/100/neighbors',
@@ -111,6 +114,8 @@ const LOADED: Record<Endpoint, unknown> = {
   cloneSource: { ...RECRUITMENT, id: CLONE_SOURCE_ID, title: '9기 신입 모집', status: 'CLOSED', displayStatus: 'CLOSED', effectivelyOpen: false },
   clubRecruitments: [],
   statsSummary: { total: 1, submitted: 1, onHold: 0, interviewPending: 0, accepted: 0, rejected: 0, capacity: 20, ratio: 0 },
+  statsDaily: [],
+  statsFunnel: { submitted: 1, interviewEntered: null, accepted: 0 },
   applicants: [applicant(1, '이준호')],
   applicantDetail: APPLICANT_DETAIL,
   neighbors: { prevApplicationId: null, nextApplicationId: null },
@@ -188,6 +193,8 @@ const APPLICANTS_UI = () => inRecruitmentLayout(<ApplicantsLayout><ApplicantsPag
 const NEW_UI = (searchParams: { cloneFrom?: string } = {}) => () =>
   <NewRecruitmentPage params={taggedParams({ clubId: '1' })} searchParams={taggedParams(searchParams)} />;
 const APPLICANT_DETAIL_UI = () => <ApplicantDetailPage clubId={CLUB_ID} recruitmentId={RECRUITMENT_ID} applicationId={APPLICATION_ID} />;
+const APPLICANT_DETAIL_IN_LAYOUT_UI = () => inRecruitmentLayout(APPLICANT_DETAIL_UI());
+const STATS_UI = () => inRecruitmentLayout(<StatsClient params={RECRUITMENT_PARAMS} />);
 const MATCH_UI = () => <ManualMatchDialog clubId={CLUB_ID} txId={1} depositAmount={30000} counterparty="김유신" onClose={vi.fn()} />;
 const STEP2_UI = () => (
   <Step2RoundForm recruitmentId={RECRUITMENT_ID} roundId={ROUND_ID} selectedApplicationIds={[]} undecidedSelectedCount={0} onRoundCreated={vi.fn()} onNext={vi.fn()} />
@@ -196,7 +203,9 @@ const STEP3_UI = () => <Step3Slots roundId={ROUND_ID} onNext={vi.fn()} />;
 const STEP4_UI = () => <Step4Review recruitmentId={RECRUITMENT_ID} roundId={ROUND_ID} clubId={CLUB_ID} />;
 
 const retryButtonFor = (failureText: string) => screen.findByRole('button', { name: '다시 시도', description: failureText });
-const heading = (name: string) => () => screen.getByRole('heading', { name });
+const heading = (name: string | RegExp) => () => screen.getByRole('heading', { name });
+// '통계 — ' 는 따로 싼 글자라 시험 도구가 계산한 이름에서는 뒤 공백이 빠진다.
+const STATS_HEADING = heading(/^통계 — ?11기 신입 모집$/);
 const stubMobile = () => vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
 
 describe('모집 화면의 상위 레이아웃 — 모집 조회가 실패해도 요청을 되풀이하지 않는다', () => {
@@ -204,6 +213,8 @@ describe('모집 화면의 상위 레이아웃 — 모집 조회가 실패해도
     { name: '모집 상세', ui: DETAIL_UI },
     { name: '모집 수정', ui: EDIT_UI },
     { name: '지원자 목록', ui: APPLICANTS_UI },
+    { name: '지원자 상세', ui: APPLICANT_DETAIL_IN_LAYOUT_UI },
+    { name: '통계', ui: STATS_UI },
   ])('$name', async ({ ui }) => {
     let requestCount = 0;
     server.use(
@@ -269,6 +280,18 @@ const SCREENS: ScreenCase[] = [
   {
     name: '지원자 상세 — 모바일', endpoint: 'applicantDetail', isMobile: true, ui: APPLICANT_DETAIL_UI,
     failureText: '지원서를 불러오지 못했어요.', loadedText: /컴퓨터공학과/, focusTarget: heading('이준호'),
+  },
+  {
+    name: '지원자 상세의 모집', endpoint: 'recruitment', failures: 2, ui: APPLICANT_DETAIL_IN_LAYOUT_UI,
+    failureText: RECRUITMENT_FAILURE, absent: /합격|보류|면접 대상/, loadedText: /컴퓨터공학과/, focusTarget: heading('지원자 정보'),
+  },
+  {
+    name: '지원자 상세의 모집 — 모바일', endpoint: 'recruitment', failures: 2, isMobile: true, ui: APPLICANT_DETAIL_IN_LAYOUT_UI,
+    failureText: RECRUITMENT_FAILURE, absent: /상태 바꾸기|상태 변경/, loadedText: /컴퓨터공학과/, focusTarget: heading('이준호'),
+  },
+  {
+    name: '통계의 모집', endpoint: 'recruitment', failures: 2, ui: STATS_UI,
+    failureText: RECRUITMENT_FAILURE, absent: /지원 현황|일자별|전형/, loadedText: '지원 현황', focusTarget: STATS_HEADING,
   },
   {
     name: '새 모집 — 내 정보', endpoint: 'me', ui: NEW_UI(),
@@ -382,6 +405,92 @@ describe('운영진 화면 — 알리지 않던 불러오기 실패', () => {
     expect(screen.queryByRole('heading', { name: '11기 신입 모집' })).not.toBeInTheDocument();
   });
 
+  it('지원자 상세 — 면접을 쓰는 모집을 받지 못하면 상태를 바꿀 수 없고, 다시 받으면 면접 단계부터 나온다', async () => {
+    const { answer } = failFirstThenHold('recruitment', { failures: 2 });
+    renderScreen(APPLICANT_DETAIL_IN_LAYOUT_UI());
+
+    const retryButton = await retryButtonFor(RECRUITMENT_FAILURE);
+    // 안내의 버튼 말고는 누를 것이 없다.
+    expect(screen.getAllByRole('button')).toEqual([retryButton]);
+
+    await userEvent.click(retryButton);
+    await answer(ok({ ...RECRUITMENT, useInterview: true }));
+    expect((await screen.findAllByRole('button', { name: '면접 대상으로' })).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: '합격으로' })).not.toBeInTheDocument();
+  });
+
+  it('지원자 상세 — 지원서가 먼저 와도 모집을 받기 전에는 상태 버튼을 그리지 않는다', async () => {
+    // 레이아웃의 조회가 실패해 페이지가 다시 받는 동안 — 이때만 모집 없이 페이지가 붙는다.
+    const { answer } = failFirstThenHold('recruitment');
+    let wasAcceptShown = false;
+    const observer = new MutationObserver(() => {
+      if (screen.queryByRole('button', { name: '합격으로' })) wasAcceptShown = true;
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    const queryClient = renderScreen(APPLICANT_DETAIL_IN_LAYOUT_UI());
+    await waitFor(() => expect(queryClient.getQueryState(applicationQueryKeys.applicantDetail(APPLICATION_ID))?.status).toBe('success'));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    expect(screen.getByRole('status', { name: '지원자 정보 불러오는 중' })).toBeInTheDocument();
+
+    await answer(ok({ ...RECRUITMENT, useInterview: true }));
+
+    expect((await screen.findAllByRole('button', { name: '면접 대상으로' })).length).toBeGreaterThan(0);
+    observer.disconnect();
+    expect(wasAcceptShown).toBe(false);
+  });
+
+  it('지원자 상세 — 지원서와 모집이 함께 실패하면 안내는 하나이고, 한 번 누르면 둘 다 다시 받는다', async () => {
+    const recruitment = failFirstThenHold('recruitment', { failures: 2 });
+    const applicantDetail = failFirstThenHold('applicantDetail');
+    renderScreen(APPLICANT_DETAIL_IN_LAYOUT_UI());
+    await waitFor(() => expect([recruitment.requestCount(), applicantDetail.requestCount()]).toEqual([2, 1]));
+    const retryButton = await retryButtonFor('지원서를 불러오지 못했어요.');
+    expect(screen.getAllByText(/불러오지 못했어요/)).toHaveLength(1);
+    expect(screen.getAllByRole('button')).toEqual([retryButton]);
+
+    await userEvent.click(retryButton);
+    await applicantDetail.answer(ok(APPLICANT_DETAIL));
+    // 하나만 왔으면 같은 버튼이 잠긴 채 남아 초점을 잃지 않는다.
+    await waitFor(() => expect(retryButton).toHaveAccessibleDescription(RECRUITMENT_FAILURE));
+    expect(retryButton).toHaveAccessibleName('다시 불러오는 중');
+    expect(retryButton).toHaveFocus();
+    await recruitment.answer(ok(RECRUITMENT));
+
+    await waitFor(() => expect(screen.getByRole('heading', { name: '지원자 정보' })).toHaveFocus());
+    expect([recruitment.requestCount(), applicantDetail.requestCount()]).toEqual([3, 2]);
+  });
+
+  it('통계 — 모집과 통계가 함께 실패해도 안내는 하나이고, 한 번 누르면 모두 다시 받는다', async () => {
+    server.use(...[URL_OF.recruitment, URL_OF.statsSummary, URL_OF.statsDaily, URL_OF.statsFunnel].map((url) => http.get(url, () => fail())));
+    renderScreen(STATS_UI());
+    const retryButton = await retryButtonFor(RECRUITMENT_FAILURE);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(screen.getAllByRole('button')).toEqual([retryButton]);
+    expect(screen.queryByText(/불러올 수 없습니다/)).not.toBeInTheDocument();
+
+    server.resetHandlers();
+    await userEvent.click(retryButton);
+
+    expect(await screen.findByText('일자별 데이터가 없습니다.')).toBeInTheDocument();
+    expect(screen.queryByText(/불러올 수 없습니다/)).not.toBeInTheDocument();
+    await waitFor(() => expect(STATS_HEADING()).toHaveFocus());
+  });
+
+  it('통계 — 모집을 모르는 동안 0 을 보이지 않고, 다시 받아 외부 폼 모집이면 그 안내가 나온다', async () => {
+    const { answer } = failFirstThenHold('recruitment');
+    renderScreen(STATS_UI());
+
+    expect(await screen.findByRole('status', { name: '모집 정보 불러오는 중' })).toBeInTheDocument();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(screen.queryByRole('heading', { name: '지원 현황' })).not.toBeInTheDocument();
+    await answer(fail());
+    await userEvent.click(await retryButtonFor(RECRUITMENT_FAILURE));
+    await answer(ok({ ...RECRUITMENT, applicationMode: 'EXTERNAL' }));
+
+    expect(await screen.findByText('외부 폼 모집은 지원서를 두잉에서 받지 않아 통계를 제공하지 않아요.')).toBeInTheDocument();
+    await waitFor(() => expect(STATS_HEADING()).toHaveFocus());
+  });
+
   it('검색한 지원자 목록이 실패하면 "없음"도 이전 검색의 사람·선택도 남기지 않는다', async () => {
     const { answer } = failFirstThenHold('applicants', { isTarget: (query) => query.get('q') === '박' });
     renderScreen(APPLICANTS_UI());
@@ -438,7 +547,8 @@ describe('운영진 화면 — 실패로 바꾸지 않는 것', () => {
   it.each([
     { name: '모집 상세', ui: DETAIL_UI, loadedText: '지원 방식', failureText: RECRUITMENT_FAILURE },
     { name: '지원자 목록', ui: APPLICANTS_UI, loadedText: '이준호', failureText: '지원자 목록을 불러오지 못했어요.' },
-    { name: '지원자 상세', ui: APPLICANT_DETAIL_UI, loadedText: /컴퓨터공학과/, failureText: '지원서를 불러오지 못했어요.' },
+    { name: '지원자 상세', ui: APPLICANT_DETAIL_IN_LAYOUT_UI, loadedText: /컴퓨터공학과/, failureText: /지원서를 불러오지 못했어요|모집 정보를 불러오지 못했어요/ },
+    { name: '통계의 모집', ui: STATS_UI, loadedText: '지원 현황', failureText: RECRUITMENT_FAILURE },
     { name: '회비 정책', ui: () => <ClubFeesPage clubId={CLUB_ID} />, loadedText: /월 회비/, failureText: '회비 정책을 불러오지 못했어요.' },
     { name: '수납 현황', ui: () => <ClubFeesPage clubId={CLUB_ID} initialTab="bill" />, loadedText: '수납률', failureText: '수납 현황을 불러오지 못했어요.' },
     { name: '새 라운드 3단계', ui: STEP3_UI, loadedText: '등록된 슬롯 (1개)', failureText: '면접 시간을 불러오지 못했어요.' },

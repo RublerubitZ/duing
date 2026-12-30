@@ -8,9 +8,9 @@ import {
   useRecruitmentStatsFunnelQuery,
   useRecruitmentDetailQuery,
 } from '@duing/hooks';
+import { ListLoadError } from '@/app/_components/ListLoadError';
 import { RetryButton } from '@/app/_components/RetryButton';
 import { useLoadFailure, withoutStaleData } from '@/app/_lib/useLoadFailure';
-import { cn } from '../../../../../../../_lib/cn';
 import { toRoute } from '../../../../../../../_lib/route';
 import { SummaryCards } from './SummaryCards';
 import { DailyLineChart } from './DailyLineChart';
@@ -29,10 +29,10 @@ export function StatsClient({ params }: StatsClientProps) {
 
   const safeRecruitmentId = isNaN(recruitmentId) ? undefined : recruitmentId;
 
-  const {
-    data: recruitment,
-    isLoading: isRecruitmentLoading,
-  } = useRecruitmentDetailQuery(safeRecruitmentId);
+  const recruitmentQuery = useRecruitmentDetailQuery(safeRecruitmentId);
+  const recruitment = recruitmentQuery.data;
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const recruitmentFailure = useLoadFailure(recruitmentQuery, headingRef);
 
   const summaryQuery = useRecruitmentStatsSummaryQuery(safeRecruitmentId);
   const summaryHeadingRef = useRef<HTMLHeadingElement>(null);
@@ -49,13 +49,32 @@ export function StatsClient({ params }: StatsClientProps) {
   const funnelFailureId = useId();
   const funnelFailure = useLoadFailure(withoutStaleData(funnelQuery), funnelHeadingRef);
 
-  const recruitmentTitle = recruitment?.title ?? '모집';
-  const isHeaderLoading = isRecruitmentLoading && !recruitment;
+  // 외부 폼 모집은 통계가 전부 0 으로 온다 — 모집을 받기 전에는 그 0 이 진짜인지 몰라 통계를 그리지 않는다.
+  if (recruitmentFailure.isShown) {
+    return (
+      <div className="mx-auto max-w-3xl px-6 py-10">
+        <ListLoadError
+          message="모집 정보를 불러오지 못했어요."
+          onRetry={() => {
+            // 함께 실패한 통계도 다시 받는다 — 모집이 온 뒤 칸마다 다시 시도를 또 누르지 않게.
+            [recruitmentFailure, summaryFailure, dailyFailure, funnelFailure]
+              .filter((failure) => failure.isShown)
+              .forEach((failure) => failure.retry());
+          }}
+          isRetrying={recruitmentFailure.isRetrying}
+        />
+      </div>
+    );
+  }
+
+  if (!recruitment) {
+    return <LoadingGate label="모집 정보 불러오는 중" />;
+  }
+
   const detailPath = toRoute(`/manage/clubs/${clubId}/recruitments/${recruitmentId}`);
 
   // 외부 폼 모집은 지원서를 두잉에서 받지 않아 통계가 전부 0 이다 — 빈 차트 대신 안내를 보여준다(§5.1).
-  // 모드를 아직 모르는 동안에는 기존 화면을 유지한다(fail-open — 알려진 EXTERNAL 만 가로챈다).
-  if (recruitment?.applicationMode === 'EXTERNAL') {
+  if (recruitment.applicationMode === 'EXTERNAL') {
     return (
       <div className="mx-auto max-w-3xl px-6 py-10">
         <div className="mb-8 flex flex-col gap-1">
@@ -63,9 +82,9 @@ export function StatsClient({ params }: StatsClientProps) {
             <ArrowLeft size={14} aria-hidden />
             모집 상세로 돌아가기
           </Link>
-          <h1 className="text-xl font-bold text-ink-deep">
+          <h1 ref={headingRef} tabIndex={-1} className="text-xl font-bold text-ink-deep outline-none">
             <span className="max-md:sr-only">통계 — </span>
-            {recruitmentTitle}
+            {recruitment.title}
           </h1>
         </div>
         <div className="rounded-xl bg-paper px-6 py-8 text-center forced-colors:border">
@@ -92,15 +111,9 @@ export function StatsClient({ params }: StatsClientProps) {
           모집 상세로 돌아가기
         </Link>
         {/* 모바일 헤더에 '통계' 가 있어 본문에는 모집 제목만 보인다. */}
-        <h1 className={cn('text-xl font-bold text-ink-deep', isHeaderLoading && 'max-md:sr-only')}>
-          {isHeaderLoading ? (
-            '통계'
-          ) : (
-            <>
-              <span className="max-md:sr-only">통계 — </span>
-              {recruitmentTitle}
-            </>
-          )}
+        <h1 ref={headingRef} tabIndex={-1} className="text-xl font-bold text-ink-deep outline-none">
+          <span className="max-md:sr-only">통계 — </span>
+          {recruitment.title}
         </h1>
       </div>
 

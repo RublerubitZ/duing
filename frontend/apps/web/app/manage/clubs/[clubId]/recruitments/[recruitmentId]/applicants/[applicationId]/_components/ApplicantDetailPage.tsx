@@ -44,28 +44,38 @@ export function ApplicantDetailPage({ clubId, recruitmentId, applicationId }: Pr
     submittedTo: searchParams.get('submittedTo') ?? undefined,
   };
 
-  const { data: recruitment } = useRecruitmentDetailQuery(recruitmentId);
+  const recruitmentQuery = useRecruitmentDetailQuery(recruitmentId);
+  const recruitment = recruitmentQuery.data;
   const detailQuery = useApplicantDetailQuery(applicationId);
   const detail = detailQuery.data;
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const loadFailure = useLoadFailure(detailQuery, headingRef);
+  const detailFailure = useLoadFailure(detailQuery, headingRef);
+  const recruitmentFailure = useLoadFailure(recruitmentQuery, headingRef);
 
-  if (loadFailure.isShown) {
+  if (detailFailure.isShown || recruitmentFailure.isShown) {
     return (
       <div className="mx-auto max-w-6xl px-4 py-4 sm:px-6">
-        <ListLoadError message="지원서를 불러오지 못했어요." onRetry={loadFailure.retry} isRetrying={loadFailure.isRetrying} />
+        <ListLoadError
+          message={detailFailure.isShown ? '지원서를 불러오지 못했어요.' : '모집 정보를 불러오지 못했어요.'}
+          onRetry={() => {
+            if (detailFailure.isShown) detailFailure.retry();
+            if (recruitmentFailure.isShown) recruitmentFailure.retry();
+          }}
+          isRetrying={detailFailure.isRetrying || recruitmentFailure.isRetrying}
+        />
       </div>
     );
   }
 
-  if (!detail) {
+  // 모집을 모른 채 그리면 면접을 쓰는 모집이 쓰지 않는 모집처럼 보인다 — 면접 일정이 사라지고, 되돌릴 수 없는 불합격은 서버도 받아 준다.
+  if (!detail || !recruitment) {
     return <LoadingGate label="지원자 정보 불러오는 중" />;
   }
 
-  const useInterview = recruitment?.useInterview ?? false;
-  // 마감(raw CLOSED) 모집은 남은 지원서의 최종 결과 확정만 허용 (스펙 §1-3 개정). status 를 아직 못 받았으면 차단하지 않는다(fail-open) —
-  // 그 창에서 실행된 쓰기는 BE 409(RECRUITMENT_CLOSED)가 막고, 화면은 실패 토스트로 안내한다.
-  const isFinalizeOnly = recruitment?.status === 'CLOSED';
+  const { useInterview } = recruitment;
+  // 마감(raw CLOSED) 모집은 남은 지원서의 최종 결과 확정만 허용 (스펙 §1-3 개정). 화면이 열린 뒤 마감된 창에서
+  // 실행된 쓰기는 BE 409(RECRUITMENT_CLOSED)가 막고, 화면은 실패 토스트로 안내한다.
+  const isFinalizeOnly = recruitment.status === 'CLOSED';
   // 전이가 없으면 StatusActionBar 가 모바일 하단 고정 바를 렌더하지 않는다 — 판정을 여기서 다시
   // 계산하면 둘이 어긋나므로 바와 같은 함수를 쓴다.
   const hasBottomActionBar =
