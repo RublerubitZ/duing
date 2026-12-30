@@ -23,6 +23,9 @@ const MEMBER_URL = `${MEMBERS_URL}/:memberId`;
 const CHECK_URL = `*/clubs/${CLUB_ID}/roster-check`;
 const FINISH_NONE = '모두 맞아요, 점검 끝내기';
 const DONE_TOAST = '명단 점검을 끝냈어요.';
+const REFUSED = '탈퇴 처리하지 못했어요.';
+const UNKNOWN = '처리됐는지 확인하지 못했어요. 연결을 확인하고 다시 눌러 주세요.';
+const UNFINISHED_TOAST = '명단 점검을 끝내지 못했어요.';
 const STOPPED_TOAST = '회장 권한이 없어져 탈퇴 처리를 멈췄어요.';
 const NO_PERMISSION = '이 동아리의 운영 권한이 없습니다.';
 const apiClient = createApiClient({ baseUrl: 'http://localhost:8080/api/v1' });
@@ -227,6 +230,8 @@ describe('부원 명단 점검 끝내기 — 고른 부원 탈퇴 처리', () =>
     await waitFor(() => expect(notice).toHaveFocus());
     expect(pushSpy).not.toHaveBeenCalled();
     expect(screen.queryByText(new RegExp(DONE_TOAST))).not.toBeInTheDocument();
+    // 화면 안내로 충분하다 — 토스트는 화면을 떠났을 때만.
+    expect(screen.queryByText(new RegExp(UNFINISHED_TOAST))).not.toBeInTheDocument();
   });
 
   it('404 는 성공으로 세고 명단을 다시 받는다', async () => {
@@ -271,7 +276,8 @@ describe('부원 명단 점검 끝내기 — 고른 부원 탈퇴 처리', () =>
 
     await removeAndFinish(user, [GRADUATE]);
 
-    expect(await failureNotice()).toHaveTextContent(`서유진 21910238 · ${NETWORK_ERROR_MESSAGE}`);
+    // 탈퇴됐는지 알 수 없다 — 못 했다고 단정하지 않는다.
+    expect((await failureNotice()).textContent).toBe(`1명은 ${UNKNOWN}서유진 21910238 · ${NETWORK_ERROR_MESSAGE}`);
     await waitUntilSettled();
     expect(await checkboxOf(GRADUATE)).toBeChecked();
     expect(requests).toEqual(['DELETE 4']);
@@ -283,6 +289,46 @@ describe('부원 명단 점검 끝내기 — 고른 부원 탈퇴 처리', () =>
 
     expect(await screen.findByText('명단 점검을 끝냈어요. 1명을 탈퇴 처리했어요.')).toBeInTheDocument();
     expect(requests).toEqual(['DELETE 4', 'DELETE 4', 'DONE']);
+  });
+
+  it('서버가 거절한 사람은 명단 재조회가 실패해도 처리하지 못했다고 한다', async () => {
+    onRemove({ [GRADUATE.memberId]: () => failWith(409, '지금은 탈퇴 처리할 수 없습니다.') });
+    const { user } = renderPage();
+    await checkboxOf(GRADUATE);
+    server.use(http.get(MEMBERS_URL, () => failWith(500, '서버 오류')));
+
+    await removeAndFinish(user, [GRADUATE]);
+
+    expect((await failureNotice()).textContent).toBe(`1명을 ${REFUSED}서유진 21910238 · 지금은 탈퇴 처리할 수 없습니다.`);
+  });
+
+  it('거절한 사람과 결과를 모르는 사람(연결 끊김·5xx)이 섞이면 한 안내에 나눠 적는다', async () => {
+    onRemove({
+      [GRADUATE.memberId]: () => HttpResponse.error(),
+      [ON_LEAVE.memberId]: () => failWith(409, '지금은 탈퇴 처리할 수 없습니다.'),
+      [PLAIN.memberId]: () => failWith(502, '잠시 후 다시 시도해주세요.'),
+    });
+    const { user } = renderPage();
+    await checkboxOf(GRADUATE);
+    server.use(http.get(MEMBERS_URL, () => HttpResponse.error()));
+
+    await removeAndFinish(user, [GRADUATE, ON_LEAVE, PLAIN]);
+
+    expect((await failureNotice()).textContent).toBe(
+      `1명을 ${REFUSED}오세린 22240871 · 지금은 탈퇴 처리할 수 없습니다.` +
+        `2명은 ${UNKNOWN}서유진 21910238 · ${NETWORK_ERROR_MESSAGE}정하늘 22410142 · 잠시 후 다시 시도해주세요.`,
+    );
+    await waitUntilSettled();
+    expect(finishButton()).toHaveAccessibleName('3명 탈퇴 처리하고 점검 끝내기');
+  });
+
+  it('응답이 끊겨도 다시 받은 명단에 그 사람이 남아 있으면 처리하지 못했다고 한다', async () => {
+    onRemove({ [GRADUATE.memberId]: () => HttpResponse.error() });
+    const { user } = renderPage();
+
+    await removeAndFinish(user, [GRADUATE]);
+
+    expect((await failureNotice()).textContent).toBe(`1명을 ${REFUSED}서유진 21910238 · ${NETWORK_ERROR_MESSAGE}`);
   });
 
   it('한 명이 실패한 뒤 다시 눌러 끝내면 완료 문구의 인원은 두 번을 합한 값이다', async () => {
@@ -420,6 +466,58 @@ describe('부원 명단 점검 끝내기 — 고른 부원 탈퇴 처리', () =>
     expect(requests).toEqual(['DELETE 4', 'DONE']);
     expect(pushSpy).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ['일부가 실패하면', { onRemoveLast: () => failWith(500, '서버 오류'), onDone: noContent, count: 1 }],
+    ['DONE 만 실패하면', { onRemoveLast: noContent, onDone: () => failWith(500, '서버 오류'), count: 2 }],
+  ])('처리 중 화면을 떠난 뒤 %s 처리한 인원을 토스트로 한 번 알린다', async (_case, { onRemoveLast, onDone, count }) => {
+    const hold = holdResponse();
+    onRemove({
+      [ON_LEAVE.memberId]: async () => {
+        await hold.isReleased;
+        const response = onRemoveLast();
+        if (response.ok) removeFromRoster(ON_LEAVE.memberId);
+        return response;
+      },
+    });
+    onRecord(onDone);
+    const { user, leavePage } = renderPage();
+    await removeAndFinish(user, [GRADUATE, ON_LEAVE]);
+    await waitFor(() => expect(requests).toEqual(['DELETE 4', 'DELETE 3']));
+
+    leavePage();
+    hold.release();
+
+    expect(await screen.findAllByText(`${UNFINISHED_TOAST} ${count}명은 탈퇴 처리됐어요.`)).toHaveLength(1);
+    expect(pushSpy).not.toHaveBeenCalled();
+  });
+
+  it('처리 중 화면을 떠난 뒤 아무도 처리하지 못했으면 토스트를 띄우지 않는다', async () => {
+    const hold = holdResponse();
+    let rosterRequestCount = 0;
+    server.use(
+      http.get(MEMBERS_URL, () => {
+        rosterRequestCount += 1;
+        return ok(roster);
+      }),
+    );
+    onRemove({
+      [GRADUATE.memberId]: async () => {
+        await hold.isReleased;
+        return failWith(500, '서버 오류');
+      },
+    });
+    const { user, queryClient, leavePage } = renderPage();
+    await removeAndFinish(user, [GRADUATE]);
+    await waitFor(() => expect(requests).toEqual(['DELETE 4']));
+
+    leavePage();
+    hold.release();
+
+    await waitFor(() => expect(rosterRequestCount).toBe(2));
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    expect(screen.queryByText(new RegExp(UNFINISHED_TOAST))).not.toBeInTheDocument();
+  });
 });
 
 describe('부원 명단 점검 끝내기 — 도중에 회장이 아니게 될 때', () => {
@@ -484,6 +582,26 @@ describe('부원 명단 점검 끝내기 — 도중에 회장이 아니게 될 �
     expect(await screen.findByText(`${STOPPED_TOAST} 1명은 처리됐어요.`)).toBeInTheDocument();
     expect(requests).toEqual(['DELETE 4', 'DELETE 3']);
     expect(pushSpy).not.toHaveBeenCalled();
+  });
+
+  it('처리 중 화면을 떠난 뒤 회장이 아니게 됐으면 멈췄다는 토스트만 뜬다', async () => {
+    const hold = holdResponse();
+    onRemove({
+      [ON_LEAVE.memberId]: async () => {
+        await hold.isReleased;
+        myRole = 'OFFICER';
+        return failWith(403, FORBIDDEN);
+      },
+    });
+    const { user, leavePage } = renderPage();
+    await removeAndFinish(user, [GRADUATE, ON_LEAVE]);
+    await waitFor(() => expect(requests).toEqual(['DELETE 4', 'DELETE 3']));
+
+    leavePage();
+    hold.release();
+
+    expect(await screen.findByText(`${STOPPED_TOAST} 1명은 처리됐어요.`)).toBeInTheDocument();
+    expect(screen.queryByText(new RegExp(UNFINISHED_TOAST))).not.toBeInTheDocument();
   });
 
   it('DONE 의 403 도 같다', async () => {

@@ -19,6 +19,13 @@ import { runBulkMemberAction } from '../../_lib/runBulkMemberAction';
 
 export type OpenRosterCheck = Extract<RosterCheckStatus, { pending: true }>;
 
+export type RemovalFailure = {
+  member: ClubMember;
+  message: string;
+  /** 응답을 받지 못했고 명단도 다시 받지 못했다 — 이미 탈퇴됐을 수 있어 못 했다고 말하지 않는다. */
+  isResultUnknown: boolean;
+};
+
 type Params = {
   clubId: number;
   openCheck: OpenRosterCheck | null;
@@ -40,7 +47,7 @@ export function useFinishRosterCheck({ clubId, openCheck, isLeader, onSelectionC
   // 창을 열 때 고정한다 — 한 명씩 처리될 때마다 명단이 다시 와서 줄어도 창에 보인 사람과 처리하는 사람이 같다.
   const [targets, setTargets] = useState<ClubMember[]>([]);
   const [isRunning, setIsRunning] = useState(false);
-  const [failures, setFailures] = useState<{ member: ClubMember; message: string }[]>([]);
+  const [failures, setFailures] = useState<RemovalFailure[]>([]);
   const [finishError, setFinishError] = useState<string | null>(null);
   // 이 화면에서 처리한 사람 전부 — 결과 문구의 인원이고, 명단을 다시 받지 못했을 때 명단에서 뺄 사람이다.
   const removedIdsRef = useRef(new Set<number>());
@@ -58,10 +65,17 @@ export function useFinishRosterCheck({ clubId, openCheck, isLeader, onSelectionC
     setFinishError(null);
   }
 
+  /** 화면을 떠났으면 화면 안내를 볼 수 없다 — 이미 처리한 사람이 있을 때만 토스트로 남긴다. */
+  function notifyUnfinishedIfLeft() {
+    const removedCount = removedIdsRef.current.size;
+    if (isOnPageRef.current || removedCount === 0) return;
+    addToast(`명단 점검을 끝내지 못했어요. ${removedCount}명은 탈퇴 처리됐어요.`, { variant: 'error' });
+  }
+
   /** 403 뒤 — 회장 권한이 없어졌으면 알리고 참. 운영 동아리 목록을 다시 받지 못했으면 권한이 없어졌다고 하지 않는다. */
   async function stopIfNoLongerLeader(): Promise<boolean> {
-    const { data: managedClubs } = await refetchManagedClubs();
-    if (!isLeader || managedClubs === undefined) return false;
+    const { data: managedClubs, isSuccess } = await refetchManagedClubs();
+    if (!isLeader || !isSuccess) return false;
     if (managedClubs.some((club) => club.clubId === clubId && club.myRole === 'LEADER')) return false;
 
     onSelectionChange(new Set());
@@ -76,6 +90,7 @@ export function useFinishRosterCheck({ clubId, openCheck, isLeader, onSelectionC
   /** 모두 처리됐으면 참. */
   async function removeMembers(membersToRemove: ClubMember[]): Promise<boolean> {
     let refusal: ApiError | undefined;
+    const unansweredIds = new Set<number>();
     const { failed } = await runBulkMemberAction(
       membersToRemove.map((member) => member.memberId),
       async (memberId) => {
@@ -86,6 +101,9 @@ export function useFinishRosterCheck({ clubId, openCheck, isLeader, onSelectionC
         } catch (removeError) {
           if (removeError instanceof ApiError && removeError.status === 404) return; // 이미 나간 사람
           if (removeError instanceof ApiError && removeError.status === 403) refusal = removeError;
+          // 4xx 만 처리되지 않은 것이 확실하다. 연결 끊김·타임아웃(status 0)과 5xx 는 처리된 뒤일 수 있다.
+          const isRefused = removeError instanceof ApiError && removeError.status >= 400 && removeError.status < 500;
+          if (!isRefused) unansweredIds.add(memberId);
           throw removeError;
         }
       },
@@ -114,10 +132,13 @@ export function useFinishRosterCheck({ clubId, openCheck, isLeader, onSelectionC
     setFailures(
       membersToRemove.flatMap((member) => {
         const failure = remaining.find(({ id }) => id === member.memberId);
-        return failure ? [{ member, message: failure.message }] : [];
+        if (!failure) return [];
+        return [{ member, message: failure.message, isResultUnknown: !isSuccess && unansweredIds.has(failure.id) }];
       }),
     );
-    return remaining.length === 0;
+    if (remaining.length === 0) return true;
+    notifyUnfinishedIfLeft();
+    return false;
   }
 
   /** 끝냄이 기록됐으면 참. */
@@ -135,6 +156,7 @@ export function useFinishRosterCheck({ clubId, openCheck, isLeader, onSelectionC
       setFinishError(
         `${removedCount > 0 ? `${removedCount}명은 탈퇴 처리됐어요. ` : ''}점검을 끝내지 못했어요. ${reason}`.trim(),
       );
+      notifyUnfinishedIfLeft();
       return false;
     }
   }

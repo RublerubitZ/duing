@@ -18,7 +18,7 @@ import { ButtonSpinner } from '@/components/loading/Spinner';
 import { RosterCheckList } from './_components/RosterCheckList';
 import { RosterRemoveConfirmDialog } from './_components/RosterRemoveConfirmDialog';
 import { groupRoster } from './_lib/rosterGroups';
-import { useFinishRosterCheck, type OpenRosterCheck } from './_lib/useFinishRosterCheck';
+import { useFinishRosterCheck, type OpenRosterCheck, type RemovalFailure } from './_lib/useFinishRosterCheck';
 
 // 권한 가드는 [clubId]/layout.tsx 의 ManageGuard 공통이라 이 페이지에는 두지 않는다.
 export default function RosterCheckPage({ params }: { params: Promise<{ clubId: string }> }) {
@@ -59,6 +59,8 @@ function RosterCheckView({ clubId }: { clubId: number }) {
   const removalFailures = finishing.failures.filter((failure) =>
     members?.some((member) => member.memberId === failure.member.memberId),
   );
+  const refusedRemovals = removalFailures.filter((failure) => !failure.isResultUnknown);
+  const unknownRemovals = removalFailures.filter((failure) => failure.isResultUnknown);
   const removalFailureRef = useRef<HTMLDivElement>(null);
   const finishErrorId = useId();
   // 확인 창이 열려 있으면 창이 대신 보인다 — 진행 표시도, 끝내지 못한 이유도.
@@ -124,16 +126,16 @@ function RosterCheckView({ clubId }: { clubId: number }) {
                 ref={removalFailureRef}
                 role="alert"
                 tabIndex={-1}
-                className="break-keep rounded-md bg-coral/5 px-4 py-3 text-sm text-coral-deep outline-none [overflow-wrap:anywhere]"
+                className="space-y-2 break-keep rounded-md bg-coral/5 px-4 py-3 text-sm text-coral-deep outline-none [overflow-wrap:anywhere]"
               >
-                <p className="font-semibold">{removalFailures.length}명을 탈퇴 처리하지 못했어요.</p>
-                <ul className="mt-1 list-disc pl-4">
-                  {removalFailures.map(({ member, message }) => (
-                    <li key={member.memberId}>
-                      {member.name} <span className="tabular-nums">{member.studentId}</span> · {message}
-                    </li>
-                  ))}
-                </ul>
+                <RemovalFailureGroup
+                  heading={`${refusedRemovals.length}명을 탈퇴 처리하지 못했어요.`}
+                  failures={refusedRemovals}
+                />
+                <RemovalFailureGroup
+                  heading={`${unknownRemovals.length}명은 처리됐는지 확인하지 못했어요. 연결을 확인하고 다시 눌러 주세요.`}
+                  failures={unknownRemovals}
+                />
               </div>
             )}
             <fieldset disabled={finishing.isRunning} className="min-w-0 space-y-4">
@@ -236,6 +238,22 @@ function RosterCheckView({ clubId }: { clubId: number }) {
         onConfirm={finishing.confirm}
         onCancel={finishing.cancel}
       />
+    </div>
+  );
+}
+
+function RemovalFailureGroup({ heading, failures }: { heading: string; failures: RemovalFailure[] }) {
+  if (failures.length === 0) return null;
+  return (
+    <div>
+      <p className="font-semibold">{heading}</p>
+      <ul className="mt-1 list-disc pl-4">
+        {failures.map(({ member, message }) => (
+          <li key={member.memberId}>
+            {member.name} <span className="tabular-nums">{member.studentId}</span> · {message}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
