@@ -254,9 +254,9 @@ describe('회비 청구(모바일) — 납부 기록 시트', () => {
 
 describe('회비 헤더 요약', () => {
   it.each([
-    ['연체가 있으면', summary(), '연체 5건 · 남은 금액 88,000원'],
-    ['연체가 없으면', summary({ overdueCount: 0 }), '남은 금액 88,000원'],
-    ['다 냈으면', summary({ outstanding: 0, overdueCount: 0 }), '남은 회비가 없어요'],
+    ['연체가 있으면', summary(), '전체 기간 · 연체 5건 · 남은 금액 88,000원'],
+    ['연체가 없으면', summary({ overdueCount: 0 }), '전체 기간 · 남은 금액 88,000원'],
+    ['다 냈으면', summary({ outstanding: 0, overdueCount: 0 }), '전체 기간 · 남은 회비가 없어요'],
     ['청구가 없으면', summary({ billCount: 0, outstanding: 0, overdueCount: 0 }), '아직 발행된 청구가 없어요'],
   ])('%s 그에 맞는 한 줄을 보인다', async (_label, value, text) => {
     feeSummary = value;
@@ -266,7 +266,7 @@ describe('회비 헤더 요약', () => {
 
   it('다시 받기에 실패하면 받아 둔 옛 금액을 말하지 않는다', async () => {
     const { queryClient, container } = renderFees(<FeesHeaderSummary clubId={CLUB_ID} />);
-    await screen.findByText('연체 5건 · 남은 금액 88,000원');
+    await screen.findByText('전체 기간 · 연체 5건 · 남은 금액 88,000원');
 
     server.use(http.get(`${BILLS_URL}/summary`, () => failure(500, '오류')));
     await act(() => queryClient.invalidateQueries({ queryKey: feeQueryKeys.summaryByClub(CLUB_ID) }));

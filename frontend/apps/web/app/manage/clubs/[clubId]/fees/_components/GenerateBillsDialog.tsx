@@ -25,18 +25,23 @@ import { Dialog } from '@/components/ui/dialog';
 import { billingTypeLabel } from '@/app/_lib/feeLabels';
 import { ButtonSpinner, Spinner } from '@/components/loading/Spinner';
 
+import { issuedOn } from '../_lib/billView';
 import { FeeDialogContent, FeeDialogFooter } from './FeeDialog';
 
 type GenerateBillsDialogProps = {
   clubId: number;
   onClose: () => void;
+  /** 발행에 성공하면 그 청구의 귀속일(yyyy-MM-dd)로 부른다. */
+  onIssued?: (date: string) => void;
+  /** 닫힌 뒤 포커스를 받을 버튼 — 첫 발행이면 창을 연 버튼이 빈 안내와 함께 사라지고 다른 자리에 새로 그려진다. */
+  returnFocusRef?: RefObject<HTMLButtonElement | null>;
 };
 
 const inputCls =
   'w-full rounded-md border px-4 py-3 text-sm outline-none transition-colors border-field placeholder:text-charcoal-3 focus-visible:border-ink focus-visible:ring-1 focus-visible:ring-ink';
 const errorInputCls = 'border-coral focus-visible:border-coral focus-visible:ring-coral';
 
-export function GenerateBillsDialog({ clubId, onClose }: GenerateBillsDialogProps) {
+export function GenerateBillsDialog({ clubId, onClose, onIssued, returnFocusRef }: GenerateBillsDialogProps) {
   const policiesQuery = useClubFeePoliciesQuery(clubId);
   const policies = policiesQuery.data;
   const titleRef = useRef<HTMLSpanElement>(null);
@@ -61,6 +66,11 @@ export function GenerateBillsDialog({ clubId, onClose }: GenerateBillsDialogProp
         title={<span ref={titleRef} tabIndex={-1} className="outline-none">회비 청구 발행</span>}
         description="정책을 선택하고 회차·기간을 입력해 청구서를 발행합니다. 특정 부원 정책은 대상 부원을 선택합니다."
         busy={submitting}
+        onCloseAutoFocus={(event) => {
+          if (!returnFocusRef?.current) return;
+          event.preventDefault();
+          returnFocusRef.current.focus({ preventScroll: true });
+        }}
       >
 
         <div className="space-y-4">
@@ -118,6 +128,7 @@ export function GenerateBillsDialog({ clubId, onClose }: GenerateBillsDialogProp
               policy={selectedPolicy}
               titleRef={titleRef}
               onClose={onClose}
+              onIssued={onIssued}
               onCancel={requestClose}
               onSubmittingChange={setSubmitting}
             />
@@ -136,11 +147,12 @@ type GenerateBillsFormProps = {
   titleRef: RefObject<HTMLElement | null>;
   /** 발행에 성공해 닫을 때. 취소는 onCancel 이다. */
   onClose: () => void;
+  onIssued?: (date: string) => void;
   onCancel: () => void;
   onSubmittingChange: (submitting: boolean) => void;
 };
 
-function GenerateBillsForm({ clubId, policy, titleRef, onClose, onCancel, onSubmittingChange }: GenerateBillsFormProps) {
+function GenerateBillsForm({ clubId, policy, titleRef, onClose, onIssued, onCancel, onSubmittingChange }: GenerateBillsFormProps) {
   const generateBills = useGenerateBillsMutation(clubId);
   const { addToast } = useToast();
 
@@ -200,6 +212,7 @@ function GenerateBillsForm({ clubId, policy, titleRef, onClose, onCancel, onSubm
               ? ` · 기존 ${result.skipped}`
               : '';
           addToast(`발행 완료 (신규 ${result.created}${skippedNote})`);
+          onIssued?.(issuedOn(policy.billingType, payload));
           onClose();
         },
       },

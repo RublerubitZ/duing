@@ -41,6 +41,7 @@ vi.mock('@/app/_lib/useGuardedRouter', () => ({
 }));
 
 import { GenerateBillsDialog } from '@/app/manage/clubs/[clubId]/fees/_components/GenerateBillsDialog';
+import { issuedOn } from '@/app/manage/clubs/[clubId]/fees/_lib/billView';
 
 const monthlyPolicy = {
   id: 1,
@@ -189,7 +190,8 @@ describe('GenerateBillsDialog', () => {
       ) => options.onSuccess({ created: 3, skipped: 2, skippedUserIds: [] }),
     );
     mockUseClubFeePoliciesQuery.mockReturnValue({ data: [monthlyPolicy], isLoading: false });
-    render(<GenerateBillsDialog clubId={1} onClose={onClose} />);
+    const onIssued = vi.fn();
+    render(<GenerateBillsDialog clubId={1} onClose={onClose} onIssued={onIssued} />);
 
     await user.selectOptions(screen.getByRole('combobox', { name: '회비 정책 선택' }), '1');
     await user.type(screen.getByLabelText(/청구 회차/), '2026-07');
@@ -197,6 +199,7 @@ describe('GenerateBillsDialog', () => {
 
     await waitFor(() => expect(mockAddToast).toHaveBeenCalled());
     expect(mockAddToast).toHaveBeenCalledWith('발행 완료 (신규 3 · 기존 2)');
+    expect(onIssued).toHaveBeenCalledWith('2026-07-01');
     expect(onClose).toHaveBeenCalled();
   });
 
@@ -319,5 +322,17 @@ describe('GenerateBillsDialog', () => {
 
     await user.selectOptions(screen.getByRole('combobox', { name: '회비 정책 선택' }), '1');
     expect(screen.getByRole('status')).toHaveTextContent('청구 발행 중');
+  });
+});
+
+describe('issuedOn — 방금 발행한 청구의 귀속일', () => {
+  it.each([
+    ['월 회비는 그달 1일', 'MONTHLY', { billingPeriod: '2026-12' }, '2026-12-01'],
+    ['월이 한 자리여도 날짜로 비교할 수 있게 두 자리로 맞춘다', 'MONTHLY', { billingPeriod: '2026-9' }, '2026-09-01'],
+    ['연 회비는 그해 3월 1일', 'YEARLY', { billingPeriod: '2026' }, '2026-03-01'],
+    ['학기 회비는 입력한 시작일', 'SEMESTER', { billingPeriod: '2026-2학기', billingStartDate: '2026-09-01', billingEndDate: '2027-02-28' }, '2026-09-01'],
+    ['행사비는 행사일', 'ONE_TIME', { billingPeriod: 'MT', billingStartDate: '2026-08-20' }, '2026-08-20'],
+  ] as const)('%s', (_label, billingType, payload, expected) => {
+    expect(issuedOn(billingType, payload)).toBe(expected);
   });
 });

@@ -111,6 +111,34 @@ describe('BillList', () => {
     expect(screen.getByText('발행된 청구가 없습니다.')).toBeInTheDocument();
   });
 
+  it('이번 학기는 필터가 없으면 빈 문구를 그리지 않는다 — 수납 현황 자리가 한 번만 말한다', () => {
+    mockUseClubFeeBillsQuery.mockReturnValue({ data: buildPage([]), isLoading: false, fetchStatus: 'idle' });
+    render(<BillList clubId={1} view="SEMESTER" today="2026-12-30" />);
+    expect(mockUseClubFeeBillsQuery).toHaveBeenLastCalledWith(1, { page: 0, size: 20, from: '2026-09-01' });
+    expect(screen.queryByText(/청구가 없/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '전체 기간에서 찾기' })).not.toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: '청구 상태 필터' })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['상태', () => fireEvent.change(screen.getByRole('combobox', { name: '청구 상태 필터' }), { target: { value: 'PAID' } })],
+    ['회차', () => fireEvent.change(screen.getByLabelText('회차'), { target: { value: '2026-10' } })],
+    [
+      '부원',
+      () => {
+        fireEvent.change(screen.getByRole('textbox', { name: '부원 검색' }), { target: { value: '민지' } });
+        fireEvent.click(screen.getByRole('button', { name: '김민지 · 20210001' }));
+      },
+    ],
+  ])('이번 학기에서 %s 필터 결과가 없으면 전체 기간에서 찾게 한다', (_label, applyFilter) => {
+    mockUseClubFeeBillsQuery.mockReturnValue({ data: buildPage([]), isLoading: false, fetchStatus: 'idle' });
+    const onViewChange = vi.fn();
+    render(<BillList clubId={1} view="SEMESTER" today="2026-12-30" onViewChange={onViewChange} />);
+    applyFilter();
+    fireEvent.click(screen.getByRole('button', { name: '전체 기간에서 찾기' }));
+    expect(onViewChange).toHaveBeenCalledWith('ALL');
+  });
+
   it('행에 부원 이름·학번·회차·금액·마감일과 상태 뱃지를 표시한다', () => {
     mockUseClubFeeBillsQuery.mockReturnValue({ data: buildPage([buildBill()]), isLoading: false });
     render(<BillList clubId={1} />);

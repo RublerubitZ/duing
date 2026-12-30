@@ -8,6 +8,7 @@ import {
   useClubFeeBillsQuery,
   useClubMembersQuery,
 } from '@duing/hooks';
+import { todayKstDateString } from '@duing/hooks/datetime';
 import type { BillSearchParams, ClubMember, FeeBill, FeeStatus } from '@duing/types';
 
 import { cn } from '@/app/_lib/cn';
@@ -23,6 +24,7 @@ import { useRetrySuccessFocus } from '@/app/_lib/useRetrySuccessFocus';
 
 import { billActions, billProgressPercent } from '../_lib/billActions';
 import { billMemberName } from '../_lib/billMemberName';
+import { billViewParams, type BillView } from '../_lib/billView';
 import { FEE_STATUSES } from '../_lib/feeTabs';
 import { BillCard, type BillItemProps } from './BillCard';
 import { RecordPaymentDialog } from './RecordPaymentDialog';
@@ -33,6 +35,11 @@ type BillListProps = {
   clubId: number;
   /** 처음 상태 필터 — 운영진 홈 회비 연체 행은 OVERDUE 로 연다. 없으면 전체. */
   initialStatusFilter?: FeeStatus | '';
+  /** 없으면 전체 기간. */
+  view?: BillView;
+  onViewChange?: (view: BillView) => void;
+  /** KST yyyy-MM-dd — 요약 카드와 같은 값을 받는다. */
+  today?: string;
   /** 다시 시도가 성공해 누른 버튼이 사라지거나(#1776) 청구 취소를 보낸 뒤 포커스를 받을 화면 제목. */
   headingRef?: RefObject<HTMLHeadingElement | null>;
 };
@@ -46,8 +53,21 @@ const inputCls =
 // 부원 검색 드롭다운에 한 번에 보여줄 최대 결과 수.
 const MEMBER_SEARCH_LIMIT = 8;
 
-export function BillList({ clubId, initialStatusFilter = '', headingRef }: BillListProps) {
+export function BillList({
+  clubId,
+  initialStatusFilter = '',
+  view = 'ALL',
+  onViewChange,
+  today = todayKstDateString(new Date()),
+  headingRef,
+}: BillListProps) {
   const [page, setPage] = useState(0);
+  // 보기가 바뀌면 1쪽으로. 보기는 부모가 바꾸므로 그리는 중에 맞춘다 — effect 로 하면 옛 쪽 번호로 요청이 한 번 더 나간다.
+  const [pagedView, setPagedView] = useState(view);
+  if (view !== pagedView) {
+    setPagedView(view);
+    setPage(0);
+  }
   const [statusFilter, setStatusFilter] = useState<FeeStatus | ''>(initialStatusFilter);
   const [periodFilter, setPeriodFilter] = useState('');
   const [selectedMember, setSelectedMember] = useState<ClubMember | null>(null);
@@ -92,7 +112,9 @@ export function BillList({ clubId, initialStatusFilter = '', headingRef }: BillL
     ...(statusFilter ? { status: statusFilter } : {}),
     ...(periodFilter.trim() ? { billingPeriod: periodFilter.trim() } : {}),
     ...(selectedMember ? { userId: selectedMember.userId } : {}),
+    ...billViewParams(view, today),
   };
+  const isFiltered = statusFilter !== '' || periodFilter.trim() !== '' || selectedMember !== null;
 
   // 쪽·조건을 바꾸는 동안 이전 목록을 남긴다 — 행마다 부원 이름이 보이고 행 동작은 그 청구 id 로만 가서,
   // 수동 매칭(옵션 없이 부원별 조회)처럼 엉뚱한 대상에 붙일 위험이 없다.
@@ -153,93 +175,96 @@ export function BillList({ clubId, initialStatusFilter = '', headingRef }: BillL
 
   return (
     <div data-pagination-anchor="" className="space-y-4 scroll-mt-16 md:scroll-mt-6">
-      <div className="flex flex-wrap items-end gap-3 max-md:grid max-md:grid-cols-2">
-        <div className="flex flex-col gap-1 max-md:min-w-0">
-          <label htmlFor="bill-filter-period" className="text-xs font-semibold text-charcoal-2">
-            회차
-          </label>
-          <input
-            id="bill-filter-period"
-            type="text"
-            placeholder="2026-07"
-            value={periodFilter}
-            onChange={(event) => {
-              setPeriodFilter(event.target.value);
-              setPage(0);
-            }}
-            className={inputCls}
-          />
+      {/* 이전 학기 미납은 위쪽의 건수·금액과 목록이 늘 같아야 한다 — 거르는 칸을 두지 않는다. */}
+      {view !== 'PAST_UNPAID' && (
+        <div className="flex flex-wrap items-end gap-3 max-md:grid max-md:grid-cols-2">
+          <div className="flex flex-col gap-1 max-md:min-w-0">
+            <label htmlFor="bill-filter-period" className="text-xs font-semibold text-charcoal-2">
+              회차
+            </label>
+            <input
+              id="bill-filter-period"
+              type="text"
+              placeholder="2026-07"
+              value={periodFilter}
+              onChange={(event) => {
+                setPeriodFilter(event.target.value);
+                setPage(0);
+              }}
+              className={inputCls}
+            />
+          </div>
+          <div className="flex flex-col gap-1 max-md:min-w-0">
+            <label htmlFor="bill-filter-status" className="text-xs font-semibold text-charcoal-2">
+              상태
+            </label>
+            <select
+              id="bill-filter-status"
+              aria-label="청구 상태 필터"
+              value={statusFilter}
+              onChange={(event) => {
+                const nextStatus = event.target.value;
+                setStatusFilter(isFeeStatus(nextStatus) ? nextStatus : '');
+                setPage(0);
+              }}
+              className={inputCls}
+            >
+              <option value="">전체</option>
+              {FEE_STATUSES.map((status) => (
+                <option key={status} value={status}>
+                  {feeStatusLabel(status)}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="relative flex flex-col gap-1 max-md:col-span-2">
+            <span className="text-xs font-semibold text-charcoal-2">부원</span>
+            {selectedMember ? (
+              <span className="inline-flex items-center gap-1.5 rounded-md border border-line bg-graysoft px-3 py-2 text-sm text-ink max-md:min-h-11 max-md:justify-between">
+                {selectedMember.name} · {selectedMember.studentId}
+                <button
+                  type="button"
+                  aria-label="부원 필터 해제"
+                  onClick={clearMember}
+                  className="text-charcoal-3 transition-colors hover:text-danger max-md:relative max-md:before:absolute max-md:before:-inset-4 max-md:before:content-['']"
+                >
+                  ×
+                </button>
+              </span>
+            ) : (
+              <>
+                <input
+                  type="text"
+                  aria-label="부원 검색"
+                  placeholder="부원 이름·학번 검색"
+                  value={memberQuery}
+                  onChange={(event) => setMemberQuery(event.target.value)}
+                  className={inputCls}
+                />
+                {memberQuery.trim() && (
+                  <ul className="absolute left-0 top-full z-10 mt-1 max-h-64 w-full overflow-auto rounded-md border border-line bg-paper py-1 shadow-2">
+                    {memberSearchResults.length === 0 ? (
+                      <li className="px-3 py-2 text-sm text-charcoal-3">검색 결과 없음</li>
+                    ) : (
+                      memberSearchResults.map((member) => (
+                        <li key={member.userId}>
+                          <button
+                            type="button"
+                            onClick={() => selectMember(member)}
+                            className="flex w-full items-center px-3 py-2 text-left text-sm text-ink transition-colors hover:bg-graysoft max-md:min-h-11"
+                          >
+                            {member.name} · {member.studentId}
+                          </button>
+                        </li>
+                      ))
+                    )}
+                  </ul>
+                )}
+              </>
+            )}
+          </div>
         </div>
-        <div className="flex flex-col gap-1 max-md:min-w-0">
-          <label htmlFor="bill-filter-status" className="text-xs font-semibold text-charcoal-2">
-            상태
-          </label>
-          <select
-            id="bill-filter-status"
-            aria-label="청구 상태 필터"
-            value={statusFilter}
-            onChange={(event) => {
-              const nextStatus = event.target.value;
-              setStatusFilter(isFeeStatus(nextStatus) ? nextStatus : '');
-              setPage(0);
-            }}
-            className={inputCls}
-          >
-            <option value="">전체</option>
-            {FEE_STATUSES.map((status) => (
-              <option key={status} value={status}>
-                {feeStatusLabel(status)}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="relative flex flex-col gap-1 max-md:col-span-2">
-          <span className="text-xs font-semibold text-charcoal-2">부원</span>
-          {selectedMember ? (
-            <span className="inline-flex items-center gap-1.5 rounded-md border border-line bg-graysoft px-3 py-2 text-sm text-ink max-md:min-h-11 max-md:justify-between">
-              {selectedMember.name} · {selectedMember.studentId}
-              <button
-                type="button"
-                aria-label="부원 필터 해제"
-                onClick={clearMember}
-                className="text-charcoal-3 transition-colors hover:text-danger max-md:relative max-md:before:absolute max-md:before:-inset-4 max-md:before:content-['']"
-              >
-                ×
-              </button>
-            </span>
-          ) : (
-            <>
-              <input
-                type="text"
-                aria-label="부원 검색"
-                placeholder="부원 이름·학번 검색"
-                value={memberQuery}
-                onChange={(event) => setMemberQuery(event.target.value)}
-                className={inputCls}
-              />
-              {memberQuery.trim() && (
-                <ul className="absolute left-0 top-full z-10 mt-1 max-h-64 w-full overflow-auto rounded-md border border-line bg-paper py-1 shadow-2">
-                  {memberSearchResults.length === 0 ? (
-                    <li className="px-3 py-2 text-sm text-charcoal-3">검색 결과 없음</li>
-                  ) : (
-                    memberSearchResults.map((member) => (
-                      <li key={member.userId}>
-                        <button
-                          type="button"
-                          onClick={() => selectMember(member)}
-                          className="flex w-full items-center px-3 py-2 text-left text-sm text-ink transition-colors hover:bg-graysoft max-md:min-h-11"
-                        >
-                          {member.name} · {member.studentId}
-                        </button>
-                      </li>
-                    ))
-                  )}
-                </ul>
-              )}
-            </>
-          )}
-        </div>
-      </div>
+      )}
 
       {isListLoading ? (
         <LoadingGate label="청구 목록 불러오는 중" className="min-h-0 py-8" />
@@ -275,12 +300,7 @@ export function BillList({ clubId, initialStatusFilter = '', headingRef }: BillL
           {retryFailedStatus}
         </div>
       ) : bills.content.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-line px-6 py-12 text-center">
-          <p className="text-sm text-charcoal-2">발행된 청구가 없습니다.</p>
-          <p className="mt-1 text-xs text-charcoal-3">
-            {'"청구 발행"'} 버튼으로 활성 부원에게 청구서를 발행하세요.
-          </p>
-        </div>
+        <EmptyBills view={view} isFiltered={isFiltered} onSearchAll={() => onViewChange?.('ALL')} />
       ) : (
         // 처음 가는 쪽·새 조건을 받는 동안(자리 채움) 목록·푸터를 흐린다 — 이전 조건의 건수를 새 결과로 읽지 않게(#906).
         // aria-busy 는 목록에만 — 쪽 표시 라이브 영역이 busy 영역 안에 들면 보조기기가 알림을 미룰 수 있다.
@@ -363,6 +383,38 @@ export function BillList({ clubId, initialStatusFilter = '', headingRef }: BillL
           memberName={memberLabel(historyTarget)}
           onClose={() => setHistoryTarget(null)}
         />
+      )}
+    </div>
+  );
+}
+
+type EmptyBillsProps = { view: BillView; isFiltered: boolean; onSearchAll: () => void };
+
+function EmptyBills({ view, isFiltered, onSearchAll }: EmptyBillsProps) {
+  // 이번 학기 0건은 수납 현황 자리가 이미 말한다.
+  if (view === 'SEMESTER' && !isFiltered) return null;
+  return (
+    <div className="rounded-xl border border-dashed border-line px-6 py-12 text-center">
+      {view === 'SEMESTER' ? (
+        <>
+          <p className="text-sm text-charcoal-2">이번 학기에는 조건에 맞는 청구가 없어요.</p>
+          <button
+            type="button"
+            onClick={onSearchAll}
+            className="mt-3 rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:bg-graysoft max-md:min-h-11 max-md:px-4"
+          >
+            전체 기간에서 찾기
+          </button>
+        </>
+      ) : view === 'PAST_UNPAID' ? (
+        <p className="text-sm text-charcoal-2">이전 학기 미납이 없어요.</p>
+      ) : (
+        <>
+          <p className="text-sm text-charcoal-2">발행된 청구가 없습니다.</p>
+          <p className="mt-1 text-xs text-charcoal-3">
+            {'"청구 발행"'} 버튼으로 활성 부원에게 청구서를 발행하세요.
+          </p>
+        </>
       )}
     </div>
   );

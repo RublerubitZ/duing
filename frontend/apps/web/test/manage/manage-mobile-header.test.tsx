@@ -187,7 +187,7 @@ it('회비 요약은 회비 관리에만 붙고, 하위 화면인 영수증에�
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
   try {
     renderAt(`${CLUB_PATH}/fees`);
-    expect(screen.getByText('연체 5건 · 남은 금액 88,000원')).toBeInTheDocument();
+    expect(screen.getByText('전체 기간 · 연체 5건 · 남은 금액 88,000원')).toBeInTheDocument();
     cleanup();
     renderAt(`${CLUB_PATH}/fees/1/receipt`);
     expect(screen.queryByText(/남은 금액/)).not.toBeInTheDocument();
