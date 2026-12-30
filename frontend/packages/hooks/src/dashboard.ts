@@ -451,7 +451,7 @@ const BANK_PENDING_PARAMS = { status: 'PENDING', page: 0 } as const;
 
 /**
  * 운영 업무(가입 요청·회비 연체·은행 입금 검토·명단 점검·시설 예약 결과) — 홈 업무 큐의 모집 외 출처.
- * 기존 훅은 enabled·staleTime 을 받지 않아 명단 점검 말고는 여기서 useQuery 를 직접 쓴다. 키·client 메서드는 각 화면과 같아
+ * 기존 훅은 enabled·staleTime 을 받지 않아 여기서 useQuery 를 직접 쓴다. 명단 점검만 훅을 그대로 써서 staleTime 이 앱 기본값(30초)이다. 키·client 메서드는 각 화면과 같아
  * 캐시를 공유하고, 그 화면들의 mutation 무효화가 홈에도 닿는다.
  */
 export function useClubOperationItems(clubId: number | undefined): {
@@ -539,7 +539,8 @@ export function useClubOperationItems(clubId: number | undefined): {
       feeSummaryQuery.isLoading ||
       bankStatusQuery.isLoading ||
       bankPendingQuery.isLoading ||
-      rosterCheckQuery.isLoading ||
+      // 첫 결과까지만 기다린다 — 데이터 없이 실패한 조회는 재조회 때 isLoading 이 다시 참이 돼 홈 할 일이 통째로 로딩으로 돌아간다.
+      (rosterCheckQuery.isLoading && rosterCheckQuery.errorUpdateCount === 0) ||
       bookingsQuery.isLoading,
     // 명단 점검 실패는 넣지 않는다 — 서버보다 화면이 먼저 배포돼도(404) 줄만 빠지고 홈은 그대로여야 한다.
     isError:

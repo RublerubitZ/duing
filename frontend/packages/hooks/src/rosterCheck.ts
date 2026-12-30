@@ -29,6 +29,13 @@ export function useRecordRosterCheckMutation(clubId: number) {
   return useMutation<void, Error, RecordRosterCheckPayload>({
     mutationFn: (payload) => client.clubs.recordRosterCheck(clubId, payload),
     onSuccess: () => {
+      // 다시 받기가 실패해도 끝낸 할 일이 홈에 남지 않게 먼저 바꿔 둔다.
+      queryClient.setQueryData<RosterCheckStatus>(clubQueryKeys.rosterCheck(clubId), {
+        pending: false,
+        semesterYear: null,
+        semesterTerm: null,
+        endsOn: null,
+      });
       void queryClient.invalidateQueries({ queryKey: clubQueryKeys.rosterCheck(clubId) });
     },
     onError: (recordError) => {

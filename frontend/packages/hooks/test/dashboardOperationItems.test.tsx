@@ -11,6 +11,7 @@ import { clubQueryKeys } from '../src/clubQueryKeys';
 import { useClubOperationItems, useDashboardTaskQueue } from '../src/dashboard';
 import { facilityQueryKeys } from '../src/facilityQueryKeys';
 import { feeQueryKeys } from '../src/feeQueryKeys';
+import { useClubRosterCheckQuery } from '../src/rosterCheck';
 
 const CLUB_ID = 10;
 const apiClient = createApiClient({ baseUrl: 'http://localhost:8080/api/v1' });
@@ -154,6 +155,57 @@ describe('useClubOperationItems', () => {
     const { result } = renderHook(() => useClubOperationItems(CLUB_ID), { wrapper: makeWrapper(newQueryClient()) });
     await waitFor(() => expect(result.current.items).toHaveLength(4));
     expect(result.current.isLoading).toBe(true);
+  });
+
+  describe('점검 조회가 실패한 뒤 다시 조회하는 동안에도 다른 할 일이 그대로 보인다', () => {
+    /** 첫 조회는 404, 그다음부터는 응답하지 않는다 — 재조회가 진행 중인 순간에 머문다. */
+    function failOnceThenHang() {
+      let requestCount = 0;
+      server.use(
+        http.get(`*/clubs/${CLUB_ID}/roster-check`, async () => {
+          requestCount += 1;
+          if (requestCount > 1) await delay('infinite');
+          return HttpResponse.json({ ok: false, message: 'boom', data: null }, { status: 404 });
+        }),
+      );
+    }
+    // 점검 조회를 같은 컴포넌트에서 함께 봐서, 재조회가 화면에 반영된 렌더에서 홈 값을 단언한다.
+    const renderHome = (queryClient: QueryClient) =>
+      renderHook(() => ({ home: useClubOperationItems(CLUB_ID), rosterCheck: useClubRosterCheckQuery(CLUB_ID) }), {
+        wrapper: makeWrapper(queryClient),
+      });
+    async function expectHomeUnchangedWhileRefetching(result: ReturnType<typeof renderHome>['result']) {
+      await waitFor(() => expect(result.current.rosterCheck.isLoading).toBe(true));
+      expect(result.current.home.isLoading).toBe(false);
+      expect(result.current.home.isError).toBe(false);
+      expect(result.current.home.items).toHaveLength(4);
+    }
+
+    it('홈에 다시 들어왔을 때', async () => {
+      failOnceThenHang();
+      const queryClient = newQueryClient();
+      const firstVisit = renderHome(queryClient);
+      await waitFor(() => expect(firstVisit.result.current.rosterCheck.isError).toBe(true));
+      await waitFor(() => expect(firstVisit.result.current.home.isLoading).toBe(false));
+      firstVisit.unmount();
+
+      const { result } = renderHome(queryClient);
+
+      await expectHomeUnchangedWhileRefetching(result);
+    });
+
+    it('다른 카드의 다시 시도가 실패한 활성 조회를 모두 다시 부를 때', async () => {
+      failOnceThenHang();
+      const queryClient = newQueryClient();
+      const { result } = renderHome(queryClient);
+      await waitFor(() => expect(result.current.rosterCheck.isError).toBe(true));
+      await waitFor(() => expect(result.current.home.isLoading).toBe(false));
+
+      // 웹 useFailedQueriesRetry 와 같은 호출
+      void queryClient.refetchQueries({ type: 'active', predicate: (query) => query.state.status === 'error' }, { cancelRefetch: false });
+
+      await expectHomeUnchangedWhileRefetching(result);
+    });
   });
 });
 

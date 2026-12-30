@@ -109,6 +109,18 @@ describe('useRecordRosterCheckMutation', () => {
     expect(requests.status).toBe(2);
   });
 
+  it('기록한 뒤 다시 받기가 실패해도 점검할 것이 없는 상태로 남는다', async () => {
+    const { result } = await renderAfterFirstLoad(() => {
+      server.use(http.get(ROSTER_CHECK_URL, () => failure(500)));
+      return new HttpResponse(null, { status: 204 });
+    });
+
+    await act(() => result.current.record.mutateAsync(donePayload));
+
+    await waitFor(() => expect(result.current.statusQuery.isError).toBe(true));
+    expect(result.current.statusQuery.data).toEqual(closedStatus);
+  });
+
   it('기간이 아니면(409) 코드와 함께 실패하고 상태를 다시 받는다', async () => {
     const { result, requests } = await renderAfterFirstLoad(() => failure(409, 'ROSTER_CHECK_CLOSED'));
 
