@@ -543,17 +543,40 @@ describe('납부 기록 취소 창과 납부 내역 창', () => {
     expect(mockAddToast.mock.calls).toEqual([['납부 기록을 취소했습니다.']]);
   });
 
-  it('실패한 뒤 닫으면 적던 사유를 묻고, 닫으면 초점이 누른 버튼으로 돌아온다', async () => {
+  it('곧바로 또 실패해도 까닭을 새로 알린다', async () => {
+    respondToChange = () => HttpResponse.json({ ok: false, message: '처리하지 못했습니다.', data: null }, { status: 400 });
+    const { user, dialog } = await openConfirm(VOID_PAYMENT);
+    const confirmButton = within(dialog).getByRole('button', { name: '기록 취소' });
+    await user.click(confirmButton);
+    const firstAlert = await within(dialog).findByRole('alert');
+
+    await user.click(confirmButton);
+    await waitFor(() => expect(sentRequests).toHaveLength(2));
+    await waitFor(() => expect(firstAlert).not.toBeInTheDocument());
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('처리하지 못했습니다.');
+  });
+
+  it.each([
+    { way: '닫기 버튼', close: (dialog: HTMLElement) => userEvent.click(within(dialog).getByRole('button', { name: '닫기' })) },
+    { way: 'Esc', close: () => userEvent.keyboard('{Escape}') },
+    { way: '바깥 누름', close: pressOutside },
+    { way: '뒤로 가기', close: pressBack },
+  ])('실패한 뒤 $way 로 닫으면 적던 사유를 묻고, 닫으면 초점이 누른 버튼으로 돌아오며 다시 열면 비어 있다', async ({ close }) => {
     respondToChange = () => HttpResponse.json({ ok: false, message: '처리하지 못했습니다.', data: null }, { status: 400 });
     const { user, triggerButton, dialog } = await openConfirm(VOID_PAYMENT);
     await user.type(within(dialog).getByLabelText('취소 사유 (선택)'), '중복 기록');
     await user.click(within(dialog).getByRole('button', { name: '기록 취소' }));
     await within(dialog).findByRole('alert');
 
-    await user.click(within(dialog).getByRole('button', { name: '닫기' }));
+    await close(dialog);
     await user.click(within(await screen.findByRole('dialog', { name: LEAVE_TITLE })).getByRole('button', { name: '닫기' }));
     await waitFor(() => expect(dialog).not.toBeInTheDocument());
     await waitFor(() => expect(triggerButton).toHaveFocus());
+
+    await user.click(triggerButton);
+    const reopened = await screen.findByRole('dialog', { name: VOID_PAYMENT.title });
+    expect(within(reopened).getByLabelText('취소 사유 (선택)')).toHaveValue('');
+    expect(within(reopened).queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('끝난 뒤에는 내역 창의 잠금이 풀려 닫을 수 있다', async () => {

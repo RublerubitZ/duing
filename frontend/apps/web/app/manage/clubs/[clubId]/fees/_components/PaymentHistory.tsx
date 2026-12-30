@@ -158,6 +158,8 @@ function VoidPaymentConfirm({
   const voidPayment = useVoidPaymentMutation(clubId, billId);
   const { addToast } = useToast();
   const [reason, setReason] = useState('');
+  // 다시 보낼 때 비운다 — 곧바로 또 실패하면(오프라인 등) 뮤테이션의 error 는 그대로라, 누른 결과가 보이지도 들리지도 않는다.
+  const [voidError, setVoidError] = useState<string | null>(null);
   // 보낸 뒤 닫히면 누른 버튼은 곧 없어지거나 잠긴다 — 초점을 내역 창 제목으로 보낸다.
   const isRequestedRef = useRef(false);
 
@@ -178,6 +180,7 @@ function VoidPaymentConfirm({
 
   const confirmVoid = () => {
     isRequestedRef.current = true;
+    setVoidError(null);
     const trimmedReason = reason.trim();
     voidPayment.mutate(
       { paymentId: payment.id, reason: trimmedReason ? trimmedReason : undefined },
@@ -187,8 +190,9 @@ function VoidPaymentConfirm({
           onClose();
         },
         // 실패하면 닫지 않는다 — 적던 사유를 남기고 까닭은 창 안에 보인다(errorMessage). 누른 버튼도 그대로라 닫으면 거기로 돌아간다.
-        onError: () => {
+        onError: (error) => {
           isRequestedRef.current = false;
+          setVoidError(error.message);
         },
       },
     );
@@ -209,7 +213,7 @@ function VoidPaymentConfirm({
         cancelLabel="닫기"
         isPending={voidPayment.isPending}
         busyLabel="납부 기록 취소 중"
-        errorMessage={voidPayment.error?.message}
+        errorMessage={voidError}
         // 사유 칸이 첫 초점을 받으면 모바일에서 키보드가 곧바로 올라와 버튼을 가릴 수 있다 — 창이 받는다.
         onOpenAutoFocus={(event) => {
           event.preventDefault();
