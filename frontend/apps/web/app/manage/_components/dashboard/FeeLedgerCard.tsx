@@ -55,7 +55,7 @@ export function FeeLedgerCard({ clubId }: { clubId: number }) {
         ) : allPeriodFee?.billCount === 0 ? (
           <p className="rounded-md bg-graysoft py-4 text-center text-charcoal-2">아직 발행된 청구가 없어요.</p>
         ) : semesterFee ? (
-          <p className="rounded-md bg-graysoft py-4 text-center text-charcoal-2">이번 학기 청구가 아직 없어요</p>
+          <p className="rounded-md bg-graysoft py-4 text-center text-charcoal-2">이번 학기 청구가 아직 없어요.</p>
         ) : null}
         {hasIssuedBill || cashbookSummary ? (
           <div className="border-t border-line pt-3 first:border-t-0 first:pt-0">

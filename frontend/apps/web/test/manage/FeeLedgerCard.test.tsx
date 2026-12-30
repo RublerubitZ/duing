@@ -25,7 +25,7 @@ const failure = { data: undefined, isLoading: false, isError: true };
 const loading = { data: undefined, isLoading: true, isError: false };
 
 const PARTIAL_FAILURE = '일부 정보를 불러오지 못했어요.';
-const EMPTY_SEMESTER = '이번 학기 청구가 아직 없어요';
+const EMPTY_SEMESTER = '이번 학기 청구가 아직 없어요.';
 const NEVER_ISSUED = '아직 발행된 청구가 없어요.';
 /** 이번 학기(from 조건)와 전체 기간(조건 없음) 요약에 서로 다른 답을 준다. */
 const answerFee = (semester: unknown, total: unknown) =>
@@ -71,7 +71,7 @@ describe('FeeLedgerCard', () => {
     expect(screen.queryByText('전체 청구 기준')).not.toBeInTheDocument();
   });
 
-  it('이번 학기 0건이면 "이번 학기 청구가 아직 없어요"와 전체 합계', () => {
+  it('이번 학기 0건이면 "이번 학기 청구가 아직 없어요."와 전체 합계', () => {
     answerFee(success(noBills), success(fee()));
     renderWithQueryClient(<FeeLedgerCard clubId={7} />);
     expect(screen.getByText(EMPTY_SEMESTER)).toBeInTheDocument();
@@ -117,6 +117,15 @@ describe('FeeLedgerCard', () => {
       expect(valueOf('미납액')).toHaveTextContent('300,000원');
       expect(screen.getByText(PARTIAL_FAILURE)).toBeInTheDocument();
       expect(screen.queryByText(/이번 학기|%/)).not.toBeInTheDocument();
+    });
+
+    it('이번 학기 요약만 실패해도 전체가 0건이면 청구 이력이 없다는 문구 + 일부 실패 안내', () => {
+      answerFee(failure, success(noBills));
+      renderWithQueryClient(<FeeLedgerCard clubId={7} />);
+      expect(screen.getByText(NEVER_ISSUED)).toBeInTheDocument();
+      expect(screen.getByText(PARTIAL_FAILURE)).toBeInTheDocument();
+      expect(screen.queryByText('연체')).not.toBeInTheDocument();
+      expect(valueOf('장부 잔액')).toHaveTextContent('1,284,500원');
     });
 
     it.each([

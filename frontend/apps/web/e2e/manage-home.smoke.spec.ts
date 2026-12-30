@@ -225,7 +225,7 @@ test.describe('회장 홈', () => {
       await expect(feeCard.getByText('아직 발행된 청구가 없어요.', { exact: true })).toBeVisible();
     } else {
       if (num(field(semesterFeeSummary, 'billCount')) === 0) {
-        await expect(feeCard.getByText('이번 학기 청구가 아직 없어요', { exact: true })).toBeVisible();
+        await expect(feeCard.getByText('이번 학기 청구가 아직 없어요.', { exact: true })).toBeVisible();
       } else {
         await expect(feeCard.getByText(`${num(field(semesterFeeSummary, 'collectionRate'))}%`, { exact: true })).toBeVisible();
         await expect(
