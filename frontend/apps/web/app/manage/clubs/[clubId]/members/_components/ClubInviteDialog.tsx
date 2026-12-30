@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useId, useRef, useState, type RefObject } from 'react';
 import QRCode from 'react-qr-code';
 import {
   formatDateTimeKst,
@@ -15,8 +15,10 @@ import { ButtonSpinner } from '@/components/loading/Spinner';
 import { LoadingGate } from '@/components/loading/LoadingGate';
 import { ConfirmDialog } from '@/app/_components/ConfirmDialog';
 import { CopyButton } from '@/app/_components/CopyButton';
+import { RetryButton } from '@/app/_components/RetryButton';
 import { extractErrorMessage } from '@/app/_lib/extractErrorMessage';
 import { joinLinkUrl } from '@/app/_lib/joinLinkUrl';
+import { useLoadFailure, withoutStaleData } from '@/app/_lib/useLoadFailure';
 import {
   Dialog,
   DialogContent,
@@ -83,6 +85,7 @@ function isExhausted(joinCode: JoinCodeSummary): boolean {
 export function ClubInviteDialog({ clubId, useGeneration }: ClubInviteDialogProps) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const titleRef = useRef<HTMLHeadingElement>(null);
 
   return (
     <>
@@ -104,7 +107,7 @@ export function ClubInviteDialog({ clubId, useGeneration }: ClubInviteDialogProp
       >
         <DialogContent busy={busy} className="max-h-[85vh] max-w-lg overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>부원 초대</DialogTitle>
+            <DialogTitle ref={titleRef} tabIndex={-1} className="outline-none">부원 초대</DialogTitle>
             <DialogDescription>
               이미 활동 중인 부원에게 초대 링크를 보내 한 번에 가입시킬 수 있어요. 모집 절차와는
               무관해요.
@@ -115,6 +118,7 @@ export function ClubInviteDialog({ clubId, useGeneration }: ClubInviteDialogProp
             clubId={clubId}
             useGeneration={useGeneration}
             onBusyChange={setBusy}
+            headingRef={titleRef}
           />
         </DialogContent>
       </Dialog>
@@ -122,18 +126,28 @@ export function ClubInviteDialog({ clubId, useGeneration }: ClubInviteDialogProp
   );
 }
 
-function ClubInvitePanel({ clubId, useGeneration, onBusyChange }: ClubInvitePanelProps) {
+function ClubInvitePanel({
+  clubId,
+  useGeneration,
+  onBusyChange,
+  headingRef,
+}: ClubInvitePanelProps & { headingRef: RefObject<HTMLHeadingElement | null> }) {
   const inviteCodeQuery = useClubInviteCodeQuery(clubId);
+  const loadFailureId = useId();
+  const loadFailure = useLoadFailure(withoutStaleData(inviteCodeQuery), headingRef);
 
   return (
     <div>
-      {inviteCodeQuery.isLoading && (
+      {!loadFailure.isShown && inviteCodeQuery.isPending && (
         <LoadingGate label="초대 링크 불러오는 중" className="min-h-0 py-10" />
       )}
-      {inviteCodeQuery.isError && (
-        <p role="alert" className="rounded-md bg-coral/5 px-3 py-2 text-sm text-coral-deep">
-          {extractErrorMessage(inviteCodeQuery.error) ?? '초대 링크를 불러오지 못했어요.'}
-        </p>
+      {loadFailure.isShown && (
+        <>
+          <p id={loadFailureId} role="alert" className="rounded-md bg-coral/5 px-3 py-2 text-sm text-coral-deep">
+            {extractErrorMessage(loadFailure.error) ?? '초대 링크를 불러오지 못했어요.'}
+          </p>
+          <RetryButton onRetry={loadFailure.retry} isRetrying={loadFailure.isRetrying} describedBy={loadFailureId} className="mt-3" />
+        </>
       )}
       {/* 활성 링크가 없으면 200 + null 이다 — 에러가 아니라 "아직 안 만듦" 이다. */}
       {inviteCodeQuery.isSuccess &&

@@ -1,12 +1,14 @@
 'use client';
 
-import { useRef, useState, type ReactNode } from 'react';
+import { useId, useRef, useState, type ReactNode, type RefObject } from 'react';
 
 import { useClubBankMatchingStatusQuery, useClubFeeAccountQuery } from '@duing/hooks';
 import type { FeeStatus } from '@duing/types';
 
+import { RetryButton } from '@/app/_components/RetryButton';
 import { cn } from '@/app/_lib/cn';
 import { bankLabel } from '@/app/_lib/feeLabels';
+import { useLoadFailure, withoutStaleData } from '@/app/_lib/useLoadFailure';
 
 import { FEE_TABS, type FeeTab } from '../_lib/feeTabs';
 import { BankReviewQueue } from '../_components/BankReviewQueue';
@@ -138,7 +140,7 @@ export function ClubFeesPage({ clubId, initialTab = 'policy', initialBillStatus 
           aria-labelledby="fee-tab-bank"
           className="space-y-4"
         >
-          <BankTabPanel clubId={clubId} />
+          <BankTabPanel clubId={clubId} headingRef={headingRef} />
         </section>
       )}
 
@@ -158,6 +160,8 @@ export function ClubFeesPage({ clubId, initialTab = 'policy', initialBillStatus 
 
 type BankTabPanelProps = {
   clubId: number;
+  /** 자동매칭 상태 안내에는 제목이 없다 — 다시 시도가 성공하면 포커스를 받을 화면 제목. */
+  headingRef: RefObject<HTMLHeadingElement | null>;
 };
 
 // 거래 탭에서 동기화 버튼 대신 보여주는 안내 카드(로딩·오류·미사용 상태 공용).
@@ -171,17 +175,15 @@ function BankTabNotice({ children }: { children: ReactNode }) {
 
 // 거래 탭 본문. BANK 자동매칭 사용 가능 여부를 먼저 조회해, 미사용 동아리는 동기화를 눌러보기 전에
 // 안내 카드만 노출하고 동기화 버튼·검토 큐는 숨긴다. fee_account 가 등록돼 있으면 동기화 모달에 그 은행 라벨을 넘긴다.
-function BankTabPanel({ clubId }: BankTabPanelProps) {
+function BankTabPanel({ clubId, headingRef }: BankTabPanelProps) {
   const [isSyncOpen, setSyncOpen] = useState(false);
-  const {
-    data: matchingStatus,
-    isLoading: isStatusLoading,
-    isError: isStatusError,
-  } = useClubBankMatchingStatusQuery(clubId);
+  const statusFailureId = useId();
+  const matchingStatusQuery = useClubBankMatchingStatusQuery(clubId);
+  const statusFailure = useLoadFailure(withoutStaleData(matchingStatusQuery), headingRef);
   const { data: feeAccount, isPending: isFeeAccountPending } = useClubFeeAccountQuery(clubId);
 
   // 사용 가능 여부가 확정되기 전에는 동기화 버튼을 노출하지 않는다 — 미연동인데 잠깐 버튼이 보였다 사라지는 깜빡임 방지.
-  if (isStatusLoading) {
+  if (!statusFailure.isShown && matchingStatusQuery.isPending) {
     return (
       <BankTabNotice>
         <LoadingGate label="자동매칭 상태 확인 중" className="min-h-0" />
@@ -191,18 +193,19 @@ function BankTabPanel({ clubId }: BankTabPanelProps) {
 
   // 조회 실패 시에는 미사용으로 단정하지 않는다 — 정상 연동 동아리가 일시 오류로 "미사용" 안내를 받지 않도록
   // 별도 오류 안내를 보여준다(동기화 버튼은 여전히 숨긴다).
-  if (isStatusError) {
+  if (statusFailure.isShown) {
     return (
       <BankTabNotice>
-        <p className="text-sm text-charcoal-2">
+        <p id={statusFailureId} className="text-sm text-charcoal-2">
           BANK 자동매칭 사용 가능 여부를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.
         </p>
+        <RetryButton onRetry={statusFailure.retry} isRetrying={statusFailure.isRetrying} describedBy={statusFailureId} className="mt-3" />
       </BankTabNotice>
     );
   }
 
   // 미사용(enabled=false) 동아리는 동기화를 누르기 전에 안내 카드만 노출한다.
-  if (!matchingStatus?.enabled) {
+  if (!matchingStatusQuery.data?.enabled) {
     return (
       <BankTabNotice>
         <p className="text-sm text-charcoal-2">

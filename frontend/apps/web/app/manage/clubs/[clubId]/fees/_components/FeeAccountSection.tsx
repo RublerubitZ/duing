@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState, type RefObject } from 'react';
+import { useId, useRef, useState, type RefObject } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 
@@ -17,15 +17,17 @@ import { BANKS } from '@duing/types';
 
 import { cn } from '@/app/_lib/cn';
 import { ConfirmDialog } from '@/app/_components/ConfirmDialog';
+import { RetryButton } from '@/app/_components/RetryButton';
 import { useToast } from '@/app/_components/toast/ToastProvider';
 import { bankLabel } from '@/app/_lib/feeLabels';
+import { useLoadFailure, withoutStaleData } from '@/app/_lib/useLoadFailure';
 import { LoadingGate } from '@/components/loading/LoadingGate';
 import { ButtonSpinner } from '@/components/loading/Spinner';
 import { DialogDescription } from '@/components/ui/dialog';
 
 type FeeAccountSectionProps = {
   clubId: number;
-  /** 계좌 삭제를 보낸 뒤 포커스를 받을 화면 제목. */
+  /** 계좌 삭제를 보내거나 다시 시도가 성공해 누른 버튼이 사라진 뒤 포커스를 받을 화면 제목. */
   headingRef?: RefObject<HTMLHeadingElement | null>;
 };
 
@@ -34,16 +36,17 @@ const inputCls =
 const errorInputCls = 'border-coral focus-visible:border-coral focus-visible:ring-coral';
 
 export function FeeAccountSection({ clubId, headingRef }: FeeAccountSectionProps) {
-  const { data: account, isLoading, error } = useClubFeeAccountQuery(clubId);
+  const loadFailureId = useId();
+  const accountQuery = useClubFeeAccountQuery(clubId);
+  const account = accountQuery.data;
+  // 미등록은 오류가 아니라 null 이다 — 아래에서 등록 폼을 노출한다.
+  const loadFailure = useLoadFailure(withoutStaleData(accountQuery), headingRef);
   // 자동매칭 사용 가능 여부 — 삭제 모달에서 "삭제 시 자동매칭도 해제됨" 경고 노출 판단에 쓴다.
   const { data: matchingStatus } = useClubBankMatchingStatusQuery(clubId);
   const bankMatchingActive = matchingStatus?.enabled === true;
   const upsertAccount = useUpsertFeeAccountMutation(clubId);
   const { addToast } = useToast();
   const [isDeleteOpen, setDeleteOpen] = useState(false);
-
-  // 미등록은 오류가 아니라 null 이다 — 아래에서 등록 폼을 노출한다.
-  const loadErrorMessage = error?.message ?? null;
 
   const {
     register,
@@ -77,14 +80,15 @@ export function FeeAccountSection({ clubId, headingRef }: FeeAccountSectionProps
     );
   };
 
-  if (isLoading) {
+  if (!loadFailure.isShown && accountQuery.isPending) {
     return <LoadingGate label="회비 계좌 불러오는 중" className="min-h-0 py-8" />;
   }
 
-  if (loadErrorMessage) {
+  if (loadFailure.isShown) {
     return (
       <div className="rounded-xl border border-coral/30 bg-coral/5 px-6 py-12 text-center">
-        <p className="text-sm text-coral-deep">{loadErrorMessage}</p>
+        <p id={loadFailureId} className="text-sm text-coral-deep">{loadFailure.error?.message}</p>
+        <RetryButton onRetry={loadFailure.retry} isRetrying={loadFailure.isRetrying} describedBy={loadFailureId} className="mt-3" />
       </div>
     );
   }

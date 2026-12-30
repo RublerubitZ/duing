@@ -1,6 +1,6 @@
 'use client';
 
-import { use } from 'react';
+import { use, useId, useRef } from 'react';
 import Link from 'next/link';
 import {
   useRecruitmentStatsSummaryQuery,
@@ -8,6 +8,8 @@ import {
   useRecruitmentStatsFunnelQuery,
   useRecruitmentDetailQuery,
 } from '@duing/hooks';
+import { RetryButton } from '@/app/_components/RetryButton';
+import { useLoadFailure, withoutStaleData } from '@/app/_lib/useLoadFailure';
 import { cn } from '../../../../../../../_lib/cn';
 import { toRoute } from '../../../../../../../_lib/route';
 import { SummaryCards } from './SummaryCards';
@@ -32,23 +34,20 @@ export function StatsClient({ params }: StatsClientProps) {
     isLoading: isRecruitmentLoading,
   } = useRecruitmentDetailQuery(safeRecruitmentId);
 
-  const {
-    data: statsSummary,
-    isLoading: isSummaryLoading,
-    isError: isSummaryError,
-  } = useRecruitmentStatsSummaryQuery(safeRecruitmentId);
+  const summaryQuery = useRecruitmentStatsSummaryQuery(safeRecruitmentId);
+  const summaryHeadingRef = useRef<HTMLHeadingElement>(null);
+  const summaryFailureId = useId();
+  const summaryFailure = useLoadFailure(withoutStaleData(summaryQuery), summaryHeadingRef);
 
-  const {
-    data: dailyPoints,
-    isLoading: isDailyLoading,
-    isError: isDailyError,
-  } = useRecruitmentStatsDailyQuery(safeRecruitmentId);
+  const dailyQuery = useRecruitmentStatsDailyQuery(safeRecruitmentId);
+  const dailyHeadingRef = useRef<HTMLHeadingElement>(null);
+  const dailyFailureId = useId();
+  const dailyFailure = useLoadFailure(withoutStaleData(dailyQuery), dailyHeadingRef);
 
-  const {
-    data: funnelData,
-    isLoading: isFunnelLoading,
-    isError: isFunnelError,
-  } = useRecruitmentStatsFunnelQuery(safeRecruitmentId);
+  const funnelQuery = useRecruitmentStatsFunnelQuery(safeRecruitmentId);
+  const funnelHeadingRef = useRef<HTMLHeadingElement>(null);
+  const funnelFailureId = useId();
+  const funnelFailure = useLoadFailure(withoutStaleData(funnelQuery), funnelHeadingRef);
 
   const recruitmentTitle = recruitment?.title ?? '모집';
   const isHeaderLoading = isRecruitmentLoading && !recruitment;
@@ -107,50 +106,55 @@ export function StatsClient({ params }: StatsClientProps) {
 
       {/* Summary 카드 */}
       <section className="mb-8">
-        <h2 className="mb-3 text-sm font-semibold text-charcoal">지원 현황</h2>
-        {isSummaryLoading && (
+        <h2 ref={summaryHeadingRef} tabIndex={-1} className="mb-3 text-sm font-semibold text-charcoal outline-none">지원 현황</h2>
+        {!summaryFailure.isShown && summaryQuery.isPending && (
           <LoadingGate label="지원 현황 불러오는 중" className="min-h-0 py-8" />
         )}
-        {isSummaryError && (
-          <p className="text-sm text-coral-deep">지원 현황 데이터를 불러올 수 없습니다.</p>
+        {summaryFailure.isShown && (
+          <>
+            <p id={summaryFailureId} className="text-sm text-coral-deep">지원 현황 데이터를 불러올 수 없습니다.</p>
+            <RetryButton onRetry={summaryFailure.retry} isRetrying={summaryFailure.isRetrying} describedBy={summaryFailureId} className="mt-3" />
+          </>
         )}
-        {statsSummary && (
-          <SummaryCards statsSummary={statsSummary} />
+        {summaryQuery.data && (
+          <SummaryCards statsSummary={summaryQuery.data} />
         )}
       </section>
 
       {/* 일자별 라인 차트 */}
       <section className="mb-8">
-        <h2 className="mb-3 text-sm font-semibold text-charcoal">일자별 지원 추이</h2>
+        <h2 ref={dailyHeadingRef} tabIndex={-1} className="mb-3 text-sm font-semibold text-charcoal outline-none">일자별 지원 추이</h2>
         <div className="rounded-xl bg-white p-4 forced-colors:border">
-          {isDailyLoading && (
+          {!dailyFailure.isShown && dailyQuery.isPending && (
             <LoadingGate label="일자별 지원 추이 불러오는 중" className="min-h-0 py-8" />
           )}
-          {isDailyError && (
-            <p className="py-6 text-center text-sm text-coral-deep">
-              일자별 데이터를 불러올 수 없습니다.
-            </p>
+          {dailyFailure.isShown && (
+            <div className="py-6 text-center">
+              <p id={dailyFailureId} className="text-sm text-coral-deep">일자별 데이터를 불러올 수 없습니다.</p>
+              <RetryButton onRetry={dailyFailure.retry} isRetrying={dailyFailure.isRetrying} describedBy={dailyFailureId} className="mt-3" />
+            </div>
           )}
-          {dailyPoints && (
-            <DailyLineChart dailyPoints={dailyPoints} />
+          {dailyQuery.data && (
+            <DailyLineChart dailyPoints={dailyQuery.data} />
           )}
         </div>
       </section>
 
       {/* Funnel 차트 */}
       <section className="mb-8">
-        <h2 className="mb-3 text-sm font-semibold text-charcoal">전형 단계별 현황</h2>
+        <h2 ref={funnelHeadingRef} tabIndex={-1} className="mb-3 text-sm font-semibold text-charcoal outline-none">전형 단계별 현황</h2>
         <div className="rounded-xl bg-white p-4 forced-colors:border">
-          {isFunnelLoading && (
+          {!funnelFailure.isShown && funnelQuery.isPending && (
             <LoadingGate label="전형 단계별 현황 불러오는 중" className="min-h-0 py-8" />
           )}
-          {isFunnelError && (
-            <p className="py-6 text-center text-sm text-coral-deep">
-              전형 데이터를 불러올 수 없습니다.
-            </p>
+          {funnelFailure.isShown && (
+            <div className="py-6 text-center">
+              <p id={funnelFailureId} className="text-sm text-coral-deep">전형 데이터를 불러올 수 없습니다.</p>
+              <RetryButton onRetry={funnelFailure.retry} isRetrying={funnelFailure.isRetrying} describedBy={funnelFailureId} className="mt-3" />
+            </div>
           )}
-          {funnelData && (
-            <FunnelChart funnelData={funnelData} />
+          {funnelQuery.data && (
+            <FunnelChart funnelData={funnelQuery.data} />
           )}
         </div>
       </section>
