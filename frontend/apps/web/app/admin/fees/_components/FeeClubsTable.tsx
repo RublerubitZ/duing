@@ -57,6 +57,7 @@ export function FeeClubsTable({ items, detailRoute, onOpenDetail }: Props) {
           {items.map((club) => {
             // 회비를 쓰지 않는 동아리는 0 이 아니라 "해당 없음"이다 — 0 으로 적으면 미수금 0 원과 구분되지 않는다.
             const unused = !club.feeUsing;
+            const allTimeOutstanding = club.totalOutstandingAllTime ?? 0;
             return (
               <tr
                 key={club.clubId}
@@ -95,6 +96,11 @@ export function FeeClubsTable({ items, detailRoute, onOpenDetail }: Props) {
                   ) : (
                     <span className={club.outstanding > 0 ? 'font-semibold text-danger' : undefined}>
                       {formatFeeAmount(club.outstanding)}
+                    </span>
+                  )}
+                  {allTimeOutstanding > club.outstanding && (
+                    <span className="block whitespace-nowrap text-xs text-charcoal-3">
+                      전체 기간 {formatFeeAmount(allTimeOutstanding)}원
                     </span>
                   )}
                 </Td>

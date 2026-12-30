@@ -150,6 +150,21 @@ describe('회비 감사 목록 — 모바일', () => {
     expect(within(await findRow('소리결')).getByText(/0원$/, { selector: '.font-bold' })).not.toHaveClass('text-coral-deep');
   });
 
+  it('전체 기간 미수금이 고른 기간보다 많은 동아리에만 그 줄이 있다', async () => {
+    clubs = [
+      makeClub({ clubName: '들꽃', totalOutstandingAllTime: 141_200 }),
+      makeClub({ clubId: 11, clubName: '소리결', billCount: 0, totalBilled: 0, totalPaid: 0, outstanding: 0, unpaidMemberCount: 0, totalOutstandingAllTime: 160_000 }),
+      makeClub({ clubId: 12, clubName: '코드브루', totalOutstandingAllTime: 111_200 }),
+      makeClub({ clubId: 13, clubName: '옛 서버' }),
+    ];
+    renderPage();
+
+    expect(await findRow('들꽃')).toHaveTextContent('전체 기간 미수금 141,200원');
+    expect(await findRow('소리결')).toHaveTextContent('전체 기간 미수금 160,000원');
+    expect(await findRow('코드브루')).not.toHaveTextContent('전체 기간');
+    expect(await findRow('옛 서버')).not.toHaveTextContent('전체 기간');
+  });
+
   it('회비를 쓰지 않는 동아리는 회원 수와 회비 미사용만 적는다 — 0 원으로 보이지 않는다', async () => {
     clubs = [makeClub({ ...UNUSED, clubName: '새벽별', clubStatus: 'INACTIVE' })];
     renderPage();

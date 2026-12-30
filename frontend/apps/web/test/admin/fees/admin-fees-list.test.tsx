@@ -217,6 +217,25 @@ describe('관리자 회비 감사 목록', () => {
     expect(within(row).getAllByText('—').length).toBeGreaterThan(0);
   });
 
+  it('전체 기간 미수금이 고른 기간보다 많은 동아리에만 그 금액을 덧붙인다', () => {
+    mockClubsQuery.mockReturnValue(
+      listSuccess([
+        makeClub({ clubId: 1, clubName: '이번 학기도 미납', outstanding: 330_000, totalOutstandingAllTime: 480_000 }),
+        makeClub({ clubId: 2, clubName: '지난 학기만 미납', outstanding: 0, totalOutstandingAllTime: 160_000 }),
+        makeClub({ clubId: 3, clubName: '이번 학기만 미납', outstanding: 200_000, totalOutstandingAllTime: 200_000 }),
+        makeClub({ clubId: 4, clubName: '옛 서버', outstanding: 200_000 }),
+      ]),
+    );
+
+    render(<AdminFeesPage />);
+
+    const outstandingCell = (clubName: string) => within(rowByClub(clubName)).getAllByRole('cell')[6];
+    expect(outstandingCell('이번 학기도 미납')).toHaveTextContent(/^330,000 ?전체 기간 480,000원$/);
+    expect(outstandingCell('지난 학기만 미납')).toHaveTextContent(/^0 ?전체 기간 160,000원$/);
+    expect(outstandingCell('이번 학기만 미납')).toHaveTextContent(/^200,000$/);
+    expect(outstandingCell('옛 서버')).toHaveTextContent(/^200,000$/);
+  });
+
   // PR-3 배포 전 응답에는 의견 집계 키 자체가 없다 — 그때 "undefined%"를 찍거나 터지면 안 된다.
   it('대시보드 응답에 의견·수납률 필드가 없어도 0 으로 채워 보여준다', () => {
     const legacy: Record<string, unknown> = { ...makeDashboard() };
