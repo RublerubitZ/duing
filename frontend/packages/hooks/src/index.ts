@@ -78,6 +78,7 @@ export {
 } from './stats';
 export { userQueryKeys } from './userQueryKeys';
 export { useProfileCheckQuery, useConfirmProfileCheckMutation } from './profileCheck';
+export { useClubRosterCheckQuery, useRecordRosterCheckMutation } from './rosterCheck';
 export { clubQueryKeys } from './clubQueryKeys';
 export {
   clubHeroActivitiesQueryOptions,

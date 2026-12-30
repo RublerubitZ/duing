@@ -135,6 +135,14 @@ describe('presentDashboardTask — 운영 업무', () => {
     expect(row).toMatchObject({ label: '은행 입금 확인', context: '확인할 입금 2건', actionLabel: '입금 확인', href: '/manage/clubs/10/fees?tab=bank' });
   });
 
+  it('부원 명단 점검: 학기와 마지막 날, 점검 화면', () => {
+    const row = presentDashboardTask(10, operation({ type: 'ROSTER_CHECK', semesterYear: 2027, semesterTerm: 1, endsOn: '2027-03-14' }), NOW);
+    expect(row).toEqual({
+      key: 'ROSTER_CHECK', label: '부원 명단 점검', context: '2027학년도 1학기 · 3월 14일까지', chip: null,
+      actionLabel: '점검하기', href: '/manage/clubs/10/members/check',
+    });
+  });
+
   it('시설 거절은 지난 예약 탭, 충돌은 기본 탭 — 표기는 시설 예약 화면과 같다', () => {
     const base = { bookingId: 5, roomName: '학생회관 B103', date: '2026-11-04', startTime: '18:00:00', endTime: '20:00:00' } as const;
     const rejected = presentDashboardTask(10, operation({ type: 'FACILITY_BOOKING_ATTENTION', ...base, status: 'REJECTED' }), NOW);

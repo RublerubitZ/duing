@@ -14,6 +14,7 @@ import type {
   OperationItem,
   OperationItemType,
   RecruitmentSummary,
+  RosterCheckStatus,
   StatsSummary,
   TodayScheduleItem,
 } from '@duing/types';
@@ -230,6 +231,7 @@ export type OperationItemsInput = {
   pendingJoinRequests: JoinRequestSummary[] | undefined;
   feeSummary: FeeBillSummary | undefined;
   bankPendingCount: number | undefined;
+  rosterCheck: RosterCheckStatus | undefined;
   bookings: FacilityBookingSummary[] | undefined;
 };
 
@@ -275,6 +277,10 @@ export function buildOperationItems(input: OperationItemsInput, now: Date): Oper
   if (input.bankPendingCount !== undefined && input.bankPendingCount > 0) {
     items.push({ type: 'BANK_REVIEW_PENDING', count: input.bankPendingCount });
   }
+  if (input.rosterCheck?.pending) {
+    const { semesterYear, semesterTerm, endsOn } = input.rosterCheck;
+    items.push({ type: 'ROSTER_CHECK', semesterYear, semesterTerm, endsOn });
+  }
   items.push(...selectAttentionBookings(input.bookings ?? [], now));
   return items;
 }
@@ -284,7 +290,8 @@ const OPERATION_PRIORITY: Record<OperationItemType, number> = {
   FEE_OVERDUE: 6,
   JOIN_REQUESTS_PENDING: 7,
   BANK_REVIEW_PENDING: 8,
-  FACILITY_BOOKING_ATTENTION: 9,
+  ROSTER_CHECK: 9,
+  FACILITY_BOOKING_ATTENTION: 10,
 };
 
 export const DASHBOARD_TASK_GROUP_ORDER: readonly DashboardTaskGroupKey[] = ['NOW', 'WAITING', 'INFO'];
@@ -299,6 +306,7 @@ export function dashboardTaskGroupOf(task: DashboardTask): DashboardTaskGroupKey
         return 'INFO';
       case 'JOIN_REQUESTS_PENDING':
       case 'BANK_REVIEW_PENDING':
+      case 'ROSTER_CHECK':
         return 'WAITING';
     }
   }

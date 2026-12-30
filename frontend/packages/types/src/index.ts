@@ -35,5 +35,6 @@ export * from './federationFaq';
 export * from './federationInquiry';
 export * from './datetime';
 export * from './profileCheck';
+export * from './rosterCheck';
 export * from './clubRegistration';
 export * from './adminAssembly';

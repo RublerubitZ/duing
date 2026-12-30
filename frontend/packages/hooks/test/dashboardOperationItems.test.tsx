@@ -3,7 +3,7 @@ import { describe, it, expect, beforeAll, afterEach, afterAll } from 'vitest';
 import { renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { setupServer } from 'msw/node';
-import { http, HttpResponse } from 'msw';
+import { delay, http, HttpResponse } from 'msw';
 import { createApiClient } from '@duing/api';
 import { ApiClientProvider } from '../src/api-context';
 import { bankQueryKeys } from '../src/bankQueryKeys';
@@ -30,6 +30,8 @@ const ok = (data: unknown) => HttpResponse.json({ ok: true, message: null, data 
 // 미래 날짜(실행일과 무관하게 "오늘 이후")
 const FUTURE_DATE = '2099-01-01';
 
+const rosterCheckPending = { pending: true, semesterYear: 2027, semesterTerm: 1, endsOn: '2027-03-14' };
+
 let bankListRequestCount = 0;
 const server = setupServer(
   http.get(`*/clubs/${CLUB_ID}/join-requests`, () =>
@@ -55,6 +57,7 @@ const server = setupServer(
         endTime: '20:00:00', status: 'APPROVED', purpose: '합주', createdAt: '2026-10-20T10:00:00' },
     ]),
   ),
+  http.get(`*/clubs/${CLUB_ID}/roster-check`, () => ok({ pending: false, semesterYear: null, semesterTerm: null, endsOn: null })),
   // useDashboardTaskQueue 가 함께 부르는 모집 업무 — 진행 중 모집 없음
   http.get(`*/clubs/${CLUB_ID}/recruitments`, () => ok([])),
 );
@@ -115,6 +118,43 @@ describe('useClubOperationItems', () => {
     expect(result.current.isError).toBe(true);
     expect(result.current.items.map((item) => item.type)).toEqual(['JOIN_REQUESTS_PENDING', 'FEE_OVERDUE', 'BANK_REVIEW_PENDING']);
   });
+
+  // 서버보다 화면이 먼저 배포되는 순간(404)에도 홈이 지금과 같아야 한다.
+  it.each([
+    [500, 2],
+    [404, 1],
+  ])('점검 조회가 %s 이어도 다른 할 일이 보이고 isError 는 false', async (status, expectedRequests) => {
+    let rosterCheckRequestCount = 0;
+    server.use(
+      http.get(`*/clubs/${CLUB_ID}/roster-check`, () => {
+        rosterCheckRequestCount += 1;
+        return HttpResponse.json({ ok: false, message: 'boom', data: null }, { status });
+      }),
+    );
+    const { result } = renderHook(() => useClubOperationItems(CLUB_ID), { wrapper: makeWrapper(newQueryClient()) });
+    // 500 은 약 1초 뒤 한 번 더 부른다.
+    await waitFor(() => expect(result.current.isLoading).toBe(false), { timeout: 5_000 });
+    expect(rosterCheckRequestCount).toBe(expectedRequests);
+    expect(result.current.isError).toBe(false);
+    expect(result.current.items.map((item) => item.type)).toEqual([
+      'JOIN_REQUESTS_PENDING',
+      'FEE_OVERDUE',
+      'BANK_REVIEW_PENDING',
+      'FACILITY_BOOKING_ATTENTION',
+    ]);
+  });
+
+  it('점검 상태를 받는 동안은 로딩이다 — 건수가 뒤늦게 늘지 않게', async () => {
+    server.use(
+      http.get(`*/clubs/${CLUB_ID}/roster-check`, async () => {
+        await delay('infinite');
+        return ok(rosterCheckPending);
+      }),
+    );
+    const { result } = renderHook(() => useClubOperationItems(CLUB_ID), { wrapper: makeWrapper(newQueryClient()) });
+    await waitFor(() => expect(result.current.items).toHaveLength(4));
+    expect(result.current.isLoading).toBe(true);
+  });
 });
 
 describe('useDashboardTaskQueue', () => {
@@ -123,6 +163,15 @@ describe('useDashboardTaskQueue', () => {
     await waitFor(() => expect(result.current.isLoading).toBe(false));
     expect(result.current.totalCount).toBe(4);
     expect(result.current.groups.map((group) => group.key)).toEqual(['NOW', 'WAITING', 'INFO']);
+  });
+
+  it('점검할 명단이 있으면(pending) 처리 대기 묶음의 은행 입금 다음에 온다', async () => {
+    server.use(http.get(`*/clubs/${CLUB_ID}/roster-check`, () => ok(rosterCheckPending)));
+    const { result } = renderHook(() => useDashboardTaskQueue(CLUB_ID), { wrapper: makeWrapper(newQueryClient()) });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.totalCount).toBe(5);
+    const waiting = result.current.groups.find((group) => group.key === 'WAITING');
+    expect(waiting?.tasks.map((task) => task.item.type)).toEqual(['JOIN_REQUESTS_PENDING', 'BANK_REVIEW_PENDING', 'ROSTER_CHECK']);
   });
 
   it('진행 중 모집의 검토 대기도 운영 업무와 함께 센다', async () => {
