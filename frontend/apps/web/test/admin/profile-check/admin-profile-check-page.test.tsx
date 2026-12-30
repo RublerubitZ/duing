@@ -141,7 +141,7 @@ describe('AdminProfileCheckPage — 현황', () => {
     expect(screen.queryByText('28%')).not.toBeInTheDocument();
   });
 
-  it('지난 학기에 켜 둔 팝업이 멈췄으면 꺼짐과 기간 종료 안내를 보이고, 스위치 안내는 오늘 학기를 말한다', () => {
+  it('지난 학기에 켜 둔 팝업이 멈췄으면 꺼짐과 기간 종료 안내를 보이고, 스위치 안내는 점검 학기를 말한다', () => {
     givenProfileCheck(
       makeProfileCheck({ enabled: false, currentSemesterYear: 2027, currentSemesterTerm: 2 }),
     );
@@ -153,7 +153,7 @@ describe('AdminProfileCheckPage — 현황', () => {
       screen.getByText('2027학년도 1학기 팝업은 기간이 끝났어요. 다시 켜면 2027학년도 2학기로 시작돼요.'),
     ).toBeInTheDocument();
     expect(
-      screen.getByText('켜면 오늘 기준 학기(2027학년도 2학기)에 적용되고, 학기가 바뀌면 자동으로 꺼져요.'),
+      screen.getByText('켜면 2027학년도 2학기에 적용되고, 다음 학기 시작 2주 전에 자동으로 꺼져요.'),
     ).toBeInTheDocument();
   });
 
@@ -219,7 +219,7 @@ describe('AdminProfileCheckPage — 설정 저장', () => {
     await user.click(saveButton());
 
     expect(mockMutate).toHaveBeenCalledTimes(1);
-    // 화면이 그려질 때의 오늘 학기를 늘 함께 넘긴다 — 서버가 켜는 저장에서 오늘 학기와 견준다(이 저장은 끄기).
+    // 화면이 그려질 때의 점검 학기를 늘 함께 넘긴다 — 서버가 켜는 저장에서 지금의 점검 학기와 견준다(이 저장은 끄기).
     expect(mockMutate.mock.calls[0]?.[0]).toEqual({
       payload: { title: '새 제목', message: '문구', enabled: false },
       expectedSemester: { currentSemesterYear: 2027, currentSemesterTerm: 1 },
