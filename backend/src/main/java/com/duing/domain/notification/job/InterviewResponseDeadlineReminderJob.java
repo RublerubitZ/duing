@@ -4,6 +4,7 @@ import com.duing.domain.application.entity.Application;
 import com.duing.domain.application.entity.ApplicationStatus;
 import com.duing.domain.application.repository.ApplicationRepository;
 import com.duing.domain.interview.entity.RoundMemberStatus;
+import com.duing.domain.interview.entity.RoundStatus;
 import com.duing.domain.interview.repository.InterviewRoundMemberRepository;
 import com.duing.domain.interview.repository.UnansweredRoundMemberRow;
 import com.duing.domain.notification.entity.NotificationType;
@@ -95,12 +96,15 @@ public class InterviewResponseDeadlineReminderJob {
                 applicantId, requestKeyPrefix, recentRequestSince)) {
             return false;
         }
-        // 대상 조회 뒤 답했거나 제외된 사람을 거른다 — InterviewReminderJob 처럼 발송 직전에 그 사람의 행만 다시 본다.
-        boolean stillUnanswered = interviewRoundMemberRepository
-                .findByRoundIdAndApplicationId(target.getRoundId(), application.getId())
-                .filter(member -> member.getStatus() == RoundMemberStatus.INVITED)
+        // 대상 조회 뒤 답했거나, 라운드가 취소됐거나, 마감이 바뀐 사람을 거른다 — 취소는 멤버 상태를 바꾸지 않아 라운드도 본다.
+        boolean stillWaiting = interviewRoundMemberRepository
+                .findVisibleMembershipByApplicationId(application.getId())
+                .filter(membership -> membership.member().getStatus() == RoundMemberStatus.INVITED
+                        && membership.round().getId().equals(target.getRoundId())
+                        && membership.round().getStatus() == RoundStatus.COLLECTING
+                        && target.getAvailabilityDeadline().equals(membership.round().getAvailabilityDeadline()))
                 .isPresent();
-        if (!stillUnanswered) {
+        if (!stillWaiting) {
             return false;
         }
         return notificationService.createIfAbsent(new CreateNotificationCommand(

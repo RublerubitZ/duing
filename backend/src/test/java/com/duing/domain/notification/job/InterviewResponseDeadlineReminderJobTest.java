@@ -280,20 +280,45 @@ class InterviewResponseDeadlineReminderJobTest extends IntegrationTestBase {
     void skipsApplicantWhoAnswersBetweenLookupAndSend() {
         Target control = saveTarget();
         Target answering = saveTarget();
-        // 지원 조회는 대상 조회와 발송 사이에 있다 — 그 순간에 응답이 커밋된 것으로 만든다.
-        ApplicationRepository answeringMeanwhile = mock(ApplicationRepository.class, delegatesTo(applicationRepository));
-        doAnswer(invocation -> {
+
+        runWithChangeBetweenLookupAndSend(() -> {
             InterviewRoundMember member = interviewRoundMemberRepository.findByRoundIdAndApplicationId(
                     answering.round().getId(), answering.application().getId()).orElseThrow();
             member.markResponded();
             interviewRoundMemberRepository.save(member);
-            return applicationRepository.findAllWithRecruitmentAndClubByIdIn(invocation.getArgument(0));
-        }).when(answeringMeanwhile).findAllWithRecruitmentAndClubByIdIn(any());
-
-        new InterviewResponseDeadlineReminderJob(interviewRoundMemberRepository, answeringMeanwhile,
-                notificationRepository, notificationService, clock).run();
+        });
 
         assertOnlyNotified(control);
+    }
+
+    @Test
+    @DisplayName("대상을 읽은 뒤 보내기 전에 라운드가 취소되면 가지 않고, 다른 라운드 사람에게는 간다")
+    void skipsRoundCancelledBetweenLookupAndSend() {
+        Target control = saveTarget();
+        Target cancelled = saveTarget();
+
+        runWithChangeBetweenLookupAndSend(() -> {
+            InterviewRound round = interviewRoundRepository.findById(cancelled.round().getId()).orElseThrow();
+            round.cancel();
+            interviewRoundRepository.save(round);
+        });
+
+        assertOnlyNotified(control);
+    }
+
+    @Test
+    @DisplayName("대상을 읽은 뒤 보내기 전에 마감이 늘면 옛 마감으로는 가지 않고, 다음 실행에서 새 마감으로 한 건 간다")
+    void doesNotSendOldDeadlineWhenExtendedBetweenLookupAndSend() {
+        Target control = saveTarget();
+        Target extended = saveTarget();
+
+        runWithChangeBetweenLookupAndSend(() -> extendDeadline(extended));
+
+        assertOnlyNotified(control);
+
+        job.run();
+
+        assertOnlyNotified(control, extended);
     }
 
     // ── 준비·확인 ───────────────────────────────────────────────────────────────
@@ -329,6 +354,18 @@ class InterviewResponseDeadlineReminderJobTest extends IntegrationTestBase {
         ReflectionTestUtils.setField(member, "status", memberStatus);
         interviewRoundMemberRepository.save(member);
         return new Target(applicant, club, application, round);
+    }
+
+    /** 지원 조회는 대상 조회와 발송 사이에 있다 — 그 순간에 변경이 커밋된 것으로 만든다. */
+    private void runWithChangeBetweenLookupAndSend(Runnable change) {
+        ApplicationRepository changingMeanwhile = mock(ApplicationRepository.class, delegatesTo(applicationRepository));
+        doAnswer(invocation -> {
+            change.run();
+            return applicationRepository.findAllWithRecruitmentAndClubByIdIn(invocation.getArgument(0));
+        }).when(changingMeanwhile).findAllWithRecruitmentAndClubByIdIn(any());
+
+        new InterviewResponseDeadlineReminderJob(interviewRoundMemberRepository, changingMeanwhile,
+                notificationRepository, notificationService, clock).run();
     }
 
     private void requestAvailability(Target target) {
