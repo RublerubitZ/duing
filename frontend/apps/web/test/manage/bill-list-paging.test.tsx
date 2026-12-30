@@ -144,7 +144,7 @@ async function goToSecondPage(user: UserEvent) {
 
 async function cancelOnlyBillOnPage(user: UserEvent) {
   await user.click(screen.getByRole('button', { name: '취소' }));
-  const confirm = screen.getByRole('alertdialog', { name: '청구 취소 확인' });
+  const confirm = screen.getByRole('dialog', { name: '청구 취소' });
   await user.click(within(confirm).getByRole('button', { name: '청구 취소' }));
 }
 

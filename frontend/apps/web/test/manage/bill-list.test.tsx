@@ -179,7 +179,7 @@ describe('BillList', () => {
     render(<BillList clubId={1} />);
 
     fireEvent.click(screen.getByRole('button', { name: '취소' }));
-    const confirm = screen.getByRole('alertdialog', { name: '청구 취소 확인' });
+    const confirm = screen.getByRole('dialog', { name: '청구 취소' });
     fireEvent.click(within(confirm).getByRole('button', { name: '청구 취소' }));
 
     expect(mockCancelMutate).toHaveBeenCalledWith(100, expect.any(Object));

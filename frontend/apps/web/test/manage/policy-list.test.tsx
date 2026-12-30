@@ -93,7 +93,7 @@ describe('PolicyList', () => {
     render(<PolicyList clubId={1} />);
 
     fireEvent.click(screen.getByRole('button', { name: '삭제' })); // 행의 삭제 → 확인 다이얼로그
-    const confirm = screen.getByRole('alertdialog', { name: '회비 정책 삭제 확인' });
+    const confirm = screen.getByRole('dialog', { name: '회비 정책 삭제' });
     fireEvent.click(within(confirm).getByRole('button', { name: '삭제' }));
 
     expect(mockDeleteMutate).toHaveBeenCalled();
