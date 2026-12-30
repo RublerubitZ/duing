@@ -217,6 +217,26 @@ export {
 } from './adminProfileCheck';
 export type { UpdateAdminProfileCheckVariables } from './adminProfileCheck';
 export {
+  useAdminAssemblyQuery,
+  useUpdateAdminAssemblyInfoMutation,
+  useUpdateAdminAssemblyQuorumMutation,
+  useUpdateAdminAssemblySponsorshipMutation,
+  useSaveAdminAssemblyPrepaidMutation,
+  useDeleteAdminAssemblyPrepaidMutation,
+  useSaveAdminAssemblyDonationMutation,
+  useChangeAdminAssemblyDonationStatusMutation,
+  useDeleteAdminAssemblyDonationMutation,
+  useCreateAdminAssemblyPostMutation,
+  useUpdateAdminAssemblyPostMutation,
+  useDeleteAdminAssemblyPostMutation,
+  useAdminAssemblyVerificationsQuery,
+  useAdminAssemblyVerificationPhotoQuery,
+  useApproveAdminAssemblyVerificationMutation,
+  useRejectAdminAssemblyVerificationMutation,
+  useAdminAssemblyTaxiPotsQuery,
+  useCloseAdminAssemblyTaxiPotMutation,
+} from './adminAssembly';
+export {
   useSubmitReportMutation,
   useAdminReportListQuery,
   useAdminReportDetailQuery,
@@ -289,6 +309,23 @@ export {
   useAdminGlobalEventDeleteMutation,
 } from './globalEvents';
 export { globalEventKeys } from './globalEventQueryKeys';
+export {
+  useAssemblyQuery,
+  useAssemblyVerificationsQuery,
+  useTaxiPotListQuery,
+  useMyTaxiPotsQuery,
+  useSponsoredTaxiPotsQuery,
+  useSubmitAssemblyVerificationMutation,
+  useRecoverAssemblyVerificationMutation,
+  useDeleteAssemblyVerificationMutation,
+  useCreateTaxiPotMutation,
+  useCancelTaxiPotMutation,
+  useSponsorIntentMutation,
+  useSponsorIntentQuery,
+  useSponsorTaxiPotMutation,
+  useCancelTaxiSponsorshipMutation,
+} from './assembly';
+export { assemblyQueryKeys } from './assemblyQueryKeys';
 export {
   useCalendarMonthQuery,
   useCalendarMonthsQuery,

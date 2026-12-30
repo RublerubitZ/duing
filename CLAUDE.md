@@ -104,7 +104,7 @@ duing/
   - `GHSA-3rx4-26mp-6828` 이 기준 행이다 — 그 아래에 `io.github.openfeign.querydsl:querydsl-core >= 6.0, < 6.12.2 fix=6.12.2` 가 없으면 결과를 믿지 않고 https://github.com/OpenFeign/querydsl/security/advisories 를 직접 연다
   - 판정: 운영에 실리는 모듈은 jpa 와 core 다 — 버전은 `cd backend && ./gradlew dependencyInsight --dependency querydsl --configuration runtimeClasspath` 로 본다. apt·codegen 은 빌드 때만 쓰므로(그쪽이 끌어오는 core 6.12 도 같다) 빌드 중에 닿거나 생성된 Q 클래스(운영 jar 에 실린다)에 영향을 주는 권고인지 본다. 다른 모듈(sql 등)만 적힌 권고도 본문에서 jpa·core 를 언급하는지 확인한다
   - 영향 범위면 6.x 수정판으로 올린다. 수정판이 없으면 전제 조건이 코드에 있는지 보고, 도달할 수 있으면 이슈를 연다(7.x 로는 올리지 않는다 — 위 Dependabot 항목)
-  - 6.x 는 고친 모듈만 새 버전이 나오기도 해(jpa 6.12.3·core 6.12.2·apt 6.12) jpa 와 apt 의 버전 변수를 나눠 뒀다. apt 는 Dependabot 이 올리지 못하니(분류자 `:jpa` 가 붙은 선언은 읽지 못한다) [Maven Central](https://repo1.maven.org/maven2/io/github/openfeign/querydsl/querydsl-apt/maven-metadata.xml) 에서 새 6.x 를 확인해 직접 올린다
+  - 6.x 는 고친 모듈만 새 버전이 나오기도 해(jpa 6.12.4·core 6.12.2·apt 6.12) jpa 와 apt 의 버전 변수를 나눠 뒀다. apt 는 Dependabot 이 올리지 못하니(분류자 `:jpa` 가 붙은 선언은 읽지 못한다) [Maven Central](https://repo1.maven.org/maven2/io/github/openfeign/querydsl/querydsl-apt/maven-metadata.xml) 에서 새 6.x 를 확인해 직접 올린다
 - 백엔드 의존성은 `dependency-submission.yml` 이 develop 의 빌드 파일 변경 때 dependency graph 에 제출한다(운영 runtimeClasspath 만)
 - **squash 머지 때 제목을 한국어 Conventional Commits 로 고친다** — 예: `chore(backend): 의존성 월간 업데이트 — jsoup 1.23.3 외 2건 (#N)`. 봇 PR 본문은 그대로 둔다
 - **Dependabot PR 은 90일 안에 머지하거나 닫는다** — 무반응이 90일을 넘으면 Dependabot 이 버전·보안 업데이트를 모두 멈춘다

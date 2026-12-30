@@ -46,7 +46,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * (Caddy rate_limit 은 서드파티 모듈이라 공식 이미지에 없다 — 커스텀 빌드가 필요하다)
  *
  * <p>인증 여부로 가르지 않는다 — 공개 경로는 깨진 토큰을 익명으로 처리하므로, 토큰이 있다고 면제하면 아무 값이나
- * 실어 우회할 수 있다. 경로로도 가르지 않는다 — 스프링은 경로를 디코딩해 맞추므로({@code /%61pi/v1/…} 도 컨트롤러에
+ * 실어 우회할 수 있다. 경로로 면제하지도 않는다(총회만 따로 센다, {@link #ASSEMBLY_URI}) — 스프링은 경로를 디코딩해 맞추므로({@code /%61pi/v1/…} 도 컨트롤러에
  * 닿는다) 원시 URI 접두로 고르면 인코딩 한 글자로 비껴간다. 그래서 GET·HEAD 는 전부 센다(헬스체크·정적 파일 포함 —
  * 각자 자기 IP 의 창만 쓴다). 쓰기 요청은 세지 않는다(로그인·인증번호·조회 기록 등은 각자의 창이 있다).
  *
@@ -70,6 +70,11 @@ public class ApiReadRateLimitFilter extends OncePerRequestFilter {
     static final int DEFAULT_LIMIT_PER_MINUTE = 1000;
 
     private static final Duration WINDOW = Duration.ofMinutes(1);
+
+    // 총회장에서 수백 명이 한 IP 로 되풀이해 조회하는 화면이라 따로 넉넉히 센다 — 함께 세면 그 IP 의 두잉 조회 전체가 429 가
+    // 된다. 원시 URI 비교지만 인코딩한 표기는 더 좁은 기본 창으로 가므로 비껴가서 얻을 것이 없다.
+    private static final String ASSEMBLY_URI = "/api/v1/assembly";
+    static final int ASSEMBLY_LIMIT_MULTIPLIER = 10;
 
     // clientIp 를 못 얻은 요청이 키 없음으로 창을 통째로 우회하지 못하도록 한 버킷에 모은다.
     private static final String UNKNOWN_CLIENT_IP = "unknown";
@@ -146,30 +151,37 @@ public class ApiReadRateLimitFilter extends OncePerRequestFilter {
         // 프록시 뒤에서는 forward-headers-strategy=native 가 신뢰 프록시의 X-Forwarded-For 만 반영하므로
         // getRemoteAddr() 이 위조할 수 없는 유일한 출처다(ClubController 의 조회 기록과 같은 근거).
         String clientIp = request.getRemoteAddr();
-        String windowKey = StringUtils.hasText(clientIp) ? ClientIpKeys.normalize(clientIp) : UNKNOWN_CLIENT_IP;
+        String ipKey = StringUtils.hasText(clientIp) ? ClientIpKeys.normalize(clientIp) : UNKNOWN_CLIENT_IP;
+        String uri = request.getRequestURI();
+        boolean assemblyRequest = ASSEMBLY_URI.equals(uri) || uri.startsWith(ASSEMBLY_URI + "/");
+        String windowKey = assemblyRequest ? "assembly|" + ipKey : ipKey;
+        int limit = assemblyRequest ? limitPerMinute * ASSEMBLY_LIMIT_MULTIPLIER : limitPerMinute;
 
         // compute 콜백이라 검사+기록이 키 단위로 원자적이다. 한도를 넘긴 뒤에는 한도+1 에서 멈춘다.
         MinuteCount minuteCount = countsByIp.compute(windowKey, (key, previous) -> {
             if (previous == null || previous.minute() != currentMinute) {
                 return new MinuteCount(currentMinute, 1);
             }
-            if (previous.count() > limitPerMinute) {
+            if (previous.count() > limit) {
                 return previous;
             }
             int nextCount = previous.count() + 1;
-            if (nextCount > limitPerMinute) {
+            if (nextCount > limit) {
                 // 그 분의 첫 거절에만 남긴다. IP 는 대역만 적는다(로그는 Sentry breadcrumb 로도 나간다) — 접근 로그가 없어
                 // (Caddy·Tomcat 모두 꺼져 있다) 교내 NAT 가 잘리는지 외부 수집인지 가를 단서는 이 줄뿐이다.
                 log.warn("[조회 요청 제한] 한 IP(대역 {})가 분당 한도({}건)를 넘겨 429 로 거절하기 시작함",
-                        ClientIpKeys.maskForLog(key), limitPerMinute);
+                        ClientIpKeys.maskForLog(ipKey), limit);
             }
             return new MinuteCount(currentMinute, nextCount);
         });
 
         // 콜백 밖에서 돌려받은 창 건수로 갱신한다 — 새 창·증가·한도 초과 유지 세 분기를 한 번에 덮는다.
-        recordPeak(minuteCount.count());
+        // 총회 창은 한도가 달라 뺀다 — 섞으면 요약의 '최대 건수 / 한도' 비교가 틀린다.
+        if (!assemblyRequest) {
+            recordPeak(minuteCount.count());
+        }
 
-        if (minuteCount.count() > limitPerMinute) {
+        if (minuteCount.count() > limit) {
             long secondsUntilNextWindow = Math.max(1, (WINDOW.toMillis() - nowMillis % WINDOW.toMillis() + 999) / 1000);
             response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
             response.setHeader(HttpHeaders.RETRY_AFTER, String.valueOf(secondsUntilNextWindow));

@@ -16,6 +16,7 @@ import com.duing.domain.user.service.MoPollThrottle;
 import com.duing.global.jobrun.JobRunOutcome;
 import com.duing.global.jobrun.MonitoredJob;
 import com.duing.global.monitoring.event.AdminUserActionEvent;
+import com.duing.global.monitoring.event.AssemblyVerificationRequestedEvent;
 import com.duing.global.monitoring.event.ClubClosedEvent;
 import com.duing.global.monitoring.event.ClubCreatedEvent;
 import com.duing.global.monitoring.event.ClubInviteAutoApproveIssuedEvent;
@@ -91,6 +92,17 @@ class OpsSlackMessageFormatterTest {
                 "관리자 UserId: 3",
                 "환경: production",
                 "시간: 2026-08-22 23:41 KST"));
+    }
+
+    @Test
+    @DisplayName("학생총회 인증 신청 메시지는 신청번호·대기 건수·처리 화면 주소만 싣는다")
+    void assemblyVerificationRequestedMessage() {
+        assertThat(formatter.assemblyVerificationRequested(new AssemblyVerificationRequestedEvent(12L, 3)))
+                .isEqualTo(String.join("\n",
+                        "🎓 학생총회 재학생 인증 신청", "서비스: Duing", "이벤트: ASSEMBLY_VERIFICATION_REQUESTED",
+                        "신청번호: 12", "승인 대기: 3건",
+                        "처리: https://duings.com/admin/assembly → 재학생 인증 탭",
+                        "환경: production", "시간: 2026-08-22 23:41 KST"));
     }
 
     @Test
