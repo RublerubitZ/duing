@@ -39,6 +39,11 @@ function RosterCheckView({ clubId }: { clubId: number }) {
   const [openCheck, setOpenCheck] = useState<Extract<RosterCheckStatus, { pending: true }> | null>(null);
   if (statusQuery.data?.pending && statusQuery.data !== openCheck) setOpenCheck(statusQuery.data);
 
+  // 옛 캐시의 명단으로는 열지 않는다 — 다시 받기가 끝나고 성공해야 연다. 한 번 연 뒤에는 다시 받지 못해도 명단과 선택을 남긴다.
+  // isFetching 이 아니라 fetchStatus 로 본다 — 재시도를 기다리다 탭이 가려지면 '멈춤(paused)'이라 isFetching 이 거짓이다.
+  const [isRosterOpen, setIsRosterOpen] = useState(false);
+  if (!isRosterOpen && membersQuery.isSuccess && membersQuery.fetchStatus === 'idle') setIsRosterOpen(true);
+
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<number>>(() => new Set());
   const { checkFirst, others } = groupRoster(members ?? []);
   // 고른 뒤 명단에서 빠졌거나 회장이 아니게 됐으면 고르지 않은 것으로 본다.
@@ -49,10 +54,10 @@ function RosterCheckView({ clubId }: { clubId: number }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   // 다시 받지 못했으면 옛 캐시의 '점검할 것 없음'을 믿지 않는다.
   const statusFailure = useLoadFailure(withoutStaleData(statusQuery), headingRef);
-  const membersFailure = useLoadFailure(membersQuery, headingRef);
+  const membersFailure = useLoadFailure(isRosterOpen ? membersQuery : withoutStaleData(membersQuery), headingRef);
   const failures = [statusFailure, membersFailure].filter((failure) => failure.isShown);
 
-  const isListShown = openCheck !== null && members !== undefined;
+  const isListShown = openCheck !== null && isRosterOpen && members !== undefined;
   const isNothingToCheck = openCheck === null && !statusFailure.isShown && statusQuery.data?.pending === false;
 
   function toggleSelect(memberId: number) {
@@ -133,8 +138,13 @@ function RosterCheckView({ clubId }: { clubId: number }) {
           className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-paper pb-[env(safe-area-inset-bottom)] md:sticky md:mt-auto"
         >
           <div className="mx-auto flex max-w-3xl items-center px-4 py-3 md:px-6">
+            <span aria-live="polite" className="sr-only">
+              {selectedMembers.length > 0 && `${selectedMembers.length}명 선택`}
+            </span>
             {selectedMembers.length > 0 && (
-              <p className="text-sm font-semibold text-charcoal max-md:hidden">{selectedMembers.length}명 선택</p>
+              <p aria-hidden="true" className="text-sm font-semibold text-charcoal max-md:hidden">
+                {selectedMembers.length}명 선택
+              </p>
             )}
             <button type="button" disabled className="btn btn-primary min-h-12 max-md:flex-1 md:ml-auto md:min-h-11">
               {selectedMembers.length > 0

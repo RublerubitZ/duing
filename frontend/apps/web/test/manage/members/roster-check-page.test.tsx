@@ -1,6 +1,6 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { setupServer } from 'msw/node';
 import { http, HttpResponse } from 'msw';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -69,6 +69,13 @@ afterAll(() => server.close());
 
 // 상태 조회는 훅이 재시도를 직접 정해(한 번) retry: false 가 닿지 않는다 — 기다리는 시간만 없앤다.
 const newQueryClient = () => new QueryClient({ defaultOptions: { queries: { retry: false, retryDelay: 0 } } });
+
+/** 부원 관리를 보고 온 것처럼 옛 명단과 점검 상태가 캐시에 있다. */
+function clientWithOldRoster(queryClient = newQueryClient()) {
+  queryClient.setQueryData(clubQueryKeys.members(CLUB_ID), roster);
+  queryClient.setQueryData(clubQueryKeys.rosterCheck(CLUB_ID), PENDING);
+  return queryClient;
+}
 
 function renderPage(queryClient = newQueryClient()) {
   // use(params) 가 동기적으로 값을 꺼내도록 태깅한 thenable 을 넘긴다(members-page.test.tsx 와 같다).
@@ -279,5 +286,105 @@ describe('부원 명단 점검 화면', () => {
     expect(await checkboxOf(GRADUATE.studentId)).toBeChecked();
     expect(finishButton()).toHaveAccessibleName('1명 탈퇴 처리하고 점검 끝내기');
     expect(screen.getByText('2027학년도 1학기')).toBeInTheDocument();
+  });
+
+  it('옛 명단이 캐시에 있어도 다시 받은 명단으로만 연다', async () => {
+    const queryClient = clientWithOldRoster();
+    let sendRoster = () => {};
+    const isRosterReady = new Promise<void>((resolve) => { sendRoster = resolve; });
+    server.use(
+      http.get(MEMBERS_URL, async () => {
+        await isRosterReady;
+        return ok([LEADER, SAME_NAME_A]);
+      }),
+    );
+    renderPage(queryClient);
+
+    expect(await screen.findByRole('status', { name: '부원 명단 불러오는 중' })).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    expect(finishButton()).not.toBeInTheDocument();
+
+    sendRoster();
+    expect(await checkboxOf(SAME_NAME_A.studentId)).toBeInTheDocument();
+    expect(screen.getAllByRole('checkbox')).toHaveLength(1);
+  });
+
+  it('옛 명단이 캐시에 있는데 다시 받지 못하면 열지 않고, 다시 시도해 받으면 연다', async () => {
+    server.use(http.get(MEMBERS_URL, serverError));
+    const { user } = renderPage(clientWithOldRoster());
+
+    expect(await screen.findByText(LOAD_FAILURE)).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    expect(finishButton()).not.toBeInTheDocument();
+
+    server.use(http.get(MEMBERS_URL, () => ok(roster)));
+    await user.click(screen.getByRole('button', { name: '다시 시도' }));
+
+    expect(await checkboxOf(GRADUATE.studentId)).toBeInTheDocument();
+    expect(screen.queryByText(LOAD_FAILURE)).not.toBeInTheDocument();
+  });
+
+  it('탭이 가려져 다시 받기가 멈춰 있는 동안에도 옛 명단을 열지 않는다', async () => {
+    server.use(http.get(MEMBERS_URL, serverError));
+    const queryClient = clientWithOldRoster(
+      new QueryClient({ defaultOptions: { queries: { retry: 1, retryDelay: 0 } } }),
+    );
+    focusManager.setFocused(false);
+    try {
+      renderPage(queryClient);
+      await waitFor(() =>
+        expect(queryClient.getQueryState(clubQueryKeys.members(CLUB_ID))?.fetchStatus).toBe('paused'),
+      );
+      expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+      expect(finishButton()).not.toBeInTheDocument();
+    } finally {
+      focusManager.setFocused(undefined);
+    }
+  });
+
+  it('방금 받은 명단이 캐시에 있으면 기다리지 않고 바로 연다', () => {
+    renderPage(clientWithOldRoster(new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } })));
+
+    expect(screen.getByText(GRADUATE.name)).toBeInTheDocument();
+    expect(finishButton()).toHaveAccessibleName(FINISH_NONE);
+  });
+
+  it('연 뒤에는 명단을 다시 받지 못해도 명단과 선택이 남는다', async () => {
+    const { queryClient, user } = renderPage();
+    await user.click(await checkboxOf(GRADUATE.studentId));
+
+    server.use(http.get(MEMBERS_URL, serverError));
+    await act(() => queryClient.refetchQueries({ queryKey: clubQueryKeys.members(CLUB_ID) }));
+
+    expect(queryClient.getQueryState(clubQueryKeys.members(CLUB_ID))?.status).toBe('error');
+    expect(await checkboxOf(GRADUATE.studentId)).toBeChecked();
+    expect(finishButton()).toHaveAccessibleName('1명 탈퇴 처리하고 점검 끝내기');
+    expect(screen.queryByText(LOAD_FAILURE)).not.toBeInTheDocument();
+  });
+
+  it('연 뒤 명단이 캐시에서 지워지고 다시 받지 못하면 빈 명단으로 끝낼 수 없다', async () => {
+    const { queryClient } = renderPage();
+    await checkboxOf(GRADUATE.studentId);
+
+    server.use(http.get(MEMBERS_URL, serverError));
+    await act(() => queryClient.resetQueries({ queryKey: clubQueryKeys.members(CLUB_ID) }));
+
+    expect(await screen.findByText(LOAD_FAILURE)).toBeInTheDocument();
+    expect(finishButton()).not.toBeInTheDocument();
+  });
+
+  it('고른 인원을 화면 낭독기에 알리고, 보이는 문구는 겹쳐 읽지 않게 한다', async () => {
+    const { user } = renderPage();
+    await checkboxOf(GRADUATE.studentId);
+    const liveRegion = screen.getByRole('region', { name: '명단 점검 작업' }).querySelector('[aria-live="polite"]');
+    expect(liveRegion).toBeEmptyDOMElement();
+
+    await user.click(await checkboxOf(GRADUATE.studentId));
+    await user.click(await checkboxOf(ON_LEAVE.studentId));
+
+    expect(liveRegion).toHaveTextContent(/^2명 선택$/);
+    expect(screen.getAllByText('2명 선택').filter((text) => text !== liveRegion)).toEqual([
+      expect.objectContaining({ ariaHidden: 'true' }),
+    ]);
   });
 });
