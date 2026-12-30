@@ -25,7 +25,8 @@ export const withoutStaleData = (query: LoadFailureQuery): LoadFailureQuery => (
  */
 export function useLoadFailure(query: LoadFailureQuery, headingRef?: RefObject<HTMLElement | null>) {
   // 재시도 대기 중 탭이 가려지면 fetchStatus 가 'paused' 로 멈춘다 — isFetching 이 아니라 idle 여부로 본다.
-  const isRetrying = query.fetchStatus !== 'idle' && query.isFetchedAfterMount && query.data === undefined;
+  // isError 도 본다 — 옛 값을 숨긴 실패 화면(withoutStaleData)에 돌아와 다시 받을 때도 잠근다. 옛 값이 있는 조회는 누를 때마다 취소하고 다시 보낸다.
+  const isRetrying = query.fetchStatus !== 'idle' && (query.isError || query.isFetchedAfterMount) && query.data === undefined;
   const isShown = query.data === undefined && (query.isError || isRetrying);
 
   // 데이터 없는 조회를 다시 시작하면 TanStack 이 error 를 비운다 — 다시 받는 동안에도 같은 문구가 남게 마지막 실패를 기억한다.
