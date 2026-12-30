@@ -59,7 +59,7 @@ function RosterGroup({ title, hint, members, selectable, selectedIds, onToggleSe
                     checked={isSelected}
                     onChange={() => onToggleSelect(member.memberId)}
                     // 아래 고정 바에 가려진 채 초점이 머물지 않게 여백을 두고 스크롤한다.
-                    className="h-5 w-5 shrink-0 cursor-pointer accent-ink focus-visible:scroll-mb-24 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                    className="h-5 w-5 shrink-0 cursor-pointer accent-ink focus-visible:scroll-mb-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
                   />
                   <RosterMemberInfo member={member} />
                 </label>
