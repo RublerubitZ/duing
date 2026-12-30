@@ -102,8 +102,8 @@ class InterviewSlotDuplicateRaceTest extends InterviewControllerTestSupport {
             awaitOrThrow(secondReachedLockQuery);
         }));
         Future<Throwable> secondRequest = executor.submit(() -> {
-            awaitOrThrow(firstSaved);
             try {
+                awaitOrThrow(firstSaved);
                 slotService.createSlots(createCommand);
                 return null;
             } catch (Throwable createFailure) {
@@ -115,8 +115,13 @@ class InterviewSlotDuplicateRaceTest extends InterviewControllerTestSupport {
         try {
             firstRequest.get(TASK_TIMEOUT_SECONDS, TimeUnit.SECONDS);
         } catch (ExecutionException firstFailure) {
-            throw new AssertionError("첫 요청이 커밋되지 못했다 — 둘째 요청이 잠금 조회(findByIdForUpdate)에 닿지 않았다",
+            AssertionError notCommitted = new AssertionError(
+                    "첫 요청이 커밋되지 못했다 — 둘째 요청이 잠금 조회(findByIdForUpdate)에 닿지 않았을 수 있다",
                     firstFailure.getCause());
+            if (secondFailure != null) {
+                notCommitted.addSuppressed(secondFailure);
+            }
+            throw notCommitted;
         }
 
         assertThat(secondFailure).isInstanceOf(InterviewException.DuplicateSlotTime.class);
