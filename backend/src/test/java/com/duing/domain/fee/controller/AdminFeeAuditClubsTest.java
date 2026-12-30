@@ -500,7 +500,12 @@ class AdminFeeAuditClubsTest extends IntegrationTestBase {
         assertThat(dashboard.getLong("data.totalOutstanding")).as("현황 " + period).isEqualTo(dashboardOutstanding);
         assertThat(dashboard.getLong("data.totalOutstandingAllTime")).as("현황 " + period).isEqualTo(40_000L);
 
+        JsonPath list = fetch(LIST_PATH + "?" + period);
         Map.of(alphaClubId, alphaOutstanding, betaClubId, betaOutstanding).forEach((clubId, outstanding) -> {
+            String listRow = "data.content.find { it.clubId == " + clubId + " }";
+            assertThat(list.getLong(listRow + ".outstanding")).as("목록 " + period).isEqualTo(outstanding);
+            assertThat(list.getLong(listRow + ".totalOutstandingAllTime")).as("목록 " + period).isEqualTo(20_000L);
+
             JsonPath detail = fetch(LIST_PATH + "/" + clubId + "?" + period);
             assertThat(detail.getLong("data.outstanding")).as("상세 " + period).isEqualTo(outstanding);
             assertThat(detail.getLong("data.totalOutstandingAllTime")).as("상세 " + period).isEqualTo(20_000L);
