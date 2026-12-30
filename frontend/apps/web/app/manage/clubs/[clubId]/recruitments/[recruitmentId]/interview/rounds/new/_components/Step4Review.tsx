@@ -11,10 +11,12 @@ import {
   useRequestAvailabilityMutation,
 } from '@duing/hooks';
 import { ConfirmDialog } from '@/app/_components/ConfirmDialog';
+import { ListLoadError } from '@/app/_components/ListLoadError';
 import { DoubleTapGuard } from '@/app/_lib/doubleTapGuard';
 import { toRoute } from '@/app/_lib/route';
 import { useCopyText } from '@/app/_lib/useCopyText';
 import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
+import { useLoadFailure } from '@/app/_lib/useLoadFailure';
 import { CopyTextPreview } from '@/components/interview/CopyTextSheet';
 import { SeatCheck } from '@/components/interview/SeatCheck';
 import { seatCount } from '@/components/interview/_utils/slotPlan';
@@ -45,6 +47,8 @@ export function Step4Review({ recruitmentId, roundId, clubId }: Props) {
   const conditionsRef = useRef<HTMLDivElement>(null);
 
   const detail = detailQuery.data;
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const loadFailure = useLoadFailure(detailQuery, headingRef);
 
   const hasSlots = (detail?.slots.length ?? 0) >= 1;
   const hasMembers = (detail?.counts.totalMemberCount ?? 0) >= 1;
@@ -66,7 +70,16 @@ export function Step4Review({ recruitmentId, roundId, clubId }: Props) {
     }
   };
 
-  if (detailQuery.isLoading) {
+  if (loadFailure.isShown) {
+    return (
+      <div className="space-y-6 max-md:space-y-3">
+        <h2 ref={headingRef} tabIndex={-1} className="text-base font-semibold text-ink-deep outline-none max-md:sr-only">검토·발송</h2>
+        <ListLoadError message="라운드 정보를 불러오지 못했어요." onRetry={loadFailure.retry} isRetrying={loadFailure.isRetrying} />
+      </div>
+    );
+  }
+
+  if (detail === undefined) {
     return <LoadingGate label="라운드 정보 불러오는 중" className="min-h-0 py-8" />;
   }
 
@@ -103,7 +116,7 @@ export function Step4Review({ recruitmentId, roundId, clubId }: Props) {
 
   return (
     <div className="space-y-6 max-md:space-y-3">
-      <h2 className="text-base font-semibold text-ink-deep max-md:sr-only">검토·발송</h2>
+      <h2 ref={headingRef} tabIndex={-1} className="text-base font-semibold text-ink-deep outline-none max-md:sr-only">검토·발송</h2>
 
       {detail && (
         <div className="rounded-lg border border-line bg-cream p-4 text-sm space-y-2 max-md:border-0 max-md:bg-white max-md:forced-colors:border max-md:[&>div]:gap-4 max-md:[&_span:first-child]:shrink-0 max-md:[&_span:last-child]:min-w-0 max-md:[&_span:last-child]:break-keep max-md:[&_span:last-child]:text-right max-md:[&_span:last-child]:[overflow-wrap:anywhere]">

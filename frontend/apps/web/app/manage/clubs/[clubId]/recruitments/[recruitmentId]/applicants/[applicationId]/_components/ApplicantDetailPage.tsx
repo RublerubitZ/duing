@@ -1,5 +1,6 @@
 'use client';
 
+import { useRef } from 'react';
 import { useSearchParams } from 'next/navigation';
 
 import { useApplicantDetailQuery, useRecruitmentDetailQuery } from '@duing/hooks';
@@ -14,8 +15,10 @@ import { EvaluationPanel } from './EvaluationPanel';
 import { StatusActionBar, statusTransitionsFor } from './StatusActionBar';
 import { StatusTimeline } from './StatusTimeline';
 import { useApplicantSearch } from '../../_lib/applicantSearch';
+import { ListLoadError } from '@/app/_components/ListLoadError';
 import { cn } from '@/app/_lib/cn';
 import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
+import { useLoadFailure } from '@/app/_lib/useLoadFailure';
 import { LoadingGate } from '@/components/loading/LoadingGate';
 
 type Props = {
@@ -42,9 +45,20 @@ export function ApplicantDetailPage({ clubId, recruitmentId, applicationId }: Pr
   };
 
   const { data: recruitment } = useRecruitmentDetailQuery(recruitmentId);
-  const { data: detail, isLoading } = useApplicantDetailQuery(applicationId);
+  const detailQuery = useApplicantDetailQuery(applicationId);
+  const detail = detailQuery.data;
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const loadFailure = useLoadFailure(detailQuery, headingRef);
 
-  if (isLoading || !detail) {
+  if (loadFailure.isShown) {
+    return (
+      <div className="mx-auto max-w-6xl px-4 py-4 sm:px-6">
+        <ListLoadError message="지원서를 불러오지 못했어요." onRetry={loadFailure.retry} isRetrying={loadFailure.isRetrying} />
+      </div>
+    );
+  }
+
+  if (!detail) {
     return <LoadingGate label="지원자 정보 불러오는 중" />;
   }
 
@@ -87,7 +101,7 @@ export function ApplicantDetailPage({ clubId, recruitmentId, applicationId }: Pr
           답변의 break-words 는 조상이 폭을 제약해야만 동작한다. ApplicantCardList 의 min-w-0 과 같은 원리. */}
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-4">
-          <ApplicantProfilePanel detail={detail} />
+          <ApplicantProfilePanel detail={detail} headingRef={headingRef} />
           <ApplicantAnswersPanel answers={detail.answers} />
           <StatusTimeline history={detail.statusHistory} submittedAt={detail.submittedAt} />
         </div>

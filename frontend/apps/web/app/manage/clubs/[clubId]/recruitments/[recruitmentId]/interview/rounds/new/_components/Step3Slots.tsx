@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 
 import { ApiError } from '@duing/api';
 import {
@@ -11,6 +11,7 @@ import {
 import { todayKstDateString } from '@duing/hooks/datetime';
 import type { InterviewRoundDetailSlot } from '@duing/types';
 import { ConfirmDialog } from '@/app/_components/ConfirmDialog';
+import { ListLoadError } from '@/app/_components/ListLoadError';
 import { formatSlotRange } from '@/components/interview/_utils/localDateTime';
 import { MultiDaySlotForm } from '@/components/interview/MultiDaySlotForm';
 import { SeatCheck } from '@/components/interview/SeatCheck';
@@ -30,6 +31,7 @@ import { ButtonSpinner } from '@/components/loading/Spinner';
 import { useToast } from '@/app/_components/toast/ToastProvider';
 import { DoubleTapGuard } from '@/app/_lib/doubleTapGuard';
 import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
+import { useLoadFailure } from '@/app/_lib/useLoadFailure';
 import { WizardFooter } from './WizardFooter';
 
 // Step3: 슬롯 등록
@@ -52,6 +54,8 @@ export function Step3Slots({ roundId, onNext }: Props) {
   const deleteSlotMutation = useDeleteRoundSlotMutation(roundId);
 
   const detail = detailQuery.data;
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const loadFailure = useLoadFailure(detailQuery, headingRef);
   const slots = detail?.slots ?? [];
   // 슬롯 삭제는 되돌릴 수 없다 — 확인받는 동안 대상 슬롯을 들고 있는다.
   const [deleteTargetSlot, setDeleteTargetSlot] = useState<InterviewRoundDetailSlot | null>(null);
@@ -147,7 +151,17 @@ export function Step3Slots({ roundId, onNext }: Props) {
     }
   };
 
-  if (detailQuery.isLoading) {
+  // 한 번도 받지 못했으면 폼을 열지 않는다 — 만들기 실패 뒤의 다시 받기가 로딩으로 폼을 내려 적던 날짜와 시각이 지워진다.
+  if (loadFailure.isShown) {
+    return (
+      <div className="space-y-6 max-md:space-y-3">
+        <h2 ref={headingRef} tabIndex={-1} className="text-base font-semibold text-ink-deep outline-none max-md:sr-only">슬롯 등록</h2>
+        <ListLoadError message="면접 시간을 불러오지 못했어요." onRetry={loadFailure.retry} isRetrying={loadFailure.isRetrying} />
+      </div>
+    );
+  }
+
+  if (detail === undefined) {
     return <LoadingGate label="슬롯 정보 불러오는 중" className="min-h-0 py-8" />;
   }
 
@@ -156,7 +170,7 @@ export function Step3Slots({ roundId, onNext }: Props) {
       {/* 끝줄은 상세를 받은 뒤에 나온다 — [라운드 생성]을 이어 두드리던 손이 그 자리에 온 [다음]을 눌러 슬롯 등록을 건너뛰지 않게.
           모바일은 만들고 나면 [만들기] 자리에 [다음]이 와서, 만들 때마다 다시 막는다. */}
       <DoubleTapGuard key={tapGuardKey} />
-      <h2 className="text-base font-semibold text-ink-deep max-md:sr-only">슬롯 등록</h2>
+      <h2 ref={headingRef} tabIndex={-1} className="text-base font-semibold text-ink-deep outline-none max-md:sr-only">슬롯 등록</h2>
 
       {isBelowMd ? (
         <>

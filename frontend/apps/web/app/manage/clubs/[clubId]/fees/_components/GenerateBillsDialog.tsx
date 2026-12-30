@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 
@@ -16,7 +16,9 @@ import type { FeePolicy, GenerateBillsPayload } from '@duing/types';
 
 import { cn } from '@/app/_lib/cn';
 import { Field } from '@/app/_components/Field';
+import { ListLoadError } from '@/app/_components/ListLoadError';
 import { useToast } from '@/app/_components/toast/ToastProvider';
+import { useLoadFailure } from '@/app/_lib/useLoadFailure';
 import { Dialog } from '@/components/ui/dialog';
 
 import { billingTypeLabel } from '@/app/_lib/feeLabels';
@@ -34,7 +36,10 @@ const inputCls =
 const errorInputCls = 'border-coral focus-visible:border-coral focus-visible:ring-coral';
 
 export function GenerateBillsDialog({ clubId, onClose }: GenerateBillsDialogProps) {
-  const { data: policies, isLoading } = useClubFeePoliciesQuery(clubId);
+  const policiesQuery = useClubFeePoliciesQuery(clubId);
+  const policies = policiesQuery.data;
+  const titleRef = useRef<HTMLSpanElement>(null);
+  const policiesFailure = useLoadFailure(policiesQuery, titleRef);
   const [selectedPolicy, setSelectedPolicy] = useState<FeePolicy | null>(null);
   // 발행 요청은 자식 폼이 들고 있어 pending 이 여기 스코프에 없다 — 전송 중 ESC·바깥 클릭을
   // 막으려면 DialogContent 가 있는 이 계층으로 올려야 한다.
@@ -45,7 +50,7 @@ export function GenerateBillsDialog({ clubId, onClose }: GenerateBillsDialogProp
   return (
     <Dialog open onOpenChange={(open) => !open && !submitting && onClose()}>
       <FeeDialogContent
-        title="회비 청구 발행"
+        title={<span ref={titleRef} tabIndex={-1} className="outline-none">회비 청구 발행</span>}
         description="정책을 선택하고 회차·기간을 입력해 청구서를 발행합니다. 특정 부원 정책은 대상 부원을 선택합니다."
         busy={submitting}
       >
@@ -55,7 +60,13 @@ export function GenerateBillsDialog({ clubId, onClose }: GenerateBillsDialogProp
             <label htmlFor="generate-policy" className="mb-1.5 block text-sm font-semibold text-ink">
               회비 정책 <span className="text-coral-deep">*</span>
             </label>
-            {isLoading ? (
+            {policiesFailure.isShown ? (
+              <ListLoadError
+                message="회비 정책을 불러오지 못했어요."
+                onRetry={policiesFailure.retry}
+                isRetrying={policiesFailure.isRetrying}
+              />
+            ) : policies === undefined ? (
               <div role="status" aria-label="정책 불러오는 중" className="delayed-show">
                 <Spinner size={16} className="text-charcoal-3" />
               </div>
@@ -97,6 +108,7 @@ export function GenerateBillsDialog({ clubId, onClose }: GenerateBillsDialogProp
               key={selectedPolicy.id}
               clubId={clubId}
               policy={selectedPolicy}
+              titleRef={titleRef}
               onClose={onClose}
               onSubmittingChange={setSubmitting}
             />
@@ -110,18 +122,20 @@ export function GenerateBillsDialog({ clubId, onClose }: GenerateBillsDialogProp
 type GenerateBillsFormProps = {
   clubId: number;
   policy: FeePolicy;
+  /** 부원 명단 다시 시도가 성공하면 포커스를 받을 창 제목. */
+  titleRef: RefObject<HTMLElement | null>;
   onClose: () => void;
   onSubmittingChange: (submitting: boolean) => void;
 };
 
-function GenerateBillsForm({ clubId, policy, onClose, onSubmittingChange }: GenerateBillsFormProps) {
+function GenerateBillsForm({ clubId, policy, titleRef, onClose, onSubmittingChange }: GenerateBillsFormProps) {
   const generateBills = useGenerateBillsMutation(clubId);
   const { addToast } = useToast();
 
   const isSelected = policy.targetType === 'SELECTED_MEMBERS';
-  const { data: members, isLoading: membersLoading } = useClubMembersQuery(
-    isSelected ? clubId : undefined,
-  );
+  const membersQuery = useClubMembersQuery(isSelected ? clubId : undefined);
+  const members = membersQuery.data;
+  const membersFailure = useLoadFailure(membersQuery, titleRef);
   const [selectedUserIds, setSelectedUserIds] = useState<number[]>([]);
   const [memberError, setMemberError] = useState<string | null>(null);
 
@@ -199,11 +213,17 @@ function GenerateBillsForm({ clubId, policy, onClose, onSubmittingChange }: Gene
           <span className="mb-1.5 block text-sm font-semibold text-ink">
             청구 대상 부원 <span className="text-coral-deep">*</span>
           </span>
-          {membersLoading ? (
+          {membersFailure.isShown ? (
+            <ListLoadError
+              message="부원 명단을 불러오지 못했어요."
+              onRetry={membersFailure.retry}
+              isRetrying={membersFailure.isRetrying}
+            />
+          ) : members === undefined ? (
             <div role="status" aria-label="부원 목록 불러오는 중" className="delayed-show">
               <Spinner size={16} className="text-charcoal-3" />
             </div>
-          ) : !members || members.length === 0 ? (
+          ) : members.length === 0 ? (
             <p className="rounded-md border border-dashed border-line px-4 py-3 text-sm text-charcoal-2">
               활성 부원이 없어요.
             </p>

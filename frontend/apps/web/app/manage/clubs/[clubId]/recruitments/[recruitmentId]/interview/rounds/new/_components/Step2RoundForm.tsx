@@ -1,12 +1,14 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ApiError } from '@duing/api';
 import {
   useCreateInterviewRoundMutation,
   useUpdateInterviewRoundMutation,
   useInterviewRoundDetailQuery,
 } from '@duing/hooks';
+import { ListLoadError } from '@/app/_components/ListLoadError';
+import { useLoadFailure } from '@/app/_lib/useLoadFailure';
 import { LoadingGate } from '@/components/loading/LoadingGate';
 import { ButtonSpinner } from '@/components/loading/Spinner';
 import { WizardFooter } from './WizardFooter';
@@ -46,6 +48,8 @@ export function Step2RoundForm({
     enabled: isResumeMode,
   });
   const detail = detailQuery.data;
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const loadFailure = useLoadFailure(detailQuery, headingRef);
 
   const [title, setTitle] = useState('');
   const [availabilityDeadline, setAvailabilityDeadline] = useState('');
@@ -110,13 +114,22 @@ export function Step2RoundForm({
 
   const isPending = createMutation.isPending || updateMutation.isPending;
 
-  if (isResumeMode && detailQuery.isLoading) {
+  if (loadFailure.isShown) {
+    return (
+      <div className="space-y-6 max-md:space-y-3">
+        <h2 ref={headingRef} tabIndex={-1} className="text-base font-semibold text-ink-deep outline-none max-md:sr-only">라운드 정보</h2>
+        <ListLoadError message="라운드 정보를 불러오지 못했어요." onRetry={loadFailure.retry} isRetrying={loadFailure.isRetrying} />
+      </div>
+    );
+  }
+
+  if (isResumeMode && detail === undefined) {
     return <LoadingGate label="라운드 정보 불러오는 중" className="min-h-0 py-8" />;
   }
 
   return (
     <div className="space-y-6 max-md:space-y-3">
-      <h2 className="text-base font-semibold text-ink-deep max-md:sr-only">라운드 정보</h2>
+      <h2 ref={headingRef} tabIndex={-1} className="text-base font-semibold text-ink-deep outline-none max-md:sr-only">라운드 정보</h2>
 
       {isResumeMode && (
         <div className="rounded-md border border-sky/30 bg-sky/10 px-3 py-2 text-sm text-sky-deep">

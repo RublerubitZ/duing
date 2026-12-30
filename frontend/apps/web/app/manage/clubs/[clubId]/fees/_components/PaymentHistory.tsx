@@ -7,7 +7,9 @@ import type { FeeBill, Payment } from '@duing/types';
 
 import { cn } from '@/app/_lib/cn';
 import { ConfirmDialog } from '@/app/_components/ConfirmDialog';
+import { ListLoadError } from '@/app/_components/ListLoadError';
 import { useToast } from '@/app/_components/toast/ToastProvider';
+import { useLoadFailure } from '@/app/_lib/useLoadFailure';
 import { Dialog } from '@/components/ui/dialog';
 
 import { formatWon, paymentMethodLabel } from '@/app/_lib/feeLabels';
@@ -23,12 +25,14 @@ type PaymentHistoryProps = {
 };
 
 export function PaymentHistory({ clubId, bill, memberName, onClose }: PaymentHistoryProps) {
-  const { data: payments, isLoading } = useBillPaymentsQuery(clubId, bill.id);
+  const paymentsQuery = useBillPaymentsQuery(clubId, bill.id);
+  const payments = paymentsQuery.data;
   const [voidTarget, setVoidTarget] = useState<Payment | null>(null);
   // 무효화 요청은 확인 컴포넌트가 들고 있어 pending 이 여기 스코프에 없다 — 전송 중 ESC·바깥
   // 클릭으로 내역 다이얼로그째 닫히는 것을 막으려면 DialogContent 계층으로 올려야 한다.
   const [voiding, setVoiding] = useState(false);
   const titleRef = useRef<HTMLSpanElement>(null);
+  const loadFailure = useLoadFailure(paymentsQuery, titleRef);
 
   return (
     <Dialog open onOpenChange={(open) => !open && !voiding && onClose()}>
@@ -42,9 +46,11 @@ export function PaymentHistory({ clubId, bill, memberName, onClose }: PaymentHis
         busy={voiding}
       >
 
-        {isLoading ? (
+        {loadFailure.isShown ? (
+          <ListLoadError message="납부 내역을 불러오지 못했어요." onRetry={loadFailure.retry} isRetrying={loadFailure.isRetrying} />
+        ) : !payments ? (
           <LoadingGate label="납부 내역 불러오는 중" className="min-h-0 py-8" />
-        ) : !payments || payments.length === 0 ? (
+        ) : payments.length === 0 ? (
           <div className="rounded-xl border border-dashed border-line px-6 py-10 text-center">
             <p className="text-sm text-charcoal-2">기록된 납부가 없습니다.</p>
           </div>

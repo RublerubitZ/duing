@@ -1,29 +1,34 @@
 'use client';
 
+import type { RefObject } from 'react';
+
 import { useClubFeeSummaryQuery } from '@duing/hooks';
 
+import { ListLoadError } from '@/app/_components/ListLoadError';
 import { cn } from '@/app/_lib/cn';
 import { feeStatusLabel, formatWon } from '@/app/_lib/feeLabels';
+import { useLoadFailure } from '@/app/_lib/useLoadFailure';
 import { LoadingGate } from '@/components/loading/LoadingGate';
 
 type FeeSummaryCardsProps = {
   clubId: number;
   // 회차 지정 시 해당 회차로 집계를 한정한다. 미지정이면 동아리 전체 집계.
   billingPeriod?: string;
+  /** 다시 시도가 성공하면 포커스를 받을 화면 제목. */
+  headingRef?: RefObject<HTMLHeadingElement | null>;
 };
 
-export function FeeSummaryCards({ clubId, billingPeriod }: FeeSummaryCardsProps) {
-  const { data: summary, isLoading } = useClubFeeSummaryQuery(
-    clubId,
-    billingPeriod ? { billingPeriod } : {},
-  );
+export function FeeSummaryCards({ clubId, billingPeriod, headingRef }: FeeSummaryCardsProps) {
+  const summaryQuery = useClubFeeSummaryQuery(clubId, billingPeriod ? { billingPeriod } : {});
+  const summary = summaryQuery.data;
+  const loadFailure = useLoadFailure(summaryQuery, headingRef);
 
-  if (isLoading) {
-    return <LoadingGate label="수납 현황 불러오는 중" className="min-h-0 py-8" />;
+  if (loadFailure.isShown) {
+    return <ListLoadError message="수납 현황을 불러오지 못했어요." onRetry={loadFailure.retry} isRetrying={loadFailure.isRetrying} />;
   }
 
   if (!summary) {
-    return null;
+    return <LoadingGate label="수납 현황 불러오는 중" className="min-h-0 py-8" />;
   }
 
   // 발행된 청구가 0건이면 0% 같은 오해 소지가 있는 수치 대신 빈 상태를 노출한다.
