@@ -91,7 +91,7 @@ export function ClubSetupCard({ clubId }: { clubId: number }) {
               <li key={step.title}>
                 <Link
                   href={step.href}
-                  className="flex min-h-[60px] items-center gap-3 border-t border-graysoft px-4 py-2 transition hover:bg-sage-tint focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink"
+                  className="flex min-h-[60px] items-center gap-3 border-t border-line px-4 py-2 transition hover:bg-sage-tint focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink"
                 >
                   <span
                     aria-hidden
