@@ -14,7 +14,8 @@ import type {
   UpdateCashbookEntryPayload,
 } from '@duing/types';
 
-vi.mock('@/app/_components/toast/ToastProvider', () => ({ useToast: () => ({ addToast: vi.fn() }) }));
+const mockAddToast = vi.fn();
+vi.mock('@/app/_components/toast/ToastProvider', () => ({ useToast: () => ({ addToast: mockAddToast }) }));
 
 vi.mock('@/app/_lib/useGuardedRouter', () => ({
   useGuardedRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
@@ -34,6 +35,7 @@ const json = (data: unknown) => HttpResponse.json({ ok: true, message: null, dat
 const SEMESTER_START = '2026-09-01';
 const DAY_BEFORE = '2026-08-31';
 const EMPTY_SEMESTER = '이번 학기에 적은 내역이 아직 없어요.';
+const NO_MATCH_SEMESTER = '이번 학기에는 조건에 맞는 내역이 없어요.';
 
 // 가짜 서버 상태 — beforeEach 에서 비운다.
 let serverEntries: CashbookEntry[] = [];
@@ -101,7 +103,9 @@ const server = setupServer(
   http.patch<{ entryId: string }, UpdateCashbookEntryPayload>(`${CASHBOOK_URL}/:entryId`, async ({ params, request }) => {
     const payload = await request.json();
     serverEntries = serverEntries.map((entry) =>
-      entry.id === Number(params.entryId) ? { ...entry, categoryCode: payload.categoryCode } : entry,
+      entry.id === Number(params.entryId)
+        ? { ...entry, categoryCode: payload.categoryCode, transactionDate: payload.transactionDate ?? entry.transactionDate }
+        : entry,
     );
     return new HttpResponse(null, { status: 204 });
   }),
@@ -126,6 +130,7 @@ beforeEach(() => {
   serverEntries = [];
   listRequests = [];
   summaryRequests = [];
+  mockAddToast.mockClear();
 });
 afterEach(() => {
   server.resetHandlers();
@@ -389,7 +394,7 @@ describe('금전출납부 패널 — 빈 페이지 보정', () => {
     await user.type(within(dialog).getByLabelText('금액(원)'), '5000');
     await user.type(within(dialog).getByLabelText('설명'), '지난 지출');
     // 기존 항목(2026-09-03)보다 이른 날 — 맨 마지막(2페이지)으로 간다.
-    fireEvent.change(within(dialog).getByLabelText('거래일'), { target: { value: '2026-08-01' } });
+    fireEvent.change(within(dialog).getByLabelText('거래일'), { target: { value: SEMESTER_START } });
     await user.click(within(dialog).getByRole('button', { name: '등록' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(await screen.findByText('1 / 2')).toBeInTheDocument();
@@ -729,7 +734,7 @@ describe('금전출납부 패널 — 쪽 이동 중 상태(#1762)', () => {
     expect(screen.getByText('총 25건').closest('.opacity-60')).not.toBeNull();
 
     gate.open();
-    expect(await screen.findByText('장부 항목이 없습니다.')).toBeInTheDocument();
+    expect(await screen.findByText(NO_MATCH_SEMESTER)).toBeInTheDocument();
   });
 
   it('보정으로 떠난 쪽의 옛 빈 캐시로 돌아가 다시 받는 동안 빈 안내 대신 로딩을 보인다(#1762 댓글)', async () => {
@@ -745,7 +750,7 @@ describe('금전출납부 패널 — 쪽 이동 중 상태(#1762)', () => {
     await user.clear(within(dialog).getByLabelText('금액(원)'));
     await user.type(within(dialog).getByLabelText('금액(원)'), '5000');
     await user.type(within(dialog).getByLabelText('설명'), '지난 지출');
-    fireEvent.change(within(dialog).getByLabelText('거래일'), { target: { value: '2026-08-01' } });
+    fireEvent.change(within(dialog).getByLabelText('거래일'), { target: { value: SEMESTER_START } });
     await user.click(within(dialog).getByRole('button', { name: '등록' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(await screen.findByText('1 / 2')).toBeInTheDocument();
@@ -999,14 +1004,18 @@ describe('금전출납부 패널 — 이번 학기 기본 보기와 이월', () 
     expect(cards()).toEqual(FOUR_CARDS);
   });
 
-  it('제외 항목 숨기기를 켜도 네 칸', async () => {
+  it('제외 항목 숨기기를 켜도 네 칸이고 합계를 다시 부르지 않는다', async () => {
     const user = renderPanel();
     await seesCards(FOUR_CARDS);
+    // 새 합계를 받으면 옛 이월과 섞인다 — 부르면 드러나게 다른 금액으로 답한다.
+    semesterSummaryAnswer = () => json({ totalIncome: 1, totalExpense: 1, bookBalance: 0 });
     await user.click(screen.getByRole('button', { name: '제외 항목 숨기기' }));
 
+    expect(cards()).toEqual(FOUR_CARDS);
     expect(await screen.findByText('총 3건')).toBeInTheDocument();
-    await seesCards(FOUR_CARDS);
-    expect(carryoverRequests()).toHaveLength(1);
+    expect(cards()).toEqual(FOUR_CARDS);
+    expect(summaryRequests).toHaveLength(2);
+    expect(summaryRequests.some((query) => query.has('hideExcluded'))).toBe(false);
   });
 
   it.each<[string, Answer]>([
@@ -1171,16 +1180,162 @@ describe('금전출납부 패널 — 이번 학기 기본 보기와 이월', () 
     expect(await screen.findByText('총 4건')).toBeInTheDocument();
   });
 
-  it.each<[string, (user: UserEvent) => Promise<void>]>([
-    ['제외 항목을 숨겨서', (user) => user.click(screen.getByRole('button', { name: '제외 항목 숨기기' }))],
-    ['종류로 걸러서', (user) => user.click(screen.getByRole('button', { name: '수입' }))],
-  ])('%s 비었으면 적은 내역이 없다고 하지 않는다', async (_label, applyFilter) => {
+  it.each<{ name: string; applyFilter: (user: UserEvent) => Promise<unknown>; conditions: Record<string, string> }>([
+    {
+      name: '종류',
+      applyFilter: (user) => user.click(screen.getByRole('button', { name: '수입' })),
+      conditions: { entryType: 'INCOME' },
+    },
+    {
+      name: '분류',
+      applyFilter: (user) => user.selectOptions(screen.getByLabelText('카테고리 필터'), 'DINING'),
+      conditions: { categoryCode: 'DINING' },
+    },
+    {
+      name: '검색어',
+      applyFilter: (user) => user.type(screen.getByLabelText('장부 검색'), '버스'),
+      conditions: { keyword: '버스' },
+    },
+    {
+      name: '제외 항목 숨기기',
+      applyFilter: (user) => user.click(screen.getByRole('button', { name: '제외 항목 숨기기' })),
+      conditions: { hideExcluded: 'true' },
+    },
+  ])('이번 학기에서 $name 조건으로 비었으면 조건에 맞는 내역이 없다고 하고, [전체 기간 보기]는 그 조건을 남긴다', async ({ applyFilter, conditions }) => {
     serverEntries = serverEntries.filter((entry) => entry.id === 8);
     const user = renderPanel();
     await screen.findByText('총 1건');
     await applyFilter(user);
 
-    expect(await screen.findByText('장부 항목이 없습니다.')).toBeInTheDocument();
+    const emptyBox = (await screen.findByText(NO_MATCH_SEMESTER)).parentElement!;
     expect(screen.queryByText(EMPTY_SEMESTER)).not.toBeInTheDocument();
+    expect(screen.queryByText('장부 항목이 없습니다.')).not.toBeInTheDocument();
+
+    await user.click(within(emptyBox).getByRole('button', { name: '전체 기간 보기' }));
+    expect(screen.getByText('전체 기간')).toBeInTheDocument();
+    await waitFor(() => expect(conditionsOf(lastListRequest())).toEqual({ page: '0', size: '20', ...conditions }));
+  });
+
+  describe('지난 학기 날짜로 저장한 뒤', () => {
+    const MOVED_TOAST = '저장했어요. 이번 학기 이전 날짜라 전체 기간으로 바꿨어요.';
+    const dialogClosed = () => waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    async function registerExpense(user: UserEvent, date: string) {
+      await user.click(screen.getByRole('button', { name: '지출 등록' }));
+      const dialog = await screen.findByRole('dialog');
+      await user.clear(within(dialog).getByLabelText('금액(원)'));
+      await user.type(within(dialog).getByLabelText('금액(원)'), '5000');
+      await user.type(within(dialog).getByLabelText('설명'), '새 지출');
+      changeDate(within(dialog).getByLabelText('거래일'), date);
+      await user.click(within(dialog).getByRole('button', { name: '등록' }));
+      await dialogClosed();
+    }
+
+    async function editEntry(user: UserEvent, description: string, change: (dialog: HTMLElement) => unknown) {
+      const editButton = within(screen.getByText(description).closest('li')!).getByRole('button', { name: '수정' });
+      await user.click(editButton);
+      const dialog = await screen.findByRole('dialog');
+      await change(dialog);
+      await user.click(within(dialog).getByRole('button', { name: '수정' }));
+      await dialogClosed();
+      return editButton;
+    }
+
+    beforeEach(() => {
+      serverEntries = serverEntries.map((entry) => ({ ...entry, source: 'MANUAL' }));
+    });
+
+    it('등록하면 전체 기간으로 바꾸고 저장했다고 알린다 — 종류 조건은 남고 포커스는 누른 버튼으로', async () => {
+      const user = renderFeesPageOnCashbook();
+      await user.click(screen.getByRole('button', { name: '지출' }));
+      await screen.findByText('총 2건');
+
+      await registerExpense(user, '2026-08-30');
+
+      expect(await screen.findByText('새 지출')).toBeInTheDocument();
+      expect(screen.getByText('전체 기간')).toBeInTheDocument();
+      expect(startDate()).toHaveValue('');
+      expect(endDate()).toHaveValue('');
+      expect(conditionsOf(lastListRequest())).toEqual({ page: '0', size: '20', entryType: 'EXPENSE' });
+      expect(mockAddToast.mock.calls).toEqual([[MOVED_TOAST]]);
+      await waitFor(() => expect(screen.getByRole('button', { name: '지출 등록' })).toHaveFocus());
+    });
+
+    it('2쪽에서 거래일을 지난 학기로 고치면 전체 기간 1쪽으로 가고 포커스는 화면 제목으로', async () => {
+      serverEntries = Array.from({ length: 25 }, (_, index) =>
+        buildEntry(index + 1, { source: 'MANUAL', transactionDate: `2026-10-${String(index + 1).padStart(2, '0')}` }),
+      );
+      const user = renderFeesPageOnCashbook();
+      await goToSecondPage(user);
+
+      await editEntry(user, '항목 3', (dialog) => changeDate(within(dialog).getByLabelText('거래일'), DAY_BEFORE));
+
+      expect(await screen.findByText('1 / 2')).toBeInTheDocument();
+      expect(conditionsOf(lastListRequest())).toEqual({ page: '0', size: '20' });
+      expect(mockAddToast.mock.calls).toEqual([[MOVED_TOAST]]);
+      // 고친 행은 2쪽에 있다 — 눌렀던 버튼은 없다.
+      await waitFor(() => expect(screen.queryByText('항목 3')).not.toBeInTheDocument());
+      await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: '회비 관리' })).toHaveFocus());
+    });
+
+    it('다시 받기가 실패해 옛 행이 남아 있어도 포커스는 화면 제목으로 간다', async () => {
+      const user = renderFeesPageOnCashbook();
+      await screen.findByText('총 4건');
+      // 이번 학기 목록만 실패한다 — 저장 뒤에도 옛 목록이 남는다.
+      server.use(
+        http.get(CASHBOOK_URL, ({ request }) => {
+          const query = new URL(request.url).searchParams;
+          return query.has('from') ? failure() : answerList(query);
+        }),
+      );
+
+      await editEntry(user, '숙소 예약금', (dialog) => changeDate(within(dialog).getByLabelText('거래일'), DAY_BEFORE));
+
+      expect(await screen.findByText('총 8건')).toBeInTheDocument();
+      await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: '회비 관리' })).toHaveFocus());
+    });
+
+    it('분류를 고쳐 거른 목록에서 행이 빠져도 포커스가 화면 제목으로 간다', async () => {
+      const user = renderFeesPageOnCashbook();
+      await user.selectOptions(screen.getByLabelText('카테고리 필터'), 'MT');
+      await screen.findByText('총 1건');
+
+      await editEntry(user, '숙소 예약금', (dialog) =>
+        user.selectOptions(within(dialog).getByLabelText('카테고리'), 'DINING'),
+      );
+
+      expect(await screen.findByText(NO_MATCH_SEMESTER)).toBeInTheDocument();
+      expect(mockAddToast).not.toHaveBeenCalled();
+      await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: '회비 관리' })).toHaveFocus());
+    });
+
+    it('거래일이 이번 학기면 보기를 바꾸지 않고 포커스가 누른 수정 버튼으로 돌아간다', async () => {
+      const user = renderFeesPageOnCashbook();
+      await screen.findByText('총 4건');
+
+      const editButton = await editEntry(user, '숙소 예약금', (dialog) =>
+        changeDate(within(dialog).getByLabelText('거래일'), SEMESTER_START),
+      );
+
+      expect(startDate()).toHaveValue(SEMESTER_START);
+      expect(mockAddToast).not.toHaveBeenCalled();
+      await waitFor(() => expect(editButton).toHaveFocus());
+    });
+
+    it.each<[string, () => void, string, string]>([
+      ['직접 고른 기간', () => changeDate(startDate(), '2026-10-01'), '2026-10-01', ''],
+      ['종료일을 고른 이번 학기', () => changeDate(endDate(), '2026-12-31'), SEMESTER_START, '2026-12-31'],
+      ['전체 기간', () => changeDate(startDate(), ''), '', ''],
+    ])('%s을 보던 중이면 지난 학기 날짜로 등록해도 그대로 둔다', async (_label, pickPeriod, from, to) => {
+      const user = renderPanel();
+      await screen.findByText('총 4건');
+      pickPeriod();
+
+      await registerExpense(user, '2026-08-30');
+
+      expect(startDate()).toHaveValue(from);
+      expect(endDate()).toHaveValue(to);
+      expect(mockAddToast).not.toHaveBeenCalled();
+    });
   });
 });

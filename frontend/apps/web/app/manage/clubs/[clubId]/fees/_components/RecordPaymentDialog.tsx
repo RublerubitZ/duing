@@ -64,7 +64,7 @@ export function RecordPaymentDialog({
 
   // 제출 동기 가드 — isSubmitting·isPending 은 렌더 값이라 같은 순간 들어온 두 번째 제출(버튼을 거치지 않는 submit)을 못 막는다(#1608).
   const isSubmittingRef = useRef(false);
-  // 기록한 뒤 닫히면 누른 버튼은 곧 없어지거나 잠긴다 — 초점을 화면 제목으로 보낸다.
+  // 완납이면 누른 버튼이 없어지거나 잠긴다. 일부 납부면 버튼이 남지만, 기록한 뒤에는 늘 같은 자리(화면 제목)로 초점을 보낸다.
   const isRecordedRef = useRef(false);
 
   const onSubmit = (formData: RecordPaymentInput) => {

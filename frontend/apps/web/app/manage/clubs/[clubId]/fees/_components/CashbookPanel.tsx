@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useMemo, useState, type RefObject } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react';
 
 import {
   useCashbookEntriesQuery,
@@ -54,9 +54,12 @@ export function CashbookPanel({ clubId, today = todayKstDateString(new Date()), 
   const [page, setPage] = useState(0);
   const [registerType, setRegisterType] = useState<CashbookEntryType | null>(null);
   const [editTarget, setEditTarget] = useState<CashbookEntry | null>(null);
+  // 수정 창을 연 버튼 — 저장한 항목이 지금 보기에서 빠지면 행과 함께 사라진다.
+  const editButtonRef = useRef<HTMLButtonElement | null>(null);
   // 삭제는 되돌릴 수 없다 — 확인받는 동안 대상 항목을 들고 있는다.
   const [deleteTarget, setDeleteTarget] = useState<CashbookEntry | null>(null);
 
+  // 제외 항목 숨기기는 목록 조건에만 붙인다 — 서버의 합계는 늘 제외 항목을 뺀다. 합계에도 붙이면 누를 때 합계만 새로 받아 옛 이월과 섞인다.
   const filterParams = useMemo(
     () => ({
       ...(typeFilter !== 'ALL' ? { entryType: typeFilter } : {}),
@@ -64,9 +67,8 @@ export function CashbookPanel({ clubId, today = todayKstDateString(new Date()), 
       ...(fromDate ? { from: fromDate } : {}),
       ...(toDate ? { to: toDate } : {}),
       ...(keyword.trim() ? { keyword: keyword.trim() } : {}),
-      ...(hideExcluded ? { hideExcluded: true } : {}),
     }),
-    [typeFilter, categoryFilter, fromDate, toDate, keyword, hideExcluded],
+    [typeFilter, categoryFilter, fromDate, toDate, keyword],
   );
 
   // page 는 목록 요청에만 붙인다 — 합계는 조건 전체를 세므로 페이지를 넘겨도 다시 부르지 않는다.
@@ -77,7 +79,7 @@ export function CashbookPanel({ clubId, today = todayKstDateString(new Date()), 
     isFetchedAfterMount,
     isPlaceholderData,
     refetch: refetchEntries,
-  } = useCashbookEntriesQuery(clubId, { ...filterParams, page, size: PAGE_SIZE });
+  } = useCashbookEntriesQuery(clubId, { ...filterParams, ...(hideExcluded ? { hideExcluded: true } : {}), page, size: PAGE_SIZE });
   const {
     data: summary,
     isSuccess: isSummaryLoaded,
@@ -87,7 +89,7 @@ export function CashbookPanel({ clubId, today = todayKstDateString(new Date()), 
 
   const isAllTime = fromDate === '' && toDate === '';
   const isSemester = fromDate === semesterStart && toDate === '';
-  // 다른 조건으로 거른 합계에 이월을 더하면 맞지 않는다. 제외 항목 숨기기는 목록만 거른다 — 합계는 늘 제외 항목을 뺀 값이다.
+  // 다른 조건으로 거른 합계에 이월을 더하면 맞지 않는다.
   const hasCarryover = isSemester && typeFilter === 'ALL' && categoryFilter === 'ALL' && keyword.trim() === '';
   const carryoverQuery = useCashbookSummaryQuery(clubId, { to: dayBeforeSemester(today) }, { enabled: hasCarryover });
   // 다시 받기가 실패해도 옛 값은 남는다 — 새 값과 섞어 셈하지 않게 둘 다 성공했을 때만 잔액을 말한다.
@@ -126,12 +128,24 @@ export function CashbookPanel({ clubId, today = todayKstDateString(new Date()), 
   const markRetry = useRetrySuccessFocus(headingRef, isRetryShown, isRetrying);
   const { status: retryFailedStatus, markRetryPressed } = useRetryFailedStatus(isRetrying, isRetryShown);
 
-  /** 시작일만 채운다(빈 값이면 전체 기간). 누른 버튼은 사라진다. */
+  /** 시작일만 채운다(빈 값이면 전체 기간). */
   const showFrom = (startDate: string) => {
     setFromDate(startDate);
     setToDate('');
     setPage(0);
+  };
+  /** 기간 버튼 — 누르면 사라지므로 포커스를 옮긴다. */
+  const pressPeriod = (startDate: string) => {
+    showFrom(startDate);
     headingRef?.current?.focus({ preventScroll: true });
+  };
+
+  const onSaved = (transactionDate: string) => {
+    if (!isSemester || transactionDate >= semesterStart) return;
+    // 이번 학기 목록에는 없는 날짜다 — 안 적힌 줄 알고 또 적지 않게 전체 기간으로 바꾸고 알린다.
+    showFrom('');
+    editButtonRef.current = null;
+    addToast('저장했어요. 이번 학기 이전 날짜라 전체 기간으로 바꿨어요.');
   };
 
   const onDelete = (entry: CashbookEntry) => {
@@ -165,12 +179,12 @@ export function CashbookPanel({ clubId, today = todayKstDateString(new Date()), 
         detail={isSemester && <SemesterSpan today={today} />}
       >
         {!isAllTime && (
-          <button type="button" onClick={() => showFrom('')} className={viewButtonCls}>
+          <button type="button" onClick={() => pressPeriod('')} className={viewButtonCls}>
             전체 기간 보기
           </button>
         )}
         {!isSemester && (
-          <button type="button" onClick={() => showFrom(semesterStart)} className={viewButtonCls}>
+          <button type="button" onClick={() => pressPeriod(semesterStart)} className={viewButtonCls}>
             이번 학기로
           </button>
         )}
@@ -322,12 +336,14 @@ export function CashbookPanel({ clubId, today = todayKstDateString(new Date()), 
         </div>
       ) : entryPage.content.length === 0 ? (
         <div className="rounded-xl border border-dashed border-line px-6 py-12 text-center">
-          {hasCarryover && !hideExcluded ? (
+          {isSemester ? (
             <>
-              <p className="text-sm text-charcoal-2">이번 학기에 적은 내역이 아직 없어요.</p>
+              <p className="text-sm text-charcoal-2">
+                {hasCarryover && !hideExcluded ? '이번 학기에 적은 내역이 아직 없어요.' : '이번 학기에는 조건에 맞는 내역이 없어요.'}
+              </p>
               <button
                 type="button"
-                onClick={() => showFrom('')}
+                onClick={() => pressPeriod('')}
                 className="mt-3 rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:bg-graysoft max-md:min-h-11 max-md:px-4"
               >
                 전체 기간 보기
@@ -389,7 +405,16 @@ export function CashbookPanel({ clubId, today = todayKstDateString(new Date()), 
                   >
                     {entry.excluded ? '복원' : '제외'}
                   </button>
-                  <button type="button" onClick={() => setEditTarget(entry)} className="rounded-md border border-line px-2.5 py-1 text-xs font-semibold text-charcoal-2 transition-colors hover:bg-graysoft max-md:min-h-11 max-md:min-w-11">수정</button>
+                  <button
+                    type="button"
+                    onClick={(event) => {
+                      editButtonRef.current = event.currentTarget;
+                      setEditTarget(entry);
+                    }}
+                    className="rounded-md border border-line px-2.5 py-1 text-xs font-semibold text-charcoal-2 transition-colors hover:bg-graysoft max-md:min-h-11 max-md:min-w-11"
+                  >
+                    수정
+                  </button>
                   {entry.source === 'MANUAL' && (
                     <button type="button" onClick={() => setDeleteTarget(entry)} disabled={deleteEntry.isPending} className="rounded-md border border-line px-2.5 py-1 text-xs font-semibold text-danger transition-colors hover:bg-danger/5 disabled:opacity-50 max-md:min-h-11 max-md:min-w-11">삭제</button>
                   )}
@@ -437,10 +462,21 @@ export function CashbookPanel({ clubId, today = todayKstDateString(new Date()), 
       )}
 
       {registerType && (
-        <CashbookEntryDialog clubId={clubId} entryType={registerType} onClose={() => setRegisterType(null)} />
+        <CashbookEntryDialog clubId={clubId} entryType={registerType} onSaved={onSaved} onClose={() => setRegisterType(null)} />
       )}
       {editTarget && (
-        <CashbookEntryDialog clubId={clubId} entryType={editTarget.entryType} entry={editTarget} onClose={() => setEditTarget(null)} />
+        <CashbookEntryDialog
+          clubId={clubId}
+          entryType={editTarget.entryType}
+          entry={editTarget}
+          onSaved={onSaved}
+          onCloseAutoFocus={(event) => {
+            if (editButtonRef.current?.isConnected) return;
+            event.preventDefault();
+            headingRef?.current?.focus({ preventScroll: true });
+          }}
+          onClose={() => setEditTarget(null)}
+        />
       )}
 
       <ConfirmDialog
