@@ -48,6 +48,8 @@ import java.time.ZoneId;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -59,7 +61,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 /**
  * 총동연 회비 감사 상세 탭(정책·청구·납부·계좌) 검증.
  *
- * <p>날짜는 전부 오늘 기준 상대값이다 — 절대 날짜를 박으면 그 날이 지나는 순간 CI 가 깨진다.
+ * <p>날짜는 오늘 기준 상대값이다 — 절대 날짜를 박으면 그 날이 지나는 순간 CI 가 깨진다.
+ * 조회 기간을 직접 넘기고 마감일 파생값을 보지 않는 정책 기간 테스트만 절대 날짜를 쓴다.
  * 연체 케이스도 status 는 PENDING 인 채로 시드한다(OverdueBillJob 이 돌지 않은 상태 재현) —
  * 미납/연체는 저장된 status 가 아니라 마감일 파생이라는 것이 이 API 의 핵심 규칙이다.
  */
@@ -339,6 +342,42 @@ class AdminFeeAuditDetailTest extends IntegrationTestBase {
         assertThat(response.getDouble("data.find { it.name == '지난 학기 정책' }.paymentRate")).isZero();
     }
 
+    @ParameterizedTest(name = "{0} → 월 {1}건 · 연 {2}건")
+    @CsvSource({
+            "page=0, 1, 1", // 기간 없음
+            "to=2027-02-28, 1, 0",
+            "from=2027-03-01, 0, 1",
+            "from=2028-01-01, 0, 0"
+    })
+    @DisplayName("기간 안에 청구가 없는 정책도 0건으로 목록에 남고, 한 정책의 청구가 다른 정책에 섞이지 않는다")
+    void policyWithoutBillInPeriodStaysWithZeroCount(String period, long monthlyBillCount, long yearlyBillCount) {
+        Long clubId = activeClub("감사정책동아리").getId();
+        Long memberId = saveUser("20270001", "최두잉").getId();
+        Long monthlyPolicyId = savePolicy(clubId, "월 회비", 10_000L, true);
+        Long yearlyPolicyId = savePolicy(clubId, "연 회비", 10_000L, true);
+        savePolicy(clubId, "발행한 적 없는 정책", 10_000L, true);
+        saveBill(clubId, memberId, monthlyPolicyId, 10_000L,
+                LocalDate.of(2027, 1, 1), LocalDate.of(2027, 1, 31), LocalDate.of(2027, 1, 31), FeeStatus.PENDING);
+        saveBill(clubId, memberId, monthlyPolicyId, 10_000L,
+                LocalDate.of(2027, 3, 1), LocalDate.of(2027, 3, 31), LocalDate.of(2027, 3, 31), FeeStatus.CANCELLED);
+        saveBill(clubId, memberId, yearlyPolicyId, 10_000L,
+                LocalDate.of(2027, 1, 1), LocalDate.of(2027, 12, 31), LocalDate.of(2027, 3, 31), FeeStatus.PAID);
+
+        JsonPath response = RestAssured.given()
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                .when().get(POLICIES_PATH + "?" + period, clubId)
+                .then().statusCode(HttpStatus.OK.value())
+                .extract().jsonPath();
+
+        // 최근 생성순이라 만든 순서의 역순이다.
+        assertThat(response.getList("data.name"))
+                .containsExactly("발행한 적 없는 정책", "연 회비", "월 회비");
+        assertThat(response.getList("data.billCount", Long.class))
+                .containsExactly(0L, yearlyBillCount, monthlyBillCount);
+        assertThat(response.getList("data.paidCount", Long.class))
+                .containsExactly(0L, yearlyBillCount, 0L);
+    }
+
     @Test
     @DisplayName("존재하지 않는 동아리의 하위 탭은 빈 결과가 아니라 404 이고 열람 감사도 남지 않는다")
     void missingClubSubResourceReturnsNotFound() {
@@ -400,8 +439,14 @@ class AdminFeeAuditDetailTest extends IntegrationTestBase {
     private Long saveBill(Long clubId, Long userId, Long policyId, long amount,
                           LocalDate dueDate, FeeStatus status) {
         LocalDate billingStartDate = dueDate.minusDays(30);
+        return saveBill(clubId, userId, policyId, amount,
+                billingStartDate, billingStartDate.plusDays(29), dueDate, status);
+    }
+
+    private Long saveBill(Long clubId, Long userId, Long policyId, long amount, LocalDate billingStartDate,
+                          LocalDate billingEndDate, LocalDate dueDate, FeeStatus status) {
         FeeBill bill = FeeBill.issue(clubId, userId, policyId, amount, billingStartDate.toString(),
-                billingStartDate, billingStartDate.plusDays(29), dueDate);
+                billingStartDate, billingEndDate, dueDate);
         if (status == FeeStatus.CANCELLED) {
             bill.cancel();
         } else {

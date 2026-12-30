@@ -32,12 +32,14 @@ import io.restassured.path.json.JsonPath;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.Instant;
-import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -49,7 +51,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 /**
  * 총동연 회비 감사 목록·대시보드·상세 KPI 검증.
  *
- * <p>날짜는 전부 오늘 기준 상대값이다 — 절대 날짜를 박으면 그 날이 지나는 순간 CI 가 깨진다.
+ * <p>날짜는 오늘 기준 상대값이다 — 절대 날짜를 박으면 그 날이 지나는 순간 CI 가 깨진다.
+ * 조회 기간을 직접 넘기고 마감일 파생값을 보지 않는 학기 경계 테스트만 절대 날짜를 쓴다.
  * 연체 판정은 저장된 status 가 아니라 마감일 파생이라, 연체 케이스도 status 는 PENDING 인 채로 시드한다
  * (OverdueBillJob 이 돌지 않은 상태를 그대로 재현).
  */
@@ -188,19 +191,103 @@ class AdminFeeAuditClubsTest extends IntegrationTestBase {
     }
 
     @Test
-    @DisplayName("기간은 청구 발행일 기준이라 어제 발행된 청구는 오늘부터 조회하면 집계에서 빠진다")
-    void periodFilterCutsBillsByIssuedDate() {
-        LocalDate today = LocalDate.now(SEOUL);
-        backdateBillsByOneDay(betaClubId);
+    @DisplayName("기간은 청구 기간 시작일 기준이라, 오늘 발행했어도 시작일이 구간보다 앞선 청구는 집계에서 빠진다")
+    void periodFilterCutsBillsByBillingStartDate() {
+        LocalDate laterStartDate = LocalDate.now(SEOUL).minusDays(30);
 
-        JsonPath fromToday = searchClubs("q", "감사베타동아리", "from", today.toString());
-        assertThat(fromToday.getLong("data.content[0].billCount")).isZero();
-        assertThat(fromToday.getLong("data.content[0].totalBilled")).isZero();
-        assertThat(fromToday.getLong("data.content[0].unpaidMemberCount")).isZero();
+        JsonPath fromNextDay = searchClubs("q", "감사베타동아리", "from", laterStartDate.plusDays(1).toString());
+        assertThat(fromNextDay.getLong("data.content[0].billCount")).isZero();
+        assertThat(fromNextDay.getLong("data.content[0].totalBilled")).isZero();
+        assertThat(fromNextDay.getLong("data.content[0].unpaidMemberCount")).isZero();
 
-        JsonPath fromYesterday = searchClubs("q", "감사베타동아리", "from", today.minusDays(1).toString());
-        assertThat(fromYesterday.getLong("data.content[0].billCount")).isEqualTo(2L);
-        assertThat(fromYesterday.getLong("data.content[0].totalBilled")).isEqualTo(20_000L);
+        JsonPath fromStartDate = searchClubs("q", "감사베타동아리", "from", laterStartDate.toString());
+        assertThat(fromStartDate.getLong("data.content[0].billCount")).isEqualTo(1L);
+        assertThat(fromStartDate.getLong("data.content[0].totalBilled")).isEqualTo(10_000L);
+        assertThat(fromStartDate.getLong("data.content[0].unpaidMemberCount")).isEqualTo(1L);
+    }
+
+    @Test
+    @DisplayName("2월 20일에 발행한 3월 1일 시작 청구는 목록·현황·상세·정책·청구 탭 모두에서 1학기에 들고 전년도 2학기에는 없다")
+    void billIssuedBeforeSemesterBelongsToSemesterItStartsIn() {
+        // 전체 현황은 모든 동아리를 합산하므로, 다른 시드 청구가 언제 돌려도 앞 학기에 남도록 다음 해 3/1 로 잡는다.
+        LocalDate semesterStart = LocalDate.of(LocalDate.now(SEOUL).getYear() + 1, 3, 1);
+        Club semesterClub = activeClub("감사학기동아리");
+        Long clubId = semesterClub.getId();
+        User member = userRepository.save(UserFixture.unique());
+        clubMemberRepository.save(ClubMember.asLeader(semesterClub, member));
+        FeeBill semesterBill = saveBill(clubId, member.getId(), saveActivePolicy(clubId), 50_000L,
+                semesterStart, semesterStart.plusMonths(6).minusDays(1), semesterStart.plusDays(30),
+                FeeStatus.PARTIAL_PAID);
+        saveActivePayment(semesterBill.getId(), 20_000L, member.getId());
+        markIssuedOn(semesterBill.getId(), semesterStart.withMonth(2).withDayOfMonth(20));
+
+        String thisSemester = "from=" + semesterStart;
+        assertThat(billCountsByScreen(clubId, thisSemester))
+                .allSatisfy((screen, billCount) -> assertThat(billCount).as(screen).isEqualTo(1L));
+        assertClubAmounts(clubId, thisSemester, 50_000L, 20_000L, 1L);
+        JsonPath dashboard = fetch(DASHBOARD_PATH + "?" + thisSemester);
+        assertThat(dashboard.getLong("data.totalBilled")).isEqualTo(50_000L);
+        assertThat(dashboard.getLong("data.totalPaid")).isEqualTo(20_000L);
+        assertThat(dashboard.getLong("data.totalOutstanding")).isEqualTo(30_000L);
+
+        String untilPreviousSemester = "to=" + semesterStart.minusDays(1);
+        assertThat(billCountsByScreen(clubId, untilPreviousSemester))
+                .allSatisfy((screen, billCount) -> assertThat(billCount).as(screen).isZero());
+        assertClubAmounts(clubId, untilPreviousSemester, 0L, 0L, 0L);
+        // 남는 것은 알파·베타 시드뿐이다(dashboardSumsEveryClub 과 같은 합계).
+        JsonPath previousDashboard = fetch(DASHBOARD_PATH + "?" + untilPreviousSemester);
+        assertThat(previousDashboard.getLong("data.totalBilled")).isEqualTo(50_000L);
+        assertThat(previousDashboard.getLong("data.totalPaid")).isEqualTo(10_000L);
+        assertThat(previousDashboard.getLong("data.totalOutstanding")).isEqualTo(40_000L);
+    }
+
+    @ParameterizedTest(name = "{0} → {1}건")
+    @CsvSource({
+            "page=0, 4", // 기간 없음
+            "from=2026-09-01&to=2027-02-28, 1",
+            "from=2027-03-01&to=2027-08-31, 2",
+            "from=2027-09-01&to=2028-02-29, 1",
+            "to=2027-02-28, 1",
+            "from=2027-03-01, 3",
+            "from=2027-01-15&to=2027-03-01, 2"
+    })
+    @DisplayName("같은 기간이면 목록·상세·정책 합계·청구 탭의 청구 건수가 서로 같다")
+    void everyScreenCountsSameBillsForSamePeriod(String period, long expectedBillCount) {
+        Club semesterClub = activeClub("감사학기동아리");
+        Long clubId = semesterClub.getId();
+        Long memberId = userRepository.save(UserFixture.unique()).getId();
+        Long monthlyPolicyId = saveActivePolicy(clubId);
+        Long semesterPolicyId = saveActivePolicy(clubId);
+        Long yearlyPolicyId = saveActivePolicy(clubId);
+        saveBillWithPeriod(clubId, memberId, monthlyPolicyId, "2027-01-01", "2027-01-31", FeeStatus.PENDING);
+        saveBillWithPeriod(clubId, memberId, yearlyPolicyId, "2027-01-01", "2027-12-31", FeeStatus.PENDING);
+        saveBillWithPeriod(clubId, memberId, semesterPolicyId, "2027-03-01", "2027-08-31", FeeStatus.PAID);
+        saveBillWithPeriod(clubId, memberId, semesterPolicyId, "2027-09-01", "2028-02-29", FeeStatus.PENDING);
+        saveBillWithPeriod(clubId, memberId, monthlyPolicyId, "2027-03-01", "2027-03-31", FeeStatus.CANCELLED);
+
+        assertThat(billCountsByScreen(clubId, period))
+                .allSatisfy((screen, billCount) -> assertThat(billCount).as(screen).isEqualTo(expectedBillCount));
+    }
+
+    @ParameterizedTest(name = "{0} → {1}건")
+    @CsvSource({
+            "from=2026-09-01&to=2027-02-28, 0",
+            "from=2027-03-01&to=2027-08-31, 1",
+            "from=2027-09-01&to=2028-02-29, 0"
+    })
+    @DisplayName("연 회비 청구와 그 납부액은 그해 1학기에만 들고 앞뒤 2학기에는 없다")
+    void yearlyBillBelongsOnlyToFirstSemester(String period, long expectedBillCount) {
+        Club yearlyClub = activeClub("감사연회비동아리");
+        Long clubId = yearlyClub.getId();
+        Long memberId = userRepository.save(UserFixture.unique()).getId();
+        FeeBill yearlyBill = saveBillWithPeriod(clubId, memberId, saveActivePolicy(clubId),
+                "2027-01-01", "2027-12-31", FeeStatus.PARTIAL_PAID);
+        saveActivePayment(yearlyBill.getId(), 4_000L, memberId);
+
+        assertThat(billCountsByScreen(clubId, period))
+                .allSatisfy((screen, billCount) -> assertThat(billCount).as(screen).isEqualTo(expectedBillCount));
+        assertClubAmounts(clubId, period,
+                expectedBillCount * 10_000L, expectedBillCount * 4_000L, expectedBillCount);
     }
 
     @Test
@@ -274,6 +361,47 @@ class AdminFeeAuditClubsTest extends IntegrationTestBase {
                 .extract().jsonPath();
     }
 
+    private JsonPath fetch(String pathWithQuery) {
+        return RestAssured.given()
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                .when().get(pathWithQuery)
+                .then().statusCode(HttpStatus.OK.value())
+                .extract().jsonPath();
+    }
+
+    /** 같은 기간에 화면마다 센 청구 건수. 상세 KPI 와 청구 탭은 취소 청구를 함께 세므로 빼서 맞춘다. */
+    private Map<String, Long> billCountsByScreen(Long clubId, String period) {
+        String clubPath = LIST_PATH + "/" + clubId;
+        JsonPath detail = fetch(clubPath + "?" + period);
+        // PageImpl 은 덜 찬 첫 쪽에서 건수 쿼리 결과를 버린다 — 한 쪽을 1건으로 채워야 건수 쿼리가 검증된다.
+        String singleRowPage = clubPath + "/bills?size=1&" + period;
+        return Map.of(
+                "목록", fetch(LIST_PATH + "?" + period)
+                        .getLong("data.content.find { it.clubId == " + clubId + " }.billCount"),
+                "상세", detail.getLong("data.billCount") - detail.getLong("data.cancelledCount"),
+                "정책 합계", fetch(clubPath + "/policies?" + period).getLong("data.billCount.sum()"),
+                "청구 탭 행", (long) fetch(clubPath + "/bills?" + period)
+                        .getList("data.content.findAll { it.status != 'CANCELLED' }").size(),
+                "청구 탭 전체 건수", fetch(singleRowPage).getLong("data.totalElements")
+                        - fetch(singleRowPage + "&filter=CANCELLED").getLong("data.totalElements"));
+    }
+
+    /** 목록과 상세가 같은 금액을 보이는지까지 함께 본다. 미납 인원은 목록에만 있다. */
+    private void assertClubAmounts(Long clubId, String period, long totalBilled, long totalPaid,
+                                   long unpaidMemberCount) {
+        String listRow = "data.content.find { it.clubId == " + clubId + " }";
+        JsonPath list = fetch(LIST_PATH + "?" + period);
+        assertThat(list.getLong(listRow + ".totalBilled")).isEqualTo(totalBilled);
+        assertThat(list.getLong(listRow + ".totalPaid")).isEqualTo(totalPaid);
+        assertThat(list.getLong(listRow + ".outstanding")).isEqualTo(totalBilled - totalPaid);
+        assertThat(list.getLong(listRow + ".unpaidMemberCount")).isEqualTo(unpaidMemberCount);
+
+        JsonPath detail = fetch(LIST_PATH + "/" + clubId + "?" + period);
+        assertThat(detail.getLong("data.totalBilled")).isEqualTo(totalBilled);
+        assertThat(detail.getLong("data.totalPaid")).isEqualTo(totalPaid);
+        assertThat(detail.getLong("data.outstanding")).isEqualTo(totalBilled - totalPaid);
+    }
+
     private String tokenOf(User user) {
         return jwtTokenProvider.createToken(user.getId(), user.getRole().name());
     }
@@ -299,8 +427,20 @@ class AdminFeeAuditClubsTest extends IntegrationTestBase {
 
     private FeeBill saveBill(Long clubId, Long userId, Long policyId, long amount,
                              LocalDate billingStartDate, LocalDate dueDate, FeeStatus status) {
+        return saveBill(clubId, userId, policyId, amount,
+                billingStartDate, billingStartDate.plusDays(29), dueDate, status);
+    }
+
+    private FeeBill saveBillWithPeriod(Long clubId, Long userId, Long policyId,
+                                       String billingStartDate, String billingEndDate, FeeStatus status) {
+        return saveBill(clubId, userId, policyId, 10_000L, LocalDate.parse(billingStartDate),
+                LocalDate.parse(billingEndDate), LocalDate.parse(billingEndDate), status);
+    }
+
+    private FeeBill saveBill(Long clubId, Long userId, Long policyId, long amount, LocalDate billingStartDate,
+                             LocalDate billingEndDate, LocalDate dueDate, FeeStatus status) {
         FeeBill bill = FeeBill.issue(clubId, userId, policyId, amount, billingStartDate.toString(),
-                billingStartDate, billingStartDate.plusDays(29), dueDate);
+                billingStartDate, billingEndDate, dueDate);
         if (status == FeeStatus.CANCELLED) {
             bill.cancel();
         } else {
@@ -321,12 +461,9 @@ class AdminFeeAuditClubsTest extends IntegrationTestBase {
         paymentRepository.save(payment);
     }
 
-    /**
-     * created_at 은 JPA 감사 필드라 시드 시점(현재)으로 박힌다. 기간 경계를 검증하려면 뒤로 밀어야 하는데,
-     * 이 컬럼은 JVM 존 벽시계 규약이므로 존을 지정하지 않은 now() 로 계산해야 조회 경계와 규약이 맞는다.
-     */
-    private void backdateBillsByOneDay(Long clubId) {
-        jdbcTemplate.update("UPDATE fee_bill SET created_at = ? WHERE club_id = ?",
-                Timestamp.valueOf(LocalDateTime.now().minusDays(1)), clubId);
+    /** created_at 은 JPA 감사 필드라 시드 시점으로 박힌다. 정오로 두어 JVM 존이 달라도 날짜가 바뀌지 않는다. */
+    private void markIssuedOn(Long feeBillId, LocalDate issuedDate) {
+        jdbcTemplate.update("UPDATE fee_bill SET created_at = ? WHERE id = ?",
+                Timestamp.valueOf(issuedDate.atTime(12, 0)), feeBillId);
     }
 }

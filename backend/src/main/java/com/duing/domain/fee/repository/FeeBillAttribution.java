@@ -8,7 +8,7 @@ import java.time.LocalDate;
  * 청구를 어느 기간으로 셀지 정하는 귀속일 조건. 귀속일 = 청구 기간 시작일, 단 연 회비(1/1~같은 해 12/31)는 그해 3/1.
  *
  * <p>연 회비를 1/1 로 세면 전년도 2학기에 잡힌다. 청구에는 정책 종류가 없어, 정책을 조인하지 않고 청구 자신의 날짜로만 판정한다.
- * 값이 없으면 null(조건 없음)을 돌려준다.
+ * 값이 없으면 null(조건 없음)을 돌려준다. WHERE 와 LEFT JOIN 의 ON 절 양쪽에서 쓰므로 {@code where(...)}·{@code .and(...)} 의 인자로만 넘긴다.
  */
 final class FeeBillAttribution {
 

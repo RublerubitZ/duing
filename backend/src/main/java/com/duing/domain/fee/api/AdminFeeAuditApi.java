@@ -49,7 +49,7 @@ public interface AdminFeeAuditApi {
 
     @Operation(summary = "회비 감사 동아리 목록 (ADMIN)",
             description = "전 동아리 회비 현황. q 는 동아리명 부분 일치(대소문자 무시), usage 생략 시 전체. "
-                    + "from/to(KST 날짜, to 포함)는 청구 발행일 기준으로 집계 범위를 자르며, "
+                    + "from/to(KST 날짜, to 포함)는 청구 기간 시작일 기준(연 회비는 그해 3월 1일)으로 집계 범위를 자르며, "
                     + "수납액은 그 범위에 든 청구의 납부 합계라 납부 시점이 기간 밖이어도 포함된다. "
                     + "집계에서 취소 청구·정정 납부는 제외된다. 기본 정렬은 미수금 많은 순. "
                     + "목록에는 운영 중(ACTIVE)·비활성(INACTIVE) 동아리만 실린다 — "
@@ -102,8 +102,8 @@ public interface AdminFeeAuditApi {
 
     @Operation(summary = "회비 감사 정책 목록 (ADMIN)",
             description = "동아리의 회비 정책 전부를 반환한다 — 비활성 정책도 감사 대상이라 함께 실린다. "
-                    + "납부율은 그 정책으로 기간 내 발행된 청구(취소 제외) 중 완납 비율이며, "
-                    + "기간 내 발행 청구가 없으면 0 이다. 최근 생성순으로 정렬한다.")
+                    + "납부율은 그 정책의 청구(취소 제외) 중 기간에 든 것의 완납 비율이며, "
+                    + "기간은 청구 기간 시작일 기준(연 회비는 그해 3월 1일)이고 기간에 든 청구가 없으면 0 이다. 최근 생성순으로 정렬한다.")
     @GetMapping("/admin/fees/{clubId}/policies")
     ResponseEntity<ApiResponse<List<AdminFeePolicyResponse>>> getFeePolicies(
             @Parameter(description = "조회 대상 동아리 ID", required = true)
@@ -119,7 +119,7 @@ public interface AdminFeeAuditApi {
                     + "미납(UNPAID)과 연체(OVERDUE)는 마감일로 갈리며 마감 당일은 아직 미납이다. "
                     + "응답의 status 는 DB 원본이고 overdue 는 같은 기준으로 계산한 파생 값이라, "
                     + "연체 전이 배치가 늦어 status 가 PENDING 인 청구도 연체로 표시할 수 있다. "
-                    + "q 는 회원명 부분 일치 또는 학번 앞자리 일치이고, 기간은 청구 발행일 기준이다. "
+                    + "q 는 회원명 부분 일치 또는 학번 앞자리 일치이고, 기간은 청구 기간 시작일 기준(연 회비는 그해 3월 1일)이다. "
                     + "탈퇴 회원의 청구는 이름·학번 없이, 삭제된 정책의 청구는 정책명 없이 실린다.")
     @GetMapping("/admin/fees/{clubId}/bills")
     ResponseEntity<ApiResponse<PageResponse<AdminFeeBillRowResponse>>> searchFeeBills(
@@ -130,9 +130,9 @@ public interface AdminFeeAuditApi {
             @RequestParam(required = false) AdminFeeBillFilter filter,
             @Parameter(description = "검색어 (회원명 부분 일치 또는 학번 앞자리). 생략 가능")
             @RequestParam(required = false) String q,
-            @Parameter(description = "발행 시작일 (KST, 포함). 생략하면 전체 기간", example = "2026-03-01")
+            @Parameter(description = "청구 기간 시작일의 하한 (KST, 포함). 생략하면 전체 기간", example = "2026-03-01")
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
-            @Parameter(description = "발행 종료일 (KST, 당일 포함). 생략하면 전체 기간", example = "2026-08-31")
+            @Parameter(description = "청구 기간 시작일의 상한 (KST, 당일 포함). 생략하면 전체 기간", example = "2026-08-31")
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             @Parameter(description = "정렬 기준. LATEST=최근 발행순(기본), DUE=마감 임박순, AMOUNT=청구액 큰 순",
                     example = "LATEST")
