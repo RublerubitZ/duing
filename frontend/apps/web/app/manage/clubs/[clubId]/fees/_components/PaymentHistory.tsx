@@ -9,6 +9,7 @@ import { cn } from '@/app/_lib/cn';
 import { ConfirmDialog } from '@/app/_components/ConfirmDialog';
 import { ListLoadError } from '@/app/_components/ListLoadError';
 import { useToast } from '@/app/_components/toast/ToastProvider';
+import { useFormModalClose } from '@/app/_lib/useFormModalClose';
 import { useLoadFailure } from '@/app/_lib/useLoadFailure';
 import { Dialog } from '@/components/ui/dialog';
 
@@ -168,6 +169,13 @@ function VoidPaymentConfirm({
     return () => onVoidingChange(false);
   }, [voiding, onVoidingChange]);
 
+  const { requestClose, closeDialogs } = useFormModalClose({
+    isDirty: reason.trim() !== '',
+    isSaving: voiding,
+    onClose,
+    isRadixDialog: true,
+  });
+
   const confirmVoid = () => {
     isRequestedRef.current = true;
     const trimmedReason = reason.trim();
@@ -189,45 +197,48 @@ function VoidPaymentConfirm({
   };
 
   return (
-    <ConfirmDialog
-      open
-      title="납부 기록 취소"
-      description={
-        <>
-          <span className="font-medium text-ink">{formatWon(payment.amount)}</span> 납부 기록을
-          취소할까요? 취소하면 청구 잔액과 수납 현황이 다시 계산됩니다.
-        </>
-      }
-      confirmLabel="기록 취소"
-      cancelLabel="닫기"
-      isPending={voidPayment.isPending}
-      busyLabel="납부 기록 취소 중"
-      // 사유 칸이 첫 초점을 받으면 모바일에서 키보드가 곧바로 올라와 버튼을 가릴 수 있다 — 창이 받는다.
-      onOpenAutoFocus={(event) => {
-        event.preventDefault();
-        if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus();
-      }}
-      onCloseAutoFocus={(event) => {
-        if (!isRequestedRef.current) return;
-        event.preventDefault();
-        titleRef.current?.focus({ preventScroll: true });
-      }}
-      onConfirm={confirmVoid}
-      onCancel={onClose}
-    >
-      <div>
-        <label htmlFor="void-reason" className="mb-1.5 block text-sm font-semibold text-ink">
-          취소 사유 (선택)
-        </label>
-        <input
-          id="void-reason"
-          type="text"
-          value={reason}
-          onChange={(event) => setReason(event.target.value)}
-          placeholder="예: 중복 기록"
-          className="w-full rounded-md border border-field px-4 py-2.5 text-sm outline-none transition-colors placeholder:text-charcoal-3 focus-visible:border-ink focus-visible:ring-1 focus-visible:ring-ink max-md:min-h-11"
-        />
-      </div>
-    </ConfirmDialog>
+    <>
+      <ConfirmDialog
+        open
+        title="납부 기록 취소"
+        description={
+          <>
+            <span className="font-medium text-ink">{formatWon(payment.amount)}</span> 납부 기록을
+            취소할까요? 취소하면 청구 잔액과 수납 현황이 다시 계산됩니다.
+          </>
+        }
+        confirmLabel="기록 취소"
+        cancelLabel="닫기"
+        isPending={voidPayment.isPending}
+        busyLabel="납부 기록 취소 중"
+        // 사유 칸이 첫 초점을 받으면 모바일에서 키보드가 곧바로 올라와 버튼을 가릴 수 있다 — 창이 받는다.
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus();
+        }}
+        onCloseAutoFocus={(event) => {
+          if (!isRequestedRef.current) return;
+          event.preventDefault();
+          titleRef.current?.focus({ preventScroll: true });
+        }}
+        onConfirm={confirmVoid}
+        onCancel={requestClose}
+      >
+        <div>
+          <label htmlFor="void-reason" className="mb-1.5 block text-sm font-semibold text-ink">
+            취소 사유 (선택)
+          </label>
+          <input
+            id="void-reason"
+            type="text"
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+            placeholder="예: 중복 기록"
+            className="w-full rounded-md border border-field px-4 py-2.5 text-sm outline-none transition-colors placeholder:text-charcoal-3 focus-visible:border-ink focus-visible:ring-1 focus-visible:ring-ink max-md:min-h-11"
+          />
+        </div>
+      </ConfirmDialog>
+      {closeDialogs}
+    </>
   );
 }
