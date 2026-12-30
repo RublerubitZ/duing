@@ -14,7 +14,7 @@ public class ProfileCheckException extends ApplicationException {
     }
 
     /**
-     * 팝업이 꺼졌거나·켜 둔 학기가 지났거나·요청 학기가 오늘 학기가 아니거나·확인 대상이 아닐 때. 아무 것도 바꾸지
+     * 팝업이 꺼졌거나·켜 둔 학기가 지났거나·요청 학기가 오늘의 점검 학기가 아니거나·확인 대상이 아닐 때. 아무 것도 바꾸지
      * 않는다. 프론트는 코드로 분기해 팝업을 닫는다.
      */
     public static class ProfileCheckClosedException extends ProfileCheckException {
@@ -26,7 +26,7 @@ public class ProfileCheckException extends ApplicationException {
     }
 
     /**
-     * 화면을 그린 뒤 학기가 바뀐 운영진 화면의 켜는 저장. 처음 불러온 노출 여부(켜짐)를 그대로 보내면 아무도 다시 켜지 않았는데
+     * 화면을 그린 뒤 점검 학기가 바뀐(2/15·8/18) 운영진 화면의 켜는 저장. 처음 불러온 노출 여부(켜짐)를 그대로 보내면 아무도 다시 켜지 않았는데
      * 새 학기 팝업이 시작되므로(원 스펙 D7) 저장하지 않는다. 아무 것도 바꾸지 않는다 — 콘솔은 코드로 분기해 최신 설정을 다시 받는다.
      */
     public static class ProfileCheckSemesterChangedException extends ProfileCheckException {

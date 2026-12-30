@@ -46,6 +46,7 @@ import com.duing.global.web.SortWhitelist;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Objects;
 import java.util.Optional;
@@ -384,7 +385,7 @@ public class GeneralUserService implements UserService {
                 updateProfileCommand.college(), updateProfileCommand.major(), clock.instant());
         // 학기 중 프로필 저장은 ON/OFF 와 무관하게 그 학기 정보 확인으로 기록한다 — 이미 새 학년으로 고친 사람에게
         // 확인 팝업이 +1 을 다시 제안해 학년이 두 번 오르는 경로를 막는다. 같은 트랜잭션이라 저장이 실패하면 기록도 없다.
-        profileCheckConfirmationRecorder.record(user.getId(), Semester.current(clock));
+        profileCheckConfirmationRecorder.record(user.getId(), Semester.of(LocalDate.now(clock)));
         // 회장 이름은 동아리 상세 정보 탭("동아리 회장")의 서버 HTML 에 실린다 — 이름이 실제로 바뀌었을 때만, 이 회원이
         // 이끄는 동아리마다 커밋 뒤 상세 재생성을 요청한다(#1388). 학년·전공만 바꾼 저장은 상세에 보이지 않는다.
         if (!Objects.equals(previousName, user.getName())) {
