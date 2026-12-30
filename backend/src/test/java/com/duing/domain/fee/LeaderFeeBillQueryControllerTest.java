@@ -334,7 +334,10 @@ class LeaderFeeBillQueryControllerTest extends IntegrationTestBase {
         User rejoined = joinMember(club);
         leaveClub(rejoined);
         clubMemberRepository.save(ClubMember.of(club, rejoined, ClubMemberRole.MEMBER));
-        for (User billed : List.of(memberUser, left, withdrawn, rejoined)) {
+        // 옛 탈퇴 방식은 계정만 지우고 부원 행을 남겼다.
+        User withdrawnWithMembership = joinMember(club);
+        jdbcTemplate.update("UPDATE users SET deleted_at = now() WHERE id = ?", withdrawnWithMembership.getId());
+        for (User billed : List.of(memberUser, left, withdrawn, rejoined, withdrawnWithMembership)) {
             saveBill(clubId, billed.getId(), "2026-07", FeeStatus.PENDING);
         }
 
@@ -342,14 +345,15 @@ class LeaderFeeBillQueryControllerTest extends IntegrationTestBase {
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + leaderToken)
                 .when().get("/api/v1/leader/clubs/" + clubId + "/fee-bills")
                 .then().statusCode(HttpStatus.OK.value())
-                .body("data.content", hasSize(4))
-                .body("data.totalElements", equalTo(4))
+                .body("data.content", hasSize(5))
+                .body("data.totalElements", equalTo(5))
                 .extract().jsonPath();
 
         assertMember(response, memberUser, memberUser.getName(), memberUser.getStudentId(), false);
         assertMember(response, left, left.getName(), left.getStudentId(), true);
         assertMember(response, withdrawn, null, null, true);
         assertMember(response, rejoined, rejoined.getName(), rejoined.getStudentId(), false);
+        assertMember(response, withdrawnWithMembership, null, null, true);
     }
 
     private void assertMember(JsonPath response, User billed, String name, String studentId, boolean formerMember) {

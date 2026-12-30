@@ -232,9 +232,10 @@ public class GeneralFeeBillService implements FeeBillService {
         Set<Long> currentMemberIds = billedUserIds.isEmpty()
                 ? Set.of()
                 : new HashSet<>(clubMemberRepository.findActiveClubMemberUserIds(clubId, billedUserIds));
+        // 옛 탈퇴자는 계정만 지워지고 부원 행이 남아 있을 수 있어, 계정이 없으면 부원 행과 무관하게 나간 부원으로 본다.
         return page.map(bill -> FeeBillResponse.from(FeeBillQuery.from(
-                bill, paidByBill.getOrDefault(bill.getId(), 0L), today,
-                usersById.get(bill.getUserId()), !currentMemberIds.contains(bill.getUserId()))));
+                bill, paidByBill.getOrDefault(bill.getId(), 0L), today, usersById.get(bill.getUserId()),
+                !usersById.containsKey(bill.getUserId()) || !currentMemberIds.contains(bill.getUserId()))));
     }
 
     private BillingPeriodResolver.Resolved resolve(BillingType type, GenerateBillsCommand command) {

@@ -172,7 +172,8 @@ public class FeeBillRepositoryImpl implements FeeBillRepositoryCustom {
                         remaining))
                 .from(feeBill)
                 // 회원 이름은 club_member(club_id + user_id) → user 로 조인해 얻는다. FeeBill 은 raw userId 만 가지므로 명시 조인.
-                // ON 절에 deletedAt.isNull() 을 명시해 탈퇴(soft-delete) 회원도 청구 행은 유지하고 이름만 null 로 남긴다(LEFT JOIN 보존).
+                // ON 절에 deletedAt.isNull() 을 명시해 나간 부원도 청구 행은 유지하고 memberName 만 null 로 남긴다(LEFT JOIN 보존).
+                // 나간 부원의 이름은 아래 user 조인으로 formerMemberName 에 나간다.
                 .leftJoin(clubMember)
                 .on(clubMember.club.id.eq(feeBill.clubId),
                         clubMember.user.id.eq(feeBill.userId),
@@ -196,7 +197,8 @@ public class FeeBillRepositoryImpl implements FeeBillRepositoryCustom {
         }
         // 매칭된 청구는 PAID 라 미납 후보 집합에 없으므로 상태 필터 없이 동아리·id 로만 조회한다.
         // 회원 이름은 findMatchCandidates 와 동일하게 club_member(club_id + user_id) → user 로 LEFT JOIN 한다.
-        // ON 절에 deletedAt.isNull() 을 두어 탈퇴 회원은 청구 행은 유지하고 이름만 null 로 남긴다.
+        // ON 절에 deletedAt.isNull() 을 두어 나간 부원은 청구 행은 유지하고 memberName 만 null 로 남긴다.
+        // 나간 부원의 이름은 아래 user 조인으로 formerMemberName 에 나간다.
         return queryFactory
                 .select(Projections.constructor(MatchedBillInfo.class,
                         feeBill.id,
