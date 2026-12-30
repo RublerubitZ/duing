@@ -120,6 +120,7 @@ public class GeneralAdminFeeAuditQueryService implements AdminFeeAuditQueryServi
                 totalBilled,
                 totalPaid,
                 totalBilled - totalPaid,
+                allRows.stream().mapToLong(AdminFeeClubRow::outstandingAllTime).sum(),
                 collectionRate(totalBilled, totalPaid),
                 adminFeeAuditCommentRepository.countByStatus(FeeAuditCommentStatus.OPEN),
                 recentActivity());
@@ -160,6 +161,7 @@ public class GeneralAdminFeeAuditQueryService implements AdminFeeAuditQueryServi
                 .getOrDefault(clubId, AdminFeeBillAggregate.EMPTY);
         AdminFeePaymentAggregate paymentAggregate = adminFeeAuditQueryRepository
                 .aggregatePayments(period, clubId).getOrDefault(clubId, AdminFeePaymentAggregate.EMPTY);
+        long outstanding = billAggregate.totalBilled() - paymentAggregate.totalPaid();
         boolean bankMatchingActive = bankMatchingSettingRepository.findByClubId(clubId)
                 .map(BankMatchingSetting::isUsable)
                 .orElse(false);
@@ -171,9 +173,17 @@ public class GeneralAdminFeeAuditQueryService implements AdminFeeAuditQueryServi
                 billKpi.billCount(), billKpi.paidCount(), billKpi.unpaidCount(),
                 billKpi.overdueCount(), billKpi.cancelledCount(),
                 billAggregate.totalBilled(), paymentAggregate.totalPaid(),
-                billAggregate.totalBilled() - paymentAggregate.totalPaid(),
+                outstanding,
+                period.equals(AdminFeePeriod.ALL_TIME) ? outstanding : outstandingAllTime(clubId),
                 collectionRate(billAggregate.totalBilled(), paymentAggregate.totalPaid()),
                 bankMatchingActive);
+    }
+
+    private long outstandingAllTime(Long clubId) {
+        return adminFeeAuditQueryRepository.aggregateBills(AdminFeePeriod.ALL_TIME, clubId)
+                        .getOrDefault(clubId, AdminFeeBillAggregate.EMPTY).totalBilled()
+                - adminFeeAuditQueryRepository.aggregatePayments(AdminFeePeriod.ALL_TIME, clubId)
+                        .getOrDefault(clubId, AdminFeePaymentAggregate.EMPTY).totalPaid();
     }
 
     @Override
@@ -285,11 +295,19 @@ public class GeneralAdminFeeAuditQueryService implements AdminFeeAuditQueryServi
         }
     }
 
-    /** 테이블별 집계 소쿼리 6개를 clubId 로 병합한다(스펙 §10). */
+    /**
+     * 테이블별 집계 소쿼리 6개를 clubId 로 병합한다(스펙 §10). 사용 여부·최근 납부·전체 기간 미수금은 고른 기간과
+     * 무관한 전체 이력으로 정하므로, 기간이 있으면 청구·납부 집계를 기간 없이 한 번씩 더 구한다.
+     */
     private List<AdminFeeClubRow> mergeRows(String q, AdminFeePeriod period) {
         Map<Long, AdminFeeBillAggregate> billsByClub = adminFeeAuditQueryRepository.aggregateBills(period, null);
         Map<Long, AdminFeePaymentAggregate> paymentsByClub =
                 adminFeeAuditQueryRepository.aggregatePayments(period, null);
+        boolean allTimeRequested = period.equals(AdminFeePeriod.ALL_TIME);
+        Map<Long, AdminFeeBillAggregate> allTimeBillsByClub = allTimeRequested
+                ? billsByClub : adminFeeAuditQueryRepository.aggregateBills(AdminFeePeriod.ALL_TIME, null);
+        Map<Long, AdminFeePaymentAggregate> allTimePaymentsByClub = allTimeRequested
+                ? paymentsByClub : adminFeeAuditQueryRepository.aggregatePayments(AdminFeePeriod.ALL_TIME, null);
         Map<Long, Long> unpaidMembersByClub = adminFeeAuditQueryRepository.countUnpaidMembers(period);
         Map<Long, Long> activePoliciesByClub = adminFeeAuditQueryRepository.countActivePolicies(null);
         Map<Long, Long> membersByClub = adminFeeAuditQueryRepository.countMembers(null);
@@ -299,6 +317,8 @@ public class GeneralAdminFeeAuditQueryService implements AdminFeeAuditQueryServi
                 .map(clubBasics -> toRow(clubBasics,
                         billsByClub.getOrDefault(clubBasics.clubId(), AdminFeeBillAggregate.EMPTY),
                         paymentsByClub.getOrDefault(clubBasics.clubId(), AdminFeePaymentAggregate.EMPTY),
+                        allTimeBillsByClub.getOrDefault(clubBasics.clubId(), AdminFeeBillAggregate.EMPTY),
+                        allTimePaymentsByClub.getOrDefault(clubBasics.clubId(), AdminFeePaymentAggregate.EMPTY),
                         unpaidMembersByClub.getOrDefault(clubBasics.clubId(), 0L),
                         activePoliciesByClub.getOrDefault(clubBasics.clubId(), 0L),
                         membersByClub.getOrDefault(clubBasics.clubId(), 0L),
@@ -307,17 +327,21 @@ public class GeneralAdminFeeAuditQueryService implements AdminFeeAuditQueryServi
     }
 
     private AdminFeeClubRow toRow(AdminFeeClubBasics clubBasics, AdminFeeBillAggregate billAggregate,
-                                  AdminFeePaymentAggregate paymentAggregate, long unpaidMemberCount,
+                                  AdminFeePaymentAggregate paymentAggregate,
+                                  AdminFeeBillAggregate allTimeBillAggregate,
+                                  AdminFeePaymentAggregate allTimePaymentAggregate, long unpaidMemberCount,
                                   long activePolicyCount, long memberCount, Instant lastTransactionAt) {
         return new AdminFeeClubRow(
                 clubBasics.clubId(), clubBasics.clubName(), clubBasics.clubStatus(),
-                // 회비 사용 판정 = 활성 정책 ≥1 또는 청구 이력 ≥1 (스펙 §15 결정 7).
+                // 회비 사용 판정 = 활성 정책 ≥1 또는 전체 기간 청구 이력 ≥1 (스펙 §15 결정 7).
+                // 고른 기간의 청구로 정하면 지난 학기 미납만 남은 동아리가 이번 학기 조회에서 미사용으로 숨는다.
                 // 계좌만 등록한 동아리는 감사할 데이터가 없어 미사용으로 본다.
-                activePolicyCount > 0 || billAggregate.billCount() > 0,
+                activePolicyCount > 0 || allTimeBillAggregate.billCount() > 0,
                 activePolicyCount, memberCount,
                 billAggregate.billCount(), billAggregate.totalBilled(), paymentAggregate.totalPaid(),
                 billAggregate.totalBilled() - paymentAggregate.totalPaid(),
-                unpaidMemberCount, paymentAggregate.lastPaidAt(), lastTransactionAt);
+                allTimeBillAggregate.totalBilled() - allTimePaymentAggregate.totalPaid(),
+                unpaidMemberCount, allTimePaymentAggregate.lastPaidAt(), lastTransactionAt);
     }
 
     private static boolean matchesUsage(AdminFeeClubRow row, AdminFeeUsageFilter usage) {

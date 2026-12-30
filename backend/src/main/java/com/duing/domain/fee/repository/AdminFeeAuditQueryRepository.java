@@ -189,8 +189,9 @@ public class AdminFeeAuditQueryRepository {
      * 콘솔 청구 검색(스펙 §7.5). {@code today} 는 KST 오늘이며 서비스가 넘긴다 —
      * 필터의 연체 판정과 행의 {@code overdue} 플래그가 같은 식·같은 기준일을 쓰게 하기 위한 것이다.
      *
-     * <p>회원 이름·학번은 club_member(club_id + user_id) → user 로 LEFT JOIN 해 얻고, 정책명도 LEFT JOIN 이다
-     * — 탈퇴 회원·삭제 정책의 청구도 이름만 null 인 채로 행은 남긴다(감사 대상에서 사라지면 안 된다).
+     * <p>이름·학번은 부원 행을 거치지 않고 청구의 userId 로 바로 붙인다 — 동아리를 나간 부원도 이름이 나오고 검색에 걸린다.
+     * 부원 행·계정·정책은 모두 LEFT JOIN 이라, 탈퇴한 계정·삭제 정책의 청구도 이름만 null 인 채로 행은 남긴다
+     * (감사 대상에서 사라지면 안 된다).
      */
     public Page<AdminFeeBillRow> searchBillsForAdmin(Long clubId, AdminFeeBillFilter filter, String q,
                                                      AdminFeePeriod period, LocalDate today,
@@ -204,11 +205,11 @@ public class AdminFeeAuditQueryRepository {
                         clubMember.generation, feePolicy.name, feeBill.billingPeriod,
                         feeBill.amount, payment.amount.sumAggregate().coalesce(0L), feeBill.status,
                         overdueFlag(today),
-                        feeBill.createdAt, feeBill.dueDate, payment.paidAt.max()))
+                        feeBill.createdAt, feeBill.dueDate, payment.paidAt.max(), formerMemberFlag()))
                 .from(feeBill)
                 .leftJoin(clubMember).on(clubMember.club.id.eq(feeBill.clubId),
                         clubMember.user.id.eq(feeBill.userId), clubMember.deletedAt.isNull())
-                .leftJoin(clubMember.user, user)
+                .leftJoin(user).on(user.id.eq(feeBill.userId), user.deletedAt.isNull())
                 .leftJoin(feePolicy).on(feePolicy.id.eq(feeBill.feePolicyId))
                 // 활성 납부만 붙여 청구 그레인으로 접는다 — 조인 뒤 GROUP BY 로 합치므로 납부가 여러 건이어도
                 // 청구 행이 늘지 않는다. GROUP BY 는 조인한 테이블의 PK 만 나열하면 된다(Postgres 함수 종속성).
@@ -224,9 +225,7 @@ public class AdminFeeAuditQueryRepository {
         Long total = queryFactory
                 .select(feeBill.count())
                 .from(feeBill)
-                .leftJoin(clubMember).on(clubMember.club.id.eq(feeBill.clubId),
-                        clubMember.user.id.eq(feeBill.userId), clubMember.deletedAt.isNull())
-                .leftJoin(clubMember.user, user)
+                .leftJoin(user).on(user.id.eq(feeBill.userId), user.deletedAt.isNull())
                 .where(conditions)
                 .fetchOne();
 
@@ -248,12 +247,12 @@ public class AdminFeeAuditQueryRepository {
                         payment.amount, payment.method, payment.paidAt,
                         payment.bankTransactionId, bankTransaction.matchStatus,
                         bankTransaction.counterparty, recordedByUser.name, payment.status,
-                        voidedByUser.name, payment.voidedAt, payment.voidReason))
+                        voidedByUser.name, payment.voidedAt, payment.voidReason, formerMemberFlag()))
                 .from(payment)
                 .join(feeBill).on(feeBill.id.eq(payment.feeBillId), feeBill.clubId.eq(clubId))
                 .leftJoin(clubMember).on(clubMember.club.id.eq(feeBill.clubId),
                         clubMember.user.id.eq(feeBill.userId), clubMember.deletedAt.isNull())
-                .leftJoin(clubMember.user, user)
+                .leftJoin(user).on(user.id.eq(feeBill.userId), user.deletedAt.isNull())
                 .leftJoin(bankTransaction).on(bankTransaction.id.eq(payment.bankTransactionId))
                 .leftJoin(recordedByUser).on(recordedByUser.id.eq(payment.recordedBy))
                 .leftJoin(voidedByUser).on(voidedByUser.id.eq(payment.voidedBy))
@@ -395,6 +394,14 @@ public class AdminFeeAuditQueryRepository {
      */
     private BooleanExpression overdueFlag(LocalDate today) {
         return new CaseBuilder().when(overdueCondition(today)).then(true).otherwise(false);
+    }
+
+    /**
+     * 지금 이 동아리 부원이 아니면 true. 옛 탈퇴자는 계정만 지워지고 부원 행이 남아 있을 수 있어,
+     * 계정이 없으면 부원 행과 무관하게 나간 부원으로 본다(운영진 청구 목록과 같은 뜻).
+     */
+    private BooleanExpression formerMemberFlag() {
+        return new CaseBuilder().when(clubMember.id.isNull().or(user.id.isNull())).then(true).otherwise(false);
     }
 
     private BooleanExpression overdueCondition(LocalDate today) {
