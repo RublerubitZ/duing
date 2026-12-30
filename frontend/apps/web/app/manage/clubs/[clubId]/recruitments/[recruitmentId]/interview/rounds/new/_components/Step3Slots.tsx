@@ -93,8 +93,8 @@ export function Step3Slots({ roundId, onNext }: Props) {
     try {
       await createSlotsMutation.mutateAsync({ slots: missingSlots });
     } catch {
-      // 만들어졌는데 응답만 잃었을 수 있어, 보낸 시간이 모두 목록에 있으면 만든 것으로 친다.
-      const refreshed = await detailQuery.refetch();
+      // 만들어졌는데 응답만 잃었을 수 있어, 보낸 시간이 모두 목록에 있으면 만든 것으로 친다(훅이 시작한 다시 받기에 붙는다).
+      const refreshed = await detailQuery.refetch({ cancelRefetch: false });
       const isCreated = withoutExisting(missingSlots, refreshed.data?.slots ?? []).length === 0;
       if (isCreated) createSlotsMutation.reset();
       return isCreated;
@@ -118,7 +118,7 @@ export function Step3Slots({ roundId, onNext }: Props) {
       return;
     }
 
-    // 새 목록이 올 때까지 잠가 둔다 — 서버는 같은 시간을 막지 않아, 먼저 풀면 방금 만든 것을 한 번 더 만들 수 있다.
+    // 새 목록이 올 때까지 잠가 둔다 — 먼저 풀면 방금 만든 것을 한 번 더 보내 거절될 수 있다.
     setIsCreating(true);
     const isCreated = await createMissingSlots(requestInput);
     if (isCreated) {
