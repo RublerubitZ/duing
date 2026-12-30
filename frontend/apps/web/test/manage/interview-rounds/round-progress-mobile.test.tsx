@@ -720,6 +720,14 @@ describe('배정 검토 모바일 — 확정', () => {
     await waitFor(() => expect(button('확정')).toHaveFocus());
   });
 
+  it('데스크탑의 [확정]은 정해진 사람이 없어도 잠기지 않아, 창을 취소하면 포커스가 그리로 간다', async () => {
+    await renderRound('ASSIGNING', { ...ASSIGNING, members: REMAINING_MEMBERS });
+    widenToDesktop();
+    fireEvent.click(button('확정'));
+    tap(within(screen.getByRole('dialog', { name: '라운드 확정' })).getByRole('button', { name: '취소' }));
+    await waitFor(() => expect(button('확정')).toHaveFocus());
+  });
+
   it('미처리 창이 뜬 사이 정해진 사람이 없어져 [확정]이 잠기면, 창을 닫을 때 포커스는 맨 위 카드가 받는다', async () => {
     confirmAnswers(() => {
       round = roundOf('ASSIGNING', { ...ASSIGNING, members: REMAINING_MEMBERS });
