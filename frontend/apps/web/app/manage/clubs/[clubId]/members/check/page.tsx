@@ -191,10 +191,14 @@ function RosterCheckView({ clubId }: { clubId: number }) {
               )}
               <button
                 type="button"
-                disabled={finishing.isRunning}
+                // disabled 는 누른 버튼의 초점을 떨어뜨려 실패 뒤 처음부터 다시 찾게 한다 — 처리 중 누름은 start 가 무시한다.
+                aria-disabled={finishing.isRunning || undefined}
                 aria-describedby={isFinishErrorShown ? finishErrorId : undefined}
                 onClick={() => finishing.start(selectedMembers)}
-                className="btn btn-primary min-h-12 max-md:flex-1 md:ml-auto md:min-h-11"
+                className={cn(
+                  'btn btn-primary min-h-12 max-md:flex-1 md:ml-auto md:min-h-11',
+                  finishing.isRunning && 'cursor-not-allowed opacity-50 hover:bg-ink',
+                )}
               >
                 {isFinishingWithoutDialog && <ButtonSpinner />}
                 {selectedMembers.length > 0

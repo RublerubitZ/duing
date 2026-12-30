@@ -1,9 +1,11 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { ApiError } from '@duing/api';
 import type { ClubMember, RosterCheckStatus } from '@duing/types';
 import {
+  clubQueryKeys,
   useClubMembersQuery,
   useManagedClubsQuery,
   useRecordRosterCheckMutation,
@@ -28,6 +30,7 @@ type Params = {
 export function useFinishRosterCheck({ clubId, openCheck, isLeader, onSelectionChange }: Params) {
   const router = useGuardedRouter();
   const { addToast } = useToast();
+  const queryClient = useQueryClient();
   const { refetch: refetchManagedClubs } = useManagedClubsQuery();
   const { refetch: refetchMembers } = useClubMembersQuery(clubId);
   const { mutateAsync: removeMember } = useRemoveMemberMutation(clubId);
@@ -39,7 +42,7 @@ export function useFinishRosterCheck({ clubId, openCheck, isLeader, onSelectionC
   const [isRunning, setIsRunning] = useState(false);
   const [failures, setFailures] = useState<{ member: ClubMember; message: string }[]>([]);
   const [finishError, setFinishError] = useState<string | null>(null);
-  // 이 화면에서 처리한 사람 전부. 명단을 다시 받지 못해 같은 사람을 또 처리해도(404) 두 번 세지 않게 id 로 모은다.
+  // 이 화면에서 처리한 사람 전부 — 결과 문구의 인원이고, 명단을 다시 받지 못했을 때 명단에서 뺄 사람이다.
   const removedIdsRef = useRef(new Set<number>());
 
   const isOnPageRef = useRef(false);
@@ -55,7 +58,7 @@ export function useFinishRosterCheck({ clubId, openCheck, isLeader, onSelectionC
     setFinishError(null);
   }
 
-  /** 403 뒤 — 더는 회장이 아니면 알리고 참. 운영 동아리 목록을 다시 받지 못했으면 회장이 바뀌었다고 하지 않는다. */
+  /** 403 뒤 — 회장 권한이 없어졌으면 알리고 참. 운영 동아리 목록을 다시 받지 못했으면 권한이 없어졌다고 하지 않는다. */
   async function stopIfNoLongerLeader(): Promise<boolean> {
     const { data: managedClubs } = await refetchManagedClubs();
     if (!isLeader || managedClubs === undefined) return false;
@@ -64,7 +67,7 @@ export function useFinishRosterCheck({ clubId, openCheck, isLeader, onSelectionC
     onSelectionChange(new Set());
     const removedCount = removedIdsRef.current.size;
     // 운영진이 아니게 됐으면 화면이 권한 안내로 바뀐다 — 화면 안 문구 대신 토스트로 남긴다.
-    addToast(`회장이 바뀌어 탈퇴 처리를 멈췄어요.${removedCount > 0 ? ` ${removedCount}명은 처리됐어요.` : ''}`, {
+    addToast(`회장 권한이 없어져 탈퇴 처리를 멈췄어요.${removedCount > 0 ? ` ${removedCount}명은 처리됐어요.` : ''}`, {
       variant: 'error',
     });
     return true;
@@ -97,6 +100,14 @@ export function useFinishRosterCheck({ clubId, openCheck, isLeader, onSelectionC
     for (const { memberId } of membersToRemove) {
       if (!remainingIds.has(memberId)) removedIdsRef.current.add(memberId);
     }
+    if (!isSuccess) {
+      // 옛 명단이 남으면 처리된 사람이 아직 부원으로 보인다 — 직접 빼고, 다른 화면에서는 다시 받게 둔다.
+      const membersKey = clubQueryKeys.members(clubId);
+      queryClient.setQueryData<ClubMember[]>(membersKey, (cached) =>
+        cached?.filter(({ memberId }) => !removedIdsRef.current.has(memberId)),
+      );
+      void queryClient.invalidateQueries({ queryKey: membersKey, refetchType: 'none' });
+    }
 
     if (refusal && (await stopIfNoLongerLeader())) return false;
     onSelectionChange(remainingIds);
@@ -115,11 +126,15 @@ export function useFinishRosterCheck({ clubId, openCheck, isLeader, onSelectionC
       await recordRosterCheck({ semesterYear, semesterTerm, result: 'DONE' });
       return true;
     } catch (recordError) {
-      const status = recordError instanceof ApiError ? recordError.status : undefined;
-      // 점검 기간이 막 끝났다 — 더 할 일이 없으니 끝난 것으로 본다.
-      if (status === 409) return true;
-      if (status === 403 && (await stopIfNoLongerLeader())) return false;
-      setFinishError(`점검을 끝내지 못했어요. ${recordError instanceof Error ? recordError.message : ''}`.trim());
+      const refusal = recordError instanceof ApiError ? recordError : undefined;
+      // 점검 기간이 막 끝났다 — 더 할 일이 없으니 끝난 것으로 본다. 잠금 충돌 같은 다른 409 는 기록 실패다.
+      if (refusal?.code === 'ROSTER_CHECK_CLOSED') return true;
+      if (refusal?.status === 403 && (await stopIfNoLongerLeader())) return false;
+      const removedCount = removedIdsRef.current.size;
+      const reason = recordError instanceof Error ? recordError.message : '';
+      setFinishError(
+        `${removedCount > 0 ? `${removedCount}명은 탈퇴 처리됐어요. ` : ''}점검을 끝내지 못했어요. ${reason}`.trim(),
+      );
       return false;
     }
   }
@@ -151,6 +166,7 @@ export function useFinishRosterCheck({ clubId, openCheck, isLeader, onSelectionC
     finishError,
     /** 아래 버튼 — 회장이 아무도 고르지 않았으면 바로 끝내고, 나머지는 확인 창을 연다. */
     start: (selectedMembers: ClubMember[]) => {
+      if (isRunning) return;
       clearResult();
       if (selectedMembers.length > 0) {
         setTargets(selectedMembers);

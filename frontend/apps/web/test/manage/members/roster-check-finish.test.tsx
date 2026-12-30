@@ -6,7 +6,7 @@ import { http, HttpResponse } from 'msw';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createApiClient, NETWORK_ERROR_MESSAGE } from '@duing/api';
-import { ApiClientProvider, useManagedClubsQuery } from '@duing/hooks';
+import { ApiClientProvider, clubQueryKeys, useManagedClubsQuery } from '@duing/hooks';
 import type { ClubMember, ManagedClub } from '@duing/types';
 
 const pushSpy = vi.fn();
@@ -23,11 +23,12 @@ const MEMBER_URL = `${MEMBERS_URL}/:memberId`;
 const CHECK_URL = `*/clubs/${CLUB_ID}/roster-check`;
 const FINISH_NONE = '모두 맞아요, 점검 끝내기';
 const DONE_TOAST = '명단 점검을 끝냈어요.';
+const STOPPED_TOAST = '회장 권한이 없어져 탈퇴 처리를 멈췄어요.';
 const NO_PERMISSION = '이 동아리의 운영 권한이 없습니다.';
 const apiClient = createApiClient({ baseUrl: 'http://localhost:8080/api/v1' });
 const ok = (data: unknown) => HttpResponse.json({ ok: true, message: null, data });
-const failWith = (status: number, message: string) =>
-  HttpResponse.json({ ok: false, message, data: null }, { status });
+const failWith = (status: number, message: string, code?: string) =>
+  HttpResponse.json({ ok: false, message, data: null, code }, { status });
 const noContent = () => new HttpResponse(null, { status: 204 });
 
 const member = (memberId: number, name: string, studentId: string, overrides: Partial<ClubMember> = {}): ClubMember => ({
@@ -138,7 +139,7 @@ function renderPage() {
     </ApiClientProvider>
   );
   const { rerender } = render(tree(true));
-  return { user: userEvent.setup(), leavePage: () => rerender(tree(false)) };
+  return { user: userEvent.setup(), queryClient, leavePage: () => rerender(tree(false)) };
 }
 
 type User = ReturnType<typeof userEvent.setup>;
@@ -161,10 +162,15 @@ async function removeAndFinish(user: User, targets: ClubMember[]) {
   const dialog = await openRemoveDialog(user, targets);
   await user.click(within(dialog).getByRole('button', { name: '탈퇴 처리' }));
 }
+// 잠긴 동안에도 누른 버튼의 초점이 남게 disabled 가 아니라 aria-disabled 로 잠근다.
+const expectFinishLocked = () => {
+  expect(finishButton()).toHaveAttribute('aria-disabled', 'true');
+  expect(finishButton()).toBeEnabled();
+};
 const waitUntilSettled = () =>
   waitFor(() => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(finishButton()).toBeEnabled();
+    expect(finishButton()).not.toHaveAttribute('aria-disabled');
   });
 const failureNotice = () => screen.findByRole('alert');
 
@@ -293,21 +299,50 @@ describe('부원 명단 점검 끝내기 — 고른 부원 탈퇴 처리', () =>
     expect(requests).toEqual(['DELETE 4', 'DELETE 3', 'DELETE 5', 'DELETE 4', 'DONE']);
   });
 
-  it('명단을 다시 받지 못해 이미 처리한 사람을 또 골라도 한 번만 센다', async () => {
-    onRemove({ [ON_LEAVE.memberId]: () => failWith(500, '서버 오류') });
-    const { user } = renderPage();
+  it('명단을 다시 받지 못해도 처리된 사람(204·404)은 명단에서 빠지고, 결과를 모르는 사람은 고른 채 남는다', async () => {
+    onRemove({
+      [ON_LEAVE.memberId]: () => HttpResponse.error(),
+      [PLAIN.memberId]: () => failWith(404, '동아리 멤버를 찾을 수 없습니다.'),
+    });
+    const { user, queryClient } = renderPage();
     await checkboxOf(GRADUATE);
     server.use(http.get(MEMBERS_URL, () => failWith(500, '서버 오류')));
-    await removeAndFinish(user, [GRADUATE, ON_LEAVE]);
-    await failureNotice();
+
+    await removeAndFinish(user, [GRADUATE, ON_LEAVE, PLAIN]);
+
+    expect(within(await failureNotice()).getAllByRole('listitem').map((row) => row.textContent)).toEqual([
+      `오세린 22240871 · ${NETWORK_ERROR_MESSAGE}`,
+    ]);
     await waitUntilSettled();
-    expect(await checkboxOf(GRADUATE)).not.toBeChecked();
+    expect(screen.queryByText(GRADUATE.name)).not.toBeInTheDocument();
+    expect(screen.queryByText(PLAIN.name)).not.toBeInTheDocument();
+    expect(screen.getAllByRole('checkbox', { checked: true })).toEqual([await checkboxOf(ON_LEAVE)]);
+    // 직접 고친 명단이다 — 부원 관리로 옮겨 가면 다시 받게 둔다.
+    expect(queryClient.getQueryState(clubQueryKeys.members(CLUB_ID))?.isInvalidated).toBe(true);
 
     server.use(http.get(MEMBERS_URL, () => ok(roster)));
-    onRemove({ [GRADUATE.memberId]: () => failWith(404, '동아리 멤버를 찾을 수 없습니다.') });
+    onRemove({});
+    await removeAndFinish(user, [ON_LEAVE]);
+
+    expect(await screen.findByText('명단 점검을 끝냈어요. 3명을 탈퇴 처리했어요.')).toBeInTheDocument();
+  });
+
+  it('모두 처리된 뒤 명단 재조회와 DONE 이 함께 실패하면 처리된 사람은 빠지고 처리한 인원을 말한다', async () => {
+    onRecord(() => HttpResponse.error());
+    const { user } = renderPage();
+    await checkboxOf(GRADUATE);
+    server.use(http.get(MEMBERS_URL, () => HttpResponse.error()));
+
     await removeAndFinish(user, [GRADUATE, ON_LEAVE]);
 
-    expect(await screen.findByText('명단 점검을 끝냈어요. 2명을 탈퇴 처리했어요.')).toBeInTheDocument();
+    expect((await failureNotice()).textContent).toBe(
+      `2명은 탈퇴 처리됐어요. 점검을 끝내지 못했어요. ${NETWORK_ERROR_MESSAGE}`,
+    );
+    await waitUntilSettled();
+    expect(requests).toEqual(['DELETE 4', 'DELETE 3', 'DONE']);
+    expect(screen.queryByText(GRADUATE.name)).not.toBeInTheDocument();
+    expect(screen.queryByText(ON_LEAVE.name)).not.toBeInTheDocument();
+    expect(screen.getByText(PLAIN.name)).toBeInTheDocument();
   });
 
   it('처리 중 명단이 줄어도 확인 창의 이름과 인원은 그대로다', async () => {
@@ -351,16 +386,18 @@ describe('부원 명단 점검 끝내기 — 고른 부원 탈퇴 처리', () =>
 
     expect(confirmButton).toBeDisabled();
     expect(within(dialog).getByRole('button', { name: '취소' })).toBeDisabled();
-    expect(finishButton()).toBeDisabled();
+    expectFinishLocked();
     for (const checkbox of screen.getAllByRole('checkbox', { hidden: true })) expect(checkbox).toBeDisabled();
     await user.keyboard('{Escape}');
     expect(dialog).toBeInTheDocument();
 
     hold.release();
     await screen.findByText('명단 점검을 끝냈어요. 1명을 탈퇴 처리했어요.');
-    expect(requests).toEqual(['DELETE 4', 'DONE']);
     // 홈으로 옮겨 가는 동안에도 다시 누를 수 없다.
-    expect(finishButton()).toBeDisabled();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expectFinishLocked();
+    await user.click(finishButton());
+    expect(requests).toEqual(['DELETE 4', 'DONE']);
   });
 
   it('처리 중 화면을 떠나면 끝난 뒤 이동하지 않는다', async () => {
@@ -399,7 +436,7 @@ describe('부원 명단 점검 끝내기 — 도중에 회장이 아니게 될 �
 
     await removeAndFinish(user, [GRADUATE, ON_LEAVE, PLAIN]);
 
-    expect(await screen.findAllByText('회장이 바뀌어 탈퇴 처리를 멈췄어요. 1명은 처리됐어요.')).toHaveLength(1);
+    expect(await screen.findAllByText(`${STOPPED_TOAST} 1명은 처리됐어요.`)).toHaveLength(1);
     await waitUntilSettled();
     expect(requests).toEqual(['DELETE 4', 'DELETE 3']);
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
@@ -418,7 +455,7 @@ describe('부원 명단 점검 끝내기 — 도중에 회장이 아니게 될 �
     const { user } = renderPage();
     await removeAndFinish(user, [GRADUATE]);
     // 한 명도 처리하지 못했으면 인원 문장은 뺀다.
-    await screen.findByText('회장이 바뀌어 탈퇴 처리를 멈췄어요.');
+    await screen.findByText(STOPPED_TOAST);
     await waitUntilSettled();
 
     // 임원으로 끝내려다 받은 403 뒤에 다시 회장으로 돌아온다.
@@ -444,7 +481,7 @@ describe('부원 명단 점검 끝내기 — 도중에 회장이 아니게 될 �
     await removeAndFinish(user, [GRADUATE, ON_LEAVE]);
 
     expect(await screen.findByText(NO_PERMISSION)).toBeInTheDocument();
-    expect(await screen.findByText('회장이 바뀌어 탈퇴 처리를 멈췄어요. 1명은 처리됐어요.')).toBeInTheDocument();
+    expect(await screen.findByText(`${STOPPED_TOAST} 1명은 처리됐어요.`)).toBeInTheDocument();
     expect(requests).toEqual(['DELETE 4', 'DELETE 3']);
     expect(pushSpy).not.toHaveBeenCalled();
   });
@@ -459,14 +496,14 @@ describe('부원 명단 점검 끝내기 — 도중에 회장이 아니게 될 �
     await removeAndFinish(user, [GRADUATE]);
 
     expect(await screen.findByText(NO_PERMISSION)).toBeInTheDocument();
-    expect(await screen.findByText('회장이 바뀌어 탈퇴 처리를 멈췄어요. 1명은 처리됐어요.')).toBeInTheDocument();
+    expect(await screen.findByText(`${STOPPED_TOAST} 1명은 처리됐어요.`)).toBeInTheDocument();
     expect(requests).toEqual(['DELETE 4', 'DONE']);
     expect(pushSpy).not.toHaveBeenCalled();
   });
 
   it.each([
     ['여전히 회장인 403 은', () => {}],
-    ['운영 동아리 목록을 다시 받지 못한 403 은 회장이 바뀌었다고 하지 않고', () =>
+    ['운영 동아리 목록을 다시 받지 못한 403 은 회장 권한이 없어졌다고 하지 않고', () =>
       server.use(http.get('*/leader/clubs/me/managed', () => failWith(500, '서버 오류')))],
   ])('%s 서버 문구를 보이고 남은 사람은 보내지 않는다', async (_case, prepare) => {
     onRemove({
@@ -487,7 +524,7 @@ describe('부원 명단 점검 끝내기 — 도중에 회장이 아니게 될 �
     await waitUntilSettled();
     expect(requests).toEqual(['DELETE 4']);
     expect(finishButton()).toHaveAccessibleName('2명 탈퇴 처리하고 점검 끝내기');
-    expect(screen.queryByText(/회장이 바뀌어/)).not.toBeInTheDocument();
+    expect(screen.queryByText(new RegExp(STOPPED_TOAST))).not.toBeInTheDocument();
   });
 
   it('여전히 회장인데 DONE 이 403 이면 서버 문구를 보인다', async () => {
@@ -498,8 +535,8 @@ describe('부원 명단 점검 끝내기 — 도중에 회장이 아니게 될 �
     await user.click(finishButton());
 
     expect(await failureNotice()).toHaveTextContent('운영 종료된 동아리입니다.');
-    expect(screen.queryByText(/회장이 바뀌어/)).not.toBeInTheDocument();
-    expect(finishButton()).toBeEnabled();
+    expect(screen.queryByText(new RegExp(STOPPED_TOAST))).not.toBeInTheDocument();
+    await waitUntilSettled();
   });
 });
 
@@ -510,10 +547,10 @@ describe('부원 명단 점검 끝내기 — 기록', () => {
 
     await removeAndFinish(user, [GRADUATE]);
 
-    expect(await failureNotice()).toHaveTextContent('점검을 끝내지 못했어요. 서버 오류');
+    expect(await failureNotice()).toHaveTextContent('1명은 탈퇴 처리됐어요. 점검을 끝내지 못했어요. 서버 오류');
     await waitUntilSettled();
     expect(finishButton()).toHaveAccessibleName(FINISH_NONE);
-    expect(finishButton()).toHaveAccessibleDescription('점검을 끝내지 못했어요. 서버 오류');
+    expect(finishButton()).toHaveAccessibleDescription('1명은 탈퇴 처리됐어요. 점검을 끝내지 못했어요. 서버 오류');
     expect(screen.queryByText(GRADUATE.name)).not.toBeInTheDocument();
     expect(screen.queryByText(new RegExp(DONE_TOAST))).not.toBeInTheDocument();
     expect(pushSpy).not.toHaveBeenCalled();
@@ -526,14 +563,47 @@ describe('부원 명단 점검 끝내기 — 기록', () => {
     expect(pushSpy).toHaveBeenCalledExactlyOnceWith(HOME);
   });
 
-  it('DONE 409 면 홈으로 간다', async () => {
-    onRecord(() => failWith(409, '지금은 명단을 점검하는 기간이 아닙니다.'));
+  it('회장이 0명으로 끝내다 실패하면 이유만 보이고, 누른 버튼에 초점이 남아 바로 다시 누를 수 있다', async () => {
+    const hold = holdResponse();
+    onRecord(async () => {
+      await hold.isReleased;
+      return failWith(500, '서버 오류');
+    });
+    const { user } = renderPage();
+    await checkboxOf(GRADUATE);
+    finishButton().focus();
+
+    await user.keyboard('{Enter}');
+    expectFinishLocked();
+    hold.release();
+
+    expect((await failureNotice()).textContent).toBe('점검을 끝내지 못했어요. 서버 오류');
+    expect(finishButton()).toHaveFocus();
+    onRecord(noContent);
+    await user.keyboard('{Enter}');
+    expect(await screen.findByText(DONE_TOAST)).toBeInTheDocument();
+    expect(requests).toEqual(['DONE', 'DONE']);
+  });
+
+  it('점검 기간이 끝났다는 409(ROSTER_CHECK_CLOSED)면 홈으로 간다', async () => {
+    onRecord(() => failWith(409, '지금은 명단을 점검하는 기간이 아닙니다.', 'ROSTER_CHECK_CLOSED'));
     const { user } = renderPage();
 
     await removeAndFinish(user, [GRADUATE]);
 
     expect(await screen.findByText('명단 점검을 끝냈어요. 1명을 탈퇴 처리했어요.')).toBeInTheDocument();
     expect(pushSpy).toHaveBeenCalledExactlyOnceWith(HOME);
+  });
+
+  it('다른 이유의 409 는 기록 실패로 알리고 화면에 남는다', async () => {
+    onRecord(() => failWith(409, '다른 요청과 겹쳤습니다. 다시 시도해주세요.'));
+    const { user } = renderPage();
+
+    await removeAndFinish(user, [GRADUATE]);
+
+    expect(await failureNotice()).toHaveTextContent('점검을 끝내지 못했어요. 다른 요청과 겹쳤습니다. 다시 시도해주세요.');
+    expect(screen.queryByText(new RegExp(DONE_TOAST))).not.toBeInTheDocument();
+    expect(pushSpy).not.toHaveBeenCalled();
   });
 
   it('회장 0명은 확인 창 없이 바로 끝나고, 처리 중에는 잠겨 두 번 눌러도 한 번만 기록한다', async () => {
@@ -548,7 +618,7 @@ describe('부원 명단 점검 끝내기 — 기록', () => {
     await user.dblClick(finishButton());
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(finishButton()).toBeDisabled();
+    expectFinishLocked();
     for (const checkbox of screen.getAllByRole('checkbox')) expect(checkbox).toBeDisabled();
 
     hold.release();
