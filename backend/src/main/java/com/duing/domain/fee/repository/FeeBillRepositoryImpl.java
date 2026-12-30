@@ -43,7 +43,10 @@ public class FeeBillRepositoryImpl implements FeeBillRepositoryCustom {
                         clubIdEq(clubId),
                         billingPeriodEq(query.billingPeriod()),
                         displayStatusEq(query.status(), today),
-                        userIdEq(query.userId())
+                        userIdEq(query.userId()),
+                        FeeBillAttribution.onOrAfter(feeBill, query.from()),
+                        FeeBillAttribution.onOrBefore(feeBill, query.to()),
+                        unpaidOnly(query.unpaidOnly())
                 )
                 .orderBy(feeBill.createdAt.desc(), feeBill.id.desc())
                 .offset(pageable.getOffset())
@@ -57,7 +60,10 @@ public class FeeBillRepositoryImpl implements FeeBillRepositoryCustom {
                         clubIdEq(clubId),
                         billingPeriodEq(query.billingPeriod()),
                         displayStatusEq(query.status(), today),
-                        userIdEq(query.userId())
+                        userIdEq(query.userId()),
+                        FeeBillAttribution.onOrAfter(feeBill, query.from()),
+                        FeeBillAttribution.onOrBefore(feeBill, query.to()),
+                        unpaidOnly(query.unpaidOnly())
                 )
                 .fetchOne();
 
@@ -100,6 +106,8 @@ public class FeeBillRepositoryImpl implements FeeBillRepositoryCustom {
                         feeBill.clubId.eq(clubId),
                         billingPeriodEq(query.billingPeriod()),
                         feePolicyIdEq(query.feePolicyId()),
+                        FeeBillAttribution.onOrAfter(feeBill, query.from()),
+                        FeeBillAttribution.onOrBefore(feeBill, query.to()),
                         feeBill.status.ne(FeeStatus.CANCELLED)
                 )
                 .fetchOne();
@@ -110,7 +118,7 @@ public class FeeBillRepositoryImpl implements FeeBillRepositoryCustom {
     @Override
     public long sumActivePaid(Long clubId, FeeBillSummaryQuery query) {
         Objects.requireNonNull(clubId, "clubId must not be null");
-        // 같은 청구 필터(동아리·회차·정책·비취소)에 걸린 청구의 활성 납부만 합산한다.
+        // 같은 청구 필터(동아리·회차·정책·기간·비취소)에 걸린 청구의 활성 납부만 합산한다.
         // VOIDED 납부는 payment.status.eq(ACTIVE) 로, soft-delete 청구·납부는 @SQLRestriction 으로 제외된다.
         Long total = queryFactory
                 .select(payment.amount.sumAggregate().coalesce(0L))
@@ -120,6 +128,8 @@ public class FeeBillRepositoryImpl implements FeeBillRepositoryCustom {
                         feeBill.clubId.eq(clubId),
                         billingPeriodEq(query.billingPeriod()),
                         feePolicyIdEq(query.feePolicyId()),
+                        FeeBillAttribution.onOrAfter(feeBill, query.from()),
+                        FeeBillAttribution.onOrBefore(feeBill, query.to()),
                         feeBill.status.ne(FeeStatus.CANCELLED),
                         payment.status.eq(PaymentStatus.ACTIVE)
                 )
@@ -214,6 +224,10 @@ public class FeeBillRepositoryImpl implements FeeBillRepositoryCustom {
 
     private BooleanExpression userIdEq(Long userId) {
         return userId != null ? feeBill.userId.eq(userId) : null;
+    }
+
+    private BooleanExpression unpaidOnly(boolean unpaidOnly) {
+        return unpaidOnly ? feeBill.status.in(FeeStatus.unpaidRemainderSet()) : null;
     }
 
     private BooleanExpression billingPeriodEq(String billingPeriod) {

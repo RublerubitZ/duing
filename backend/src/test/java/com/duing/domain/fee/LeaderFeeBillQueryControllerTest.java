@@ -267,6 +267,44 @@ class LeaderFeeBillQueryControllerTest extends IntegrationTestBase {
     }
 
     @Test
+    @DisplayName("청구 현황은 from·to 구간과 미납만 보기로 좁혀진다")
+    void filterByPeriodAndUnpaidOnly() {
+        saveBill(clubId, saveUserId(), "2026-07", FeeStatus.PENDING);
+        saveBill(clubId, saveUserId(), "2026-08", FeeStatus.PENDING);
+        saveBill(clubId, saveUserId(), "2026-08", FeeStatus.CANCELLED);
+        saveBill(clubId, saveUserId(), "2026-09", FeeStatus.PENDING);
+
+        RestAssured.given()
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + leaderToken)
+                .queryParam("from", "2026-08-01")
+                .queryParam("to", "2026-08-31")
+                .when().get("/api/v1/leader/clubs/" + clubId + "/fee-bills")
+                .then().statusCode(HttpStatus.OK.value())
+                .body("data.totalElements", equalTo(2))
+                .body("data.content.billingPeriod", everyItem(equalTo("2026-08")));
+
+        RestAssured.given()
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + leaderToken)
+                .queryParam("from", "2026-08-01")
+                .queryParam("to", "2026-08-31")
+                .queryParam("unpaidOnly", true)
+                .when().get("/api/v1/leader/clubs/" + clubId + "/fee-bills")
+                .then().statusCode(HttpStatus.OK.value())
+                .body("data.totalElements", equalTo(1))
+                .body("data.content[0].status", equalTo("PENDING"));
+    }
+
+    @Test
+    @DisplayName("없는 날짜로 청구 현황을 조회하면 400 을 반환한다")
+    void invalidDateRejected() {
+        RestAssured.given()
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + leaderToken)
+                .queryParam("from", "2027-13-01")
+                .when().get("/api/v1/leader/clubs/" + clubId + "/fee-bills")
+                .then().statusCode(HttpStatus.BAD_REQUEST.value());
+    }
+
+    @Test
     @DisplayName("일반 멤버가 청구 현황을 조회하면 403 을 반환한다")
     void memberForbidden() {
         saveBill(clubId, saveUserId(), "2026-07", FeeStatus.PENDING);
