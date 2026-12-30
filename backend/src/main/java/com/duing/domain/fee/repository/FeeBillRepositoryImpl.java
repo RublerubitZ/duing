@@ -3,6 +3,7 @@ package com.duing.domain.fee.repository;
 import static com.duing.domain.clubmember.entity.QClubMember.clubMember;
 import static com.duing.domain.fee.entity.QFeeBill.feeBill;
 import static com.duing.domain.fee.entity.QPayment.payment;
+import static com.duing.domain.user.entity.QUser.user;
 
 import com.duing.domain.fee.entity.FeeBill;
 import com.duing.domain.fee.entity.FeeStatus;
@@ -165,6 +166,7 @@ public class FeeBillRepositoryImpl implements FeeBillRepositoryCustom {
                         feeBill.id,
                         feeBill.userId,
                         clubMember.user.name,
+                        user.name,
                         feeBill.billingPeriod,
                         feeBill.dueDate,
                         remaining))
@@ -175,6 +177,7 @@ public class FeeBillRepositoryImpl implements FeeBillRepositoryCustom {
                 .on(clubMember.club.id.eq(feeBill.clubId),
                         clubMember.user.id.eq(feeBill.userId),
                         clubMember.deletedAt.isNull())
+                .leftJoin(user).on(isFormerMemberOfBill())
                 .where(
                         feeBill.clubId.eq(clubId),
                         feeBill.status.in(FeeStatus.unpaidRemainderSet()),
@@ -198,14 +201,21 @@ public class FeeBillRepositoryImpl implements FeeBillRepositoryCustom {
                 .select(Projections.constructor(MatchedBillInfo.class,
                         feeBill.id,
                         clubMember.user.name,
+                        user.name,
                         feeBill.billingPeriod))
                 .from(feeBill)
                 .leftJoin(clubMember)
                 .on(clubMember.club.id.eq(feeBill.clubId),
                         clubMember.user.id.eq(feeBill.userId),
                         clubMember.deletedAt.isNull())
+                .leftJoin(user).on(isFormerMemberOfBill())
                 .where(feeBill.clubId.eq(clubId), feeBill.id.in(feeBillIds))
                 .fetch();
+    }
+
+    /** 나간 부원(계정은 유지) 이름을 붙이는 user 조인 조건. 앞에서 현재 부원만 LEFT JOIN 한 clubMember 가 비었을 때만 붙는다. */
+    private BooleanExpression isFormerMemberOfBill() {
+        return user.id.eq(feeBill.userId).and(user.deletedAt.isNull()).and(clubMember.id.isNull());
     }
 
     private NumberExpression<Long> displayCount(FeeStatus displayStatus, LocalDate today) {
