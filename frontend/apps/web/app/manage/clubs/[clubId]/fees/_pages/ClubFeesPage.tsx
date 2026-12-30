@@ -32,7 +32,7 @@ export function ClubFeesPage({ clubId, initialTab = 'policy', initialBillStatus 
   const [activeTab, setActiveTab] = useState<FeeTab>(initialTab);
   const [isCreateOpen, setCreateOpen] = useState(false);
   const [isGenerateOpen, setGenerateOpen] = useState(false);
-  // 청구·장부 탭 안에는 제목이 없다 — 목록 다시 시도가 성공해 누른 버튼이 사라지면 가장 가까운 제목인 화면 제목으로 포커스를 옮긴다(#1776).
+  // 정책·청구·계좌·장부 탭 안에는 제목이 없다 — 목록 다시 시도가 성공하거나(#1776) 확인 창이 요청을 보내 누른 버튼이 사라지면 가장 가까운 제목인 화면 제목으로 포커스를 옮긴다.
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   return (
@@ -85,7 +85,7 @@ export function ClubFeesPage({ clubId, initialTab = 'policy', initialBillStatus 
             </button>
           </div>
 
-          <PolicyList clubId={clubId} />
+          <PolicyList clubId={clubId} headingRef={headingRef} />
 
           {isCreateOpen && (
             <CreatePolicyDialog clubId={clubId} onClose={() => setCreateOpen(false)} />
@@ -127,7 +127,7 @@ export function ClubFeesPage({ clubId, initialTab = 'policy', initialBillStatus 
           aria-labelledby="fee-tab-account"
           className="space-y-4"
         >
-          <FeeAccountSection clubId={clubId} />
+          <FeeAccountSection clubId={clubId} headingRef={headingRef} />
         </section>
       )}
 

@@ -101,7 +101,7 @@ describe('PaymentHistory', () => {
     render(<PaymentHistory clubId={1} bill={bill} memberName="김민지" onClose={() => {}} />);
 
     fireEvent.click(screen.getByRole('button', { name: '취소' }));
-    const confirm = screen.getByRole('alertdialog', { name: '납부 기록 취소 확인' });
+    const confirm = screen.getByRole('dialog', { name: '납부 기록 취소' });
     fireEvent.click(within(confirm).getByRole('button', { name: '기록 취소' }));
 
     expect(mockVoidMutate).toHaveBeenCalledWith(
@@ -118,7 +118,7 @@ describe('PaymentHistory', () => {
     render(<PaymentHistory clubId={1} bill={bill} memberName="김민지" onClose={() => {}} />);
 
     fireEvent.click(screen.getByRole('button', { name: '취소' }));
-    const confirm = screen.getByRole('alertdialog', { name: '납부 기록 취소 확인' });
+    const confirm = screen.getByRole('dialog', { name: '납부 기록 취소' });
     expect(within(confirm).getByRole('status')).toHaveTextContent('납부 기록 취소 중');
   });
 });
