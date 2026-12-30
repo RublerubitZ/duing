@@ -3,6 +3,7 @@ package com.duing.domain.notification.job;
 import com.duing.domain.application.entity.Application;
 import com.duing.domain.application.entity.ApplicationStatus;
 import com.duing.domain.application.repository.ApplicationRepository;
+import com.duing.domain.interview.entity.RoundMemberStatus;
 import com.duing.domain.interview.repository.InterviewRoundMemberRepository;
 import com.duing.domain.interview.repository.UnansweredRoundMemberRow;
 import com.duing.domain.notification.entity.NotificationType;
@@ -92,6 +93,14 @@ public class InterviewResponseDeadlineReminderJob {
                 + ":a=" + application.getId() + ":";
         if (notificationRepository.existsByUserIdAndDedupKeyStartingWithAndCreatedAtGreaterThanEqual(
                 applicantId, requestKeyPrefix, recentRequestSince)) {
+            return false;
+        }
+        // 대상 조회 뒤 답했거나 제외된 사람을 거른다 — InterviewReminderJob 처럼 발송 직전에 그 사람의 행만 다시 본다.
+        boolean stillUnanswered = interviewRoundMemberRepository
+                .findByRoundIdAndApplicationId(target.getRoundId(), application.getId())
+                .filter(member -> member.getStatus() == RoundMemberStatus.INVITED)
+                .isPresent();
+        if (!stillUnanswered) {
             return false;
         }
         return notificationService.createIfAbsent(new CreateNotificationCommand(

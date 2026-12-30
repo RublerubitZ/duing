@@ -2,7 +2,9 @@ package com.duing.domain.notification.job;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 
@@ -271,6 +273,27 @@ class InterviewResponseDeadlineReminderJobTest extends IntegrationTestBase {
                 notificationRepository, partlyFailingService, clock).run();
 
         assertOnlyNotified(first, last);
+    }
+
+    @Test
+    @DisplayName("대상을 읽은 뒤 보내기 전에 답한 사람에게는 가지 않고, 나머지 사람에게는 간다")
+    void skipsApplicantWhoAnswersBetweenLookupAndSend() {
+        Target control = saveTarget();
+        Target answering = saveTarget();
+        // 지원 조회는 대상 조회와 발송 사이에 있다 — 그 순간에 응답이 커밋된 것으로 만든다.
+        ApplicationRepository answeringMeanwhile = mock(ApplicationRepository.class, delegatesTo(applicationRepository));
+        doAnswer(invocation -> {
+            InterviewRoundMember member = interviewRoundMemberRepository.findByRoundIdAndApplicationId(
+                    answering.round().getId(), answering.application().getId()).orElseThrow();
+            member.markResponded();
+            interviewRoundMemberRepository.save(member);
+            return applicationRepository.findAllWithRecruitmentAndClubByIdIn(invocation.getArgument(0));
+        }).when(answeringMeanwhile).findAllWithRecruitmentAndClubByIdIn(any());
+
+        new InterviewResponseDeadlineReminderJob(interviewRoundMemberRepository, answeringMeanwhile,
+                notificationRepository, notificationService, clock).run();
+
+        assertOnlyNotified(control);
     }
 
     // ── 준비·확인 ───────────────────────────────────────────────────────────────
