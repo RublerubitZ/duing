@@ -30,6 +30,11 @@ const CASHBOOK_URL = `http://localhost:8080/api/v1/leader/clubs/${CLUB_ID}/cashb
 const apiClient = createApiClient({ baseUrl: 'http://localhost:8080/api/v1' });
 const json = (data: unknown) => HttpResponse.json({ ok: true, message: null, data });
 
+// 오늘은 2026-12-30 — 처음 보기인 이번 학기는 2026-09-01 부터다.
+const SEMESTER_START = '2026-09-01';
+const DAY_BEFORE = '2026-08-31';
+const EMPTY_SEMESTER = '이번 학기에 적은 내역이 아직 없어요.';
+
 // 가짜 서버 상태 — beforeEach 에서 비운다.
 let serverEntries: CashbookEntry[] = [];
 let listRequests: URLSearchParams[] = [];
@@ -116,11 +121,16 @@ const server = setupServer(
 
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-12-30T12:00:00+09:00'));
   serverEntries = [];
   listRequests = [];
   summaryRequests = [];
 });
-afterEach(() => server.resetHandlers());
+afterEach(() => {
+  server.resetHandlers();
+  vi.useRealTimers();
+});
 afterAll(() => server.close());
 
 function renderPanel(
@@ -213,7 +223,7 @@ const filterCases: { name: string; paramKey: string; applyFilter: (user: UserEve
     name: '시작일',
     paramKey: 'from',
     applyFilter: async () => {
-      fireEvent.change(screen.getByLabelText('시작일'), { target: { value: '2026-09-01' } });
+      fireEvent.change(screen.getByLabelText('시작일'), { target: { value: '2026-10-01' } });
     },
   },
   {
@@ -233,10 +243,10 @@ describe('금전출납부 패널 — 페이지 이동', () => {
 
     expect(await screen.findByText('총 25건')).toBeInTheDocument();
     expect(screen.getByText('1 / 2')).toBeInTheDocument();
-    await waitFor(() => expect(summaryRequests).toHaveLength(1));
+    // 이번 학기와 이월, 두 번이다.
+    await waitFor(() => expect(summaryRequests).toHaveLength(2));
     // 합계는 조건 전체를 센다 — 페이지 파라미터가 붙으면 페이지마다 다른 키가 된다.
-    expect(summaryRequests[0]?.has('page')).toBe(false);
-    expect(summaryRequests[0]?.has('size')).toBe(false);
+    expect(summaryRequests.some((query) => query.has('page') || query.has('size'))).toBe(false);
 
     await user.click(screen.getByRole('button', { name: '다음' }));
     // 새 page 키를 받는 동안 보정이 0 으로 되돌리면 여기서 "2 / 2" 를 찾지 못한다.
@@ -246,17 +256,19 @@ describe('금전출납부 패널 — 페이지 이동', () => {
     expect(screen.getByText('항목 1')).toBeInTheDocument();
     expect(screen.queryByText('항목 6')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: '다음' })).toHaveAttribute('aria-disabled', 'true');
-    expect(summaryRequests).toHaveLength(1);
+    expect(summaryRequests).toHaveLength(2);
 
     await user.click(screen.getByRole('button', { name: '이전' }));
     expect(await screen.findByText('1 / 2')).toBeInTheDocument();
-    expect(summaryRequests).toHaveLength(1);
+    expect(summaryRequests).toHaveLength(2);
   });
 
   it.each(filterCases)('2페이지에서 $name 을(를) 바꾸면 그 필터를 단 목록 요청이 모두 page=0 이다', async ({ paramKey, applyFilter }) => {
     seedEntries(25);
     const user = renderPanel();
     await goToSecondPage(user);
+    // 시작일은 처음부터 실려 있다 — 바꾼 뒤의 요청만 본다.
+    listRequests = [];
 
     await applyFilter(user);
 
@@ -329,7 +341,7 @@ describe('금전출납부 패널 — 빈 페이지 보정', () => {
 
     expect(await screen.findByText('총 20건')).toBeInTheDocument();
     expect(screen.getByText('1 / 1')).toBeInTheDocument();
-    expect(screen.queryByText('장부 항목이 없습니다.')).not.toBeInTheDocument();
+    expect(screen.queryByText(EMPTY_SEMESTER)).not.toBeInTheDocument();
   });
 
   // 두 쪽짜리에서는 마지막 유효 페이지가 늘 첫 쪽이라, 첫 쪽으로 보내는 보정과 구별되지 않는다 — 세 쪽으로 가른다.
@@ -408,7 +420,7 @@ describe('금전출납부 패널 — 빈 페이지 보정', () => {
     await waitFor(() =>
       expect(listRequests.slice(requestCountBeforeDelete).some((query) => query.get('page') === '0')).toBe(true),
     );
-    expect(await screen.findByText('장부 항목이 없습니다.')).toBeInTheDocument();
+    expect(await screen.findByText(EMPTY_SEMESTER)).toBeInTheDocument();
   });
 });
 
@@ -420,7 +432,7 @@ describe('금전출납부 패널 — 조회 실패(#1762)', () => {
 
     expect(await screen.findByText('장부를 불러오지 못했어요.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '다시 시도' })).toHaveAccessibleDescription('장부를 불러오지 못했어요.');
-    expect(screen.queryByText('장부 항목이 없습니다.')).not.toBeInTheDocument();
+    expect(screen.queryByText(EMPTY_SEMESTER)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '첫 페이지로' })).not.toBeInTheDocument();
   });
 
@@ -564,7 +576,7 @@ describe('금전출납부 패널 — 조회 실패(#1762)', () => {
     await user.click(screen.getByRole('button', { name: '다음' }));
 
     expect(await screen.findByText('장부를 불러오지 못했어요.')).toBeInTheDocument();
-    expect(screen.queryByText('장부 항목이 없습니다.')).not.toBeInTheDocument();
+    expect(screen.queryByText(EMPTY_SEMESTER)).not.toBeInTheDocument();
     const requestCountBeforeFirstPage = listRequests.length;
     await user.click(screen.getByRole('button', { name: '첫 페이지로' }));
 
@@ -744,7 +756,7 @@ describe('금전출납부 패널 — 쪽 이동 중 상태(#1762)', () => {
     overrideList({ when: pageIs(1), gate: gate.opened });
     await user.click(screen.getByRole('button', { name: '다음' }));
 
-    expect(screen.queryByText('장부 항목이 없습니다.')).not.toBeInTheDocument();
+    expect(screen.queryByText(EMPTY_SEMESTER)).not.toBeInTheDocument();
     expect(screen.getByRole('status', { name: '장부 불러오는 중' })).toBeInTheDocument();
 
     gate.open();
@@ -766,11 +778,11 @@ describe('금전출납부 패널 — 합계 카드(#1762)', () => {
     renderPanel();
     await screen.findByText('총 3건');
 
-    expect(screen.getAllByText('—')).toHaveLength(3);
+    expect(screen.getAllByText('—')).toHaveLength(4);
     expect(screen.queryByText('0원')).not.toBeInTheDocument();
 
     gate.open();
-    await waitFor(() => expect(screen.getAllByText('0원')).toHaveLength(3));
+    await waitFor(() => expect(screen.getAllByText('0원')).toHaveLength(4));
   });
 
   it('합계 조회가 실패하면 0원 대신 — 를 보인다', async () => {
@@ -780,9 +792,9 @@ describe('금전출납부 패널 — 합계 카드(#1762)', () => {
     renderPanel(queryClient);
     await screen.findByText('총 3건');
     // 요청이 나간 것만으로는 로딩과 실패가 가려지지 않는다 — 합계 쿼리가 실제로 실패 상태가 된 뒤 본다.
-    await waitFor(() => expect(queryClient.getQueryState(cashbookQueryKeys.summary(CLUB_ID, {}))?.status).toBe('error'));
+    await waitFor(() => expect(queryClient.getQueryState(cashbookQueryKeys.summary(CLUB_ID, { from: SEMESTER_START }))?.status).toBe('error'));
 
-    expect(screen.getAllByText('—')).toHaveLength(3);
+    expect(screen.getAllByText('—')).toHaveLength(4);
     expect(screen.queryByText('0원')).not.toBeInTheDocument();
   });
 
@@ -793,13 +805,13 @@ describe('금전출납부 패널 — 합계 카드(#1762)', () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
     const user = renderPanel(queryClient);
     const retryButton = await screen.findByRole('button', { name: '다시 시도' });
-    await waitFor(() => expect(queryClient.getQueryState(cashbookQueryKeys.summary(CLUB_ID, {}))?.status).toBe('error'));
+    await waitFor(() => expect(queryClient.getQueryState(cashbookQueryKeys.summary(CLUB_ID, { from: SEMESTER_START }))?.status).toBe('error'));
 
     server.resetHandlers();
     await user.click(retryButton);
 
     expect(await screen.findByText('총 3건')).toBeInTheDocument();
-    await waitFor(() => expect(screen.getAllByText('0원')).toHaveLength(3));
+    await waitFor(() => expect(screen.getAllByText('0원')).toHaveLength(4));
   });
 
   it('합계만 받은 채 목록이 실패하면 다시 시도는 목록만 다시 부르고 합계는 다시 부르지 않는다', async () => {
@@ -807,7 +819,7 @@ describe('금전출납부 패널 — 합계 카드(#1762)', () => {
     overrideList({ when: pageIs(0), fail: true });
     const user = renderPanel();
     const retryButton = await screen.findByRole('button', { name: '다시 시도' });
-    await waitFor(() => expect(screen.getAllByText('0원')).toHaveLength(3));
+    await waitFor(() => expect(screen.getAllByText('0원')).toHaveLength(4));
     const summaryRequestCount = summaryRequests.length;
 
     server.resetHandlers();
@@ -815,5 +827,360 @@ describe('금전출납부 패널 — 합계 카드(#1762)', () => {
 
     expect(await screen.findByText('총 3건')).toBeInTheDocument();
     expect(summaryRequests).toHaveLength(summaryRequestCount);
+  });
+});
+
+describe('금전출납부 패널 — 이번 학기 기본 보기와 이월', () => {
+  // 이 묶음의 가짜 서버는 목록과 합계를 같은 항목에서 같은 조건으로 만든다 — 네 칸의 셈이 어긋나면 드러난다.
+  const matching = (query: URLSearchParams) =>
+    serverEntries.filter(
+      (entry) =>
+        (!query.has('from') || entry.transactionDate >= (query.get('from') ?? '')) &&
+        (!query.has('to') || entry.transactionDate <= (query.get('to') ?? '')) &&
+        (!query.has('entryType') || entry.entryType === query.get('entryType')) &&
+        (!query.has('categoryCode') || entry.categoryCode === query.get('categoryCode')) &&
+        (!query.has('keyword') || entry.description.includes(query.get('keyword') ?? '')) &&
+        (query.get('hideExcluded') !== 'true' || !entry.excluded),
+    );
+  const answerList = (query: URLSearchParams) => {
+    const matched = matching(query).sort((left, right) => right.transactionDate.localeCompare(left.transactionDate));
+    const page = Number(query.get('page'));
+    const size = Number(query.get('size'));
+    return json({
+      content: matched.slice(page * size, (page + 1) * size),
+      page,
+      size,
+      totalElements: matched.length,
+      totalPages: Math.ceil(matched.length / size),
+      hasNext: (page + 1) * size < matched.length,
+    });
+  };
+  // 서버의 합계는 늘 제외 항목을 뺀다.
+  const answerSummary = (query: URLSearchParams) => {
+    const totalOf = (entryType: CashbookEntry['entryType']) =>
+      matching(query)
+        .filter((entry) => !entry.excluded && entry.entryType === entryType)
+        .reduce((total, entry) => total + entry.amount, 0);
+    return json({
+      totalIncome: totalOf('INCOME'),
+      totalExpense: totalOf('EXPENSE'),
+      bookBalance: totalOf('INCOME') - totalOf('EXPENSE'),
+    });
+  };
+
+  type Answer = () => Response | Promise<Response>;
+  // 요청마다 읽는다 — 테스트가 도중에 바꾸거나 undefined 로 되돌리면 그때부터 그대로 답한다.
+  let listAnswer: Answer | undefined;
+  let semesterSummaryAnswer: Answer | undefined;
+  let carryoverAnswer: Answer | undefined;
+  const isCarryover = (query: URLSearchParams) => query.get('to') === DAY_BEFORE;
+  const carryoverRequests = () => summaryRequests.filter(isCarryover);
+  const conditionsOf = (query: URLSearchParams | undefined) => Object.fromEntries(query ?? []);
+
+  beforeEach(() => {
+    listAnswer = undefined;
+    semesterSummaryAnswer = undefined;
+    carryoverAnswer = undefined;
+    server.use(
+      http.get(CASHBOOK_URL, ({ request }) => {
+        const query = new URL(request.url).searchParams;
+        listRequests.push(query);
+        return listAnswer ? listAnswer() : answerList(query);
+      }),
+      http.get(`${CASHBOOK_URL}/summary`, ({ request }) => {
+        const query = new URL(request.url).searchParams;
+        summaryRequests.push(query);
+        const answer = isCarryover(query) ? carryoverAnswer : semesterSummaryAnswer;
+        return answer ? answer() : answerSummary(query);
+      }),
+    );
+    // 이월 412,000 · 이번 학기 수입 1,020,000 · 지출 645,500. 학기 경계의 두 날과 제외 항목을 넣는다.
+    serverEntries = [
+      buildEntry(1, { entryType: 'INCOME', amount: 300000, transactionDate: '2025-10-02' }),
+      buildEntry(2, { amount: 88000, transactionDate: '2026-03-05' }),
+      buildEntry(3, { entryType: 'INCOME', amount: 200000, transactionDate: DAY_BEFORE }),
+      buildEntry(4, { amount: 70000, transactionDate: '2026-05-05', excluded: true }),
+      buildEntry(5, { entryType: 'INCOME', amount: 1000000, transactionDate: SEMESTER_START }),
+      buildEntry(6, { entryType: 'INCOME', amount: 20000, transactionDate: '2026-12-22' }),
+      buildEntry(7, { amount: 645500, transactionDate: '2026-12-27', categoryCode: 'MT', description: '숙소 예약금' }),
+      buildEntry(8, { amount: 50000, transactionDate: '2026-10-01', excluded: true }),
+    ];
+  });
+
+  const CARD_LABELS = ['지난 학기까지 이월', '이번 학기 수입', '이번 학기 지출', '총수입', '총지출', '장부 잔액'];
+  /** 지금 보이는 칸의 이름과 금액. */
+  const cards = () =>
+    Object.fromEntries(
+      CARD_LABELS.flatMap((label) => {
+        const name = screen.queryByText(label);
+        return name ? [[label, name.nextElementSibling?.textContent]] : [];
+      }),
+    );
+  const FOUR_CARDS = {
+    '지난 학기까지 이월': '412,000원',
+    '이번 학기 수입': '1,020,000원',
+    '이번 학기 지출': '645,500원',
+    '장부 잔액': '786,500원',
+  };
+  const seesCards = (expected: Record<string, string>) => waitFor(() => expect(cards()).toEqual(expected));
+  const startDate = () => screen.getByLabelText('시작일');
+  const endDate = () => screen.getByLabelText('종료일');
+  const changeDate = (input: HTMLElement, value: string) => fireEvent.change(input, { target: { value } });
+  const showAllButton = () => screen.queryByRole('button', { name: '전체 기간 보기' });
+  const showSemesterButton = () => screen.queryByRole('button', { name: '이번 학기로' });
+
+  it('처음엔 from=학기 시작일, 네 칸이고 잔액 = 이월 + 수입 − 지출', async () => {
+    const user = renderPanel();
+
+    await seesCards(FOUR_CARDS);
+    expect(await screen.findByText('총 4건')).toBeInTheDocument();
+    expect(listRequests.map(conditionsOf)).toEqual([{ page: '0', size: '20', from: SEMESTER_START }]);
+    expect(summaryRequests.map(conditionsOf)).toEqual(
+      expect.arrayContaining([{ from: SEMESTER_START }, { to: DAY_BEFORE }]),
+    );
+    expect(summaryRequests).toHaveLength(2);
+    expect(screen.getByText('이번 학기')).toBeInTheDocument();
+    expect(screen.getByText('2026학년도 2학기 · 2026.09.01부터')).toBeInTheDocument();
+    expect(startDate()).toHaveValue(SEMESTER_START);
+    expect(endDate()).toHaveValue('');
+    expect(showAllButton()).toBeInTheDocument();
+    expect(showSemesterButton()).not.toBeInTheDocument();
+
+    // 잔액은 전체 기간의 장부 잔액과 같다.
+    await user.click(screen.getByRole('button', { name: '전체 기간 보기' }));
+    await seesCards({ 총수입: '1,520,000원', 총지출: '733,500원', '장부 잔액': '786,500원' });
+  });
+
+  it.each<{ name: string; apply: (user: UserEvent) => unknown; clear: (user: UserEvent) => unknown; cards: Record<string, string> }>([
+    {
+      name: '종류',
+      apply: (user) => user.click(screen.getByRole('button', { name: '지출' })),
+      clear: (user) => user.click(screen.getByRole('button', { name: '전체' })),
+      cards: { 총수입: '0원', 총지출: '645,500원', '장부 잔액': '-645,500원' },
+    },
+    {
+      name: '분류',
+      apply: (user) => user.selectOptions(screen.getByLabelText('카테고리 필터'), 'MT'),
+      clear: (user) => user.selectOptions(screen.getByLabelText('카테고리 필터'), 'ALL'),
+      cards: { 총수입: '0원', 총지출: '645,500원', '장부 잔액': '-645,500원' },
+    },
+    {
+      name: '검색어',
+      apply: (user) => user.type(screen.getByLabelText('장부 검색'), '숙소'),
+      clear: (user) => user.clear(screen.getByLabelText('장부 검색')),
+      cards: { 총수입: '0원', 총지출: '645,500원', '장부 잔액': '-645,500원' },
+    },
+    {
+      name: '종료일',
+      apply: () => changeDate(endDate(), '2026-12-31'),
+      clear: () => changeDate(endDate(), ''),
+      cards: { 총수입: '1,020,000원', 총지출: '645,500원', '장부 잔액': '374,500원' },
+    },
+  ])('$name 조건이 있으면 세 칸이고 이월을 부르지 않으며, 비우면 네 칸으로 돌아온다', async (filterCase) => {
+    const user = renderPanel();
+    await seesCards(FOUR_CARDS);
+
+    await filterCase.apply(user);
+    await seesCards(filterCase.cards);
+    // 장부를 고치면 켜져 있는 조회를 모두 다시 받는다 — 이월은 꺼져 있어야 한다.
+    const summaryRequestCount = summaryRequests.length;
+    await user.click(within(screen.getByText('숙소 예약금').closest('li')!).getByRole('button', { name: '제외' }));
+    await waitFor(() => expect(summaryRequests.length).toBeGreaterThan(summaryRequestCount));
+    expect(carryoverRequests()).toHaveLength(1);
+
+    await filterCase.clear(user);
+    await seesCards({ ...FOUR_CARDS, '이번 학기 지출': '0원', '장부 잔액': '1,432,000원' });
+  });
+
+  it('검색 칸에 빈칸만 있으면 네 칸을 유지한다', async () => {
+    const user = renderPanel();
+    await seesCards(FOUR_CARDS);
+    await user.type(screen.getByLabelText('장부 검색'), ' ');
+    expect(cards()).toEqual(FOUR_CARDS);
+  });
+
+  it('제외 항목 숨기기를 켜도 네 칸', async () => {
+    const user = renderPanel();
+    await seesCards(FOUR_CARDS);
+    await user.click(screen.getByRole('button', { name: '제외 항목 숨기기' }));
+
+    expect(await screen.findByText('총 3건')).toBeInTheDocument();
+    await seesCards(FOUR_CARDS);
+    expect(carryoverRequests()).toHaveLength(1);
+  });
+
+  it.each<[string, Answer]>([
+    ['500 이면', failure],
+    ['받는 중이면', () => new Promise<Response>(() => {})],
+  ])('이월만 %s 이월·잔액이 "—"', async (_label, answer) => {
+    carryoverAnswer = answer;
+    renderPanel();
+
+    await screen.findByText('총 4건');
+    await seesCards({ ...FOUR_CARDS, '지난 학기까지 이월': '—', '장부 잔액': '—' });
+    expect(screen.queryByText('0원')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '다시 시도' })).not.toBeInTheDocument();
+  });
+
+  it('이번 학기 합계만 실패하면 이월은 보이고 잔액은 "—"', async () => {
+    semesterSummaryAnswer = failure;
+    renderPanel();
+
+    await seesCards({ '지난 학기까지 이월': '412,000원', '이번 학기 수입': '—', '이번 학기 지출': '—', '장부 잔액': '—' });
+  });
+
+  // 다시 받기가 실패하면 옛 금액이 남는다 — 새 금액과 섞어 셈하지 않는다.
+  it.each<{ name: string; fail: () => void; expected: Record<string, string> }>([
+    {
+      name: '이월',
+      fail: () => {
+        carryoverAnswer = failure;
+      },
+      expected: { ...FOUR_CARDS, '지난 학기까지 이월': '—', '이번 학기 지출': '0원', '장부 잔액': '—' },
+    },
+    {
+      name: '이번 학기 합계',
+      fail: () => {
+        semesterSummaryAnswer = failure;
+      },
+      expected: { ...FOUR_CARDS, '장부 잔액': '—' },
+    },
+  ])('한 번 받은 뒤 $name 다시 받기가 실패하면 잔액이 "—"', async ({ fail, expected }) => {
+    const user = renderPanel();
+    await seesCards(FOUR_CARDS);
+    fail();
+    await user.click(within(screen.getByText('숙소 예약금').closest('li')!).getByRole('button', { name: '제외' }));
+
+    await seesCards(expected);
+  });
+
+  it('목록과 이월이 함께 실패하면 다시 시도가 둘 다 부른다', async () => {
+    listAnswer = failure;
+    carryoverAnswer = failure;
+    const user = renderPanel();
+    const retryButton = await screen.findByRole('button', { name: '다시 시도' });
+    await seesCards({ ...FOUR_CARDS, '지난 학기까지 이월': '—', '장부 잔액': '—' });
+
+    listAnswer = undefined;
+    carryoverAnswer = undefined;
+    await user.click(retryButton);
+
+    expect(await screen.findByText('총 4건')).toBeInTheDocument();
+    await seesCards(FOUR_CARDS);
+    expect(carryoverRequests()).toHaveLength(2);
+    // 받은 이번 학기 합계는 다시 부르지 않는다.
+    expect(summaryRequests).toHaveLength(3);
+  });
+
+  it('이월을 받았으면 목록 다시 시도가 이월을 다시 부르지 않는다', async () => {
+    listAnswer = failure;
+    const user = renderPanel();
+    const retryButton = await screen.findByRole('button', { name: '다시 시도' });
+    await seesCards(FOUR_CARDS);
+
+    listAnswer = undefined;
+    await user.click(retryButton);
+
+    expect(await screen.findByText('총 4건')).toBeInTheDocument();
+    expect(summaryRequests).toHaveLength(2);
+  });
+
+  it('이월이 실패했어도 세 칸에서는 다시 시도가 이월을 부르지 않는다', async () => {
+    carryoverAnswer = failure;
+    const user = renderPanel();
+    await screen.findByText('총 4건');
+    await seesCards({ ...FOUR_CARDS, '지난 학기까지 이월': '—', '장부 잔액': '—' });
+
+    listAnswer = failure;
+    await user.click(screen.getByRole('button', { name: '지출' }));
+    const retryButton = await screen.findByRole('button', { name: '다시 시도' });
+    listAnswer = undefined;
+    await user.click(retryButton);
+
+    expect(await screen.findByText('총 2건')).toBeInTheDocument();
+    expect(carryoverRequests()).toHaveLength(1);
+  });
+
+  it('시작일을 임의로 고르면 세 칸이고 두 버튼이 모두 보인다', async () => {
+    renderPanel();
+    await seesCards(FOUR_CARDS);
+    changeDate(startDate(), '2026-10-01');
+
+    await seesCards({ 총수입: '20,000원', 총지출: '645,500원', '장부 잔액': '-625,500원' });
+    expect(showAllButton()).toBeInTheDocument();
+    expect(showSemesterButton()).toBeInTheDocument();
+    expect(screen.queryByText('이번 학기')).not.toBeInTheDocument();
+    expect(screen.queryByText('전체 기간')).not.toBeInTheDocument();
+  });
+
+  it('[전체 기간 보기]는 두 날짜를 비우고 [이번 학기로]는 시작일만 채운다', async () => {
+    const user = renderFeesPageOnCashbook();
+    const pageHeading = screen.getByRole('heading', { level: 1, name: '회비 관리' });
+    await seesCards(FOUR_CARDS);
+    changeDate(startDate(), '2026-10-01');
+    changeDate(endDate(), '2026-12-31');
+
+    await user.click(screen.getByRole('button', { name: '전체 기간 보기' }));
+    expect(startDate()).toHaveValue('');
+    expect(endDate()).toHaveValue('');
+    expect(screen.getByText('전체 기간')).toBeInTheDocument();
+    expect(showAllButton()).not.toBeInTheDocument();
+    expect(pageHeading).toHaveFocus();
+    expect(await screen.findByText('총 8건')).toBeInTheDocument();
+    expect(conditionsOf(lastListRequest())).toEqual({ page: '0', size: '20' });
+
+    changeDate(endDate(), '2026-12-31');
+    await user.click(screen.getByRole('button', { name: '이번 학기로' }));
+    expect(startDate()).toHaveValue(SEMESTER_START);
+    expect(endDate()).toHaveValue('');
+    expect(screen.getByText('이번 학기')).toBeInTheDocument();
+    expect(showSemesterButton()).not.toBeInTheDocument();
+    expect(pageHeading).toHaveFocus();
+    await seesCards(FOUR_CARDS);
+  });
+
+  it('2쪽에서 두 버튼을 누르면 1쪽으로 가고, 옛 쪽 번호로는 부르지 않는다', async () => {
+    serverEntries = Array.from({ length: 45 }, (_, index) =>
+      buildEntry(index + 1, { transactionDate: index < 25 ? '2026-10-01' : '2026-05-01' }),
+    );
+    const user = renderPanel();
+    await goToSecondPage(user);
+    listRequests = [];
+    await user.click(screen.getByRole('button', { name: '전체 기간 보기' }));
+    await screen.findByText('1 / 3');
+    expect(listRequests.map(conditionsOf)).toEqual([{ page: '0', size: '20' }]);
+
+    await waitForPagerReady();
+    await user.click(screen.getByRole('button', { name: '다음' }));
+    await screen.findByText('2 / 3');
+    listRequests = [];
+    await user.click(screen.getByRole('button', { name: '이번 학기로' }));
+    await screen.findByText('1 / 2');
+    expect(listRequests.map(conditionsOf)).toEqual([{ page: '0', size: '20', from: SEMESTER_START }]);
+  });
+
+  it('이번 학기 내역이 없으면 "이번 학기에 적은 내역이 아직 없어요."', async () => {
+    serverEntries = serverEntries.filter((entry) => entry.transactionDate < SEMESTER_START);
+    const user = renderPanel();
+
+    const emptyBox = (await screen.findByText(EMPTY_SEMESTER)).parentElement!;
+    expect(screen.queryByText('장부 항목이 없습니다.')).not.toBeInTheDocument();
+    await seesCards({ '지난 학기까지 이월': '412,000원', '이번 학기 수입': '0원', '이번 학기 지출': '0원', '장부 잔액': '412,000원' });
+
+    await user.click(within(emptyBox).getByRole('button', { name: '전체 기간 보기' }));
+    expect(await screen.findByText('총 4건')).toBeInTheDocument();
+  });
+
+  it.each<[string, (user: UserEvent) => Promise<void>]>([
+    ['제외 항목을 숨겨서', (user) => user.click(screen.getByRole('button', { name: '제외 항목 숨기기' }))],
+    ['종류로 걸러서', (user) => user.click(screen.getByRole('button', { name: '수입' }))],
+  ])('%s 비었으면 적은 내역이 없다고 하지 않는다', async (_label, applyFilter) => {
+    serverEntries = serverEntries.filter((entry) => entry.id === 8);
+    const user = renderPanel();
+    await screen.findByText('총 1건');
+    await applyFilter(user);
+
+    expect(await screen.findByText('장부 항목이 없습니다.')).toBeInTheDocument();
+    expect(screen.queryByText(EMPTY_SEMESTER)).not.toBeInTheDocument();
   });
 });

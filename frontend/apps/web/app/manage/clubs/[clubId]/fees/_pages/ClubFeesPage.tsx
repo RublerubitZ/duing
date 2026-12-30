@@ -192,7 +192,7 @@ export function ClubFeesPage({ clubId, initialTab = 'policy', initialBillStatus 
           aria-labelledby="fee-tab-cashbook"
           className="space-y-4"
         >
-          <CashbookPanel clubId={clubId} headingRef={headingRef} />
+          <CashbookPanel clubId={clubId} today={today} headingRef={headingRef} />
         </section>
       )}
     </div>

@@ -1,6 +1,6 @@
 'use client';
 
-import { useId } from 'react';
+import { useId, type ReactNode } from 'react';
 
 import { useClubFeeSummaryQuery } from '@duing/hooks';
 
@@ -16,26 +16,45 @@ type BillViewProps = {
   onViewChange: (view: BillView) => void;
 };
 
-const viewButtonCls =
+export const viewButtonCls =
   'min-h-8 shrink-0 whitespace-nowrap rounded-md text-[13px] font-semibold text-ink underline decoration-sage underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ink max-md:min-h-11';
+
+type ViewHeaderRowProps = { name?: string; detail?: ReactNode; children: ReactNode };
+
+/** 보기 이름과 전환 버튼 한 줄 — 청구·장부 탭이 같이 쓴다. 이름이 없으면 버튼만 오른쪽에 둔다. */
+export function ViewHeaderRow({ name, detail, children }: ViewHeaderRowProps) {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      {name && (
+        <p className="flex min-w-0 flex-wrap items-baseline gap-x-2 break-keep text-[13px] tabular-nums text-charcoal-3">
+          <strong className="text-[15px] font-bold text-ink-deep max-md:text-base">{name}</strong> {detail}
+        </p>
+      )}
+      <div className="ml-auto flex shrink-0 gap-4">{children}</div>
+    </div>
+  );
+}
 
 /** 보기 이름과 보기 전환 버튼. */
 export function BillViewHeader({ clubId, today, view, onViewChange }: BillViewProps & { view: BillView }) {
-  const { label, from } = currentSemesterPeriod(today);
   return (
-    <div className="flex items-center justify-between gap-3">
-      <p className="flex min-w-0 flex-wrap items-baseline gap-x-2 break-keep text-[13px] tabular-nums text-charcoal-3">
-        <strong className="text-[15px] font-bold text-ink-deep max-md:text-base">
-          {view === 'SEMESTER' ? '이번 학기' : view === 'ALL' ? '전체 기간' : '이전 학기 미납'}
-        </strong>{' '}
-        {view === 'SEMESTER' && <span>{`${label} · ${from.replaceAll('-', '.')}부터`}</span>}
-        {view === 'PAST_UNPAID' && <PastUnpaidTotal clubId={clubId} today={today} />}
-      </p>
+    <ViewHeaderRow
+      name={view === 'SEMESTER' ? '이번 학기' : view === 'ALL' ? '전체 기간' : '이전 학기 미납'}
+      detail={
+        view === 'SEMESTER' ? <SemesterSpan today={today} /> : view === 'PAST_UNPAID' && <PastUnpaidTotal clubId={clubId} today={today} />
+      }
+    >
       <button type="button" onClick={() => onViewChange(view === 'SEMESTER' ? 'ALL' : 'SEMESTER')} className={viewButtonCls}>
         {view === 'SEMESTER' ? '전체 기간 보기' : '이번 학기로'}
       </button>
-    </div>
+    </ViewHeaderRow>
   );
+}
+
+/** "2026학년도 2학기 · 2026.09.01부터". */
+export function SemesterSpan({ today }: { today: string }) {
+  const { label, from } = currentSemesterPeriod(today);
+  return <span>{`${label} · ${from.replaceAll('-', '.')}부터`}</span>;
 }
 
 /** 이번 학기 보기의 이전 학기 미납 한 줄 — 있을 때만. 받는 중이거나 실패했으면 그리지 않는다. */
