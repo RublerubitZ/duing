@@ -31,6 +31,7 @@ export const MANAGE_ROUTES: readonly ConsoleRoute[] = [
 
   { path: `${CLUB}/members`, title: '부원 관리' },
   { path: JOIN_REQUESTS_PATH, title: '가입 요청', back: `${CLUB}/members`, expanded: true },
+  { path: `${CLUB}/members/check`, title: '부원 명단 점검', back: CLUB },
   { path: FEES_PATH, title: '회비 관리' },
   { path: `${FEES_PATH}/[billId]/receipt`, title: '회비 납부 영수증', back: FEES_PATH },
   { path: `${CLUB}/facility-bookings`, title: '시설 예약 현황' },

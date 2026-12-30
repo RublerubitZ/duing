@@ -1,0 +1,149 @@
+'use client';
+
+import { use, useRef, useState } from 'react';
+import { notFound } from 'next/navigation';
+import Link from 'next/link';
+import type { RosterCheckStatus } from '@duing/types';
+import { useClubMembersQuery, useClubRosterCheckQuery, useManagedClubsQuery } from '@duing/hooks';
+
+import { ListLoadError } from '@/app/_components/ListLoadError';
+import { cn } from '@/app/_lib/cn';
+import { parsePositiveIdParam } from '@/app/_lib/idParam';
+import { toRoute } from '@/app/_lib/route';
+import { formatSemesterLabel } from '@/app/_lib/semesterLabel';
+import { useLoadFailure, withoutStaleData } from '@/app/_lib/useLoadFailure';
+import { ArrowLeft } from '@/components/duing/Icon';
+import { LoadingGate } from '@/components/loading/LoadingGate';
+import { RosterCheckList } from './_components/RosterCheckList';
+import { groupRoster } from './_lib/rosterGroups';
+
+// 권한 가드는 [clubId]/layout.tsx 의 ManageGuard 공통이라 이 페이지에는 두지 않는다.
+export default function RosterCheckPage({ params }: { params: Promise<{ clubId: string }> }) {
+  const { clubId: clubIdParam } = use(params);
+  const clubId = parsePositiveIdParam(clubIdParam);
+  if (clubId === null) {
+    notFound();
+  }
+
+  return <RosterCheckView clubId={clubId} />;
+}
+
+function RosterCheckView({ clubId }: { clubId: number }) {
+  const { data: managedClubs } = useManagedClubsQuery();
+  const isLeader = managedClubs?.some((club) => club.clubId === clubId && club.myRole === 'LEADER') ?? false;
+  const statusQuery = useClubRosterCheckQuery(clubId);
+  const membersQuery = useClubMembersQuery(clubId);
+  const members = membersQuery.data;
+
+  // 한 번 열린 점검은 닫지 않는다 — 고르는 중에 다른 운영진이 끝내거나 상태를 다시 받지 못해도 선택이 남는다.
+  const [openCheck, setOpenCheck] = useState<Extract<RosterCheckStatus, { pending: true }> | null>(null);
+  if (statusQuery.data?.pending && statusQuery.data !== openCheck) setOpenCheck(statusQuery.data);
+
+  const [selectedIds, setSelectedIds] = useState<ReadonlySet<number>>(() => new Set());
+  const { checkFirst, others } = groupRoster(members ?? []);
+  // 고른 뒤 명단에서 빠졌거나 회장이 아니게 됐으면 고르지 않은 것으로 본다.
+  const selectedMembers = isLeader
+    ? [...checkFirst, ...others].filter((member) => selectedIds.has(member.memberId))
+    : [];
+
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  // 다시 받지 못했으면 옛 캐시의 '점검할 것 없음'을 믿지 않는다.
+  const statusFailure = useLoadFailure(withoutStaleData(statusQuery), headingRef);
+  const membersFailure = useLoadFailure(membersQuery, headingRef);
+  const failures = [statusFailure, membersFailure].filter((failure) => failure.isShown);
+
+  const isListShown = openCheck !== null && members !== undefined;
+  const isNothingToCheck = openCheck === null && !statusFailure.isShown && statusQuery.data?.pending === false;
+
+  function toggleSelect(memberId: number) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(memberId)) next.delete(memberId);
+      else next.add(memberId);
+      return next;
+    });
+  }
+
+  return (
+    <div className="md:flex md:min-h-dvh md:flex-col">
+      <div
+        className={cn(
+          'mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 pb-10 md:px-6 md:pt-10',
+          // 모바일 고정 바가 마지막 줄을 가리지 않게.
+          isListShown && 'max-md:pb-[calc(6.5rem+env(safe-area-inset-bottom))]',
+        )}
+      >
+        <header className="max-md:sr-only">
+          <Link
+            href={toRoute(`/manage/clubs/${clubId}`)}
+            className="inline-flex items-center gap-1 text-sm font-medium text-charcoal-3 hover:text-ink max-md:hidden"
+          >
+            <ArrowLeft size={14} aria-hidden />
+            대시보드로
+          </Link>
+          <h1 ref={headingRef} tabIndex={-1} className="mt-2 text-xl font-bold outline-none">
+            부원 명단 점검
+          </h1>
+        </header>
+
+        {isListShown ? (
+          <>
+            <div>
+              <p className="text-[17px] font-bold text-ink-deep md:text-[15px]">
+                {formatSemesterLabel(openCheck.semesterYear, openCheck.semesterTerm)}
+              </p>
+              <p className="mt-0.5 break-keep text-sm text-charcoal-2">
+                {isLeader
+                  ? '그만둔 부원을 골라 주세요. 고른 사람만 명단에서 빠져요.'
+                  : '그만둔 부원이 있으면 회장에게 알려 주세요. 탈퇴 처리는 회장만 할 수 있어요.'}
+              </p>
+            </div>
+            <RosterCheckList
+              checkFirst={checkFirst}
+              others={others}
+              selectable={isLeader}
+              selectedIds={selectedIds}
+              onToggleSelect={toggleSelect}
+            />
+          </>
+        ) : isNothingToCheck ? (
+          <div className="card px-6 py-12 text-center">
+            <p className="text-sm font-semibold text-charcoal-2">지금은 점검할 것이 없어요.</p>
+            <Link href={toRoute(`/manage/clubs/${clubId}/members`)} className="btn btn-secondary mt-4">
+              부원 관리
+            </Link>
+          </div>
+        ) : failures.length > 0 ? (
+          <ListLoadError
+            message="부원 명단을 불러오지 못했어요."
+            onRetry={() => failures.forEach((failure) => failure.retry())}
+            isRetrying={failures.some((failure) => failure.isRetrying)}
+          />
+        ) : (
+          <LoadingGate label="부원 명단 불러오는 중" />
+        )}
+      </div>
+
+      {isListShown && (
+        <div
+          role="region"
+          aria-label="명단 점검 작업"
+          data-bottom-bar
+          // md 부터는 본문 안에 붙인다 — 화면 전체에 고정하면 늘 떠 있는 이 바가 사이드바 아래쪽(로그아웃)을 덮는다.
+          className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-paper pb-[env(safe-area-inset-bottom)] md:sticky md:mt-auto"
+        >
+          <div className="mx-auto flex max-w-3xl items-center px-4 py-3 md:px-6">
+            {selectedMembers.length > 0 && (
+              <p className="text-sm font-semibold text-charcoal max-md:hidden">{selectedMembers.length}명 선택</p>
+            )}
+            <button type="button" disabled className="btn btn-primary min-h-12 max-md:flex-1 md:ml-auto md:min-h-11">
+              {selectedMembers.length > 0
+                ? `${selectedMembers.length}명 탈퇴 처리하고 점검 끝내기`
+                : '모두 맞아요, 점검 끝내기'}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
