@@ -163,7 +163,7 @@ export type AdminFeePolicy = {
  */
 export type AdminFeeBillRow = {
   billId: number;
-  /** 계정을 지운 사람도 userId 는 남는다. 이름·학번은 그때만 비고, 기수는 지금 부원이 아니면 빈다. */
+  /** 계정을 지운 사람도 userId 는 남는다. 이름·학번은 그때만 비고, 기수는 부원 행이 없으면 빈다. */
   userId: number;
   userName: string | null;
   /** 지금 이 동아리 부원이 아니면 true(계정을 지운 사람도 포함). 옛 서버는 주지 않는다. */

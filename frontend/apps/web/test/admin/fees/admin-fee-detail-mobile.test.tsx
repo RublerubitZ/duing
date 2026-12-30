@@ -2,11 +2,17 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { http, HttpResponse } from 'msw';
+import { delay, http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import type { ReactNode } from 'react';
 
-import type { AdminFeeBillRow, AdminFeeClubDetail, AdminFeePaymentRow, AdminFeePolicy } from '@duing/types';
+import type {
+  AdminFeeAuditLog,
+  AdminFeeBillRow,
+  AdminFeeClubDetail,
+  AdminFeePaymentRow,
+  AdminFeePolicy,
+} from '@duing/types';
 import { createApiClient } from '@duing/api';
 import { ApiClientProvider } from '@duing/hooks';
 
@@ -75,6 +81,11 @@ const makePolicy = (overrides: Partial<AdminFeePolicy> = {}): AdminFeePolicy => 
   createdAt: '2026-08-01T00:00:00Z', ...overrides,
 });
 
+const AUDIT_LOG: AdminFeeAuditLog = {
+  eventId: 1, eventType: 'FEE_POLICY_UPDATED', actorUserId: 31, actorName: '정하늘', createdAt: '2026-09-02T03:00:00Z',
+  reason: null, refs: { feePolicyId: 1, feeBillId: null, paymentId: null, bankTransactionId: null }, detail: null,
+};
+
 let detail = makeDetail();
 let bills: AdminFeeBillRow[] = [];
 let payments: AdminFeePaymentRow[] = [];
@@ -92,6 +103,7 @@ const server = setupServer(
   http.get('*/admin/fees/10/payments', () => pageOf(payments)),
   http.get('*/admin/fees/10/policies', () => json(policies)),
   http.get('*/admin/fees/10/audit-comments', () => json([])),
+  http.get('*/admin/fees/10/audit-logs', () => pageOf([AUDIT_LOG])),
 );
 
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
@@ -167,6 +179,71 @@ describe('회비 감사 상세 — 모바일', () => {
     const card = await findCard();
     expect(card).toHaveTextContent('0원 미수금');
     expect(card.querySelector('.text-coral-deep')).toBeNull();
+  });
+
+  it('카드에 전체 기간 미수금이 있고 상세 조회는 한 번이다', async () => {
+    detail = makeDetail({ totalOutstandingAllTime: 105_000 });
+    renderPage();
+
+    expect(await findCard()).toHaveTextContent('전체 기간 미수금 105,000원');
+    expect(detailRequests).toEqual(['?from=2026-09-01']);
+  });
+
+  it('전체를 고르거나 서버가 값을 주지 않으면 카드에 전체 기간 미수금이 없다', async () => {
+    const { unmount } = renderPage();
+    expect(await findCard()).not.toHaveTextContent('전체 기간');
+    unmount();
+
+    detail = makeDetail({ totalOutstandingAllTime: 105_000 });
+    renderPage('period=ALL');
+    expect(await findCard()).not.toHaveTextContent('전체 기간');
+  });
+
+  it.each([
+    ['bills', '한도윤'],
+    ['payments', '한도윤'],
+    ['audit-logs', '정하늘'],
+  ])('%s 탭 — 기간을 바꾸면 새로 받는 동안 이전 기간의 줄을 보이지 않는다', async (tab, rowText) => {
+    const user = userEvent.setup();
+    renderPage(`tab=${tab}`);
+    await screen.findByText(rowText);
+
+    server.use(http.get(`*/admin/fees/10/${tab}`, () => delay('infinite')));
+    await user.selectOptions(screen.getByRole('combobox', { name: '기간' }), 'PREV_SEMESTER');
+
+    expect(await screen.findByText(/^2026\.03\.01 ~ 2026\.08\.31/)).toBeInTheDocument();
+    expect(screen.queryByText(rowText)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['bills', '한도윤', '완납'],
+    ['payments', '한도윤', '유효'],
+    ['audit-logs', '정하늘', '정책'],
+  ])('%s 탭 — 상태·유형 필터를 바꾸는 동안에는 이전 줄이 흐리게 남는다', async (tab, rowText, filterName) => {
+    const user = userEvent.setup();
+    renderPage(`tab=${tab}`);
+    const busyBox = (await screen.findByText(rowText)).closest('[aria-busy]');
+
+    server.use(http.get(`*/admin/fees/10/${tab}`, () => delay('infinite')));
+    await user.click(within(screen.getByRole('group')).getByRole('button', { name: filterName }));
+
+    await waitFor(() => expect(busyBox).toHaveAttribute('aria-busy', 'true'));
+    expect(busyBox).toContainElement(screen.getByText(rowText));
+  });
+
+  it.each(['bills', 'payments'])('%s 줄 — 나간 부원은 이름 옆에 적고, 계정을 지운 사람은 "탈퇴 회원"만 적는다', async (tab) => {
+    bills = [
+      makeBill({ billId: 1, userName: '문태윤', formerMember: true, generation: null }),
+      makeBill({ billId: 2, userName: null, formerMember: true, studentId: null, generation: null }),
+    ];
+    payments = [
+      makePayment({ paymentId: 1, userName: '문태윤', formerMember: true }),
+      makePayment({ paymentId: 2, userName: null, formerMember: true }),
+    ];
+    renderPage(`tab=${tab}`);
+
+    expect((await screen.findByText('문태윤')).closest('li')).toHaveTextContent('문태윤 나간 부원');
+    expect(screen.getByText('탈퇴 회원').closest('li')).not.toHaveTextContent('나간 부원');
   });
 
   it('탭을 옮기고 폭을 바꿔도 상세 조회(열람 이력)는 한 번이다', async () => {
@@ -305,7 +382,7 @@ describe('회비 감사 상세 — 모바일', () => {
   it('정책 줄에 표의 열이 모두 있다', async () => {
     renderPage('tab=policies');
     await expectRowCoversTable(/^정기 회비$/, {
-      정책명: '정기 회비', 대상: '대상 전체', 금액: '15,000원', 유형: '월 회비', 상태: '활성', '발행 건수': '발행 9건',
+      정책명: '정기 회비', 대상: '대상 전체', 금액: '15,000원', 유형: '월 회비', 상태: '활성', '청구 건수': '청구 9건',
       납부율: '납부율 44.4%',
     });
   });

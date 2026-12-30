@@ -86,6 +86,11 @@ export function periodCaption(value: FeePeriodValue, now?: Date): string | null 
   return to ? `${to}까지` : null;
 }
 
+/** 날짜를 하나도 싣지 않는 구간 — 전체이거나 날짜를 비운 직접 선택. */
+export function isAllPeriod(params: AdminFeePeriodParams): boolean {
+  return params.from === undefined && params.to === undefined;
+}
+
 /** useSearchParams 의 ReadonlyURLSearchParams 와 URLSearchParams 를 함께 받기 위한 최소 형태. */
 type ParamReader = { get(key: string): string | null };
 

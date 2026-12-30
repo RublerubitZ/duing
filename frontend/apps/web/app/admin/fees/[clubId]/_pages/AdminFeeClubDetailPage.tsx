@@ -47,6 +47,9 @@ type FeeDetailTab = (typeof TABS)[number]['key'];
 
 const DEFAULT_TAB: FeeDetailTab = 'overview';
 
+/** 기간이 청구의 시작일을 거르는 탭. 납부는 납부일, 감사 로그는 기록 시각이라 "시작한 청구"라고 적지 않는다. */
+const BILL_PERIOD_TABS: readonly FeeDetailTab[] = ['overview', 'policies', 'bills'];
+
 /** 손으로 고친 주소나 사라진 탭 키는 개요로 떨어뜨린다(`as` 단언 없이 좁힌다). */
 function resolveTab(raw: string | null): FeeDetailTab {
   return TABS.find((tab) => tab.key === raw)?.key ?? DEFAULT_TAB;
@@ -59,7 +62,8 @@ function resolveTab(raw: string | null): FeeDetailTab {
  * 총동연은 무슨 일이 있었는지만 본다(§2).
  *
  * <p>기간 셀렉터는 헤더에 하나뿐이다 — KPI·정책 납부율·청구·납부가 전부 같은 구간을 봐야
- * 탭을 옮겨 가며 대조한 숫자가 어긋나지 않는다. 기본값은 전체 기간.
+ * 탭을 옮겨 가며 대조한 숫자가 어긋나지 않는다. 기본값은 이번 학기.
+ * 이상징후만 이번 학기·전체를 최근 30일로 평가하고, 탭 안에 그렇게 적는다.
  */
 export function AdminFeeClubDetailPage({ clubId }: { clubId: number }) {
   const router = useGuardedRouter();
@@ -122,7 +126,11 @@ export function AdminFeeClubDetailPage({ clubId }: { clubId: number }) {
             </span>
           </div>
         </div>
-        <FeePeriodSelect value={period} onChange={(next) => syncUrl({ period: next })} />
+        <FeePeriodSelect
+          value={period}
+          onChange={(next) => syncUrl({ period: next })}
+          isBillPeriod={BILL_PERIOD_TABS.includes(activeTab)}
+        />
       </header>
 
       {detailQuery.isLoading && (
@@ -141,7 +149,7 @@ export function AdminFeeClubDetailPage({ clubId }: { clubId: number }) {
         </ConsoleCard>
       )}
 
-      {detail && <FeeKpiCards detail={detail} />}
+      {detail && <FeeKpiCards detail={detail} period={periodParams} />}
 
       <div
         ref={tabStripRef}

@@ -213,6 +213,78 @@ describe('관리자 회비 감사 상세', () => {
     }
   });
 
+  it('상세를 열면 상세 요청이 1번이고 "전체 기간 ○○원"이 보인다', () => {
+    mockDetailQuery.mockReturnValue(success(makeDetail({ totalOutstandingAllTime: 410_000 })));
+    renderDetail();
+
+    expect(mockDetailQuery).toHaveBeenCalledTimes(1);
+    const outstanding = within(screen.getByRole('list', { name: '동아리 회비 현황' }))
+      .getByText('미수금')
+      .closest('li');
+    expect(outstanding).toHaveTextContent('330,000원');
+    expect(outstanding).toHaveTextContent('전체 기간 410,000원');
+  });
+
+  it.each([
+    ['전체를 고르면', 'period=ALL', 410_000],
+    ['날짜를 비운 직접 선택이면', 'period=CUSTOM', 410_000],
+    ['서버가 값을 주지 않으면', '', undefined],
+  ])('%s "전체 기간 ○○원"이 없다', (_label, search, totalOutstandingAllTime) => {
+    currentSearch = search;
+    mockDetailQuery.mockReturnValue(success(makeDetail({ totalOutstandingAllTime })));
+    renderDetail();
+
+    expect(screen.getByRole('list', { name: '동아리 회비 현황' })).toHaveTextContent('330,000원');
+    expect(screen.queryByText(/전체 기간/)).toBeNull();
+  });
+
+  it.each([
+    ['청구', 'bills'],
+    ['납부', 'payments'],
+  ])('%s 탭 — formerMember 면 이름 옆에 "나간 부원", 이름이 null 이면 "탈퇴 회원"만', (_label, tab) => {
+    currentSearch = `tab=${tab}`;
+    mockBillsQuery.mockReturnValue(
+      pageSuccess([
+        makeBill({ billId: 1, userName: '문태윤', formerMember: true, generation: null }),
+        makeBill({ billId: 2, userName: null, formerMember: true, studentId: null, generation: null }),
+        makeBill({ billId: 3, userName: '정하늘', formerMember: false }),
+        makeBill({ billId: 4, userName: '오세린' }),
+      ]),
+    );
+    mockPaymentsQuery.mockReturnValue(
+      pageSuccess([
+        makePayment({ paymentId: 1, userName: '문태윤', formerMember: true }),
+        makePayment({ paymentId: 2, userName: null, formerMember: true }),
+        makePayment({ paymentId: 3, userName: '정하늘', formerMember: false }),
+        makePayment({ paymentId: 4, userName: '오세린' }),
+      ]),
+    );
+    renderDetail();
+
+    expect(screen.getByRole('cell', { name: '문태윤 나간 부원' })).toBeInTheDocument();
+    expect(screen.getByRole('cell', { name: '탈퇴 회원' })).toBeInTheDocument();
+    expect(screen.getByRole('cell', { name: '정하늘' })).toBeInTheDocument();
+    // 옛 서버는 값을 주지 않는다 — 모르면 붙이지 않는다.
+    expect(screen.getByRole('cell', { name: '오세린' })).toBeInTheDocument();
+    expect(screen.getAllByText('나간 부원')).toHaveLength(1);
+  });
+
+  it.each(['overview', 'policies', 'bills'])('%s 탭에는 "시작한 청구"의 구간이라고 적는다', (tab) => {
+    currentSearch = `period=LAST_30D&tab=${tab}`;
+    renderDetail();
+
+    expect(screen.getByText(/^\d{4}\.\d{2}\.\d{2} ~ \d{4}\.\d{2}\.\d{2}에 시작한 청구$/)).toBeInTheDocument();
+  });
+
+  it.each(['payments', 'audit-logs'])('납부·감사 로그 탭에는 "시작한 청구"라는 말이 없다 — %s', (tab) => {
+    currentSearch = `period=LAST_30D&tab=${tab}`;
+    renderDetail();
+
+    // 구간은 그대로 적는다 — 이 탭들은 같은 구간을 납부일·기록 시각에 쓴다.
+    expect(screen.getByText(/^\d{4}\.\d{2}\.\d{2} ~ \d{4}\.\d{2}\.\d{2}$/)).toBeInTheDocument();
+    expect(screen.queryByText(/시작한 청구/)).toBeNull();
+  });
+
   it.each([
     ['tab=bills', '/admin/fees'],
     ['period=PREV_SEMESTER&tab=bills', '/admin/fees?period=PREV_SEMESTER'],

@@ -15,6 +15,7 @@ import { ErrorState } from '../../_components/ErrorState';
 import { useDebouncedValue } from '@/app/_lib/useDebouncedValue';
 import { feeBillStatusBadge, formatFeeAmount } from '../_lib/feeAuditLabels';
 import { FeeFilterChips } from './FeeFilterChips';
+import { FeeMemberName } from './FeeMemberName';
 
 const PAGE_SIZE = 20;
 
@@ -97,7 +98,7 @@ export function FeeBillsTable({
         </ConsoleCard>
       )}
 
-      {/* keepPreviousData 전환 중(정렬·필터·기간 변경)에는 이전 목록이 그대로 남는다 —
+      {/* 검색·필터·쪽을 바꾸는 동안에는 이전 목록이 그대로 남는다(기간이 바뀌면 조회 훅이 비운다) —
           딤으로 "지금 보이는 게 갱신 전 데이터"라는 신호를 준다. 감사 콘솔이라 이전 조건의
           미수금·수납액을 새 조건의 결과로 읽으면 안 된다(#906). 툴바는 딤 밖이다. */}
       {billsQuery.isSuccess && (
@@ -142,7 +143,7 @@ export function FeeBillsTable({
                             {/* 탈퇴 회원은 이름·학번·기수만 지워진다 — 청구 기록 자체는 감사 대상이라 남는다. */}
                             <Td>
                               <span className="font-semibold text-charcoal">
-                                {bill.userName ?? '탈퇴 회원'}
+                                <FeeMemberName userName={bill.userName} formerMember={bill.formerMember} />
                               </span>
                             </Td>
                             <Td>{bill.studentId ?? '—'}</Td>
@@ -216,7 +217,7 @@ function BillRows({ bills }: { bills: AdminFeeBillRow[] }) {
             <div className="flex items-start justify-between gap-3">
               <p className="min-w-0">
                 <span className="text-[15px] font-semibold text-ink-deep">
-                  {bill.userName ?? '탈퇴 회원'}
+                  <FeeMemberName userName={bill.userName} formerMember={bill.formerMember} />
                 </span>{' '}
                 <span className="text-xs text-charcoal-3">{memberMeta}</span>
               </p>

@@ -18,6 +18,7 @@ import {
   formatFeeAmount,
 } from '../_lib/feeAuditLabels';
 import { FeeFilterChips } from './FeeFilterChips';
+import { FeeMemberName } from './FeeMemberName';
 
 const PAGE_SIZE = 20;
 
@@ -81,7 +82,7 @@ export function FeePaymentsTable({
         </ConsoleCard>
       )}
 
-      {/* keepPreviousData 전환 중(정렬·필터·기간 변경)에는 이전 목록이 그대로 남는다 —
+      {/* 필터·쪽을 바꾸는 동안에는 이전 목록이 그대로 남는다(기간이 바뀌면 조회 훅이 비운다) —
           딤으로 "지금 보이는 게 갱신 전 데이터"라는 신호를 준다. 감사 콘솔이라 이전 조건의
           미수금·수납액을 새 조건의 결과로 읽으면 안 된다(#906). 툴바는 딤 밖이다. */}
       {paymentsQuery.isSuccess && (
@@ -122,7 +123,9 @@ export function FeePaymentsTable({
                         return (
                           <tr key={payment.paymentId} className="border-t border-line">
                             <Td className={cellCls}>{payment.counterparty ?? '—'}</Td>
-                            <Td className={cellCls}>{payment.userName ?? '탈퇴 회원'}</Td>
+                            <Td className={cellCls}>
+                              <FeeMemberName userName={payment.userName} formerMember={payment.formerMember} />
+                            </Td>
                             <Td align="right" className={cellCls}>
                               {formatFeeAmount(payment.amount)}
                             </Td>
@@ -193,7 +196,7 @@ function PaymentRows({ payments }: { payments: AdminFeePaymentRow[] }) {
             <div className="flex items-start justify-between gap-3">
               <p className={`min-w-0 ${voidedCls}`}>
                 <span className={`text-[15px] font-semibold ${voided ? '' : 'text-ink-deep'}`}>
-                  {payment.userName ?? '탈퇴 회원'}
+                  <FeeMemberName userName={payment.userName} formerMember={payment.formerMember} />
                 </span>{' '}
                 <span className="text-xs">입금자 {payment.counterparty ?? '—'}</span>
               </p>

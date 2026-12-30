@@ -51,8 +51,10 @@ vi.mock('@/app/_lib/useDebouncedValue', () => ({
 /* ── 대상 ───────────────────────────────────────────────────── */
 import { AdminFeeClubDetailPage } from '@/app/admin/fees/[clubId]/_pages/AdminFeeClubDetailPage';
 import { formatEvidenceValue } from '@/app/admin/fees/_lib/feeAuditLabels';
+import { resolvePeriodParams } from '@/app/admin/fees/_lib/feePeriod';
 
 const CLUB_ID = 7;
+const DEFAULT_WINDOW_NOTE = '이번 학기·전체이거나 날짜를 비우면 이상징후는 최근 30일로 평가합니다.';
 
 /* ── 테스트 데이터 ───────────────────────────────────────────── */
 function makeAnomaly(overrides: Partial<AdminFeeAnomaly> = {}): AdminFeeAnomaly {
@@ -248,18 +250,60 @@ describe('관리자 회비 이상징후 탭', () => {
     expect(screen.queryByRole('list', { name: '이상징후 목록' })).toBeNull();
   });
 
-  it('기간을 정하지 않으면 이상징후는 최근 30일로 평가한다고 적고, 기간을 고르면 적지 않는다', () => {
-    currentSearch = 'tab=anomalies&period=ALL';
-    const { unmount } = renderAnomalyTab();
-    expect(screen.getByText(/기간을 정하지 않으면 이상징후는 최근 30일로 평가합니다/)).toBeInTheDocument();
-    unmount();
-
-    currentSearch = 'tab=anomalies&period=LAST_30D';
+  it('기본으로 열면 이상징후 요청에 from·to 가 없고 최근 30일 안내가 보인다', () => {
     renderAnomalyTab();
+
+    expect(screen.getByLabelText('기간')).toHaveValue('SEMESTER');
+    expect(mockAnomaliesQuery.mock.lastCall).toStrictEqual([CLUB_ID, {}]);
+    expect(screen.getByText(DEFAULT_WINDOW_NOTE)).toBeInTheDocument();
+  });
+
+  it.each([
+    ['예전에 저장한 이번 학기 주소', 'period=SEMESTER'],
+    ['전체', 'period=ALL'],
+    ['날짜를 비운 직접 선택', 'period=CUSTOM'],
+  ])('%s에서도 날짜 없이 묻고 최근 30일 안내가 보인다', (_label, periodQuery) => {
+    currentSearch = `${periodQuery}&tab=anomalies`;
+    renderAnomalyTab();
+
+    expect(mockAnomaliesQuery.mock.lastCall).toEqual([CLUB_ID, {}]);
+    expect(screen.getByText(DEFAULT_WINDOW_NOTE)).toBeInTheDocument();
+  });
+
+  it('지난 학기를 고르면 그 구간이 실린다', () => {
+    currentSearch = 'period=PREV_SEMESTER&tab=anomalies';
+    renderAnomalyTab();
+
+    const prevSemester = resolvePeriodParams({ preset: 'PREV_SEMESTER' });
+    expect(prevSemester).toEqual({ from: expect.any(String), to: expect.any(String) });
+    expect(mockAnomaliesQuery.mock.lastCall).toStrictEqual([CLUB_ID, prevSemester]);
     // 탭이 아예 안 그려져도 부정 단언은 통과하므로 평가 안내가 그려졌는지 먼저 본다
     expect(screen.getByText(/평가 시각/)).toBeInTheDocument();
-    expect(screen.queryByText(/기간을 정하지 않으면 이상징후는 최근 30일로 평가합니다/)).toBeNull();
+    expect(screen.queryByText(DEFAULT_WINDOW_NOTE)).toBeNull();
   });
+
+  it.each([
+    ['', 'period=ALL'],
+    ['period=SEMESTER', 'period=ALL'],
+    ['period=ALL', 'period=ALL'],
+    ['period=PREV_SEMESTER', 'period=PREV_SEMESTER'],
+    ['period=CUSTOM&from=2026-04-01&to=2026-04-30', 'period=CUSTOM&from=2026-04-01&to=2026-04-30'],
+    ['period=CUSTOM', 'period=CUSTOM'],
+  ])(
+    '이번 학기·전체에서 "관련 감사 로그 보기"는 period=ALL 로, 그 밖의 기간은 고른 기간 그대로 연다 — "%s"',
+    (periodQuery, expectedPeriodQuery) => {
+      currentSearch = `${periodQuery}&tab=anomalies`;
+      mockAnomaliesQuery.mockReturnValue(success(makeReport([makeAnomaly({ ruleId: 'FA-08' })])));
+      renderAnomalyTab();
+
+      const href = screen.getByRole('link', { name: '관련 감사 로그 보기' }).getAttribute('href') ?? '';
+      const query = new URLSearchParams(href.split('?')[1]);
+      query.sort();
+      const expected = new URLSearchParams(`${expectedPeriodQuery}&tab=audit-logs&group=ACCOUNT`);
+      expected.sort();
+      expect(query.toString()).toBe(expected.toString());
+    },
+  );
 
   it('평가에 실패하면 다시 시도할 수 있다', async () => {
     const user = userEvent.setup();

@@ -7,7 +7,7 @@ import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
 import { ListRowsSkeleton } from '@/components/loading/Skeleton';
 import { ErrorState } from '../../_components/ErrorState';
 import { feeEventTypeLabel, formatFeeAmount } from '../_lib/feeAuditLabels';
-import type { FeePeriodPreset } from '../_lib/feePeriod';
+import { isAllPeriod, type FeePeriodPreset } from '../_lib/feePeriod';
 import { FeeOverviewCard } from './FeeOverviewCard';
 
 /**
@@ -26,8 +26,8 @@ export function FeeDashboardStrip({
   const dashboard = dashboardQuery.data;
   const isBelowMd = useIsBelowMd();
   // 구간이 없으면 미수금 자체가 전체 기간이라 같은 금액을 두 번 적지 않는다. 옛 서버는 이 값을 주지 않는다.
-  const isAllPeriod = period.from === undefined && period.to === undefined;
-  const allTimeOutstanding = isAllPeriod ? undefined : dashboard?.totalOutstandingAllTime;
+  const isAll = isAllPeriod(period);
+  const allTimeOutstanding = isAll ? undefined : dashboard?.totalOutstandingAllTime;
 
   if (dashboardQuery.isError) {
     return (
@@ -58,7 +58,7 @@ export function FeeDashboardStrip({
     ) : (
       <ListRowsSkeleton
         rows={1}
-        rowClassName={`${isAllPeriod ? 'h-[150px]' : 'h-[190px]'} rounded-lg`}
+        rowClassName={`${isAll ? 'h-[150px]' : 'h-[190px]'} rounded-lg`}
         label="회비 전체 현황 조회 중"
         className="mb-3"
       />
@@ -87,7 +87,7 @@ export function FeeDashboardStrip({
           // 받는 동안에는 빈 줄로 자리만 지킨다 — 금액이 들어올 때 아래 목록이 밀리지 않게 한다.
           caption={
             allTimeOutstanding === undefined
-              ? !dashboard && !isAllPeriod && '\u00A0'
+              ? !dashboard && !isAll && '\u00A0'
               : `전체 기간 ${formatFeeAmount(allTimeOutstanding)}원`
           }
         />

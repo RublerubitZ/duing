@@ -34,6 +34,16 @@ export function FeeOutstandingFigure({
   );
 }
 
+/** 모바일 회비 카드의 전체 기간 미수금 줄. 고른 기간이 전체이거나 서버가 주지 않으면(undefined) 그리지 않는다. */
+export function FeeAllTimeOutstandingLine({ amount }: { amount: number | undefined }) {
+  if (amount === undefined) return null;
+  return (
+    <p className="mt-2.5 border-t border-line pt-2.5">
+      전체 기간 미수금 <b className="font-semibold text-ink-deep">{formatFeeAmount(amount)}원</b>
+    </p>
+  );
+}
+
 /** 모바일(768px 미만) 회비 전체 현황 — 데스크탑의 숫자 여섯 칸을 카드 하나로 모은다. children 은 빈 학기 안내와 오늘 변경 줄. */
 export function FeeOverviewCard({
   dashboard,
@@ -41,7 +51,6 @@ export function FeeOverviewCard({
   children,
 }: {
   dashboard: AdminFeeDashboard;
-  /** 고른 기간이 전체이거나 서버가 주지 않으면 undefined — 줄을 그리지 않는다. */
   allTimeOutstanding: number | undefined;
   children: ReactNode;
 }) {
@@ -77,11 +86,7 @@ export function FeeOverviewCard({
           </b>
         </span>
       </p>
-      {allTimeOutstanding !== undefined && (
-        <p className="mt-2.5 border-t border-line pt-2.5">
-          전체 기간 미수금 <b className="font-semibold text-ink-deep">{formatFeeAmount(allTimeOutstanding)}원</b>
-        </p>
-      )}
+      <FeeAllTimeOutstandingLine amount={allTimeOutstanding} />
       {children}
     </section>
   );

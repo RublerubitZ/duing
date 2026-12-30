@@ -18,6 +18,7 @@ import {
   feeEvidenceKeyLabel,
   formatEvidenceValue,
 } from '../_lib/feeAuditLabels';
+import { isAllPeriod, readPeriodValue } from '../_lib/feePeriod';
 import { FEE_AUDIT_GROUP_PARAM, type FeeEventGroup } from './FeeAuditLogList';
 
 /**
@@ -41,7 +42,7 @@ const RULE_AUDIT_GROUP: Record<string, FeeEventGroup | 'ALL' | undefined> = {
 const RULE_WINDOW_NOTE: Record<string, string | undefined> = {
   'FA-05': '고유 윈도우 고정 — 선택한 기간과 무관하게 최근 7일을 봅니다.',
   'FA-06': '고유 윈도우 고정 — 선택한 기간과 무관하게 최근 24시간을 봅니다.',
-  'FA-08': '고유 윈도우 고정 — 선택한 기간이 90일보다 짧으면 90일로 넓혀 봅니다.',
+  'FA-08': '고유 윈도우 고정 — 평가 구간이 90일보다 짧으면 90일로 넓혀 봅니다.',
 };
 
 /**
@@ -62,7 +63,9 @@ export function FeeAnomalyList({
   period: AdminFeePeriodParams;
 }) {
   const searchParams = useSearchParams();
-  const anomaliesQuery = useAdminFeeAnomaliesQuery(clubId, period);
+  // 이번 학기를 그대로 물으면 학기 초에는 며칠만 보고 학기 말에는 여섯 달을 본다 — 날짜 없이 물어 서버 기본(최근 30일)에 맡긴다.
+  const evaluationPeriod = readPeriodValue(searchParams).preset === 'SEMESTER' ? {} : period;
+  const anomaliesQuery = useAdminFeeAnomaliesQuery(clubId, evaluationPeriod);
   const report = anomaliesQuery.data;
 
   if (anomaliesQuery.isLoading) {
@@ -82,13 +85,19 @@ export function FeeAnomalyList({
 
   if (report === undefined) return null;
 
-  // 기간이 없으면(전체, 날짜를 비운 직접 선택) 서버는 이상징후를 최근 30일로 평가한다(스펙 §7.0) — 헤더와 구간이 달라 보이는 까닭을 적는다.
-  const isAllPeriod = period.from === undefined && period.to === undefined;
-  const evaluatedNote = `평가 시각 ${formatDateTimeKst(report.evaluatedAt)} · 평가 구간 ${report.window.from} ~ ${report.window.to} — 조회 시점에 그때그때 평가한 결과입니다.${isAllPeriod ? ' 기간을 정하지 않으면 이상징후는 최근 30일로 평가합니다.' : ''}`;
+  const evaluatedNote = `평가 시각 ${formatDateTimeKst(report.evaluatedAt)} · 평가 구간 ${report.window.from} ~ ${report.window.to} — 조회 시점에 그때그때 평가한 결과입니다.`;
 
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-[12px] leading-relaxed text-charcoal-3">{evaluatedNote}</p>
+      <div className="text-[12px] leading-relaxed text-charcoal-3">
+        {/* 헤더의 기간과 평가 구간이 달라 보이는 까닭. */}
+        {isAllPeriod(evaluationPeriod) && (
+          <p className="text-charcoal-2">
+            이번 학기·전체이거나 날짜를 비우면 이상징후는 최근 30일로 평가합니다.
+          </p>
+        )}
+        <p>{evaluatedNote}</p>
+      </div>
 
       {report.anomalies.length === 0 ? (
         <ConsoleCard>
@@ -169,11 +178,12 @@ export function FeeAnomalyList({
 }
 
 /**
- * 감사 로그 탭으로 가는 주소. 지금 주소의 기간을 그대로 물고 탭·유형그룹만 갈아 끼운다 —
- * 기간이 없는 기본 상태(전체)에서는 이상징후가 서버 기본 30일로 평가돼 감사 로그(전체 기간)가 더 넓게 보인다.
+ * 감사 로그 탭으로 가는 주소. 지금 주소의 기간을 그대로 물고 탭·유형그룹만 갈아 끼운다.
+ * 이번 학기만은 전체로 연다 — 이상징후는 최근 30일로 평가하므로, 학기 초에 물려주면 지난달의 근거가 빈 목록이 된다.
  */
 function auditLogHref(clubId: number, currentQuery: string, group: FeeEventGroup | 'ALL') {
   const params = new URLSearchParams(currentQuery);
+  if (readPeriodValue(params).preset === 'SEMESTER') params.set('period', 'ALL');
   params.set('tab', 'audit-logs');
   if (group === 'ALL') params.delete(FEE_AUDIT_GROUP_PARAM);
   else params.set(FEE_AUDIT_GROUP_PARAM, group);
