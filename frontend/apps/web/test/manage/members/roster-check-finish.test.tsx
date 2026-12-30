@@ -116,7 +116,10 @@ beforeEach(() => {
   onRemove({});
   onRecord(noContent);
 });
-afterEach(() => server.resetHandlers());
+afterEach(() => {
+  vi.restoreAllMocks();
+  server.resetHandlers();
+});
 afterAll(() => server.close());
 
 /** 콘솔 레이아웃처럼 운영 권한 가드 안에 화면을 둔다. */
@@ -701,6 +704,40 @@ describe('부원 명단 점검 끝내기 — 기록', () => {
     await user.keyboard('{Enter}');
     expect(await screen.findByText(DONE_TOAST)).toBeInTheDocument();
     expect(requests).toEqual(['DONE', 'DONE']);
+  });
+
+  it.each([
+    ['회장', 'LEADER'],
+    ['임원', 'OFFICER'],
+  ] as const)('%s이 끝낸 직후 연결이 끊겨 홈으로 못 가면 버튼이 풀리고, 다시 누르면 기록 없이 이동만 한다', async (_name, role) => {
+    myRole = role;
+    const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+    onRecord(() => {
+      onLine.mockReturnValue(false);
+      return noContent();
+    });
+    const { user } = renderPage();
+    await screen.findByText(GRADUATE.name);
+
+    await user.click(finishButton());
+    if (role === 'OFFICER') {
+      await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '점검 끝내기' }));
+    }
+
+    expect(await screen.findByText(DONE_TOAST)).toBeInTheDocument();
+    await waitUntilSettled();
+    // 아직 오프라인이면 다시 눌러도 잠기지 않는다.
+    await user.click(finishButton());
+    await waitUntilSettled();
+
+    onLine.mockReturnValue(true);
+    pushSpy.mockReset();
+    await user.click(finishButton());
+    expect(pushSpy).toHaveBeenCalledExactlyOnceWith(HOME);
+    expectFinishLocked();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(requests).toEqual(['DONE']);
+    expect(screen.getAllByText(DONE_TOAST)).toHaveLength(1);
   });
 
   it('점검 기간이 끝났다는 409(ROSTER_CHECK_CLOSED)면 홈으로 간다', async () => {

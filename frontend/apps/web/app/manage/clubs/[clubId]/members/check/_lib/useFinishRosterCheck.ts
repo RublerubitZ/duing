@@ -51,6 +51,8 @@ export function useFinishRosterCheck({ clubId, openCheck, isLeader, onSelectionC
   const [finishError, setFinishError] = useState<string | null>(null);
   // 이 화면에서 처리한 사람 전부 — 결과 문구의 인원이고, 명단을 다시 받지 못했을 때 명단에서 뺄 사람이다.
   const removedIdsRef = useRef(new Set<number>());
+  // 끝냄이 기록됐다 — 연결이 끊겨 홈으로 못 갔을 때 다시 누르면 이동만 한다.
+  const isRecordedRef = useRef(false);
 
   const isOnPageRef = useRef(false);
   useEffect(() => {
@@ -161,6 +163,12 @@ export function useFinishRosterCheck({ clubId, openCheck, isLeader, onSelectionC
     }
   }
 
+  function goHome() {
+    // 이동하는 동안 다시 눌리지 않게 잠가 둔다. 오프라인이면 이동이 막히고 이유가 토스트로 뜨니(useGuardedRouter) 푼다.
+    setIsRunning(navigator.onLine);
+    router.push(toRoute(`/manage/clubs/${clubId}`));
+  }
+
   async function run(membersToRemove: ClubMember[]) {
     if (openCheck === null) return;
     setIsRunning(true);
@@ -174,10 +182,10 @@ export function useFinishRosterCheck({ clubId, openCheck, isLeader, onSelectionC
       setIsRunning(false);
       return;
     }
-    // 끝났으면 잠금을 풀지 않는다 — 홈으로 옮겨 가는 동안 다시 눌리지 않게.
+    isRecordedRef.current = true;
     const removedCount = removedIdsRef.current.size;
     addToast(`명단 점검을 끝냈어요.${removedCount > 0 ? ` ${removedCount}명을 탈퇴 처리했어요.` : ''}`);
-    if (isOnPageRef.current) router.push(toRoute(`/manage/clubs/${clubId}`));
+    if (isOnPageRef.current) goHome();
   }
 
   return {
@@ -193,6 +201,8 @@ export function useFinishRosterCheck({ clubId, openCheck, isLeader, onSelectionC
       if (selectedMembers.length > 0) {
         setTargets(selectedMembers);
         setConfirming('REMOVE');
+      } else if (isRecordedRef.current) {
+        goHome();
       } else if (isLeader) {
         void run([]);
       } else {
