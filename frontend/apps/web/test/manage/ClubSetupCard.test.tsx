@@ -149,6 +149,8 @@ describe('동아리 준비 목록 — 모바일, 모집 0개', () => {
 
     expect(heading()).toBeInTheDocument();
     expect(screen.getByText('2 / 5')).toBeInTheDocument();
+    expect(screen.getByText('2 / 5')).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.getByText('5개 중 2개 끝남')).toBeInTheDocument();
     expect(screen.getByText('모집을 만들면 이 카드는 사라집니다')).toBeInTheDocument();
 
     const links = within(screen.getByRole('list')).getAllByRole('link');

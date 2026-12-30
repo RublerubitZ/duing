@@ -78,7 +78,11 @@ export function ClubSetupCard({ clubId }: { clubId: number }) {
         <div className="flex min-h-9 items-center justify-between gap-2 px-4 pt-4">
           <h2 id={headingId} className="text-sm font-semibold text-charcoal">동아리 준비하기</h2>
           {isReady ? (
-            <span className="text-xs tabular-nums text-charcoal-3">{doneCount} / {steps.length}</span>
+            <>
+              <span aria-hidden className="text-xs tabular-nums text-charcoal-3">{doneCount} / {steps.length}</span>
+              {/* 화면 낭독기는 위 글자를 '2'·'슬래시'·'5' 세 조각으로 읽는다. */}
+              <span className="sr-only">{`${steps.length}개 중 ${doneCount}개 끝남`}</span>
+            </>
           ) : null}
         </div>
         <div aria-hidden className="mx-4 mb-3 mt-2 h-1.5 overflow-hidden rounded-full bg-graysoft">
