@@ -12,10 +12,12 @@ import com.duing.domain.interview.entity.InterviewSlot;
 import com.duing.domain.interview.entity.RoundStatus;
 import com.duing.domain.interview.exception.InterviewException;
 import com.duing.domain.interview.repository.InterviewSlotRepository;
+import com.duing.domain.interview.service.dto.command.CreateInterviewSlotsCommand;
 import com.duing.domain.interview.service.dto.command.UpdateInterviewSlotCommand;
 import com.duing.domain.recruitment.entity.Recruitment;
 import com.duing.domain.user.entity.User;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -79,6 +81,18 @@ class InterviewLockAfterAuthorizationTest extends InterviewControllerTestSupport
     void deniedExcludeMemberDoesNotHoldRoundLock() throws Exception {
         assertDeniedCallLeavesRowUnlocked(
                 () -> assignmentService.excludeMember(round.getId(), Long.MAX_VALUE, outsider.getId()),
+                () -> interviewRoundRepository.findByIdForUpdate(round.getId()).isPresent(),
+                InterviewException.RoundNotFound.class);
+    }
+
+    @Test
+    @DisplayName("타 동아리 사용자의 슬롯 생성 요청은 거부되는 동안 라운드 행을 잠그지 않는다")
+    void deniedCreateSlotsDoesNotHoldRoundLock() throws Exception {
+        LocalDateTime startTime = LocalDateTime.now().plusDays(5);
+
+        assertDeniedCallLeavesRowUnlocked(
+                () -> slotService.createSlots(new CreateInterviewSlotsCommand(round.getId(), outsider.getId(),
+                        List.of(new CreateInterviewSlotsCommand.SlotItem(startTime, startTime.plusMinutes(30), 1)))),
                 () -> interviewRoundRepository.findByIdForUpdate(round.getId()).isPresent(),
                 InterviewException.RoundNotFound.class);
     }
