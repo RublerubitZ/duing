@@ -20,7 +20,7 @@ public record UpdateProfileCheckSettingRequest(
         @NotNull(message = "노출 여부는 필수 입력값입니다.")
         Boolean enabled,
 
-        // 화면이 GET 에서 받은 "오늘 학기" — 켜는 저장이면 서버의 오늘 학기와 대조한다(다르면 409). 옛 콘솔은 보내지 않는다(선택).
+        // 화면이 GET 에서 받은 점검 학기(학기 시작 2주 전부터 새 학기) — 켜는 저장이면 서버의 점검 학기와 대조한다(다르면 409). 옛 콘솔은 보내지 않는다(선택).
         Integer currentSemesterYear,
 
         @Min(value = 1, message = "학기는 1 또는 2 여야 합니다.")

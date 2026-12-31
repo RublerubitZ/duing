@@ -33,6 +33,11 @@ public final class FeeBillFixture {
         return bill;
     }
 
+    /** 청구 기간을 직접 정하는 PENDING 청구(연·학기 회비용). 마감일은 종료일이다. */
+    public static FeeBill withDates(Long clubId, Long userId, Long policyId, LocalDate start, LocalDate end) {
+        return FeeBill.issue(clubId, userId, policyId, DEFAULT_AMOUNT, start + "~" + end, start, end, end);
+    }
+
     /** 발행 후 곧바로 취소된 청구(발행 이력은 남아 정책 삭제·유형 변경을 차단한다). */
     public static FeeBill cancelled(Long clubId, Long userId, Long policyId, String period) {
         return withStatus(clubId, userId, policyId, period, FeeStatus.CANCELLED);

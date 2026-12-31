@@ -1,7 +1,7 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
 import type { LatestPromotionRequest } from '@duing/types';
 
 const mockImageUploaderCalls: Array<{
@@ -35,6 +35,11 @@ vi.mock('@/app/_components/ImageUploader', () => ({
   },
 }));
 
+// 이탈 가드(useUnsavedChangesGuard)가 useRouter 컨텍스트를 요구한다 — 단독 렌더라 스텁한다.
+vi.mock('@/app/_lib/useGuardedRouter', () => ({
+  useGuardedRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+}));
+
 const mockSubmit = vi.fn();
 let mockSubmitPending = false;
 vi.mock('@duing/hooks', () => ({
@@ -46,6 +51,7 @@ vi.mock('@duing/hooks', () => ({
 
 import { PromotionRequestModal } from '../../app/manage/clubs/[clubId]/_components/PromotionRequestModal';
 import { ToastProvider } from '@/app/_components/toast/ToastProvider';
+import { formModalClosers, settleHistory, unsavedConfirm } from '../shared/formModalClose';
 
 describe('PromotionRequestModal 의 배너 이미지 입력', () => {
   beforeEach(() => {
@@ -206,5 +212,128 @@ describe('PromotionRequestModal 의 최근 요청 카드', () => {
     renderModal(null);
 
     expect(screen.queryByRole('region', { name: '최근 홍보 요청' })).not.toBeInTheDocument();
+  });
+});
+
+describe('PromotionRequestModal 닫기 — 쓰던 글 보호', () => {
+  const onClose = vi.fn();
+  const closers = formModalClosers('닫기', () => document.body);
+  // 확인 창이 떠 있는 동안 아래 창은 aria-hidden 이라 hidden 까지 찾는다.
+  const titleInput = () => screen.getByRole('textbox', { name: /제목/, hidden: true });
+
+  function Host() {
+    const [open, setOpen] = useState(true);
+    return (
+      <ToastProvider>
+        {open && (
+          <PromotionRequestModal
+            clubId={1}
+            clubName="두잉"
+            latestRequest={null}
+            onClose={() => {
+              onClose();
+              setOpen(false);
+            }}
+          />
+        )}
+      </ToastProvider>
+    );
+  }
+
+  beforeEach(() => {
+    onClose.mockReset();
+    mockSubmit.mockReset();
+    mockSubmitPending = false;
+    window.history.replaceState({ marker: 'prev' }, '', '/test-page');
+    window.history.pushState({ marker: 'page' }, '', '/test-page');
+  });
+  afterEach(async () => {
+    cleanup();
+    await settleHistory();
+  });
+
+  it.each(closers)('%s — 쓴 글이 없으면 바로 닫는다', async (_name, close) => {
+    render(<Host />);
+    await close(userEvent.setup());
+    expect(unsavedConfirm()).not.toBeInTheDocument();
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(closers)('%s — 쓴 글이 있으면 묻고, 계속 쓰기면 글이 남고 닫기면 닫는다', async (_name, close) => {
+    const user = userEvent.setup();
+    render(<Host />);
+    await user.type(titleInput(), '가을 공연');
+
+    await close(user);
+    expect(unsavedConfirm()).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '계속 쓰기' }));
+    await settleHistory();
+    expect(unsavedConfirm()).not.toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(titleInput()).toHaveValue('가을 공연');
+
+    await close(user);
+    await user.click(screen.getByRole('button', { name: '닫기' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('설명·배너·링크를 바꾸거나 배너를 올리는 중이어도 묻고, 원래대로 지우면 묻지 않는다', async () => {
+    const user = userEvent.setup();
+    render(<Host />);
+    const expectAsked = async () => {
+      await user.click(screen.getByRole('button', { name: '취소' }));
+      expect(unsavedConfirm()).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: '계속 쓰기' }));
+      await settleHistory();
+    };
+
+    for (const input of [
+      screen.getByRole('textbox', { name: /설명/ }),
+      screen.getByTestId('banner-uploader'),
+      screen.getByRole('textbox', { name: /희망 링크 URL/ }),
+    ]) {
+      await user.type(input, '값');
+      await expectAsked();
+      await user.clear(input);
+    }
+    act(() => mockUploadingChange?.(true));
+    await expectAsked();
+    act(() => mockUploadingChange?.(false));
+
+    await user.click(screen.getByRole('button', { name: '취소' }));
+    expect(unsavedConfirm()).not.toBeInTheDocument();
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(closers.filter(([name]) => !name.includes('버튼')))('%s — 보내는 중에는 닫지도 묻지도 않는다', async (_name, close) => {
+    const user = userEvent.setup();
+    const { rerender } = render(<Host />);
+    await user.type(titleInput(), '가을 공연');
+    mockSubmitPending = true;
+    rerender(<Host />);
+
+    await close(user);
+    expect(unsavedConfirm()).not.toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(titleInput()).toHaveValue('가을 공연');
+  });
+
+  it('접수에 성공하면 묻지 않고 닫는다', async () => {
+    mockSubmit.mockImplementation((_payload: unknown, options: { onSuccess: () => void }) => options.onSuccess());
+    const user = userEvent.setup();
+    render(<Host />);
+    await user.type(titleInput(), '가을 공연');
+    await user.type(screen.getByRole('textbox', { name: /설명/ }), '공연 소개');
+    await user.click(screen.getByRole('button', { name: '홍보 요청 제출' }));
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(unsavedConfirm()).not.toBeInTheDocument();
+  });
+
+  // 공용 Dialog 와 useFormModalClose 가 저마다 뒤로가기를 받으면 엔트리가 두 개 쌓인다.
+  it('창을 열면 히스토리 엔트리를 하나만 쌓는다', () => {
+    const lengthBefore = window.history.length;
+    render(<Host />);
+    expect(window.history.length - lengthBefore).toBe(1);
   });
 });

@@ -119,14 +119,14 @@ export function KakaoLinkPasswordDialog({ pendingLink, onLinked, onCancel, onClo
               type="button"
               onClick={onCancel}
               disabled={linkMutation.isPending}
-              className="btn btn-ghost btn-sm"
+              className="btn btn-ghost btn-sm tap-44"
             >
               취소
             </button>
             <button
               type="submit"
               disabled={linkMutation.isPending || ticketSpent}
-              className="btn btn-primary btn-sm"
+              className="btn btn-primary btn-sm tap-44"
             >
               {linkMutation.isPending && <ButtonSpinner />}연결하기
             </button>
