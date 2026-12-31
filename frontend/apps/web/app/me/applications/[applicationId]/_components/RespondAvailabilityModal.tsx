@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import { ApiError } from '@duing/api';
 import { useRespondAvailabilityMutation } from '@duing/hooks';
 import type { ApplicantInterviewSelectableSlot } from '@duing/types';
-import { useBackDismiss } from '@/app/_lib/backDismiss';
+import { useFormModalClose } from '@/app/_lib/useFormModalClose';
 import { SlotPickerByDateGroup } from '@/components/interview/SlotPickerByDateGroup';
 import { ButtonSpinner } from '@/components/loading/Spinner';
 
@@ -16,10 +16,9 @@ import { ButtonSpinner } from '@/components/loading/Spinner';
 // XOR 는 UI 구조로 강제 — 토글 ON 이면 slotIds 를 payload 에 포함하지 않는다.
 // 400/409 응답 시 서버 메시지를 인라인 에러로 표시(모달 유지).
 //
-// a11y 패턴: role=dialog·aria-modal·backdrop onClick close·escape 종료.
+// 닫기(취소·바깥 클릭·Esc·뒤로가기)는 useFormModalClose 가 맡는다 — 마운트가 곧 열림이라 부모가 열 때만 그린다.
 
 type Props = {
-  isOpen: boolean;
   onClose: () => void;
   applicationId: number;
   slots: ApplicantInterviewSelectableSlot[];
@@ -28,7 +27,6 @@ type Props = {
 };
 
 export function RespondAvailabilityModal({
-  isOpen,
   onClose,
   applicationId,
   slots,
@@ -46,36 +44,30 @@ export function RespondAvailabilityModal({
   const respondMutation = useRespondAvailabilityMutation(applicationId);
   const dialogRef = useRef<HTMLDivElement | null>(null);
 
-  useBackDismiss(isOpen, onClose);
+  const { requestClose, overlayProps, closeDialogs } = useFormModalClose({
+    isDirty:
+      noSlotToggle !== (initialNoSlot ?? false) ||
+      alternativeText !== (initialAlternativeText ?? '') ||
+      slots.some((slot) => slot.selected !== selectedSlotIds.includes(slot.slotId)),
+    isSaving: respondMutation.isPending,
+    onClose,
+  });
 
-  // 모달이 열릴 때마다 상태 초기화.
+  // 서버 응답이 바뀌면 그 값으로 다시 채운다.
   useEffect(() => {
-    if (isOpen) {
-      setSelectedSlotIds(slots.filter((s) => s.selected).map((s) => s.slotId));
-      setNoSlotToggle(initialNoSlot ?? false);
-      setAlternativeText(initialAlternativeText ?? '');
-      setInlineError(null);
-    }
-  }, [isOpen, slots, initialNoSlot, initialAlternativeText]);
+    setSelectedSlotIds(slots.filter((s) => s.selected).map((s) => s.slotId));
+    setNoSlotToggle(initialNoSlot ?? false);
+    setAlternativeText(initialAlternativeText ?? '');
+    setInlineError(null);
+  }, [slots, initialNoSlot, initialAlternativeText]);
 
-  // Escape 닫기 + 진입 시 첫 인터랙티브 요소 autofocus.
+  // 진입 시 첫 인터랙티브 요소 autofocus.
   useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.stopPropagation();
-        onClose();
-      }
-    };
-    document.addEventListener('keydown', handleKeyDown);
     const firstFocusable = dialogRef.current?.querySelector<HTMLElement>(
       'button:not([disabled])',
     );
     firstFocusable?.focus();
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
-
-  if (!isOpen) return null;
+  }, []);
 
   const isSaveDisabled =
     respondMutation.isPending ||
@@ -111,8 +103,8 @@ export function RespondAvailabilityModal({
   // body 는 .duing 스코프 밖이라 토큰(--paper 등)이 풀리지 않는다 — 루트에 duing 을 다시 건다(bg-cream 은 인라인 배경이 이긴다).
   return createPortal(
     <div
+      {...overlayProps}
       className="duing"
-      onClick={onClose}
       style={{
         position: 'fixed',
         inset: 0,
@@ -160,9 +152,10 @@ export function RespondAvailabilityModal({
           </h3>
           <button
             type="button"
-            onClick={onClose}
+            onClick={requestClose}
+            disabled={respondMutation.isPending}
+            className="tap-44 disabled:opacity-50"
             aria-label="모달 닫기"
-            className="tap-44"
             style={{
               width: 28,
               height: 28,
@@ -275,8 +268,9 @@ export function RespondAvailabilityModal({
         >
           <button
             type="button"
-            onClick={onClose}
-            className="tap-44"
+            onClick={requestClose}
+            disabled={respondMutation.isPending}
+            className="tap-44 disabled:opacity-50"
             style={{
               padding: '8px 16px',
               borderRadius: 8,
@@ -309,6 +303,7 @@ export function RespondAvailabilityModal({
           </button>
         </div>
       </div>
+      {closeDialogs}
     </div>,
     document.body,
   );
