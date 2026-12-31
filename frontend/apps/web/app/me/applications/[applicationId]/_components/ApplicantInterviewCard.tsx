@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { parseKstInstant, useMyInterviewQuery } from '@duing/hooks';
 import type { ApplicantInterviewPhase, ApplicantInterviewView } from '@duing/types';
-import { useIsMobileExplore } from '@/app/clubs/_lib/useIsMobileExplore';
+import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
 import { formatSlotRange } from '@/components/interview/_utils/localDateTime';
 import { RespondAvailabilityModal } from './RespondAvailabilityModal';
 
@@ -68,7 +68,7 @@ type InterviewPhaseSectionProps = {
 };
 
 function InterviewPhaseSection({ interviewView, onRespond }: InterviewPhaseSectionProps) {
-  const isMobile = useIsMobileExplore();
+  const isMobile = useIsBelowMd();
   const { phase, availabilityDeadline, slots, myAlternativeText, scheduledInterview } =
     interviewView;
 

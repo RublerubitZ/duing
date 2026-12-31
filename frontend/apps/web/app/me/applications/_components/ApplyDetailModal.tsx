@@ -15,7 +15,7 @@ import { useToast } from '@/app/_components/toast/ToastProvider';
 import { isRecruitmentClosed } from '@/app/_constants/application-status';
 import { useBackDismiss } from '@/app/_lib/backDismiss';
 import { toRoute } from '@/app/_lib/route';
-import { useIsMobileExplore } from '@/app/clubs/_lib/useIsMobileExplore';
+import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
 import { TextLinesSkeleton } from '@/components/loading/Skeleton';
 
 import { ApplicationStepper } from '../[applicationId]/_components/ApplicationStepper';
@@ -102,7 +102,7 @@ export function ApplyDetailModal({ app, detail, onClose }: ApplyDetailModalProps
     { enabled: applicationId !== undefined && detail?.useInterview === true },
   );
 
-  const isMobile = useIsMobileExplore();
+  const isMobile = useIsBelowMd();
   const { addToast } = useToast();
   const withdrawMutation = useWithdrawApplicationMutation();
   const [confirmingWithdraw, setConfirmingWithdraw] = useState(false);

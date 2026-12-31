@@ -7,7 +7,7 @@ import { ApiError } from '@duing/api';
 import { useRespondAvailabilityMutation } from '@duing/hooks';
 import type { ApplicantInterviewSelectableSlot } from '@duing/types';
 import { useFormModalClose } from '@/app/_lib/useFormModalClose';
-import { useIsMobileExplore } from '@/app/clubs/_lib/useIsMobileExplore';
+import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
 import { SlotPickerByDateGroup } from '@/components/interview/SlotPickerByDateGroup';
 import { uniformSlotMinutes } from '@/components/interview/_utils/localDateTime';
 import { ButtonSpinner } from '@/components/loading/Spinner';
@@ -41,7 +41,7 @@ export function RespondAvailabilityModal({
   initialNoSlot,
   initialAlternativeText,
 }: Props) {
-  const isMobile = useIsMobileExplore();
+  const isMobile = useIsBelowMd();
   const respondMutation = useRespondAvailabilityMutation(applicationId);
   // 한 번 보낸 뒤로는 지워진 시간만 빼고 새 조회를 따라가지 않는다 — 거절되면 조회를 새로 받는데, 그 답이 서버 문구와 쓰던 글을 지우면 안 된다.
   const followsServer = respondMutation.isIdle;

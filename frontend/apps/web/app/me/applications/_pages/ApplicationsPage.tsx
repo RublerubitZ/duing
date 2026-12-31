@@ -28,7 +28,7 @@ import {
   isEndedByClubDeactivation,
 } from '@/app/_constants/application-status';
 import { useHydrated } from '@/app/_lib/useHydrated';
-import { useIsMobileExplore } from '@/app/clubs/_lib/useIsMobileExplore';
+import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
 import { ListRowsSkeleton } from '@/components/loading/Skeleton';
 
 import { FILTERS, STATUS_TO_FILTER, PAGE_PAD, PAGE_MAX } from '../_constants/data';
@@ -184,7 +184,7 @@ export function ApplicationsPage({ defaultOpenId = null }: Props) {
   const listPending = !hydrated || isLoading;
 
   // 할 일은 모바일에서만 보인다 — PC 에서는 조회도 하지 않는다.
-  const isMobile = useIsMobileExplore();
+  const isMobile = useIsBelowMd();
   // 닫은 뒤에도 남겨 포커스를 돌려줄 자리를 찾는다.
   const [respondingTodo, setRespondingTodo] = useState<InterviewTodo | null>(null);
   const [isResponding, setIsResponding] = useState(false);
