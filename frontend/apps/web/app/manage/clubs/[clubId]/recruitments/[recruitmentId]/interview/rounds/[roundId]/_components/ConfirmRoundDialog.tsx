@@ -4,6 +4,7 @@ import { Fragment } from 'react';
 import type { InterviewRoundDetailSlot, UnresolvedMembersPayload } from '@duing/types';
 
 import { cn } from '@/app/_lib/cn';
+import { useDoubleTapGuard } from '@/app/_lib/doubleTapGuard';
 import {
   Dialog,
   DialogContent,
@@ -13,6 +14,7 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog';
 import { MEMBER_STATUS_LABEL, MEMBER_STATUS_CLASS } from './memberStatusLabels';
+import { ROUND_DIALOG_SHEET_CLASS } from './RoundActionSheet';
 import { ButtonSpinner } from '@/components/loading/Spinner';
 import { formatSlotRange } from '@/components/interview/_utils/localDateTime';
 
@@ -41,6 +43,7 @@ export function ConfirmRoundDialog({
   isPending,
   errorMessage,
 }: ConfirmRoundDialogProps) {
+  const doubleTapGuard = useDoubleTapGuard();
   const totalCount = unresolvedPayload.unresponded.length + unresolvedPayload.respondedUnassigned.length;
   // 고른 슬롯에 지금 빈 자리가 있으면 강제 확정으로 빼지 않고 수동 배정으로 살릴 수 있다 — 수동 배정 창은 슬롯을 시간으로만 보여 주므로 그 시간을 적는다.
   const freeSlots = (slots ?? []).filter((slot) => slot.assignedCount < slot.capacity);
@@ -54,12 +57,14 @@ export function ConfirmRoundDialog({
     >
       {/* 미처리 지원자가 많으면 창이 화면을 넘는다 — 높이에 상한을 두고 목록만 스크롤해 설명·실패 문구·[강제 확정]은 늘 보이게 한다 */}
       <DialogContent
-        className="flex max-h-[calc(100dvh-4rem)] max-w-md flex-col"
+        className={cn('flex max-h-[calc(100dvh-4rem)] max-w-md flex-col', ROUND_DIALOG_SHEET_CLASS)}
+        data-bottom-bar=""
         busy={isPending}
+        {...doubleTapGuard}
       >
         <DialogHeader>
-          <DialogTitle>미처리 지원자가 있습니다</DialogTitle>
-          <DialogDescription>강제 확정 시 아래 {totalCount}명이 자동으로 제외됩니다.</DialogDescription>
+          <DialogTitle className="max-md:text-lg">미처리 지원자가 있습니다</DialogTitle>
+          <DialogDescription className="max-md:text-sm max-md:text-charcoal-2">강제 확정 시 아래 {totalCount}명이 자동으로 제외됩니다.</DialogDescription>
         </DialogHeader>
 
         {/* 목록 안에는 포커스 받는 요소가 없다 — 영역이 포커스를 받아 키보드로도 스크롤한다(FacilityHeatmap 선례). 그룹 사이 간격은 창의 gap-4 와 같다 */}
@@ -71,7 +76,7 @@ export function ConfirmRoundDialog({
         >
           {unresolvedPayload.unresponded.length > 0 && (
             <div>
-              <p className="mb-1 text-xs font-semibold text-charcoal-3">미응답</p>
+              <p className="mb-1 text-xs font-semibold text-charcoal-3 max-md:text-[13px]">미응답</p>
               <ul className="space-y-1">
                 {unresolvedPayload.unresponded.map((member) => (
                   <li
@@ -95,7 +100,7 @@ export function ConfirmRoundDialog({
 
           {unresolvedPayload.respondedUnassigned.length > 0 && (
             <div>
-              <p className="mb-1 text-xs font-semibold text-warm-deep">응답했으나 미배정</p>
+              <p className="mb-1 text-xs font-semibold text-warm-deep max-md:text-[13px]">응답했으나 미배정</p>
               <ul className="space-y-1">
                 {unresolvedPayload.respondedUnassigned.map((member) => {
                   const freeSeatSlots = decidedApplicationIds.has(member.applicationId)
@@ -111,7 +116,7 @@ export function ConfirmRoundDialog({
                       <span className="font-medium text-charcoal break-keep [overflow-wrap:anywhere]">
                         {member.applicantName}
                       </span>
-                      <span className="grow basis-32 text-right text-xs text-warm-deep break-keep [overflow-wrap:anywhere]">
+                      <span className="grow basis-32 text-right text-xs text-warm-deep max-md:text-[13px] break-keep [overflow-wrap:anywhere]">
                         {`선택 슬롯 ${member.selectedSlotIds.length}개`}
                         {freeSeatSlots.length > 0 && (
                           <>
@@ -140,7 +145,8 @@ export function ConfirmRoundDialog({
           </div>
         )}
 
-        <DialogFooter>
+        {/* 모바일은 버튼 글이 길어 위아래로 쌓는다 */}
+        <DialogFooter className="max-md:flex-col-reverse">
           <button type="button" onClick={onCancel} disabled={isPending} className="btn btn-ghost btn-sm">
             취소
           </button>

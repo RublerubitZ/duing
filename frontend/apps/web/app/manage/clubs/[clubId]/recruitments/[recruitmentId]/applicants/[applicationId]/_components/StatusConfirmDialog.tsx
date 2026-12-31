@@ -65,6 +65,7 @@ export function StatusConfirmDialog({ targetStatus, isPending, onConfirm, onCanc
       <DialogContent
         className="max-w-sm max-md:w-[calc(100%-2rem)]"
         busy={isPending}
+        data-bottom-bar=""
         {...doubleTapGuard}
       >
         <DialogHeader>

@@ -82,6 +82,8 @@ export function ConfirmDialog({
       <DialogContent
         className="w-[calc(100%-2rem)] max-w-sm"
         busy={isPending}
+        // 토스트가 창 위로 비켜 뜬다 — 시트 위에 뜬 확인 창의 버튼을 덮지 않게(시트의 같은 표시와 짝이다).
+        data-bottom-bar=""
         onCloseAutoFocus={onCloseAutoFocus}
       >
         <DialogHeader>

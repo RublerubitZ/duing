@@ -159,8 +159,9 @@ export function measureBottomInset(): number {
   const viewportHeight = window.innerHeight;
 
   // 화면에 실제로 그려진 것만 — 반응형으로 꺼진 바(md:hidden 등)는 rect 가 전부 0 이라 걸러진다.
+  // 닫히는 창·시트(Radix data-state)는 닫힘 애니메이션 동안만 남아 있어 비킬 자리가 아니다.
   let topmost = viewportHeight;
-  document.querySelectorAll('[data-bottom-bar]').forEach((bar) => {
+  document.querySelectorAll('[data-bottom-bar]:not([data-state="closed"])').forEach((bar) => {
     const { top, height } = bar.getBoundingClientRect();
     if (height > 0) topmost = Math.min(topmost, top);
   });

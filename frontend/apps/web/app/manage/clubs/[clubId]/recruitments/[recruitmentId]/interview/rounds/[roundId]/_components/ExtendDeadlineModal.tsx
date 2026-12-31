@@ -2,6 +2,8 @@
 
 import { useState } from 'react';
 
+import { cn } from '@/app/_lib/cn';
+import { useDoubleTapGuard } from '@/app/_lib/doubleTapGuard';
 import {
   Dialog,
   DialogContent,
@@ -10,6 +12,7 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog';
 import { ButtonSpinner } from '@/components/loading/Spinner';
+import { ROUND_DIALOG_SHEET_CLASS } from './RoundActionSheet';
 
 // 마감 연장 모달 — COLLECTING 한정. 연장만 가능(단축 거부)하며 서버 거부 메시지는 모달 내부에 노출.
 
@@ -29,6 +32,7 @@ export function ExtendDeadlineModal({
   isPending,
   errorMessage,
 }: ExtendDeadlineModalProps) {
+  const doubleTapGuard = useDoubleTapGuard();
   const [newDeadline, setNewDeadline] = useState(currentDeadline ?? '');
 
   return (
@@ -39,12 +43,14 @@ export function ExtendDeadlineModal({
       }}
     >
       <DialogContent
-        className="max-w-sm"
+        className={cn('max-w-sm', ROUND_DIALOG_SHEET_CLASS, 'max-md:overflow-y-auto')}
+        data-bottom-bar=""
         aria-describedby={undefined}
         busy={isPending}
+        {...doubleTapGuard}
       >
         <DialogHeader>
-          <DialogTitle>마감 연장</DialogTitle>
+          <DialogTitle className="max-md:text-lg">마감 연장</DialogTitle>
         </DialogHeader>
 
         <p className="rounded-md border border-warm/40 bg-warm/10 px-3 py-2 text-sm text-warm-deep">
@@ -59,7 +65,7 @@ export function ExtendDeadlineModal({
             type="datetime-local"
             value={newDeadline}
             onChange={(event) => setNewDeadline(event.target.value)}
-            className="mt-1 w-full rounded-md border border-field bg-paper px-3 py-1.5 text-sm text-charcoal transition-colors focus-visible:border-ink focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            className="mt-1 w-full rounded-md border border-field bg-paper px-3 py-1.5 text-sm text-charcoal transition-colors max-md:min-h-11 focus-visible:border-ink focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           />
         </div>
         {errorMessage && (
