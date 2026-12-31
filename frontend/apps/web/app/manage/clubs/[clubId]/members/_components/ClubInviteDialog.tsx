@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import QRCode from 'react-qr-code';
 import {
   formatDateTimeKst,
@@ -17,6 +17,7 @@ import { ConfirmDialog } from '@/app/_components/ConfirmDialog';
 import { CopyButton } from '@/app/_components/CopyButton';
 import { extractErrorMessage } from '@/app/_lib/extractErrorMessage';
 import { joinLinkUrl } from '@/app/_lib/joinLinkUrl';
+import { useFormModalClose } from '@/app/_lib/useFormModalClose';
 import {
   Dialog,
   DialogContent,
@@ -30,7 +31,7 @@ import {
  * 폼·카드·복사 구조는 같지만 모집에 귀속되지 않아 별도 컴포넌트로 둔다 — 초대 링크는 동아리당 1개,
  * 만료는 모집 종료 기준 파생이 아니라 발급 시각 기준 절대 시각(24/72시간)이고, 자동 승인 옵션이 있다.
  *
- * 활성 링크 조회는 다이얼로그가 열릴 때만 나간다(Radix 가 닫힌 동안 내용을 마운트하지 않는다) —
+ * 활성 링크 조회는 다이얼로그가 열릴 때만 나간다(닫힌 동안 창을 마운트하지 않는다) —
  * 회원 관리 진입만으로 초대 링크를 조회하지 않기 위해서다.
  */
 type ClubInviteDialogProps = {
@@ -45,6 +46,8 @@ type ClubInviteDialogProps = {
  */
 type ClubInvitePanelProps = ClubInviteDialogProps & {
   onBusyChange: (busy: boolean) => void;
+  /** 발급 폼에 적은 내용이 생기거나 사라질 때 — 창이 닫기 전에 물을지 정한다. */
+  onUnsavedInputChange: (hasUnsavedInput: boolean) => void;
 };
 
 // 유효기간 프리셋 2택 (스펙 §3) — 직접 입력은 없고, 프리셋 밖 값은 BE 400 이다.
@@ -82,7 +85,6 @@ function isExhausted(joinCode: JoinCodeSummary): boolean {
 
 export function ClubInviteDialog({ clubId, useGeneration }: ClubInviteDialogProps) {
   const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
 
   return (
     <>
@@ -94,35 +96,54 @@ export function ClubInviteDialog({ clubId, useGeneration }: ClubInviteDialogProp
         부원 초대
       </button>
 
-      <Dialog
-        open={open}
-        onOpenChange={(nextOpen) => {
-          // 뒤로가기 닫기도 이 경로로 들어온다 — 전송 중에는 막아야 ESC·바깥 클릭 가드와 결과가 같다(#830 규약).
-          if (!nextOpen && busy) return;
-          setOpen(nextOpen);
-        }}
-      >
-        <DialogContent busy={busy} className="max-h-[85vh] max-w-lg overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>부원 초대</DialogTitle>
-            <DialogDescription>
-              이미 활동 중인 부원에게 초대 링크를 보내 한 번에 가입시킬 수 있어요. 모집 절차와는
-              무관해요.
-            </DialogDescription>
-          </DialogHeader>
-
-          <ClubInvitePanel
-            clubId={clubId}
-            useGeneration={useGeneration}
-            onBusyChange={setBusy}
-          />
-        </DialogContent>
-      </Dialog>
+      {open && (
+        <ClubInviteWindow clubId={clubId} useGeneration={useGeneration} onClose={() => setOpen(false)} />
+      )}
     </>
   );
 }
 
-function ClubInvitePanel({ clubId, useGeneration, onBusyChange }: ClubInvitePanelProps) {
+/** 닫기 훅은 창을 연 주소를 처음 그릴 때 읽는다 — 버튼과 함께 두지 않고 여는 순간에 마운트한다. */
+function ClubInviteWindow({ clubId, useGeneration, onClose }: ClubInviteDialogProps & { onClose: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [hasUnsavedInput, setHasUnsavedInput] = useState(false);
+  const { requestClose, closeDialogs } = useFormModalClose({
+    isDirty: hasUnsavedInput,
+    isSaving: busy,
+    onClose,
+    isRadixDialog: true,
+  });
+
+  return (
+    <Dialog
+      open
+      onOpenChange={(nextOpen) => {
+        // 뒤로가기 닫기도 이 경로로 들어온다 — 전송 중에는 막아야 ESC·바깥 클릭 가드와 결과가 같다(#830 규약).
+        if (!nextOpen) requestClose();
+      }}
+    >
+      <DialogContent busy={busy} className="max-h-[85vh] max-w-lg overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>부원 초대</DialogTitle>
+          <DialogDescription>
+            이미 활동 중인 부원에게 초대 링크를 보내 한 번에 가입시킬 수 있어요. 모집 절차와는
+            무관해요.
+          </DialogDescription>
+        </DialogHeader>
+
+        <ClubInvitePanel
+          clubId={clubId}
+          useGeneration={useGeneration}
+          onBusyChange={setBusy}
+          onUnsavedInputChange={setHasUnsavedInput}
+        />
+        {closeDialogs}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ClubInvitePanel({ clubId, useGeneration, onBusyChange, onUnsavedInputChange }: ClubInvitePanelProps) {
   const inviteCodeQuery = useClubInviteCodeQuery(clubId);
 
   return (
@@ -142,6 +163,7 @@ function ClubInvitePanel({ clubId, useGeneration, onBusyChange }: ClubInvitePane
             clubId={clubId}
             useGeneration={useGeneration}
             onBusyChange={onBusyChange}
+            onUnsavedInputChange={onUnsavedInputChange}
           />
         ) : (
           <ActiveInviteCard
@@ -152,13 +174,14 @@ function ClubInvitePanel({ clubId, useGeneration, onBusyChange }: ClubInvitePane
             joinCode={inviteCodeQuery.data}
             useGeneration={useGeneration}
             onBusyChange={onBusyChange}
+            onUnsavedInputChange={onUnsavedInputChange}
           />
         ))}
     </div>
   );
 }
 
-function CreateInviteForm({ clubId, useGeneration, onBusyChange }: ClubInvitePanelProps) {
+function CreateInviteForm({ clubId, useGeneration, onBusyChange, onUnsavedInputChange }: ClubInvitePanelProps) {
   const createInvite = useCreateClubInviteCodeMutation(clubId);
   const [maxUses, setMaxUses] = useState('');
   const [expiresInHours, setExpiresInHours] =
@@ -166,6 +189,15 @@ function CreateInviteForm({ clubId, useGeneration, onBusyChange }: ClubInvitePan
   const [generation, setGeneration] = useState('');
   const [autoApprove, setAutoApprove] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // 만든 뒤에도 새 링크를 받아 올 때까지 폼이 남는다 — 그때부터는 잃을 내용이 없다.
+  const hasUnsavedInput =
+    !createInvite.isSuccess &&
+    (maxUses !== '' || expiresInHours !== DEFAULT_EXPIRES_IN_HOURS || generation !== '' || autoApprove);
+  useEffect(() => {
+    onUnsavedInputChange(hasUnsavedInput);
+    return () => onUnsavedInputChange(false);
+  }, [hasUnsavedInput, onUnsavedInputChange]);
 
   async function submit() {
     const trimmedMaxUses = maxUses.trim();
@@ -320,12 +352,8 @@ function ActiveInviteCard({
   joinCode,
   useGeneration,
   onBusyChange,
-}: {
-  clubId: number;
-  joinCode: JoinCodeSummary;
-  useGeneration: boolean;
-  onBusyChange: (busy: boolean) => void;
-}) {
+  onUnsavedInputChange,
+}: ClubInvitePanelProps & { joinCode: JoinCodeSummary }) {
   const revokeInvite = useRevokeClubInviteCodeMutation(clubId);
   const [confirming, setConfirming] = useState<'revoke' | 'regenerate' | null>(null);
   const [dialogError, setDialogError] = useState<string | null>(null);
@@ -361,6 +389,7 @@ function ActiveInviteCard({
         clubId={clubId}
         useGeneration={useGeneration}
         onBusyChange={onBusyChange}
+        onUnsavedInputChange={onUnsavedInputChange}
       />
     );
   }

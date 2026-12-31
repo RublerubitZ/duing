@@ -4,6 +4,8 @@ import Link from 'next/link';
 import { useDownloadSubmissionCsvMutation } from '@duing/hooks';
 import type { CreateSubmissionBatchResult } from '@duing/types';
 import { useToast } from '@/app/_components/toast/ToastProvider';
+import { cn } from '@/app/_lib/cn';
+import { DoubleTapGuard } from '@/app/_lib/doubleTapGuard';
 import { downloadBlobFile } from '@/app/_lib/downloadFile';
 import { toRoute } from '@/app/_lib/route';
 import { ButtonSpinner } from '@/components/loading/Spinner';
@@ -15,6 +17,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { CONFIRM_DIALOG_MOBILE_CLASS } from '../../../_lib/confirmDialogMobile';
 import { submissionCsvFileName } from '../_lib/submissionBatches';
 import { Check, TriangleAlert } from 'lucide-react';
 
@@ -58,7 +61,11 @@ export function BatchBulkCreateResultDialog({ outcomes, onClose }: Props) {
         if (!nextOpen) onClose();
       }}
     >
-      <DialogContent className="w-[calc(100%-2rem)] max-w-md rounded-[22px]">
+      <DialogContent
+        data-bottom-bar=""
+        className={cn('w-[calc(100%-2rem)] max-w-md rounded-[22px]', CONFIRM_DIALOG_MOBILE_CLASS)}
+      >
+        <DoubleTapGuard />
         <DialogHeader>
           <DialogTitle className="text-[21px] font-extrabold leading-snug text-ink-deep">
             {failureCount === 0
@@ -67,7 +74,7 @@ export function BatchBulkCreateResultDialog({ outcomes, onClose }: Props) {
                 ? '제출 목록을 만들지 못했어요'
                 : '일부 제출 목록을 만들지 못했어요'}
           </DialogTitle>
-          <DialogDescription>
+          <DialogDescription className="max-md:break-keep max-md:text-sm max-md:text-charcoal-2">
             {failureCount === 0
               ? 'CSV 를 바로 받아 제출 서류를 준비할 수 있어요.'
               : '실패한 동아리의 예약은 계속 선택돼 있어요 — 잠시 후 다시 시도해 주세요.'}

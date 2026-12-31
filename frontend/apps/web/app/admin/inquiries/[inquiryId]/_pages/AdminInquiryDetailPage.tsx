@@ -63,6 +63,8 @@ export function AdminInquiryDetailPage({ inquiryId }: Props) {
 
   const [isCloseDialogOpen, setIsCloseDialogOpen] = useState(false);
   const [closeError, setCloseError] = useState<string | null>(null);
+  // 종료에 성공해도 재조회가 끝날 때까지 창이 남는다 — 그동안도 처리 중으로 두어 닫기 확인이 뜨지 않게 한다.
+  const [isClosing, setIsClosing] = useState(false);
 
   const isBelowMd = useIsBelowMd();
   // 고정 바의 버튼으로 폼을 열면 바가 사라지고 폼은 화면 아래쪽에 생긴다 → 답변 칸으로 초점을 한 번 옮겨 보이게 한다.
@@ -250,6 +252,7 @@ export function AdminInquiryDetailPage({ inquiryId }: Props) {
   async function handleCloseConfirm(closedReason: string | undefined) {
     if (inquiryId === null || !inquiry) return;
     setCloseError(null);
+    setIsClosing(true);
     try {
       await changeStatusMutation.mutateAsync({
         inquiryId,
@@ -262,6 +265,8 @@ export function AdminInquiryDetailPage({ inquiryId }: Props) {
       // 답변 등록과 같은 이유로 자동 재시도하지 않는다 — 409 는 그 사이 문의가 바뀌었다는 뜻이라
       // 관리자가 최신 상태를 다시 확인한 뒤 재시도해야 한다.
       setCloseError(extractErrorMessage(closeMutationError) ?? '문의 종료에 실패했습니다.');
+    } finally {
+      setIsClosing(false);
     }
   }
 
@@ -578,7 +583,7 @@ export function AdminInquiryDetailPage({ inquiryId }: Props) {
 
       {isCloseDialogOpen && (
         <AdminInquiryCloseDialog
-          isPending={changeStatusMutation.isPending}
+          isPending={isClosing}
           errorMessage={closeError}
           onConfirm={handleCloseConfirm}
           onCancel={() => {

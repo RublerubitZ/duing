@@ -11,10 +11,10 @@ import {
   INQUIRY_STATUS_BADGE_CLASS,
   INQUIRY_STATUS_LABEL,
 } from '@/app/_lib/federationInquiryLabels';
+import { ListLoadError } from '@/app/_components/ListLoadError';
 import { ListRowsSkeleton } from '@/components/loading/Skeleton';
 import { useRetrySuccessFocus } from '@/app/_lib/useRetrySuccessFocus';
 
-import { ListLoadError } from './ListLoadError';
 import { SectionHeader } from './SectionHeader';
 
 type Props = {
@@ -47,7 +47,7 @@ export function SectionInquiries({ inquiries, totalCount, isPending = false, onR
           extra={
             <Link
               href={toRoute('/me/inquiries')}
-              className="text-[13px] font-semibold text-ink hover:underline"
+              className="tap-44 text-[13px] font-semibold text-ink hover:underline"
             >
               {/* 찜 섹션에도 '전체 보기'가 생길 수 있다 — 링크 목록으로 훑어도 구분되게 접근 이름에만 섹션을 붙인다.
                   띄어쓰기는 span 밖에 둔다(span 안 끝 공백은 이름 계산에서 잘린다). 보이는 쪽 맨 앞 공백은 줄 처음이라 접힌다. */}

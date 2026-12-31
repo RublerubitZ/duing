@@ -53,6 +53,12 @@ export function RoundSlotsSection({
   const deleteSlotMutation = useDeleteRoundSlotMutation(roundId);
   const updateSlotMutation = useUpdateRoundSlotMutation(roundId);
 
+  // 배정 검토에서 확정으로 넘어가 다시 만들 수 있게 되면, 앞 단계에서 거절된 까닭은 지운다.
+  const { reset: resetCreateSlots } = createSlotsMutation;
+  useEffect(() => {
+    if (canEdit) resetCreateSlots();
+  }, [canEdit, resetCreateSlots]);
+
   // 정원 인라인 수정 — 수정 중인 슬롯 id 와 입력값
   const [capacityEditSlotId, setCapacityEditSlotId] = useState<number | null>(null);
   const [capacityInput, setCapacityInput] = useState(1);
@@ -137,6 +143,11 @@ export function RoundSlotsSection({
     );
   };
 
+  const createError = !createSlotsMutation.isError
+    ? null
+    : createSlotsMutation.error instanceof ApiError
+      ? createSlotsMutation.error.message
+      : '슬롯 생성 중 오류가 발생했습니다.';
   const updateError = !updateSlotMutation.isError
     ? null
     : updateSlotMutation.error instanceof ApiError
@@ -146,14 +157,12 @@ export function RoundSlotsSection({
   const slotPatternForm = (
     <>
       <SlotPatternForm onGenerate={handleGenerate} isPending={createSlotsMutation.isPending} />
-      {createSlotsMutation.isError && (
+      {createError !== null && (
         <div
           role="alert"
           className="mt-2 rounded-md border border-coral/40 bg-coral/10 px-3 py-2 text-sm text-coral-deep"
         >
-          {createSlotsMutation.error instanceof ApiError
-            ? createSlotsMutation.error.message
-            : '슬롯 생성 중 오류가 발생했습니다.'}
+          {createError}
         </div>
       )}
     </>
@@ -294,6 +303,16 @@ export function RoundSlotsSection({
           className="mb-4 rounded-md border border-coral/40 bg-coral/10 px-3 py-2 text-sm text-coral-deep"
         >
           {updateError}
+        </div>
+      )}
+
+      {/* 단계가 바뀌어 거절됐으면 폼과 시트가 함께 사라진다 — 까닭은 남긴다 */}
+      {!canEdit && createError !== null && (
+        <div
+          role="alert"
+          className="mb-4 rounded-md border border-coral/40 bg-coral/10 px-3 py-2 text-sm text-coral-deep"
+        >
+          {createError}
         </div>
       )}
 

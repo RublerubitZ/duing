@@ -3,6 +3,7 @@ package com.duing.domain.fee.repository;
 import static com.duing.domain.clubmember.entity.QClubMember.clubMember;
 import static com.duing.domain.fee.entity.QFeeBill.feeBill;
 import static com.duing.domain.fee.entity.QPayment.payment;
+import static com.duing.domain.user.entity.QUser.user;
 
 import com.duing.domain.fee.entity.FeeBill;
 import com.duing.domain.fee.entity.FeeStatus;
@@ -43,7 +44,10 @@ public class FeeBillRepositoryImpl implements FeeBillRepositoryCustom {
                         clubIdEq(clubId),
                         billingPeriodEq(query.billingPeriod()),
                         displayStatusEq(query.status(), today),
-                        userIdEq(query.userId())
+                        userIdEq(query.userId()),
+                        FeeBillAttribution.onOrAfter(feeBill, query.from()),
+                        FeeBillAttribution.onOrBefore(feeBill, query.to()),
+                        unpaidOnly(query.unpaidOnly())
                 )
                 .orderBy(feeBill.createdAt.desc(), feeBill.id.desc())
                 .offset(pageable.getOffset())
@@ -57,7 +61,10 @@ public class FeeBillRepositoryImpl implements FeeBillRepositoryCustom {
                         clubIdEq(clubId),
                         billingPeriodEq(query.billingPeriod()),
                         displayStatusEq(query.status(), today),
-                        userIdEq(query.userId())
+                        userIdEq(query.userId()),
+                        FeeBillAttribution.onOrAfter(feeBill, query.from()),
+                        FeeBillAttribution.onOrBefore(feeBill, query.to()),
+                        unpaidOnly(query.unpaidOnly())
                 )
                 .fetchOne();
 
@@ -100,6 +107,8 @@ public class FeeBillRepositoryImpl implements FeeBillRepositoryCustom {
                         feeBill.clubId.eq(clubId),
                         billingPeriodEq(query.billingPeriod()),
                         feePolicyIdEq(query.feePolicyId()),
+                        FeeBillAttribution.onOrAfter(feeBill, query.from()),
+                        FeeBillAttribution.onOrBefore(feeBill, query.to()),
                         feeBill.status.ne(FeeStatus.CANCELLED)
                 )
                 .fetchOne();
@@ -110,7 +119,7 @@ public class FeeBillRepositoryImpl implements FeeBillRepositoryCustom {
     @Override
     public long sumActivePaid(Long clubId, FeeBillSummaryQuery query) {
         Objects.requireNonNull(clubId, "clubId must not be null");
-        // 같은 청구 필터(동아리·회차·정책·비취소)에 걸린 청구의 활성 납부만 합산한다.
+        // 같은 청구 필터(동아리·회차·정책·기간·비취소)에 걸린 청구의 활성 납부만 합산한다.
         // VOIDED 납부는 payment.status.eq(ACTIVE) 로, soft-delete 청구·납부는 @SQLRestriction 으로 제외된다.
         Long total = queryFactory
                 .select(payment.amount.sumAggregate().coalesce(0L))
@@ -120,6 +129,8 @@ public class FeeBillRepositoryImpl implements FeeBillRepositoryCustom {
                         feeBill.clubId.eq(clubId),
                         billingPeriodEq(query.billingPeriod()),
                         feePolicyIdEq(query.feePolicyId()),
+                        FeeBillAttribution.onOrAfter(feeBill, query.from()),
+                        FeeBillAttribution.onOrBefore(feeBill, query.to()),
                         feeBill.status.ne(FeeStatus.CANCELLED),
                         payment.status.eq(PaymentStatus.ACTIVE)
                 )
@@ -155,16 +166,19 @@ public class FeeBillRepositoryImpl implements FeeBillRepositoryCustom {
                         feeBill.id,
                         feeBill.userId,
                         clubMember.user.name,
+                        user.name,
                         feeBill.billingPeriod,
                         feeBill.dueDate,
                         remaining))
                 .from(feeBill)
                 // 회원 이름은 club_member(club_id + user_id) → user 로 조인해 얻는다. FeeBill 은 raw userId 만 가지므로 명시 조인.
-                // ON 절에 deletedAt.isNull() 을 명시해 탈퇴(soft-delete) 회원도 청구 행은 유지하고 이름만 null 로 남긴다(LEFT JOIN 보존).
+                // ON 절에 deletedAt.isNull() 을 명시해 나간 부원도 청구 행은 유지하고 memberName 만 null 로 남긴다(LEFT JOIN 보존).
+                // 나간 부원의 이름은 아래 user 조인으로 formerMemberName 에 나간다.
                 .leftJoin(clubMember)
                 .on(clubMember.club.id.eq(feeBill.clubId),
                         clubMember.user.id.eq(feeBill.userId),
                         clubMember.deletedAt.isNull())
+                .leftJoin(user).on(isFormerMemberOfBill())
                 .where(
                         feeBill.clubId.eq(clubId),
                         feeBill.status.in(FeeStatus.unpaidRemainderSet()),
@@ -183,19 +197,27 @@ public class FeeBillRepositoryImpl implements FeeBillRepositoryCustom {
         }
         // 매칭된 청구는 PAID 라 미납 후보 집합에 없으므로 상태 필터 없이 동아리·id 로만 조회한다.
         // 회원 이름은 findMatchCandidates 와 동일하게 club_member(club_id + user_id) → user 로 LEFT JOIN 한다.
-        // ON 절에 deletedAt.isNull() 을 두어 탈퇴 회원은 청구 행은 유지하고 이름만 null 로 남긴다.
+        // ON 절에 deletedAt.isNull() 을 두어 나간 부원은 청구 행은 유지하고 memberName 만 null 로 남긴다.
+        // 나간 부원의 이름은 아래 user 조인으로 formerMemberName 에 나간다.
         return queryFactory
                 .select(Projections.constructor(MatchedBillInfo.class,
                         feeBill.id,
                         clubMember.user.name,
+                        user.name,
                         feeBill.billingPeriod))
                 .from(feeBill)
                 .leftJoin(clubMember)
                 .on(clubMember.club.id.eq(feeBill.clubId),
                         clubMember.user.id.eq(feeBill.userId),
                         clubMember.deletedAt.isNull())
+                .leftJoin(user).on(isFormerMemberOfBill())
                 .where(feeBill.clubId.eq(clubId), feeBill.id.in(feeBillIds))
                 .fetch();
+    }
+
+    /** 나간 부원(계정은 유지) 이름을 붙이는 user 조인 조건. 앞에서 현재 부원만 LEFT JOIN 한 clubMember 가 비었을 때만 붙는다. */
+    private BooleanExpression isFormerMemberOfBill() {
+        return user.id.eq(feeBill.userId).and(user.deletedAt.isNull()).and(clubMember.id.isNull());
     }
 
     private NumberExpression<Long> displayCount(FeeStatus displayStatus, LocalDate today) {
@@ -214,6 +236,10 @@ public class FeeBillRepositoryImpl implements FeeBillRepositoryCustom {
 
     private BooleanExpression userIdEq(Long userId) {
         return userId != null ? feeBill.userId.eq(userId) : null;
+    }
+
+    private BooleanExpression unpaidOnly(boolean unpaidOnly) {
+        return unpaidOnly ? feeBill.status.in(FeeStatus.unpaidRemainderSet()) : null;
     }
 
     private BooleanExpression billingPeriodEq(String billingPeriod) {

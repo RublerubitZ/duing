@@ -701,6 +701,9 @@ it('BookingViewHeader 는 [월|주] 토글·기간 라벨·이동 화살표·범
   const tablist = screen.getByRole('tablist', { name: '월/주 보기 전환' });
   const monthTab = within(tablist).getByRole('tab', { name: '월' });
   const weekTab = within(tablist).getByRole('tab', { name: '주' });
+  // 붙어 있는 두 버튼 — 모바일에서 누르는 범위는 바깥쪽으로만 넓혀 서로 덮지 않는다.
+  expect(monthTab).toHaveClass('tap-44', 'max-md:before:-left-2', 'max-md:before:right-0');
+  expect(weekTab).toHaveClass('tap-44', 'max-md:before:left-0', 'max-md:before:-right-2');
   expect(monthTab).toHaveAttribute('aria-selected', 'true');
   expect(weekTab).toHaveAttribute('aria-selected', 'false');
   fireEvent.click(weekTab);

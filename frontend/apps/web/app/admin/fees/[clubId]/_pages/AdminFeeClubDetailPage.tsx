@@ -1,5 +1,6 @@
 'use client';
 
+import { useLayoutEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 
@@ -8,6 +9,7 @@ import type { AdminFeeClubDetail } from '@duing/types';
 
 import { toRoute } from '@/app/_lib/route';
 import { useGuardedRouter } from '@/app/_lib/useGuardedRouter';
+import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
 import { ListRowsSkeleton } from '@/components/loading/Skeleton';
 import { ConsoleCard } from '../../../_components/ConsoleCard';
 import { ErrorState } from '../../../_components/ErrorState';
@@ -73,6 +75,18 @@ export function AdminFeeClubDetailPage({ clubId }: { clubId: number }) {
   const detailQuery = useAdminFeeClubDetailQuery(clubId, periodParams);
   const detail = detailQuery.data;
 
+  // 모바일의 탭은 옆으로 미는 한 줄이다 — 고른 탭을 가운데로 당긴다. scrollIntoView 는 화면을 세로로도 밀 수 있어 줄의 가로 위치만 바꾼다.
+  // 눕힌 휴대폰(768px 이상)을 세우면 그때 줄이 넘치므로 폭이 바뀔 때도 당긴다.
+  const isBelowMd = useIsBelowMd();
+  const tabStripRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const tabStrip = tabStripRef.current;
+    const selectedTab = tabStrip?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (!tabStrip || !selectedTab) return;
+    const tabLeft = selectedTab.offsetLeft - tabStrip.offsetLeft;
+    tabStrip.scrollLeft = tabLeft - (tabStrip.clientWidth - selectedTab.offsetWidth) / 2;
+  }, [activeTab, isBelowMd]);
+
   // 기간·탭만 주소에 남긴다 — 청구 탭의 회원 검색어는 방문 기록·referrer 로 새어나가므로 싣지 않는다.
   const syncUrl = (next: { period?: FeePeriodValue; tab?: FeeDetailTab }) => {
     const params = new URLSearchParams();
@@ -88,7 +102,7 @@ export function AdminFeeClubDetailPage({ clubId }: { clubId: number }) {
 
   return (
     <main className="max-w-layout mx-auto px-4 py-10 sm:px-6 md:px-10">
-      <header className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+      <header className="mb-6 flex flex-col gap-3 max-md:mb-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
           <Link
             href={toRoute('/admin/fees')}
@@ -102,7 +116,7 @@ export function AdminFeeClubDetailPage({ clubId }: { clubId: number }) {
               {detail?.clubName ?? '회비 감사'}
             </h1>
             {/* 상시 노출한다 — 이 콘솔에서 아무것도 바꿀 수 없음을 화면이 먼저 말해야 한다. */}
-            <span className="pill-outline shrink-0 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold">
+            <span className="pill-outline shrink-0 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold max-md:text-xs">
               읽기 전용
             </span>
           </div>
@@ -129,9 +143,10 @@ export function AdminFeeClubDetailPage({ clubId }: { clubId: number }) {
       {detail && <FeeKpiCards detail={detail} />}
 
       <div
+        ref={tabStripRef}
         role="tablist"
         aria-label="회비 감사 상세 탭"
-        className="mb-5 flex flex-wrap gap-1 rounded-2xl bg-paper p-1.5 forced-colors:border"
+        className="mb-5 flex flex-wrap gap-1 rounded-2xl bg-paper p-1.5 forced-colors:border max-md:mb-3 max-md:flex-nowrap max-md:overflow-x-auto max-md:rounded-lg max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden"
       >
         {TABS.map((tab) => {
           const isActive = tab.key === activeTab;
@@ -145,7 +160,7 @@ export function AdminFeeClubDetailPage({ clubId }: { clubId: number }) {
               // 패널은 선택된 탭 것만 DOM 에 있다 — 나머지에 걸면 없는 id 를 가리키는 참조가 된다.
               aria-controls={isActive ? `fee-tabpanel-${tab.key}` : undefined}
               onClick={() => syncUrl({ tab: tab.key })}
-              className={`rounded-[11px] px-4 py-2 text-[13px] font-semibold motion-safe:transition-colors ${
+              className={`rounded-[11px] px-4 py-2 text-[13px] font-semibold max-md:min-h-11 max-md:shrink-0 max-md:rounded-md max-md:px-3.5 motion-safe:transition-colors ${
                 isActive ? 'bg-ink text-paper' : 'text-charcoal-2 hover:bg-graysoft'
               }`}
             >
@@ -181,7 +196,7 @@ export function AdminFeeClubDetailPage({ clubId }: { clubId: number }) {
  */
 function OverviewTab({ detail }: { detail?: AdminFeeClubDetail }) {
   return (
-    <ConsoleCard className="p-6">
+    <ConsoleCard className="p-6 max-md:rounded-lg max-md:p-4">
       <dl className="grid grid-cols-1 gap-4 text-[13.5px] sm:grid-cols-2">
         <div>
           <dt className="text-[12px] font-semibold text-charcoal-2">총 청구</dt>
@@ -189,7 +204,7 @@ function OverviewTab({ detail }: { detail?: AdminFeeClubDetail }) {
             {detail === undefined ? '—' : `${formatFeeAmount(detail.totalBilled ?? 0)}원`}
           </dd>
           {/* 건수와 금액의 모수가 다르다는 사실을 적어 두지 않으면 청구 표와 대조할 때 어긋나 보인다. */}
-          <dd className="mt-0.5 text-[11.5px] text-charcoal-3">취소된 청구는 금액에서 제외</dd>
+          <dd className="mt-0.5 text-[11.5px] text-charcoal-3 max-md:text-xs">취소된 청구는 금액에서 제외</dd>
         </div>
         <div>
           <dt className="text-[12px] font-semibold text-charcoal-2">BANK 자동매칭</dt>

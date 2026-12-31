@@ -17,6 +17,11 @@ vi.mock('@/app/manage/_components/dashboard/DashboardHeadline', () => ({
   DashboardHeadline: () => null,
 }));
 
+// 요청 창의 이탈 가드(useUnsavedChangesGuard)가 useRouter 컨텍스트를 요구한다 — 단독 렌더라 스텁한다.
+vi.mock('@/app/_lib/useGuardedRouter', () => ({
+  useGuardedRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+}));
+
 import ClubManagePage from '@/app/manage/clubs/[clubId]/page';
 import { ToastProvider } from '@/app/_components/toast/ToastProvider';
 

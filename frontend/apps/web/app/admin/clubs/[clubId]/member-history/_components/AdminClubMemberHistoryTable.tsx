@@ -37,11 +37,11 @@ export function AdminClubMemberHistoryTable({ items }: Props) {
               <Td>{CLUB_MEMBER_EVENT_TYPE_LABEL[row.eventType]}</Td>
               <Td>
                 {row.target.name}
-                <span className="ml-1 text-charcoal-3 text-[11px]">(ID: {row.target.id})</span>
+                <span className="ml-1 text-charcoal-3 text-[11px] max-md:text-xs">(ID: {row.target.id})</span>
               </Td>
               <Td>
                 {row.actor.name}
-                <span className="ml-1 text-charcoal-3 text-[11px]">(ID: {row.actor.id})</span>
+                <span className="ml-1 text-charcoal-3 text-[11px] max-md:text-xs">(ID: {row.actor.id})</span>
               </Td>
               <Td>
                 {row.fromRole || row.toRole ? (

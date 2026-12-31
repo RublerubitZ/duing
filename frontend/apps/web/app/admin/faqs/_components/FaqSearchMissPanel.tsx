@@ -40,17 +40,17 @@ export function FaqSearchMissPanel() {
         type="button"
         onClick={() => setExpanded((prev) => !prev)}
         aria-expanded={expanded}
-        className="flex w-full items-center justify-between px-4 py-3 text-left text-[13.5px] font-semibold text-ink"
+        className="flex w-full items-center justify-between px-4 py-3 text-left text-[13.5px] font-semibold text-ink max-md:gap-3"
       >
-        <span className="flex items-baseline gap-2">
+        <span className="flex items-baseline gap-2 max-md:flex-col max-md:gap-0 max-md:break-keep">
           무결과 검색어
           <span className="text-[12px] font-normal text-charcoal-3">검색했지만 결과가 없던 키워드예요</span>
         </span>
-        <span className="text-[12px] font-normal text-charcoal-3">{expanded ? '접기' : '펼치기'}</span>
+        <span className="text-[12px] font-normal text-charcoal-3 max-md:shrink-0">{expanded ? '접기' : '펼치기'}</span>
       </button>
 
       {expanded && (
-        <div className="px-4 py-4">
+        <div className="px-4 py-4 max-md:px-3">
           {searchMissesQuery.isLoading && (
             <LoadingGate className="min-h-0 py-4" label="무결과 검색어 불러오는 중" />
           )}
@@ -72,9 +72,9 @@ export function FaqSearchMissPanel() {
                     <tbody>
                       {items.map((item) => (
                         <tr key={item.keyword} className="border-t border-line">
-                          <Td>{item.keyword}</Td>
+                          <Td><span className="max-md:[overflow-wrap:anywhere]">{item.keyword}</span></Td>
                           <Td><span className="tabular-nums">{item.missCount}</span></Td>
-                          <Td>{formatDateKst(item.lastSearchedAt)}</Td>
+                          <Td><span className="max-md:whitespace-nowrap">{formatDateKst(item.lastSearchedAt)}</span></Td>
                         </tr>
                       ))}
                     </tbody>
@@ -91,8 +91,8 @@ export function FaqSearchMissPanel() {
 }
 
 const Th = ({ children }: { children: React.ReactNode }) => (
-  <th className="text-left px-3 py-2 font-semibold">{children}</th>
+  <th className="text-left px-3 py-2 font-semibold max-md:break-keep max-md:px-2">{children}</th>
 );
 const Td = ({ children }: { children: React.ReactNode }) => (
-  <td className="px-3 py-2 align-middle">{children}</td>
+  <td className="px-3 py-2 align-middle max-md:px-2">{children}</td>
 );
