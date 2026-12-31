@@ -78,14 +78,11 @@ jobs:
         run: pnpm test
 
   # 인증 초기 상태 E2E — 백엔드 없이 API 를 목으로 답하는 유일한 스펙이라 CI 에서 돌릴 수 있다.
-  # 관찰 기간(머지 뒤 2주)이라 실패해도 Gate 를 막지 않는다. 필수로 바꿀 때는 아래 continue-on-error 한 줄만 지운다
-  # (판단 기준·집계: #1877). 필수 체크는 계속 Gate 하나다.
-  # 관찰 중에도 Gate 는 이 잡이 끝나야 결론을 낸다 — 단계 시간 제한 합(45분) + 여유(5분) = 잡 제한(50분)으로 묶는다.
-  # 잡 시간 초과로 끝나면 continue-on-error 로 가려지는지 확인되지 않았으므로 단계 제한이 먼저 끊게 둔다.
+  # 실패하면 Gate 가 막힌다(2주 관찰 231회 동안 흔들림 0건으로 전환 — #1877). 필수 체크는 계속 Gate 하나다.
+  # Gate 는 이 잡이 끝나야 결론을 낸다 — 단계 시간 제한 합(45분) + 여유(5분) = 잡 제한(50분)으로 묶어 단계 제한이 먼저 끊게 둔다.
   e2e:
     name: E2E (auth-initial)
     runs-on: ubuntu-latest
-    continue-on-error: true
     timeout-minutes: 50
     defaults:
       run:
@@ -101,7 +98,7 @@ jobs:
       AUTH_HINT_SECRET: ci-only-auth-hint-secret-at-least-32-bytes
       E2E_AUTH_HINT_SECRET: ci-only-auth-hint-secret-at-least-32-bytes
 
-    # 단계 이름은 build 잡과 같게 둔다 — 관찰 집계가 같은 실행의 build 잡 단계와 이름으로 맞춰 인프라 실패를 가린다(#1877).
+    # 단계 이름은 build 잡과 같게 둔다 — 실패하면 같은 실행의 build 잡과 견줘 인프라 실패인지 가린다.
     steps:
       - name: Checkout
         id: checkout
@@ -155,11 +152,11 @@ jobs:
         # 출력 파일은 보고 단계가 '테스트 전에 끝났는지'를 가리는 데 쓴다(Running 줄은 서버 기동·스펙 로드 뒤에 찍힌다).
         shell: bash
         env:
-          # 색이 켜지면 'Running N tests' 문구 한가운데 색 코드가 끼어 보고 단계·집계의 grep 이 빗나간다.
+          # 색이 켜지면 'Running N tests' 문구 한가운데 색 코드가 끼어 보고 단계의 grep 이 빗나간다.
           NO_COLOR: '1'
         run: pnpm exec playwright test -c playwright.auth-initial.config.ts 2>&1 | tee "$RUNNER_TEMP/auth-initial-e2e.log"
 
-      - name: Report observation failure
+      - name: Report E2E failure
         id: report
         if: ${{ !cancelled() && (steps.checkout.outcome == 'failure' || steps.corepack.outcome == 'failure' || steps.node.outcome == 'failure' || steps.deps.outcome == 'failure' || steps.build.outcome == 'failure' || steps.browser.outcome == 'failure' || steps.e2e.outcome == 'failure') }}
         timeout-minutes: 1
@@ -176,7 +173,6 @@ jobs:
           OUT_E2E: ${{ steps.e2e.outcome }}
           E2E_LOG: ${{ runner.temp }}/auth-initial-e2e.log
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}
-        # 집계(#1877)가 이 제목과 category 값으로 모은다 — 바꾸면 이슈의 집계 명령도 고친다.
         run: |
           category=''
           failed_step=''
@@ -199,12 +195,12 @@ jobs:
               category=load-error
             fi
           fi
-          echo "::warning title=E2E observation failure::category=$category step=$failed_step run=$RUN_URL"
+          echo "::error title=E2E failure::category=$category step=$failed_step run=$RUN_URL"
           {
-            echo '### E2E observation failure'
+            echo '### E2E failure'
             echo "- 분류: \`$category\` (실패 단계: \`$failed_step\`)"
             echo "- 실행: $RUN_URL"
-            echo '- 관찰 기간이라 Gate 는 막지 않는다. 분류·판단 기준: 추적 이슈'
+            echo '- 분류 설명: https://github.com/RublerubitZ/duing/issues/1877'
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload E2E traces
