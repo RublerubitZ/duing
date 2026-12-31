@@ -86,7 +86,7 @@ export function FaqPageFallback({ page, categories }: Props) {
           <p className="text-[14px] font-semibold text-ink-deep">원하는 답을 못 찾으셨나요?</p>
           <Link
             href={toRoute('/me/inquiries/new')}
-            className="rounded-full bg-danger px-5 py-2.5 text-[14px] font-semibold text-paper hover:bg-danger-hover"
+            className="tap-44 rounded-full bg-danger px-5 py-2.5 text-[14px] font-semibold text-paper hover:bg-danger-hover"
           >
             1:1 문의하기
           </Link>

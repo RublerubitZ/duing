@@ -125,11 +125,11 @@ export function PasswordChangeDialog({ open, onClose }: Props) {
               type="button"
               onClick={onClose}
               disabled={changeMutation.isPending}
-              className="btn btn-ghost btn-sm"
+              className="btn btn-ghost btn-sm tap-44"
             >
               취소
             </button>
-            <button type="submit" disabled={changeMutation.isPending} className="btn btn-primary btn-sm">
+            <button type="submit" disabled={changeMutation.isPending} className="btn btn-primary btn-sm tap-44">
               {changeMutation.isPending && <ButtonSpinner />}변경하기
             </button>
           </div>
