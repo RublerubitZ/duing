@@ -1,18 +1,20 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 
 import { formatDateKst, useBillPaymentsQuery, useVoidPaymentMutation } from '@duing/hooks';
 import type { FeeBill, Payment } from '@duing/types';
 
-import { useBackDismiss } from '@/app/_lib/backDismiss';
 import { cn } from '@/app/_lib/cn';
+import { ConfirmDialog } from '@/app/_components/ConfirmDialog';
+import { ListLoadError } from '@/app/_components/ListLoadError';
 import { useToast } from '@/app/_components/toast/ToastProvider';
+import { useFormModalClose } from '@/app/_lib/useFormModalClose';
+import { useLoadFailure } from '@/app/_lib/useLoadFailure';
 import { Dialog } from '@/components/ui/dialog';
 
 import { formatWon, paymentMethodLabel } from '@/app/_lib/feeLabels';
 import { LoadingGate } from '@/components/loading/LoadingGate';
-import { ButtonSpinner } from '@/components/loading/Spinner';
 
 import { FeeDialogContent } from './FeeDialog';
 
@@ -24,23 +26,32 @@ type PaymentHistoryProps = {
 };
 
 export function PaymentHistory({ clubId, bill, memberName, onClose }: PaymentHistoryProps) {
-  const { data: payments, isLoading } = useBillPaymentsQuery(clubId, bill.id);
+  const paymentsQuery = useBillPaymentsQuery(clubId, bill.id);
+  const payments = paymentsQuery.data;
   const [voidTarget, setVoidTarget] = useState<Payment | null>(null);
   // 무효화 요청은 확인 컴포넌트가 들고 있어 pending 이 여기 스코프에 없다 — 전송 중 ESC·바깥
   // 클릭으로 내역 다이얼로그째 닫히는 것을 막으려면 DialogContent 계층으로 올려야 한다.
   const [voiding, setVoiding] = useState(false);
+  const titleRef = useRef<HTMLSpanElement>(null);
+  const loadFailure = useLoadFailure(paymentsQuery, titleRef);
 
   return (
     <Dialog open onOpenChange={(open) => !open && !voiding && onClose()}>
       <FeeDialogContent
-        title={<>납부 내역 · {memberName}</>}
+        title={
+          <span ref={titleRef} tabIndex={-1} className="outline-none">
+            납부 내역 · {memberName}
+          </span>
+        }
         description={<>{bill.billingPeriod} 청구의 납부 기록입니다. 취소된 기록도 함께 표시됩니다.</>}
         busy={voiding}
       >
 
-        {isLoading ? (
+        {loadFailure.isShown ? (
+          <ListLoadError message="납부 내역을 불러오지 못했어요." onRetry={loadFailure.retry} isRetrying={loadFailure.isRetrying} />
+        ) : !payments ? (
           <LoadingGate label="납부 내역 불러오는 중" className="min-h-0 py-8" />
-        ) : !payments || payments.length === 0 ? (
+        ) : payments.length === 0 ? (
           <div className="rounded-xl border border-dashed border-line px-6 py-10 text-center">
             <p className="text-sm text-charcoal-2">기록된 납부가 없습니다.</p>
           </div>
@@ -56,13 +67,13 @@ export function PaymentHistory({ clubId, bill, memberName, onClose }: PaymentHis
           </ul>
         )}
 
-        {/* 무효화 확인은 Radix 포털(DialogContent) 안에 두어 focus-trap/aria-hidden 바깥으로
-            밀려나지 않게 한다 — 바깥에 두면 alertdialog 가 aria-hidden 처리되어 접근 불가. */}
+        {/* 확인 창은 내역 창(DialogContent) 안에 둔다 — 바깥에 두면 확인 창을 누른 것이 내역 창의 바깥 누름이 될 수 있다. */}
         {voidTarget && (
           <VoidPaymentConfirm
             clubId={clubId}
             billId={bill.id}
             payment={voidTarget}
+            titleRef={titleRef}
             onClose={() => setVoidTarget(null)}
             onVoidingChange={setVoiding}
           />
@@ -130,6 +141,8 @@ type VoidPaymentConfirmProps = {
   clubId: number;
   billId: number;
   payment: Payment;
+  /** 요청을 보낸 뒤 포커스를 받을 내역 창 제목. */
+  titleRef: RefObject<HTMLElement | null>;
   onClose: () => void;
   onVoidingChange: (voiding: boolean) => void;
 };
@@ -138,18 +151,17 @@ function VoidPaymentConfirm({
   clubId,
   billId,
   payment,
+  titleRef,
   onClose,
   onVoidingChange,
 }: VoidPaymentConfirmProps) {
   const voidPayment = useVoidPaymentMutation(clubId, billId);
-  // 전송 중 뒤로가기로 확인 UI 가 닫히면 취소된 것으로 오해한다 — ESC·바깥 클릭과 같은 기준으로 막는다.
-  // 핸들러를 null 로 떼면 훅이 엔트리를 회수했다가 다시 쌓아 히스토리 왕복이 늘어난다.
-  // 엔트리는 유지한 채 안에서 거부해야 훅이 준비해 둔 재push 경로를 탄다.
-  useBackDismiss(true, () => {
-    if (!voidPayment.isPending) onClose();
-  });
   const { addToast } = useToast();
   const [reason, setReason] = useState('');
+  // 다시 보낼 때 비운다 — 곧바로 또 실패하면(오프라인 등) 뮤테이션의 error 는 그대로라, 누른 결과가 보이지도 들리지도 않는다.
+  const [voidError, setVoidError] = useState<string | null>(null);
+  // 보낸 뒤 닫히면 누른 버튼은 곧 없어지거나 잠긴다 — 초점을 내역 창 제목으로 보낸다.
+  const isRequestedRef = useRef(false);
 
   // 전송 중임을 부모(DialogContent)에 알린다. 언마운트 해제가 없으면 확인 UI 가 사라진 뒤에도
   // 내역 다이얼로그가 잠긴 채로 남는다 — 정리를 반드시 함께 둔다.
@@ -159,7 +171,16 @@ function VoidPaymentConfirm({
     return () => onVoidingChange(false);
   }, [voiding, onVoidingChange]);
 
+  const { requestClose, closeDialogs } = useFormModalClose({
+    isDirty: reason.trim() !== '',
+    isSaving: voiding,
+    onClose,
+    isRadixDialog: true,
+  });
+
   const confirmVoid = () => {
+    isRequestedRef.current = true;
+    setVoidError(null);
     const trimmedReason = reason.trim();
     voidPayment.mutate(
       { paymentId: payment.id, reason: trimmedReason ? trimmedReason : undefined },
@@ -168,33 +189,45 @@ function VoidPaymentConfirm({
           addToast('납부 기록을 취소했습니다.');
           onClose();
         },
+        // 실패하면 닫지 않는다 — 적던 사유를 남기고 까닭은 창 안에 보인다(errorMessage). 누른 버튼도 그대로라 닫으면 거기로 돌아간다.
         onError: (error) => {
-          addToast(error instanceof Error ? error.message : '납부 기록 취소에 실패했습니다.', {
-            variant: 'error',
-          });
-          onClose();
+          isRequestedRef.current = false;
+          setVoidError(error.message);
         },
       },
     );
   };
 
   return (
-    <div
-      className="fixed inset-0 z-[80] grid place-items-center bg-black/40 px-4"
-      role="presentation"
-    >
-      <div
-        role="alertdialog"
-        aria-modal="true"
-        aria-label="납부 기록 취소 확인"
-        className="w-full max-w-sm rounded-xl bg-paper p-5 shadow-3"
+    <>
+      <ConfirmDialog
+        open
+        title="납부 기록 취소"
+        description={
+          <>
+            <span className="font-medium text-ink">{formatWon(payment.amount)}</span> 납부 기록을
+            취소할까요? 취소하면 청구 잔액과 수납 현황이 다시 계산됩니다.
+          </>
+        }
+        confirmLabel="기록 취소"
+        cancelLabel="닫기"
+        isPending={voidPayment.isPending}
+        busyLabel="납부 기록 취소 중"
+        errorMessage={voidError}
+        // 사유 칸이 첫 초점을 받으면 모바일에서 키보드가 곧바로 올라와 버튼을 가릴 수 있다 — 창이 받는다.
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus();
+        }}
+        onCloseAutoFocus={(event) => {
+          if (!isRequestedRef.current) return;
+          event.preventDefault();
+          titleRef.current?.focus({ preventScroll: true });
+        }}
+        onConfirm={confirmVoid}
+        onCancel={requestClose}
       >
-        <h2 className="text-base font-bold text-ink">납부 기록 취소</h2>
-        <p className="mt-2 text-sm text-charcoal-2">
-          <span className="font-medium text-ink">{formatWon(payment.amount)}</span> 납부 기록을
-          취소할까요? 취소하면 청구 잔액과 수납 현황이 다시 계산됩니다.
-        </p>
-        <div className="mt-3">
+        <div>
           <label htmlFor="void-reason" className="mb-1.5 block text-sm font-semibold text-ink">
             취소 사유 (선택)
           </label>
@@ -207,26 +240,8 @@ function VoidPaymentConfirm({
             className="w-full rounded-md border border-field px-4 py-2.5 text-sm outline-none transition-colors placeholder:text-charcoal-3 focus-visible:border-ink focus-visible:ring-1 focus-visible:ring-ink max-md:min-h-11"
           />
         </div>
-        <div className="mt-4 flex gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={voidPayment.isPending}
-            className="flex-1 rounded-md border border-line py-2.5 text-sm font-semibold text-charcoal-2 transition-colors hover:bg-graysoft disabled:opacity-50 max-md:min-h-11"
-          >
-            닫기
-          </button>
-          <button
-            type="button"
-            onClick={confirmVoid}
-            disabled={voidPayment.isPending}
-            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-md bg-danger py-2.5 text-sm font-semibold text-paper transition-colors hover:bg-danger-hover disabled:opacity-50 max-md:min-h-11"
-          >
-            {voidPayment.isPending && <ButtonSpinner />}기록 취소
-          </button>
-        </div>
-        <span role="status" className="sr-only">{voidPayment.isPending ? '납부 기록 취소 중' : null}</span>
-      </div>
-    </div>
+      </ConfirmDialog>
+      {closeDialogs}
+    </>
   );
 }

@@ -47,6 +47,15 @@ export function isDecidedApplicationResult(
   return applicationResult != null && isTerminalApplicationStatus(applicationResult);
 }
 
+/** 결과(합격·불합격)를 정한 지원의 배지 — 아니면 null. */
+export function decidedResultBadge(
+  applicationResult: InterviewRoundDetailMember['applicationResult'],
+): { label: string; className: string } | null {
+  return isDecidedApplicationResult(applicationResult)
+    ? { label: APPLICATION_STATUS_OPERATOR_LABEL[applicationResult], className: DECIDED_RESULT_CLASS[applicationResult] }
+    : null;
+}
+
 /**
  * 라운드 표의 멤버 배지. EXCLUDED 이면서 지원 결과가 아는 값(합격·불합격)이면 '제외됨' 대신 그 결과를 보인다 — 결과로 빠진 사람이
  * 운영진이 뺀 사람(빨간 '제외됨')과 같아 보이지 않게 하고, 운영진이 먼저 뺀 뒤 결과가 난 사람도 지금 결과로 보인다.
@@ -56,11 +65,8 @@ export function roundMemberBadge(member: Pick<InterviewRoundDetailMember, 'statu
   label: string;
   className: string;
 } {
-  const { applicationResult } = member;
-  if (member.status === 'EXCLUDED' && isDecidedApplicationResult(applicationResult)) {
-    return { label: APPLICATION_STATUS_OPERATOR_LABEL[applicationResult], className: DECIDED_RESULT_CLASS[applicationResult] };
-  }
-  return {
+  const resultBadge = member.status === 'EXCLUDED' ? decidedResultBadge(member.applicationResult) : null;
+  return resultBadge ?? {
     label: MEMBER_STATUS_LABEL[member.status] ?? member.status,
     className: MEMBER_STATUS_CLASS[member.status] ?? 'bg-graysoft text-charcoal-2',
   };

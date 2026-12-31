@@ -18,7 +18,11 @@ import com.duing.domain.interview.service.dto.command.UpdateInterviewSlotCommand
 import com.duing.domain.interview.service.dto.query.SlotsCreationResult;
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -41,7 +45,10 @@ public class GeneralInterviewSlotService implements InterviewSlotService {
     @Override
     @Transactional
     public SlotsCreationResult createSlots(CreateInterviewSlotsCommand createCommand) {
-        InterviewRound round = getRoundForWrite(createCommand.roundId(), createCommand.currentUserId());
+        // 인가 뒤 라운드 행을 잠근다(#839) — 같은 시간을 동시에 만드는 요청이 서로의 시간을 보게 한다.
+        interviewRoundAccessor.requireManagerForWriteByRoundId(createCommand.roundId(), createCommand.currentUserId());
+        InterviewRound round = interviewRoundRepository.findByIdForUpdate(createCommand.roundId())
+                .orElseThrow(InterviewException.RoundNotFound::new);
         requireSlotChangeablePhase(round);
 
         for (CreateInterviewSlotsCommand.SlotItem slotItem : createCommand.slots()) {
@@ -49,6 +56,7 @@ public class GeneralInterviewSlotService implements InterviewSlotService {
                 throw new InterviewException.InvalidSlotTime();
             }
         }
+        requireNoDuplicateSlotTime(round.getId(), createCommand.slots());
 
         List<InterviewSlot> savedSlots = interviewSlotRepository.saveAll(
                 createCommand.slots().stream()
@@ -62,6 +70,29 @@ public class GeneralInterviewSlotService implements InterviewSlotService {
                 savedSlots.stream().map(InterviewSlot::getId).toList(),
                 reinvitedMemberCount);
     }
+
+    /** 시작·끝이 모두 같은 시간이 라운드에 이미 있거나 요청 안에 두 번 있으면 거절한다 — 라운드 잠금을 쥔 채 불러야 한다. */
+    private void requireNoDuplicateSlotTime(Long roundId, List<CreateInterviewSlotsCommand.SlotItem> slotItems) {
+        Set<SlotTime> takenTimes = new HashSet<>();
+        for (InterviewSlot slot : interviewSlotRepository.findByRoundIdOrderByStartTimeAsc(roundId)) {
+            takenTimes.add(new SlotTime(slot.getStartTime(), slot.getEndTime()));
+        }
+        TreeSet<SlotTime> duplicateTimes = new TreeSet<>(
+                Comparator.comparing(SlotTime::startTime).thenComparing(SlotTime::endTime));
+        for (CreateInterviewSlotsCommand.SlotItem slotItem : slotItems) {
+            SlotTime requestedTime = new SlotTime(slotItem.startTime(), slotItem.endTime());
+            if (!takenTimes.add(requestedTime)) {
+                duplicateTimes.add(requestedTime);
+            }
+        }
+        if (!duplicateTimes.isEmpty()) {
+            SlotTime earliestTime = duplicateTimes.first();
+            throw new InterviewException.DuplicateSlotTime(
+                    earliestTime.startTime(), earliestTime.endTime(), duplicateTimes.size() - 1);
+        }
+    }
+
+    private record SlotTime(LocalDateTime startTime, LocalDateTime endTime) {}
 
     /**
      * Rule 2 (스펙 §5.5): COLLECTING && 마감 전 추가 슬롯 생성 시 NO_AVAILABLE_SLOT 멤버를
@@ -158,10 +189,6 @@ public class GeneralInterviewSlotService implements InterviewSlotService {
             throw new InterviewException.LastSlotUndeletableWhileCollecting();
         }
         interviewSlotRepository.delete(slot);
-    }
-
-    private InterviewRound getRoundForWrite(Long roundId, Long currentUserId) {
-        return interviewRoundAccessor.getForWrite(roundId, currentUserId);
     }
 
     /** 인가를 이미 마친 경로용 — phase 가드에 쓸 라운드만 읽는다. */

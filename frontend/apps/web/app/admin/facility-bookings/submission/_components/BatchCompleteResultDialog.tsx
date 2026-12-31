@@ -5,13 +5,18 @@ import type {
   SkippedSubmissionBooking,
   SubmissionCandidateBooking,
 } from '@duing/types';
+import { cn } from '@/app/_lib/cn';
+import { DoubleTapGuard } from '@/app/_lib/doubleTapGuard';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { CONFIRM_DIALOG_MOBILE_CLASS } from '../../../_lib/confirmDialogMobile';
 
 type Props = {
   result: CompleteSubmissionBatchResult | null;
   // 상세 화면(Task 5)만 공급 — 제외 행에 예약일·동아리를 붙인다. 목록 탭은 null → 예약번호로 표기.
   bookingsById: ReadonlyMap<number, SubmissionCandidateBooking> | null;
   onClose: () => void;
+  /** 처리한 줄이 목록에서 사라질 때 초점을 옮길 곳이 있으면 준다. */
+  onCloseAutoFocus?: (event: Event) => void;
 };
 
 /**
@@ -32,10 +37,16 @@ function skippedRowLabel(
  * 학교 제출 완료 결과(스펙 v3 §7.3) — 일부 예약이 제외됐을 때만 열려, 등록/제외 건수와 제외 사유(BE 원문)를
  * 보여준다. 스킵 0 건은 호출처가 토스트로 끝내 이 Dialog 를 열지 않는다.
  */
-export function BatchCompleteResultDialog({ result, bookingsById, onClose }: Props) {
+export function BatchCompleteResultDialog({ result, bookingsById, onClose, onCloseAutoFocus }: Props) {
   return (
     <Dialog open={result !== null} onOpenChange={(nextOpen) => { if (!nextOpen) onClose(); }}>
-      <DialogContent className="w-[calc(100%-2rem)] max-w-md" aria-describedby={undefined}>
+      <DialogContent
+        data-bottom-bar=""
+        className={cn('w-[calc(100%-2rem)] max-w-md', CONFIRM_DIALOG_MOBILE_CLASS)}
+        aria-describedby={undefined}
+        onCloseAutoFocus={onCloseAutoFocus}
+      >
+        <DoubleTapGuard />
         <DialogTitle>학교 제출 완료</DialogTitle>
         {result !== null && (
           <>

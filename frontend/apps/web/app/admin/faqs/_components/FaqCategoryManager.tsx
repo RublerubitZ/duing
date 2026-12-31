@@ -114,7 +114,7 @@ export function FaqCategoryManager() {
         type="button"
         onClick={() => setExpanded((prev) => !prev)}
         aria-expanded={expanded}
-        className="flex w-full items-center justify-between px-4 py-3 text-left text-[13.5px] font-semibold text-ink"
+        className="flex w-full items-center justify-between px-4 py-3 text-left text-[13.5px] font-semibold text-ink max-md:min-h-11"
       >
         카테고리 관리
         <span className="text-[12px] font-normal text-charcoal-3">{expanded ? '접기' : '펼치기'}</span>
@@ -130,26 +130,26 @@ export function FaqCategoryManager() {
           )}
 
           {categories.map((category, index) => (
-            <div key={category.id} className="flex items-center gap-2">
+            <div key={category.id} className="flex items-center gap-2 max-md:flex-wrap max-md:justify-end max-md:gap-0">
               {editingId === category.id ? (
                 <input
                   type="text"
                   value={editingName}
                   maxLength={50}
                   onChange={(event) => setEditingName(event.target.value)}
-                  className="flex-1 rounded-md border border-field bg-paper px-2.5 py-1.5 text-[13px]"
+                  className="flex-1 rounded-md border border-field bg-paper px-2.5 py-1.5 text-[13px] max-md:min-h-11 max-md:min-w-0 max-md:basis-full"
                 />
               ) : (
-                <span className="flex-1 text-[13px] text-charcoal">{category.name}</span>
+                <span className="flex-1 text-[13px] text-charcoal max-md:min-w-0 max-md:break-keep max-md:[overflow-wrap:anywhere]">{category.name}</span>
               )}
 
-              <div className="flex gap-1">
+              <div className="flex gap-1 max-md:gap-0">
                 <button
                   type="button"
                   onClick={() => moveCategory(index, 'up')}
                   disabled={index === 0 || updateMutation.isPending}
                   aria-label="카테고리 위로 이동"
-                  className="grid h-7 w-7 place-items-center rounded text-charcoal-2 hover:bg-graysoft disabled:opacity-30"
+                  className="grid h-7 w-7 place-items-center rounded text-charcoal-2 hover:bg-graysoft disabled:opacity-30 max-md:h-11 max-md:w-11"
                 >
                   <ChevronUp size={14} aria-hidden />
                 </button>
@@ -158,7 +158,7 @@ export function FaqCategoryManager() {
                   onClick={() => moveCategory(index, 'down')}
                   disabled={index === categories.length - 1 || updateMutation.isPending}
                   aria-label="카테고리 아래로 이동"
-                  className="grid h-7 w-7 place-items-center rounded text-charcoal-2 hover:bg-graysoft disabled:opacity-30"
+                  className="grid h-7 w-7 place-items-center rounded text-charcoal-2 hover:bg-graysoft disabled:opacity-30 max-md:h-11 max-md:w-11"
                 >
                   <ChevronDown size={14} aria-hidden />
                 </button>
@@ -170,7 +170,7 @@ export function FaqCategoryManager() {
                   }}
                   disabled={updateMutation.isPending || deleteMutation.isPending}
                   aria-label={`'${category.name}' 카테고리 삭제`}
-                  className="grid h-7 w-7 place-items-center rounded text-danger hover:bg-danger/5 disabled:opacity-30"
+                  className="grid h-7 w-7 place-items-center rounded text-danger hover:bg-danger/5 disabled:opacity-30 max-md:h-11 max-md:w-11"
                 >×</button>
               </div>
 
@@ -178,13 +178,13 @@ export function FaqCategoryManager() {
                 <button
                   type="button"
                   onClick={() => saveEdit(category.id, category.sortOrder)}
-                  className="text-[12px] font-semibold text-ink hover:underline"
+                  className="text-[12px] font-semibold text-ink hover:underline max-md:min-h-11 max-md:min-w-11"
                 >저장</button>
               ) : (
                 <button
                   type="button"
                   onClick={() => startEdit(category.id, category.name)}
-                  className="text-[12px] text-charcoal-2 hover:text-ink"
+                  className="text-[12px] text-charcoal-2 hover:text-ink max-md:min-h-11 max-md:min-w-11"
                 >수정</button>
               )}
             </div>
@@ -199,13 +199,13 @@ export function FaqCategoryManager() {
               maxLength={50}
               onChange={(event) => setNewName(event.target.value)}
               placeholder="새 카테고리 이름"
-              className="flex-1 rounded-md border border-field bg-paper px-2.5 py-1.5 text-[13px]"
+              className="flex-1 rounded-md border border-field bg-paper px-2.5 py-1.5 text-[13px] max-md:min-h-11 max-md:min-w-0"
             />
             <button
               type="button"
               onClick={handleCreate}
               disabled={createMutation.isPending || newName.trim() === ''}
-              className="rounded-md bg-ink px-3 py-1.5 text-[12.5px] font-semibold text-paper disabled:opacity-50"
+              className="rounded-md bg-ink px-3 py-1.5 text-[12.5px] font-semibold text-paper disabled:opacity-50 max-md:min-h-11 max-md:shrink-0 max-md:px-4"
             >추가</button>
           </div>
         </div>

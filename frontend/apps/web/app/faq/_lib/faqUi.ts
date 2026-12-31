@@ -9,18 +9,21 @@ import { cn } from '@/app/_lib/cn';
 export const FAQ_SEARCH_BAR_CLASS =
   'mb-5 flex items-center gap-2 rounded-[14px] border border-field bg-paper px-4 py-2.5 focus-within:border-ink focus-within:ring-[3px] focus-within:ring-ink/15 md:max-w-[420px]';
 
-export const FAQ_SEARCH_INPUT_CLASS = 'min-w-0 flex-1 border-none bg-transparent text-sm outline-none';
+/** 모바일은 누르는 높이만 44px — 되당긴 여백으로 검색줄 높이는 그대로다. */
+export const FAQ_SEARCH_INPUT_CLASS =
+  'min-w-0 flex-1 border-none bg-transparent text-sm outline-none max-md:-my-1 max-md:py-3';
 
 export const FAQ_SEARCH_INPUT_STYLE: CSSProperties = { fontFamily: 'inherit' };
 
-export const FAQ_SEARCH_BUTTON_CLASS = 'btn btn-primary btn-sm';
+export const FAQ_SEARCH_BUTTON_CLASS = 'btn btn-primary btn-sm tap-44';
 
-/** 카테고리 칩 줄 — 모바일 가로 스크롤, 데스크탑 wrap */
-export const FAQ_CHIP_ROW_CLASS = 'mb-6 flex gap-2 overflow-x-auto pb-1 md:flex-wrap md:overflow-visible';
+/** 카테고리 칩 줄 — 모바일 가로 스크롤, 데스크탑 wrap. 모바일 위 여백은 넓힌 누르는 범위가 스크롤 상자에 잘리지 않게 두고 같은 만큼 되당긴 것이다. */
+export const FAQ_CHIP_ROW_CLASS =
+  'mb-6 flex gap-2 overflow-x-auto pb-1 max-md:-mt-1 max-md:pt-1 md:flex-wrap md:overflow-visible';
 
 export const FAQ_CHIP_CLASS = (selected: boolean): string =>
   cn(
-    'shrink-0 whitespace-nowrap rounded-full border px-4 py-2 text-[13px] font-semibold',
+    'tap-44 shrink-0 whitespace-nowrap rounded-full border px-4 py-2 text-[13px] font-semibold',
     selected ? 'border-ink bg-ink text-paper' : 'border-line bg-paper text-charcoal-2',
   );
 

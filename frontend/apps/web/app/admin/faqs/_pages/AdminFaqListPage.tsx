@@ -15,11 +15,17 @@ import { Pagination } from '@/components/Pagination';
 import { LoadingGate } from '@/components/loading/LoadingGate';
 import { cn } from '@/app/_lib/cn';
 import { ConfirmDialog } from '@/app/_components/ConfirmDialog';
+import { DoubleTapGuard } from '@/app/_lib/doubleTapGuard';
+import { Search } from '@/components/duing/Icon';
 import { toRoute } from '../../../_lib/route';
+import { useManagedRow } from '../../_components/AdminManagedList';
+import { AdminStatusPills } from '../../_components/AdminStatusPills';
+import { AdminFaqList } from '../_components/AdminFaqList';
+import { AdminFaqManageSheet } from '../_components/AdminFaqManageSheet';
 import { FaqCategoryManager } from '../_components/FaqCategoryManager';
 import { FaqSearchMissPanel } from '../_components/FaqSearchMissPanel';
 import { extractErrorMessage } from '@/app/_lib/extractErrorMessage';
-import { FAQ_FULL_LIST_SIZE } from '../_lib/faqListConstants';
+import { FAQ_FULL_LIST_SIZE, FILTER_DISABLED_TITLE } from '../_lib/faqListConstants';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 
 const PAGE_SIZE = 20;
@@ -38,8 +44,6 @@ function toPublishedParam(filter: PublishedFilter): boolean | undefined {
   return undefined;
 }
 
-const FILTER_DISABLED_TITLE = '필터를 해제하면 순서를 바꿀 수 있어요';
-
 export function AdminFaqListPage() {
   const [publishedFilter, setPublishedFilter] = useState<PublishedFilter>('ALL');
   const [categoryId, setCategoryId] = useState<number | 'ALL'>('ALL');
@@ -50,6 +54,8 @@ export function AdminFaqListPage() {
   const [actionError, setActionError] = useState<string | null>(null);
   // 삭제는 확인 모달 흐름이라 오류를 모달 안에서 보여준다(공통 규칙). 나머지 액션은 기존대로 목록 위.
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  // 관리 시트에서 방금 옮긴 자리(1부터) — 화면낭독기에 알린다.
+  const [movedPosition, setMovedPosition] = useState<number | null>(null);
 
   const filtersActive = publishedFilter !== 'ALL' || categoryId !== 'ALL' || keyword !== '';
 
@@ -82,7 +88,31 @@ export function AdminFaqListPage() {
   const fullListIncomplete = (fullListQuery.data?.totalElements ?? 0) > fullItems.length;
   const reorderLocked = filtersActive || fullListIncomplete || reorderMutation.isPending;
 
+  // 시트에서는 순서를 옮긴 뒤 전체 목록을 다시 받을 때까지도 잠근다 — 옛 순서로 계산하면 방금 옮긴 것이 되돌아간다.
+  const isOrderRefreshing = reorderMutation.isPending || fullListQuery.fetchStatus !== 'idle';
+
+  // 고정·공개 전환은 줄에 보이는 값 전체를 보낸다 — 다시 받는 동안 누르면 옛 값이 나가 방금 한 변경이 되돌아간다.
+  const isListRefreshing = listQuery.fetchStatus !== 'idle';
+
+  // 쪽 목록에 없으면 전체 목록에서 찾는다 — 순서를 옮겨 다음 쪽으로 넘어가도 시트가 닫히지 않는다.
+  // 필터가 걸리면 전체 조회가 꺼져 낡은 값이 남으므로 쪽 목록에서만 찾는다(그 값으로 수정 요청이 나간다).
+  const managed = useManagedRow(
+    listQuery.data && (filtersActive ? items : [...items, ...fullItems]),
+  );
+  const managedFaq = managed.item;
+
   const resetToFirstPage = () => setPage(0);
+
+  const handleManage = (faqId: number, trigger: HTMLElement) => {
+    setActionError(null);
+    setMovedPosition(null);
+    managed.open(faqId, trigger);
+  };
+
+  const handleSheetClose = () => {
+    setActionError(null);
+    managed.close();
+  };
 
   const handleToggleField = (faq: AdminFederationFaqSummary, field: 'pinned' | 'published') => {
     setActionError(null);
@@ -98,6 +128,7 @@ export function AdminFaqListPage() {
         },
       },
       {
+        onSuccess: managed.finish,
         onError: (error) => setActionError(extractErrorMessage(error) ?? '변경에 실패했습니다.'),
       },
     );
@@ -118,13 +149,15 @@ export function AdminFaqListPage() {
     orderedIds[index] = swapped;
     orderedIds[targetIndex] = current;
 
+    setMovedPosition(null);
     reorderMutation.mutate(orderedIds, {
+      onSuccess: () => setMovedPosition(targetIndex + 1),
       onError: (error) => setActionError(extractErrorMessage(error) ?? '순서 변경에 실패했습니다.'),
     });
   };
 
   return (
-    <main className="max-w-layout mx-auto px-4 sm:px-6 md:px-10 py-10">
+    <main className="max-w-layout mx-auto px-4 sm:px-6 md:px-10 py-10 max-md:flex max-md:flex-col">
       <header className="mb-6 flex items-center justify-between max-md:mb-0">
         <div className="max-md:sr-only">
           <h1 className="text-[22px] font-bold text-ink">FAQ 관리</h1>
@@ -136,26 +169,35 @@ export function AdminFaqListPage() {
         >+ 새 FAQ</Link>
       </header>
 
-      <div className="mb-5">
+      {/* 모바일은 목록이 먼저다. 폭이 바뀌어도 적던 이름이 남게 CSS 로만 목록 아래에 놓는다. */}
+      <div className="mb-5 max-md:order-1 max-md:mb-3 max-md:mt-6">
         <FaqCategoryManager />
       </div>
 
-      <div className="mb-5 flex flex-wrap items-center gap-3">
-        <div className="flex gap-1.5">
-          {PUBLISHED_OPTIONS.map((option) => (
-            <button
-              key={option.value}
-              type="button"
-              onClick={() => { setPublishedFilter(option.value); resetToFirstPage(); }}
-              className={cn(
-                'rounded-full border px-3.5 py-1.5 text-[13px] font-semibold',
-                publishedFilter === option.value
-                  ? 'border-ink bg-ink text-paper'
-                  : 'border-line bg-paper text-charcoal-2',
-              )}
-            >{option.label}</button>
-          ))}
-        </div>
+      <div className="mb-5 flex flex-wrap items-center gap-3 max-md:mb-3 max-md:block">
+        {managed.isBelowMd ? (
+          <AdminStatusPills
+            options={PUBLISHED_OPTIONS}
+            value={publishedFilter}
+            onChange={(next) => { setPublishedFilter(next); resetToFirstPage(); }}
+          />
+        ) : (
+          <div className="flex gap-1.5">
+            {PUBLISHED_OPTIONS.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                onClick={() => { setPublishedFilter(option.value); resetToFirstPage(); }}
+                className={cn(
+                  'rounded-full border px-3.5 py-1.5 text-[13px] font-semibold',
+                  publishedFilter === option.value
+                    ? 'border-ink bg-ink text-paper'
+                    : 'border-line bg-paper text-charcoal-2',
+                )}
+              >{option.label}</button>
+            ))}
+          </div>
+        )}
 
         <select
           value={categoryId === 'ALL' ? 'ALL' : String(categoryId)}
@@ -164,7 +206,7 @@ export function AdminFaqListPage() {
             setCategoryId(next === 'ALL' ? 'ALL' : Number(next));
             resetToFirstPage();
           }}
-          className="px-3 py-1.5 rounded-md border border-field bg-paper text-[13px]"
+          className="px-3 py-1.5 rounded-md border border-field bg-paper text-[13px] max-md:mb-2 max-md:min-h-11 max-md:w-full"
         >
           <option value="ALL">전체 카테고리</option>
           {(categoriesQuery.data ?? []).map((category) => (
@@ -174,32 +216,41 @@ export function AdminFaqListPage() {
 
         <form
           onSubmit={(event) => { event.preventDefault(); setKeyword(keywordInput); resetToFirstPage(); }}
-          className="flex gap-2"
+          className="flex gap-2 max-md:relative"
         >
           <input
             type="search"
             value={keywordInput}
             onChange={(event) => setKeywordInput(event.target.value)}
             placeholder="질문 검색"
-            className="px-3 py-1.5 rounded-md border border-field bg-paper text-[13px]"
+            className="px-3 py-1.5 rounded-md border border-field bg-paper text-[13px] max-md:min-h-11 max-md:w-full max-md:pr-11"
           />
-          <button type="submit" className="px-3 py-1.5 rounded-md bg-ink text-paper text-[13px] font-semibold">검색</button>
+          <button
+            type="submit"
+            className="px-3 py-1.5 rounded-md bg-ink text-paper text-[13px] font-semibold max-md:absolute max-md:inset-y-0 max-md:right-0 max-md:grid max-md:w-11 max-md:place-items-center max-md:bg-transparent max-md:p-0 max-md:text-ink"
+          >
+            <Search size={20} className="md:hidden" aria-hidden />
+            <span className="max-md:sr-only">검색</span>
+          </button>
         </form>
       </div>
 
-      <div className="mb-5">
+      <div className="mb-5 max-md:order-1 max-md:mb-0">
         <FaqSearchMissPanel />
       </div>
 
-      {actionError && <p className="mb-4 text-[13px] text-coral-deep">{actionError}</p>}
+      {/* 모바일은 시트 안에 적는다 — 여기 두면 시트가 닫힌 뒤에야 옛 문구가 뜬다. */}
+      {actionError && !managed.isBelowMd && <p className="mb-4 text-[13px] text-coral-deep">{actionError}</p>}
 
       {/* 페이지 이동은 이 표의 위로 돌아온다 — 위의 분류 관리·검색 누락 패널을 펼치면 화면 맨 위에서 표가 보이지 않는다. */}
-      <div data-pagination-anchor="" className="scroll-mt-16 md:scroll-mt-6">
+      <div data-pagination-anchor="" className="scroll-mt-16 md:scroll-mt-6" {...managed.listBoxProps('FAQ 목록')}>
         {listQuery.isLoading && <LoadingGate className="min-h-0 py-12" label="FAQ 목록 불러오는 중" />}
         {listQuery.isError && <p className="py-12 text-center text-coral-deep text-[13px]">목록을 불러오지 못했습니다.</p>}
         {listQuery.isSuccess && (
           items.length === 0 ? (
             <p className="py-12 text-center text-charcoal-3 text-[13px]">조건에 맞는 FAQ가 없습니다.</p>
+          ) : managed.isBelowMd ? (
+            <AdminFaqList items={items} onManage={handleManage} />
           ) : (
             <div className="overflow-x-auto rounded-xl border border-line">
               <table className="w-full text-[13px]">
@@ -308,6 +359,35 @@ export function AdminFaqListPage() {
         <Pagination page={page} totalPages={totalPages} onChange={setPage} ariaLabel="FAQ 관리 페이지" />
       </div>
 
+      {managedFaq && (
+        <AdminFaqManageSheet
+          faq={managedFaq}
+          order={{
+            faqs: fullItems,
+            isFiltered: filtersActive,
+            isRefreshing: isOrderRefreshing,
+            isError: fullListQuery.isError,
+            isIncomplete: fullListIncomplete,
+          }}
+          busy={updateMutation.isPending || reorderMutation.isPending || deleteMutation.isPending}
+          isListRefreshing={isListRefreshing}
+          errorMessage={actionError}
+          movedPosition={movedPosition}
+          onClose={handleSheetClose}
+          onCloseAutoFocus={managed.handleSheetCloseFocus}
+          onMove={(direction) => {
+            if (!isOrderRefreshing && !fullListQuery.isError) handleMove(managedFaq.id, direction);
+          }}
+          onToggle={(field) => {
+            if (!isListRefreshing) handleToggleField(managedFaq, field);
+          }}
+          onDelete={() => {
+            setActionError(null);
+            setDeleteTarget(managedFaq);
+          }}
+        />
+      )}
+
       <ConfirmDialog
         open={deleteTarget !== null}
         title="FAQ를 삭제할까요?"
@@ -315,6 +395,7 @@ export function AdminFaqListPage() {
         isPending={deleteMutation.isPending}
         busyLabel="FAQ 삭제 중"
         errorMessage={deleteError}
+        onCloseAutoFocus={managed.handleConfirmCloseFocus}
         onCancel={() => {
           setDeleteTarget(null);
           setDeleteError(null);
@@ -323,11 +404,16 @@ export function AdminFaqListPage() {
           if (!deleteTarget) return;
           setDeleteError(null);
           deleteMutation.mutate(deleteTarget.id, {
-            onSuccess: () => setDeleteTarget(null),
+            onSuccess: () => {
+              setDeleteTarget(null);
+              managed.finish();
+            },
             onError: (error) => setDeleteError(extractErrorMessage(error) ?? '삭제에 실패했습니다.'),
           });
         }}
-      />
+      >
+        <DoubleTapGuard />
+      </ConfirmDialog>
     </main>
   );
 }

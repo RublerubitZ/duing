@@ -11,6 +11,10 @@ import { ApiClientProvider } from '@duing/hooks';
 import { ToastProvider } from '@/app/_components/toast/ToastProvider';
 import { BookingManagementTab } from '@/app/admin/facility-bookings/_tabs/BookingManagementTab';
 
+vi.mock('@/app/_lib/useGuardedRouter', () => ({
+  useGuardedRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+}));
+
 /** 시설 예약 검토의 모바일(768px 미만) 모양 — 카드 목록·접힌 필터·바닥 시트·고정 버튼. 데스크탑은 같은 폴더의 다른 파일. */
 const apiClient = createApiClient({ baseUrl: 'http://localhost:8080/api/v1' });
 const json = (data: unknown) => HttpResponse.json({ ok: true, message: null, data });
@@ -140,6 +144,20 @@ describe('시설 예약 검토 목록 — 모바일', () => {
     expect(second).toHaveTextContent('충돌 의심부분 반영');
     expect(second).toHaveTextContent('학교 반영 대기 D+9');
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  });
+
+  it('올해가 아닌 예약은 카드·상세·데스크탑 표에 연도를 붙인다', async () => {
+    bookings = [makeBooking(17, '들꽃', { date: '2025-03-14' })];
+    renderTab();
+    const usageTime = '2025년 3월 14일 (금) 14:00~16:00';
+    expect(await screen.findByText(usageTime)).toBeInTheDocument();
+
+    await openSheet(17);
+    expect(within(screen.getByRole('dialog', { name: '예약 신청 검토' })).getByText(usageTime)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '닫기' }));
+
+    resizeTo(true);
+    expect(within(await screen.findByRole('table')).getByText(usageTime)).toBeInTheDocument();
   });
 
   it('숫자 칸은 고른 칸의 보조 문구만 한 줄로 보이고, 누르면 그 상태를 불러온다', async () => {

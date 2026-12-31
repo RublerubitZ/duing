@@ -7,10 +7,10 @@ import type { ApplicationStatus, ApplicationSummary, AssignedInterview } from '@
 import { APPLICATION_STATUS_APPLICANT_LABEL } from '@/app/_constants/application-status';
 import { cn } from '@/app/_lib/cn';
 import { ArrowRight } from '@/components/duing/Icon';
+import { ListLoadError } from '@/app/_components/ListLoadError';
 import { ListRowsSkeleton } from '@/components/loading/Skeleton';
 import { useRetrySuccessFocus } from '@/app/_lib/useRetrySuccessFocus';
 
-import { ListLoadError } from './ListLoadError';
 import { SectionHeader } from './SectionHeader';
 
 // 서류검토 단계 제거 (스펙 §5-5). 면접을 쓰지 않는 모집은 면접 마디 대신 최종 결과를 둔다 — 상세 스테퍼·지원 내역 행과 같은 규칙.
@@ -213,7 +213,7 @@ export function SectionApply({ applications, isPending = false, onRetry, isRetry
                 <Link
                   href={`/me/applications/${app.id}`}
                   className={cn(
-                    'btn btn-sm flex items-center gap-1.5 col-span-2 justify-self-start lg:col-span-1',
+                    'btn btn-sm tap-44 flex items-center gap-1.5 col-span-2 justify-self-start lg:col-span-1',
                     showsInterview ? 'btn-primary' : 'btn-secondary',
                   )}
                 >

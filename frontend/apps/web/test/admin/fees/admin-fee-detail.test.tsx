@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
@@ -533,6 +533,28 @@ describe('관리자 회비 감사 상세', () => {
       scroll: false,
     });
     expect(screen.getByLabelText('기간')).toHaveValue('LAST_30D');
+  });
+
+  it('쓰던 감사 의견이 있으면 탭을 옮기기 전에 묻고, 기간만 바꾸면 묻지 않는다', async () => {
+    const user = userEvent.setup();
+    currentSearch = 'tab=comments';
+    // 가드는 갈 주소를 지금 주소와 견준다 — jsdom 의 주소도 이 탭으로 맞춘다.
+    window.history.replaceState(null, '', `/admin/fees/${CLUB_ID}?tab=comments`);
+    renderDetail();
+    await user.type(screen.getByLabelText('감사 의견 작성'), '확인이 필요합니다');
+
+    await user.selectOptions(screen.getByLabelText('기간'), 'LAST_30D');
+    expect(mockReplace).toHaveBeenCalledOnce();
+
+    await user.click(screen.getByRole('tab', { name: '납부' }));
+    const leaveDialog = await screen.findByRole('dialog', { name: '저장하지 않은 변경이 있어요' });
+    expect(mockReplace).toHaveBeenCalledOnce();
+    await user.click(within(leaveDialog).getByRole('button', { name: '취소' }));
+    expect(await screen.findByLabelText('감사 의견 작성')).toHaveValue('확인이 필요합니다');
+
+    await user.click(screen.getByRole('tab', { name: '납부' }));
+    await user.click(await screen.findByRole('button', { name: '나가기' }));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith(`/admin/fees/${CLUB_ID}?tab=payments`));
   });
 
   it('청구 탭이 이전 목록을 유지 중이면 표를 딤 처리하고 aria-busy 로 알린다', () => {

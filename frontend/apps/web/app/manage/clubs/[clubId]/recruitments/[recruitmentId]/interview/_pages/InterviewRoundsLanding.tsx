@@ -1,5 +1,6 @@
 'use client';
 
+import { useId, useRef } from 'react';
 import Link from 'next/link';
 import { ApiError } from '@duing/api';
 import type { InterviewRoundSummary } from '@duing/types';
@@ -9,8 +10,10 @@ import {
   useInterviewRoundCandidatesQuery,
 } from '@duing/hooks';
 import { toRoute } from '../../../../../../../_lib/route';
+import { RetryButton } from '@/app/_components/RetryButton';
 import { cn } from '@/app/_lib/cn';
 import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
+import { useLoadFailure, withoutStaleData } from '@/app/_lib/useLoadFailure';
 import { ROUND_STATUS_BADGE_CLASS, ROUND_STATUS_LABEL } from '@/components/interview/interviewRoundStatusLabels';
 import { LoadingGate } from '@/components/loading/LoadingGate';
 import { Spinner } from '@/components/loading/Spinner';
@@ -147,8 +150,11 @@ function CandidateQueueSection({ clubId, recruitmentId }: CandidateQueueSectionP
   const isBelowMd = useIsBelowMd();
   // §10.3: 대기열 진입 기본값 false — 미결정 지원자 제외
   const candidatesQuery = useInterviewRoundCandidatesQuery(recruitmentId, false);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const loadFailureId = useId();
+  const loadFailure = useLoadFailure(withoutStaleData(candidatesQuery), headingRef);
 
-  if (candidatesQuery.isLoading) {
+  if (!loadFailure.isShown && candidatesQuery.isPending) {
     return (
       <div className="rounded-xl bg-white px-5 py-4 forced-colors:border max-md:rounded-lg max-md:p-4">
         <div role="status" aria-label="대기열 불러오는 중" className="delayed-show">
@@ -158,10 +164,11 @@ function CandidateQueueSection({ clubId, recruitmentId }: CandidateQueueSectionP
     );
   }
 
-  if (candidatesQuery.isError) {
+  if (loadFailure.isShown) {
     return (
       <div className="rounded-xl bg-white px-5 py-4 forced-colors:border max-md:rounded-lg max-md:p-4">
-        <p className="text-sm text-coral-deep">대기열을 불러오지 못했습니다.</p>
+        <p id={loadFailureId} className="text-sm text-coral-deep">대기열을 불러오지 못했습니다.</p>
+        <RetryButton onRetry={loadFailure.retry} isRetrying={loadFailure.isRetrying} describedBy={loadFailureId} className="mt-3" />
       </div>
     );
   }
@@ -175,7 +182,7 @@ function CandidateQueueSection({ clubId, recruitmentId }: CandidateQueueSectionP
   return (
     <div className="rounded-xl bg-white px-5 py-4 forced-colors:border max-md:rounded-lg max-md:p-4">
       <div className="mb-3 flex items-center justify-between gap-2 max-md:mb-1.5">
-        <h2 className="text-sm font-semibold text-charcoal max-md:text-[15px]">
+        <h2 ref={headingRef} tabIndex={-1} className="text-sm font-semibold text-charcoal outline-none max-md:text-[15px]">
           면접 대기열
           {candidates.length > 0 && (
             <span className="ml-2 rounded-full bg-sage-mist px-2 py-0.5 text-xs font-semibold text-ink">
@@ -228,18 +235,24 @@ function CandidateQueueSection({ clubId, recruitmentId }: CandidateQueueSectionP
 /** 면접 관리 랜딩 — 라운드 목록 기반. */
 export function InterviewRoundsLanding({ clubId, recruitmentId }: Props) {
   const roundsQuery = useInterviewRoundsQuery(recruitmentId);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const loadFailureId = useId();
+  const loadFailure = useLoadFailure(withoutStaleData(roundsQuery), headingRef);
   const isBelowMd = useIsBelowMd();
 
-  if (roundsQuery.isLoading) {
+  if (!loadFailure.isShown && roundsQuery.isPending) {
     return <LoadingGate label="면접 라운드 불러오는 중" />;
   }
 
-  if (roundsQuery.isError) {
-    const message =
-      roundsQuery.error instanceof ApiError
-        ? roundsQuery.error.message
-        : '면접 라운드 목록을 불러오지 못했습니다.';
-    return <p className="p-6 text-sm text-coral-deep">{message}</p>;
+  if (loadFailure.isShown) {
+    return (
+      <div className="p-6">
+        <p id={loadFailureId} className="text-sm text-coral-deep">
+          {loadFailure.error instanceof ApiError ? loadFailure.error.message : '면접 라운드 목록을 불러오지 못했습니다.'}
+        </p>
+        <RetryButton onRetry={loadFailure.retry} isRetrying={loadFailure.isRetrying} describedBy={loadFailureId} className="mt-3" />
+      </div>
+    );
   }
 
   const rounds = roundsQuery.data ?? [];
@@ -256,7 +269,7 @@ export function InterviewRoundsLanding({ clubId, recruitmentId }: Props) {
           모집 상세로 돌아가기
         </Link>
         <div className="flex items-center justify-between gap-2">
-          <h1 className="text-xl font-bold text-ink-deep max-md:sr-only">면접 관리</h1>
+          <h1 ref={headingRef} tabIndex={-1} className="text-xl font-bold text-ink-deep outline-none max-md:sr-only">면접 관리</h1>
           {!isBelowMd && (
             <Link
               href={toRoute(

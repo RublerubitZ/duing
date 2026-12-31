@@ -50,27 +50,7 @@ export function RoundMemberTable({ detail, onExclude, onManualAssign, onOpenActi
           const memberBadge = roundMemberBadge(member);
 
           if (isBelowMd) {
-            const selectedCount = `선택 ${member.selectedSlotCount}개`;
-            // 배정을 하기 전 단계에서는 '배정 없음'이 당연하다 — 고른 수만 적는다.
-            const canHaveAssignment = status === 'ASSIGNING' || status === 'SCHEDULED';
-            return (
-              <MobileMemberRow
-                key={member.memberId}
-                member={member}
-                roundStatus={status}
-                badge={
-                  member.unresponded ? { label: '미응답', className: 'bg-warm/20 text-warm-deep' } : memberBadge
-                }
-                className={cn('px-4', member.unresponded && 'bg-warm/10')}
-                onOpenActions={onOpenActions}
-              >
-                {assignedSlot
-                  ? formatSlotRange(assignedSlot.startTime, assignedSlot.endTime)
-                  : canHaveAssignment
-                    ? `배정 없음 · ${selectedCount}`
-                    : selectedCount}
-              </MobileMemberRow>
-            );
+            return <RoundMemberRow key={member.memberId} detail={detail} member={member} onOpenActions={onOpenActions} />;
           }
 
           const { assignLabel, blockedNote, canExclude } = roundMemberActions(status, member);
@@ -151,12 +131,46 @@ export function RoundMemberTable({ detail, onExclude, onManualAssign, onOpenActi
   );
 }
 
+type RoundMemberRowProps = Pick<RoundMemberListProps, 'detail' | 'onOpenActions'> & {
+  member: InterviewRoundDetailMember;
+};
+
+/** 모바일 멤버 줄의 기본 모양 — 배정된 시간(없으면 고른 수)과 상태 배지. 표·접이 목록·배정 검토의 전체가 함께 쓴다. */
+export function RoundMemberRow({ detail: { slots, status }, member, onOpenActions }: RoundMemberRowProps) {
+  const assignedSlot = slots.find((slot) => slot.slotId === member.assignedSlotId);
+  const selectedCount = `선택 ${member.selectedSlotCount}개`;
+  // 배정을 하기 전 단계에서는 '배정 없음'이 당연하다 — 고른 수만 적는다.
+  const canHaveAssignment = status === 'ASSIGNING' || status === 'SCHEDULED';
+  return (
+    <MobileMemberRow
+      member={member}
+      roundStatus={status}
+      badge={
+        member.unresponded ? { label: '미응답', className: 'bg-warm/20 text-warm-deep' } : roundMemberBadge(member)
+      }
+      className={cn('px-4', member.unresponded && 'bg-warm/10')}
+      onOpenActions={onOpenActions}
+    >
+      {assignedSlot
+        ? formatSlotRange(assignedSlot.startTime, assignedSlot.endTime)
+        : canHaveAssignment
+          ? `배정 없음 · ${selectedCount}`
+          : selectedCount}
+      {member.status === 'NO_AVAILABLE_SLOT' && member.alternativeAvailabilityText && (
+        <span className="mt-0.5 block">{member.alternativeAvailabilityText}</span>
+      )}
+    </MobileMemberRow>
+  );
+}
+
 type MobileMemberRowProps = Pick<RoundMemberListProps, 'onOpenActions'> & {
   member: InterviewRoundDetailMember;
   roundStatus: InterviewRoundDetail['status'];
   badge?: { label: string; className: string };
+  /** ⋯ 앞에 바로 내놓는 버튼. */
+  action?: ReactNode;
   className?: string;
-  /** 이름 아래 한 줄 — 표는 배정된 시간·고른 수, 가능없음 섹션은 적어 낸 가능시간. */
+  /** 이름 아래 한 줄 — 표는 배정된 시간·고른 수, 가능없음 섹션은 적어 낸 가능시간, 남은 사람은 아직 자리가 없는 까닭. */
   children: ReactNode;
 };
 
@@ -165,12 +179,13 @@ export function MobileMemberRow({
   member,
   roundStatus,
   badge,
+  action,
   className,
   onOpenActions,
   children,
 }: MobileMemberRowProps) {
   const rowId = roundMemberRowId(member.memberId);
-  const { assignLabel, blockedNote, canExclude } = roundMemberActions(roundStatus, member);
+  const { blockedNote } = roundMemberActions(roundStatus, member);
 
   return (
     <div
@@ -200,17 +215,29 @@ export function MobileMemberRow({
           {badge.label}
         </span>
       )}
-      {(assignLabel !== null || canExclude) && (
-        <button
-          type="button"
-          aria-label={`${member.userName} ${member.studentId} 관리`}
-          aria-haspopup="dialog"
-          onClick={() => onOpenActions(member)}
-          className="-mr-2.5 grid h-11 w-11 shrink-0 place-items-center rounded-md text-charcoal-3 outline-none hover:bg-graysoft hover:text-ink focus-visible:ring-2 focus-visible:ring-ink"
-        >
-          <Ellipsis size={20} aria-hidden />
-        </button>
-      )}
+      {action}
+      <MemberActionsButton member={member} roundStatus={roundStatus} onOpenActions={onOpenActions} />
     </div>
+  );
+}
+
+/** 모바일 멤버 줄의 ⋯ — 할 수 있는 일이 없으면 그리지 않는다. */
+export function MemberActionsButton({
+  member,
+  roundStatus,
+  onOpenActions,
+}: Pick<MobileMemberRowProps, 'member' | 'roundStatus' | 'onOpenActions'>) {
+  const { assignLabel, canExclude } = roundMemberActions(roundStatus, member);
+  if (assignLabel === null && !canExclude) return null;
+  return (
+    <button
+      type="button"
+      aria-label={`${member.userName} ${member.studentId} 관리`}
+      aria-haspopup="dialog"
+      onClick={() => onOpenActions(member)}
+      className="-mr-2.5 grid h-11 w-11 shrink-0 place-items-center rounded-md text-charcoal-3 outline-none hover:bg-graysoft hover:text-ink focus-visible:ring-2 focus-visible:ring-ink"
+    >
+      <Ellipsis size={20} aria-hidden />
+    </button>
   );
 }

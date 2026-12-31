@@ -3,10 +3,12 @@ package com.duing.domain.user.service;
 import com.duing.domain.clubmember.repository.ClubMemberRepository;
 import com.duing.domain.user.entity.AdminUserAction;
 import com.duing.domain.user.entity.AdminUserActionLog;
+import com.duing.domain.user.entity.SocialProvider;
 import com.duing.domain.user.entity.User;
 import com.duing.domain.user.exception.UserException;
 import com.duing.domain.user.repository.AdminUserActionLogRepository;
 import com.duing.domain.user.repository.UserRepository;
+import com.duing.domain.user.repository.UserSocialAccountRepository;
 import com.duing.domain.user.service.dto.query.AdminUserActionQuery;
 import com.duing.domain.user.service.dto.query.AdminUserDetailQuery;
 import com.duing.domain.user.support.PhoneMasker;
@@ -32,6 +34,7 @@ public class GeneralAdminUserQueryService implements AdminUserQueryService {
     private final UserRepository userRepository;
     private final ClubMemberRepository clubMemberRepository;
     private final AdminUserActionLogRepository adminUserActionLogRepository;
+    private final UserSocialAccountRepository userSocialAccountRepository;
     private final AdminRoleManagerPolicy adminRoleManagerPolicy;
 
     @Override
@@ -60,6 +63,7 @@ public class GeneralAdminUserQueryService implements AdminUserQueryService {
                 PhoneMasker.mask(user.getPhone()),
                 user.getPhoneVerifiedAt() != null,
                 user.getPhoneVerifiedAt(),
+                userSocialAccountRepository.findByUserIdAndProvider(userId, SocialProvider.KAKAO).isPresent(),
                 user.getStatus(),
                 user.getCreatedAt(),
                 user.getLastLoginAt(),

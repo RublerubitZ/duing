@@ -1,8 +1,10 @@
 'use client';
 
-import { use } from 'react';
+import { use, useRef } from 'react';
 import Link from 'next/link';
+import { ListLoadError } from '@/app/_components/ListLoadError';
 import { useGuardedRouter } from '@/app/_lib/useGuardedRouter';
+import { useLoadFailure } from '@/app/_lib/useLoadFailure';
 import { useRecruitmentDetailQuery, useUpdateRecruitmentMutation } from '@duing/hooks';
 import { toRoute } from '@/app/_lib/route';
 import { LoadingGate } from '@/components/loading/LoadingGate';
@@ -22,12 +24,22 @@ export default function EditRecruitmentPage({
   const recruitmentId = Number(recruitmentIdParam);
   const router = useGuardedRouter();
 
-  const { data: recruitment, isLoading } = useRecruitmentDetailQuery(
-    isNaN(recruitmentId) ? undefined : recruitmentId,
-  );
+  const recruitmentQuery = useRecruitmentDetailQuery(isNaN(recruitmentId) ? undefined : recruitmentId);
+  const recruitment = recruitmentQuery.data;
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const loadFailure = useLoadFailure(recruitmentQuery, headingRef);
   const updateRecruitment = useUpdateRecruitmentMutation(recruitmentId);
 
-  if (isLoading || !recruitment) {
+  if (loadFailure.isShown) {
+    return (
+      <div className="mx-auto max-w-[1240px] px-6 py-9">
+        <h1 className="sr-only">모집 수정</h1>
+        <ListLoadError message="모집 정보를 불러오지 못했어요." onRetry={loadFailure.retry} isRetrying={loadFailure.isRetrying} />
+      </div>
+    );
+  }
+
+  if (!recruitment) {
     return <LoadingGate label="모집 정보 불러오는 중" />;
   }
 
@@ -64,7 +76,7 @@ export default function EditRecruitmentPage({
   return (
     <div className="mx-auto max-w-[1240px] px-6 py-9">
       <header className="mb-6 flex items-center justify-between gap-4 max-md:justify-end">
-        <h1 className="text-xl font-bold text-ink-deep max-md:sr-only">모집 수정</h1>
+        <h1 ref={headingRef} tabIndex={-1} className="text-xl font-bold text-ink-deep outline-none max-md:sr-only">모집 수정</h1>
         <div className="flex items-center gap-2">
           <Link
             href={toRoute(`/manage/clubs/${clubId}/recruitments/${recruitmentId}`)}

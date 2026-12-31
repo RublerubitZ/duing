@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useFormModalClose } from '@/app/_lib/useFormModalClose';
 import { ButtonSpinner } from '@/components/loading/Spinner';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { CONFIRM_DIALOG_MOBILE_CLASS, useJustOpenedOnMobile } from '../../_lib/confirmDialogMobile';
@@ -31,6 +32,12 @@ export function BookingActionDialog({
   onClose,
 }: Props) {
   const [reason, setReason] = useState(initialReason ?? '');
+  const { requestClose, closeDialogs } = useFormModalClose({
+    isDirty: reason !== (initialReason ?? ''),
+    isSaving: isPending,
+    onClose,
+    isRadixDialog: true,
+  });
   // 상세 아래 고정 버튼을 두 번 두드렸을 때 두 번째 누름이 확정·돌아가기·창 바깥에 떨어질 수 있다.
   const justOpened = useJustOpenedOnMobile();
   const reasonInvalid = reasonLabel !== null && (reason.trim().length === 0 || reason.trim().length > 500);
@@ -38,10 +45,7 @@ export function BookingActionDialog({
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        if (!next && !isPending) {
-          setReason('');
-          onClose();
-        }
+        if (!next) requestClose();
       }}
     >
       <DialogContent
@@ -76,7 +80,7 @@ export function BookingActionDialog({
             className="btn btn-ghost btn-sm"
             disabled={isPending}
             onClick={() => {
-              if (!justOpened()) onClose();
+              if (!justOpened()) requestClose();
             }}
           >
             돌아가기
@@ -93,6 +97,7 @@ export function BookingActionDialog({
             {title}
           </button>
         </div>
+        {closeDialogs}
         <span role="status" className="sr-only">{isPending ? `${title} 중` : null}</span>
       </DialogContent>
     </Dialog>

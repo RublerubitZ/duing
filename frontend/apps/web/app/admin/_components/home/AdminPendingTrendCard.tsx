@@ -141,7 +141,7 @@ function PendingTrendBarColumn({ bar, maxValue, showLabel }: { bar: PendingTrend
       className="flex h-full min-w-0 flex-1 flex-col items-center justify-end"
     >
       {showLabel ? (
-        <span className="mb-1 text-[11px] font-semibold leading-4 tabular-nums text-charcoal">
+        <span className="mb-1 text-[11px] font-semibold leading-4 tabular-nums text-charcoal max-md:text-xs">
           {bar.kind === 'value' ? bar.value : '—'}
         </span>
       ) : null}

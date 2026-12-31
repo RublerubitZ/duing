@@ -1,7 +1,9 @@
 'use client';
 
-import { use } from 'react';
+import { use, useId, useRef } from 'react';
 import { useClubDetailQuery, useUpdateClubMutation } from '@duing/hooks';
+import { RetryButton } from '@/app/_components/RetryButton';
+import { useLoadFailure } from '@/app/_lib/useLoadFailure';
 import { ClubInfoForm } from './_components/ClubInfoForm';
 import { LoadingGate } from '@/components/loading/LoadingGate';
 
@@ -14,19 +16,25 @@ export default function ClubInfoPage({
   const { clubId: clubIdParam } = use(params);
   const currentClubId = Number(clubIdParam);
 
-  const { data: detail, isLoading: isDetailLoading } = useClubDetailQuery(
-    isNaN(currentClubId) ? undefined : currentClubId,
-  );
+  const detailQuery = useClubDetailQuery(isNaN(currentClubId) ? undefined : currentClubId);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const loadFailureId = useId();
+  const loadFailure = useLoadFailure(detailQuery, headingRef);
   const updateMutation = useUpdateClubMutation(currentClubId);
 
-  if (isDetailLoading) {
+  if (loadFailure.isShown) {
+    return (
+      <div className="p-6">
+        <p id={loadFailureId} className="text-sm text-charcoal-3">동아리 정보를 불러올 수 없습니다.</p>
+        <RetryButton onRetry={loadFailure.retry} isRetrying={loadFailure.isRetrying} describedBy={loadFailureId} className="mt-3" />
+      </div>
+    );
+  }
+
+  if (!detailQuery.data) {
     return <LoadingGate label="동아리 정보 불러오는 중" />;
   }
 
-  if (!detail) {
-    return <p className="p-6 text-sm text-charcoal-3">동아리 정보를 불러올 수 없습니다.</p>;
-  }
-
   // 동아리 정보 수정은 운영진(LEADER/OFFICER) 공통 권한 — 역할별 읽기 전용 분기를 두지 않는다.
-  return <ClubInfoForm detail={detail} mode="leader" mutation={updateMutation} />;
+  return <ClubInfoForm detail={detailQuery.data} mode="leader" mutation={updateMutation} headingRef={headingRef} />;
 }

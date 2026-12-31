@@ -18,6 +18,7 @@ import { toRoute } from '@/app/_lib/route';
 import { LoadingGate } from '@/components/loading/LoadingGate';
 import { ButtonSpinner } from '@/components/loading/Spinner';
 import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
+import { useUnsavedChangesGuard } from '@/app/_lib/useUnsavedChangesGuard';
 import { useToast } from '@/app/_components/toast/ToastProvider';
 import { extractErrorMessage } from '@/app/_lib/extractErrorMessage';
 import { AttachmentImage } from '@/app/_components/AttachmentImage';
@@ -63,6 +64,8 @@ export function AdminInquiryDetailPage({ inquiryId }: Props) {
 
   const [isCloseDialogOpen, setIsCloseDialogOpen] = useState(false);
   const [closeError, setCloseError] = useState<string | null>(null);
+  // 종료에 성공해도 재조회가 끝날 때까지 창이 남는다 — 그동안도 처리 중으로 두어 닫기 확인이 뜨지 않게 한다.
+  const [isClosing, setIsClosing] = useState(false);
 
   const isBelowMd = useIsBelowMd();
   // 고정 바의 버튼으로 폼을 열면 바가 사라지고 폼은 화면 아래쪽에 생긴다 → 답변 칸으로 초점을 한 번 옮겨 보이게 한다.
@@ -84,6 +87,17 @@ export function AdminInquiryDetailPage({ inquiryId }: Props) {
   };
 
   const inquiry = detailQuery.data;
+
+  // 접수로 되돌려 폼이 닫혀도 초안은 남아 있어 묻는다 — 답변·종료된 문의의 초안은 다시 열 수 없어 묻지 않는다.
+  const hasUnsavedAnswer =
+    inquiry?.status === 'ANSWERED'
+      ? isEditingAnswer &&
+        !updateAnswerMutation.isSuccess &&
+        editAnswerContent.trim() !== inquiry.answer?.content.trim()
+      : (inquiry?.status === 'RECEIVED' || inquiry?.status === 'IN_PROGRESS') &&
+        !answerMutation.isSuccess &&
+        answerContent.trim() !== '';
+  const { leaveDialog } = useUnsavedChangesGuard(hasUnsavedAnswer);
 
   // refetch await 구간에서 isPending 이 잠깐 풀려 버튼이 재활성화되는 좁은 윈도우를 막는 동기 가드.
   const isStartingAnswerRef = useRef(false);
@@ -223,6 +237,8 @@ export function AdminInquiryDetailPage({ inquiryId }: Props) {
     if (!inquiry?.answer) return;
     setEditAnswerContent(inquiry.answer.content);
     setEditAnswerError(null);
+    // 지난 저장의 성공 표시가 남으면 다시 고친 글을 묻지 않는다.
+    updateAnswerMutation.reset();
     setIsEditingAnswer(true);
   }
 
@@ -250,6 +266,7 @@ export function AdminInquiryDetailPage({ inquiryId }: Props) {
   async function handleCloseConfirm(closedReason: string | undefined) {
     if (inquiryId === null || !inquiry) return;
     setCloseError(null);
+    setIsClosing(true);
     try {
       await changeStatusMutation.mutateAsync({
         inquiryId,
@@ -262,6 +279,8 @@ export function AdminInquiryDetailPage({ inquiryId }: Props) {
       // 답변 등록과 같은 이유로 자동 재시도하지 않는다 — 409 는 그 사이 문의가 바뀌었다는 뜻이라
       // 관리자가 최신 상태를 다시 확인한 뒤 재시도해야 한다.
       setCloseError(extractErrorMessage(closeMutationError) ?? '문의 종료에 실패했습니다.');
+    } finally {
+      setIsClosing(false);
     }
   }
 
@@ -296,6 +315,7 @@ export function AdminInquiryDetailPage({ inquiryId }: Props) {
             목록으로
           </Link>
         </p>
+        {leaveDialog}
       </main>
     );
   }
@@ -578,7 +598,7 @@ export function AdminInquiryDetailPage({ inquiryId }: Props) {
 
       {isCloseDialogOpen && (
         <AdminInquiryCloseDialog
-          isPending={changeStatusMutation.isPending}
+          isPending={isClosing}
           errorMessage={closeError}
           onConfirm={handleCloseConfirm}
           onCancel={() => {
@@ -587,6 +607,7 @@ export function AdminInquiryDetailPage({ inquiryId }: Props) {
           }}
         />
       )}
+      {leaveDialog}
     </main>
   );
 }

@@ -8,6 +8,7 @@ import { feeStatusChip, formatWon } from '@/app/_lib/feeLabels';
 import { toRoute } from '@/app/_lib/route';
 
 import { billActions, billProgressPercent } from '../_lib/billActions';
+import { billMemberName } from '../_lib/billMemberName';
 
 export type BillItemProps = {
   clubId: number;
@@ -25,22 +26,28 @@ const quietActionCls =
 export function BillCard({ clubId, bill, member, onCancel, onRecord, onHistory }: BillItemProps) {
   const { canRecord, canCancel, hasReceipt } = billActions(bill);
   const statusChip = feeStatusChip(bill.displayStatus);
+  const { name, studentId, isFormer } = billMemberName(bill, member);
 
   return (
     <li className="card p-4">
       <div className="flex items-start justify-between gap-3">
         <p className="min-w-0 break-keep text-[15px] font-semibold text-ink-deep [overflow-wrap:anywhere]">
-          {member ? member.name : `부원 #${bill.userId}`}
-          {member && (
+          {name}
+          {studentId && (
             <>
               {' '}
-              <span className="text-xs font-normal text-charcoal-3">{member.studentId}</span>
+              <span className="text-xs font-normal text-charcoal-3">{studentId}</span>
             </>
           )}
         </p>
-        <span className={cn('shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium', statusChip.badgeClass)}>
-          {statusChip.label}
-        </span>
+        <div className="flex shrink-0 gap-1.5">
+          {isFormer && (
+            <span className="rounded-full bg-graysoft px-2.5 py-0.5 text-xs font-medium text-charcoal-2">나간 부원</span>
+          )}
+          <span className={cn('rounded-full px-2.5 py-0.5 text-xs font-medium', statusChip.badgeClass)}>
+            {statusChip.label}
+          </span>
+        </div>
       </div>
 
       <div className="mt-1.5 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
