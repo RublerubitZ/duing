@@ -123,6 +123,28 @@ class AdminClubRegistrationControllerTest extends IntegrationTestBase {
     }
 
     @Test
+    @DisplayName("종교 명단 별도 동의 여부는 제출 당시 값으로 실린다 — 접수 뒤 종교 분과로 바꿔도 동의 없음 그대로다")
+    void sensitiveConsentIsSubmittedValue() {
+        User religionRequester = userRepository.save(ClubRegistrationFixture.student("20260001"));
+        ClubRegistrationFixture.Builder religion =
+                ClubRegistrationFixture.central("자료조회종교", religionRequester.getStudentId(), 25);
+        religion.division = "종교";
+        religion.sensitiveConsent = true;
+        Long religionClubId = submit(religionRequester, religion.toRequestBody());
+        User academicRequester = userRepository.save(ClubRegistrationFixture.student("20260002"));
+        Long academicClubId = submit(academicRequester,
+                ClubRegistrationFixture.central("자료조회종교전환", academicRequester.getStudentId(), 25).toRequestBody());
+        jdbcTemplate.update("UPDATE club SET division = '종교', category = 'RELIGION' WHERE id = ?", academicClubId);
+
+        getRegistration(religionClubId)
+                .statusCode(HttpStatus.OK.value())
+                .body("data.sensitiveConsent", equalTo(true));
+        getRegistration(academicClubId)
+                .statusCode(HttpStatus.OK.value())
+                .body("data.sensitiveConsent", equalTo(false));
+    }
+
+    @Test
     @DisplayName("단과대 학생 신청은 명단 없이 회원 수만 있고, 임원·지도교수·회칙 점검은 '선택'(NOT_REQUIRED)이다")
     void collegeRegistrationHasCountOnly() {
         User requester = userRepository.save(ClubRegistrationFixture.student("20260001"));

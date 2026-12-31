@@ -69,7 +69,7 @@ export function WithdrawAccountDialog({ open, onClose }: Props) {
             type="button"
             onClick={onClose}
             disabled={withdrawMutation.isPending}
-            className="btn btn-ghost btn-sm"
+            className="btn btn-ghost btn-sm tap-44"
           >
             취소
           </button>
@@ -77,7 +77,7 @@ export function WithdrawAccountDialog({ open, onClose }: Props) {
             type="button"
             onClick={handleWithdraw}
             disabled={withdrawMutation.isPending}
-            className="btn btn-sm rounded-[10px] btn-danger disabled:opacity-50"
+            className="btn btn-sm tap-44 rounded-[10px] btn-danger disabled:opacity-50"
           >
             {withdrawMutation.isPending && <ButtonSpinner />}탈퇴하기
           </button>

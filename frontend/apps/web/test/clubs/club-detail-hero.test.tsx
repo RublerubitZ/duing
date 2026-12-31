@@ -194,7 +194,7 @@ describe('ClubDetailHero — 신고하기 누르는 영역', () => {
     render(<ClubDetailHero club={baseClub} />);
     // 데스크탑·모바일 블록이 함께 렌더된다(반응형은 CSS 로만 갈린다) — 문서 순서가 데스크탑, 모바일이다.
     const [desktopReport, mobileReport] = screen.getAllByRole('button', { name: '신고하기' });
-    expect(mobileReport).toHaveClass('text-[11px]', 'relative', 'before:absolute', 'before:inset-x-0', 'before:-inset-y-3.5');
+    expect(mobileReport).toHaveClass('text-[11px]', 'relative', 'before:absolute', 'before:inset-x-0', 'before:-inset-y-3.5', "before:content-['']");
     expect(desktopReport?.className).not.toContain('before:');
   });
 });

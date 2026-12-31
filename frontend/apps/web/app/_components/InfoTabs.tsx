@@ -41,7 +41,7 @@ export function InfoTabs() {
                   href={item.href}
                   aria-current={on ? 'page' : undefined}
                   className={cn(
-                    'max-md:-mb-px inline-flex min-h-[44px] items-center whitespace-nowrap border-b-[2.5px] text-[14px] font-semibold transition-colors',
+                    'tap-44 max-md:-mb-px inline-flex min-h-[44px] items-center whitespace-nowrap border-b-[2.5px] text-[14px] font-semibold transition-colors',
                     on ? 'border-ink text-ink' : 'border-transparent text-charcoal-3 hover:text-ink',
                   )}
                 >
