@@ -741,9 +741,10 @@ export type AdminClubSignals = {
 /**
  * GET /admin/profile-check 응답 — 학기별 사용자 정보 확인 팝업의 설정과 확인 현황(총동연).
  *
- * 학기는 서버가 날짜로 정한다(서울 기준 3~8월 = 그해 1학기, 9~2월 = 그해 2학기). semester* 는 통계 기준 학기
- * (켤 때 기록된 학기, 기록이 없으면 오늘의 학기)이고 currentSemester* 는 오늘의 학기다. 둘이 다르면 지난 학기에 켜 둔
- * 팝업이 학기가 바뀌어 멈춘 상태다 — enabled 는 실제 노출 여부라 이때 false 다. 설정 행이 없으면 서버가 기본 문구·OFF 로 채운다.
+ * 학기는 서버가 날짜로 정한다(서울 기준 3~8월 = 그해 1학기, 9~2월 = 그해 2학기). 점검 학기 = 오늘 + 14일이 속한 학기라
+ * 학기 시작 2주 전(1학기 2/15 — 윤년은 2/16, 2학기 8/18)부터 새 학기다. semester* 는 통계 기준 학기(켤 때 기록된 학기,
+ * 기록이 없으면 점검 학기)이고 currentSemester* 는 점검 학기다. 둘이 다르면 지난 학기에 켜 둔 팝업이 점검 학기가 넘어가
+ * 멈춘 상태다 — enabled 는 실제 노출 여부라 이때 false 다. 설정 행이 없으면 서버가 기본 문구·OFF 로 채운다.
  */
 export type AdminProfileCheck = {
   enabled: boolean;
@@ -759,12 +760,12 @@ export type AdminProfileCheck = {
   unconfirmedCount: number;
 };
 
-/** PUT /admin/profile-check 바디(204). 켜면 서버가 오늘의 학기를 대상으로 기록한다. */
+/** PUT /admin/profile-check 바디(204). 켜면 서버가 점검 학기를 대상으로 기록한다. */
 export type UpdateAdminProfileCheckPayload = {
   title: string;
   message: string;
   enabled: boolean;
-  /** 화면이 GET 에서 받은 오늘 학기 — 서버가 켜는 저장에서 오늘 학기와 대조해 다르면 409(PROFILE_CHECK_SEMESTER_CHANGED). */
+  /** 화면이 GET 에서 받은 점검 학기 — 서버가 켜는 저장에서 지금의 점검 학기와 대조해 다르면 409(PROFILE_CHECK_SEMESTER_CHANGED). */
   currentSemesterYear: number;
   currentSemesterTerm: number;
 };

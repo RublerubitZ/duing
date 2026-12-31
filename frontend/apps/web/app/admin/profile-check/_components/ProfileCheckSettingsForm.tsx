@@ -23,7 +23,7 @@ const FIELD_CLASS =
 type SettingsDraft = Partial<Pick<AdminProfileCheck, 'title' | 'message' | 'enabled'>>;
 
 // 400 은 서버 검증 문구, 네트워크·타임아웃은 api 계층이 정규화한 문구를 그대로 쓴다. 5xx 등 나머지와 빈 문구는 폴백.
-// 학기가 바뀌었으면 저장하지 않고 최신 설정이 다시 그려졌으니 확인한 뒤 다시 저장하라고 알린다(초안은 남는다).
+// 점검 학기가 바뀌었으면 저장하지 않고 최신 설정이 다시 그려졌으니 확인한 뒤 다시 저장하라고 알린다(초안은 남는다).
 function saveErrorMessage(error: unknown): string {
   if (error instanceof ProfileCheckSemesterChangedError) {
     return SEMESTER_CHANGED_MESSAGE;
@@ -72,7 +72,7 @@ export function ProfileCheckSettingsForm({ profileCheck }: { profileCheck: Admin
     updateMutation.mutate(
       {
         payload: { title: title.trim(), message: message.trim(), enabled },
-        // 노출 여부는 처음 불러온 값일 수 있다 — 켜는 저장인데 학기 경계를 넘겨 열어 둔 화면이면 서버가 저장하지 않는다(409, 스펙 D7).
+        // 노출 여부는 처음 불러온 값일 수 있다 — 켜는 저장인데 점검 학기 경계를 넘겨 열어 둔 화면이면 서버가 저장하지 않는다(409, 스펙 D7).
         expectedSemester: {
           currentSemesterYear: profileCheck.currentSemesterYear,
           currentSemesterTerm: profileCheck.currentSemesterTerm,
@@ -106,7 +106,7 @@ export function ProfileCheckSettingsForm({ profileCheck }: { profileCheck: Admin
               />
             </label>
             <p className="text-[12.5px] text-charcoal-2">
-              {`켜면 오늘 기준 학기(${currentSemesterLabel})에 적용되고, 학기가 바뀌면 자동으로 꺼져요.`}
+              {`켜면 ${currentSemesterLabel}에 적용되고, 다음 학기 시작 2주 전에 자동으로 꺼져요.`}
             </p>
           </div>
 
