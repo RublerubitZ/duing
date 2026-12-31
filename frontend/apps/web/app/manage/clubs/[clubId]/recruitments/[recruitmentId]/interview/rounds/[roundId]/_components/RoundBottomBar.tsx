@@ -20,10 +20,13 @@ type Props = {
   onAutoAssign: () => void;
   onConfirm: () => void;
   onOpenManage: () => void;
+  onCopyRoster: () => void;
+  /** 확정 직후 화면에서만 넘긴다 — 바에는 이 버튼 하나만 남는다. */
+  onShowSchedule?: () => void;
   isReminding: boolean;
 };
 
-/** 모바일(768px 미만) 아래 고정 바 — 지금 단계에서 할 일과 라운드 관리(⋯). 끝난 라운드에는 그리지 않는다. */
+/** 모바일(768px 미만) 아래 고정 바 — 지금 단계에서 할 일과 라운드 관리(⋯). 취소된 라운드에는 그리지 않는다. */
 export function RoundBottomBar({
   detail,
   clubId,
@@ -32,13 +35,17 @@ export function RoundBottomBar({
   onAutoAssign,
   onConfirm,
   onOpenManage,
+  onCopyRoster,
+  onShowSchedule,
   isReminding,
 }: Props) {
   const { status, counts } = detail;
   const isAssigning = status === 'ASSIGNING';
   // 마감 전이고 아직 답하지 않은 사람이 있으면 기다리는 일이 먼저다.
   const remindCount = status === 'COLLECTING' ? remindableCount(detail) : 0;
-  const hasNothingToConfirm = isAssigning && assignedMembers(detail).length === 0;
+  const isScheduled = status === 'SCHEDULED';
+  const hasNobodyAssigned = assignedMembers(detail).length === 0;
+  const hasNothingToConfirm = isAssigning && hasNobodyAssigned;
 
   return (
     <div
@@ -49,6 +56,8 @@ export function RoundBottomBar({
     >
       {/* 다시 알리기는 누르면 바로 나간다 — 보내기 시작·끝난 직후와, 다른 버튼이던 자리에 막 나타났을 때의 누름을 삼킨다. */}
       {status === 'COLLECTING' && <DoubleTapGuard key={`${remindCount > 0}-${isReminding}`} />}
+      {/* 확정 → 일정표 보기 → 명단 복사가 같은 자리에 차례로 온다. */}
+      {isScheduled && <DoubleTapGuard key={onShowSchedule ? 'result' : 'schedule'} />}
       {hasNothingToConfirm && (
         <p className="mx-auto max-w-3xl break-keep px-4 pt-3 text-[13px] text-charcoal-2">
           시간이 정해진 사람이 없어 아직 확정할 수 없습니다
@@ -56,17 +65,35 @@ export function RoundBottomBar({
       )}
       {/* 320px 에서도 버튼 글이 낱말 중간에서 꺾이지 않게 좌우 여백을 줄인다 */}
       <div className="mx-auto flex max-w-3xl gap-2 px-4 py-3 [&>.btn]:whitespace-nowrap [&>.btn]:px-2">
-        <button
-          type="button"
-          aria-label="라운드 관리"
-          aria-haspopup="dialog"
-          onClick={onOpenManage}
-          className="grid h-12 w-12 shrink-0 place-items-center rounded-md border border-line text-charcoal-2 hover:border-sage focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
-        >
-          <Ellipsis size={20} aria-hidden />
-        </button>
+        {!onShowSchedule && (
+          <button
+            type="button"
+            aria-label="라운드 관리"
+            aria-haspopup="dialog"
+            onClick={onOpenManage}
+            className="grid h-12 w-12 shrink-0 place-items-center rounded-md border border-line text-charcoal-2 hover:border-sage focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+          >
+            <Ellipsis size={20} aria-hidden />
+          </button>
+        )}
         <span role="status" className="sr-only">{isReminding ? '재알림 보내는 중' : null}</span>
-        {status === 'DRAFT' ? (
+        {/* key 로 갈라 둔다 — 같은 요소를 다시 쓰면 누른 포커스가 하는 일이 다른 버튼에 남는다. */}
+        {onShowSchedule ? (
+          <button key="show-schedule" type="button" onClick={onShowSchedule} className="btn btn-primary min-h-12 flex-1">
+            면접 일정표 보기
+          </button>
+        ) : isScheduled ? (
+          <button
+            key="copy-roster"
+            type="button"
+            aria-haspopup="dialog"
+            onClick={onCopyRoster}
+            disabled={hasNobodyAssigned}
+            className="btn btn-primary min-h-12 flex-1"
+          >
+            명단 복사
+          </button>
+        ) : status === 'DRAFT' ? (
           <Link
             href={toRoute(`/manage/clubs/${clubId}/recruitments/${recruitmentId}/interview/rounds/new`)}
             className="btn btn-primary min-h-12 flex-1"

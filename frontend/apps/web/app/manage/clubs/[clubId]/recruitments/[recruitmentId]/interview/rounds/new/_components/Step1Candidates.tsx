@@ -28,15 +28,17 @@ export function isUndecidedCandidate(candidate: InterviewRoundCandidate): boolea
 
 type Props = {
   recruitmentId: number;
-  /** applicationId → 선택된 후보 레코드 (RoundWizard 보유) */
-  selectedMap: Map<number, InterviewRoundCandidate>;
+  /** applicationId → 선택된 후보 레코드 (RoundWizard 보유) — 아직 손대지 않았으면 null */
+  chosenMap: Map<number, InterviewRoundCandidate> | null;
+  preselectedApplicationIds: number[];
   onSelectionMapChange: (nextMap: Map<number, InterviewRoundCandidate>) => void;
   onNext: () => void;
 };
 
 export function Step1Candidates({
   recruitmentId,
-  selectedMap,
+  chosenMap,
+  preselectedApplicationIds,
   onSelectionMapChange,
   onNext,
 }: Props) {
@@ -45,6 +47,14 @@ export function Step1Candidates({
   const candidatesQuery = useInterviewRoundCandidatesQuery(recruitmentId, includeUndecided);
 
   const candidates = candidatesQuery.data ?? [];
+  // 손대기 전에는 목록을 따라간다 — 초안을 폐기해 돌아온 사람은 더해지고, 그사이 다른 라운드에 든 사람은 빠진다.
+  const selectedMap =
+    chosenMap ??
+    new Map(
+      candidates
+        .filter((candidate) => preselectedApplicationIds.includes(candidate.applicationId))
+        .map((candidate) => [candidate.applicationId, candidate]),
+    );
 
   const undecidedCandidates = candidates.filter(isUndecidedCandidate);
   const interviewPendingCandidates = candidates.filter(
@@ -163,7 +173,10 @@ export function Step1Candidates({
     renderGroup(APPLICATION_STATUS_OPERATOR_LABEL.INTERVIEW_PENDING, interviewPendingCandidates),
   ];
 
-  if (candidatesQuery.isLoading) {
+  // 미리 고를 사람이 있으면 새 목록을 기다린다 — 옛 목록에서 건드리면 고르기가 그 목록에 굳어, 대기열로 막 돌아온 사람이 빠진다.
+  const isAwaitingPreselection =
+    chosenMap === null && preselectedApplicationIds.length > 0 && candidatesQuery.isFetching;
+  if (candidatesQuery.isLoading || isAwaitingPreselection) {
     return <LoadingGate label="후보 목록 불러오는 중" className="min-h-0 py-8" />;
   }
 
@@ -184,7 +197,11 @@ export function Step1Candidates({
             type="checkbox"
             aria-label="미결정 포함"
             checked={includeUndecided}
-            onChange={(event) => setIncludeUndecided(event.target.checked)}
+            onChange={(event) => {
+              // 목록이 바뀌기 전에 미리 고른 사람을 굳힌다 — 미결정을 숨겨도 고른 사람은 남는다.
+              onSelectionMapChange(selectedMap);
+              setIncludeUndecided(event.target.checked);
+            }}
             className="h-4 w-4 rounded border-line max-md:h-5 max-md:w-5"
           />
           미결정 포함
@@ -241,7 +258,10 @@ export function Step1Candidates({
         </span>
         <button
           type="button"
-          onClick={onNext}
+          onClick={() => {
+            onSelectionMapChange(selectedMap);
+            onNext();
+          }}
           disabled={!canProceed}
           className="rounded-md bg-ink px-4 py-2 text-sm font-medium text-white hover:bg-ink-deep disabled:cursor-not-allowed disabled:opacity-40"
         >

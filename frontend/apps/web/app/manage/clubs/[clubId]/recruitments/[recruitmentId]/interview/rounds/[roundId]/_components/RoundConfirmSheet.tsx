@@ -18,10 +18,11 @@ import {
 } from '@/components/ui/dialog';
 import { ButtonSpinner } from '@/components/loading/Spinner';
 
-import { assignedMembers, formatDayRange, remainingMembers, scheduleDays } from '../_lib/roundProgress';
+import { assignedMembers, formatDayRange, remainingMembers, type ScheduleDay } from '../_lib/roundProgress';
 
 type Props = {
   detail: InterviewRoundDetail;
+  days: ScheduleDay[];
   /** 저장하고 새 상세를 받을 때까지 기다린다 — 실패하면 거절된다. */
   onSaveLocation: (location: string) => Promise<void>;
   onConfirm: () => void;
@@ -31,7 +32,7 @@ type Props = {
 };
 
 /** 모바일 확정 시트 — 누구에게 알림이 가고 누가 빠지는지 먼저 보인다. 숫자는 늘 지금 상세로 센다. */
-export function RoundConfirmSheet({ detail, onSaveLocation, onConfirm, onCancel, isPending, errorMessage }: Props) {
+export function RoundConfirmSheet({ detail, days, onSaveLocation, onConfirm, onCancel, isPending, errorMessage }: Props) {
   const doubleTapGuard = useDoubleTapGuard();
   // null = 고치는 중이 아님
   const [locationDraft, setLocationDraft] = useState<string | null>(null);
@@ -151,7 +152,7 @@ export function RoundConfirmSheet({ detail, onSaveLocation, onConfirm, onCancel,
           <Outcome
             count={assignedCount}
             title="일정 확정 알림이 갑니다"
-            note={formatDayRange(scheduleDays(detail))}
+            note={formatDayRange(days)}
             className="bg-sage-mist"
           />
           {remainingCount > 0 && (

@@ -139,6 +139,7 @@ describe('라운드 상세 모바일 — 단계마다 할 수 있는 일', () =>
     ['DRAFT', ['이어서 작성'], ['라운드 취소']],
     ['COLLECTING', ['1명에게 다시 알리기'], ['마감 연장', '응답 그만 받고 시간 정하기', '라운드 취소']],
     ['ASSIGNING', ['자동배정 다시', '확정'], ['라운드 취소']],
+    ['SCHEDULED', ['명단 복사'], ['안내문 복사', '면접 시간 추가']],
   ] as const)('%s — 아래 바와 라운드 관리 시트', async (status, barActions, manageItems) => {
     await renderRound(status);
     const actions = [...within(bar()!).queryAllByRole('link'), ...within(bar()!).getAllByRole('button')];
@@ -148,8 +149,8 @@ describe('라운드 상세 모바일 — 단계마다 할 수 있는 일', () =>
     expect(sheetItems().map((text) => manageItems.find((label) => text?.startsWith(label)))).toEqual(manageItems);
   });
 
-  it.each(['SCHEDULED', 'CANCELLED'] as const)('%s — 끝난 라운드에는 바가 없다', async (status) => {
-    await renderRound(status);
+  it('취소된 라운드에는 바가 없다', async () => {
+    await renderRound('CANCELLED');
     expect(bar()).not.toBeInTheDocument();
   });
 
@@ -159,8 +160,11 @@ describe('라운드 상세 모바일 — 단계마다 할 수 있는 일', () =>
     ['SCHEDULED', { 정하늘: ['일정 변경'], 이준호: [], 김서연: [], 오지훈: [] }],
     ['CANCELLED', { 정하늘: [], 이준호: [], 김서연: [], 오지훈: [] }],
   ] satisfies [InterviewRoundStatus, Record<string, string[]>][])('%s — 지원자마다 할 수 있는 일만 시트에 두고, 없으면 ⋯ 도 없다', async (status, expected) => {
-    await renderRound(status);
+    // 확정하면 자리가 없는 사람은 모두 제외된다.
+    const members = MEMBERS.map((each) => (status === 'SCHEDULED' && each.status !== 'ASSIGNED' ? { ...each, status: 'EXCLUDED' } : each));
+    await renderRound(status, { members });
     if (status === 'ASSIGNING') tap(button('전체 4'));
+    if (status === 'SCHEDULED') tap(button('빠진 사람 3명'));
     for (const [name, labels] of Object.entries(expected)) {
       const row = screen.getByRole('group', { name: new RegExp(`^${name} `) });
       const more = within(row).queryByRole('button', { name: new RegExp(`^${name} \\d+ 관리$`) });
@@ -198,25 +202,22 @@ describe('라운드 상세 모바일 — 단계마다 할 수 있는 일', () =>
 
 describe('라운드 상세 모바일 — 한눈에 보는 글', () => {
   it('요약 카드에 마감·장소와 숫자 넷을, 지원자 줄에 배지 하나와 배정 시간·고른 수를 적는다', async () => {
-    await renderRound('SCHEDULED');
-    const summary = screen.getByRole('group', { name: '확정 1차 면접' });
+    await renderRound('CANCELLED');
+    const summary = screen.getByRole('group', { name: '취소 1차 면접' });
     expect(within(summary).getByText('마감 2027.01.03 18:00 · 공학관 2201호')).toBeInTheDocument();
     expect(within(summary).getAllByRole('term').map((term) => term.textContent)).toEqual(['응답 완료', '응답 대기', '가능없음', '배정됨']);
     const text = (name: string) => screen.getByRole('group', { name: new RegExp(`^${name}`) }).textContent;
     expect(text('정하늘')).toBe('정하늘 202691011월 5일 18:00 ~ 18:30배정됨');
-    expect(text('이준호')).toBe('이준호 20269102배정 없음 · 선택 1개응답 완료');
-    expect(text('김서연')).toBe('김서연 20269103배정 없음 · 선택 0개미응답');
+    expect(text('이준호')).toBe('이준호 20269102선택 1개응답 완료');
+    expect(text('김서연')).toBe('김서연 20269103선택 0개미응답');
     expect(text('오지훈')).toBe('오지훈 20269104평일 저녁 7시 이후만 가능합니다.');
     expect(screen.getByText('정원 2명 · 선택 1 · 배정 1')).toBeInTheDocument();
   });
 
-  it('배정하기 전 단계에서는 배정 없음이라 하지 않고, 확정 라운드는 점 세 개로 안내한다', async () => {
+  it('배정하기 전 단계에서는 배정 없음이라 하지 않는다', async () => {
     await renderRound('COLLECTING', { members: [MEMBERS[1]] });
     tap(button('답한 사람 1명'));
     expect(screen.getByRole('group', { name: /^이준호/ })).toHaveTextContent('이준호 20269102선택 1개응답 완료');
-    cleanup();
-    await renderRound('SCHEDULED');
-    expect(screen.getByText(/일정 변경 가능 — 지원자 옆 점 세 개를 누르면/)).toBeInTheDocument();
   });
 });
 
@@ -462,7 +463,7 @@ describe('라운드 상세 모바일 — 면접 슬롯', () => {
       await screen.findByRole('group', { name: status === 'ASSIGNING' ? '배정 검토 중 1차 면접' : '확정 1차 면접' });
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     }
-    expect(button('슬롯 추가')).toBeInTheDocument();
+    expect(button('시간 추가')).toBeInTheDocument();
   });
 
   it('가능없음 카드에서 연 슬롯 추가 시트는 실패하면 남고, 성공하면 닫히며 다시 초대한 수를 알린다', async () => {
@@ -509,8 +510,9 @@ describe('라운드 상세 모바일 — 아래 바', () => {
     fireEvent.click(button('1명에게 알리기'));
     await settle();
     expect(requests).toEqual([]);
+    round = { ...round, status: 'SCHEDULED' };
     tap(button('1명에게 알리기'));
-    expect(await screen.findByText('확정 완료 — 1명 알림')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: '1명에게 알렸습니다' })).toBeInTheDocument();
     expect(actionPaths()).toEqual(['POST /leader/interview-rounds/30/confirm']);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
@@ -538,7 +540,7 @@ describe('라운드 상세 모바일 — 아래 바', () => {
     await waitFor(() => expect(screen.getByRole('group', { name: '확정 1차 면접' })).toHaveFocus());
   });
 
-  it('확정이 거절돼 뜬 창은 두 번 두드린 누름을 강제 확정으로 받지 않고, 강제 확정 뒤 포커스는 맨 위 카드로 간다', async () => {
+  it('확정이 거절돼 뜬 창은 두 번 두드린 누름을 강제 확정으로 받지 않고, 강제 확정 뒤 포커스는 결과 카드의 제목으로 간다', async () => {
     await renderRound('ASSIGNING');
     const forces: (string | null)[] = [];
     server.use(
@@ -565,7 +567,7 @@ describe('라운드 상세 모바일 — 아래 바', () => {
     await settle();
     expect(forces).toHaveLength(1);
     tap(force);
-    await waitFor(() => expect(screen.getByRole('group', { name: '확정 1차 면접' })).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole('heading', { name: '1명에게 알렸습니다' })).toHaveFocus());
     expect(forces).toHaveLength(2);
   });
 
