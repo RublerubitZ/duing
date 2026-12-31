@@ -155,7 +155,7 @@ function ItemNavList({ items, statusLabels, onSelect, className }: ItemNavListPr
             )}
           >
             <StatusMark status={item.status} />
-            <span className="min-w-0 flex-1 truncate">{item.label}</span>
+            <span className="line-clamp-2 min-w-0 flex-1 break-keep [overflow-wrap:anywhere]">{item.label}</span>
             <span className="sr-only">
               , {statusLabels[item.status]}
               {item.trailing ? ', ' : ''}

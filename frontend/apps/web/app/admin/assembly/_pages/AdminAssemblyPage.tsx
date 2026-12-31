@@ -32,9 +32,9 @@ export function AdminAssemblyPage() {
 
   return (
     <main className="mx-auto max-w-layout px-4 py-10 sm:px-6 md:px-10">
-      <h1 className="text-[22px] font-bold text-ink">학생총회</h1>
+      <h1 className="text-[22px] font-bold text-ink max-md:sr-only">학생총회</h1>
 
-      <Tabs value={activeTab} onValueChange={setActiveTab} className="mt-3 max-w-3xl">
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="mt-3 max-w-3xl max-md:mt-0">
         <div className="-mx-4 mb-5 overflow-x-auto px-4 sm:mx-0 sm:px-0">
           <TabsList aria-label="학생총회 관리" className="w-max gap-5 md:gap-7">
             {TABS.map((tab) => (

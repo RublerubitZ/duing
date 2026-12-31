@@ -63,8 +63,8 @@ export default function EditRecruitmentPage({
 
   return (
     <div className="mx-auto max-w-[1240px] px-6 py-9">
-      <header className="mb-6 flex items-center justify-between gap-4">
-        <h1 className="text-xl font-bold text-ink-deep">모집 수정</h1>
+      <header className="mb-6 flex items-center justify-between gap-4 max-md:justify-end">
+        <h1 className="text-xl font-bold text-ink-deep max-md:sr-only">모집 수정</h1>
         <div className="flex items-center gap-2">
           <Link
             href={toRoute(`/manage/clubs/${clubId}/recruitments/${recruitmentId}`)}

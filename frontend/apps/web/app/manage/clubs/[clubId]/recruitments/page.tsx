@@ -36,10 +36,10 @@ export default function RecruitmentsPage({
 
   return (
     <div className="mx-auto max-w-4xl px-6 py-10">
-      <header className="mb-6 flex items-center justify-between">
-        <h1 className="text-xl font-bold text-ink-deep">모집 관리</h1>
+      <header className="mb-6 flex items-center justify-between max-md:mb-0 max-md:justify-end">
+        <h1 className="text-xl font-bold text-ink-deep max-md:sr-only">모집 관리</h1>
         {!isLoading && canCreateRecruitment && (
-          <Link href={toRoute(`/manage/clubs/${clubId}/recruitments/new`)} className="btn btn-primary">
+          <Link href={toRoute(`/manage/clubs/${clubId}/recruitments/new`)} className="btn btn-primary max-md:mb-4">
             <span className="mr-1 text-base leading-none">＋</span>새 모집 만들기
           </Link>
         )}

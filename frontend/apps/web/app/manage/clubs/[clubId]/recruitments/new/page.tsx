@@ -10,6 +10,7 @@ import {
   useMeQuery,
   useRecruitmentDetailQuery,
 } from '@duing/hooks';
+import { cn } from '@/app/_lib/cn';
 import { toRoute } from '@/app/_lib/route';
 import { isRecruitmentExpiredOpen } from '@/app/_lib/recruitmentDisplay';
 import { captureEvent } from '@/app/_lib/analytics';
@@ -146,10 +147,10 @@ export default function NewRecruitmentPage({
   if (blockingRecruitment !== undefined) {
     return (
       <div className="mx-auto max-w-2xl px-6 py-10">
-        <h1 className="text-xl font-bold text-ink-deep">신규 모집 작성</h1>
+        <h1 className="text-xl font-bold text-ink-deep max-md:sr-only">신규 모집 작성</h1>
         <div
           role="status"
-          className="mt-5 rounded-[13px] border border-line bg-sage-tint px-5 py-4 text-sm leading-relaxed text-charcoal-2"
+          className="mt-5 rounded-[13px] border border-line bg-sage-tint px-5 py-4 text-sm leading-relaxed text-charcoal-2 max-md:mt-0"
         >
           <p className="font-bold text-ink-deep">진행 중인 모집이 있어요</p>
           <p className="mt-1">
@@ -176,8 +177,9 @@ export default function NewRecruitmentPage({
 
   return (
     <div className="mx-auto max-w-[1240px] px-6 py-9">
-      <header className="mb-6 flex items-center justify-between gap-4">
-        <h1 className="text-xl font-bold text-ink-deep">
+      {/* 모바일 헤더의 이름은 '신규 모집 작성' — 복제일 때만 본문 제목이 따로 필요하다. */}
+      <header className={cn('mb-6 flex items-center justify-between gap-4', !cloneSource && 'max-md:justify-end')}>
+        <h1 className={cn('text-xl font-bold text-ink-deep', !cloneSource && 'max-md:sr-only')}>
           {cloneSource ? '모집 양식 복제' : '신규 모집 작성'}
         </h1>
         <div className="flex items-center gap-2">

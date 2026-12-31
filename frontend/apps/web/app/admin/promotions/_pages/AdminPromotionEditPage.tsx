@@ -55,7 +55,7 @@ export function AdminPromotionEditPage() {
 
   return (
     <main className="max-w-[760px] mx-auto px-6 py-10">
-      <header className="mb-6">
+      <header className="mb-6 max-md:sr-only">
         <h1 className="text-[20px] font-bold text-ink">배너 수정</h1>
       </header>
       <AdminPromotionForm

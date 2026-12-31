@@ -44,6 +44,8 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationEventPublisher;
@@ -51,7 +53,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionTemplate;
 
-// 슬롯 이동/취소 서비스는 라운드 API PR(BE#3~)에서 재도입된다. 이 테스트는 리스너 계약만 고정한다 —
+// 이 테스트는 리스너 계약만 고정한다(라운드 취소가 이벤트를 내보내는 조건은 LeaderInterviewRoundManageControllerTest) —
 // 이벤트를 직접 발행해 INTERVIEW_UPDATED / INTERVIEW_CANCELLED 알림 생성·dedup·예외 격리를 검증한다.
 // 요청·확정·변경·취소 알림은 결과가 정해진(INTERVIEW_PENDING 이 아닌) 지원에는 만들지 않는다 — "0건"은 면접 대상 대조군과 함께 본다.
 @Import(TestcontainersConfiguration.class)
@@ -179,22 +181,19 @@ class InterviewListenerIntegrationTest extends IntegrationTestBase {
     }
 
     @Test
-    @DisplayName("InterviewCancelledEvent 발행 시 대상 사용자에게 INTERVIEW_CANCELLED 알림이 생성된다")
-    void 면접_취소_시_INTERVIEW_CANCELLED_알림_생성() {
+    @DisplayName("라운드 취소 이벤트를 받으면 지원자에게 일정 조율이 취소됐다는 알림이 지원서 링크와 함께 생성된다")
+    void 라운드_취소_시_INTERVIEW_CANCELLED_알림_생성() {
         Club club = saveActiveClub();
         User leader = saveUser("리더");
         clubMemberRepository.save(ClubMember.asLeader(club, leader));
         Recruitment recruitment = saveRecruitment(club);
         InterviewRound round = saveCollectingRound(recruitment);
-        InterviewSlot slot = saveSlot(round.getId());
 
         User applicant = saveUser("지원자");
         Application application = saveInterviewPendingApplication(recruitment, applicant);
         roundMemberRepository.save(InterviewRoundMember.invite(round.getId(), application.getId()));
-        saveAssignedSchedule(application.getId(), slot.getId(), round.getId());
 
-        publishAfterCommit(new InterviewCancelledEvent(
-                application.getId(), slot.getId(), recruitment.getId()));
+        publishAfterCommit(new InterviewCancelledEvent(round.getId(), application.getId()));
 
         List<Notification> cancelledNotifications = notificationRepository.findAll().stream()
                 .filter(notification -> notification.getType() == NotificationType.INTERVIEW_CANCELLED)
@@ -203,8 +202,28 @@ class InterviewListenerIntegrationTest extends IntegrationTestBase {
         assertThat(cancelledNotifications).hasSize(1);
         Notification notification = cancelledNotifications.get(0);
         assertThat(notification.getUserId()).isEqualTo(applicant.getId());
-        assertThat(notification.getTitle()).contains(club.getName());
+        assertThat(notification.getTitle()).isEqualTo(club.getName() + " 면접 일정 조율이 취소되었어요");
+        assertThat(notification.getBody())
+                .isEqualTo("가능 시간 요청이 취소되었습니다. 이미 답했다면 그 답변은 쓰이지 않습니다");
         assertThat(notification.getLinkUrl()).isEqualTo("/me/applications/" + application.getId());
+        assertThat(notification.getDedupKey())
+                .isEqualTo("INTERVIEW_CANCELLED:r=" + round.getId() + ":a=" + application.getId());
+    }
+
+    @Test
+    @DisplayName("같은 라운드의 취소 이벤트가 재발행되어도 INTERVIEW_CANCELLED 알림은 1건만 생성된다")
+    void 같은_라운드_취소_재발행_시_알림_중복_없음() {
+        Club club = saveActiveClub();
+        Recruitment recruitment = saveRecruitment(club);
+        InterviewRound round = saveCollectingRound(recruitment);
+        User applicant = saveUser("지원자");
+        Application application = saveInterviewPendingApplication(recruitment, applicant);
+
+        InterviewCancelledEvent sameRoundEvent = new InterviewCancelledEvent(round.getId(), application.getId());
+        publishAfterCommit(sameRoundEvent);
+        publishAfterCommit(sameRoundEvent);
+
+        assertThat(countNotifications(applicant, NotificationType.INTERVIEW_CANCELLED)).isEqualTo(1);
     }
 
     @Test
@@ -239,7 +258,7 @@ class InterviewListenerIntegrationTest extends IntegrationTestBase {
     void 리스너_예외가_발행_트랜잭션에_영향을_주지_않는다() {
         // 존재하지 않는 applicationId — 리스너는 경고 로그 후 알림 생성을 생략해야 한다.
         assertThatCode(() -> publishAfterCommit(
-                new InterviewCancelledEvent(999_999L, 1L, 1L)))
+                new InterviewCancelledEvent(1L, 999_999L)))
                 .doesNotThrowAnyException();
 
         List<Notification> cancelledNotifications = notificationRepository.findAll().stream()
@@ -318,13 +337,29 @@ class InterviewListenerIntegrationTest extends IntegrationTestBase {
                 .isZero();
     }
 
+    @ParameterizedTest
+    @EnumSource(value = RoundStatus.class, names = {"COLLECTING", "ASSIGNING", "CANCELLED"})
+    @DisplayName("요청을 보내는 사이 라운드가 취소됐으면 INTERVIEW_AVAILABILITY_REQUESTED 알림을 만들지 않는다 — 다른 단계로 넘어간 것은 막지 않는다")
+    void 취소된_라운드에는_INTERVIEW_AVAILABILITY_REQUESTED_알림_생략(RoundStatus statusWhenHandled) {
+        Recruitment recruitment = saveRecruitment(saveActiveClub());
+        InterviewRound round = roundRepository.save(InterviewRoundFixture.withStatus(
+                recruitment.getId(), LocalDateTime.now().plusDays(3), null, statusWhenHandled));
+        User applicant = saveUser("면접대상");
+        Application application = saveInterviewPendingApplication(recruitment, applicant);
+        roundMemberRepository.save(InterviewRoundMember.invite(round.getId(), application.getId()));
+
+        publishAfterCommit(new InterviewAvailabilityRequestedEvent(round.getId(), application.getId(), 1));
+
+        assertThat(countNotifications(applicant, NotificationType.INTERVIEW_AVAILABILITY_REQUESTED))
+                .isEqualTo(statusWhenHandled == RoundStatus.CANCELLED ? 0 : 1);
+    }
+
     @Test
     @DisplayName("결과가 정해진(불합격) 지원자에게는 INTERVIEW_CANCELLED 알림을 만들지 않고 같은 라운드의 면접 대상에게만 만든다")
     void 결과가_정해진_지원자에게는_INTERVIEW_CANCELLED_알림_생략() {
         Club club = saveActiveClub();
         Recruitment recruitment = saveRecruitment(club);
         InterviewRound round = saveCollectingRound(recruitment);
-        InterviewSlot slot = saveSlot(round.getId());
 
         User pendingApplicant = saveUser("면접대상");
         User rejectedApplicant = saveUser("불합격자");
@@ -333,8 +368,7 @@ class InterviewListenerIntegrationTest extends IntegrationTestBase {
                 saveApplicationWithStatus(recruitment, rejectedApplicant, ApplicationStatus.REJECTED);
         for (Application application : List.of(pendingApplication, rejectedApplication)) {
             roundMemberRepository.save(InterviewRoundMember.invite(round.getId(), application.getId()));
-            saveAssignedSchedule(application.getId(), slot.getId(), round.getId());
-            publishAfterCommit(new InterviewCancelledEvent(application.getId(), slot.getId(), recruitment.getId()));
+            publishAfterCommit(new InterviewCancelledEvent(round.getId(), application.getId()));
         }
 
         assertThat(countNotifications(pendingApplicant, NotificationType.INTERVIEW_CANCELLED)).isEqualTo(1);

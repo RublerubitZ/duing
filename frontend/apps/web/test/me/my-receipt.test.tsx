@@ -4,15 +4,18 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { Receipt } from '@duing/types';
 
 const mockUseMyFeeReceiptQuery = vi.fn();
+const mockUseClubFeeReceiptQuery = vi.fn();
 vi.mock('@duing/hooks', async (importOriginal) => ({
   // 날짜 유틸(formatDateKst 등) 순수 함수는 실제 구현을 그대로 쓴다.
   ...(await importOriginal<typeof import('@duing/hooks')>()),
   useMyFeeReceiptQuery: (billId: number) => mockUseMyFeeReceiptQuery(billId),
+  useClubFeeReceiptQuery: (clubId: number, billId: number) => mockUseClubFeeReceiptQuery(clubId, billId),
 }));
 vi.mock('next/navigation', () => ({
-  useParams: () => ({ billId: '100' }),
+  useParams: () => ({ clubId: '1', billId: '100' }),
 }));
 
+import LeaderReceiptPage from '@/app/manage/clubs/[clubId]/fees/[billId]/receipt/page';
 import MemberReceiptPage from '@/app/me/fees/[billId]/receipt/page';
 
 const buildReceipt = (over: Partial<Receipt> = {}): Receipt => ({
@@ -77,5 +80,20 @@ describe('회원 영수증 페이지', () => {
     render(<MemberReceiptPage />);
     expect(screen.getByText(/영수증을 불러올 수 없어요/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '돌아가기' })).toBeInTheDocument();
+  });
+
+  it('위쪽 돌아가기는 운영진 콘솔의 모바일에서만 감춘다 — 콘솔은 모바일 헤더에 뒤로가 있다', () => {
+    const loaded = { data: buildReceipt(), isLoading: false, isError: false };
+    mockUseMyFeeReceiptQuery.mockReturnValue(loaded);
+    mockUseClubFeeReceiptQuery.mockReturnValue(loaded);
+
+    const { unmount } = render(<MemberReceiptPage />);
+    expect(screen.getByRole('link', { name: '← 돌아가기' })).not.toHaveClass('max-md:hidden');
+    unmount();
+
+    render(<LeaderReceiptPage />);
+    const back = screen.getByRole('link', { name: '← 돌아가기' });
+    expect(back).toHaveClass('max-md:hidden');
+    expect(back).toHaveAttribute('href', '/manage/clubs/1/fees');
   });
 });

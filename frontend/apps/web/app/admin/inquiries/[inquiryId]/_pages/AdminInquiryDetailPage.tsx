@@ -282,8 +282,8 @@ export function AdminInquiryDetailPage({ inquiryId }: Props) {
 
   return (
     <main className="max-w-layout mx-auto px-4 sm:px-6 md:px-10 py-10">
-      <header className="mb-6 flex items-center gap-3">
-        <Link href={toRoute('/admin/inquiries')} className="inline-flex items-center gap-1 text-[13px] text-charcoal-2 hover:text-ink">
+      <header className="mb-6 flex items-center gap-3 max-md:sr-only">
+        <Link href={toRoute('/admin/inquiries')} className="inline-flex items-center gap-1 text-[13px] text-charcoal-2 hover:text-ink max-md:hidden">
           <ArrowLeft size={14} aria-hidden />
           목록으로
         </Link>

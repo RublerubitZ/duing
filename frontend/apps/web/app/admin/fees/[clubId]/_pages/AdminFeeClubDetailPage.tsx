@@ -92,13 +92,13 @@ export function AdminFeeClubDetailPage({ clubId }: { clubId: number }) {
         <div className="min-w-0">
           <Link
             href={toRoute('/admin/fees')}
-            className="inline-flex items-center gap-1 text-[13px] text-charcoal-2 hover:text-ink"
+            className="inline-flex items-center gap-1 text-[13px] text-charcoal-2 hover:text-ink max-md:hidden"
           >
             <ArrowLeft size={14} aria-hidden />
             목록으로
           </Link>
           <div className="mt-1 flex flex-wrap items-center gap-2">
-            <h1 className="text-[22px] font-bold text-ink">
+            <h1 className="text-[20px] font-bold text-ink md:text-[22px]">
               {detail?.clubName ?? '회비 감사'}
             </h1>
             {/* 상시 노출한다 — 이 콘솔에서 아무것도 바꿀 수 없음을 화면이 먼저 말해야 한다. */}
