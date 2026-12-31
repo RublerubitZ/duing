@@ -36,21 +36,10 @@ function normalizeName(name: string): string {
 
 // 입금자명이 있고(NH/우리는 비어 있음) 매칭 부원명과 다르면 오매칭 가능성 → 총무가 확인하도록 경고를 띄운다.
 // 입금자명이 없으면 대조할 대상이 없어 경고하지 않는다. 대리 입금처럼 다른 게 정상인 경우도 있어 승인은 막지 않는다
-// (자동매칭은 KB 입금이면 이름이 같을 때만 된다). 나간 부원의 이름(matchedFormerMemberName)은 표시용이라 대조하지 않는다.
+// (자동매칭은 KB 입금이면 이름이 같을 때만 된다).
 function hasNameMismatch(counterparty: string | null, matchedMemberName: string | null): boolean {
   if (!counterparty || !matchedMemberName) return false;
   return normalizeName(counterparty) !== normalizeName(matchedMemberName);
-}
-
-// 지금 부원 이름 → 나간 부원 이름과 표시 → 이름을 모를 때의 문구.
-function reviewMemberName(memberName: string | null, formerMemberName: string | null | undefined, fallback: string): ReactNode {
-  if (memberName) return memberName;
-  if (!formerMemberName) return fallback;
-  return (
-    <>
-      {formerMemberName} <span className="whitespace-nowrap text-xs font-medium text-charcoal-3">나간 부원</span>
-    </>
-  );
 }
 
 function mutationErrorMessage(error: unknown, fallback: string): string {
@@ -258,8 +247,8 @@ function PendingTransactionCard({ clubId, transaction, headingRef }: PendingTran
             >
               <div className="min-w-0">
                 <p className="break-keep break-words text-sm font-semibold text-ink">
-                  {/* 계정을 지운 부원은 이름이 오지 않는다(옛 서버는 나간 부원 모두) — 청구 탭(billMemberName)과 같은 번호로 구분한다. */}
-                  {reviewMemberName(candidate.memberName, candidate.formerMemberName, `탈퇴한 부원 #${candidate.userId}`)} ·{' '}
+                  {/* 떠난 부원은 이름이 오지 않는다 — 청구 탭(BillList)의 '부원 #번호'와 같은 번호로 구분한다. */}
+                  {candidate.memberName ?? `탈퇴한 부원 #${candidate.userId}`} ·{' '}
                   <span className="inline-block max-w-full">{candidate.billingPeriod}</span>
                 </p>
                 <p className="mt-0.5 text-xs text-charcoal-3">
@@ -395,8 +384,9 @@ function MatchedTransactionRow({ clubId, transaction, headingRef }: MatchedTrans
           )}
         </p>
         <p className="mt-0.5 truncate text-xs text-charcoal-2 max-md:whitespace-normal max-md:break-keep max-md:[overflow-wrap:anywhere]">
-          {hasCounterparty && `입금자 ${transaction.counterparty} → `}
-          매칭 {reviewMemberName(transaction.matchedMemberName, transaction.matchedFormerMemberName, '—')}
+          {hasCounterparty
+            ? `입금자 ${transaction.counterparty} → 매칭 ${transaction.matchedMemberName ?? '—'}`
+            : `매칭 ${transaction.matchedMemberName ?? '—'}`}
           {transaction.matchedBillingPeriod && ` · ${transaction.matchedBillingPeriod}`}
         </p>
         <p className="mt-0.5 text-xs text-charcoal-3">
