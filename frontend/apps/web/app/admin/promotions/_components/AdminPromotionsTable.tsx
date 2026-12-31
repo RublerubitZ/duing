@@ -97,9 +97,7 @@ export function AdminPromotionsTable({ items, onDeleteClick }: Props) {
               </Td>
               <Td>
                 <span className="text-charcoal-3 text-[12px]">
-                  {promotion.startAt === null && promotion.endAt === null
-                    ? '상시'
-                    : `${formatScheduleEdge(promotion.startAt) ?? '즉시'} ~ ${formatScheduleEdge(promotion.endAt) ?? '무기한'}`}
+                  {formatPromotionPeriod(promotion)}
                 </span>
               </Td>
               <Td className="whitespace-nowrap">{promotion.displayOrder}</Td>
@@ -145,6 +143,11 @@ const SCHEDULE_EDGE_FORMATTER = kstDateTimeFormatter({
   minute: '2-digit',
   hourCycle: 'h23',
 });
+
+export function formatPromotionPeriod({ startAt, endAt }: AdminPromotionSummary): string {
+  if (startAt === null && endAt === null) return '상시';
+  return `${formatScheduleEdge(startAt) ?? '즉시'} ~ ${formatScheduleEdge(endAt) ?? '무기한'}`;
+}
 
 function formatScheduleEdge(iso: string | null): string | null {
   if (iso === null) return null;

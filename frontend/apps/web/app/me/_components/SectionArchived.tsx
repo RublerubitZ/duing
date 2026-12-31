@@ -15,10 +15,10 @@ import {
 import type { TerminalApplicationStatus } from '@/app/_constants/application-status';
 import { ArrowRight } from '@/components/duing/Icon';
 import { ClubLogo } from '@/app/_components/ClubLogo';
+import { ListLoadError } from '@/app/_components/ListLoadError';
 import { ListRowsSkeleton } from '@/components/loading/Skeleton';
 import { useRetrySuccessFocus } from '@/app/_lib/useRetrySuccessFocus';
 
-import { ListLoadError } from './ListLoadError';
 import { SectionHeader } from './SectionHeader';
 
 type PillMeta = { label: string; className: string };

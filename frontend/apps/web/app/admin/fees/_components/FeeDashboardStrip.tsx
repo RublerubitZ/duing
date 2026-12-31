@@ -3,8 +3,11 @@
 import { useAdminFeeDashboardQuery } from '@duing/hooks';
 import type { AdminFeePeriodParams, AdminFeeRecentActivity } from '@duing/types';
 
+import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
+import { ListRowsSkeleton } from '@/components/loading/Skeleton';
 import { ErrorState } from '../../_components/ErrorState';
 import { feeEventTypeLabel, formatFeeAmount } from '../_lib/feeAuditLabels';
+import { FeeOverviewCard } from './FeeOverviewCard';
 
 /**
  * 전 동아리 회비 현황 요약. 기간 셀렉터가 고른 구간을 그대로 받아 조회한다 —
@@ -13,6 +16,7 @@ import { feeEventTypeLabel, formatFeeAmount } from '../_lib/feeAuditLabels';
 export function FeeDashboardStrip({ period }: { period: AdminFeePeriodParams }) {
   const dashboardQuery = useAdminFeeDashboardQuery(period);
   const dashboard = dashboardQuery.data;
+  const isBelowMd = useIsBelowMd();
 
   if (dashboardQuery.isError) {
     return (
@@ -23,6 +27,21 @@ export function FeeDashboardStrip({ period }: { period: AdminFeePeriodParams }) 
           onRetry={() => void dashboardQuery.refetch()}
         />
       </div>
+    );
+  }
+
+  if (isBelowMd) {
+    return dashboard ? (
+      <FeeOverviewCard dashboard={dashboard}>
+        <RecentActivityLine activity={dashboard.recentActivity} />
+      </FeeOverviewCard>
+    ) : (
+      <ListRowsSkeleton
+        rows={1}
+        rowClassName="h-[150px] rounded-lg"
+        label="회비 전체 현황 조회 중"
+        className="mb-3"
+      />
     );
   }
 

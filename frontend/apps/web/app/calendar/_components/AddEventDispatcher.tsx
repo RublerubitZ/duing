@@ -49,7 +49,7 @@ export function AddEventDispatcher({ open, onClose }: Props) {
               type="button"
               onClick={onClose}
               aria-label="닫기"
-              className="text-charcoal-3 text-[20px]"
+              className="tap-44 text-charcoal-3 text-[20px]"
             >
               ×
             </button>
@@ -169,7 +169,7 @@ function PrimaryButton({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className="px-4 py-2 rounded-full bg-ink text-paper text-[13px] font-semibold disabled:opacity-50"
+      className="tap-44 px-4 py-2 rounded-full bg-ink text-paper text-[13px] font-semibold disabled:opacity-50"
     >
       {children}
     </button>

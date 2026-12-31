@@ -4,6 +4,7 @@ import { useState } from 'react';
 
 import type { AdminClubSummary } from '@duing/types';
 
+import { useFormModalClose } from '@/app/_lib/useFormModalClose';
 import { ButtonSpinner } from '@/components/loading/Spinner';
 import {
   Dialog,
@@ -32,6 +33,13 @@ const fieldCls =
 export function AdminClubDeleteDialog({ club, isPending, errorMessage, onConfirm, onCancel }: Props) {
   const [nameInput, setNameInput] = useState('');
   const [reason, setReason] = useState('');
+  // 동아리명은 삭제를 확인하려고 치는 글자라 쓴 글로 보지 않는다.
+  const { requestClose, closeDialogs } = useFormModalClose({
+    isDirty: reason !== '',
+    isSaving: isPending,
+    onClose: onCancel,
+    isRadixDialog: true,
+  });
 
   const nameMatches = nameInput.trim() === club.name;
   const submitDisabled = isPending || !nameMatches;
@@ -46,7 +54,7 @@ export function AdminClubDeleteDialog({ club, isPending, errorMessage, onConfirm
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open && !isPending) onCancel();
+        if (!open) requestClose();
       }}
     >
       <DialogContent
@@ -100,7 +108,7 @@ export function AdminClubDeleteDialog({ club, isPending, errorMessage, onConfirm
         )}
 
         <DialogFooter>
-          <button type="button" onClick={onCancel} disabled={isPending} className="btn btn-ghost btn-sm">
+          <button type="button" onClick={requestClose} disabled={isPending} className="btn btn-ghost btn-sm">
             취소
           </button>
           <button
@@ -112,6 +120,7 @@ export function AdminClubDeleteDialog({ club, isPending, errorMessage, onConfirm
             {isPending && <ButtonSpinner />}삭제
           </button>
         </DialogFooter>
+        {closeDialogs}
         <span role="status" className="sr-only">{isPending ? '동아리 삭제 중' : null}</span>
       </DialogContent>
     </Dialog>

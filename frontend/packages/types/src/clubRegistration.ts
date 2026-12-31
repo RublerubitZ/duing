@@ -117,6 +117,8 @@ export type AdminClubRegistration = {
   bylawsCoversMembership: boolean;
   bylawsCoversOfficers: boolean;
   bylawsCoversFinance: boolean;
+  /** 제출 때 받은 종교 명단 별도 동의. BE 미배포 전환기에 없을 수 있어 옵셔널이다 — 없으면 화면이 동의 표시·경고를 생략한다. */
+  sensitiveConsent?: boolean;
   requirementChecks: ClubRegistrationRequirementCheck[];
   consentedAt: IsoInstantString;
   reviewedAt: IsoInstantString | null;

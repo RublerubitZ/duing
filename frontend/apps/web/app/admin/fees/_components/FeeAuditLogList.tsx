@@ -150,7 +150,7 @@ export function FeeAuditLogList({
               />
             </ConsoleCard>
           ) : (
-            <ConsoleCard>
+            <ConsoleCard className="max-md:rounded-lg">
               <ul aria-label="회비 감사 로그">
                 {logs.map((log) => {
                   // 요약과 사유는 둘 다 없을 수 있다 — 없으면 줄 자체를 그리지 않아 빈 여백이 남지 않게 한다.
@@ -166,13 +166,13 @@ export function FeeAuditLogList({
                         >
                           {formatDateTimeKst(log.createdAt)}
                         </time>
-                        <span className="pill-outline inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-[11.5px] font-semibold">
+                        <span className="pill-outline inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-[11.5px] font-semibold max-md:text-xs">
                           {feeEventTypeLabel(log.eventType)}
                         </span>
                         <span className="text-charcoal">{actorLabel(log)}</span>
                       </div>
                       {note !== '' && (
-                        <p className="mt-1 text-[12.5px] leading-snug text-charcoal-2">{note}</p>
+                        <p className="mt-1 text-[12.5px] leading-snug text-charcoal-2 max-md:[overflow-wrap:anywhere]">{note}</p>
                       )}
                     </li>
                   );
@@ -185,7 +185,7 @@ export function FeeAuditLogList({
                 ariaLabel="감사 로그 페이지"
                 totalElements={auditLogsQuery.data?.totalElements}
                 pageSize={PAGE_SIZE}
-                className="py-3"
+                className="py-3 max-md:flex-wrap max-md:px-4"
               />
             </ConsoleCard>
           )}

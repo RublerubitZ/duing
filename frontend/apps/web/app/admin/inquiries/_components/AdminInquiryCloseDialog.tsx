@@ -3,6 +3,7 @@
 import { useState } from 'react';
 
 import { cn } from '@/app/_lib/cn';
+import { useFormModalClose } from '@/app/_lib/useFormModalClose';
 import { ButtonSpinner } from '@/components/loading/Spinner';
 import {
   Dialog,
@@ -30,6 +31,12 @@ const reasonInputCls =
 export function AdminInquiryCloseDialog({ isPending, errorMessage, onConfirm, onCancel }: Props) {
   const [reason, setReason] = useState('');
   const justOpened = useJustOpenedOnMobile();
+  const { requestClose, closeDialogs } = useFormModalClose({
+    isDirty: reason !== '',
+    isSaving: isPending,
+    onClose: onCancel,
+    isRadixDialog: true,
+  });
 
   const handleSubmit = () => {
     if (justOpened()) return;
@@ -40,7 +47,7 @@ export function AdminInquiryCloseDialog({ isPending, errorMessage, onConfirm, on
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open && !isPending) onCancel();
+        if (!open) requestClose();
       }}
     >
       <DialogContent
@@ -72,7 +79,7 @@ export function AdminInquiryCloseDialog({ isPending, errorMessage, onConfirm, on
         {errorMessage && <p role="alert" className="rounded-md bg-coral/5 px-3 py-2 text-sm text-coral-deep">{errorMessage}</p>}
 
         <DialogFooter>
-          <button type="button" onClick={onCancel} disabled={isPending} className="btn btn-ghost btn-sm">
+          <button type="button" onClick={requestClose} disabled={isPending} className="btn btn-ghost btn-sm">
             취소
           </button>
           <button
@@ -84,6 +91,7 @@ export function AdminInquiryCloseDialog({ isPending, errorMessage, onConfirm, on
             {isPending && <ButtonSpinner />}종료
           </button>
         </DialogFooter>
+        {closeDialogs}
         <span role="status" className="sr-only">{isPending ? '문의 종료 중' : null}</span>
       </DialogContent>
     </Dialog>

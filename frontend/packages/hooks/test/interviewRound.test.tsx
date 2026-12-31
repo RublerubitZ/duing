@@ -385,6 +385,32 @@ describe('useCreateRoundSlotsMutation (슬롯 추가 → 가능 시간 없음 �
     expect(queryClient.getQueryState(interviewRoundKeys.detail(42))?.isInvalidated).toBe(true);
     expect(queryClient.getQueryState(interviewRoundKeys.list(10))?.isInvalidated).toBe(false);
   });
+
+  it('거절돼도 detail 은 invalidate 된다 — 이미 있는 시간이라 거절된 것인데 목록에는 그 시간이 없는 채로 남지 않게', async () => {
+    const queryClient = newQueryClient();
+    server.use(
+      http.post('*/leader/interview-rounds/42/slots', () =>
+        HttpResponse.json(
+          { ok: false, data: null, message: '같은 면접 시간은 한 번만 만들 수 있습니다: 11월 10일 10:00 ~ 10:30' },
+          { status: 409 },
+        ),
+      ),
+    );
+
+    queryClient.setQueryData(interviewRoundKeys.detail(42), null);
+    queryClient.setQueryData(interviewRoundKeys.list(10), []);
+
+    const { result } = renderHook(() => useCreateRoundSlotsMutation(42), {
+      wrapper: makeWrapper(queryClient),
+    });
+    result.current.mutate({
+      slots: [{ startTime: '2026-11-10T10:00:00', endTime: '2026-11-10T10:30:00', capacity: 1 }],
+    });
+    await waitFor(() => expect(result.current.isError).toBe(true));
+
+    expect(queryClient.getQueryState(interviewRoundKeys.detail(42))?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(interviewRoundKeys.list(10))?.isInvalidated).toBe(false);
+  });
 });
 
 describe('useRequestAvailabilityMutation (스펙 §10.1 — 발송: DRAFT → COLLECTING)', () => {

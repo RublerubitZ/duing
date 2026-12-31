@@ -44,8 +44,14 @@ vi.mock('@/app/_components/toast/ToastProvider', () => ({
   useToast: () => ({ addToast: mockAddToast }),
 }));
 
+vi.mock('@/app/_lib/useGuardedRouter', () => ({
+  useGuardedRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+}));
+
 /* ── 대상 ───────────────────────────────────────────────────── */
 import { AdminBookingDetailModal } from '@/app/admin/facility-bookings/_components/AdminBookingDetailModal';
+import { BookingActionDialog } from '@/app/admin/facility-bookings/_components/BookingActionDialog';
+import { describeUnsavedClose, discardConfirm } from '../../shared/describeUnsavedClose';
 
 /* ── 테스트 데이터 ───────────────────────────────────────────── */
 function makeDetail(overrides: Partial<AdminFacilityBookingDetail> = {}): AdminFacilityBookingDetail {
@@ -399,5 +405,47 @@ describe('AdminBookingDetailModal', () => {
     expect(
       screen.queryByRole('button', { name: '충돌 사유로 거절', hidden: true }),
     ).not.toBeInTheDocument();
+  });
+
+  it('거절 사유를 적다가 Esc 를 누르면 묻고, 닫기를 고르면 처리 창만 닫히고 상세는 남는다', () => {
+    mockDetailQuery.current = { data: makeDetail(), isLoading: false, isError: false };
+    const onClose = vi.fn();
+    render(<AdminBookingDetailModal bookingId={42} onClose={onClose} />);
+    fireEvent.click(screen.getByRole('button', { name: '거절' }));
+    fireEvent.change(screen.getByRole('textbox', { name: '거절 사유' }), { target: { value: '시간 중복' } });
+
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(discardConfirm()).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '닫기' }));
+
+    expect(screen.queryByRole('textbox', { name: '거절 사유' })).not.toBeInTheDocument();
+    expect(screen.getByText('정기 합주')).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+});
+
+describe.each([
+  ['빈 사유로 연 창', ''],
+  ['충돌 사유를 미리 채운 창', '학교 예약(축구부 18:00~20:00)과 시간이 겹쳐 승인이 어렵습니다.'],
+])('예약 처리 사유 — %s', (_name, seed) => {
+  describeUnsavedClose({
+    renderWindow: ({ isPending, onClose, onDone }) => (
+      <BookingActionDialog
+        open
+        title="거절"
+        description="거절 사유는 신청 동아리에 그대로 표시됩니다."
+        reasonLabel="거절 사유"
+        initialReason={seed}
+        isPending={isPending}
+        errorMessage={null}
+        destructive
+        onConfirm={onDone}
+        onClose={onClose}
+      />
+    ),
+    inputName: '거절 사유',
+    closeButtonName: '돌아가기',
+    seed,
+    submit: (user) => user.click(screen.getByRole('button', { name: '거절' })),
   });
 });

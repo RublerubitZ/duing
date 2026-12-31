@@ -14,17 +14,25 @@ import com.duing.domain.fee.entity.BillingType;
 import com.duing.domain.fee.entity.FeeBill;
 import com.duing.domain.fee.entity.FeePolicy;
 import com.duing.domain.fee.entity.FeeStatus;
+import com.duing.domain.fee.entity.Payment;
+import com.duing.domain.fee.entity.PaymentMethod;
 import com.duing.domain.fee.repository.FeeBillRepository;
 import com.duing.domain.fee.repository.FeePolicyRepository;
+import com.duing.domain.fee.repository.PaymentRepository;
 import com.duing.domain.fee.service.dto.query.BillSearchQuery;
 import com.duing.domain.fee.service.dto.query.FeeBillQuery;
+import com.duing.domain.fee.service.dto.query.FeeBillSummaryQuery;
 import com.duing.domain.fee.service.dto.query.MyFeeSearchQuery;
 import com.duing.domain.user.repository.UserRepository;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -49,6 +57,8 @@ class FeeBillQueryTest extends IntegrationTestBase {
     FeePolicyRepository feePolicyRepository;
     @Autowired
     FeeBillRepository feeBillRepository;
+    @Autowired
+    PaymentRepository paymentRepository;
 
     private Long clubId;
     private Long policyId;
@@ -71,6 +81,38 @@ class FeeBillQueryTest extends IntegrationTestBase {
 
     private FeeBill saveBill(Long clubIdValue, Long policyIdValue, Long userId, String period, FeeStatus status) {
         return feeBillRepository.save(FeeBillFixture.withStatus(clubIdValue, userId, policyIdValue, period, status));
+    }
+
+    /** 청구 기간을 직접 정한 청구. 같은 날 시작하는 청구끼리 유니크 인덱스에 걸리지 않게 매번 새 회원으로 만든다. */
+    private FeeBill saveBillWithDates(Long clubIdValue, String start, String end) {
+        return feeBillRepository.save(FeeBillFixture.withDates(
+                clubIdValue, saveUserId(), policyId, LocalDate.parse(start), LocalDate.parse(end)));
+    }
+
+    private void savePayment(FeeBill bill, long amount) {
+        paymentRepository.save(Payment.record(bill.getId(), amount, PaymentMethod.CASH,
+                Instant.parse("2027-01-10T00:00:00Z"), bill.getUserId(), null));
+    }
+
+    private void saveVoidedPayment(FeeBill bill, long amount) {
+        Payment payment = Payment.record(bill.getId(), amount, PaymentMethod.CASH,
+                Instant.parse("2027-01-10T00:00:00Z"), bill.getUserId(), null);
+        payment.voidPayment(bill.getUserId(), "정정", Instant.parse("2027-01-11T00:00:00Z"));
+        paymentRepository.save(payment);
+    }
+
+    private Page<FeeBill> searchBetween(LocalDate from, LocalDate to) {
+        return feeBillRepository.searchClubBills(
+                clubId, new BillSearchQuery(null, null, null, from, to, false), TODAY, PageRequest.of(0, 20));
+    }
+
+    private long countBetween(LocalDate from, LocalDate to) {
+        return countBills(new BillSearchQuery(null, null, null, from, to, false));
+    }
+
+    /** 첫 페이지가 다 차지 않으면 PageImpl 이 건수 쿼리 결과 대신 목록 크기를 쓰므로, 크기 1 로 물어 건수 쿼리를 확인한다. */
+    private long countBills(BillSearchQuery query) {
+        return feeBillRepository.searchClubBills(clubId, query, TODAY, PageRequest.of(0, 1)).getTotalElements();
     }
 
     @Test
@@ -243,5 +285,148 @@ class FeeBillQueryTest extends IntegrationTestBase {
         assertThat(mineAll).hasSize(3).allMatch(bill -> bill.getUserId().equals(userA));
         assertThat(mineClubA).hasSize(2).allMatch(bill -> bill.getClubId().equals(clubId));
         assertThat(minePending).hasSize(2).allMatch(bill -> bill.getStatus() == FeeStatus.PENDING);
+    }
+
+    @ParameterizedTest(name = "{0} ~ {1} → 월 {2} · 연 {3} · 학기 {4}")
+    @CsvSource(textBlock = """
+            2026-09-01, 2027-02-28, true,  false, false
+            2027-03-01, ,           false, true,  true
+            ,           2027-02-28, true,  false, false
+            2027-01-01, 2027-12-31, true,  true,  true
+            2027-03-02, ,           false, false, false
+            2027-01-15, 2027-03-01, false, true,  true
+            ,           ,           true,  true,  true
+            """)
+    @DisplayName("구간에는 청구 기간 시작일이 든 청구가 잡히고, 연 회비는 그해 3월 1일에 시작한 것으로 센다")
+    void periodFilterFollowsAttributionDate(
+            LocalDate from, LocalDate to, boolean monthlyIncluded, boolean yearlyIncluded, boolean semesterIncluded
+    ) {
+        Map<Long, Boolean> expectedByBillId = Map.of(
+                saveBillWithDates(clubId, "2027-01-01", "2027-01-31").getId(), monthlyIncluded,
+                saveBillWithDates(clubId, "2027-01-01", "2027-12-31").getId(), yearlyIncluded,
+                saveBillWithDates(clubId, "2027-03-01", "2027-08-31").getId(), semesterIncluded);
+        List<Long> expectedBillIds = expectedByBillId.keySet().stream().filter(expectedByBillId::get).toList();
+
+        Page<FeeBill> page = searchBetween(from, to);
+        long summaryBillCount = feeBillRepository.summarizeBills(
+                clubId, new FeeBillSummaryQuery(null, null, from, to), TODAY).billCount();
+
+        assertThat(page.getContent()).extracting(FeeBill::getId).containsExactlyInAnyOrderElementsOf(expectedBillIds);
+        assertThat(countBetween(from, to)).isEqualTo(expectedBillIds.size());
+        assertThat(summaryBillCount).isEqualTo(expectedBillIds.size());
+    }
+
+    @ParameterizedTest(name = "{0} 기준 → 전날까지 {1}건 · 그날부터 {2}건")
+    @CsvSource({
+            "2027-01-01, 1, 6",
+            "2027-01-02, 2, 5",
+            "2027-02-28, 3, 4",
+            "2027-03-01, 3, 4",
+            "2027-03-02, 5, 2",
+            "2027-09-01, 5, 2"
+    })
+    @DisplayName("어느 날짜로 잘라도 \"전날까지\"와 \"그날부터\"의 건수 합이 전체와 같다")
+    void splittingAtAnyDateLosesNoBill(LocalDate splitDate, long expectedBefore, long expectedAfter) {
+        saveBillWithDates(clubId, "2026-01-01", "2026-12-31"); // 전년도 연 회비
+        saveBillWithDates(clubId, "2027-01-01", "2027-01-31");
+        saveBillWithDates(clubId, "2027-02-01", "2027-02-28");
+        saveBillWithDates(clubId, "2027-01-01", "2027-12-31"); // 그해 연 회비
+        saveBillWithDates(clubId, "2027-03-01", "2027-08-31");
+        saveBillWithDates(clubId, "2027-09-01", "2028-02-29");
+        saveBillWithDates(clubId, "2028-01-01", "2028-12-31"); // 이듬해 연 회비
+
+        long before = countBetween(null, splitDate.minusDays(1));
+        long after = countBetween(splitDate, null);
+
+        assertThat(before).isEqualTo(expectedBefore);
+        assertThat(after).isEqualTo(expectedAfter);
+        assertThat(before + after).isEqualTo(countBetween(null, null));
+    }
+
+    @ParameterizedTest(name = "{0} ~ {1} → 미수금 {2}")
+    @CsvSource(textBlock = """
+            2026-09-01, 2027-02-28, 9000
+            2027-03-01, ,           14000
+            2027-01-15, 2027-03-01, 14000
+            2027-03-02, ,           0
+            ,           ,           23000
+            """)
+    @DisplayName("구간 요약의 미수금은 같은 구간 목록의 잔액 합과 같다")
+    void summaryOutstandingEqualsListedRemaining(LocalDate from, LocalDate to, long expectedOutstanding) {
+        // 청구액은 모두 10000. 납부액을 달리해 어느 한 쿼리만 다른 청구를 세면 금액이 어긋나게 한다.
+        FeeBill monthly = saveBillWithDates(clubId, "2027-01-01", "2027-01-31");
+        FeeBill yearly = saveBillWithDates(clubId, "2027-01-01", "2027-12-31");
+        FeeBill semester = saveBillWithDates(clubId, "2027-03-01", "2027-08-31");
+        Map<Long, Long> paidByBillId = Map.of(monthly.getId(), 1000L, yearly.getId(), 2000L, semester.getId(), 4000L);
+        savePayment(monthly, 1000L);
+        savePayment(yearly, 2000L);
+        savePayment(semester, 4000L);
+        // 취소된 청구와 정정된 납부는 어느 구간에서도 미수금을 바꾸지 않는다.
+        FeeBill cancelled = saveBillWithDates(clubId, "2027-03-01", "2027-08-31");
+        cancelled.cancel();
+        feeBillRepository.save(cancelled);
+        saveVoidedPayment(semester, 500L);
+
+        FeeBillSummaryQuery summaryQuery = new FeeBillSummaryQuery(null, null, from, to);
+        long summaryOutstanding = feeBillRepository.summarizeBills(clubId, summaryQuery, TODAY).totalBilled()
+                - feeBillRepository.sumActivePaid(clubId, summaryQuery);
+        long listedRemaining = searchBetween(from, to).getContent().stream()
+                .filter(bill -> bill.getStatus() != FeeStatus.CANCELLED)
+                .mapToLong(bill -> bill.remainingAfter(paidByBillId.get(bill.getId())))
+                .sum();
+
+        assertThat(summaryOutstanding).isEqualTo(expectedOutstanding);
+        assertThat(listedRemaining).isEqualTo(expectedOutstanding);
+    }
+
+    @Test
+    @DisplayName("기간으로 걸러도 다른 동아리의 연 회비·학기 회비와 납부액은 섞이지 않는다")
+    void periodFilterStaysWithinClub() {
+        FeeBill ownYearly = saveBillWithDates(clubId, "2027-01-01", "2027-12-31");
+        savePayment(ownYearly, 3000L);
+        Long otherClubId = clubRepository.save(ClubFixture.academic("동아리B")).getId();
+        savePayment(saveBillWithDates(otherClubId, "2027-01-01", "2027-12-31"), 5000L);
+        savePayment(saveBillWithDates(otherClubId, "2027-03-01", "2027-08-31"), 5000L);
+
+        // 연 회비를 OR 로 더하는 구간이라 동아리 조건과 묶이는 순서가 틀리면 여기서 샌다.
+        LocalDate semesterStart = LocalDate.of(2027, 3, 1);
+        FeeBillSummaryQuery summaryQuery = new FeeBillSummaryQuery(null, null, semesterStart, null);
+
+        assertThat(searchBetween(semesterStart, null).getContent())
+                .extracting(FeeBill::getId).containsExactly(ownYearly.getId());
+        assertThat(feeBillRepository.summarizeBills(clubId, summaryQuery, TODAY).billCount()).isEqualTo(1L);
+        assertThat(feeBillRepository.sumActivePaid(clubId, summaryQuery)).isEqualTo(3000L);
+    }
+
+    @Test
+    @DisplayName("미납만 보기는 대기·부분 납부·연체 청구만 반환하고, 상태 필터와 함께면 둘 다 만족하는 청구만 반환한다")
+    void unpaidOnlyReturnsUnpaidRemainder() {
+        for (FeeStatus status : FeeStatus.values()) {
+            FeeBill bill = FeeBillFixture.withStatus(clubId, saveUserId(), policyId, "2026-07", status);
+            bill.updateStatus(status);
+            feeBillRepository.save(bill);
+        }
+
+        assertThat(searchUnpaidOnly(null)).extracting(FeeBill::getStatus)
+                .containsExactlyInAnyOrder(FeeStatus.PENDING, FeeStatus.PARTIAL_PAID, FeeStatus.OVERDUE);
+        assertThat(searchUnpaidOnly(FeeStatus.PARTIAL_PAID)).extracting(FeeBill::getStatus)
+                .containsExactly(FeeStatus.PARTIAL_PAID);
+        assertThat(searchUnpaidOnly(FeeStatus.PAID)).isEmpty();
+        assertThat(countBills(new BillSearchQuery(null, null, null, null, null, true))).isEqualTo(3L);
+    }
+
+    @Test
+    @DisplayName("연체 필터와 미납만 보기를 함께 쓰면 마감이 지난 납부대기 청구도 나온다")
+    void overdueFilterWithUnpaidOnlyReturnsPastDuePendingBill() {
+        FeeBill pastDuePending = saveBill(clubId, saveUserId(), "2026-05", FeeStatus.PENDING); // 마감 2026-05-31 < TODAY
+        saveBill(clubId, saveUserId(), "2026-07", FeeStatus.PENDING);
+
+        assertThat(searchUnpaidOnly(FeeStatus.OVERDUE)).extracting(FeeBill::getId)
+                .containsExactly(pastDuePending.getId());
+    }
+
+    private Page<FeeBill> searchUnpaidOnly(FeeStatus status) {
+        return feeBillRepository.searchClubBills(
+                clubId, new BillSearchQuery(null, status, null, null, null, true), TODAY, PageRequest.of(0, 20));
     }
 }

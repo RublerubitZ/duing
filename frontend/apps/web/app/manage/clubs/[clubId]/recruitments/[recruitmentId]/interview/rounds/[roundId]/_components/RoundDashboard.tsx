@@ -19,12 +19,14 @@ import { isUnresolvedMembersPayload } from '@duing/types';
 import type { InterviewRoundDetailMember, UnresolvedMembersPayload } from '@duing/types';
 import { toRoute } from '@/app/_lib/route';
 import { cn } from '@/app/_lib/cn';
+import { ROUND_STATUS_LABEL } from '@/components/interview/interviewRoundStatusLabels';
 import { LoadingGate } from '@/components/loading/LoadingGate';
 import { ButtonSpinner } from '@/components/loading/Spinner';
 import { ConfirmDialog } from '@/app/_components/ConfirmDialog';
 import { useOptionalToast } from '@/app/_components/toast/ToastProvider';
 import { DoubleTapGuard } from '@/app/_lib/doubleTapGuard';
 import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
+import { assignedMembers, cancelNoticeCount } from '../_lib/roundProgress';
 import { AutoAssignDialog } from './AutoAssignDialog';
 import { ConfirmRoundDialog } from './ConfirmRoundDialog';
 import { MemberAssignModal } from './MemberAssignModal';
@@ -221,10 +223,9 @@ export function RoundDashboard({ clubId, recruitmentId, roundId }: Props) {
 
   const detail = detailQuery.data;
   const { status, counts } = detail;
-  // 확정 알림을 받을 사람 — 서버와 같은 기준이다. counts.assignedCount 는 확정한 뒤에야 오른다.
-  const confirmTargetCount = detail.members.filter(
-    (member) => member.status !== 'EXCLUDED' && member.assignedSlotId !== null,
-  ).length;
+  const confirmTargetCount = assignedMembers(detail).length;
+  const noticeCount = cancelNoticeCount(detail);
+  const cancelNotice = noticeCount > 0 ? `${noticeCount}명에게 취소되었다는 알림이 가고, ` : '';
   const isNonTerminal = status !== 'SCHEDULED' && status !== 'CANCELLED';
 
   // ── 핸들러 ────────────────────────────────────────────────────────────────
@@ -355,7 +356,8 @@ export function RoundDashboard({ clubId, recruitmentId, roundId }: Props) {
 
   const handleCancel = () => {
     setConfirmActionError(null);
-    cancelMutation.mutate(undefined, {
+    // 초안인 줄 알고 누른 사이 발송됐으면 전원에게 취소 알림이 간다 — 화면이 본 단계를 실어 서버가 거절하게 한다.
+    cancelMutation.mutate(status, {
       onSuccess: () => {
         // 취소된 상세를 다시 받으면 동작 막대가 사라져 포커스가 body 로 빠진다 — 확정과 같이 그 갱신 한 번에 상태 배너로 보낸다.
         focusGuardTargetIdRef.current = ROUND_STATUS_BANNER_ID;
@@ -620,8 +622,7 @@ export function RoundDashboard({ clubId, recruitmentId, roundId }: Props) {
 
       {showAutoAssignDialog && (
         <AutoAssignDialog
-          status={status}
-          pendingCount={detail.deadlinePassed ? counts.unrespondedCount : counts.invitedCount}
+          detail={detail}
           onConfirm={handleAutoAssignConfirm}
           onCancel={() => setShowAutoAssignDialog(false)}
           isPending={autoAssignMutation.isPending}
@@ -682,8 +683,15 @@ export function RoundDashboard({ clubId, recruitmentId, roundId }: Props) {
         <ConfirmDialog
           open
           title="라운드 취소"
-          description="라운드를 취소하면 지원자는 대기열로 복귀합니다. 계속하시겠습니까?"
+          description={
+            !isNonTerminal
+              ? `이미 ${ROUND_STATUS_LABEL[status]}된 라운드라 취소할 수 없습니다.`
+              : status === 'DRAFT'
+                ? '라운드를 취소하면 지원자는 대기열로 복귀합니다. 계속하시겠습니까?'
+                : `${cancelNotice}모두 대기열로 돌아갑니다. 되돌릴 수 없습니다.`
+          }
           confirmLabel="라운드 취소하기"
+          confirmDisabled={!isNonTerminal}
           onConfirm={handleCancel}
           onCancel={() => {
             setShowCancelDialog(false);

@@ -26,36 +26,40 @@ export function ClubSelector({ selectedClubId, selectedClubName, onSelect, onCle
 
   if (selectedClubId !== null) {
     return (
-      <ComboboxSelectedValue
-        primary={selectedClubName ?? `#${selectedClubId}`}
-        secondary={`ID ${selectedClubId}`}
-        onClear={onClear}
-      />
+      <div className="max-md:[&_button]:min-h-11 max-md:[&_button]:min-w-11">
+        <ComboboxSelectedValue
+          primary={selectedClubName ?? `#${selectedClubId}`}
+          secondary={`ID ${selectedClubId}`}
+          onClear={onClear}
+        />
+      </div>
     );
   }
 
   return (
-    <SearchCombobox
-      query={query}
-      onQueryChange={setQuery}
-      hasQuery={debouncedQuery.length > 0}
-      isLoading={searchQuery.isLoading}
-      isFetching={searchQuery.isFetching}
-      results={searchQuery.data?.content ?? []}
-      getKey={(club) => club.id}
-      onSelect={(club) => {
-        onSelect(club.id, club.name);
-        setQuery('');
-      }}
-      renderItem={(club) => (
-        <>
-          <div className="text-sm font-medium text-charcoal">{club.name}</div>
-          <div className="text-xs text-charcoal-3">
-            {club.division ?? '분과 미지정'} · ID {club.id}
-          </div>
-        </>
-      )}
-      placeholder="동아리명으로 검색"
-    />
+    <div className="max-md:[&_input]:min-h-11">
+      <SearchCombobox
+        query={query}
+        onQueryChange={setQuery}
+        hasQuery={debouncedQuery.length > 0}
+        isLoading={searchQuery.isLoading}
+        isFetching={searchQuery.isFetching}
+        results={searchQuery.data?.content ?? []}
+        getKey={(club) => club.id}
+        onSelect={(club) => {
+          onSelect(club.id, club.name);
+          setQuery('');
+        }}
+        renderItem={(club) => (
+          <>
+            <div className="text-sm font-medium text-charcoal">{club.name}</div>
+            <div className="text-xs text-charcoal-3">
+              {club.division ?? '분과 미지정'} · ID {club.id}
+            </div>
+          </>
+        )}
+        placeholder="동아리명으로 검색"
+      />
+    </div>
   );
 }

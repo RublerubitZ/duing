@@ -18,6 +18,9 @@ import { AdminReportDetailPage } from '@/app/admin/reports/_pages/AdminReportDet
 import { AdminReportsListPage } from '@/app/admin/reports/_pages/AdminReportsListPage';
 
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams() }));
+vi.mock('@/app/_lib/useGuardedRouter', () => ({
+  useGuardedRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+}));
 vi.mock('next/link', () => ({
   default: ({ href, children, ...rest }: { href: string; children: ReactNode; [key: string]: unknown }) => (
     <a href={href} {...rest}>

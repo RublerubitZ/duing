@@ -9,22 +9,29 @@ import {
   AdminUserDetailSheetContent,
 } from '@/app/admin/users/_components/AdminUserDetailSheet';
 
+import { describeUnsavedClose, discardConfirm } from '../shared/describeUnsavedClose';
+
 /* ── 모듈 모킹 ─────────────────────────────────────────────── */
 // 컨테이너 테스트용. TanStack Query 내부가 아니라 훅 모듈만 대체한다(레포 전례: admin-users.test.tsx).
 const detailQueryResult = vi.fn();
 const phoneMutate = vi.fn();
 const phoneReset = vi.fn();
 const noteMutate = vi.fn();
+const noteMutation = vi.hoisted(() => ({ isPending: false }));
 
 vi.mock('@duing/hooks', () => ({
   useAdminUserDetailQuery: (userId: number | undefined) => detailQueryResult(userId),
   useAdminUserPhoneMutation: () => ({ mutate: phoneMutate, reset: phoneReset, isPending: false }),
-  useAdminUserNoteMutation: () => ({ mutate: noteMutate, isPending: false }),
+  useAdminUserNoteMutation: () => ({ mutate: noteMutate, isPending: noteMutation.isPending }),
 }) satisfies Partial<Record<keyof typeof import('@duing/hooks'), unknown>>);
 
 const mockAddToast = vi.fn();
 vi.mock('@/app/_components/toast/ToastProvider', () => ({
   useToast: () => ({ addToast: mockAddToast }),
+}));
+
+vi.mock('@/app/_lib/useGuardedRouter', () => ({
+  useGuardedRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
 }));
 
 vi.mock('next/link', () => ({
@@ -169,7 +176,7 @@ describe('회원 상세 Sheet', () => {
     await user.type(noteInput, '본인 확인 통화 완료');
     await user.click(screen.getByRole('button', { name: '메모 저장' }));
 
-    expect(onSaveNote).toHaveBeenCalledWith('본인 확인 통화 완료');
+    expect(onSaveNote.mock.calls[0]?.[0]).toBe('본인 확인 통화 완료');
   });
 
   it('저장 중 계속 타이핑하면 재조회가 착지해도 입력이 유지된다', async () => {
@@ -382,6 +389,7 @@ describe('회원 상세 Sheet 컨테이너', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    noteMutation.isPending = false;
     detailQueryResult.mockReturnValue({ data: detail, isLoading: false, isError: false });
   });
 
@@ -435,5 +443,66 @@ describe('회원 상세 Sheet 컨테이너', () => {
 
     await userEvent.setup().click(within(alert).getByRole('button', { name: '다시 시도' }));
     expect(refetch).toHaveBeenCalled();
+  });
+
+  const saveSucceeds = () =>
+    noteMutate.mockImplementation((_payload: unknown, options?: { onSuccess?: () => void }) => options?.onSuccess?.());
+
+  describeUnsavedClose({
+    renderWindow: ({ isPending, onClose }) => {
+      noteMutation.isPending = isPending;
+      return <AdminUserDetailSheet userId={12} {...callbacks} onClose={onClose} />;
+    },
+    inputName: '관리자 메모',
+    closeButtonName: '닫기',
+    seed: '신고 누적으로 정지',
+    submit: async (user) => {
+      saveSucceeds();
+      await user.click(screen.getByRole('button', { name: '메모 저장' }));
+      await user.keyboard('{Escape}');
+    },
+  });
+
+  it('저장에 실패했거나 저장한 뒤 더 적었으면 닫을 때 묻는다', async () => {
+    const user = userEvent.setup();
+    render(<AdminUserDetailSheet userId={12} {...callbacks} />);
+    const noteInput = screen.getByLabelText('관리자 메모');
+
+    noteMutate.mockImplementationOnce((_payload: unknown, options?: { onError?: () => void }) => options?.onError?.());
+    await user.type(noteInput, ' 추가');
+    await user.click(screen.getByRole('button', { name: '메모 저장' }));
+    await user.keyboard('{Escape}');
+    expect(discardConfirm()).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '계속 쓰기' }));
+    expect(noteInput).toHaveValue('신고 누적으로 정지 추가');
+
+    saveSucceeds();
+    await user.click(screen.getByRole('button', { name: '메모 저장' }));
+    await user.type(noteInput, ' 더');
+    await user.keyboard('{Escape}');
+    expect(discardConfirm()).toBeInTheDocument();
+    expect(callbacks.onClose).not.toHaveBeenCalled();
+  });
+
+  it('쓰지 않은 사이 다른 관리자가 고친 메모가 재조회로 와도 쓴 글로 보지 않는다', async () => {
+    const { rerender } = render(<AdminUserDetailSheet userId={12} {...callbacks} />);
+    detailQueryResult.mockReturnValue({
+      data: { ...detail, adminNote: '다른 관리자가 고친 메모' },
+      isLoading: false,
+      isError: false,
+    });
+    rerender(<AdminUserDetailSheet userId={12} {...callbacks} />);
+
+    await userEvent.setup().keyboard('{Escape}');
+    expect(discardConfirm()).not.toBeInTheDocument();
+    expect(callbacks.onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('메모를 적다가 가입 동아리 링크를 누르면 떠나기 전에 묻는다', async () => {
+    const user = userEvent.setup();
+    render(<AdminUserDetailSheet userId={12} {...callbacks} />);
+    await user.type(screen.getByLabelText('관리자 메모'), ' 추가');
+    await user.click(screen.getByRole('link', { name: /두잉코드/ }));
+    expect(discardConfirm()).toBeInTheDocument();
   });
 });
