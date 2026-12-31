@@ -70,7 +70,7 @@ export function ForgotPasswordPanel() {
       <nav className="flex shrink-0 items-center justify-between px-8 pt-6">
         <Link
           href="/login"
-          className="flex items-center gap-1 text-sm text-charcoal-2 transition-colors hover:text-charcoal"
+          className="tap-44 flex items-center gap-1 text-sm text-charcoal-2 transition-colors hover:text-charcoal"
         >
           <ArrowLeft size={14} aria-hidden />
           로그인으로

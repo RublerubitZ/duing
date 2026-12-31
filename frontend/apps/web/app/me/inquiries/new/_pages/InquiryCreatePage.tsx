@@ -66,7 +66,7 @@ export function InquiryCreatePage() {
     <div className="duing min-h-dvh bg-cream">
       <HomeNav slimOnMobile />
       <main className="mx-auto max-w-3xl px-6 py-10">
-        <Link href={toRoute('/me/inquiries')} className="inline-flex items-center gap-1 text-sm text-charcoal-2 hover:text-ink">
+        <Link href={toRoute('/me/inquiries')} className="tap-44 inline-flex items-center gap-1 text-sm text-charcoal-2 hover:text-ink">
           <ArrowLeft size={14} aria-hidden />
           내 문의
         </Link>
