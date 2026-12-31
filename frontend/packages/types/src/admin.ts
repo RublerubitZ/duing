@@ -223,6 +223,8 @@ export type AdminUserDetail = {
   maskedPhone: string;
   phoneVerified: boolean;
   phoneVerifiedAt: string | null;
+  /** 프론트가 백엔드보다 먼저 배포되면 값이 없다 — 그때는 표시를 생략한다. */
+  kakaoLinked?: boolean;
   status: UserStatus;
   createdAt: string;
   /** null 이면 "기록 없음" — 기존 회원은 백필하지 않았다. */
