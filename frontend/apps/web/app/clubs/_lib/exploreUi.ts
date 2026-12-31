@@ -21,20 +21,20 @@ export const SCOPE_SEGMENT_CLASS = (on: boolean): string =>
 /** 모바일 카테고리 레일 탭 — 레일 높이를 정한다. */
 export const CATEGORY_TAB_CLASS = (on: boolean): string =>
   cn(
-    'shrink-0 whitespace-nowrap border-b-[2.5px] py-[11px] text-[14px] font-semibold transition-colors',
+    'tap-44 shrink-0 whitespace-nowrap border-b-[2.5px] py-[11px] text-[14px] font-semibold transition-colors',
     on ? 'border-ink text-ink' : 'border-transparent text-charcoal-3',
   );
 
 /** 찜한 동아리 필터 칩 — 데스크탑 카운트 행의 높이를 정한다(모바일 필터 시트에서도 쓴다). */
 export const FAVORITE_CHIP_CLASS = (on: boolean): string =>
   cn(
-    'tap-pill inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border-[1.5px] px-3.5 py-2 text-[13px] font-semibold',
+    'tap-pill tap-44 inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border-[1.5px] px-3.5 py-2 text-[13px] font-semibold',
     on ? 'border-ink bg-ink text-white' : 'border-line bg-paper text-charcoal-2',
   );
 
 /** 모바일 '필터' 버튼 — 모바일 카드 위 행의 높이를 정한다. */
 export const FILTER_BUTTON_CLASS =
-  'tap-pill inline-flex items-center gap-1.5 rounded-full border border-ink bg-ink px-3 py-1.5 text-[12.5px] font-bold text-white';
+  'tap-pill tap-44 inline-flex items-center gap-1.5 rounded-full border border-ink bg-ink px-3 py-1.5 text-[12.5px] font-bold text-white';
 
 export const SORT_OPTIONS: ReadonlyArray<{ value: SortKey; label: string }> = [
   { value: 'RECOMMENDED', label: '추천순' },
@@ -44,7 +44,8 @@ export const SORT_OPTIONS: ReadonlyArray<{ value: SortKey; label: string }> = [
 
 export const SORT_SELECT_CLASS = {
   desktop: 'px-3.5 py-2 bg-paper rounded-[10px] border border-field text-[13.5px] font-semibold text-charcoal-2',
-  mobile: 'appearance-none bg-transparent pr-4 text-[12.5px] font-semibold text-charcoal-2',
+  // 누르는 높이는 44px(h-11), 차지하는 높이는 그대로 24px(위아래 10px 씩 되당김).
+  mobile: '-my-2.5 h-11 appearance-none bg-transparent pr-4 text-[12.5px] font-semibold text-charcoal-2',
 };
 
 /** 카드 바로 위 행(데스크탑 카운트·찜·정렬 / 모바일 모집 중 카운트·필터·정렬) — 이 여백이 곧 첫 카드 위치다. */
