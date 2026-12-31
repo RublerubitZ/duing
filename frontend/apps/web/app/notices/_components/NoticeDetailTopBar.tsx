@@ -10,7 +10,7 @@ import { ArrowLeft, Check, Share } from '@/components/duing/Icon';
 import { useShareLink } from '@/app/_lib/useShareLink';
 
 const ROUND =
-  'grid h-9 w-9 place-items-center rounded-full border border-line bg-paper text-ink shadow-1 transition active:scale-95';
+  'tap-44 grid h-9 w-9 place-items-center rounded-full border border-line bg-paper text-ink shadow-1 transition active:scale-95';
 
 export function NoticeDetailTopBar() {
   const router = useGuardedRouter();

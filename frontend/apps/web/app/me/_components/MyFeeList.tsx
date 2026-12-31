@@ -155,7 +155,7 @@ function FeeAccountNotice({ clubId }: FeeAccountNoticeProps) {
         onClick={copyAccountNumber}
         aria-label="계좌번호 복사"
         className={cn(
-          'inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold transition-colors',
+          'tap-44 inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold transition-colors',
           'text-charcoal-2 hover:bg-sage-tint hover:text-ink',
         )}
       >
@@ -212,7 +212,7 @@ function MyFeeRow({ bill }: MyFeeRowProps) {
       {bill.paidAmount > 0 && bill.status !== 'CANCELLED' && (
         <Link
           href={toRoute(`/me/fees/${bill.id}/receipt`)}
-          className="shrink-0 rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-charcoal-2 transition-colors hover:bg-graysoft"
+          className="tap-44 shrink-0 rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-charcoal-2 transition-colors hover:bg-graysoft"
         >
           영수증
         </Link>

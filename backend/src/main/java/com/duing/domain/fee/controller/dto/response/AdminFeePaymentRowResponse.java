@@ -9,6 +9,9 @@ import java.time.Instant;
 /**
  * 감사 콘솔 납부 행(스펙 §7.6). 정정(VOIDED) 행도 실린다 — 누가·언제·왜 정정했는지가 감사의 핵심이다.
  *
+ * <p>{@code userName} 은 계정을 탈퇴한 사람이면 null 이고,
+ * {@code formerMember} 는 지금 이 동아리 부원이 아니면 true 다(계정을 탈퇴한 사람 포함).
+ *
  * <p>{@code paidAt}·{@code voidedAt} 은 저장된 정합 절대시각 그대로다(/TIMEZONE.md 대응표).
  */
 public record AdminFeePaymentRowResponse(
@@ -24,7 +27,8 @@ public record AdminFeePaymentRowResponse(
         PaymentStatus status,
         String voidedByName,
         Instant voidedAt,
-        String voidReason
+        String voidReason,
+        boolean formerMember
 ) {
     /** 수기 기록(BANK 거래 미연결). */
     private static final String MATCH_TYPE_DIRECT = "DIRECT";
@@ -47,7 +51,8 @@ public record AdminFeePaymentRowResponse(
                 paymentRow.status(),
                 paymentRow.voidedByName(),
                 paymentRow.voidedAt(),
-                paymentRow.voidReason());
+                paymentRow.voidReason(),
+                paymentRow.formerMember());
     }
 
     /**

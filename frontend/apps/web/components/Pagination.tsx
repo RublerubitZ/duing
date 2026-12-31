@@ -49,7 +49,7 @@ export function Pagination({
         type="button"
         onClick={(event) => changePage(event, page - 1)}
         disabled={page === 0}
-        className="px-3 py-1.5 rounded-md text-[13px] font-semibold text-charcoal-2 disabled:text-charcoal-3 disabled:cursor-not-allowed hover:bg-graysoft"
+        className="tap-44 px-3 py-1.5 rounded-md text-[13px] font-semibold text-charcoal-2 disabled:text-charcoal-3 disabled:cursor-not-allowed hover:bg-graysoft"
       >이전</button>
       {visible.map((p) => (
         <button
@@ -57,7 +57,8 @@ export function Pagination({
           type="button"
           onClick={(event) => changePage(event, p)}
           aria-current={p === page ? 'page' : undefined}
-          className={`min-w-[34px] px-2 py-1.5 rounded-md text-[13px] font-semibold ${
+          // 옆 번호와 간격이 6px 라 좌우는 그 절반만 넓힌다.
+          className={`tap-44 max-md:before:-inset-x-[3px] min-w-[34px] px-2 py-1.5 rounded-md text-[13px] font-semibold ${
             p === page ? 'bg-ink text-paper' : 'text-charcoal-2 hover:bg-graysoft'
           }`}
         >{p + 1}</button>
@@ -66,7 +67,7 @@ export function Pagination({
         type="button"
         onClick={(event) => changePage(event, page + 1)}
         disabled={page >= totalPages - 1}
-        className="px-3 py-1.5 rounded-md text-[13px] font-semibold text-charcoal-2 disabled:text-charcoal-3 disabled:cursor-not-allowed hover:bg-graysoft"
+        className="tap-44 px-3 py-1.5 rounded-md text-[13px] font-semibold text-charcoal-2 disabled:text-charcoal-3 disabled:cursor-not-allowed hover:bg-graysoft"
       >다음</button>
     </nav>
   );
