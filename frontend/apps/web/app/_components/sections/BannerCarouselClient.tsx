@@ -419,7 +419,7 @@ export function BannerCarouselClient({ slides }: Props) {
             <button
               type="button"
               onClick={() => setIsPlaying((prev) => !prev)}
-              className="btn btn-ghost btn-sm gap-1.5"
+              className="btn btn-ghost btn-sm tap-44 gap-1.5"
             >
               {isPlaying ? <Pause size={12} aria-hidden /> : <Play size={12} aria-hidden />}
               <span className="text-xs">{isPlaying ? '자동재생 중' : '정지됨'}</span>
