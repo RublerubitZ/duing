@@ -308,7 +308,9 @@ describe('BankReviewQueue', () => {
     it('다음 페이지 조회가 실패하면 첫 페이지로 돌아갈 수 있다', async () => {
       const user = userEvent.setup();
       mockPendingContent.mockReturnValue(deposits);
-      mockPendingError.mockImplementation((page) => (page > 0 ? new MockApiError(500, 'internal') : null));
+      // 실제 조회처럼 같은 실패는 다시 그려도 같은 오류 객체다.
+      const nextPageError = new MockApiError(500, 'internal');
+      mockPendingError.mockImplementation((page) => (page > 0 ? nextPageError : null));
       render(<BankReviewQueue clubId={1} />);
       await user.click(screen.getByRole('button', { name: '다음' }));
 

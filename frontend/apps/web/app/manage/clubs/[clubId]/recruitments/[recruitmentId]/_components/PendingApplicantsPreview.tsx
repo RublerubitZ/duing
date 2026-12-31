@@ -1,13 +1,15 @@
 'use client';
 
-import { useId } from 'react';
+import { useId, useRef } from 'react';
 import Link from 'next/link';
 import { useApplicantsQuery } from '@duing/hooks';
 import { daysSinceKst } from '@duing/hooks/datetime';
 import { GRADE_DISPLAY_NAME } from '@duing/types';
 import { APPLICATION_STATUS_OPERATOR_LABEL } from '@/app/_constants/application-status';
+import { RetryButton } from '@/app/_components/RetryButton';
 import { cn } from '@/app/_lib/cn';
 import { toRoute } from '@/app/_lib/route';
+import { useLoadFailure } from '@/app/_lib/useLoadFailure';
 import { pendingDaysChip } from '@/app/manage/_components/dashboard/dashboardTaskPresentation';
 import { DASHBOARD_CHIP_TONE_CLASS } from '@/components/dashboard/dashboardChipTone';
 import { Skeleton } from '@/components/loading/Skeleton';
@@ -34,9 +36,12 @@ type PendingApplicantsPreviewProps = {
 /** 모집 상세 "먼저 볼 지원서" — 지원 완료(SUBMITTED) 중 가장 오래 기다린 3명. */
 export function PendingApplicantsPreview({ clubId, recruitmentId, submittedCount, now }: PendingApplicantsPreviewProps) {
   const headingId = useId();
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const loadFailureId = useId();
   const applicantsQuery = useApplicantsQuery(recruitmentId, SUBMITTED_FILTER);
   // 이전 조회의 목록(keepPreviousData)은 쓰지 않는다 — 다른 모집·필터의 이름이 잠깐 보이지 않게.
   const applicants = applicantsQuery.isPlaceholderData ? undefined : applicantsQuery.data;
+  const loadFailure = useLoadFailure({ ...applicantsQuery, data: applicants }, headingRef);
   const applicantsHref = `/manage/clubs/${clubId}/recruitments/${recruitmentId}/applicants` as const;
 
   if (applicants !== undefined && applicants.length === 0) return null;
@@ -44,10 +49,13 @@ export function PendingApplicantsPreview({ clubId, recruitmentId, submittedCount
 
   return (
     <section aria-labelledby={headingId} className="mt-3 border-t border-sage-soft pt-3">
-      <h3 id={headingId} className="px-2 pb-1 text-xs font-bold text-charcoal-2">먼저 볼 지원서</h3>
+      <h3 ref={headingRef} id={headingId} tabIndex={-1} className="px-2 pb-1 text-xs font-bold text-charcoal-2 outline-none">먼저 볼 지원서</h3>
       {applicants === undefined ? (
-        applicantsQuery.isError ? (
-          <p className="px-2 py-2 text-sm text-charcoal-3">지원서를 불러오지 못했어요.</p>
+        loadFailure.isShown ? (
+          <div className="px-2 py-2">
+            <p id={loadFailureId} className="text-sm text-charcoal-3">지원서를 불러오지 못했어요.</p>
+            <RetryButton onRetry={loadFailure.retry} isRetrying={loadFailure.isRetrying} describedBy={loadFailureId} className="mt-2" />
+          </div>
         ) : (
           <div className="animate-pulse space-y-1 motion-reduce:animate-none">
             {Array.from({ length: Math.min(PREVIEW_LIMIT, submittedCount) }, (_, index) => (

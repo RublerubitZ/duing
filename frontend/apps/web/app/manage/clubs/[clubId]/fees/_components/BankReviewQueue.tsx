@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
 
 import { ApiError } from '@duing/api';
 import {
@@ -13,10 +13,12 @@ import {
 import type { BankTransaction, MatchCandidate, MatchStatus } from '@duing/types';
 
 import { ConfirmDialog } from '@/app/_components/ConfirmDialog';
+import { RetryButton } from '@/app/_components/RetryButton';
 import { useToast } from '@/app/_components/toast/ToastProvider';
 
 import { cn } from '@/app/_lib/cn';
 import { formatWon } from '@/app/_lib/feeLabels';
+import { useLoadFailure } from '@/app/_lib/useLoadFailure';
 
 import { ManualMatchDialog } from './ManualMatchDialog';
 import { LoadingGate } from '@/components/loading/LoadingGate';
@@ -97,11 +99,8 @@ type TransactionSectionProps = {
 function TransactionSection({ clubId, status, title, emptyMessage, notice, renderTransaction }: TransactionSectionProps) {
   const [page, setPage] = useState(0);
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const {
-    data: transactionPage,
-    isError,
-    fetchStatus,
-  } = useBankTransactionsQuery(clubId, { status, page });
+  const transactionsQuery = useBankTransactionsQuery(clubId, { status, page });
+  const { data: transactionPage, isError, fetchStatus } = transactionsQuery;
 
   // 승인·무시·매칭취소로 지금 페이지가 범위 밖이 되면 마지막 유효 페이지로 옮긴다(청구 목록 BillList 와 같은 보정).
   // 다시 받는 중에는 판단하지 않는다 — 무효 표시된 옛 캐시는 지난 totalPages 를 들고 있다.
@@ -113,16 +112,17 @@ function TransactionSection({ clubId, status, title, emptyMessage, notice, rende
   }, [loadedTotalPages, page]);
 
   const isEmpty = !transactionPage?.content.length;
+  // 다시 받기만 실패했으면 받아 둔 목록을 둔다 — 열려 있던 확인 창이 함께 사라지지 않게. 받아 둔 쪽이 비었으면 "없습니다"를 믿을 수 없어 실패로 본다.
+  const loadFailure = useLoadFailure({ ...transactionsQuery, data: isError && isEmpty ? undefined : transactionPage }, headingRef);
 
   return (
     <section data-pagination-anchor="" className="space-y-3 scroll-mt-16 md:scroll-mt-6">
       <h2 ref={headingRef} tabIndex={-1} className="text-sm font-bold text-ink outline-none">
         {title}
       </h2>
-      {/* 다시 받기만 실패했으면 받아 둔 목록을 둔다 — 열려 있던 확인 창이 함께 사라지지 않게. */}
-      {isError && isEmpty ? (
+      {loadFailure.isShown ? (
         <>
-          <QueryErrorCard />
+          <QueryErrorCard onRetry={loadFailure.retry} isRetrying={loadFailure.isRetrying} />
           {/* 페이지를 옮긴 직후의 실패엔 페이지 버튼이 없다 — 돌아갈 길을 둔다. */}
           {page > 0 && (
             <div className="text-center">
@@ -168,12 +168,14 @@ function TransactionSection({ clubId, status, title, emptyMessage, notice, rende
 }
 
 // 일시적인 조회 실패 시 빈 상태 대신 보여줄 안내 카드. 원본 에러는 노출하지 않는다.
-function QueryErrorCard() {
+function QueryErrorCard({ onRetry, isRetrying }: { onRetry: () => void; isRetrying: boolean }) {
+  const messageId = useId();
   return (
     <div className="rounded-xl border border-dashed border-line px-6 py-10 text-center">
-      <p className="text-sm text-charcoal-2">
+      <p id={messageId} className="text-sm text-charcoal-2">
         거래를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.
       </p>
+      <RetryButton onRetry={onRetry} isRetrying={isRetrying} describedBy={messageId} className="mt-3" />
     </div>
   );
 }

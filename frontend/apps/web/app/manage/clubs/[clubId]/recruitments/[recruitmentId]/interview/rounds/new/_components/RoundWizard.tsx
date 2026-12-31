@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { ApiError } from '@duing/api';
 import {
   useInterviewRoundsQuery,
@@ -13,7 +13,9 @@ import { Step1Candidates, isUndecidedCandidate } from './Step1Candidates';
 import { Step2RoundForm } from './Step2RoundForm';
 import { Step3Slots } from './Step3Slots';
 import { Step4Review } from './Step4Review';
+import { RetryButton } from '@/app/_components/RetryButton';
 import { DoubleTapGuard } from '@/app/_lib/doubleTapGuard';
+import { useLoadFailure, withoutStaleData } from '@/app/_lib/useLoadFailure';
 import { LoadingGate } from '@/components/loading/LoadingGate';
 
 // wizard 컨테이너 (클라이언트 상태: step, selectedMap, roundId).
@@ -52,6 +54,9 @@ export function RoundWizard({ clubId, recruitmentId, preselectedApplicationIds =
 
   // 다른 탭·다른 운영진이 바꾼 30초 안 캐시로 창을 열지 않게 마운트 때마다 다시 받는다.
   const roundsQuery = useInterviewRoundsQuery(recruitmentId, { refetchOnMount: 'always' });
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const loadFailureId = useId();
+  const loadFailure = useLoadFailure(withoutStaleData(roundsQuery), headingRef);
   const draftRound = roundsQuery.data?.find((round) => round.status === 'DRAFT') ?? null;
 
   const cancelMutation = useCancelInterviewRoundMutation(recruitmentId, draftRound?.roundId ?? 0);
@@ -125,18 +130,21 @@ export function RoundWizard({ clubId, recruitmentId, preselectedApplicationIds =
   }, [draftGoneAfterFailedDiscard]);
 
   // 마운트 뒤 첫 응답 전에는 낡은 캐시로 창을 열지 않는다 — 첫 응답 뒤의 무효화로는 단계를 내리지 않는다.
-  const isAwaitingFirstRoundsResponse = roundsQuery.isFetching && !roundsQuery.isFetchedAfterMount;
+  const isAwaitingFirstRoundsResponse = roundsQuery.fetchStatus !== 'idle' && !roundsQuery.isFetchedAfterMount;
   if (isAwaitingFirstRoundsResponse) {
     return <LoadingGate label="면접 라운드 불러오는 중" />;
   }
 
-  // 고르기 전 목록 실패는 막는다 — 낡은 캐시로 창을 열면 그사이 발송된 라운드를 폐기(취소)할 수 있다.
-  if (roundsQuery.isError && roundId === null && !draftDismissed) {
-    const message =
-      roundsQuery.error instanceof ApiError
-        ? roundsQuery.error.message
-        : '면접 라운드 목록을 불러오지 못했습니다.';
-    return <p className="p-6 text-sm text-coral-deep">{message}</p>;
+  // 고르기 전 목록 실패는 막는다 — 낡은 캐시로 창을 열면 그사이 발송된 라운드를 폐기(취소)할 수 있다. 받은 목록 없이 다시 받는 동안도 막는다 — 작성 중인 라운드가 있는지 모른다.
+  if ((roundsQuery.data === undefined || roundsQuery.isError) && roundId === null && !draftDismissed) {
+    return (
+      <div className="p-6">
+        <p id={loadFailureId} className="text-sm text-coral-deep">
+          {loadFailure.error instanceof ApiError ? loadFailure.error.message : '면접 라운드 목록을 불러오지 못했습니다.'}
+        </p>
+        <RetryButton onRetry={loadFailure.retry} isRetrying={loadFailure.isRetrying} describedBy={loadFailureId} className="mt-3" />
+      </div>
+    );
   }
 
   return (
@@ -144,7 +152,7 @@ export function RoundWizard({ clubId, recruitmentId, preselectedApplicationIds =
       {/* 모바일은 단계마다 같은 자리에 다음 단계의 버튼이 온다 — [다음]을 두 번 두드려 단계를 건너뛰지 않게 단계가 바뀐 직후의 누름을 삼킨다. */}
       <DoubleTapGuard key={step} />
       <div className="mb-6 max-md:sr-only">
-        <h1 className="text-xl font-bold text-ink-deep">새 면접 라운드 만들기</h1>
+        <h1 ref={headingRef} tabIndex={-1} className="text-xl font-bold text-ink-deep outline-none">새 면접 라운드 만들기</h1>
       </div>
 
       <div className="mb-6 max-md:mb-4">

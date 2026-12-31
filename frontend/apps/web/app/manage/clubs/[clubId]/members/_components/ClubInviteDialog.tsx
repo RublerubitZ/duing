@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 import QRCode from 'react-qr-code';
 import {
   formatDateTimeKst,
@@ -15,9 +15,11 @@ import { ButtonSpinner } from '@/components/loading/Spinner';
 import { LoadingGate } from '@/components/loading/LoadingGate';
 import { ConfirmDialog } from '@/app/_components/ConfirmDialog';
 import { CopyButton } from '@/app/_components/CopyButton';
+import { RetryButton } from '@/app/_components/RetryButton';
 import { extractErrorMessage } from '@/app/_lib/extractErrorMessage';
 import { joinLinkUrl } from '@/app/_lib/joinLinkUrl';
 import { useFormModalClose } from '@/app/_lib/useFormModalClose';
+import { useLoadFailure, withoutStaleData } from '@/app/_lib/useLoadFailure';
 import {
   Dialog,
   DialogContent,
@@ -107,6 +109,7 @@ export function ClubInviteDialog({ clubId, useGeneration }: ClubInviteDialogProp
 function ClubInviteWindow({ clubId, useGeneration, onClose }: ClubInviteDialogProps & { onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   const [hasUnsavedInput, setHasUnsavedInput] = useState(false);
+  const titleRef = useRef<HTMLHeadingElement>(null);
   const { requestClose, closeDialogs } = useFormModalClose({
     isDirty: hasUnsavedInput,
     isSaving: busy,
@@ -124,7 +127,7 @@ function ClubInviteWindow({ clubId, useGeneration, onClose }: ClubInviteDialogPr
     >
       <DialogContent busy={busy} className="max-h-[85vh] max-w-lg overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>부원 초대</DialogTitle>
+          <DialogTitle ref={titleRef} tabIndex={-1} className="outline-none">부원 초대</DialogTitle>
           <DialogDescription>
             이미 활동 중인 부원에게 초대 링크를 보내 한 번에 가입시킬 수 있어요. 모집 절차와는
             무관해요.
@@ -136,6 +139,7 @@ function ClubInviteWindow({ clubId, useGeneration, onClose }: ClubInviteDialogPr
           useGeneration={useGeneration}
           onBusyChange={setBusy}
           onUnsavedInputChange={setHasUnsavedInput}
+          headingRef={titleRef}
         />
         {closeDialogs}
       </DialogContent>
@@ -143,18 +147,29 @@ function ClubInviteWindow({ clubId, useGeneration, onClose }: ClubInviteDialogPr
   );
 }
 
-function ClubInvitePanel({ clubId, useGeneration, onBusyChange, onUnsavedInputChange }: ClubInvitePanelProps) {
+function ClubInvitePanel({
+  clubId,
+  useGeneration,
+  onBusyChange,
+  onUnsavedInputChange,
+  headingRef,
+}: ClubInvitePanelProps & { headingRef: RefObject<HTMLHeadingElement | null> }) {
   const inviteCodeQuery = useClubInviteCodeQuery(clubId);
+  const loadFailureId = useId();
+  const loadFailure = useLoadFailure(withoutStaleData(inviteCodeQuery), headingRef);
 
   return (
     <div>
-      {inviteCodeQuery.isLoading && (
+      {!loadFailure.isShown && inviteCodeQuery.isPending && (
         <LoadingGate label="초대 링크 불러오는 중" className="min-h-0 py-10" />
       )}
-      {inviteCodeQuery.isError && (
-        <p role="alert" className="rounded-md bg-coral/5 px-3 py-2 text-sm text-coral-deep">
-          {extractErrorMessage(inviteCodeQuery.error) ?? '초대 링크를 불러오지 못했어요.'}
-        </p>
+      {loadFailure.isShown && (
+        <>
+          <p id={loadFailureId} role="alert" className="rounded-md bg-coral/5 px-3 py-2 text-sm text-coral-deep">
+            {extractErrorMessage(loadFailure.error) ?? '초대 링크를 불러오지 못했어요.'}
+          </p>
+          <RetryButton onRetry={loadFailure.retry} isRetrying={loadFailure.isRetrying} describedBy={loadFailureId} className="mt-3" />
+        </>
       )}
       {/* 활성 링크가 없으면 200 + null 이다 — 에러가 아니라 "아직 안 만듦" 이다. */}
       {inviteCodeQuery.isSuccess &&

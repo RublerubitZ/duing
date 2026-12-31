@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useReducer, useRef, useState } from 'react';
+import { useEffect, useId, useReducer, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useQueryClient } from '@tanstack/react-query';
 import { ApiError } from '@duing/api';
@@ -23,9 +23,11 @@ import { ROUND_STATUS_LABEL } from '@/components/interview/interviewRoundStatusL
 import { LoadingGate } from '@/components/loading/LoadingGate';
 import { ButtonSpinner } from '@/components/loading/Spinner';
 import { ConfirmDialog } from '@/app/_components/ConfirmDialog';
+import { RetryButton } from '@/app/_components/RetryButton';
 import { useOptionalToast } from '@/app/_components/toast/ToastProvider';
 import { DoubleTapGuard } from '@/app/_lib/doubleTapGuard';
 import { isBelowMdNow, useIsBelowMd } from '@/app/_lib/useIsBelowMd';
+import { useLoadFailure } from '@/app/_lib/useLoadFailure';
 import {
   assignedMembers,
   cancelNoticeCount,
@@ -131,6 +133,9 @@ export function RoundDashboard({ clubId, recruitmentId, roundId }: Props) {
   const isBelowMd = useIsBelowMd();
   const addToast = useOptionalToast();
   const detailQuery = useInterviewRoundDetailQuery(roundId);
+  const loadFailureId = useId();
+  // 성공한 뒤의 포커스는 이 화면의 표지(focusGuardTargetIdRef)가 맡는다 — 제목 자리인 상태 배너는 폭과 단계에 따라 다른 컴포넌트가 그린다.
+  const loadFailure = useLoadFailure(detailQuery);
 
   // 모달 상태
   const [showAutoAssignDialog, setShowAutoAssignDialog] = useState(false);
@@ -200,7 +205,7 @@ export function RoundDashboard({ clubId, recruitmentId, roundId }: Props) {
   }, [feedbackMessage]);
 
   // 멤버 동작 창이 닫힌 뒤 포커스가 body 면(돌아갈 버튼이 사라졌거나, 클릭이 버튼에 포커스를 주지 않는 Safari 처럼 기억한 자리가 없을 때) 그 멤버 행으로,
-  // 확정·라운드 취소가 성공해 누른 버튼([확정]·동작 막대)이 사라지면 상태 배너로 — 표지(포커스를 보낼 요소 id)는 멤버 창이 닫힐 때·확정이나 라운드 취소가 성공할 때 세우고,
+  // 확정·라운드 취소·불러오기 다시 시도가 성공해 누른 버튼이 사라지면 상태 배너로 — 표지(포커스를 보낼 요소 id)는 멤버 창이 닫힐 때·확정이나 라운드 취소가 성공할 때·다시 시도를 누를 때 세우고,
   // 기다릴 다시 받기가 없거나 세운 뒤 첫 상세 갱신(실패 포함)이 오거나 이 화면이 여는 다른 창이 열리면 지운다.
   const queryClient = useQueryClient();
   const focusGuardTargetIdRef = useRef<string | null>(null);
@@ -280,17 +285,28 @@ export function RoundDashboard({ clubId, recruitmentId, roundId }: Props) {
   const excludeMutation = useExcludeMemberMutation(recruitmentId, roundId);
   const assignMutation = useAssignMemberScheduleMutation(roundId);
 
-  if (detailQuery.isLoading) {
+  if (!loadFailure.isShown && detailQuery.isPending) {
     return <LoadingGate label="라운드 정보 불러오는 중" />;
   }
 
   // 받아 둔 상세가 있으면 다시 받기가 실패해도 그대로 보인다 — 확인 창을 열거나 다시 알리기 전에 확인하다 실패했다고 화면이 통째로 사라지면 안 된다.
   if (!detailQuery.data) {
-    const message =
-      detailQuery.error instanceof ApiError
-        ? detailQuery.error.message
-        : '라운드 정보를 불러오지 못했습니다.';
-    return <p className="p-6 text-sm text-coral-deep">{message}</p>;
+    return (
+      <div className="p-6">
+        <p id={loadFailureId} className="text-sm text-coral-deep">
+          {loadFailure.error instanceof ApiError ? loadFailure.error.message : '라운드 정보를 불러오지 못했습니다.'}
+        </p>
+        <RetryButton
+          onRetry={() => {
+            focusGuardTargetIdRef.current = ROUND_STATUS_BANNER_ID;
+            loadFailure.retry();
+          }}
+          isRetrying={loadFailure.isRetrying}
+          describedBy={loadFailureId}
+          className="mt-3"
+        />
+      </div>
+    );
   }
 
   const detail = detailQuery.data;
