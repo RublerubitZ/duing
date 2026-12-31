@@ -26,7 +26,7 @@ type Props = {
 export function ThisWeekSection({ isLatestWeek, latestWeek, currentMonday, todayIso, onBackToLatest }: Props) {
   if (!isLatestWeek) {
     return (
-      <section id="this-week" aria-label="이번 주 챙길 것" className="no-print card mt-6 scroll-mt-16 p-5 md:scroll-mt-6">
+      <section id="this-week" aria-label="이번 주 챙길 것" className="no-print card mt-6 scroll-mt-16 p-5 md:scroll-mt-6 max-md:[@media_screen]:mt-0 max-md:[@media_screen]:p-4">
         <p className="break-keep text-sm text-charcoal-2">
           {`이번 주 일정은 지난주(${screenWeekRange(latestWeek, todayIso, false)})를 볼 때 함께 보여요.`}
         </p>
@@ -49,7 +49,7 @@ function ThisWeekContent({ latestWeek, currentMonday, todayIso }: { latestWeek: 
       id="this-week"
       aria-labelledby="this-week-heading"
       // 바로가기 대상 — 모바일 상단 고정 바 아래로 제목이 깔리지 않게 scroll-margin 을 둔다(콘솔 관례, paginationScroll.ts).
-      className="card mt-6 scroll-mt-16 p-5 md:scroll-mt-6 print:mt-0 print:break-before-page print:border-0 print:p-0 print:shadow-none"
+      className="card mt-6 scroll-mt-16 p-5 md:scroll-mt-6 max-md:[@media_screen]:mt-0 max-md:[@media_screen]:p-4 print:mt-0 print:break-before-page print:border-0 print:p-0 print:shadow-none"
     >
       <h2 id="this-week-heading" className="text-base font-semibold text-ink">이번 주 챙길 것</h2>
       {closing ? (

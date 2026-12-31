@@ -22,6 +22,7 @@ import com.duing.domain.recruitment.entity.Recruitment;
 import com.duing.domain.user.entity.User;
 import io.restassured.RestAssured;
 import io.restassured.http.ContentType;
+import io.restassured.response.ValidatableResponse;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
@@ -231,6 +232,138 @@ class LeaderInterviewSlotControllerTest extends InterviewControllerTestSupport {
                 .then().statusCode(HttpStatus.NOT_FOUND.value());
     }
 
+    // ── 같은 시간 중복 거절 ──────────────────────────────────────────────────
+
+    @Test
+    @DisplayName("응답을 받지 못해 같은 요청을 다시 보내면 409 이고 면접 시간은 한 벌만 남는다")
+    void resendingSameRequestIsRejected() {
+        InterviewRound round = saveRound(RoundStatus.DRAFT, LocalDateTime.now().plusDays(7));
+        List<Map<String, Object>> slots = List.of(
+                slotItem("2027-01-05T18:00:00", "2027-01-05T18:30:00", 1),
+                slotItem("2027-01-05T18:30:00", "2027-01-05T19:00:00", 1));
+
+        postSlots(round, slots).statusCode(HttpStatus.CREATED.value());
+        postSlots(round, slots).statusCode(HttpStatus.CONFLICT.value())
+                .body("message", equalTo("같은 면접 시간은 한 번만 만들 수 있습니다: 1월 5일 18:00 ~ 18:30 외 1개"));
+
+        assertThat(interviewSlotRepository.countByRoundId(round.getId())).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("이미 있는 시간이 하나라도 섞이면 요청 전체가 409 이고 새 시간도 만들어지지 않는다")
+    void oneExistingTimeRejectsWholeRequest() {
+        InterviewRound round = saveRound(RoundStatus.DRAFT, LocalDateTime.now().plusDays(7));
+        saveSlot(round, "2027-01-05T18:00:00");
+
+        postSlots(round, List.of(
+                slotItem("2027-01-05T17:30:00", "2027-01-05T18:00:00", 1),
+                slotItem("2027-01-05T18:00:00", "2027-01-05T18:30:00", 3)))
+                .statusCode(HttpStatus.CONFLICT.value())
+                .body("message", equalTo("같은 면접 시간은 한 번만 만들 수 있습니다: 1월 5일 18:00 ~ 18:30"));
+
+        assertThat(interviewSlotRepository.countByRoundId(round.getId())).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("한 요청 안에 같은 시간이 두 번 들어 있으면 409 이고 아무것도 만들어지지 않는다")
+    void sameTimeTwiceInOneRequestIsRejected() {
+        InterviewRound round = saveRound(RoundStatus.DRAFT, LocalDateTime.now().plusDays(7));
+
+        postSlots(round, List.of(
+                slotItem("2027-01-05T18:00:00", "2027-01-05T18:30:00", 1),
+                slotItem("2027-01-05T18:00:00", "2027-01-05T18:30:00", 2)))
+                .statusCode(HttpStatus.CONFLICT.value())
+                .body("message", equalTo("같은 면접 시간은 한 번만 만들 수 있습니다: 1월 5일 18:00 ~ 18:30"));
+
+        assertThat(interviewSlotRepository.countByRoundId(round.getId())).isZero();
+    }
+
+    @Test
+    @DisplayName("겹친 시간이 셋이면 가장 이른 시간과 '외 2개'로 알린다 — 같은 시간은 여러 번 보내도 하나로 센다")
+    void duplicateMessageShowsEarliestTimeAndRestCount() {
+        InterviewRound round = saveRound(RoundStatus.DRAFT, LocalDateTime.now().plusDays(7));
+        saveSlot(round, "2027-01-06T09:00:00");
+        saveSlot(round, "2027-01-05T18:00:00");
+        saveSlot(round, "2027-01-05T18:30:00");
+
+        postSlots(round, List.of(
+                slotItem("2027-01-06T09:00:00", "2027-01-06T09:30:00", 1),
+                slotItem("2027-01-05T18:30:00", "2027-01-05T19:00:00", 1),
+                slotItem("2027-01-05T18:30:00", "2027-01-05T19:00:00", 1),
+                slotItem("2027-01-05T18:00:00", "2027-01-05T18:30:00", 1)))
+                .statusCode(HttpStatus.CONFLICT.value())
+                .body("message", equalTo("같은 면접 시간은 한 번만 만들 수 있습니다: 1월 5일 18:00 ~ 18:30 외 2개"));
+    }
+
+    @Test
+    @DisplayName("중복으로 거절되면 가능 슬롯이 없다던 멤버는 복귀하지 않고 재알림도 가지 않는다")
+    void rejectedDuplicateDoesNotReinvite() {
+        InterviewRound round = saveRound(RoundStatus.COLLECTING, LocalDateTime.now().plusDays(3));
+        saveSlot(round, "2027-01-05T18:00:00");
+        Application stuck = saveInterviewPendingApplication(recruitment, "중복거절가능없음");
+        InterviewRoundMember stuckMember = saveMemberWithStatus(round, stuck, RoundMemberStatus.NO_AVAILABLE_SLOT, "주말만 가능");
+
+        postSlots(round, List.of(slotItem("2027-01-05T18:00:00", "2027-01-05T18:30:00", 1)))
+                .statusCode(HttpStatus.CONFLICT.value());
+
+        InterviewRoundMember unchanged = interviewRoundMemberRepository.findById(stuckMember.getId()).orElseThrow();
+        assertThat(unchanged.getStatus()).isEqualTo(RoundMemberStatus.NO_AVAILABLE_SLOT);
+        assertThat(unchanged.getAlternativeAvailabilityText()).isEqualTo("주말만 가능");
+        assertThat(interviewRoundRepository.findById(round.getId()).orElseThrow().getRequestSequence()).isZero();
+        assertThat(notificationRepository.existsByUserIdAndDedupKey(stuck.getUser().getId(),
+                "INTERVIEW_AVAILABILITY_REQUESTED:r=" + round.getId() + ":a=" + stuck.getId() + ":q=1")).isFalse();
+    }
+
+    @Test
+    @DisplayName("시간 앞뒤가 뒤바뀐 항목이 있으면 중복보다 먼저 400 으로 거절한다")
+    void invalidTimeIsReportedBeforeDuplicate() {
+        InterviewRound round = saveRound(RoundStatus.DRAFT, LocalDateTime.now().plusDays(7));
+        saveSlot(round, "2027-01-05T18:00:00");
+
+        postSlots(round, List.of(
+                slotItem("2027-01-05T18:00:00", "2027-01-05T18:30:00", 1),
+                slotItem("2027-01-05T20:00:00", "2027-01-05T19:00:00", 1)))
+                .statusCode(HttpStatus.BAD_REQUEST.value());
+    }
+
+    @Test
+    @DisplayName("시작이 같아도 끝이 다르면 다른 시간이라 만들 수 있다")
+    void sameStartWithDifferentEndIsAllowed() {
+        InterviewRound round = saveRound(RoundStatus.DRAFT, LocalDateTime.now().plusDays(7));
+        saveSlot(round, "2027-01-05T18:00:00");
+
+        postSlots(round, List.of(slotItem("2027-01-05T18:00:00", "2027-01-05T19:00:00", 1)))
+                .statusCode(HttpStatus.CREATED.value());
+
+        assertThat(interviewSlotRepository.countByRoundId(round.getId())).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("다른 라운드에 있는 시간은 이 라운드에도 만들 수 있다")
+    void sameTimeInAnotherRoundIsAllowed() {
+        saveSlot(saveRound(RoundStatus.SCHEDULED, LocalDateTime.now().minusDays(1)), "2027-01-05T18:00:00");
+        InterviewRound round = saveRound(RoundStatus.DRAFT, LocalDateTime.now().plusDays(7));
+
+        postSlots(round, List.of(slotItem("2027-01-05T18:00:00", "2027-01-05T18:30:00", 1)))
+                .statusCode(HttpStatus.CREATED.value());
+    }
+
+    @Test
+    @DisplayName("지운 면접 시간은 같은 시간으로 다시 만들 수 있다")
+    void deletedTimeCanBeCreatedAgain() {
+        InterviewRound round = saveRound(RoundStatus.DRAFT, LocalDateTime.now().plusDays(7));
+        InterviewSlot slot = saveSlot(round, "2027-01-05T18:00:00");
+        RestAssured.given()
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + leaderToken)
+                .when().delete(SLOT_PATH, slot.getId())
+                .then().statusCode(HttpStatus.NO_CONTENT.value());
+
+        postSlots(round, List.of(slotItem("2027-01-05T18:00:00", "2027-01-05T18:30:00", 1)))
+                .statusCode(HttpStatus.CREATED.value());
+
+        assertThat(interviewSlotRepository.countByRoundId(round.getId())).isEqualTo(1);
+    }
+
     // ── 수정 ─────────────────────────────────────────────────────────────────
 
     @Test
@@ -397,6 +530,15 @@ class LeaderInterviewSlotControllerTest extends InterviewControllerTestSupport {
     }
 
     // ── 헬퍼 ─────────────────────────────────────────────────────────────────
+
+    private ValidatableResponse postSlots(InterviewRound round, List<Map<String, Object>> slots) {
+        return RestAssured.given()
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + leaderToken)
+                .contentType(ContentType.JSON)
+                .body(Map.of("slots", slots))
+                .when().post(CREATE_SLOTS_PATH, round.getId())
+                .then();
+    }
 
     private Map<String, Object> slotItem(String start, String end, int capacity) {
         return Map.of("startTime", start, "endTime", end, "capacity", capacity);

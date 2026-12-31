@@ -9,11 +9,11 @@ import { cn } from '@/app/_lib/cn';
 import { clubMemberRoleLabel } from '@/app/_lib/clubMemberRoleLabel';
 import { ArrowRight } from '@/components/duing/Icon';
 import { ClubLogo } from '@/app/_components/ClubLogo';
+import { ListLoadError } from '@/app/_components/ListLoadError';
 import { ListRowsSkeleton } from '@/components/loading/Skeleton';
 import { useRetrySuccessFocus } from '@/app/_lib/useRetrySuccessFocus';
 
 import { LeaveClubDialog } from './LeaveClubDialog';
-import { ListLoadError } from './ListLoadError';
 import { SectionHeader } from './SectionHeader';
 
 /**
@@ -43,17 +43,17 @@ function MemberQuickLinks({ club }: { club: MyClubSummary }) {
     <>
       <Link
         href={`/clubs/${club.clubId}/member/notices`}
-        className="btn btn-ghost btn-sm"
+        className="btn btn-ghost btn-sm tap-44"
         aria-label={`${club.clubName} 공지`}
       >
         공지
       </Link>
-      <Link href="/me/fees" className="btn btn-ghost btn-sm" aria-label={`${club.clubName} 회비`}>
+      <Link href="/me/fees" className="btn btn-ghost btn-sm tap-44" aria-label={`${club.clubName} 회비`}>
         회비
       </Link>
       <Link
         href={`/clubs/${club.clubId}/member/events`}
-        className="btn btn-ghost btn-sm"
+        className="btn btn-ghost btn-sm tap-44"
         aria-label={`${club.clubName} 일정`}
       >
         일정
@@ -158,7 +158,7 @@ export function SectionMyClubs({ myClubs, isPending = false, onRetry, isRetrying
                       <MemberQuickLinks club={club} />
                       <Link
                         href={`/manage?clubId=${club.clubId}`}
-                        className="btn btn-primary btn-sm"
+                        className="btn btn-primary btn-sm tap-44"
                         title="동아리 운영자 콘솔로 이동"
                       >
                         관리
@@ -171,7 +171,7 @@ export function SectionMyClubs({ myClubs, isPending = false, onRetry, isRetrying
                       <button
                         type="button"
                         onClick={() => setLeaveTarget(club)}
-                        className="btn btn-sm btn-danger-quiet"
+                        className="btn btn-sm tap-44 btn-danger-quiet"
                         aria-label={`${club.clubName} 탈퇴`}
                       >
                         탈퇴

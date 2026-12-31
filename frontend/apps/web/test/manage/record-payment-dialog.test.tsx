@@ -32,6 +32,10 @@ const { MockApiError } = vi.hoisted(() => {
 });
 vi.mock('@duing/api', () => ({ ApiError: MockApiError }));
 
+vi.mock('@/app/_lib/useGuardedRouter', () => ({
+  useGuardedRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+}));
+
 import { RecordPaymentDialog } from '@/app/manage/clubs/[clubId]/fees/_components/RecordPaymentDialog';
 
 const buildBill = (over: Partial<Record<string, unknown>> = {}) => ({

@@ -12,6 +12,7 @@ import { ButtonSpinner } from '@/components/loading/Spinner';
 import { CollegeSelect } from '@/app/_components/CollegeSelect';
 import { GradeSelect } from '@/app/_components/GradeSelect';
 import { useToast } from '@/app/_components/toast/ToastProvider';
+import { useFormModalClose } from '@/app/_lib/useFormModalClose';
 
 type Props = {
   open: boolean;
@@ -26,8 +27,12 @@ type Props = {
   currentMajor?: string;
 };
 
-export function ProfileEditDialog({
-  open,
+/** 부르는 화면이 닫힌 채로도 그려 둔다 — 닫기 훅은 창을 연 주소를 처음 그릴 때 읽으므로 여는 순간에 마운트한다. */
+export function ProfileEditDialog({ open, ...openedProps }: Props) {
+  return open ? <OpenedProfileEditDialog {...openedProps} /> : null;
+}
+
+function OpenedProfileEditDialog({
   onClose,
   onSaved,
   currentName,
@@ -35,7 +40,7 @@ export function ProfileEditDialog({
   gradeFromSuggestion,
   currentCollege,
   currentMajor,
-}: Props) {
+}: Omit<Props, 'open'>) {
   const { addToast } = useToast();
   const updateMutation = useUpdateProfileMutation();
   const gradeHintId = useId();
@@ -46,16 +51,25 @@ export function ProfileEditDialog({
   const [error, setError] = useState<string | null>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
 
-  // 열릴 때마다 현재 값으로 초기화한다. college 부재 시 '' 로 시드한다.
+  // 열린 동안 현재 값이 바뀌면 그 값으로 다시 채운다. college 부재 시 '' 로 시드한다.
   useEffect(() => {
-    if (open) {
-      setName(currentName);
-      setGrade(currentGrade);
-      setCollege(currentCollege ?? '');
-      setMajor(currentMajor ?? '');
-      setError(null);
-    }
-  }, [open, currentName, currentGrade, currentCollege, currentMajor]);
+    setName(currentName);
+    setGrade(currentGrade);
+    setCollege(currentCollege ?? '');
+    setMajor(currentMajor ?? '');
+    setError(null);
+  }, [currentName, currentGrade, currentCollege, currentMajor]);
+
+  const { requestClose, closeDialogs } = useFormModalClose({
+    isDirty:
+      name !== currentName ||
+      grade !== currentGrade ||
+      college !== (currentCollege ?? '') ||
+      major !== (currentMajor ?? ''),
+    isSaving: updateMutation.isPending,
+    onClose,
+    isRadixDialog: true,
+  });
 
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
@@ -115,9 +129,9 @@ export function ProfileEditDialog({
 
   return (
     <Dialog
-      open={open}
+      open
       onOpenChange={(next) => {
-        if (!next) onClose();
+        if (!next) requestClose();
       }}
     >
       {/* 별도 설명 문구가 없는 폼 다이얼로그 — Description 연결을 명시적으로 해제한다(Radix a11y 경고 억제).
@@ -180,18 +194,19 @@ export function ProfileEditDialog({
           <div className="flex justify-end gap-2 pt-1">
             <button
               type="button"
-              onClick={onClose}
+              onClick={requestClose}
               disabled={updateMutation.isPending}
-              className="btn btn-ghost btn-sm"
+              className="btn btn-ghost btn-sm tap-44"
             >
               취소
             </button>
-            <button type="submit" disabled={updateMutation.isPending} className="btn btn-primary btn-sm">
+            <button type="submit" disabled={updateMutation.isPending} className="btn btn-primary btn-sm tap-44">
               {updateMutation.isPending && <ButtonSpinner />}저장
             </button>
           </div>
           <span role="status" className="sr-only">{updateMutation.isPending ? '프로필 저장 중' : null}</span>
         </form>
+        {closeDialogs}
       </DialogContent>
     </Dialog>
   );

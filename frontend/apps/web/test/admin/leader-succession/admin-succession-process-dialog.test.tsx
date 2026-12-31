@@ -5,6 +5,12 @@ import type { AdminSuccessionDetail } from '@duing/types';
 
 import { AdminSuccessionProcessDialog } from '@/app/admin/leader-succession/_components/AdminSuccessionProcessDialog';
 
+import { describeUnsavedClose } from '../../shared/describeUnsavedClose';
+
+vi.mock('@/app/_lib/useGuardedRouter', () => ({
+  useGuardedRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+}));
+
 const NOTE_VISIBILITY_HINT = '요청한 임원에게 그대로 보여요. 거절이면 사유를 적어 주세요.';
 
 function makeDetail(overrides: Partial<AdminSuccessionDetail> = {}): AdminSuccessionDetail {
@@ -43,5 +49,16 @@ describe('승계 요청 처리 다이얼로그', () => {
 
     expect(screen.getByText(NOTE_VISIBILITY_HINT)).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: /처리 메모/ })).not.toHaveAccessibleName(/그대로 보여요/);
+  });
+});
+
+describe('승계 요청 처리 메모', () => {
+  describeUnsavedClose({
+    renderWindow: ({ isPending, onClose, onDone }) => (
+      <AdminSuccessionProcessDialog {...props} isPending={isPending} onConfirm={onDone} onCancel={onClose} />
+    ),
+    inputName: /처리 메모/,
+    closeButtonName: '취소',
+    submit: (user) => user.click(screen.getByRole('button', { name: '승인으로 처리' })),
   });
 });

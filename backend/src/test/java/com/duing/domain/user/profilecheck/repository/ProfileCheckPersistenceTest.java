@@ -58,7 +58,7 @@ class ProfileCheckPersistenceTest extends IntegrationTestBase {
         assertThat(setting.isEnabled()).isFalse();
         assertThat(setting.recordedSemester()).isEmpty();
         assertThat(setting.getTitle()).isEqualTo("새 학기, 내 정보를 확인해 주세요.");
-        assertThat(setting.getMessage()).startsWith("새 학기가 시작되었습니다!\n\n현재 등록된 학년과");
+        assertThat(setting.getMessage()).startsWith("새 학기를 맞아 정보를 확인해 주세요.\n\n현재 등록된 학년과");
         assertThat(setting.getCreatedBy()).isEqualTo(firstAdmin.getId());
         assertThat(setting.getUpdatedBy()).isEqualTo(firstAdmin.getId());
         assertThat(setting.getCreatedAt()).isNotNull();

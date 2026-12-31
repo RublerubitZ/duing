@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useMemo, useState, type RefObject } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react';
 import Link from 'next/link';
 
 import {
@@ -10,8 +10,8 @@ import {
 } from '@duing/hooks';
 import type { BillSearchParams, ClubMember, FeeBill, FeeStatus } from '@duing/types';
 
-import { useBackDismiss } from '@/app/_lib/backDismiss';
 import { cn } from '@/app/_lib/cn';
+import { ConfirmDialog } from '@/app/_components/ConfirmDialog';
 import { useToast } from '@/app/_components/toast/ToastProvider';
 
 import { feeStatusChip, feeStatusLabel, formatWon } from '@/app/_lib/feeLabels';
@@ -26,13 +26,12 @@ import { BillCard, type BillItemProps } from './BillCard';
 import { RecordPaymentDialog } from './RecordPaymentDialog';
 import { PaymentHistory } from './PaymentHistory';
 import { LoadingGate } from '@/components/loading/LoadingGate';
-import { ButtonSpinner } from '@/components/loading/Spinner';
 
 type BillListProps = {
   clubId: number;
   /** 처음 상태 필터 — 운영진 홈 회비 연체 행은 OVERDUE 로 연다. 없으면 전체. */
   initialStatusFilter?: FeeStatus | '';
-  /** 다시 시도가 성공해 누른 버튼이 사라지면 포커스를 받을 화면 제목(#1776). */
+  /** 다시 시도가 성공해 누른 버튼이 사라지거나(#1776) 청구 취소를 보낸 뒤 포커스를 받을 화면 제목. */
   headingRef?: RefObject<HTMLHeadingElement | null>;
 };
 
@@ -335,6 +334,7 @@ export function BillList({ clubId, initialStatusFilter = '', headingRef }: BillL
           clubId={clubId}
           bill={cancelTarget}
           memberName={memberLabel(cancelTarget.userId)}
+          headingRef={headingRef}
           onClose={() => setCancelTarget(null)}
         />
       )}
@@ -455,15 +455,18 @@ type CancelBillConfirmProps = {
   clubId: number;
   bill: FeeBill;
   memberName: string;
+  headingRef?: RefObject<HTMLHeadingElement | null>;
   onClose: () => void;
 };
 
-function CancelBillConfirm({ clubId, bill, memberName, onClose }: CancelBillConfirmProps) {
-  useBackDismiss(true, onClose);
+function CancelBillConfirm({ clubId, bill, memberName, headingRef, onClose }: CancelBillConfirmProps) {
   const cancelBill = useCancelBillMutation(clubId);
   const { addToast } = useToast();
+  // 보낸 뒤 닫히면 누른 버튼은 곧 없어지거나 잠긴다 — 초점을 화면 제목으로 보낸다.
+  const isRequestedRef = useRef(false);
 
   const confirmCancel = () => {
+    isRequestedRef.current = true;
     cancelBill.mutate(bill.id, {
       onSuccess: () => {
         addToast('청구를 취소했습니다.');
@@ -479,42 +482,28 @@ function CancelBillConfirm({ clubId, bill, memberName, onClose }: CancelBillConf
   };
 
   return (
-    <div
-      className="fixed inset-0 z-[70] grid place-items-center bg-black/40 px-4 max-md:!mt-0"
-      role="presentation"
-    >
-      <div
-        role="alertdialog"
-        aria-modal="true"
-        aria-label="청구 취소 확인"
-        className="w-full max-w-sm rounded-xl bg-paper p-5 shadow-3"
-      >
-        <h2 className="text-base font-bold text-ink">청구 취소</h2>
-        <p className="mt-2 text-sm text-charcoal-2">
+    <ConfirmDialog
+      open
+      title="청구 취소"
+      description={
+        <>
           <span className="font-medium text-ink">{memberName}</span> 의{' '}
           <span className="font-medium text-ink">{bill.billingPeriod}</span> 청구를 취소할까요?
           취소된 청구는 목록에 남으며 같은 회차로 다시 발행할 수 있습니다.
-        </p>
-        <div className="mt-4 flex gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={cancelBill.isPending}
-            className="flex-1 rounded-md border border-line py-2.5 text-sm font-semibold text-charcoal-2 transition-colors hover:bg-graysoft disabled:opacity-50 max-md:min-h-11"
-          >
-            닫기
-          </button>
-          <button
-            type="button"
-            onClick={confirmCancel}
-            disabled={cancelBill.isPending}
-            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-md bg-danger py-2.5 text-sm font-semibold text-paper transition-colors hover:bg-danger-hover disabled:opacity-50 max-md:min-h-11"
-          >
-            {cancelBill.isPending && <ButtonSpinner />}청구 취소
-          </button>
-        </div>
-      </div>
-    </div>
+        </>
+      }
+      confirmLabel="청구 취소"
+      cancelLabel="닫기"
+      isPending={cancelBill.isPending}
+      busyLabel="청구 취소 중"
+      onCloseAutoFocus={(event) => {
+        if (!isRequestedRef.current) return;
+        event.preventDefault();
+        headingRef?.current?.focus({ preventScroll: true });
+      }}
+      onConfirm={confirmCancel}
+      onCancel={onClose}
+    />
   );
 }
 

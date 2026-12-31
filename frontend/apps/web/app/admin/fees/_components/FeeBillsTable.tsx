@@ -4,8 +4,9 @@ import { useEffect, useState } from 'react';
 
 import { useAdminFeeBillsQuery } from '@duing/hooks';
 import { formatDateTimeKst } from '@duing/hooks/datetime';
-import type { AdminFeeBillFilter, AdminFeePeriodParams } from '@duing/types';
+import type { AdminFeeBillFilter, AdminFeeBillRow, AdminFeePeriodParams } from '@duing/types';
 
+import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
 import { Pagination } from '@/components/Pagination';
 import { ListRowsSkeleton } from '@/components/loading/Skeleton';
 import { ConsoleCard } from '../../_components/ConsoleCard';
@@ -26,7 +27,7 @@ const FILTER_OPTIONS: { label: string; value?: AdminFeeBillFilter }[] = [
 ];
 
 const inputCls =
-  'w-full rounded-md border border-field bg-paper px-3 py-2 text-sm text-charcoal transition-colors placeholder:text-charcoal-3 focus-visible:border-ink focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring';
+  'w-full rounded-md border border-field bg-paper px-3 py-2 text-sm text-charcoal transition-colors placeholder:text-charcoal-3 focus-visible:border-ink focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring max-md:min-h-11';
 
 /**
  * 청구 탭(스펙 §8.3). 필터·페이지는 이 탭 안의 상태다 — 주소에는 기간과 탭만 싣는다.
@@ -42,6 +43,7 @@ export function FeeBillsTable({
   const [filter, setFilter] = useState<AdminFeeBillFilter | undefined>(undefined);
   const [input, setInput] = useState('');
   const [page, setPage] = useState(0);
+  const isBelowMd = useIsBelowMd();
 
   const debouncedQuery = useDebouncedValue(input.trim(), 300);
   const billsQuery = useAdminFeeBillsQuery(clubId, {
@@ -111,71 +113,75 @@ export function FeeBillsTable({
               />
             </ConsoleCard>
           ) : (
-            <ConsoleCard>
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[1020px] text-[13px]">
-                  <thead className="bg-graysoft text-charcoal-2">
-                    <tr>
-                      <Th>회원</Th>
-                      <Th>학번</Th>
-                      <Th align="right">기수</Th>
-                      <Th>회차</Th>
-                      <Th>정책</Th>
-                      <Th align="right">금액</Th>
-                      <Th align="right">납부액</Th>
-                      <Th>상태</Th>
-                      <Th>생성일</Th>
-                      <Th>마감일</Th>
-                      <Th>납부일</Th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {bills.map((bill) => {
-                      const badge = feeBillStatusBadge(bill.status, bill.overdue);
-                      return (
-                        <tr key={bill.billId} className="border-t border-line">
-                          {/* 탈퇴 회원은 이름·학번·기수만 지워진다 — 청구 기록 자체는 감사 대상이라 남는다. */}
-                          <Td>
-                            <span className="font-semibold text-charcoal">
-                              {bill.userName ?? '탈퇴 회원'}
-                            </span>
-                          </Td>
-                          <Td>{bill.studentId ?? '—'}</Td>
-                          <Td align="right">{bill.generation ?? '—'}</Td>
-                          <Td>{bill.billingPeriod}</Td>
-                          <Td>
-                            {bill.policyName ?? (
-                              <span className="text-charcoal-3">삭제된 정책</span>
-                            )}
-                          </Td>
-                          <Td align="right">{formatFeeAmount(bill.amount)}</Td>
-                          <Td align="right">{formatFeeAmount(bill.paidAmount)}</Td>
-                          <Td>
-                            <span
-                              className={`inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-[11.5px] font-semibold ${badge.className}`}
-                            >
-                              {badge.label}
-                            </span>
-                          </Td>
-                          <Td>
-                            <span className="whitespace-nowrap text-charcoal-3">
-                              {formatDateTimeKst(bill.createdAt)}
-                            </span>
-                          </Td>
-                          <Td>
-                            <span className="whitespace-nowrap text-charcoal-3">{bill.dueDate}</span>
-                          </Td>
-                          <Td>
-                            <span className="whitespace-nowrap text-charcoal-3">
-                              {bill.lastPaidAt === null ? '—' : formatDateTimeKst(bill.lastPaidAt)}
-                            </span>
-                          </Td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+            <ConsoleCard className="max-md:rounded-lg">
+              {isBelowMd ? (
+                <BillRows bills={bills} />
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[1020px] text-[13px]">
+                    <thead className="bg-graysoft text-charcoal-2">
+                      <tr>
+                        <Th>회원</Th>
+                        <Th>학번</Th>
+                        <Th align="right">기수</Th>
+                        <Th>회차</Th>
+                        <Th>정책</Th>
+                        <Th align="right">금액</Th>
+                        <Th align="right">납부액</Th>
+                        <Th>상태</Th>
+                        <Th>생성일</Th>
+                        <Th>마감일</Th>
+                        <Th>납부일</Th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {bills.map((bill) => {
+                        const badge = feeBillStatusBadge(bill.status, bill.overdue);
+                        return (
+                          <tr key={bill.billId} className="border-t border-line">
+                            {/* 탈퇴 회원은 이름·학번·기수만 지워진다 — 청구 기록 자체는 감사 대상이라 남는다. */}
+                            <Td>
+                              <span className="font-semibold text-charcoal">
+                                {bill.userName ?? '탈퇴 회원'}
+                              </span>
+                            </Td>
+                            <Td>{bill.studentId ?? '—'}</Td>
+                            <Td align="right">{bill.generation ?? '—'}</Td>
+                            <Td>{bill.billingPeriod}</Td>
+                            <Td>
+                              {bill.policyName ?? (
+                                <span className="text-charcoal-3">삭제된 정책</span>
+                              )}
+                            </Td>
+                            <Td align="right">{formatFeeAmount(bill.amount)}</Td>
+                            <Td align="right">{formatFeeAmount(bill.paidAmount)}</Td>
+                            <Td>
+                              <span
+                                className={`inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-[11.5px] font-semibold ${badge.className}`}
+                              >
+                                {badge.label}
+                              </span>
+                            </Td>
+                            <Td>
+                              <span className="whitespace-nowrap text-charcoal-3">
+                                {formatDateTimeKst(bill.createdAt)}
+                              </span>
+                            </Td>
+                            <Td>
+                              <span className="whitespace-nowrap text-charcoal-3">{bill.dueDate}</span>
+                            </Td>
+                            <Td>
+                              <span className="whitespace-nowrap text-charcoal-3">
+                                {bill.lastPaidAt === null ? '—' : formatDateTimeKst(bill.lastPaidAt)}
+                              </span>
+                            </Td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
               <Pagination
                 page={page}
                 totalPages={billsQuery.data?.totalPages ?? 0}
@@ -183,13 +189,57 @@ export function FeeBillsTable({
                 ariaLabel="청구 내역 페이지"
                 totalElements={billsQuery.data?.totalElements}
                 pageSize={PAGE_SIZE}
-                className="py-3"
+                className="py-3 max-md:flex-wrap max-md:px-4"
               />
             </ConsoleCard>
           )}
         </div>
       )}
     </div>
+  );
+}
+
+/** 모바일(768px 미만) 청구 목록 — 표의 열 열한 개를 한 줄에 모두 적는다. */
+function BillRows({ bills }: { bills: AdminFeeBillRow[] }) {
+  return (
+    <ul className="text-[13px] tabular-nums text-charcoal-2">
+      {bills.map((bill) => {
+        const badge = feeBillStatusBadge(bill.status, bill.overdue);
+        const memberMeta = [bill.studentId, bill.generation !== null && `${bill.generation}기`]
+          .filter(Boolean)
+          .join(' · ');
+        return (
+          <li
+            key={bill.billId}
+            className="break-keep border-t border-line px-4 py-3 [overflow-wrap:anywhere] first:border-t-0"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <p className="min-w-0">
+                <span className="text-[15px] font-semibold text-ink-deep">
+                  {bill.userName ?? '탈퇴 회원'}
+                </span>{' '}
+                <span className="text-xs text-charcoal-3">{memberMeta}</span>
+              </p>
+              <span
+                className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${badge.className}`}
+              >
+                {badge.label}
+              </span>
+            </div>
+            <p className="mt-0.5">
+              {bill.billingPeriod} · {bill.policyName ?? '삭제된 정책'}
+            </p>
+            <p className="mt-0.5 text-charcoal">
+              금액 {formatFeeAmount(bill.amount)}원 · 납부액 {formatFeeAmount(bill.paidAmount)}원
+            </p>
+            <p className="mt-0.5 text-xs text-charcoal-3">
+              생성 {formatDateTimeKst(bill.createdAt)} · 마감 {bill.dueDate} ·{' '}
+              {bill.lastPaidAt === null ? '납부 없음' : `납부 ${formatDateTimeKst(bill.lastPaidAt)}`}
+            </p>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 

@@ -86,7 +86,7 @@ class ApplicationEligibilityControllerTest extends IntegrationTestBase {
     }
 
     @Test
-    @DisplayName("이미 지원한 모집의 사전 확인은 409 와 중복 지원 안내를 반환한다")
+    @DisplayName("이미 지원한 모집의 사전 확인은 409 + APPLICATION_ALREADY_SUBMITTED 와 중복 지원 안내를 반환한다")
     void alreadyAppliedRecruitmentReturnsConflict() {
         Club club = saveActiveClub("중복동아리");
         Recruitment recruitment = saveOpenRecruitment(club, "중복모집");
@@ -98,6 +98,7 @@ class ApplicationEligibilityControllerTest extends IntegrationTestBase {
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + applicantToken)
                 .when().get("/api/v1/recruitments/{recruitmentId}/applications/eligibility", recruitment.getId())
                 .then().statusCode(HttpStatus.CONFLICT.value())
+                .body("code", equalTo("APPLICATION_ALREADY_SUBMITTED"))
                 .body("message", equalTo("이미 지원한 모집 공고입니다."));
     }
 

@@ -23,11 +23,12 @@ public class ApplicationDomainException extends ApplicationException {
         }
     }
 
+    /** FE 지원서 화면이 code 로 '내 지원서 보기' 링크를 띄운다 — 이미 소속(AlreadyClubMemberException)도 409 라 상태로는 못 가른다. */
     public static class DuplicateApplicationException extends ApplicationDomainException {
         private static final String MESSAGE = "이미 지원한 모집 공고입니다.";
 
         public DuplicateApplicationException() {
-            super(MESSAGE, HttpStatus.CONFLICT);
+            super(MESSAGE, HttpStatus.CONFLICT, "APPLICATION_ALREADY_SUBMITTED");
         }
     }
 

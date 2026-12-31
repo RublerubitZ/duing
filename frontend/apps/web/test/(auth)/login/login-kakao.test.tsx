@@ -108,9 +108,9 @@ function recordStudentIdFocus() {
   };
 }
 
-function arriveWithLinkTicket(kakaoNickname: string | null) {
+function arriveWithLinkTicket(kakaoNickname: string | null, next = '/apply/3') {
   saveKakaoLinkTicket({ linkTicket: 'ticket-1', kakaoNickname });
-  mockSearchParams = new URLSearchParams('kakao=link&next=%2Fapply%2F3');
+  mockSearchParams = new URLSearchParams({ kakao: 'link', next });
 }
 
 describe('로그인 화면의 카카오 버튼', () => {
@@ -194,7 +194,7 @@ describe('로그인 화면에서 카카오 연결', () => {
   });
 
   it('안내가 떠 있으면 학번 칸이 안내 문장을 접근성 설명으로 가진다 — 취소 버튼 이름은 섞이지 않는다', async () => {
-    arriveWithLinkTicket('홍길동');
+    arriveWithLinkTicket('홍길동', '/me');
 
     renderLoginForm();
 
@@ -205,6 +205,22 @@ describe('로그인 화면에서 카카오 연결', () => {
         '학번과 비밀번호로 로그인하면 이 카카오 계정이 연결됩니다. 본인 카카오 계정이 맞는지 확인해 주세요. ' +
         '두잉 계정이 없다면 먼저 회원가입을 해 주세요.',
     );
+  });
+
+  it('지원서 안내와 카카오 연결 안내가 함께 보이면 학번 칸의 설명에 둘 다 들어가고, 연결을 취소하면 지원서 안내만 남는다', async () => {
+    arriveWithLinkTicket('홍길동', '/apply/12');
+    const user = userEvent.setup();
+    renderLoginForm();
+    await screen.findByRole('status');
+
+    const studentIdInput = screen.getByLabelText('학번');
+    expect(studentIdInput).toHaveAccessibleDescription(
+      /^로그인하면 지원서 작성으로 이어져요\. 카카오 계정 '홍길동'은\(는\) 아직 두잉 계정에 연결되지 않았습니다\./,
+    );
+
+    await user.click(screen.getByRole('button', { name: '카카오 연결 취소' }));
+
+    expect(studentIdInput).toHaveAccessibleDescription('로그인하면 지원서 작성으로 이어져요.');
   });
 
   it('안내 방문에서 학번 칸은 안내 설명을 가진 뒤에야 포커스를 받는다', async () => {
@@ -238,7 +254,7 @@ describe('로그인 화면에서 카카오 연결', () => {
   });
 
   it('연결을 취소하면 학번 칸의 안내 설명도 사라진다', async () => {
-    arriveWithLinkTicket('홍길동');
+    arriveWithLinkTicket('홍길동', '/me');
     const user = userEvent.setup();
     renderLoginForm();
     await screen.findByRole('status');
@@ -364,6 +380,27 @@ describe('로그인 화면에서 카카오 연결', () => {
 
     await user.click(screen.getByRole('button', { name: '계속하기' }));
     expect(hardReplaceSpy).toHaveBeenCalledWith('/apply/3');
+  });
+
+  it('연결만 실패한 화면은 이미 로그인된 상태라 지원서로 돌아갈 방문이어도 "로그인하면" 안내를 숨긴다', async () => {
+    arriveWithLinkTicket('홍길동', '/apply/12');
+    acceptLogin();
+    captureLinkRequests(() =>
+      HttpResponse.json(
+        { ok: false, data: null, message: '서버 문구', code: 'KAKAO_ACCOUNT_ALREADY_LINKED' },
+        { status: 409 },
+      ),
+    );
+    const user = userEvent.setup();
+    renderLoginForm();
+    await screen.findByText(/아직 두잉 계정에 연결되지 않았습니다/);
+    expect(screen.getByText('로그인하면 지원서 작성으로 이어져요.')).toBeInTheDocument();
+
+    await submitCredentials(user);
+
+    expect(await screen.findByRole('button', { name: '계속하기' })).toBeInTheDocument();
+    expect(screen.queryByText('로그인하면 지원서 작성으로 이어져요.')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('학번')).not.toHaveAttribute('aria-describedby');
   });
 
   it('연결 요청이 끊기면 연결하지 못했다고 단정하지 않고 설정에서 확인하라고 안내한다', async () => {

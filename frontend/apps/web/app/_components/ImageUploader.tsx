@@ -25,6 +25,8 @@ type Props = {
   dense?: boolean;
   /** floating 전용 — 미리보기 요소 클래스 오버라이드(기본은 커버용 rounded-xl + border-line). */
   previewClassName?: string;
+  /** stacked 전용 — 모바일(768px 미만)에서 미리보기를 112px 로 줄이고 버튼을 옆에 둔다. */
+  compactOnMobile?: boolean;
   /** 올리기 시작(true)과 끝(false, 실패 포함) — 올리는 동안 보내면 이미지가 빠지는 폼이 제출을 미루는 데 쓴다. */
   onUploadingChange?: (isUploading: boolean) => void;
 };
@@ -47,6 +49,7 @@ export function ImageUploader({
   variant = 'stacked',
   dense = false,
   previewClassName,
+  compactOnMobile = false,
   onUploadingChange,
 }: Props) {
   const uploadMutation = useFileUploadMutation();
@@ -179,20 +182,40 @@ export function ImageUploader({
   }
 
   return (
-    <div className="space-y-2">
+    <div
+      className={cn(
+        'space-y-2',
+        compactOnMobile &&
+          'max-md:grid max-md:grid-cols-[112px_minmax(0,1fr)] max-md:items-center max-md:gap-x-4 max-md:space-y-0',
+      )}
+    >
       <ImageWithFallback
         src={value}
         alt={altText}
-        className={cn(ASPECT_CLASS[aspectRatio], 'rounded-xl overflow-hidden border border-line')}
+        className={cn(
+          ASPECT_CLASS[aspectRatio],
+          'rounded-xl overflow-hidden border border-line',
+          compactOnMobile && 'max-md:text-center',
+          // 빈 칸의 안내 문구는 좁은 칸 대신 버튼 위에 적는다.
+          compactOnMobile && !value && 'max-md:[&_span]:hidden',
+        )}
         emptyMessage={placeholder}
       />
-      <div className="flex gap-2">
+      <div className={cn('flex gap-2', compactOnMobile && 'max-md:flex-wrap')}>
         {fileInput}
+        {compactOnMobile && !value && (
+          <span aria-hidden className="basis-full break-keep text-[13px] text-charcoal-2 md:hidden">
+            {placeholder}
+          </span>
+        )}
         <button
           type="button"
           onClick={() => fileInputRef.current?.click()}
           disabled={uploadMutation.isPending}
-          className="px-3 py-1.5 rounded-md bg-paper border border-line text-[13px] font-semibold hover:border-ink disabled:opacity-50"
+          className={cn(
+            'px-3 py-1.5 rounded-md bg-paper border border-line text-[13px] font-semibold hover:border-ink disabled:opacity-50',
+            compactOnMobile && 'max-md:min-h-11 max-md:px-4',
+          )}
         >
           {uploadMutation.isPending ? (
             // 파일 업로드는 장시간 작업 — 스피너 + 안내 문구를 함께 유지한다.
@@ -212,14 +235,19 @@ export function ImageUploader({
             onClick={() => onChange('')}
             // 올리는 중에 제거하면 끝난 이미지가 다시 나타난다 — floating 과 같이 막는다.
             disabled={uploadMutation.isPending}
-            className="px-3 py-1.5 rounded-md text-[13px] text-charcoal-2 hover:bg-graysoft disabled:opacity-50"
+            className={cn(
+              'px-3 py-1.5 rounded-md text-[13px] text-charcoal-2 hover:bg-graysoft disabled:opacity-50',
+              compactOnMobile && 'max-md:min-h-11 max-md:min-w-11',
+            )}
           >
             제거
           </button>
         )}
       </div>
       {displayError && (
-        <p role="alert" className="text-red-500 text-[12px]">{displayError}</p>
+        <p role="alert" className={cn('text-red-500 text-[12px]', compactOnMobile && 'max-md:col-span-2 max-md:mt-2')}>
+          {displayError}
+        </p>
       )}
     </div>
   );
