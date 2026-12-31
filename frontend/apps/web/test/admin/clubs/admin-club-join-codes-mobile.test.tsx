@@ -15,6 +15,11 @@ import type { AdminClubJoinCode } from '@duing/types';
 import { AdminClubJoinCodesTable } from '@/app/admin/clubs/[clubId]/join-codes/_components/AdminClubJoinCodesTable';
 import { ToastProvider } from '@/app/_components/toast/ToastProvider';
 
+// 닫기 확인의 이탈 가드가 useRouter 컨텍스트를 요구한다 — 단독 렌더라 스텁한다.
+vi.mock('@/app/_lib/useGuardedRouter', () => ({
+  useGuardedRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+}));
+
 /** 가입 링크 목록의 모바일(768px 미만) 카드. 데스크탑 표는 admin-club-join-codes-table.test.tsx. */
 const NOW = new Date('2026-12-29T12:00:00+09:00');
 const apiClient = createApiClient({ baseUrl: 'http://localhost:8080/api/v1' });
