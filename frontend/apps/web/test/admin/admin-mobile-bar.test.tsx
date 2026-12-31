@@ -240,6 +240,7 @@ describe('AdminMobileBar', () => {
 
   it.each<[string, Record<string, number>, string]>([
     ['/admin/facility-bookings', { facilityBooking: 4 }, '처리 대기 4건'],
+    ['/admin/recruitments', { stalePendingRecruitment: 2 }, '7일 지난 미처리 모집 2건'],
     ['/admin/inquiries', { inquiryUnanswered: 4 }, '답변할 문의 4건'],
     ['/admin/reports', { reportUnresolved: 2 }, '처리 대기 2건'],
     ['/admin/promotion-requests', { promotionRequest: 1 }, '처리 대기 1건'],

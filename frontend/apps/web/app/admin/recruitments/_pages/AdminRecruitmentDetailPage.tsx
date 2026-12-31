@@ -10,8 +10,10 @@ import { formatDateTimeKst } from '@duing/hooks/datetime';
 import type { AdminRecruitmentDetail, ForceCloseRecruitmentPayload } from '@duing/types';
 
 import { useToast } from '@/app/_components/toast/ToastProvider';
+import { cn } from '@/app/_lib/cn';
 import { recruitmentPeriodLabel, recruitmentStatusChip } from '@/app/_lib/recruitmentDisplay';
 import { toRoute } from '@/app/_lib/route';
+import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
 import { ListRowsSkeleton } from '@/components/loading/Skeleton';
 import { ConsoleCard } from '../../_components/ConsoleCard';
 import { ErrorState } from '../../_components/ErrorState';
@@ -38,6 +40,7 @@ export function AdminRecruitmentDetailPage({ recruitmentId }: Props) {
   const [isCloseDialogOpen, setIsCloseDialogOpen] = useState(false);
   const [closeErrorMessage, setCloseErrorMessage] = useState<string | null>(null);
   const { addToast } = useToast();
+  const isBelowMd = useIsBelowMd();
 
   const detailQuery = useAdminRecruitmentDetailQuery(recruitmentId);
   const forceClose = useForceCloseRecruitmentMutation();
@@ -84,18 +87,18 @@ export function AdminRecruitmentDetailPage({ recruitmentId }: Props) {
 
       {recruitment && (
         <>
-          <ConsoleCard className="p-6">
+          <ConsoleCard className="p-6 max-md:p-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
                 <p className="text-[13px] font-semibold text-charcoal-2">{recruitment.clubName}</p>
-                <h2 className="mt-1 break-keep text-[18px] font-bold text-ink-deep">
+                <h2 className="mt-1 break-keep text-[18px] font-bold text-ink-deep max-md:[overflow-wrap:anywhere]">
                   {recruitment.title}
                 </h2>
               </div>
               <StatusChip recruitment={recruitment} />
             </div>
 
-            <dl className="mt-5 grid grid-cols-1 gap-4 text-[13.5px] sm:grid-cols-2">
+            <dl className="mt-5 grid grid-cols-1 gap-4 text-[13.5px] max-md:mt-4 max-md:gap-2 md:grid-cols-2">
               <MetaRow label="지원 방식">
                 {applicationModeLabel(recruitment.applicationMode, recruitment.externalFormUrl)}
               </MetaRow>
@@ -117,14 +120,20 @@ export function AdminRecruitmentDetailPage({ recruitmentId }: Props) {
 
             {/* 강제 마감 가능 여부는 서버 상태만 본다 — 기간 경과 여부는 화면 파생값이라 판단 근거가 못 된다. */}
             {recruitment.status === 'OPEN' && (
-              <div className="mt-6">
+              <div className="mt-6 max-md:mt-4">
                 <button
                   type="button"
                   onClick={() => {
                     setCloseErrorMessage(null);
                     setIsCloseDialogOpen(true);
                   }}
-                  className="btn btn-danger btn-sm"
+                  className={cn(
+                    'btn btn-sm',
+                    // 모바일에서 확인 창을 여는 버튼은 약한 빨강, 확정만 진한 빨강이다(콘솔 공통).
+                    isBelowMd
+                      ? 'btn-danger-quiet min-h-11 w-full border border-danger/30 bg-paper'
+                      : 'btn-danger',
+                  )}
                 >
                   강제 마감
                 </button>
@@ -177,9 +186,11 @@ function ClosedViaRow({ recruitment }: { recruitment: AdminRecruitmentDetail }) 
 
 function MetaRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div>
-      <dt className="text-[12px] font-semibold text-charcoal-2">{label}</dt>
-      <dd className="mt-0.5 text-ink">{children}</dd>
+    <div className="max-md:flex max-md:gap-3">
+      <dt className="text-[12px] font-semibold text-charcoal-2 max-md:w-[72px] max-md:shrink-0 max-md:text-[13px] max-md:font-normal">
+        {label}
+      </dt>
+      <dd className="mt-0.5 min-w-0 text-ink max-md:mt-0">{children}</dd>
     </div>
   );
 }
