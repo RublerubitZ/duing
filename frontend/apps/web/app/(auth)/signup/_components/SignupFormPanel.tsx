@@ -104,7 +104,7 @@ function SignupForm() {
   return (
     <div className="flex flex-1 flex-col overflow-y-auto bg-cream">
       <nav className="flex shrink-0 items-center justify-between px-8 pt-6">
-        <Link href="/" className="flex items-center gap-1 text-sm text-charcoal-2 transition-colors hover:text-charcoal">
+        <Link href="/" className="tap-44 flex items-center gap-1 text-sm text-charcoal-2 transition-colors hover:text-charcoal">
           <IconChevronLeft />
           홈으로
         </Link>

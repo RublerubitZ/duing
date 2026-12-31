@@ -4,6 +4,9 @@ import { useDeferredValue, useMemo, useState } from 'react';
 import type { AdminCrawlGroupBy, AdminCrawlReservationGroup } from '@duing/types';
 import { useAdminCrawlReservationsQuery, useFacilityListQuery } from '@duing/hooks';
 
+import { cn } from '@/app/_lib/cn';
+import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
+import { MOBILE_PILL_CLASS, MOBILE_PILL_ROW_CLASS } from '../../_components/AdminStatusPills';
 import { ConsoleCard } from '../../_components/ConsoleCard';
 import { EmptyState } from '../../_components/EmptyState';
 import { ErrorState } from '../../_components/ErrorState';
@@ -64,8 +67,8 @@ export function FacilityCrawlTab() {
 
   return (
     <div data-pagination-anchor="" className="space-y-4 scroll-mt-16 md:scroll-mt-6">
-      <div className="flex flex-wrap items-center gap-2">
-        <div role="group" aria-label="정리 기준" className="flex rounded-lg border border-line bg-paper p-0.5">
+      <div className="flex flex-wrap items-center gap-2 max-md:grid min-[390px]:max-md:grid-cols-2">
+        <div role="group" aria-label="정리 기준" className="flex rounded-lg border border-line bg-paper p-0.5 max-md:grid max-md:grid-cols-[1fr_1fr_1.3fr] min-[390px]:max-md:col-span-2">
           {GROUP_BY_OPTIONS.map((option) => (
             <button
               key={option.value}
@@ -75,7 +78,7 @@ export function FacilityCrawlTab() {
                 setGroupBy(option.value);
                 setPage(0);
               }}
-              className={`rounded-md px-3 py-1.5 text-xs font-semibold ${
+              className={`rounded-md px-3 py-1.5 text-xs font-semibold max-md:min-h-11 max-md:px-1 max-md:text-[13px] ${
                 groupBy === option.value ? 'bg-ink text-cream' : 'text-charcoal-2 hover:bg-graysoft'
               }`}
             >
@@ -83,7 +86,14 @@ export function FacilityCrawlTab() {
             </button>
           ))}
         </div>
-        <div role="group" aria-label="조회 월" className="flex rounded-lg border border-line bg-paper p-0.5">
+        <div
+          role="group"
+          aria-label="조회 월"
+          className={cn(
+            'flex rounded-lg border border-line bg-paper p-0.5 min-[390px]:max-md:col-span-2 max-md:rounded-none max-md:border-0 max-md:bg-transparent',
+            MOBILE_PILL_ROW_CLASS,
+          )}
+        >
           {monthOptions.map((month) => (
             <button
               key={month}
@@ -93,9 +103,11 @@ export function FacilityCrawlTab() {
                 setYearMonth(month);
                 setPage(0);
               }}
-              className={`rounded-md px-3 py-1.5 text-xs font-semibold ${
-                yearMonth === month ? 'bg-ink text-cream' : 'text-charcoal-2 hover:bg-graysoft'
-              }`}
+              className={cn(
+                'rounded-md px-3 py-1.5 text-xs font-semibold max-md:rounded-full',
+                MOBILE_PILL_CLASS,
+                yearMonth === month ? 'bg-ink text-cream' : 'text-charcoal-2 hover:bg-graysoft max-md:bg-paper',
+              )}
             >
               {month === currentMonth
                 ? `이번 달 (${month})`
@@ -105,7 +117,7 @@ export function FacilityCrawlTab() {
             </button>
           ))}
         </div>
-        <label className="flex items-center gap-1.5 text-xs text-charcoal-2">
+        <label className="flex items-center gap-1.5 text-xs text-charcoal-2 max-md:min-w-0 max-md:text-[13px]">
           시설
           <select
             value={facilityId ?? ''}
@@ -113,7 +125,7 @@ export function FacilityCrawlTab() {
               setFacilityId(event.target.value === '' ? undefined : Number(event.target.value));
               setPage(0);
             }}
-            className="rounded-md border border-field bg-paper px-2 py-1.5 text-xs"
+            className="rounded-md border border-field bg-paper px-2 py-1.5 text-xs max-md:min-h-11 max-md:min-w-0 max-md:flex-1"
           >
             <option value="">전체</option>
             {(facilitiesQuery.data ?? []).map((facility) => (
@@ -132,11 +144,11 @@ export function FacilityCrawlTab() {
             setKeyword(event.target.value);
             setPage(0);
           }}
-          className="rounded-md border border-field bg-paper px-2 py-1.5 text-xs"
+          className="rounded-md border border-field bg-paper px-2 py-1.5 text-xs max-md:min-h-11 max-md:w-full max-md:min-w-0 max-md:px-3"
         />
       </div>
 
-      <ConsoleCard>
+      <ConsoleCard className="max-md:overflow-visible max-md:rounded-none max-md:bg-transparent max-md:forced-colors:border-0">
         {reservationsQuery.isPending && (
           <div className="space-y-3 p-6" aria-label="크롤 예약 불러오는 중">
             <Skeleton className="h-6 w-1/3" />
@@ -154,14 +166,14 @@ export function FacilityCrawlTab() {
           <EmptyState title="크롤 예약이 없어요" body="이 조건에 수집된 학교 예약이 없습니다." />
         )}
         {reservationsQuery.data && reservationsQuery.data.content.length > 0 && (
-          <ul className="divide-y divide-line">
+          <ul className="divide-y divide-line max-md:grid max-md:gap-2.5 max-md:divide-y-0">
             {reservationsQuery.data.content.map((group) => (
               <CrawlGroupRow key={groupKeyOf(group)} group={group} />
             ))}
           </ul>
         )}
         {reservationsQuery.data && (
-          <div className="px-[18px] pb-4">
+          <div className="px-[18px] pb-4 max-md:px-0 max-md:pb-0 max-md:pt-3">
             <p className="text-xs text-charcoal-3">총 {reservationsQuery.data.totalElements}개 그룹</p>
             <Pagination
               page={page}
@@ -184,26 +196,27 @@ function groupKeyOf(group: AdminCrawlReservationGroup): string {
 }
 
 function CrawlGroupRow({ group }: { group: AdminCrawlReservationGroup }) {
+  const isBelowMd = useIsBelowMd();
   // 동아리별·미매칭 그룹은 제목이 곧 주체라 생략하고, 시설 축 그룹에서만 행마다 주체를 보여준다(수정 3 — 맥락은 주체·시설 단위).
   const showsOrganization = group.groupType === 'FACILITY' || group.groupType === 'FACILITY_DATE';
   // 주체가 그룹으로 고정된 경우(동아리별·미매칭)는 raw 표기 변형이 접기를 가르지 않도록 키에서 주체를 뺀다.
   const contexts = foldReservationContexts(group.reservations, { subjectFixedByGroup: !showsOrganization });
   return (
-    <li className="px-5 py-4">
+    <li className="px-5 py-4 max-md:min-w-0 max-md:rounded-lg max-md:bg-paper max-md:p-4 max-md:forced-colors:border">
       <div className="flex flex-wrap items-center gap-2">
-        <p className="text-sm font-bold text-ink-deep">{group.title}</p>
+        <p className="text-sm font-bold text-ink-deep max-md:min-w-0 max-md:break-words max-md:text-[15px]">{group.title}</p>
         {group.groupType === 'CLUB' && (
-          <span className="rounded-full bg-ink-deep px-1.5 py-0.5 text-[11px] font-semibold text-white">
+          <span className="rounded-full bg-ink-deep px-1.5 py-0.5 text-[11px] font-semibold text-white max-md:text-xs">
             매칭 동아리
           </span>
         )}
         {group.groupType === 'EXTERNAL' && (
-          <span className="rounded-full bg-graysoft px-1.5 py-0.5 text-[11px] font-semibold text-charcoal-2">
+          <span className="rounded-full bg-graysoft px-1.5 py-0.5 text-[11px] font-semibold text-charcoal-2 max-md:text-xs">
             매칭 없음
           </span>
         )}
         {group.facilitySecuredTimeTarget === true && (
-          <span className="rounded-full bg-paper px-1.5 py-0.5 text-[11px] font-semibold text-ink ring-1 ring-inset ring-ink">
+          <span className="rounded-full bg-paper px-1.5 py-0.5 text-[11px] font-semibold text-ink ring-1 ring-inset ring-ink max-md:text-xs">
             기본 확보 대상
           </span>
         )}
@@ -211,18 +224,35 @@ function CrawlGroupRow({ group }: { group: AdminCrawlReservationGroup }) {
           <span className="tabular-nums text-xs text-charcoal-3">{group.reservationDate}</span>
         )}
       </div>
-      <ul className="mt-2 flex flex-col gap-1.5">
+      <ul className="mt-2 flex flex-col gap-1.5 max-md:gap-2.5">
         {contexts.map((context) => {
           const meta = CLASSIFICATION_META[context.classification];
+          const contextKey = `${context.organizationName}-${context.facilityId}-${context.startDate}-${context.startTime}-${context.endTime}-${context.classification}`;
+          const facilityName = context.facilityName ?? '알 수 없는 시설';
+          const lastChangedLabel = `마지막 변경 ${crawledAtLabel(context.reservations[0]?.crawledAt ?? '')}`;
+          if (isBelowMd) {
+            const details = [
+              facilityName,
+              showsOrganization && context.organizationName,
+              meta.label,
+              context.reservations.length > 1 && `${context.reservations.length}건 연속`,
+            ].filter(Boolean);
+            return (
+              <li key={contextKey} className="border-t border-line/60 pt-2.5 first:border-t-0 first:pt-0">
+                <p className="tabular-nums text-sm font-semibold text-ink-deep">
+                  {contextDateLabel(context)} · {context.startTime}~{context.endTime}
+                </p>
+                <p className="mt-0.5 break-keep text-[13px] text-charcoal-2 [overflow-wrap:anywhere]">{details.join(' · ')}</p>
+                <p className="mt-0.5 text-xs text-charcoal-3">{lastChangedLabel}</p>
+              </li>
+            );
+          }
           return (
-            <li
-              key={`${context.organizationName}-${context.facilityId}-${context.startDate}-${context.startTime}-${context.endTime}-${context.classification}`}
-              className="flex flex-wrap items-center gap-2 text-[13px]"
-            >
+            <li key={contextKey} className="flex flex-wrap items-center gap-2 text-[13px]">
               {showsOrganization && (
                 <span className="font-semibold text-ink-deep">{context.organizationName}</span>
               )}
-              <span className="text-charcoal-2">{context.facilityName ?? '알 수 없는 시설'}</span>
+              <span className="text-charcoal-2">{facilityName}</span>
               <span className="tabular-nums text-charcoal-3">{contextDateLabel(context)}</span>
               <span className="tabular-nums font-semibold text-ink">
                 {context.startTime}~{context.endTime}
@@ -233,9 +263,7 @@ function CrawlGroupRow({ group }: { group: AdminCrawlReservationGroup }) {
               {context.reservations.length > 1 && (
                 <span className="text-[11px] text-charcoal-3">({context.reservations.length}건 연속)</span>
               )}
-              <span className="text-[11px] text-charcoal-3">
-                마지막 변경 {crawledAtLabel(context.reservations[0]?.crawledAt ?? '')}
-              </span>
+              <span className="text-[11px] text-charcoal-3">{lastChangedLabel}</span>
             </li>
           );
         })}

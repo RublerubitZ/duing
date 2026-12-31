@@ -1,14 +1,18 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import Link from 'next/link';
 import { useCreateSubmissionBatchMutation, useSubmissionCandidatesQuery } from '@duing/hooks';
 import type { SubmissionCandidateBooking, SubmissionSummaryCounts } from '@duing/types';
 import { useToast } from '@/app/_components/toast/ToastProvider';
+import { cn } from '@/app/_lib/cn';
+import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
 import { LoadingGate } from '@/components/loading/LoadingGate';
 import { toRoute } from '../../../_lib/route';
+import { AdminBottomBar } from '../../_components/AdminBottomBar';
 import { ConsoleCard } from '../../_components/ConsoleCard';
 import { EmptyState } from '../../_components/EmptyState';
+import { FilterField, FilterFoldButton } from '../_components/MobileFilterFold';
 import { ViewModeToggle, type SubmissionViewMode } from '../_components/ViewModeToggle';
 import {
   currentAndNextMonthRange,
@@ -115,8 +119,14 @@ export function SubmissionPrepareTab() {
   const [bulkSubmitting, setBulkSubmitting] = useState(false);
   const [bulkOutcomes, setBulkOutcomes] = useState<BulkCreateOutcome[] | null>(null);
   const createMutation = useCreateSubmissionBatchMutation();
+  const isBelowMd = useIsBelowMd();
+  // 모바일에서만 접는다 — 데스크탑은 이 값과 상관없이 모든 칸이 늘 보인다.
+  const [isFilterOpen, setIsFilterOpen] = useState(false);
+  const filterPanelId = useId();
 
   const periodInvalid = !isValidPeriod(startDate, endDate);
+  const isDefaultPeriod = startDate === defaultRange.startDate && endDate === defaultRange.endDate;
+  const appliedFilterCount = (isDefaultPeriod ? 0 : 1) + (summaryFilter === 'NEED' ? 0 : 1);
   // 전 시설 조회 — facilityId 는 생략(BE §5.1 v3). 항상 마지막 유효 기간으로 조회한다.
   const candidatesQuery = useSubmissionCandidatesQuery(lastValidRange);
 
@@ -248,6 +258,19 @@ export function SubmissionPrepareTab() {
     }
   };
 
+  const statusSelect = (
+    <select
+      aria-label="제출 상태"
+      className="rounded-[10px] border border-field bg-paper px-3 py-2 text-[13px] font-semibold text-charcoal max-md:min-h-11 max-md:w-full max-md:min-w-0"
+      value={summaryFilter}
+      onChange={(event) => setSummaryFilter(toSummaryFilter(event.target.value))}
+    >
+      {SUMMARY_FILTER_OPTIONS.map((option) => (
+        <option key={option.value} value={option.value}>{option.label}</option>
+      ))}
+    </select>
+  );
+
   return (
     <div className="space-y-4">
       {summaryCounts !== null && (
@@ -259,10 +282,10 @@ export function SubmissionPrepareTab() {
       )}
 
       {/* 목업 CCard — 선택 툴바(A) + 필터 행(B) + 시설별 그룹(B)을 한 카드가 감싼다. */}
-      <ConsoleCard>
+      <ConsoleCard className="max-md:overflow-visible max-md:rounded-none max-md:bg-transparent max-md:forced-colors:border-0">
         {/* selection toolbar(목업 A) — Primary 는 '제출 목록 만들기' 하나, 나머지는 ghost. */}
-        <div className="flex flex-wrap items-center gap-2.5 px-[18px] py-3">
-          <p className="flex items-center gap-2 text-[13px] font-bold tabular-nums text-ink-deep">
+        <div className="flex flex-wrap items-center gap-2.5 px-[18px] py-3 max-md:gap-2 max-md:p-0">
+          <p className="flex items-center gap-2 text-[13px] font-bold tabular-nums text-ink-deep max-md:hidden">
             <span
               aria-hidden
               className={`flex h-5 w-5 items-center justify-center rounded-[6px] border-[1.5px] ${
@@ -288,12 +311,12 @@ export function SubmissionPrepareTab() {
             }`}
           </p>
           <div className="flex gap-1">
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setExcludedById(new Map())}>
+            <button type="button" className="btn btn-ghost btn-sm max-md:min-h-11" onClick={() => setExcludedById(new Map())}>
               전체 선택
             </button>
             <button
               type="button"
-              className="btn btn-ghost btn-sm"
+              className="btn btn-ghost btn-sm max-md:min-h-11"
               // 병합 — 검색·필터 밖에 숨은 기존 제외를 덮어쓰지 않는다(P2-15/20 원칙). 전체 선택은 명시적 전체 의도라 Map 비움 유지.
               onClick={() => setExcludedById((previous) => new Map([...previous, ...visibleSelectableEntries]))}
             >
@@ -302,73 +325,88 @@ export function SubmissionPrepareTab() {
           </div>
           <div className="ml-auto flex items-center gap-2.5">
             <ViewModeToggle view={view} onChange={setView} />
-            <button
-              type="button"
-              className="btn btn-primary btn-sm bg-ink-deep hover:bg-ink"
-              disabled={selectedTotalCount === 0}
-              onClick={() => setBulkDialogOpen(true)}
-            >
-              제출 목록 만들기
-              {selectedClubGroups.length > 1 ? ` (${selectedClubGroups.length}개 동아리)` : ''}
-            </button>
+            {/* 모바일은 화면 아래 고정 바에 있다. */}
+            {!isBelowMd && (
+              <button
+                type="button"
+                className="btn btn-primary btn-sm bg-ink-deep hover:bg-ink"
+                disabled={selectedTotalCount === 0}
+                onClick={() => setBulkDialogOpen(true)}
+              >
+                제출 목록 만들기
+                {selectedClubGroups.length > 1 ? ` (${selectedClubGroups.length}개 동아리)` : ''}
+              </button>
+            )}
           </div>
         </div>
 
-        {/* 필터 행(목업 B) — 조회 기간·동아리 검색·제출 상태. */}
-        <div className="flex flex-wrap items-center gap-2 px-[18px] py-3">
-          <input
-            type="date" aria-label="시작일" value={startDate}
-            onChange={(event) => applyPeriod(event.target.value, endDate)}
-            className="rounded-[10px] border border-field bg-paper px-3 py-[7px] text-[13px] text-charcoal"
+        {/* 필터 행(목업 B) — 조회 기간·동아리 검색·제출 상태. 모바일은 검색 옆 버튼으로 기간과 상태를 접었다 편다. */}
+        <div className="flex flex-wrap items-center gap-2 px-[18px] py-3 max-md:mt-2 max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:p-0">
+          <FilterFoldButton
+            label="기간·상태"
+            appliedCount={appliedFilterCount}
+            isOpen={isFilterOpen}
+            panelId={filterPanelId}
+            onToggle={() => setIsFilterOpen((isOpen) => !isOpen)}
+            className="col-start-2 row-start-1"
           />
-          <span aria-hidden className="text-xs text-charcoal-3">–</span>
-          <input
-            type="date" aria-label="종료일" value={endDate}
-            onChange={(event) => applyPeriod(startDate, event.target.value)}
-            className="rounded-[10px] border border-field bg-paper px-3 py-[7px] text-[13px] text-charcoal"
-          />
-          <div role="group" aria-label="기간 프리셋" className="flex gap-1">
-            {PERIOD_PRESETS.map((preset) => (
-              <button
-                key={preset.label}
-                type="button"
-                className="btn btn-ghost btn-sm"
-                onClick={() => {
-                  const range = preset.range();
-                  applyPeriod(range.startDate, range.endDate);
-                }}
-              >
-                {preset.label}
-              </button>
-            ))}
+          <div
+            id={filterPanelId}
+            className={cn(
+              'md:contents max-md:col-span-2 max-md:row-start-2 max-md:grid min-[390px]:max-md:grid-cols-2 max-md:gap-3 max-md:rounded-lg max-md:bg-paper max-md:p-4 max-md:forced-colors:border',
+              !isFilterOpen && 'max-md:hidden',
+            )}
+          >
+            <FilterField label="시작일">
+              <input
+                type="date" aria-label="시작일" value={startDate}
+                onChange={(event) => applyPeriod(event.target.value, endDate)}
+                className="rounded-[10px] border border-field bg-paper px-3 py-[7px] text-[13px] text-charcoal max-md:min-h-11 max-md:w-full max-md:min-w-0"
+              />
+            </FilterField>
+            <span aria-hidden className="text-xs text-charcoal-3 max-md:hidden">–</span>
+            <FilterField label="종료일">
+              <input
+                type="date" aria-label="종료일" value={endDate}
+                onChange={(event) => applyPeriod(startDate, event.target.value)}
+                className="rounded-[10px] border border-field bg-paper px-3 py-[7px] text-[13px] text-charcoal max-md:min-h-11 max-md:w-full max-md:min-w-0"
+              />
+            </FilterField>
+            <div role="group" aria-label="기간 프리셋" className="flex gap-1 min-[390px]:max-md:col-span-2">
+              {PERIOD_PRESETS.map((preset) => (
+                <button
+                  key={preset.label}
+                  type="button"
+                  className="btn btn-ghost btn-sm max-md:min-h-11 max-md:flex-auto max-md:whitespace-nowrap max-md:bg-graysoft max-md:px-2"
+                  onClick={() => {
+                    const range = preset.range();
+                    applyPeriod(range.startDate, range.endDate);
+                  }}
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+            {isBelowMd && <FilterField label="제출 상태" wide>{statusSelect}</FilterField>}
           </div>
           <input
             type="search" aria-label="동아리 검색" value={clubKeyword} placeholder="동아리 검색"
             onChange={(event) => setClubKeyword(event.target.value)}
-            className="rounded-[10px] border border-field bg-graysoft px-3.5 py-2 text-[13px] text-charcoal placeholder:text-charcoal-3"
+            className="rounded-[10px] border border-field bg-graysoft px-3.5 py-2 text-[13px] text-charcoal placeholder:text-charcoal-3 max-md:col-start-1 max-md:row-start-1 max-md:min-h-11 max-md:w-full max-md:min-w-0 max-md:bg-paper"
           />
-          <select
-            aria-label="제출 상태"
-            className="rounded-[10px] border border-field bg-paper px-3 py-2 text-[13px] font-semibold text-charcoal"
-            value={summaryFilter}
-            onChange={(event) => setSummaryFilter(toSummaryFilter(event.target.value))}
-          >
-            {SUMMARY_FILTER_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>{option.label}</option>
-            ))}
-          </select>
+          {!isBelowMd && statusSelect}
         </div>
         {periodInvalid && (
-          <p role="alert" className="px-[18px] pb-3 text-xs text-danger">
+          <p role="alert" className="px-[18px] pb-3 text-xs text-danger max-md:break-keep max-md:px-0 max-md:pb-0 max-md:pt-2 max-md:text-[13px]">
             조회 기간을 확인해주세요 — 종료일이 시작일보다 앞설 수 없고, 시작일부터 최대 62일까지 조회할 수 있어요. 아래는 마지막으로 유효했던 기간({lastValidRange.startDate} ~ {lastValidRange.endDate})의 결과예요.
           </p>
         )}
 
         {candidatesQuery.isLoading && <LoadingGate className="min-h-0 py-8" label="예약 목록 불러오는 중" />}
         {!candidatesQuery.isLoading && candidatesQuery.isError && (
-          <div role="alert" className="px-[18px] py-8 text-sm text-charcoal-2">
+          <div role="alert" className="px-[18px] py-8 text-sm text-charcoal-2 max-md:px-0">
             <p>예약 목록을 불러오지 못했어요. 잠시 후 다시 시도해주세요.</p>
-            <button type="button" className="btn btn-ghost mt-2" onClick={() => void candidatesQuery.refetch()}>
+            <button type="button" className="btn btn-ghost mt-2 max-md:min-h-11" onClick={() => void candidatesQuery.refetch()}>
               다시 시도
             </button>
           </div>
@@ -381,7 +419,7 @@ export function SubmissionPrepareTab() {
               title="미제출 예약이 없어요"
               body={'예약을 승인하면 여기에 자동으로 표시돼요.\n대기 중인 신청은 예약 검토 탭에서 처리할 수 있어요.'}
               action={
-                <Link href={toRoute('/admin/facility-bookings?tab=review')} className="btn btn-secondary btn-sm">
+                <Link href={toRoute('/admin/facility-bookings?tab=review')} className="btn btn-secondary btn-sm max-md:min-h-11">
                   예약 검토로 이동
                 </Link>
               }
@@ -390,7 +428,7 @@ export function SubmissionPrepareTab() {
         )}
         {!candidatesQuery.isLoading && candidatesQuery.isSuccess && visibleBookings.length > 0 && view === 'list' && (
           /* 목록 뷰(동아리 중심 보기 스펙 §1) — 동아리 최상위. 배치=동아리 단위 분해는 selectedClubGroups 파생이 담당해 화면 체크 단위와 일치한다. */
-          <div className="px-2 py-2">
+          <div className="px-2 py-2 max-md:px-0 max-md:pb-0 max-md:pt-3">
             <SubmissionClubGroupList
               bookings={visibleBookings}
               selection={selectedIdSet}
@@ -402,12 +440,12 @@ export function SubmissionPrepareTab() {
         )}
         {!candidatesQuery.isLoading && candidatesQuery.isSuccess && sections.length > 0 && view === 'timetable' && (
           /* 시간표 뷰 — 기존 시설 × 날짜/시간 기준 유지(스펙 §1, 시간 충돌 확인 용도). */
-          <ul>
+          <ul className="max-md:space-y-2.5 max-md:pt-3">
             {sections.map((section) => {
               const sectionSelectedCount = deriveSelectedIds(section.bookings, excludedIds).length;
               const sectionNeedCount = section.bookings.filter((booking) => booking.selectable).length;
               return (
-                <li key={section.facilityId}>
+                <li key={section.facilityId} className="max-md:overflow-hidden max-md:rounded-lg max-md:bg-paper max-md:forced-colors:border">
                   {/* 시설 그룹 헤더(목업 B) — sage-tint 밴드, 시간 충돌 확인용 시설 축(조회 전용, v2 스펙 §4). */}
                   <div className="flex flex-wrap items-center justify-between gap-2 bg-sage-tint px-[18px] py-[13px]">
                     <h2 className="text-[14.5px] font-extrabold text-ink-deep">{section.facilityName}</h2>
@@ -415,7 +453,7 @@ export function SubmissionPrepareTab() {
                       미제출 예약 {sectionNeedCount}건 · 선택 {sectionSelectedCount}건
                     </p>
                   </div>
-                  <div className="px-[18px] py-3">
+                  <div className="px-[18px] py-3 max-md:px-3">
                     <SubmissionTimetable
                       bookings={section.bookings}
                       facilityName={section.facilityName}
@@ -430,6 +468,22 @@ export function SubmissionPrepareTab() {
           </ul>
         )}
       </ConsoleCard>
+
+      {isBelowMd && (
+        <AdminBottomBar
+          label="제출 목록 만들기"
+          note={`${selectedTotalCount}건 선택${selectedClubGroups.length > 0 ? ` · 동아리 ${selectedClubGroups.length}곳` : ''}`}
+        >
+          <button
+            type="button"
+            className="btn btn-primary btn-sm bg-ink-deep hover:bg-ink"
+            disabled={selectedTotalCount === 0}
+            onClick={() => setBulkDialogOpen(true)}
+          >
+            제출 목록 만들기
+          </button>
+        </AdminBottomBar>
+      )}
 
       <SubmissionDetailSheet
         booking={detailBooking}

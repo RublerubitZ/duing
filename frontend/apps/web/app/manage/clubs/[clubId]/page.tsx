@@ -7,6 +7,7 @@ import { cn } from '@/app/_lib/cn';
 import { toRoute } from '../../../_lib/route';
 import { PromotionRequestModal } from './_components/PromotionRequestModal';
 import { promotionRequestBadgeText, promotionRequestStatusChip } from './_lib/promotionRequestStatus';
+import { ClubSetupCard } from '../../_components/dashboard/ClubSetupCard';
 import { DashboardCardGrid } from '../../_components/dashboard/DashboardCardGrid';
 import { DashboardHeadline } from '../../_components/dashboard/DashboardHeadline';
 
@@ -85,6 +86,7 @@ export default function ClubManagePage({
         </div>
       </header>
 
+      <ClubSetupCard clubId={currentClubId} />
       <DashboardCardGrid clubId={currentClubId} />
 
       {promotionOpen && currentManagedClub && (

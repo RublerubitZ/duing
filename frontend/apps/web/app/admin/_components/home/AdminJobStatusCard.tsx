@@ -15,7 +15,7 @@ import type { JobStatusRow } from './adminJobStatusPresentation';
 const CHIP_CLASS = 'shrink-0 break-keep rounded-full px-2 py-0.5 text-xs font-semibold';
 // 카드 푸터 링크 전례(AdminSchoolSyncCard) — 터치 높이 44px, 밝은 카드라 포커스 링은 ink(sage 는 대비 미달)
 const CONTACT_LINK_CLASS =
-  'inline-flex min-h-11 items-center rounded text-xs font-medium text-ink hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink';
+  'inline-flex min-h-11 items-center rounded text-xs font-medium text-ink hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink max-md:min-w-11';
 
 /** 총동연 홈 자동 작업 — 업무에 닿는 스케줄 잡 6개의 상태. 경고가 있을 때만 배지와 두잉팀 연락 경로를 보인다. */
 export function AdminJobStatusCard() {

@@ -23,7 +23,7 @@ export function ViewModeToggle({ view, onChange, className }: Props) {
           role="tab"
           aria-selected={view === mode}
           onClick={() => onChange(mode)}
-          className={`rounded-md border px-2.5 py-1.5 text-xs motion-safe:transition-colors ${
+          className={`rounded-md border px-2.5 py-1.5 text-xs motion-safe:transition-colors max-md:min-h-11 max-md:min-w-11 max-md:text-[13px] ${
             view === mode ? 'border-ink bg-ink text-cream' : 'border-line bg-paper text-charcoal-2 hover:border-sage'
           }`}
         >
