@@ -37,7 +37,7 @@ export function HomeNav({ slimOnMobile = false }: Props) {
         {/* `/` 링크는 프리페치 제외(P0) — force-dynamic 시절 서버리스 비용 조치. 홈이 ISR(#925)로
             바뀐 뒤에도 복원은 Active CPU 실측 후 별도 판단한다. hover·터치 프리페치까지 꺼져
             첫 클릭 커밋이 RSC 응답 시작까지 지연될 수 있다 — 의도된 트레이드오프. */}
-        <Link href="/" prefetch={false} aria-label="두잉 홈" className="translate-y-[3px]">
+        <Link href="/" prefetch={false} aria-label="두잉 홈" className="tap-44 translate-y-[3px]">
           <BrandMark size={32} />
         </Link>
         <ul

@@ -476,6 +476,7 @@ shadcn(Radix) 프리미티브는 **동작·접근성이 중요한 컴포넌트**
 ### Touch Target
 - 최소 인터랙티브 크기 **44×44pt(iOS HIG) / 48dp(Material)**. 모바일 단독 탭 대상은 **`min-h-11 min-w-11`** 보장.
 - `.btn`(`px-5 py-3`)≈44px 충족 / `.btn-sm`·`.pill`·행내 `px-2 py-1` 아이콘 버튼은 미달 → 모바일에서 히트 영역 확대(투명 패딩 또는 `before:absolute before:-inset-*`).
+- 보이는 모양은 그대로 두고 누르는 범위만 넓힐 때는 **`.tap-44`**(`globals.css` — `md` 미만에서만 `position: relative` 와 투명한 `::before` 로 44px 까지 채운다)를 붙인다. 입력칸, 이미 `before:` 를 쓰는 요소, 안에 버튼·링크나 `absolute` 자식이 든 요소에는 붙이지 않는다. 옆 버튼과 가까우면 `max-md:before:right-0` 처럼 그쪽만 줄이고(`max-md:` 필수, 값은 테두리 안쪽 기준), 옆으로 미는 줄에서는 넓힌 만큼 줄에 위아래 여백을 준다.
 
 ### Safe Area
 - `app/layout.tsx` viewport: `viewport-fit=cover`, `width=device-width, initial-scale=1`, `themeColor:'#F6F3EC'`(cream), `maximumScale` 미설정(확대 허용).
