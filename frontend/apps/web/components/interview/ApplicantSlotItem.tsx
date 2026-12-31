@@ -42,7 +42,8 @@ export function ApplicantSlotItem({ slot, selected, onToggle, disabled = false }
       disabled={disabled}
       onClick={() => onToggle(slotId)}
       className={[
-        'inline-flex items-center justify-center rounded-full border px-3 py-1.5 text-xs font-medium transition-colors',
+        // 줄바꿈되는 칩이라 위아래는 줄 간격(8px)의 절반까지만 넓힌다(테두리 1px 을 더한 값).
+        'tap-44 max-md:before:-inset-y-[5px] inline-flex items-center justify-center rounded-full border px-3 py-1.5 text-xs font-medium transition-colors',
         selected
           ? 'border-ink bg-ink text-cream shadow-sm'
           : 'border-line bg-white text-charcoal hover:border-charcoal-3',
