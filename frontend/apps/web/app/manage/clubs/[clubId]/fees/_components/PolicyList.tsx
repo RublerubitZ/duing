@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState, type RefObject } from 'react';
 
 import { ApiError } from '@duing/api';
 import {
@@ -10,21 +10,22 @@ import {
 } from '@duing/hooks';
 import type { FeePolicy } from '@duing/types';
 
-import { useBackDismiss } from '@/app/_lib/backDismiss';
 import { cn } from '@/app/_lib/cn';
+import { ConfirmDialog } from '@/app/_components/ConfirmDialog';
 import { useToast } from '@/app/_components/toast/ToastProvider';
 
 import { billingTypeLabel, formatWon } from '@/app/_lib/feeLabels';
 
 import { CreatePolicyDialog } from './CreatePolicyDialog';
 import { LoadingGate } from '@/components/loading/LoadingGate';
-import { ButtonSpinner } from '@/components/loading/Spinner';
 
 type PolicyListProps = {
   clubId: number;
+  /** 정책 삭제를 보낸 뒤 포커스를 받을 화면 제목. */
+  headingRef?: RefObject<HTMLHeadingElement | null>;
 };
 
-export function PolicyList({ clubId }: PolicyListProps) {
+export function PolicyList({ clubId, headingRef }: PolicyListProps) {
   const { data: policies, isLoading } = useClubFeePoliciesQuery(clubId);
   const [editTarget, setEditTarget] = useState<FeePolicy | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<FeePolicy | null>(null);
@@ -70,6 +71,7 @@ export function PolicyList({ clubId }: PolicyListProps) {
         <DeletePolicyConfirm
           clubId={clubId}
           policy={deleteTarget}
+          headingRef={headingRef}
           onClose={() => setDeleteTarget(null)}
         />
       )}
@@ -181,15 +183,18 @@ function PolicyRow({ clubId, policy, onEdit, onDelete }: PolicyRowProps) {
 type DeletePolicyConfirmProps = {
   clubId: number;
   policy: FeePolicy;
+  headingRef?: RefObject<HTMLHeadingElement | null>;
   onClose: () => void;
 };
 
-function DeletePolicyConfirm({ clubId, policy, onClose }: DeletePolicyConfirmProps) {
-  useBackDismiss(true, onClose);
+function DeletePolicyConfirm({ clubId, policy, headingRef, onClose }: DeletePolicyConfirmProps) {
   const deletePolicy = useDeleteFeePolicyMutation(clubId);
   const { addToast } = useToast();
+  // 보낸 뒤 닫히면 누른 버튼은 곧 없어지거나 잠긴다 — 초점을 화면 제목으로 보낸다.
+  const isRequestedRef = useRef(false);
 
   const confirmDelete = () => {
+    isRequestedRef.current = true;
     deletePolicy.mutate(policy.id, {
       onSuccess: () => {
         addToast('회비 정책을 삭제했습니다.');
@@ -212,37 +217,24 @@ function DeletePolicyConfirm({ clubId, policy, onClose }: DeletePolicyConfirmPro
   };
 
   return (
-    <div className="fixed inset-0 z-[70] grid place-items-center bg-black/40 px-4 max-md:!mt-0" role="presentation">
-      <div
-        role="alertdialog"
-        aria-modal="true"
-        aria-label="회비 정책 삭제 확인"
-        className="w-full max-w-sm rounded-xl bg-paper p-5 shadow-3"
-      >
-        <h2 className="text-base font-bold text-ink">회비 정책 삭제</h2>
-        <p className="mt-2 text-sm text-charcoal-2">
+    <ConfirmDialog
+      open
+      title="회비 정책 삭제"
+      description={
+        <>
           <span className="font-medium text-ink">{policy.name}</span> 정책을 삭제할까요? 청구 이력이
           있는 정책은 삭제할 수 없습니다.
-        </p>
-        <div className="mt-4 flex gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={deletePolicy.isPending}
-            className="flex-1 rounded-md border border-line py-2.5 text-sm font-semibold text-charcoal-2 transition-colors hover:bg-graysoft disabled:opacity-50 max-md:min-h-11"
-          >
-            취소
-          </button>
-          <button
-            type="button"
-            onClick={confirmDelete}
-            disabled={deletePolicy.isPending}
-            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-md bg-danger py-2.5 text-sm font-semibold text-paper transition-colors hover:bg-danger-hover disabled:opacity-50 max-md:min-h-11"
-          >
-            {deletePolicy.isPending && <ButtonSpinner />}삭제
-          </button>
-        </div>
-      </div>
-    </div>
+        </>
+      }
+      isPending={deletePolicy.isPending}
+      busyLabel="회비 정책 삭제 중"
+      onCloseAutoFocus={(event) => {
+        if (!isRequestedRef.current) return;
+        event.preventDefault();
+        headingRef?.current?.focus({ preventScroll: true });
+      }}
+      onConfirm={confirmDelete}
+      onCancel={onClose}
+    />
   );
 }

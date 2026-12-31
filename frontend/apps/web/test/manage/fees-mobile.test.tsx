@@ -172,7 +172,7 @@ describe('회비 청구(모바일) — 카드', () => {
     const card = await findCard();
 
     await userEvent.click(within(card).getByRole('button', { name: '취소' }));
-    const confirm = screen.getByRole('alertdialog', { name: '청구 취소 확인' });
+    const confirm = screen.getByRole('dialog', { name: '청구 취소' });
     expect(confirm).toHaveTextContent('김민지');
     expect(confirm).toHaveTextContent('2026-2학기');
     await userEvent.click(within(confirm).getByRole('button', { name: '닫기' }));
