@@ -31,7 +31,7 @@ export function MeAuthGuard({ children }: { children: ReactNode }) {
       <p className="text-slate-600">로그인이 필요한 페이지예요. 다시 로그인해 주세요.</p>
       <Link
         href={toRoute(`/login?next=${encodeURIComponent(pathname)}`)}
-        className="rounded-lg border border-slate-300 px-4 py-2 text-sm hover:border-slate-500"
+        className="tap-44 rounded-lg border border-slate-300 px-4 py-2 text-sm hover:border-slate-500"
       >
         로그인하기
       </Link>
