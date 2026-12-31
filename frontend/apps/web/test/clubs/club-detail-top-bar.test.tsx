@@ -33,7 +33,7 @@ describe('ClubDetailTopBar — 모바일 상단 액션바', () => {
     render(<ClubDetailTopBar clubId={1} />);
     const button = screen.getByRole('button', { name });
     expect(button).toHaveClass('h-9', 'w-9', 'rounded-full');
-    expect(button).toHaveClass('relative', 'before:absolute', 'before:-inset-1');
+    expect(button).toHaveClass('relative', 'before:absolute', 'before:-inset-1', "before:content-['']");
   });
 
   it('찜·공유 사이 간격은 8px 이다 — 양쪽으로 4px 씩 넓힌 영역이 겹치지 않는 최소값', () => {

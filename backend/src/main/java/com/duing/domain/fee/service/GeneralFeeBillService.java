@@ -24,6 +24,8 @@ import com.duing.domain.fee.service.dto.query.BillSearchQuery;
 import com.duing.domain.fee.service.dto.query.FeeBillQuery;
 import com.duing.domain.fee.service.dto.query.GenerateBillsResult;
 import com.duing.domain.notification.event.FeeBillsIssuedEvent;
+import com.duing.domain.user.entity.User;
+import com.duing.domain.user.repository.UserRepository;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
@@ -31,6 +33,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -51,6 +55,7 @@ public class GeneralFeeBillService implements FeeBillService {
     private final FeeBillRepository feeBillRepository;
     private final PaymentRepository paymentRepository;
     private final ClubMemberRepository clubMemberRepository;
+    private final UserRepository userRepository;
     private final ClubRepository clubRepository;
     private final ClubAuthService clubAuthService;
     private final ClubAuditEventRepository clubAuditEventRepository;
@@ -220,8 +225,17 @@ public class GeneralFeeBillService implements FeeBillService {
         Page<FeeBill> page = feeBillRepository.searchClubBills(clubId, query, today, pageable);
         Map<Long, Long> paidByBill = paidAmountReader.paidAmountByBillId(
                 page.getContent().stream().map(FeeBill::getId).toList());
-        return page.map(bill -> FeeBillResponse.from(
-                FeeBillQuery.from(bill, paidByBill.getOrDefault(bill.getId(), 0L), today)));
+        List<Long> billedUserIds = page.getContent().stream().map(FeeBill::getUserId).distinct().toList();
+        // 계정을 탈퇴한 사람은 @SQLRestriction 으로 빠져 이름·학번이 비고, 빈 목록이면 findAllById 는 쿼리를 보내지 않는다.
+        Map<Long, User> usersById = userRepository.findAllById(billedUserIds).stream()
+                .collect(Collectors.toMap(User::getId, Function.identity()));
+        Set<Long> currentMemberIds = billedUserIds.isEmpty()
+                ? Set.of()
+                : new HashSet<>(clubMemberRepository.findActiveClubMemberUserIds(clubId, billedUserIds));
+        // 옛 탈퇴자는 계정만 지워지고 부원 행이 남아 있을 수 있어, 계정이 없으면 부원 행과 무관하게 나간 부원으로 본다.
+        return page.map(bill -> FeeBillResponse.from(FeeBillQuery.from(
+                bill, paidByBill.getOrDefault(bill.getId(), 0L), today, usersById.get(bill.getUserId()),
+                !usersById.containsKey(bill.getUserId()) || !currentMemberIds.contains(bill.getUserId()))));
     }
 
     private BillingPeriodResolver.Resolved resolve(BillingType type, GenerateBillsCommand command) {

@@ -60,4 +60,28 @@ describe('useRespondAvailabilityMutation (스펙 §10.1)', () => {
     // 비대상: 다른 applicationId 는 invalidate 안 함
     expect(queryClient.getQueryState(interviewRoundKeys.myInterview(99))?.isInvalidated).toBe(false);
   });
+
+  // 거절은 화면이 옛 상태라는 뜻이다 — 409 마감·배정 시작, 404 라운드 취소·제외, 400 고른 시간이 지워짐. 서버 오류는 아니다.
+  it.each([
+    [409, true],
+    [404, true],
+    [400, true],
+    [500, false],
+  ])('%i 로 실패하면 면접 조회와 지원 목록 invalidate 는 %s 다', async (status, isInvalidated) => {
+    const queryClient = newQueryClient();
+    server.use(
+      http.put('*/applications/42/interview-availability', () =>
+        HttpResponse.json({ ok: false, data: null, message: '거절' }, { status }),
+      ),
+    );
+    queryClient.setQueryData(interviewRoundKeys.myInterview(42), null);
+    queryClient.setQueryData(applicationQueryKeys.myList(), null);
+    const { result } = renderHook(() => useRespondAvailabilityMutation(42), { wrapper: makeWrapper(queryClient) });
+
+    result.current.mutate({ slotIds: [1] });
+    await waitFor(() => expect(result.current.isError).toBe(true));
+
+    expect(queryClient.getQueryState(interviewRoundKeys.myInterview(42))?.isInvalidated).toBe(isInvalidated);
+    expect(queryClient.getQueryState(applicationQueryKeys.myList())?.isInvalidated).toBe(isInvalidated);
+  });
 });
