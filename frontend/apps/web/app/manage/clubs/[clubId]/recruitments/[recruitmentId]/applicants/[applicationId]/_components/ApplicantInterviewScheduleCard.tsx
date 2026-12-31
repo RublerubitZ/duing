@@ -86,14 +86,14 @@ export function ApplicantInterviewScheduleCard({
         {/* 현재 배정 + 선택 시간 목록 */}
         <dl className="mt-3 space-y-3">
           <div>
-            <dt className="text-xs text-charcoal-3">현재 배정</dt>
+            <dt className="text-xs text-charcoal-3 max-md:text-[13px]">현재 배정</dt>
             <dd className="mt-1 text-sm text-charcoal-2">
               {assignedSlot ? formatSlotLabel(assignedSlot) : '미배정'}
             </dd>
           </div>
 
           <div>
-            <dt className="text-xs text-charcoal-3">
+            <dt className="text-xs text-charcoal-3 max-md:text-[13px]">
               지원자가 선택한 면접 가능 시간 ({interviewAvailabilities.length}개)
             </dt>
             <dd className="mt-1">
@@ -113,7 +113,7 @@ export function ApplicantInterviewScheduleCard({
                       >
                         <span>{formatSlotLabel(item)}</span>
                         {isAssigned && (
-                          <span className="pill pill-sky shrink-0 px-2 py-0.5 text-[11px]">
+                          <span className="pill pill-sky shrink-0 px-2 py-0.5 text-[11px] max-md:text-xs">
                             현재 배정
                           </span>
                         )}
@@ -188,7 +188,7 @@ function MemberStatusRow({
   // pill 로 승격하면 없던 심각도 신호가 생기므로 토큰만 바꾸고 문장으로 남긴다.
   if (memberStatus === 'INVITED') {
     if (unresponded) {
-      return <p className="pill pill-coral px-2 py-0.5 text-[11px]">미응답</p>;
+      return <p className="pill pill-coral px-2 py-0.5 text-[11px] max-md:text-xs">미응답</p>;
     }
     return <p className="text-sm text-charcoal-2">응답 대기</p>;
   }
@@ -223,7 +223,7 @@ function MemberStatusRow({
   }
 
   if (memberStatus === 'EXCLUDED') {
-    return <p className="pill px-2 py-0.5 text-[11px]">라운드 제외</p>;
+    return <p className="pill px-2 py-0.5 text-[11px] max-md:text-xs">라운드 제외</p>;
   }
 
   // exhaustive check — 새 union 멤버 추가 시 컴파일 에러로 누락 감지

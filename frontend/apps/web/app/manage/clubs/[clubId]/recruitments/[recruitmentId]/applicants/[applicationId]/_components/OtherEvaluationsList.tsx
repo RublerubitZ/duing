@@ -22,10 +22,10 @@ export function OtherEvaluationsList({ evaluations }: Props) {
                 <span className="min-w-0 truncate font-medium text-charcoal">
                   {evaluation.evaluatorName}
                 </span>
-                <span className="pill pill-outline shrink-0 px-2 py-0.5 text-[11px]">
+                <span className="pill pill-outline shrink-0 px-2 py-0.5 text-[11px] max-md:text-xs">
                   {evaluation.score} / 5
                 </span>
-                <span className="ml-auto shrink-0 text-xs text-charcoal-3">
+                <span className="ml-auto shrink-0 text-xs text-charcoal-3 max-md:text-[13px]">
                   {formatDateTimeKst(evaluation.updatedAt)}
                 </span>
               </div>

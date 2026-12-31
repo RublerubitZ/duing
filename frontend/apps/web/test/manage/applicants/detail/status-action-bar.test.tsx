@@ -90,12 +90,19 @@ describe('StatusActionBar', () => {
     );
   });
 
-  it('면접 대상 버튼도 확인 모달 없이 즉시 mutate 한다', async () => {
+  // 지원자에게 바로 보이고 보류로 되돌릴 수 없다 — 합격·불합격처럼 확인을 거친다.
+  it('면접 대상 버튼은 확인 모달을 거쳐야 mutate 된다', async () => {
     renderBar(<StatusActionBar applicationId={5} recruitmentId={2} currentStatus="SUBMITTED" useInterview />);
 
     await userEvent.click(inBottomBar().getByRole('button', { name: '면접 대상으로' }));
 
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: '면접 대상으로 선정하시겠습니까?' })).toHaveAccessibleDescription(
+      '선정하면 지원자에게 면접 대상으로 표시됩니다. 되돌릴 수 없습니다.',
+    );
+    expect(mockMutate).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole('button', { name: '면접 대상 선정' }));
+
     expect(mockMutate).toHaveBeenCalledWith(
       { applicationId: 5, payload: { status: 'INTERVIEW_PENDING' } },
       expect.anything(),

@@ -73,7 +73,7 @@ export function MyEvaluationCard({ applicationId, myEvaluation, readOnly = false
         <div className="flex items-center gap-2">
           <h3 className="text-sm font-semibold text-ink">내 평가</h3>
           {/* 점수 배지는 다른 운영진 평가 목록과 같은 모양이어야 같은 값으로 읽힌다. */}
-          <span className="pill pill-outline shrink-0 px-2 py-0.5 text-[11px]">
+          <span className="pill pill-outline shrink-0 px-2 py-0.5 text-[11px] max-md:text-xs">
             {myEvaluation.score} / 5
           </span>
           {/* 읽기 전용이면 폼이 전부 비활성이라 수정 버튼은 죽은 어포던스 — 삭제와 함께 감춘다. */}
@@ -133,7 +133,7 @@ export function MyEvaluationCard({ applicationId, myEvaluation, readOnly = false
             256px(320 − 컨테이너 px-4 32 − 카드 p-4 32)이므로 맨 끝 하나가 다음 줄로 내려간다 —
             넘치지 않게 flex-wrap 으로 받는다. gap 을 더 줄여 우겨넣으면 터치 표적이 서로 붙는다. */}
         <div className="flex flex-wrap items-center gap-1">
-          <span className="text-xs text-charcoal-2" aria-hidden="true">점수</span>
+          <span className="text-xs text-charcoal-2 max-md:text-[13px]" aria-hidden="true">점수</span>
           {([1, 2, 3, 4, 5] as const).map((n) => (
             <label
               key={n}
@@ -153,7 +153,7 @@ export function MyEvaluationCard({ applicationId, myEvaluation, readOnly = false
         </div>
       </fieldset>
       {/* placeholder 는 accessible name 이 아니다 — 실제 라벨을 붙여 스크린리더에 이름을 준다. */}
-      <label htmlFor={`evaluation-memo-${applicationId}`} className="mt-3 block text-xs text-charcoal-2">
+      <label htmlFor={`evaluation-memo-${applicationId}`} className="mt-3 block text-xs text-charcoal-2 max-md:text-[13px]">
         메모
       </label>
       {/* 테두리·여백은 모집 작성 폼(RecruitmentForm 의 fieldInputClass)과 같은 하우스 토큰.
@@ -168,12 +168,12 @@ export function MyEvaluationCard({ applicationId, myEvaluation, readOnly = false
         rows={4}
         maxLength={2000}
       />
-      <p className="mt-1 text-xs text-charcoal-3">
+      <p className="mt-1 text-xs text-charcoal-3 max-md:text-[13px]">
         메모는 평가 근거 작성에 사용됩니다. 지원자에게는 공개되지 않습니다.
       </p>
       {/* 저장이 왜 잠겨 있는지 알린다 — disabled 버튼은 포커스가 안 돼 키보드·스크린리더 사용자는 단서가 없다. */}
       {score === null && !readOnly && (
-        <p className="mt-1 text-xs text-charcoal-3" role="status">
+        <p className="mt-1 text-xs text-charcoal-3 max-md:text-[13px]" role="status">
           점수를 선택하면 저장할 수 있어요.
         </p>
       )}
