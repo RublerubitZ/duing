@@ -283,6 +283,20 @@ body {
     transform: scale(0.96);
   }
 
+  /* 모바일에서 누르는 범위만 44px 로 넓힌다 — 보이는 크기는 그대로다(DESIGN.md 터치 타깃).
+     둘레의 빈 자리를 쓰므로 옆 버튼과 가까우면 max-md:before:left-0 처럼 그쪽 값만 덮어쓴다. 안에 버튼·링크가 든 요소에는
+     붙이지 않는다(가짜 요소가 자식을 덮는다). 경계는 max-md: 와 같은 식이다(max-width: 767px 는 767.x 폭이 빠진다). */
+  @media not all and (min-width: 768px) {
+    .tap-44 {
+      position: relative;
+    }
+    .tap-44::before {
+      content: '';
+      position: absolute;
+      inset: min(0px, calc(50% - 22px));
+    }
+  }
+
   /* 토스트 진입·퇴장. 진입은 @starting-style 로만 — 옵서버 없이 마운트 1회 재생되고,
      미지원 브라우저(iOS 16 이하 등)에서는 전이 없이 즉시 표시된다(시작 상태를 박아 두지 않는다).
      @apply 와 섞지 않는다 — @starting-style 안은 순수 CSS 여야 한다.
@@ -808,6 +822,22 @@ html[data-had-session] [data-auth-seeding] { visibility: hidden; }
   textarea,
   select {
     font-size: 16px !important;
+  }
+}
+
+/* iOS 날짜·시각 칸 — 기본 모양이면 폭에 안쪽 여백·테두리가 더해져(w-full·min-w-0 도 못 막는다) 상자 밖으로 넘치거나 옆 칸과 겹친다.
+   기본 모양을 끄면 폭은 맞지만 빈 칸이 여백만 남게 줄어들어, 최소 높이(터치 44px·글자 한 줄)와 값 자리의 최소 폭(5.75em = "2026. 12. 28.")을 준다.
+   값은 기본이 가운데 정렬이라 다른 입력 칸처럼 왼쪽에 맞춘다. :where 는 칸마다 준 높이 유틸리티가 이기게 한다.
+   -webkit-touch-callout 은 iOS·iPadOS 만 알아 안드로이드·PC 는 그대로다. 크로미움·Playwright WebKit 으로는 재현되지 않는다. */
+@supports (-webkit-touch-callout: none) {
+  input:where([type='date'], [type='datetime-local'], [type='time']) {
+    appearance: none;
+    min-height: 44px;
+  }
+  input::-webkit-date-and-time-value {
+    min-width: 5.75em;
+    min-height: 1lh;
+    text-align: inherit;
   }
 }
 

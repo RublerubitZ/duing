@@ -1,9 +1,12 @@
 import Link from 'next/link';
 import { DUING_CONTACT_EMAIL, DUING_KAKAO_CHAT_URL } from '@/app/_constants/duingContact';
+import { cn } from '@/app/_lib/cn';
 import { toRoute } from '@/app/_lib/route';
 import { BrandMark } from '@/components/duing/BrandMark';
 
 const linkClass = 'hover:text-ink';
+/** 모바일 푸터 링크 — 누르는 높이 44px. */
+const mobileLinkClass = 'flex min-h-11 items-center hover:text-ink';
 
 /**
  * 이용 가이드 첫 글("두잉 처음 시작하기") — '이용 가이드' 태그 소식(23~27) 중 첫 편이다.
@@ -23,42 +26,38 @@ export function HomeFooter() {
             탐색부터 운영까지, 두잉 하나로.
           </p>
           <div className="mt-5 pt-4 text-[12px] leading-relaxed text-charcoal-3">
-            <Link href="/introduce" className="hover:text-ink">
-              서비스 소개
-            </Link>
-            <div className="mt-1.5">
-              <Link href={GUIDE_START_HREF} className="hover:text-ink">
+            {/* 두 칸 — 링크마다 44px 를 주면서 푸터 높이는 한 줄씩 쌓던 때와 비슷하게 둔다. */}
+            <div className="grid grid-cols-2 gap-x-3">
+              <Link href="/introduce" className={mobileLinkClass}>
+                서비스 소개
+              </Link>
+              <Link href={GUIDE_START_HREF} className={mobileLinkClass}>
                 이용 가이드
               </Link>
-            </div>
-            <div className="mt-1.5">
-              <Link href="/terms" className="hover:text-ink">
+              <Link href="/terms" className={mobileLinkClass}>
                 이용약관 및 개인정보 처리방침
               </Link>
-            </div>
-            <div className="mt-1.5">
-              <Link href="/faq" className="hover:text-ink">
+              <Link href="/faq" className={mobileLinkClass}>
                 자주 묻는 질문
               </Link>
-            </div>
-            <div className="mt-1.5">
-              <Link href="/me/inquiries/new" className="hover:text-ink">
+              <Link href="/me/inquiries/new" className={mobileLinkClass}>
                 1:1 문의
               </Link>
-            </div>
-            <div className="mt-1.5">
               <a
                 href={DUING_KAKAO_CHAT_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="hover:text-ink"
+                className={mobileLinkClass}
               >
                 두잉팀 카카오 문의
               </a>
             </div>
-            <div className="mt-1.5">
-              문의사항 :{' '}
-              <a href={`mailto:${DUING_CONTACT_EMAIL}`} className="hover:text-ink">
+            <div className="flex items-center gap-1">
+              <span className="shrink-0">문의사항 :</span>
+              <a
+                href={`mailto:${DUING_CONTACT_EMAIL}`}
+                className={cn(mobileLinkClass, 'min-w-0 [overflow-wrap:anywhere]')}
+              >
                 {DUING_CONTACT_EMAIL}
               </a>
             </div>

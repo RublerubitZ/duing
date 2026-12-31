@@ -98,7 +98,7 @@ export function FeeAnomalyList({
           />
         </ConsoleCard>
       ) : (
-        <ConsoleCard>
+        <ConsoleCard className="max-md:rounded-lg">
           <ul aria-label="이상징후 목록">
             {report.anomalies.map((anomaly) => {
               const evidenceEntries = Object.entries(anomaly.evidence);
@@ -111,12 +111,12 @@ export function FeeAnomalyList({
                 >
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <span
-                      className={`inline-flex shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[11.5px] font-semibold ${FEE_SEVERITY_BADGE_CLASS[anomaly.severity]}`}
+                      className={`inline-flex shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[11.5px] font-semibold max-md:text-xs ${FEE_SEVERITY_BADGE_CLASS[anomaly.severity]}`}
                     >
                       {FEE_SEVERITY_LABEL[anomaly.severity]}
                     </span>
                     <span className="text-[13.5px] font-bold text-ink">{anomaly.title}</span>
-                    <span className="text-[11.5px] tabular-nums text-charcoal-3">
+                    <span className="text-[11.5px] tabular-nums text-charcoal-3 max-md:text-xs">
                       {anomaly.ruleId}
                     </span>
                   </div>
@@ -124,7 +124,7 @@ export function FeeAnomalyList({
                     {anomaly.description}
                   </p>
                   {windowNote !== undefined && (
-                    <p className="mt-0.5 text-[11.5px] leading-snug text-charcoal-3">
+                    <p className="mt-0.5 text-[11.5px] leading-snug text-charcoal-3 max-md:text-xs">
                       {windowNote}
                     </p>
                   )}
@@ -134,12 +134,12 @@ export function FeeAnomalyList({
                     보여줄 근거도 링크도 없으면 아예 그리지 않는다 — 열어 봐야 빈 상자인 토글은 두지 않는다.
                   */}
                   {(evidenceEntries.length > 0 || auditGroup !== undefined) && (
-                    <details className="mt-2">
-                      <summary className="w-fit cursor-pointer text-[12px] font-semibold text-charcoal-2">
+                    <details className="mt-2 max-md:mt-0">
+                      <summary className="w-fit cursor-pointer text-[12px] font-semibold text-charcoal-2 max-md:py-3.5">
                         근거 보기
                       </summary>
                       {evidenceEntries.length > 0 && (
-                        <dl className="mt-2 grid grid-cols-1 gap-1.5 rounded-md bg-graysoft/50 px-3 py-2.5 text-[12px] sm:grid-cols-2">
+                        <dl className="mt-2 grid max-md:mt-0 grid-cols-1 gap-1.5 rounded-md bg-graysoft/50 px-3 py-2.5 text-[12px] sm:grid-cols-2">
                           {evidenceEntries.map(([key, value]) => (
                             <div key={key} className="flex flex-wrap gap-x-1.5">
                               <dt className="text-charcoal-2">{feeEvidenceKeyLabel(key)}</dt>
@@ -151,7 +151,7 @@ export function FeeAnomalyList({
                       {auditGroup !== undefined && (
                         <Link
                           href={auditLogHref(clubId, searchParams.toString(), auditGroup)}
-                          className="mt-2 inline-block text-[12px] font-semibold text-ink underline underline-offset-2"
+                          className="mt-2 inline-block text-[12px] font-semibold text-ink underline underline-offset-2 max-md:mt-0 max-md:inline-flex max-md:min-h-11 max-md:items-center"
                         >
                           관련 감사 로그 보기
                         </Link>

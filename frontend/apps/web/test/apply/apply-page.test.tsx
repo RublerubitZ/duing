@@ -8,7 +8,7 @@ import { setupServer } from 'msw/node';
 import { delay, http, HttpResponse } from 'msw';
 import type { PathParams } from 'msw';
 import type { DraftAnswer, RecruitmentDetail, RecruitmentQuestionItem, UpsertDraftPayload } from '@duing/types';
-import { createApiClient } from '@duing/api';
+import { createApiClient, registerConnectivityAdapter } from '@duing/api';
 import { ApiClientProvider, applicationQueryKeys, clubQueryKeys, draftQueryKeys, recruitmentQueryKeys } from '@duing/hooks';
 
 import { applyClubDetail } from './apply-club.data';
@@ -22,6 +22,7 @@ vi.mock('next/navigation', () => ({
   useParams: () => ({ recruitmentId: '42' }),
 }));
 
+import { ToastProvider } from '@/app/_components/toast/ToastProvider';
 import { hasPendingSelfTraversal } from '@/app/_lib/backDismiss';
 import { ApplyForm } from '@/app/apply/[recruitmentId]/_components/ApplyForm';
 import ApplyPage from '@/app/apply/[recruitmentId]/page';
@@ -202,13 +203,18 @@ function mockClubDetailHandler() {
   return http.get('*/clubs/:clubId', () => HttpResponse.json({ ok: true, data: applyClubDetail, message: null }));
 }
 
-function mockEligibilityHandler(status: number, message: string | null = null) {
+function mockEligibilityHandler(status: number, message: string | null = null, code?: string) {
   return http.get(`*/recruitments/${RECRUITMENT_ID}/applications/eligibility`, () =>
-    HttpResponse.json({ ok: status < 300, data: null, message }, { status }),
+    HttpResponse.json({ ok: status < 300, data: null, message, code }, { status }),
   );
 }
 
-function renderForm(opts: RecruitmentDetailMockOpts = {}, { restoredDraft = false }: { restoredDraft?: boolean } = {}) {
+type RenderFormOptions = { restoredDraft?: boolean; withToastProvider?: boolean };
+
+function renderForm(
+  opts: RecruitmentDetailMockOpts = {},
+  { restoredDraft = false, withToastProvider = true }: RenderFormOptions = {},
+) {
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: { retry: false, refetchOnWindowFocus: false },
@@ -219,7 +225,9 @@ function renderForm(opts: RecruitmentDetailMockOpts = {}, { restoredDraft = fals
   function Wrapper({ children }: { children: ReactNode }) {
     return (
       <ApiClientProvider client={apiClient}>
-        <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+        <QueryClientProvider client={queryClient}>
+          {withToastProvider ? <ToastProvider>{children}</ToastProvider> : children}
+        </QueryClientProvider>
       </ApiClientProvider>
     );
   }
@@ -838,6 +846,27 @@ describe('ApplyPage — 지원 가능 여부 딥링크 가드', () => {
     // makeRecruitment() 의 clubId 고정값(1)에 대응하는 동아리 상세로 돌아가는 링크.
     const backLink = screen.getByRole('link', { name: '동아리 페이지로 돌아가기' });
     expect(backLink).toHaveAttribute('href', '/clubs/1');
+  });
+
+  it('이미 지원한 모집이면 내 지원서 목록으로 가는 링크를 함께 보여준다', async () => {
+    server.use(mockEligibilityHandler(409, '이미 지원한 모집 공고입니다.', 'APPLICATION_ALREADY_SUBMITTED'));
+    renderApplyPage();
+
+    expect(await screen.findByRole('link', { name: '내 지원서 보기' })).toHaveAttribute('href', '/me/applications');
+    expect(screen.getByRole('link', { name: '동아리 페이지로 돌아가기' })).toHaveAttribute('href', '/clubs/1');
+  });
+
+  it.each([
+    ['마감된 모집 공고에는 지원할 수 없습니다.', 'RECRUITMENT_CLOSED'],
+    // 이미 소속도 같은 409 인데 코드가 없다 — 상태 코드만 보면 낸 적 없는 지원서로 보내게 된다.
+    ['이미 해당 동아리 소속이라 일반 모집에는 지원할 수 없습니다.', undefined],
+  ])('이미 지원이 아닌 거절(%s)에는 내 지원서 링크를 두지 않는다', async (message, code) => {
+    server.use(mockEligibilityHandler(409, message, code));
+    renderApplyPage();
+
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '동아리 페이지로 돌아가기' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: '내 지원서 보기' })).not.toBeInTheDocument();
   });
 
   // 확정 거절 목록 밖의 실패라 '데이터 없음' 조건만 막는다 — 그 조건이 빠지면 자격을 확인하지 못한 폼이 열린다.
@@ -1927,6 +1956,187 @@ describe('ApplyPage — 화면을 떠날 때 자동저장', () => {
   });
 });
 
+describe('ApplyForm — 화면이 가려질 때 자동저장', () => {
+  function changeVisibility(visibilityState: DocumentVisibilityState) {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: visibilityState });
+    fireEvent(document, new Event('visibilitychange'));
+  }
+  afterEach(() => {
+    Reflect.deleteProperty(document, 'visibilityState');
+  });
+
+  it('입력 뒤 2초 안에 가려지면 마지막 답을 keepalive 로 바로 보내고, 남은 타이머가 같은 답을 다시 보내지 않는다', async () => {
+    const draftBodies: UpsertDraftPayload[] = [];
+    const keepaliveFlags: boolean[] = [];
+    server.use(
+      http.put<PathParams, UpsertDraftPayload>(`*/recruitments/${RECRUITMENT_ID}/draft`, async ({ request }) => {
+        keepaliveFlags.push(request.keepalive);
+        draftBodies.push(await request.json());
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderForm();
+
+    await user.type(screen.getByRole('textbox', { name: /지원 동기/ }), '마지막 문장');
+    changeVisibility('hidden');
+    // 기본 대기 1초 — 2초 디바운스가 보낸 것이면 여기서 걸린다.
+    await waitFor(() => expect(draftBodies).toHaveLength(1));
+    expect(draftBodies).toEqual([{ answers: [{ questionId: TEXT_QUESTION_ID, values: ['마지막 문장'] }] }]);
+    expect(keepaliveFlags).toEqual([true]);
+
+    changeVisibility('visible');
+    expect(await within(screen.getByRole('banner')).findByText(/^마지막 저장 /)).toBeInTheDocument();
+    changeVisibility('hidden');
+    await new Promise((resolve) => setTimeout(resolve, 2500));
+    expect(draftBodies).toHaveLength(1);
+  }, 10_000);
+
+  // 문서가 내려가면 타이머·다음 태스크는 돌지 않는다 — 이벤트 처리와 이어지는 마이크로태스크 안에서 요청이 나가야 한다.
+  it('가려지면 타이머를 기다리지 않고 요청을 보낸다', async () => {
+    const user = userEvent.setup();
+    const { queryClient } = renderForm();
+    await user.type(screen.getByRole('textbox', { name: /지원 동기/ }), '열정');
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    vi.useFakeTimers();
+    try {
+      changeVisibility('hidden');
+      for (let microtask = 0; microtask < 50; microtask += 1) await Promise.resolve();
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+      fetchSpy.mockRestore();
+    }
+    // 이 PUT 이 다음 테스트의 핸들러에 잡히지 않게 끝까지 기다린다.
+    await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+  });
+
+  // 떠 있는 디바운스 저장과 같은 답은 가려질 때 다시 보내지 않는다 — 그 저장 자체가 문서가 내려가도 끝나야 한다.
+  it('디바운스 저장도 keepalive 로 보낸다', async () => {
+    const keepaliveFlags: boolean[] = [];
+    server.use(
+      http.put(`*/recruitments/${RECRUITMENT_ID}/draft`, ({ request }) => {
+        keepaliveFlags.push(request.keepalive);
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderForm();
+
+    await user.type(screen.getByRole('textbox', { name: /지원 동기/ }), '열정');
+    await waitFor(() => expect(keepaliveFlags).toEqual([true]), { timeout: 4000 });
+  }, 10_000);
+
+  // Safari 는 문서가 내려갈 때 visibilitychange 가 오지 않을 수 있다. pagehide 는 아직 visible 일 때 온다.
+  it('pagehide 만 와도 보내고, 바로 이어 가려짐이 와도 한 번만 보낸다', async () => {
+    const draftBodies: UpsertDraftPayload[] = [];
+    server.use(recordDraftSave(draftBodies));
+    const user = userEvent.setup();
+    const { queryClient } = renderForm();
+    await user.type(screen.getByRole('textbox', { name: /지원 동기/ }), '열정');
+
+    // 두 이벤트 사이에 렌더가 끼지 않게 한 act 로 묶는다 — 문서가 내려갈 때와 같은 순서다.
+    act(() => {
+      window.dispatchEvent(new Event('pagehide'));
+      expect(queryClient.getMutationCache().getAll()).toHaveLength(1);
+      changeVisibility('hidden');
+    });
+    expect(queryClient.getMutationCache().getAll()).toHaveLength(1);
+    await waitFor(() => expect(draftBodies).toEqual([{ answers: [{ questionId: TEXT_QUESTION_ID, values: ['열정'] }] }]));
+  });
+
+  // 메인 스레드가 바빠 2초를 넘긴 채 가려지면 WebKit 은 React 렌더(타이머 정리)보다 밀린 타이머를 먼저 돌린다.
+  it('가려질 때 보낸 직후 밀린 디바운스 타이머가 렌더보다 먼저 돌아도 같은 답을 한 번만 보낸다', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const { queryClient } = renderForm();
+    try {
+      fireEvent.change(screen.getByRole('textbox', { name: /지원 동기/ }), { target: { value: '열정' } });
+      act(() => {
+        vi.advanceTimersByTime(1999);
+        changeVisibility('hidden');
+        vi.advanceTimersByTime(1);
+      });
+      expect(queryClient.getMutationCache().getAll()).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+    await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+  });
+
+  it('열기만 했거나 300자를 넘긴 답이 있으면 가려져도 보내지 않는다', async () => {
+    const draftBodies: UpsertDraftPayload[] = [];
+    server.use(recordDraftSave(draftBodies));
+    const { queryClient } = renderForm();
+
+    changeVisibility('hidden');
+    expect(queryClient.isMutating()).toBe(0);
+    changeVisibility('visible');
+    fireEvent.change(screen.getByRole('textbox', { name: /지원 동기/ }), { target: { value: 'a'.repeat(301) } });
+    changeVisibility('hidden');
+    expect(queryClient.isMutating()).toBe(0);
+    expect(draftBodies).toHaveLength(0);
+  });
+
+  it('가려질 때 보낸 저장이 실패하면 오류를 알리고 2초 뒤 다시 보내 저장한다', async () => {
+    let draftPutCount = 0;
+    server.use(
+      http.put(`*/recruitments/${RECRUITMENT_ID}/draft`, () => {
+        draftPutCount += 1;
+        return draftPutCount === 1
+          ? HttpResponse.json({ ok: false, data: null, message: '일시적인 오류가 발생했습니다.' }, { status: 500 })
+          : new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderForm();
+
+    await user.type(screen.getByRole('textbox', { name: /지원 동기/ }), '열정');
+    changeVisibility('hidden');
+    const header = screen.getByRole('banner');
+    expect(await within(header).findByText(AUTOSAVE_FAILED_TEXT)).toBeInTheDocument();
+    expect(draftPutCount).toBe(1);
+    expect(await within(header).findByText(/^마지막 저장 /, {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(draftPutCount).toBe(2);
+  }, 10_000);
+
+  it('저장 중에 고친 답은 가려질 때 진행 중 저장 뒤로 줄 세워 한 번 보낸다', async () => {
+    const putEvents: string[] = [];
+    let releaseFirstPut: () => void = () => {};
+    const firstPutGate = new Promise<void>((resolve) => {
+      releaseFirstPut = resolve;
+    });
+    server.use(
+      http.put<PathParams, UpsertDraftPayload>(`*/recruitments/${RECRUITMENT_ID}/draft`, async ({ request }) => {
+        const savedText = (await request.json()).answers[0]?.values[0];
+        putEvents.push(`${savedText} 시작`);
+        if (savedText === '첫') await firstPutGate;
+        putEvents.push(`${savedText} 끝`);
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderForm();
+    const textarea = screen.getByRole('textbox', { name: /지원 동기/ });
+
+    await user.type(textarea, '첫');
+    await waitFor(() => expect(putEvents).toEqual(['첫 시작']), { timeout: 4000 });
+    await user.type(textarea, '째');
+    changeVisibility('hidden');
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(putEvents).toEqual(['첫 시작']);
+    // 줄 선 채 앱을 한 번 더 오가도 같은 답을 또 줄 세우지 않는다.
+    changeVisibility('visible');
+    changeVisibility('hidden');
+
+    releaseFirstPut();
+    // 기본 대기 1초 — 진행 중 저장이 끝난 뒤 디바운스(2초)를 다시 기다리지 않는다.
+    await waitFor(() => expect(putEvents).toEqual(['첫 시작', '첫 끝', '첫째 시작', '첫째 끝']));
+    expect(await within(screen.getByRole('banner')).findByText(/^마지막 저장 /)).toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, 2500));
+    expect(putEvents).toEqual(['첫 시작', '첫 끝', '첫째 시작', '첫째 끝']);
+  }, 15_000);
+});
+
 describe('자동저장 — 보내는 때와 재전송', () => {
   it('임시저장이 있는 지원서를 열기만 하면 PUT 을 보내지 않는다', async () => {
     let draftPutCount = 0;
@@ -2027,6 +2237,24 @@ describe('자동저장 — 보내는 때와 재전송', () => {
     expect(await screen.findByText(/^마지막 저장 /, {}, { timeout: 7000 })).toBeInTheDocument();
     expect(draftPutCount).toBe(2);
   }, 15_000);
+
+  // 응답을 기다리지 않고 실패하면 오류 → 저장 중 → 오류가 한 렌더로 합쳐진다 — 그래도 재시도 타이머가 다시 걸려야 한다.
+  it('오프라인처럼 곧바로 실패해도 2초마다 다시 보낸다', async () => {
+    let draftPutAttempts = 0;
+    registerConnectivityAdapter((request) => {
+      if (request?.method !== 'PUT') return true;
+      draftPutAttempts += 1;
+      return false;
+    });
+    try {
+      const user = userEvent.setup();
+      renderForm();
+      await user.type(screen.getByRole('textbox', { name: /지원 동기/ }), '열정');
+      await waitFor(() => expect(draftPutAttempts).toBe(3), { timeout: 8000 });
+    } finally {
+      registerConnectivityAdapter(null);
+    }
+  }, 12_000);
 
   // 재시도 저장 중에 오류 문구가 빠지면 모바일 상단 바가 둘째 줄을 잃어 2초마다 높이가 바뀌고, 입력 중인 칸이 밀린다.
   it('오류 뒤 다시 저장하는 동안에도 오류 문구와 둘째 줄 배치를 그대로 두고 옆에 스피너를 띄운다', async () => {
@@ -2814,15 +3042,15 @@ describe('ApplyForm — 문구·시각', () => {
 });
 
 describe('ApplyForm — 포커스·스크롤 후속', () => {
-  type MediaQueryStubOptions = { desktop: boolean };
+  type MediaQueryStubOptions = { desktop: boolean; short?: boolean };
 
-  /** jsdom 에는 matchMedia 가 없다 — 1024px 이상 여부만 정해 스텁한다. 걷기는 호출처가 Reflect.deleteProperty 로. */
-  function stubDesktopMediaQuery({ desktop }: MediaQueryStubOptions) {
+  /** jsdom 에는 matchMedia 가 없다 — 1024px 이상·높이 400px 이하 여부만 정해 스텁한다. 걷기는 호출처가 Reflect.deleteProperty 로. */
+  function stubDesktopMediaQuery({ desktop, short = false }: MediaQueryStubOptions) {
     Object.defineProperty(window, 'matchMedia', {
       configurable: true,
       writable: true,
       value: (query: string) => ({
-        matches: query === '(min-width: 1024px)' && desktop,
+        matches: (query === '(min-width: 1024px)' && desktop) || (query === '(max-height: 400px)' && short),
         media: query,
         onchange: null,
         addListener: () => undefined,
@@ -2996,6 +3224,74 @@ describe('ApplyForm — 포커스·스크롤 후속', () => {
         Reflect.deleteProperty(window, 'matchMedia');
       }
     });
+  });
+
+  describe('짧은 화면의 임시저장 실패 알림', () => {
+    afterEach(() => {
+      Reflect.deleteProperty(window, 'matchMedia');
+    });
+
+    /** 자동저장이 늘 500 으로 실패하게 하고 몇 번 보냈는지 센다. */
+    function mockFailingDraftSave() {
+      const draftSave = { count: 0 };
+      server.use(
+        http.put(`*/recruitments/${RECRUITMENT_ID}/draft`, () => {
+          draftSave.count += 1;
+          return HttpResponse.json({ ok: false, data: null, message: '일시적인 오류가 발생했습니다.' }, { status: 500 });
+        }),
+      );
+      return draftSave;
+    }
+
+    it('상단 바가 흐름에 놓이는 화면이면 실패로 바뀔 때 토스트로 한 번만 알리고, 낭독 영역은 비워 두 번 읽히지 않게 한다', async () => {
+      stubDesktopMediaQuery({ desktop: false, short: true });
+      const draftSave = mockFailingDraftSave();
+      const user = userEvent.setup();
+      renderForm();
+
+      await user.type(screen.getByRole('textbox', { name: /지원 동기/ }), '열정');
+      expect(await screen.findByRole('alert', {}, { timeout: 4000 })).toHaveTextContent(AUTOSAVE_FAILED_TEXT);
+      expect(screen.getByTestId('apply-autosave-announcer')).toBeEmptyDOMElement();
+      expect(within(screen.getByRole('banner')).getByText(AUTOSAVE_FAILED_TEXT)).toBeInTheDocument();
+
+      // 떠 있는 동안은 토스트가 같은 문구를 스스로 거른다 — 닫은 뒤 다시 실패할 때 새로 뜨지 않는지 본다.
+      await user.click(screen.getByRole('button', { name: '알림 닫기' }));
+      await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+      const failedCountAtClose = draftSave.count;
+      await waitFor(() => expect(draftSave.count).toBe(failedCountAtClose + 2), { timeout: 7000 });
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(screen.getByTestId('apply-autosave-announcer')).toBeEmptyDOMElement();
+    }, 15_000);
+
+    it('토스트를 띄울 수 없으면(프로바이더 밖) 짧은 화면이어도 낭독 영역으로 알린다', async () => {
+      stubDesktopMediaQuery({ desktop: false, short: true });
+      mockFailingDraftSave();
+      const user = userEvent.setup();
+      renderForm({}, { withToastProvider: false });
+
+      await user.type(screen.getByRole('textbox', { name: /지원 동기/ }), '열정');
+      await waitFor(
+        () => expect(screen.getByTestId('apply-autosave-announcer')).toHaveTextContent(AUTOSAVE_FAILED_TEXT),
+        { timeout: 4000 },
+      );
+    }, 10_000);
+
+    it.each([
+      ['높이가 400px 를 넘으면', { desktop: false, short: false }],
+      ['폭이 1024px 이상이면', { desktop: true, short: true }],
+    ])('%s 토스트 없이 낭독 영역으로만 알린다', async (_screenSize, mediaQueries) => {
+      stubDesktopMediaQuery(mediaQueries);
+      mockFailingDraftSave();
+      const user = userEvent.setup();
+      renderForm();
+
+      await user.type(screen.getByRole('textbox', { name: /지원 동기/ }), '열정');
+      await waitFor(
+        () => expect(screen.getByTestId('apply-autosave-announcer')).toHaveTextContent(AUTOSAVE_FAILED_TEXT),
+        { timeout: 4000 },
+      );
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    }, 10_000);
   });
 
   describe('제출 확인 창이 닫힐 때 포커스', () => {
