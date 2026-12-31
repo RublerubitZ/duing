@@ -11,6 +11,27 @@ type Props = {
   onSelect: (bookingId: number) => void;
 };
 
+/** 신청 시각과 경과 — 표와 모바일 카드가 함께 쓴다. */
+export function BookingRequestTime({ row, now }: { row: AdminFacilityBookingSummary; now: Date }) {
+  const ageLabel = requestAgeLabel(row.createdAt, now);
+  return (
+    <>
+      신청 {formatDateTimeKst(row.createdAt)}
+      {/* APPROVED 는 경과 대신 학교 반영 대기 에이징을 이어 붙인다(7일↑ 경고색 현행 유지). */}
+      {row.approvedWaitingDays !== undefined ? (
+        <>
+          {' · '}
+          <span className={row.approvedWaitingDays >= 7 ? 'font-bold text-coral-deep' : ''}>
+            학교 반영 대기 D+{row.approvedWaitingDays}
+          </span>
+        </>
+      ) : (
+        ageLabel !== '' && ` · ${ageLabel}`
+      )}
+    </>
+  );
+}
+
 /**
  * 승인 큐 그리드 테이블(개편 스펙 §2) — 번호·신청 시각·경과를 한 줄에 담아 검토 판단 정보를 목록에서 끝낸다.
  * 행 전체 클릭 = 검토 진입, '검토' 버튼은 발견성·키보드 접근용 동일 동작.
@@ -32,7 +53,6 @@ export function AdminBookingQueueTable({ rows, onSelect }: Props) {
         </thead>
         <tbody>
           {rows.map((row) => {
-            const ageLabel = requestAgeLabel(row.createdAt, now);
             return (
               <tr
                 key={row.bookingId}
@@ -63,18 +83,7 @@ export function AdminBookingQueueTable({ rows, onSelect }: Props) {
                     {bookingDateLabel(row.date)} {bookingTimeLabel(row.startTime, row.endTime)}
                   </p>
                   <p className="mt-0.5 whitespace-nowrap text-[11px] text-charcoal-3">
-                    신청 {formatDateTimeKst(row.createdAt)}
-                    {/* APPROVED 는 경과 대신 학교 반영 대기 에이징을 이어 붙인다(7일↑ 경고색 현행 유지). */}
-                    {row.approvedWaitingDays !== undefined ? (
-                      <>
-                        {' · '}
-                        <span className={row.approvedWaitingDays >= 7 ? 'font-bold text-coral-deep' : ''}>
-                          학교 반영 대기 D+{row.approvedWaitingDays}
-                        </span>
-                      </>
-                    ) : (
-                      ageLabel !== '' && ` · ${ageLabel}`
-                    )}
+                    <BookingRequestTime row={row} now={now} />
                   </p>
                 </td>
                 <td className="py-[13px] pr-3.5">

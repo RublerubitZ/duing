@@ -16,6 +16,10 @@ import type {
 
 vi.mock('@/app/_components/toast/ToastProvider', () => ({ useToast: () => ({ addToast: vi.fn() }) }));
 
+vi.mock('@/app/_lib/useGuardedRouter', () => ({
+  useGuardedRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+}));
+
 import { CashbookPanel } from '@/app/manage/clubs/[clubId]/fees/_components/CashbookPanel';
 import { ClubFeesPage } from '@/app/manage/clubs/[clubId]/fees/_pages/ClubFeesPage';
 
@@ -443,6 +447,7 @@ describe('금전출납부 패널 — 조회 실패(#1762)', () => {
     expect(await screen.findByRole('button', { name: '다시 시도' })).toBe(retryButton);
     expect(retryButton).toHaveFocus();
     expect(listRequestCount(0)).toBe(2);
+    expect(screen.getByText('다시 불러오지 못했어요.')).toHaveAttribute('aria-live', 'polite');
   });
 
   // 앱은 빠른 실패를 1회 재시도한다(shouldRetryQuery). 재시도 대기 뒤 탭이 가려져 있으면 TanStack 이 재시도를 멈춘다

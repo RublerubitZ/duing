@@ -1,15 +1,19 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
+import { ChevronDown } from 'lucide-react';
 import {
   useAdminFacilityBookingQueueQuery,
   useAdminFacilityBookingSummaryQuery,
   useFacilityListQuery,
 } from '@duing/hooks';
 import type { AdminBookingQueueParams, AdminBookingQueueSort } from '@duing/types';
+import { cn } from '@/app/_lib/cn';
+import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
 import { Pagination } from '@/components/Pagination';
 import { LoadingGate } from '@/components/loading/LoadingGate';
 import { AdminBookingDetailModal } from '../_components/AdminBookingDetailModal';
+import { AdminBookingQueueCards } from '../_components/AdminBookingQueueCards';
 import { AdminBookingQueueTable } from '../_components/AdminBookingQueueTable';
 import { BookingSummaryCards, type AdminQueueTab } from '../_components/BookingSummaryCards';
 import { ConsoleCard } from '../../_components/ConsoleCard';
@@ -53,6 +57,10 @@ export function BookingManagementTab({ isActive = true }: BookingManagementTabPr
   const [dateTo, setDateTo] = useState('');
   const [sort, setSort] = useState<AdminBookingQueueSort>('DEFAULT');
   const [page, setPage] = useState(0);
+  const isBelowMd = useIsBelowMd();
+  // 모바일에서만 접는다 — 데스크탑은 이 값과 상관없이 네 칸이 늘 보인다.
+  const [isFilterOpen, setIsFilterOpen] = useState(false);
+  const filterPanelId = useId();
   // 모달 대상 + 이웃 스냅샷(개편 스펙 §3) — 열람·탐색 시점의 큐 기준으로 고정한다.
   // 파생 계산이면 액션 성공 → refetch 로 행이 큐에서 빠지는 즉시 이전/다음이 죽어 연속 검토 동선이 끊긴다.
   const [selectedBooking, setSelectedBooking] = useState<{
@@ -67,7 +75,14 @@ export function BookingManagementTab({ isActive = true }: BookingManagementTabPr
   }
 
   const facilityId = facilityIdInput === '' ? undefined : Number(facilityIdInput);
-  const hasQueueFilter = facilityIdInput !== '' || dateFrom !== '' || dateTo !== '';
+  const queueFilterCount = [facilityIdInput, dateFrom, dateTo].filter((value) => value !== '').length;
+  const hasQueueFilter = queueFilterCount > 0;
+  const appliedFilterCount = queueFilterCount + (sort === 'DEFAULT' ? 0 : 1);
+  // 서버의 기본 순서는 상태마다 다르다 — 승인 대기만 오래된 신청이 먼저다.
+  const sortLabel =
+    sort === 'DEFAULT' && activeTab === 'PENDING'
+      ? '오래 기다린 순'
+      : SORT_OPTIONS.find((option) => option.value === sort)?.label;
   const baseParams: AdminBookingQueueParams = {
     facilityId,
     dateFrom: dateFrom === '' ? undefined : dateFrom,
@@ -162,9 +177,13 @@ export function BookingManagementTab({ isActive = true }: BookingManagementTabPr
       )}
 
       {/* 목업 CCard — 툴바·테이블·페이지네이션을 한 카드가 감싼다. */}
-      <ConsoleCard data-pagination-anchor="" className="scroll-mt-16 md:scroll-mt-6">
-        <div className="flex flex-wrap items-center gap-2 px-[18px] py-3">
-          <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="큐 필터">
+      <ConsoleCard data-pagination-anchor="" className="scroll-mt-16 max-md:overflow-visible max-md:rounded-none max-md:bg-transparent max-md:forced-colors:border-0 md:scroll-mt-6">
+        <div className="flex flex-wrap items-center gap-2 px-[18px] py-3 max-md:block max-md:p-0">
+          <div
+            className="flex flex-wrap items-center gap-1.5 max-md:-mx-4 max-md:flex-nowrap max-md:gap-2 max-md:overflow-x-auto max-md:px-4 max-md:py-1 max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden"
+            role="tablist"
+            aria-label="큐 필터"
+          >
             {(Object.keys(TAB_LABELS) as AdminQueueTab[]).map((tab) => {
               const chipCount = chipCountOf(tab);
               return (
@@ -174,7 +193,7 @@ export function BookingManagementTab({ isActive = true }: BookingManagementTabPr
                   role="tab"
                   aria-selected={activeTab === tab}
                   onClick={() => selectTab(tab)}
-                  className={`rounded-full border px-3 py-1.5 text-xs font-semibold motion-safe:transition-colors ${
+                  className={`rounded-full border px-3 py-1.5 text-xs font-semibold motion-safe:transition-colors max-md:min-h-11 max-md:shrink-0 max-md:px-4 max-md:text-[13px] ${
                     activeTab === tab
                       ? 'border-ink bg-ink text-cream'
                       : 'border-line bg-paper text-charcoal-2 hover:border-sage'
@@ -187,48 +206,88 @@ export function BookingManagementTab({ isActive = true }: BookingManagementTabPr
               );
             })}
           </div>
-          <div className="ml-auto flex flex-wrap items-center gap-2">
-            <select
-              aria-label="시설 필터"
-              className="rounded-[10px] border border-field bg-paper px-3 py-2 text-[13px] font-semibold text-charcoal"
-              value={facilityIdInput}
-              onChange={(event) => { setFacilityIdInput(event.target.value); setPage(0); }}
+          <div className="mt-2 flex items-center justify-between gap-2 md:hidden">
+            <p className="text-[13px] text-charcoal-2">{sortLabel}</p>
+            <button
+              type="button"
+              aria-expanded={isFilterOpen}
+              aria-controls={filterPanelId}
+              onClick={() => setIsFilterOpen((isOpen) => !isOpen)}
+              className="btn btn-secondary btn-sm min-h-11 shrink-0"
             >
-              <option value="">전체 시설</option>
-              {(facilitiesQuery.data ?? []).map((facility) => (
-                <option key={facility.id} value={String(facility.id)}>{facility.roomName}</option>
-              ))}
-            </select>
-            <input
-              type="date" aria-label="시작일" value={dateFrom}
-              onChange={(event) => { setDateFrom(event.target.value); setPage(0); }}
-              className="rounded-[10px] border border-field bg-paper px-3 py-[7px] text-[13px] text-charcoal"
-            />
-            <input
-              type="date" aria-label="종료일" value={dateTo}
-              onChange={(event) => { setDateTo(event.target.value); setPage(0); }}
-              className="rounded-[10px] border border-field bg-paper px-3 py-[7px] text-[13px] text-charcoal"
-            />
-            <select
-              aria-label="정렬"
-              className="rounded-[10px] border border-field bg-paper px-3 py-2 text-[13px] font-semibold text-charcoal"
-              value={sort}
-              onChange={(event) => { setSort(toSort(event.target.value)); setPage(0); }}
-            >
-              {SORT_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>{option.label}</option>
-              ))}
-            </select>
+              <span>
+                필터·정렬
+                {appliedFilterCount > 0 && (
+                  <>
+                    {' '}
+                    <span className="tabular-nums text-coral-deep">{appliedFilterCount}</span>
+                    <span className="sr-only">개 적용됨</span>
+                  </>
+                )}
+              </span>
+              <ChevronDown
+                size={16}
+                aria-hidden
+                className={cn('motion-safe:transition-transform', isFilterOpen && 'rotate-180')}
+              />
+            </button>
+          </div>
+          <div
+            id={filterPanelId}
+            className={cn(
+              'ml-auto flex flex-wrap items-center gap-2 max-md:ml-0 max-md:mt-2 max-md:grid min-[390px]:max-md:grid-cols-2 max-md:gap-3 max-md:rounded-lg max-md:bg-paper max-md:p-4 max-md:forced-colors:border',
+              !isFilterOpen && 'max-md:hidden',
+            )}
+          >
+            <FilterField label="시설" wide>
+              <select
+                aria-label="시설 필터"
+                className="rounded-[10px] border border-field bg-paper px-3 py-2 text-[13px] font-semibold text-charcoal max-md:min-h-11 max-md:w-full max-md:min-w-0"
+                value={facilityIdInput}
+                onChange={(event) => { setFacilityIdInput(event.target.value); setPage(0); }}
+              >
+                <option value="">전체 시설</option>
+                {(facilitiesQuery.data ?? []).map((facility) => (
+                  <option key={facility.id} value={String(facility.id)}>{facility.roomName}</option>
+                ))}
+              </select>
+            </FilterField>
+            <FilterField label="시작일">
+              <input
+                type="date" aria-label="시작일" value={dateFrom}
+                onChange={(event) => { setDateFrom(event.target.value); setPage(0); }}
+                className="rounded-[10px] border border-field bg-paper px-3 py-[7px] text-[13px] text-charcoal max-md:min-h-11 max-md:w-full max-md:min-w-0"
+              />
+            </FilterField>
+            <FilterField label="종료일">
+              <input
+                type="date" aria-label="종료일" value={dateTo}
+                onChange={(event) => { setDateTo(event.target.value); setPage(0); }}
+                className="rounded-[10px] border border-field bg-paper px-3 py-[7px] text-[13px] text-charcoal max-md:min-h-11 max-md:w-full max-md:min-w-0"
+              />
+            </FilterField>
+            <FilterField label="정렬" wide>
+              <select
+                aria-label="정렬"
+                className="rounded-[10px] border border-field bg-paper px-3 py-2 text-[13px] font-semibold text-charcoal max-md:min-h-11 max-md:w-full max-md:min-w-0"
+                value={sort}
+                onChange={(event) => { setSort(toSort(event.target.value)); setPage(0); }}
+              >
+                {SORT_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>{option.label}</option>
+                ))}
+              </select>
+            </FilterField>
           </div>
         </div>
 
         {isQueueLoading && <LoadingGate className="min-h-0 py-8" label="예약 신청 목록 불러오는 중" />}
         {!isQueueLoading && isQueueError && (
-          <div role="alert" className="px-[18px] py-8 text-sm text-charcoal-2">
+          <div role="alert" className="px-[18px] py-8 text-sm text-charcoal-2 max-md:px-0">
             <p>큐를 불러오지 못했어요. 잠시 후 다시 시도해주세요.</p>
             <button
               type="button"
-              className="btn btn-ghost mt-2"
+              className="btn btn-ghost mt-2 max-md:min-h-11"
               onClick={() => {
                 void queueQuery.refetch();
                 if (activeTab === 'CONFLICT_ATTENTION') void suspectedQuery.refetch();
@@ -247,7 +306,7 @@ export function BookingManagementTab({ isActive = true }: BookingManagementTabPr
               hasQueueFilter ? (
                 <button
                   type="button"
-                  className="btn btn-secondary btn-sm"
+                  className="btn btn-secondary btn-sm max-md:min-h-11"
                   onClick={() => {
                     setFacilityIdInput('');
                     setDateFrom('');
@@ -261,12 +320,17 @@ export function BookingManagementTab({ isActive = true }: BookingManagementTabPr
             }
           />
         )}
-        {!isQueueLoading && !isQueueError && rows.length > 0 && (
-          <AdminBookingQueueTable rows={rows} onSelect={openBooking} />
-        )}
+        {!isQueueLoading &&
+          !isQueueError &&
+          rows.length > 0 &&
+          (isBelowMd ? (
+            <AdminBookingQueueCards rows={rows} onSelect={openBooking} />
+          ) : (
+            <AdminBookingQueueTable rows={rows} onSelect={openBooking} />
+          ))}
 
         {totalPages > 1 && (
-          <div className="px-[18px] pb-4">
+          <div className="px-[18px] pb-4 max-md:px-0 max-md:pb-0 max-md:pt-3">
             <Pagination
               page={page}
               totalPages={totalPages}
@@ -290,6 +354,16 @@ export function BookingManagementTab({ isActive = true }: BookingManagementTabPr
         />
       )}
     </section>
+  );
+}
+
+/** 필터 한 칸 — 모바일에서만 이름표를 붙인다. 390px 미만은 날짜가 잘려 한 줄에 하나씩 둔다. 데스크탑에서는 상자가 사라져 칸이 줄에 바로 놓인다. */
+function FilterField({ label, wide = false, children }: { label: string; wide?: boolean; children: ReactNode }) {
+  return (
+    <label className={cn('md:contents max-md:grid max-md:min-w-0 max-md:gap-1', wide && 'min-[390px]:max-md:col-span-2')}>
+      <span className="text-xs font-semibold text-charcoal-2 md:hidden">{label}</span>
+      {children}
+    </label>
   );
 }
 

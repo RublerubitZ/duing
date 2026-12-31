@@ -221,7 +221,7 @@ describe('BankReviewQueue', () => {
     render(<BankReviewQueue clubId={1} />);
 
     await user.click(screen.getByRole('button', { name: '무시' }));
-    const dialog = await screen.findByRole('alertdialog', { name: '거래 무시 확인' });
+    const dialog = await screen.findByRole('dialog', { name: '거래 무시' });
     expect(dialog).toHaveAccessibleDescription(/되돌릴 수 없습니다/);
     await user.click(within(dialog).getByRole('button', { name: '무시' }));
 
@@ -308,7 +308,9 @@ describe('BankReviewQueue', () => {
     it('다음 페이지 조회가 실패하면 첫 페이지로 돌아갈 수 있다', async () => {
       const user = userEvent.setup();
       mockPendingContent.mockReturnValue(deposits);
-      mockPendingError.mockImplementation((page) => (page > 0 ? new MockApiError(500, 'internal') : null));
+      // 실제 조회처럼 같은 실패는 다시 그려도 같은 오류 객체다.
+      const nextPageError = new MockApiError(500, 'internal');
+      mockPendingError.mockImplementation((page) => (page > 0 ? nextPageError : null));
       render(<BankReviewQueue clubId={1} />);
       await user.click(screen.getByRole('button', { name: '다음' }));
 
@@ -337,7 +339,7 @@ describe('BankReviewQueue', () => {
     render(<BankReviewQueue clubId={1} />);
 
     await user.click(screen.getByRole('button', { name: '매칭취소' }));
-    const dialog = await screen.findByRole('alertdialog', { name: '매칭 취소 확인' });
+    const dialog = await screen.findByRole('dialog', { name: '매칭 취소' });
     await user.click(within(dialog).getByRole('button', { name: '매칭 취소' }));
 
     await waitFor(() => expect(mockUnmatchMutate).toHaveBeenCalled());
@@ -368,7 +370,7 @@ describe('BankReviewQueue', () => {
     expect(screen.getByText(/입금시각 2026\.06\.12 07:00/)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: '매칭취소' }));
-    const dialog = await screen.findByRole('alertdialog', { name: '매칭 취소 확인' });
+    const dialog = await screen.findByRole('dialog', { name: '매칭 취소' });
     await user.click(within(dialog).getByRole('button', { name: '매칭 취소' }));
 
     await waitFor(() => expect(mockUnmatchMutate).toHaveBeenCalled());
@@ -484,7 +486,7 @@ describe('BankReviewQueue', () => {
     render(<BankReviewQueue clubId={1} />);
 
     await user.click(screen.getByRole('button', { name: '무시' }));
-    const dialog = await screen.findByRole('alertdialog', { name: '거래 무시 확인' });
+    const dialog = await screen.findByRole('dialog', { name: '거래 무시' });
     await user.click(within(dialog).getByRole('button', { name: '무시' }));
 
     await waitFor(() =>

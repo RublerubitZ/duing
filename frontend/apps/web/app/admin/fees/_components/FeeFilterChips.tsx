@@ -1,5 +1,9 @@
 'use client';
 
+import { cn } from '@/app/_lib/cn';
+
+import { MOBILE_PILL_CLASS } from '../../_components/AdminStatusPills';
+
 type Props<T extends string> = {
   ariaLabel: string;
   /** value 를 생략한 항목이 "전체"다 — 서버에 필터 파라미터를 아예 보내지 않는 상태를 뜻한다. */
@@ -25,11 +29,11 @@ export function FeeFilterChips<T extends string>({ ariaLabel, options, value, on
             type="button"
             aria-pressed={selected}
             onClick={() => onChange(option.value)}
-            className={`rounded-full border px-3 py-1 text-[12.5px] font-semibold transition-colors ${
-              selected
-                ? 'border-ink bg-ink text-paper'
-                : 'border-line bg-paper text-charcoal-2 hover:bg-graysoft'
-            }`}
+            className={cn(
+              'rounded-full border px-3 py-1 text-[12.5px] font-semibold transition-colors',
+              MOBILE_PILL_CLASS,
+              selected ? 'border-ink bg-ink text-paper' : 'border-line bg-paper text-charcoal-2 hover:bg-graysoft',
+            )}
           >
             {option.label}
           </button>

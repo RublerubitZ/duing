@@ -70,7 +70,7 @@ function seedClubs(count: number) {
 
 function stubViewport(isMobile: boolean) {
   vi.stubGlobal('matchMedia', (query: string) => ({
-    matches: isMobile,
+    matches: query.includes('min-width') ? !isMobile : isMobile,
     media: query,
     addEventListener: vi.fn(),
     removeEventListener: vi.fn(),

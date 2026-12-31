@@ -72,6 +72,8 @@ import type {
   UpdateProfilePayload,
   ProfileCheckStatus,
   ConfirmProfileCheckPayload,
+  RosterCheckStatus,
+  RecordRosterCheckPayload,
   ChangePasswordPayload,
   StartPhoneVerificationPayload,
   PhoneVerificationSession,
@@ -298,6 +300,10 @@ export type DuingApiClient = {
     removeMember(clubId: number, memberId: number): Promise<void>;
     leaveClub(clubId: number): Promise<void>;
     transferLeader(clubId: number, memberId: number): Promise<TransferLeaderResult>;
+    /** 학기 부원 명단 점검 상태(회장·임원) — 점검할 것이 없어도 200 + { pending: false }. */
+    rosterCheck(clubId: number): Promise<RosterCheckStatus>;
+    /** 점검 결과 기록 — 이미 기록된 학기면 바꾸지 않고 204. 기간이 아니면 409 ROSTER_CHECK_CLOSED. */
+    recordRosterCheck(clubId: number, payload: RecordRosterCheckPayload): Promise<void>;
     recruitmentsByClub(clubId: number): Promise<RecruitmentSummary[]>;
     managedByMe(): Promise<ManagedClub[]>;
     // 동아리원 회비 입금 계좌 조회. 미등록 시 404 — 호출부(훅)가 ApiError 로 빈 상태를 판별한다.
@@ -1038,6 +1044,10 @@ export function createApiClient(options: CreateApiClientOptions): DuingApiClient
         jsonVoid(http.delete(`clubs/${clubId}/members/me`)),
       transferLeader: (clubId, memberId) =>
         jsonOk<TransferLeaderResult>(http.post(`clubs/${clubId}/members/${memberId}/transfer-leader`)),
+      rosterCheck: (clubId) =>
+        jsonOk<RosterCheckStatus>(http.get(`clubs/${clubId}/roster-check`)),
+      recordRosterCheck: (clubId, payload) =>
+        jsonVoid(http.put(`clubs/${clubId}/roster-check`, { json: payload })),
       recruitmentsByClub: (clubId) =>
         jsonOk<RecruitmentSummary[]>(http.get(`clubs/${clubId}/recruitments`)),
       managedByMe: () =>

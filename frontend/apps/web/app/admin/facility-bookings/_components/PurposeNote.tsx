@@ -68,7 +68,7 @@ export function PurposeNote({ children }: { children: ReactNode }) {
         <button
           type="button"
           aria-expanded={!collapsed}
-          className="flex-1 text-left font-semibold text-ink underline-offset-2 hover:underline"
+          className="flex-1 text-left font-semibold text-ink underline-offset-2 hover:underline max-md:relative max-md:before:absolute max-md:before:-inset-x-3 max-md:before:-inset-y-[14px]"
           onClick={() => writeCollapsed(false)}
         >
           화면 안내 보기
@@ -79,7 +79,7 @@ export function PurposeNote({ children }: { children: ReactNode }) {
           <button
             type="button"
             aria-expanded={!collapsed}
-            className="shrink-0 text-xs font-semibold text-charcoal-3 hover:text-ink"
+            className="shrink-0 text-xs font-semibold text-charcoal-3 hover:text-ink max-md:relative max-md:before:absolute max-md:before:-inset-x-3 max-md:before:-inset-y-[14px]"
             onClick={() => writeCollapsed(true)}
           >
             접기

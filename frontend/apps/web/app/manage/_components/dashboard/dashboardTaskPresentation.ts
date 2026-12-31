@@ -2,6 +2,7 @@ import { CLOSING_SOON_DAYS, formatRelativeTime } from '@duing/hooks';
 
 import { APPLICATION_STATUS_OPERATOR_LABEL } from '@/app/_constants/application-status';
 import { BOOKING_STATUS_META, bookingDateLabel, bookingTimeLabel } from '@/app/_lib/bookingDisplay';
+import { formatSemesterLabel } from '@/app/_lib/semesterLabel';
 import { waitingDaysTone } from '@/components/dashboard/dashboardChipTone';
 
 import { ACTION_ITEM_TYPE_LABEL, DRAFT_WITHOUT_MEMBERS_LABEL, OPERATION_ITEM_TYPE_LABEL } from './dashboard-labels';
@@ -173,6 +174,17 @@ function presentOperation(clubId: number, item: OperationItem, now: Date): TaskR
         actionLabel: '입금 확인',
         href: `/manage/clubs/${clubId}/fees?tab=bank`,
       };
+    case 'ROSTER_CHECK': {
+      const [, month, day] = item.endsOn.split('-').map(Number);
+      return {
+        key: item.type,
+        label,
+        context: `${formatSemesterLabel(item.semesterYear, item.semesterTerm)} · ${month}월 ${day}일까지`,
+        chip: null,
+        actionLabel: '점검하기',
+        href: `/manage/clubs/${clubId}/members/check`,
+      };
+    }
     case 'FACILITY_BOOKING_ATTENTION':
       return {
         key: `${item.type}-${item.bookingId}`,

@@ -11,7 +11,7 @@ import {
 import { EmptyState } from '../../_components/EmptyState';
 import { UserStatusBadge } from './UserStatusBadge';
 
-const USER_ROLE_LABEL: Record<UserRole, string> = {
+export const USER_ROLE_LABEL: Record<UserRole, string> = {
   STUDENT: '학생',
   ADMIN: '관리자',
 };

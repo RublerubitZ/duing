@@ -20,5 +20,6 @@ export const OPERATION_ITEM_TYPE_LABEL: Record<OperationItemType, string> = {
   JOIN_REQUESTS_PENDING: '가입 요청',
   FEE_OVERDUE: '회비 연체',
   BANK_REVIEW_PENDING: '은행 입금 확인',
+  ROSTER_CHECK: '부원 명단 점검',
   FACILITY_BOOKING_ATTENTION: '시설 예약 결과 확인',
 };

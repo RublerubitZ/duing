@@ -5,10 +5,12 @@ import { formatDateTimeKst } from '@duing/hooks/datetime';
 import type { AdminApplicationDetail } from '@duing/types';
 
 import { APPLICATION_STATUS_LABEL } from '@/app/_constants/application-status';
+import { cn } from '@/app/_lib/cn';
 import { ListRowsSkeleton } from '@/components/loading/Skeleton';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 
 import { ErrorState } from '../../_components/ErrorState';
+import { SIDE_SHEET_MOBILE_CLASS, useDoubleTapGuard } from '../../_lib/confirmDialogMobile';
 import { APPLICATION_STATUS_BADGE_CLASS, collegeMajorLabel } from '../_lib/recruitmentLabels';
 
 /**
@@ -26,12 +28,12 @@ export function AdminApplicationSheetContent({ detail }: { detail: AdminApplicat
     <div className="flex h-full flex-col">
       <div className="border-b border-line pb-4 pr-8">
         {/* 어느 동아리의 어느 모집인지 먼저 보여준다 — 지원서만 보면 맥락을 잃는다. */}
-        <p className="text-[12px] font-semibold text-charcoal-2">{detail.clubName}</p>
+        <p className="text-[12px] font-semibold text-charcoal-2 max-md:text-[13px]">{detail.clubName}</p>
         <p className="mt-0.5 break-keep text-[15.5px] font-bold text-ink-deep">
           {detail.recruitmentTitle}
         </p>
         <span
-          className={`mt-2 inline-flex items-center rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold ${
+          className={`mt-2 inline-flex items-center rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold max-md:text-xs ${
             APPLICATION_STATUS_BADGE_CLASS[detail.status]
           }`}
         >
@@ -54,7 +56,7 @@ export function AdminApplicationSheetContent({ detail }: { detail: AdminApplicat
 
         <SectionLabel className="mt-6">상태 변경 이력</SectionLabel>
         {visibleHistory.length === 0 ? (
-          <p className="text-[12.5px] text-charcoal-3">상태 변경 이력이 없습니다</p>
+          <p className="text-[12.5px] text-charcoal-3 max-md:text-[13px]">상태 변경 이력이 없습니다</p>
         ) : (
           <ul aria-label="상태 변경 이력" className="flex flex-col">
             {visibleHistory.map((entry, index) => (
@@ -66,13 +68,13 @@ export function AdminApplicationSheetContent({ detail }: { detail: AdminApplicat
                   )}
                 </div>
                 <div className={index < visibleHistory.length - 1 ? 'pb-3' : ''}>
-                  <p className="text-[12.5px] font-semibold text-ink">
+                  <p className="text-[12.5px] font-semibold text-ink max-md:text-[13px]">
                     {/* 최초 제출은 이전 상태가 없다 — 화살표 없이 결과 상태만 적는다. */}
                     {entry.previousStatus === null
                       ? APPLICATION_STATUS_LABEL[entry.newStatus]
                       : `${APPLICATION_STATUS_LABEL[entry.previousStatus]} → ${APPLICATION_STATUS_LABEL[entry.newStatus]}`}
                   </p>
-                  <p className="mt-0.5 text-[11px] text-charcoal-3">
+                  <p className="mt-0.5 text-[11px] text-charcoal-3 max-md:text-[13px]">
                     {formatDateTimeKst(entry.changedAt)}
                   </p>
                 </div>
@@ -83,7 +85,7 @@ export function AdminApplicationSheetContent({ detail }: { detail: AdminApplicat
 
         <SectionLabel className="mt-6">지원서 · {detail.answers.length}문항</SectionLabel>
         {detail.answers.length === 0 ? (
-          <p className="text-[12.5px] text-charcoal-3">등록된 질문이 없습니다</p>
+          <p className="text-[12.5px] text-charcoal-3 max-md:text-[13px]">등록된 질문이 없습니다</p>
         ) : (
           <ol className="flex flex-col gap-3">
             {detail.answers.map((questionAnswer, index) => (
@@ -91,7 +93,7 @@ export function AdminApplicationSheetContent({ detail }: { detail: AdminApplicat
                 key={`${questionAnswer.question}-${index}`}
                 className="rounded-xl border border-line bg-cream px-3 py-2.5"
               >
-                <p className="text-[12px] font-semibold text-charcoal-2 [overflow-wrap:anywhere]">
+                <p className="text-[12px] font-semibold text-charcoal-2 [overflow-wrap:anywhere] max-md:text-[13px]">
                   {questionAnswer.question}
                 </p>
                 {/* 미답변은 빈칸으로 두면 화면이 깨진 것처럼 보인다 — 답을 안 했다고 말한다. */}
@@ -117,7 +119,7 @@ const SectionLabel = ({
 }: {
   children: React.ReactNode;
   className?: string;
-}) => <p className={`mb-2.5 text-[12px] font-bold text-charcoal-2 ${className}`}>{children}</p>;
+}) => <p className={`mb-2.5 text-[12px] font-bold text-charcoal-2 max-md:text-[13px] ${className}`}>{children}</p>;
 
 const Field = ({
   label,
@@ -129,8 +131,8 @@ const Field = ({
   span2?: boolean;
 }) => (
   <div className={`rounded-xl border border-line bg-cream px-3 py-2 ${span2 ? 'col-span-2' : ''}`}>
-    <dt className="text-[10.5px] text-charcoal-2">{label}</dt>
-    <dd className="mt-0.5 text-[12.5px] font-semibold text-ink">{children}</dd>
+    <dt className="text-[10.5px] text-charcoal-2 max-md:text-[13px]">{label}</dt>
+    <dd className="mt-0.5 text-[12.5px] font-semibold text-ink max-md:text-[13px]">{children}</dd>
   </div>
 );
 
@@ -140,6 +142,7 @@ type Props = {
 };
 
 export function AdminApplicationSheet({ applicationId, onClose }: Props) {
+  const doubleTapGuard = useDoubleTapGuard();
   const detailQuery = useAdminApplicationDetailQuery(applicationId);
   const detail = detailQuery.data;
 
@@ -150,7 +153,11 @@ export function AdminApplicationSheet({ applicationId, onClose }: Props) {
         if (!open) onClose();
       }}
     >
-      <SheetContent side="right" className="w-full max-w-[460px] overflow-hidden px-5 py-5">
+      <SheetContent
+        side="right"
+        {...doubleTapGuard}
+        className={cn('w-full max-w-[460px] overflow-hidden px-5 py-5', SIDE_SHEET_MOBILE_CLASS)}
+      >
         <SheetHeader className="sr-only">
           <SheetTitle>지원서 상세</SheetTitle>
           <SheetDescription>지원자 정보·상태 이력·답변을 확인합니다.</SheetDescription>

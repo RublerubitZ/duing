@@ -1,29 +1,34 @@
 'use client';
 
+import type { RefObject } from 'react';
+
 import { useClubFeeSummaryQuery } from '@duing/hooks';
 
+import { ListLoadError } from '@/app/_components/ListLoadError';
 import { cn } from '@/app/_lib/cn';
 import { feeStatusLabel, formatWon } from '@/app/_lib/feeLabels';
+import { useLoadFailure } from '@/app/_lib/useLoadFailure';
 import { LoadingGate } from '@/components/loading/LoadingGate';
 
 type FeeSummaryCardsProps = {
   clubId: number;
   // 회차 지정 시 해당 회차로 집계를 한정한다. 미지정이면 동아리 전체 집계.
   billingPeriod?: string;
+  /** 다시 시도가 성공하면 포커스를 받을 화면 제목. */
+  headingRef?: RefObject<HTMLHeadingElement | null>;
 };
 
-export function FeeSummaryCards({ clubId, billingPeriod }: FeeSummaryCardsProps) {
-  const { data: summary, isLoading } = useClubFeeSummaryQuery(
-    clubId,
-    billingPeriod ? { billingPeriod } : {},
-  );
+export function FeeSummaryCards({ clubId, billingPeriod, headingRef }: FeeSummaryCardsProps) {
+  const summaryQuery = useClubFeeSummaryQuery(clubId, billingPeriod ? { billingPeriod } : {});
+  const summary = summaryQuery.data;
+  const loadFailure = useLoadFailure(summaryQuery, headingRef);
 
-  if (isLoading) {
-    return <LoadingGate label="수납 현황 불러오는 중" className="min-h-0 py-8" />;
+  if (loadFailure.isShown) {
+    return <ListLoadError message="수납 현황을 불러오지 못했어요." onRetry={loadFailure.retry} isRetrying={loadFailure.isRetrying} />;
   }
 
   if (!summary) {
-    return null;
+    return <LoadingGate label="수납 현황 불러오는 중" className="min-h-0 py-8" />;
   }
 
   // 발행된 청구가 0건이면 0% 같은 오해 소지가 있는 수치 대신 빈 상태를 노출한다.
@@ -44,19 +49,19 @@ export function FeeSummaryCards({ clubId, billingPeriod }: FeeSummaryCardsProps)
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        <div className="rounded-xl border border-line px-4 py-3">
+        <div className="rounded-xl border border-line px-4 py-3 max-md:rounded-lg max-md:border-transparent max-md:bg-card">
           <p className="text-xs font-semibold text-charcoal-3">수납률</p>
-          <p className="mt-1 text-2xl font-bold text-ink">{summary.collectionRate}%</p>
+          <p className="mt-1 text-2xl font-bold text-ink max-md:text-xl">{summary.collectionRate}%</p>
           <p className="mt-1 text-xs text-charcoal-3">
             총 {formatWon(summary.totalPaid)} / {formatWon(summary.totalBilled)}
           </p>
         </div>
 
-        <div className="rounded-xl border border-line px-4 py-3">
+        <div className="rounded-xl border border-line px-4 py-3 max-md:rounded-lg max-md:border-transparent max-md:bg-card">
           <p className="text-xs font-semibold text-charcoal-3">미수금</p>
           <p
             className={cn(
-              'mt-1 text-2xl font-bold',
+              'mt-1 text-2xl font-bold max-md:text-xl',
               hasOutstanding ? 'text-coral-deep' : 'text-ink',
             )}
           >
@@ -64,9 +69,9 @@ export function FeeSummaryCards({ clubId, billingPeriod }: FeeSummaryCardsProps)
           </p>
         </div>
 
-        <div className="rounded-xl border border-line px-4 py-3">
+        <div className="rounded-xl border border-line px-4 py-3 max-md:rounded-lg max-md:border-transparent max-md:bg-card max-sm:col-span-2">
           <p className="text-xs font-semibold text-charcoal-3">총 청구액</p>
-          <p className="mt-1 text-2xl font-bold text-ink">{formatWon(summary.totalBilled)}</p>
+          <p className="mt-1 text-2xl font-bold text-ink max-md:text-xl">{formatWon(summary.totalBilled)}</p>
           <p className="mt-1 text-xs text-charcoal-3">청구 {summary.billCount}건</p>
         </div>
       </div>

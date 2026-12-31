@@ -7,11 +7,15 @@ import { APPLICATION_STATUSES } from '@duing/types';
 import type { AdminApplicantSort, ApplicationStatus } from '@duing/types';
 
 import { APPLICATION_STATUS_LABEL } from '@/app/_constants/application-status';
+import { cn } from '@/app/_lib/cn';
+import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
 import { ListRowsSkeleton } from '@/components/loading/Skeleton';
+import { MOBILE_PILL_CLASS, MOBILE_PILL_ROW_CLASS } from '../../_components/AdminStatusPills';
 import { ConsoleCard } from '../../_components/ConsoleCard';
 import { EmptyState } from '../../_components/EmptyState';
 import { ErrorState } from '../../_components/ErrorState';
 import { useDebouncedValue } from '@/app/_lib/useDebouncedValue';
+import { AdminApplicantList } from './AdminApplicantList';
 import { AdminApplicantsTable } from './AdminApplicantsTable';
 import { AdminApplicationSheet } from './AdminApplicationSheet';
 
@@ -44,6 +48,7 @@ export function AdminSelfRecruitmentPanel({ recruitmentId }: { recruitmentId: nu
   const [sort, setSort] = useState<AdminApplicantSort>('LATEST');
   const [openApplicationId, setOpenApplicationId] = useState<number | undefined>(undefined);
 
+  const isBelowMd = useIsBelowMd();
   const debouncedQuery = useDebouncedValue(searchInput.trim(), 300);
   const applicantsQuery = useAdminApplicantsQuery(recruitmentId, {
     q: debouncedQuery || undefined,
@@ -83,15 +88,15 @@ export function AdminSelfRecruitmentPanel({ recruitmentId }: { recruitmentId: nu
 
       {applicantList && applicantList.total > 0 && (
         <>
-          <ConsoleCard className="mt-5 p-6">
+          <ConsoleCard className="mt-5 p-6 max-md:p-4">
             <section aria-labelledby={SUMMARY_HEADING_ID}>
               <h2 id={SUMMARY_HEADING_ID} className="text-[15.5px] font-bold text-ink-deep">
                 전체 지원 현황
               </h2>
-              <p className="mt-1 text-[12.5px] text-charcoal-2">
+              <p className="mt-1 text-[12.5px] text-charcoal-2 max-md:text-[13px]">
                 아래 숫자는 검색·필터와 무관한 모집 전체 기준입니다.
               </p>
-              <dl className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+              <dl className="mt-4 grid grid-cols-3 gap-2 md:gap-3 lg:grid-cols-6">
                 <SummaryChip label="총 지원자" count={applicantList.total} highlighted />
                 {APPLICATION_STATUSES.map((status) => (
                   <SummaryChip
@@ -105,22 +110,22 @@ export function AdminSelfRecruitmentPanel({ recruitmentId }: { recruitmentId: nu
             </section>
 
             <div className="mt-6 flex flex-col gap-3">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+              <div className="flex flex-col gap-3 md:flex-row md:items-center">
                 <input
                   type="search"
                   aria-label="지원자 검색"
                   value={searchInput}
                   onChange={(event) => setSearchInput(event.target.value)}
                   placeholder="이름 또는 학번으로 검색"
-                  className="w-full rounded-md border border-field bg-paper px-3 py-2 text-sm text-charcoal transition-colors placeholder:text-charcoal-3 focus-visible:border-ink focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                  className="w-full rounded-md border border-field bg-paper px-3 py-2 text-sm text-charcoal transition-colors placeholder:text-charcoal-3 focus-visible:border-ink focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring max-md:min-h-11"
                 />
-                <label className="flex shrink-0 items-center gap-2 text-[12.5px] text-charcoal-2">
+                <label className="flex shrink-0 items-center gap-2 text-[12.5px] text-charcoal-2 max-md:text-[13px]">
                   <span>정렬</span>
                   <select
                     aria-label="지원자 정렬"
                     value={sort}
                     onChange={(event) => setSort(toApplicantSort(event.target.value))}
-                    className="rounded-md border border-field bg-paper px-2.5 py-2 text-[12.5px] text-charcoal focus-visible:border-ink focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ink/15"
+                    className="rounded-md border border-field bg-paper px-2.5 py-2 text-[12.5px] text-charcoal focus-visible:border-ink focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ink/15 max-md:min-h-11"
                   >
                     {SORT_OPTIONS.map((option) => (
                       <option key={option.value} value={option.value}>
@@ -131,7 +136,11 @@ export function AdminSelfRecruitmentPanel({ recruitmentId }: { recruitmentId: nu
                 </label>
               </div>
 
-              <div className="flex flex-wrap gap-1.5" role="group" aria-label="지원 상태 필터">
+              <div
+                className={cn('flex flex-wrap gap-1.5', MOBILE_PILL_ROW_CLASS)}
+                role="group"
+                aria-label="지원 상태 필터"
+              >
                 {STATUS_FILTERS.map((option) => {
                   const selected = option.value === statusFilter;
                   return (
@@ -140,11 +149,13 @@ export function AdminSelfRecruitmentPanel({ recruitmentId }: { recruitmentId: nu
                       type="button"
                       aria-pressed={selected}
                       onClick={() => setStatusFilter(option.value)}
-                      className={`rounded-full border px-3 py-1 text-[12.5px] font-semibold transition-colors ${
+                      className={cn(
+                        'rounded-full border px-3 py-1 text-[12.5px] font-semibold transition-colors',
+                        MOBILE_PILL_CLASS,
                         selected
                           ? 'border-ink bg-ink text-paper'
-                          : 'border-line bg-paper text-charcoal-2 hover:bg-graysoft'
-                      }`}
+                          : 'border-line bg-paper text-charcoal-2 hover:bg-graysoft',
+                      )}
                     >
                       {option.label}
                     </button>
@@ -164,10 +175,17 @@ export function AdminSelfRecruitmentPanel({ recruitmentId }: { recruitmentId: nu
                 applicantsQuery.isPlaceholderData ? 'opacity-60 transition-opacity' : undefined
               }
             >
-              <AdminApplicantsTable
-                items={applicantList.applicants}
-                onOpenApplication={setOpenApplicationId}
-              />
+              {isBelowMd && applicantList.applicants.length > 0 ? (
+                <AdminApplicantList
+                  items={applicantList.applicants}
+                  onOpenApplication={setOpenApplicationId}
+                />
+              ) : (
+                <AdminApplicantsTable
+                  items={applicantList.applicants}
+                  onOpenApplication={setOpenApplicationId}
+                />
+              )}
             </div>
           </ConsoleCard>
         </>
@@ -200,11 +218,11 @@ function SummaryChip({
 }) {
   return (
     <div
-      className={`rounded-xl border px-3.5 py-3 ${
+      className={`rounded-xl border px-3.5 py-3 max-md:px-2.5 max-md:py-2.5 ${
         highlighted ? 'border-ink/15 bg-sage/10' : 'border-line bg-graysoft/40'
       }`}
     >
-      <dt className="text-[12px] font-semibold text-charcoal-3">{label}</dt>
+      <dt className="text-[12px] font-semibold text-charcoal-3 max-md:text-[13px]">{label}</dt>
       <dd className="mt-1 text-[15px] font-bold text-ink-deep">{count}명</dd>
     </div>
   );

@@ -4,6 +4,7 @@ import { useState } from 'react';
 
 import type { AdminClubSummary } from '@duing/types';
 
+import { useFormModalClose } from '@/app/_lib/useFormModalClose';
 import { ButtonSpinner } from '@/components/loading/Spinner';
 import {
   Dialog,
@@ -14,6 +15,7 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog';
 import { STATUS_LABEL, type StatusAction } from '../_lib/clubStatus';
+import { CONFIRM_DIALOG_MOBILE_CLASS, useJustOpenedOnMobile } from '../../_lib/confirmDialogMobile';
 
 type Props = {
   /** 이름·상태만 읽는다 — 목록 행(AdminClubSummary)과 상세(ClubDetail) 모두 넘길 수 있게 좁힌다(스펙 §8-3). */
@@ -23,6 +25,8 @@ type Props = {
   errorMessage: string | null;
   onConfirm: (rejectionReason?: string) => void;
   onCancel: () => void;
+  /** 닫힐 때 초점을 다른 곳에 둘 소비처용(DialogContent 로 그대로 넘긴다). */
+  onCloseAutoFocus?: (event: Event) => void;
 };
 
 const REASON_MAX = 500;
@@ -37,13 +41,22 @@ export function AdminClubStatusChangeDialog({
   errorMessage,
   onConfirm,
   onCancel,
+  onCloseAutoFocus,
 }: Props) {
+  const isJustOpened = useJustOpenedOnMobile();
   const [reason, setReason] = useState('');
+  const { requestClose, closeDialogs } = useFormModalClose({
+    isDirty: reason !== '',
+    isSaving: isPending,
+    onClose: onCancel,
+    isRadixDialog: true,
+  });
   const isRejection = action.nextStatus === 'REJECTED';
   const trimmedEmpty = reason.trim().length === 0;
   const submitDisabled = isPending || (isRejection && trimmedEmpty);
 
   const handleSubmit = () => {
+    if (isJustOpened()) return;
     if (isRejection) {
       if (trimmedEmpty) return;
       onConfirm(reason.trim());
@@ -61,11 +74,13 @@ export function AdminClubStatusChangeDialog({
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open && !isPending) onCancel();
+        if (!open) requestClose();
       }}
     >
       <DialogContent
+        className={CONFIRM_DIALOG_MOBILE_CLASS}
         busy={isPending}
+        onCloseAutoFocus={onCloseAutoFocus}
       >
         <DialogHeader>
           <DialogTitle>{action.label}</DialogTitle>
@@ -103,13 +118,14 @@ export function AdminClubStatusChangeDialog({
         )}
 
         <DialogFooter>
-          <button type="button" onClick={onCancel} disabled={isPending} className="btn btn-ghost btn-sm">
+          <button type="button" onClick={requestClose} disabled={isPending} className="btn btn-ghost btn-sm">
             취소
           </button>
           <button type="button" onClick={handleSubmit} disabled={submitDisabled} className={confirmClass}>
             {isPending && <ButtonSpinner />}{action.label}
           </button>
         </DialogFooter>
+        {closeDialogs}
         <span role="status" className="sr-only">{isPending ? `${action.label} 중` : null}</span>
       </DialogContent>
     </Dialog>

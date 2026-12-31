@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import type { FormEvent, ReactNode } from 'react';
+import type { FormEvent, ReactNode, RefObject } from 'react';
 import type {
   AdminUpdateClubPayload, ClubCategory, ClubDetail, ClubDayOfWeek, College,
 } from '@duing/types';
@@ -31,6 +31,7 @@ import { ButtonSpinner } from '@/components/loading/Spinner';
 import { seedEditorHtml } from '../_lib/seedEditorHtml';
 import { useUnsavedChangesGuard } from '@/app/_lib/useUnsavedChangesGuard';
 import { preventEnterSubmit } from '@/app/_lib/preventEnterSubmit';
+import { cn } from '@/app/_lib/cn';
 
 type ClubUpdateMutation = {
   mutateAsync: (payload: AdminUpdateClubPayload) => Promise<ClubDetail>;
@@ -43,6 +44,8 @@ type ClubInfoFormProps = {
   mutation: ClubUpdateMutation;
   onCancel?: () => void;
   onSaved?: () => void;
+  /** 불러오기 다시 시도가 성공해 이 폼이 처음 그려질 때 포커스를 받을 제목. */
+  headingRef?: RefObject<HTMLHeadingElement | null>;
 };
 
 const CATEGORIES = ['ACADEMIC', 'CREATION', 'ART', 'SPORTS', 'VOLUNTEER', 'RELIGION', 'HOBBY', 'OTHER'] as const;
@@ -106,7 +109,7 @@ function Field({ label, htmlFor, children }: { label: string; htmlFor?: string; 
   );
 }
 
-export function ClubInfoForm({ detail, mode, mutation, onCancel, onSaved }: ClubInfoFormProps) {
+export function ClubInfoForm({ detail, mode, mutation, onCancel, onSaved, headingRef }: ClubInfoFormProps) {
   const readOnly = mode === 'officer';
   const adminMode = mode === 'admin';
 
@@ -340,8 +343,9 @@ export function ClubInfoForm({ detail, mode, mutation, onCancel, onSaved }: Club
     <div className="mx-auto max-w-[1240px] px-6 py-9 xl:grid xl:grid-cols-[minmax(0,1fr)_380px] xl:items-start xl:gap-6">
       {/* 입력(macOS 계열은 select 도)의 Enter 로 저장되지 않게 한다 — 위쪽 입력에서 저장되면 결과 문구가 폼 맨 아래라 화면 밖이다. */}
       <form onSubmit={handleSubmit} onKeyDown={preventEnterSubmit} className="min-w-0">
-        <header className="mb-6 flex items-baseline gap-3">
-          <h1 className="text-[26px] font-bold tracking-tight text-ink-deep">동아리 정보</h1>
+        {/* 운영진 콘솔은 모바일 헤더에 같은 이름이 있다. 총동연에서는 동아리 상세 안의 수정 폼이라 제목을 남긴다. */}
+        <header className={cn('mb-6 flex items-baseline gap-3', !adminMode && 'max-md:sr-only')}>
+          <h1 ref={headingRef} tabIndex={-1} className="text-[26px] font-bold tracking-tight text-ink-deep outline-none">동아리 정보</h1>
         </header>
 
         {readOnly && (

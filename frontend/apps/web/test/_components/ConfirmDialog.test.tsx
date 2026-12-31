@@ -136,11 +136,14 @@ describe('ConfirmDialog', () => {
   });
 });
 
-describe('ConfirmDialog — onCloseAutoFocus', () => {
-  type HarnessProps = { onCloseAutoFocus?: (event: Event) => void };
+describe('ConfirmDialog — onOpenAutoFocus·onCloseAutoFocus', () => {
+  type HarnessProps = {
+    onOpenAutoFocus?: (event: Event) => void;
+    onCloseAutoFocus?: (event: Event) => void;
+  };
 
   // 소비처처럼 버튼으로 열고 취소로 닫는다 — 닫힐 때 포커스가 어디로 가는지 본다.
-  function ConfirmDialogHarness({ onCloseAutoFocus }: HarnessProps) {
+  function ConfirmDialogHarness({ onOpenAutoFocus, onCloseAutoFocus }: HarnessProps) {
     const [open, setOpen] = useState(false);
     return (
       <>
@@ -155,6 +158,7 @@ describe('ConfirmDialog — onCloseAutoFocus', () => {
           title="삭제할까요?"
           onConfirm={() => setOpen(false)}
           onCancel={() => setOpen(false)}
+          onOpenAutoFocus={onOpenAutoFocus}
           onCloseAutoFocus={onCloseAutoFocus}
         />
       </>
@@ -174,6 +178,25 @@ describe('ConfirmDialog — onCloseAutoFocus', () => {
 
     await waitFor(() => expect(onCloseAutoFocus).toHaveBeenCalledTimes(1));
     expect(document.getElementById('close-focus-target')).toHaveFocus();
+  });
+
+  it('onOpenAutoFocus 를 넘기면 열릴 때 소비처가 정한 곳이 초점을 받고, 닫으면 그대로 트리거로 돌아간다', async () => {
+    const user = userEvent.setup();
+    render(
+      <ConfirmDialogHarness
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          screen.getByRole('button', { name: '삭제' }).focus();
+        }}
+      />,
+    );
+    const openButton = screen.getByRole('button', { name: '열기' });
+
+    await user.click(openButton);
+    expect(screen.getByRole('button', { name: '삭제' })).toHaveFocus();
+
+    await user.click(screen.getByRole('button', { name: '취소' }));
+    await waitFor(() => expect(openButton).toHaveFocus());
   });
 
   it('넘기지 않으면 기존처럼 열기 직전 자리(트리거)로 돌아간다', async () => {

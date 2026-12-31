@@ -9,11 +9,11 @@ import { cn } from '@/app/_lib/cn';
 import { clubMemberRoleLabel } from '@/app/_lib/clubMemberRoleLabel';
 import { ArrowRight } from '@/components/duing/Icon';
 import { ClubLogo } from '@/app/_components/ClubLogo';
+import { ListLoadError } from '@/app/_components/ListLoadError';
 import { ListRowsSkeleton } from '@/components/loading/Skeleton';
 import { useRetrySuccessFocus } from '@/app/_lib/useRetrySuccessFocus';
 
 import { LeaveClubDialog } from './LeaveClubDialog';
-import { ListLoadError } from './ListLoadError';
 import { SectionHeader } from './SectionHeader';
 
 /**

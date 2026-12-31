@@ -62,6 +62,10 @@ vi.mock('@/app/_components/toast/ToastProvider', () => ({
   useToast: () => ({ addToast: mockAddToast }),
 }));
 
+vi.mock('@/app/_lib/useGuardedRouter', () => ({
+  useGuardedRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+}));
+
 import { BillList } from '@/app/manage/clubs/[clubId]/fees/_components/BillList';
 
 const buildBill = (over: Partial<FeeBill> = {}): FeeBill => ({
@@ -179,7 +183,7 @@ describe('BillList', () => {
     render(<BillList clubId={1} />);
 
     fireEvent.click(screen.getByRole('button', { name: '취소' }));
-    const confirm = screen.getByRole('alertdialog', { name: '청구 취소 확인' });
+    const confirm = screen.getByRole('dialog', { name: '청구 취소' });
     fireEvent.click(within(confirm).getByRole('button', { name: '청구 취소' }));
 
     expect(mockCancelMutate).toHaveBeenCalledWith(100, expect.any(Object));

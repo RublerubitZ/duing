@@ -12,9 +12,11 @@ import type {
   UpdateMemberRolePayload,
 } from '@duing/types';
 import { useApiClient } from './api-context';
+import { bankQueryKeys } from './bankQueryKeys';
 import { clubEventKeys } from './clubEventQueryKeys';
 import { clubMembershipKeys } from './clubMembershipQueryKeys';
 import { clubQueryKeys } from './clubQueryKeys';
+import { feeQueryKeys } from './feeQueryKeys';
 import { CALENDAR_STALE_TIME_MS, PUBLIC_CONTENT_STALE_TIME_MS } from './freshness';
 import { userQueryKeys } from './userQueryKeys';
 
@@ -207,6 +209,11 @@ export function useRemoveMemberMutation(clubId: number) {
     mutationFn: (memberId: number) => client.clubs.removeMember(clubId, memberId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: clubQueryKeys.members(clubId) });
+    },
+    // 청구·거래 목록의 '나간 부원' 표시가 달라진다. 404·응답 끊김도 이미 나간 것일 수 있어 실패해도 다시 받는다.
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: feeQueryKeys.billsByClub(clubId) });
+      queryClient.invalidateQueries({ queryKey: bankQueryKeys.transactionsByClub(clubId) });
     },
   });
 }

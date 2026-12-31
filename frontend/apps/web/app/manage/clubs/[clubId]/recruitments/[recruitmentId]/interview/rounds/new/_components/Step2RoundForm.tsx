@@ -1,14 +1,17 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ApiError } from '@duing/api';
 import {
   useCreateInterviewRoundMutation,
   useUpdateInterviewRoundMutation,
   useInterviewRoundDetailQuery,
 } from '@duing/hooks';
+import { ListLoadError } from '@/app/_components/ListLoadError';
+import { useLoadFailure } from '@/app/_lib/useLoadFailure';
 import { LoadingGate } from '@/components/loading/LoadingGate';
 import { ButtonSpinner } from '@/components/loading/Spinner';
+import { WizardFooter } from './WizardFooter';
 
 // Step2: 라운드 정보 입력 및 첫 저장(생성 모드) 또는 수정(이어하기 모드).
 //
@@ -45,6 +48,8 @@ export function Step2RoundForm({
     enabled: isResumeMode,
   });
   const detail = detailQuery.data;
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const loadFailure = useLoadFailure(detailQuery, headingRef);
 
   const [title, setTitle] = useState('');
   const [availabilityDeadline, setAvailabilityDeadline] = useState('');
@@ -109,13 +114,22 @@ export function Step2RoundForm({
 
   const isPending = createMutation.isPending || updateMutation.isPending;
 
-  if (isResumeMode && detailQuery.isLoading) {
+  if (loadFailure.isShown) {
+    return (
+      <div className="space-y-6 max-md:space-y-3">
+        <h2 ref={headingRef} tabIndex={-1} className="text-base font-semibold text-ink-deep outline-none max-md:sr-only">라운드 정보</h2>
+        <ListLoadError message="라운드 정보를 불러오지 못했어요." onRetry={loadFailure.retry} isRetrying={loadFailure.isRetrying} />
+      </div>
+    );
+  }
+
+  if (isResumeMode && detail === undefined) {
     return <LoadingGate label="라운드 정보 불러오는 중" className="min-h-0 py-8" />;
   }
 
   return (
-    <div className="space-y-6">
-      <h2 className="text-base font-semibold text-ink-deep">라운드 정보</h2>
+    <div className="space-y-6 max-md:space-y-3">
+      <h2 ref={headingRef} tabIndex={-1} className="text-base font-semibold text-ink-deep outline-none max-md:sr-only">라운드 정보</h2>
 
       {isResumeMode && (
         <div className="rounded-md border border-sky/30 bg-sky/10 px-3 py-2 text-sm text-sky-deep">
@@ -129,9 +143,9 @@ export function Step2RoundForm({
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit} className="space-y-4 max-md:card max-md:p-4">
         <label className="block text-sm">
-          <span className="block text-xs font-medium text-charcoal-2">
+          <span className="block text-xs font-medium text-charcoal-2 max-md:text-[13px]">
             라운드 제목 <span className="text-coral-deep">*</span>
           </span>
           <input
@@ -142,12 +156,12 @@ export function Step2RoundForm({
             required
             placeholder="예: 1차 면접"
             aria-label="라운드 제목"
-            className="mt-1 w-full rounded-md border border-field px-3 py-2 text-sm focus:border-ink focus:outline-none focus:ring-[3px] focus:ring-ink/15"
+            className="mt-1 w-full rounded-md border border-field px-3 py-2 text-sm max-md:min-h-11 focus:border-ink focus:outline-none focus:ring-[3px] focus:ring-ink/15"
           />
         </label>
 
         <label className="block text-sm">
-          <span className="block text-xs font-medium text-charcoal-2">
+          <span className="block text-xs font-medium text-charcoal-2 max-md:text-[13px]">
             가능시간 제출 마감 <span className="text-coral-deep">*</span>
           </span>
           <input
@@ -157,12 +171,12 @@ export function Step2RoundForm({
             onChange={(event) => setAvailabilityDeadline(event.target.value)}
             required
             aria-label="가능시간 제출 마감"
-            className="mt-1 w-full rounded-md border border-field px-3 py-2 text-sm focus:border-ink focus:outline-none focus:ring-[3px] focus:ring-ink/15"
+            className="mt-1 w-full rounded-md border border-field px-3 py-2 text-sm max-md:min-h-11 focus:border-ink focus:outline-none focus:ring-[3px] focus:ring-ink/15"
           />
         </label>
 
         <label className="block text-sm">
-          <span className="block text-xs font-medium text-charcoal-2">장소 (선택)</span>
+          <span className="block text-xs font-medium text-charcoal-2 max-md:text-[13px]">장소 (선택)</span>
           <input
             type="text"
             id="round-location"
@@ -170,7 +184,7 @@ export function Step2RoundForm({
             onChange={(event) => setLocation(event.target.value)}
             placeholder="예: 공학관 2201호"
             aria-label="장소"
-            className="mt-1 w-full rounded-md border border-field px-3 py-2 text-sm focus:border-ink focus:outline-none focus:ring-[3px] focus:ring-ink/15"
+            className="mt-1 w-full rounded-md border border-field px-3 py-2 text-sm max-md:min-h-11 focus:border-ink focus:outline-none focus:ring-[3px] focus:ring-ink/15"
           />
         </label>
 
@@ -183,8 +197,8 @@ export function Step2RoundForm({
           </div>
         )}
 
-        <div className="flex items-center justify-between pt-4">
-          <div />
+        <WizardFooter className="flex items-center justify-between pt-4">
+          <div className="max-md:hidden" />
           <button
             type="submit"
             disabled={isPending}
@@ -193,7 +207,7 @@ export function Step2RoundForm({
             {isPending && <ButtonSpinner />}
             {isResumeMode ? '저장하고 다음' : '라운드 생성'}
           </button>
-        </div>
+        </WizardFooter>
       </form>
     </div>
   );

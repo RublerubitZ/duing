@@ -13,6 +13,8 @@ import {
 } from '@/components/ui/dialog';
 import { ShieldCheck, ShieldOff } from 'lucide-react';
 
+import { CONFIRM_DIALOG_MOBILE_CLASS, useDoubleTapGuard } from '../../_lib/confirmDialogMobile';
+
 type Props = {
   /** 현재 역할로 방향을 정한다 — ADMIN 이면 해제, 아니면 지정. */
   detail: AdminUserDetail;
@@ -22,6 +24,7 @@ type Props = {
 };
 
 export function AdminUserRoleDialog({ detail, isPending, onConfirm, onCancel }: Props) {
+  const doubleTapGuard = useDoubleTapGuard();
   const isRevoking = detail.role === 'ADMIN';
   const title = isRevoking ? '관리자 해제' : '관리자로 지정';
 
@@ -32,7 +35,7 @@ export function AdminUserRoleDialog({ detail, isPending, onConfirm, onCancel }: 
         if (!open && !isPending) onCancel();
       }}
     >
-      <DialogContent busy={isPending}>
+      <DialogContent {...doubleTapGuard} busy={isPending} className={CONFIRM_DIALOG_MOBILE_CLASS}>
         {/* 정지 다이얼로그와 같은 아이콘 뱃지 — 거두는 쪽만 경고 배색을 쓴다. */}
         <div
           aria-hidden

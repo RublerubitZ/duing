@@ -40,14 +40,14 @@ export function AdminNoticesListPage() {
 
   return (
     <main className="max-w-layout mx-auto px-4 sm:px-6 md:px-10 py-10">
-      <header className="mb-6 flex items-center justify-between">
-        <div>
+      <header className="mb-6 flex items-center justify-between max-md:mb-0">
+        <div className="max-md:sr-only">
           <h1 className="text-[22px] font-bold text-ink">공지 관리</h1>
           <p className="mt-1 text-[13.5px] text-charcoal-2">총동연 공지를 작성·수정·삭제합니다.</p>
         </div>
         <Link
           href="/admin/notices/new"
-          className="px-4 py-2 rounded-full bg-ink text-paper text-[13.5px] font-semibold"
+          className="px-4 py-2 rounded-full bg-ink text-paper text-[13.5px] font-semibold max-md:hidden"
         >+ 새 공지</Link>
       </header>
 

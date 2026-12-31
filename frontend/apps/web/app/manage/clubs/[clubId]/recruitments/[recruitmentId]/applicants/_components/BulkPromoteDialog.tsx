@@ -13,11 +13,11 @@ import {
 import { ButtonSpinner } from '@/components/loading/Spinner';
 
 // Spec P0-4 — 운영진 list 의 "면접 대상으로 선정" 확정 모달.
-// 본문은 spec 의 wording 을 글자 단위로 따른다:
+// 본문 — 선정만으로는 면접 시간이 정해지지 않는다(대기열에 들어갈 뿐이다):
 //   {대표 이름} 외 {N-1}명을
 //   면접 대상자로 선정하시겠습니까?
 //   <빈 줄>
-//   선정된 지원자는 자동배정 대상에 포함됩니다.
+//   선정된 지원자는 면접 대기열에 들어갑니다. 면접 시간은 면접 관리에서 라운드를 만들어 정합니다.
 //
 // 대표 이름은 선택된 지원자 중 첫 번째. representativeName 이 빈 문자열일 때는
 // "선택한 N명을" 으로 fallback 하여 빈 이름이 노출되지 않도록 한다.
@@ -68,7 +68,9 @@ export function BulkPromoteDialog({
               {'\n'}
               면접 대상자로 선정하시겠습니까?
             </span>
-            <span className="block text-charcoal-3">선정된 지원자는 자동배정 대상에 포함됩니다.</span>
+            <span className="block text-charcoal-3">
+              선정된 지원자는 면접 대기열에 들어갑니다. 면접 시간은 면접 관리에서 라운드를 만들어 정합니다.
+            </span>
           </DialogDescription>
         </DialogHeader>
 

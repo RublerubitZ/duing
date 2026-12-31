@@ -1,12 +1,14 @@
 'use client';
 
-import { useRef, useState, type ReactNode } from 'react';
+import { useId, useRef, useState, type ReactNode, type RefObject } from 'react';
 
 import { useClubBankMatchingStatusQuery, useClubFeeAccountQuery } from '@duing/hooks';
 import type { FeeStatus } from '@duing/types';
 
+import { RetryButton } from '@/app/_components/RetryButton';
 import { cn } from '@/app/_lib/cn';
 import { bankLabel } from '@/app/_lib/feeLabels';
+import { useLoadFailure, withoutStaleData } from '@/app/_lib/useLoadFailure';
 
 import { FEE_TABS, type FeeTab } from '../_lib/feeTabs';
 import { BankReviewQueue } from '../_components/BankReviewQueue';
@@ -32,21 +34,21 @@ export function ClubFeesPage({ clubId, initialTab = 'policy', initialBillStatus 
   const [activeTab, setActiveTab] = useState<FeeTab>(initialTab);
   const [isCreateOpen, setCreateOpen] = useState(false);
   const [isGenerateOpen, setGenerateOpen] = useState(false);
-  // 청구·장부 탭 안에는 제목이 없다 — 목록 다시 시도가 성공해 누른 버튼이 사라지면 가장 가까운 제목인 화면 제목으로 포커스를 옮긴다(#1776).
+  // 정책·청구·계좌·장부 탭 안에는 제목이 없다 — 목록 다시 시도가 성공하거나(#1776) 확인 창이 요청을 보내 누른 버튼이 사라지면 가장 가까운 제목인 화면 제목으로 포커스를 옮긴다.
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6 px-6 py-10">
+    <div className="mx-auto max-w-3xl space-y-6 px-6 py-10 max-md:space-y-4 max-md:px-4 max-md:pb-8 max-md:!pt-2">
       <header>
-        <h1 ref={headingRef} tabIndex={-1} className="text-xl font-bold outline-none">
+        <h1 ref={headingRef} tabIndex={-1} className="text-xl font-bold outline-none max-md:sr-only">
           회비 관리
         </h1>
-        <p className="mt-1 text-sm text-charcoal-2">
+        <p className="mt-1 text-sm text-charcoal-2 max-md:hidden">
           회비 정책을 만들고, 부원에게 청구서를 발행해요.
         </p>
       </header>
 
-      <div role="tablist" aria-label="회비 관리 탭" className="flex gap-1">
+      <div role="tablist" aria-label="회비 관리 탭" className="flex gap-1 max-md:!mt-0 max-md:gap-0 max-md:border-b max-md:border-line">
         {FEE_TABS.map((tab) => (
           <button
             key={tab.id}
@@ -57,7 +59,7 @@ export function ClubFeesPage({ clubId, initialTab = 'policy', initialBillStatus 
             aria-controls={`fee-panel-${tab.id}`}
             onClick={() => setActiveTab(tab.id)}
             className={cn(
-              'border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors',
+              'border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors max-md:-mb-px max-md:min-h-11 max-md:flex-1 max-md:px-0',
               activeTab === tab.id
                 ? 'border-ink text-ink'
                 : 'border-transparent text-charcoal-3 hover:text-charcoal-2',
@@ -79,13 +81,13 @@ export function ClubFeesPage({ clubId, initialTab = 'policy', initialBillStatus 
             <button
               type="button"
               onClick={() => setCreateOpen(true)}
-              className="rounded-md bg-ink px-4 py-2 text-sm font-semibold text-paper transition-colors hover:bg-ink-deep"
+              className="rounded-md bg-ink px-4 py-2 text-sm font-semibold text-paper transition-colors hover:bg-ink-deep max-md:min-h-11"
             >
               정책 추가
             </button>
           </div>
 
-          <PolicyList clubId={clubId} />
+          <PolicyList clubId={clubId} headingRef={headingRef} />
 
           {isCreateOpen && (
             <CreatePolicyDialog clubId={clubId} onClose={() => setCreateOpen(false)} />
@@ -100,13 +102,13 @@ export function ClubFeesPage({ clubId, initialTab = 'policy', initialBillStatus 
           aria-labelledby="fee-tab-bill"
           className="space-y-4"
         >
-          <FeeSummaryCards clubId={clubId} />
+          <FeeSummaryCards clubId={clubId} headingRef={headingRef} />
 
           <div className="flex justify-end">
             <button
               type="button"
               onClick={() => setGenerateOpen(true)}
-              className="rounded-md bg-ink px-4 py-2 text-sm font-semibold text-paper transition-colors hover:bg-ink-deep"
+              className="rounded-md bg-ink px-4 py-2 text-sm font-semibold text-paper transition-colors hover:bg-ink-deep max-md:min-h-11"
             >
               청구 발행
             </button>
@@ -127,7 +129,7 @@ export function ClubFeesPage({ clubId, initialTab = 'policy', initialBillStatus 
           aria-labelledby="fee-tab-account"
           className="space-y-4"
         >
-          <FeeAccountSection clubId={clubId} />
+          <FeeAccountSection clubId={clubId} headingRef={headingRef} />
         </section>
       )}
 
@@ -138,7 +140,7 @@ export function ClubFeesPage({ clubId, initialTab = 'policy', initialBillStatus 
           aria-labelledby="fee-tab-bank"
           className="space-y-4"
         >
-          <BankTabPanel clubId={clubId} />
+          <BankTabPanel clubId={clubId} headingRef={headingRef} />
         </section>
       )}
 
@@ -158,6 +160,8 @@ export function ClubFeesPage({ clubId, initialTab = 'policy', initialBillStatus 
 
 type BankTabPanelProps = {
   clubId: number;
+  /** 자동매칭 상태 안내에는 제목이 없다 — 다시 시도가 성공하면 포커스를 받을 화면 제목. */
+  headingRef: RefObject<HTMLHeadingElement | null>;
 };
 
 // 거래 탭에서 동기화 버튼 대신 보여주는 안내 카드(로딩·오류·미사용 상태 공용).
@@ -171,17 +175,15 @@ function BankTabNotice({ children }: { children: ReactNode }) {
 
 // 거래 탭 본문. BANK 자동매칭 사용 가능 여부를 먼저 조회해, 미사용 동아리는 동기화를 눌러보기 전에
 // 안내 카드만 노출하고 동기화 버튼·검토 큐는 숨긴다. fee_account 가 등록돼 있으면 동기화 모달에 그 은행 라벨을 넘긴다.
-function BankTabPanel({ clubId }: BankTabPanelProps) {
+function BankTabPanel({ clubId, headingRef }: BankTabPanelProps) {
   const [isSyncOpen, setSyncOpen] = useState(false);
-  const {
-    data: matchingStatus,
-    isLoading: isStatusLoading,
-    isError: isStatusError,
-  } = useClubBankMatchingStatusQuery(clubId);
+  const statusFailureId = useId();
+  const matchingStatusQuery = useClubBankMatchingStatusQuery(clubId);
+  const statusFailure = useLoadFailure(withoutStaleData(matchingStatusQuery), headingRef);
   const { data: feeAccount, isPending: isFeeAccountPending } = useClubFeeAccountQuery(clubId);
 
   // 사용 가능 여부가 확정되기 전에는 동기화 버튼을 노출하지 않는다 — 미연동인데 잠깐 버튼이 보였다 사라지는 깜빡임 방지.
-  if (isStatusLoading) {
+  if (!statusFailure.isShown && matchingStatusQuery.isPending) {
     return (
       <BankTabNotice>
         <LoadingGate label="자동매칭 상태 확인 중" className="min-h-0" />
@@ -191,18 +193,19 @@ function BankTabPanel({ clubId }: BankTabPanelProps) {
 
   // 조회 실패 시에는 미사용으로 단정하지 않는다 — 정상 연동 동아리가 일시 오류로 "미사용" 안내를 받지 않도록
   // 별도 오류 안내를 보여준다(동기화 버튼은 여전히 숨긴다).
-  if (isStatusError) {
+  if (statusFailure.isShown) {
     return (
       <BankTabNotice>
-        <p className="text-sm text-charcoal-2">
+        <p id={statusFailureId} className="text-sm text-charcoal-2">
           BANK 자동매칭 사용 가능 여부를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.
         </p>
+        <RetryButton onRetry={statusFailure.retry} isRetrying={statusFailure.isRetrying} describedBy={statusFailureId} className="mt-3" />
       </BankTabNotice>
     );
   }
 
   // 미사용(enabled=false) 동아리는 동기화를 누르기 전에 안내 카드만 노출한다.
-  if (!matchingStatus?.enabled) {
+  if (!matchingStatusQuery.data?.enabled) {
     return (
       <BankTabNotice>
         <p className="text-sm text-charcoal-2">
@@ -225,7 +228,7 @@ function BankTabPanel({ clubId }: BankTabPanelProps) {
         <button
           type="button"
           onClick={() => setSyncOpen(true)}
-          className="rounded-md bg-ink px-4 py-2 text-sm font-semibold text-paper transition-colors hover:bg-ink-deep"
+          className="rounded-md bg-ink px-4 py-2 text-sm font-semibold text-paper transition-colors hover:bg-ink-deep max-md:min-h-11"
         >
           거래내역 동기화
         </button>

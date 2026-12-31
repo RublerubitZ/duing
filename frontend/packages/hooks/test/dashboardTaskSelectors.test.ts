@@ -41,7 +41,9 @@ function joinRequest(over: Partial<JoinRequestSummary> = {}): JoinRequestSummary
   };
 }
 
-const emptyInput = { pendingJoinRequests: undefined, feeSummary: undefined, bankPendingCount: undefined, bookings: undefined };
+const emptyInput = {
+  pendingJoinRequests: undefined, feeSummary: undefined, bankPendingCount: undefined, rosterCheck: undefined, bookings: undefined,
+};
 
 describe('selectAttentionBookings', () => {
   it('KST 자정 직후에도 오늘 예약은 남기고 어제 예약은 뺀다', () => {
@@ -100,6 +102,21 @@ describe('buildOperationItems', () => {
     expect(buildOperationItems({ ...emptyInput, bankPendingCount: 2 }, JUST_AFTER_KST_MIDNIGHT)).toEqual([
       { type: 'BANK_REVIEW_PENDING', count: 2 },
     ]);
+  });
+
+  it('명단 점검은 pending 일 때만 학기와 마지막 날을 담는다', () => {
+    expect(
+      buildOperationItems(
+        { ...emptyInput, rosterCheck: { pending: false, semesterYear: null, semesterTerm: null, endsOn: null } },
+        JUST_AFTER_KST_MIDNIGHT,
+      ),
+    ).toEqual([]);
+    expect(
+      buildOperationItems(
+        { ...emptyInput, rosterCheck: { pending: true, semesterYear: 2027, semesterTerm: 1, endsOn: '2027-03-14' } },
+        JUST_AFTER_KST_MIDNIGHT,
+      ),
+    ).toEqual([{ type: 'ROSTER_CHECK', semesterYear: 2027, semesterTerm: 1, endsOn: '2027-03-14' }]);
   });
 
   it('시설 예약은 화면에 쓰는 필드를 그대로 옮긴다', () => {
@@ -170,6 +187,7 @@ describe('dashboardTaskGroupOf', () => {
     expect(operation({ type: 'FEE_OVERDUE', count: 1 })).toBe('NOW');
     expect(operation({ type: 'JOIN_REQUESTS_PENDING', count: 1, oldestRequestedAt: '2026-10-26T01:00:00Z' })).toBe('WAITING');
     expect(operation({ type: 'BANK_REVIEW_PENDING', count: 1 })).toBe('WAITING');
+    expect(operation({ type: 'ROSTER_CHECK', semesterYear: 2027, semesterTerm: 1, endsOn: '2027-03-14' })).toBe('WAITING');
     expect(
       operation({ type: 'FACILITY_BOOKING_ATTENTION', bookingId: 1, roomName: 'A', date: '2026-10-28', startTime: '18:00:00', endTime: '20:00:00', status: 'REJECTED' }),
     ).toBe('INFO');
@@ -198,7 +216,7 @@ describe('groupDashboardTasks', () => {
     expect(allGroups[0]?.tasks.map((task) => task.item.type)).toEqual(['CLOSED_RECRUITMENT_UNDECIDED', 'FEE_OVERDUE']);
   });
 
-  it('묶음 안에서 기한 있는 항목이 먼저, 그다음 종류 우선순위(모집 6종 → 회비 → 가입 → 은행 → 시설)', () => {
+  it('묶음 안에서 기한 있는 항목이 먼저, 그다음 종류 우선순위(모집 6종 → 회비 → 가입 → 은행 → 명단 점검 → 시설)', () => {
     const groups = groupDashboardTasks(
       [
         recruitmentItem({ type: 'APPLICANTS_AWAITING_REVIEW', count: 3 }),
@@ -206,6 +224,7 @@ describe('groupDashboardTasks', () => {
         recruitmentItem({ type: 'INTERVIEW_ROUND_NEEDED', count: 1 }),
       ],
       [
+        { type: 'ROSTER_CHECK', semesterYear: 2027, semesterTerm: 1, endsOn: '2027-03-14' },
         { type: 'BANK_REVIEW_PENDING', count: 1 },
         { type: 'JOIN_REQUESTS_PENDING', count: 1, oldestRequestedAt: '2026-10-26T01:00:00Z' },
       ],
@@ -217,6 +236,7 @@ describe('groupDashboardTasks', () => {
       'APPLICANTS_AWAITING_REVIEW',
       'JOIN_REQUESTS_PENDING',
       'BANK_REVIEW_PENDING',
+      'ROSTER_CHECK',
     ]);
   });
 

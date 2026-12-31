@@ -20,6 +20,7 @@ import { clubNoticeKeys } from './clubMembershipQueryKeys';
 import { clubEventKeys } from './clubEventQueryKeys';
 import { isTodayKst, todayKstDateString } from './dashboardDate';
 import { retryUnlessStatuses } from './retry';
+import { useClubRosterCheckQuery } from './rosterCheck';
 import {
   aggregateApplicantTotals,
   buildOperationItems,
@@ -449,8 +450,8 @@ const retryUnlessBankForbidden = retryUnlessStatuses(403);
 const BANK_PENDING_PARAMS = { status: 'PENDING', page: 0 } as const;
 
 /**
- * 운영 업무(가입 요청·회비 연체·은행 입금 검토·시설 예약 결과) — 홈 업무 큐의 모집 외 출처.
- * 기존 훅은 enabled·staleTime 을 받지 않아 여기서 useQuery 를 직접 쓴다. 키·client 메서드는 각 화면과 같아
+ * 운영 업무(가입 요청·회비 연체·은행 입금 검토·명단 점검·시설 예약 결과) — 홈 업무 큐의 모집 외 출처.
+ * 기존 훅은 enabled·staleTime 을 받지 않아 여기서 useQuery 를 직접 쓴다. 명단 점검만 훅을 그대로 써서 staleTime 이 앱 기본값(30초)이다. 키·client 메서드는 각 화면과 같아
  * 캐시를 공유하고, 그 화면들의 mutation 무효화가 홈에도 닿는다.
  */
 export function useClubOperationItems(clubId: number | undefined): {
@@ -515,17 +516,20 @@ export function useClubOperationItems(clubId: number | undefined): {
     ...DASHBOARD_QUERY_OPTIONS,
   });
 
+  const rosterCheckQuery = useClubRosterCheckQuery(clubId);
+
   const joinRequests = joinRequestsQuery.data;
   const feeSummary = feeSummaryQuery.data;
   // 게이트와 묶는다 — 자동매칭이 꺼졌거나 상태를 아직 못 받았으면 비활성 쿼리에 남은 옛 캐시를 쓰지 않는다.
   const bankPendingCount = bankPendingEnabled ? bankPendingQuery.data?.totalElements : undefined;
+  const rosterCheck = rosterCheckQuery.data;
   const bookings = bookingsQuery.data;
   // 자정 뒤 첫 렌더에서 다시 계산한다(타이머 없음) — 데이터가 그대로여도 지난 거절 예약이 어제 기준으로 남지 않게.
   // shortcut: 열어 둔 채 리렌더가 없으면 어제 기준으로 남는다(지난 거절·충돌 예약), 불만이 나오면 자정 타이머를 단다.
   const todayKst = todayKstDateString(new Date());
   const items = useMemo(
-    () => buildOperationItems({ pendingJoinRequests: joinRequests, feeSummary, bankPendingCount, bookings }, new Date()),
-    [joinRequests, feeSummary, bankPendingCount, bookings, todayKst],
+    () => buildOperationItems({ pendingJoinRequests: joinRequests, feeSummary, bankPendingCount, rosterCheck, bookings }, new Date()),
+    [joinRequests, feeSummary, bankPendingCount, rosterCheck, bookings, todayKst],
   );
 
   return {
@@ -535,7 +539,10 @@ export function useClubOperationItems(clubId: number | undefined): {
       feeSummaryQuery.isLoading ||
       bankStatusQuery.isLoading ||
       bankPendingQuery.isLoading ||
+      // 첫 결과까지만 기다린다 — 데이터 없이 실패한 조회는 재조회 때 isLoading 이 다시 참이 돼 홈 할 일이 통째로 로딩으로 돌아간다.
+      (rosterCheckQuery.isLoading && rosterCheckQuery.errorUpdateCount === 0) ||
       bookingsQuery.isLoading,
+    // 명단 점검 실패는 넣지 않는다 — 서버보다 화면이 먼저 배포돼도(404) 줄만 빠지고 홈은 그대로여야 한다.
     isError:
       joinRequestsQuery.isError ||
       feeSummaryQuery.isError ||

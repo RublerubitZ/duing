@@ -48,10 +48,10 @@ const MEMBER_CLUB_ID = Number(process.env.E2E_MEMBER_CLUB_ID ?? '');
 /** 운영 동아리 목록에 없을 동아리 — 목록에 있으면 그 테스트를 건너뛴다. */
 const FOREIGN_CLUB_ID = 999999;
 const HOME_CARD_TITLES = ['처리 필요 업무', '지원자 현황', '오늘 일정', '진행 중 모집', '회비 · 장부', '공지 · 일정'];
-/** 차단 화면에서 나가면 안 되는 홈 데이터 조회 — 모집 통계·동아리 운영 API·홍보·가입·시설. */
-const HOME_DATA_PATH = /^\/api\/v1\/(leader\/recruitments\/|leader\/clubs\/\d+\/|clubs\/\d+\/(promotion-requests|join-requests|facility-bookings))/;
+/** 차단 화면에서 나가면 안 되는 홈 데이터 조회 — 모집 통계·동아리 운영 API·홍보·가입·시설·명단 점검. */
+const HOME_DATA_PATH = /^\/api\/v1\/(leader\/recruitments\/|leader\/clubs\/\d+\/|clubs\/\d+\/(promotion-requests|join-requests|facility-bookings|roster-check))/;
 const FOREIGN_CLUB_DATA_PATH = new RegExp(
-  `^/api/v1/(leader/clubs/${FOREIGN_CLUB_ID}|clubs/${FOREIGN_CLUB_ID}/(promotion-requests|join-requests|facility-bookings))`,
+  `^/api/v1/(leader/clubs/${FOREIGN_CLUB_ID}|clubs/${FOREIGN_CLUB_ID}/(promotion-requests|join-requests|facility-bookings|roster-check))`,
 );
 const QUEUE_GROUP_HEADING = /^(지금 처리|처리 대기|확인만)$/;
 const CARD_FAILURE_TEXT = /^(일부 정보를 불러오지 못했어요\.|불러오지 못했어요\. 잠시 후 다시 시도해 주세요\.)$/;

@@ -60,11 +60,12 @@ export type ApplicantStatusTotals = {
   capacity: number;
 };
 
-// 운영 업무(모집 외) — 홈 업무 큐의 가입 요청·회비 연체·은행 입금 검토·시설 예약 결과. ActionItem 처럼 식별자·수치만 담고 href 는 web 이 만든다.
+// 운영 업무(모집 외) — 홈 업무 큐의 가입 요청·회비 연체·은행 입금 검토·명단 점검·시설 예약 결과. ActionItem 처럼 식별자·수치만 담고 href 는 web 이 만든다.
 export type OperationItemType =
   | 'JOIN_REQUESTS_PENDING'
   | 'FEE_OVERDUE'
   | 'BANK_REVIEW_PENDING'
+  | 'ROSTER_CHECK'
   | 'FACILITY_BOOKING_ATTENTION';
 
 export type FacilityAttentionStatus = Extract<BookingStatus, 'REJECTED' | 'CONFLICT'>;
@@ -73,6 +74,7 @@ export type OperationItem =
   | { type: 'JOIN_REQUESTS_PENDING'; count: number; /** 가장 이른 대기 요청의 절대시각 */ oldestRequestedAt: string }
   | { type: 'FEE_OVERDUE'; /** 연체 청구 건수(인원 아님) */ count: number }
   | { type: 'BANK_REVIEW_PENDING'; count: number }
+  | { type: 'ROSTER_CHECK'; semesterYear: number; semesterTerm: number; /** 점검 마지막 날 yyyy-MM-dd */ endsOn: string }
   | {
       type: 'FACILITY_BOOKING_ATTENTION';
       bookingId: number;
