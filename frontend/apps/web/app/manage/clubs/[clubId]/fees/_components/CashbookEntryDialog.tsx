@@ -38,10 +38,13 @@ type CashbookEntryDialogProps = {
   // 등록 모드에서 결정되는 유형(수입/지출). 수정 모드면 entry 로 대체.
   entryType: CashbookEntryType;
   entry?: CashbookEntry;
+  /** 저장에 성공하면 닫기 전에 그 거래일(yyyy-MM-dd)로 부른다. */
+  onSaved?: (transactionDate: string) => void;
+  onCloseAutoFocus?: (event: Event) => void;
   onClose: () => void;
 };
 
-export function CashbookEntryDialog({ clubId, entryType, entry, onClose }: CashbookEntryDialogProps) {
+export function CashbookEntryDialog({ clubId, entryType, entry, onSaved, onCloseAutoFocus, onClose }: CashbookEntryDialogProps) {
   const isEditMode = entry !== undefined;
   const isBankApi = entry?.source === 'BANK_API';
   const effectiveType: CashbookEntryType = isEditMode ? entry.entryType : entryType;
@@ -104,6 +107,10 @@ export function CashbookEntryDialog({ clubId, entryType, entry, onClose }: Cashb
   const onSubmit = (formData: CreateCashbookEntryInput) => {
     if (isSubmittingRef.current) return;
     isSubmittingRef.current = true;
+    const onSuccess = () => {
+      onSaved?.(formData.transactionDate);
+      onClose();
+    };
     const customCategory =
       formData.categoryCode === 'OTHER' && formData.customCategory
         ? formData.customCategory
@@ -116,7 +123,7 @@ export function CashbookEntryDialog({ clubId, entryType, entry, onClose }: Cashb
         payload.transactionDate = formData.transactionDate;
       }
       payload.memo = formData.memo?.trim() || undefined;
-      updateEntry.mutate({ entryId: entry.id, payload }, { onSuccess: onClose, onSettled: releaseSubmit });
+      updateEntry.mutate({ entryId: entry.id, payload }, { onSuccess, onSettled: releaseSubmit });
       return;
     }
     const payload: CreateCashbookEntryPayload = {
@@ -128,7 +135,7 @@ export function CashbookEntryDialog({ clubId, entryType, entry, onClose }: Cashb
       transactionDate: formData.transactionDate,
       memo: formData.memo?.trim() || undefined,
     };
-    createEntry.mutate(payload, { onSuccess: onClose, onSettled: releaseSubmit });
+    createEntry.mutate(payload, { onSuccess, onSettled: releaseSubmit });
   };
 
   const submitError = activeMutation.error;
@@ -144,6 +151,7 @@ export function CashbookEntryDialog({ clubId, entryType, entry, onClose }: Cashb
             : '카테고리·금액·설명·거래일을 입력하세요.'
         }
         busy={isSubmitting || activeMutation.isPending}
+        onCloseAutoFocus={onCloseAutoFocus}
       >
 
         <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">

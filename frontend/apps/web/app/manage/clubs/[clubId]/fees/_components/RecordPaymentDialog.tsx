@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useRef, useState, type RefObject } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 
@@ -26,6 +26,7 @@ type RecordPaymentDialogProps = {
   clubId: number;
   bill: FeeBill;
   memberName: string;
+  headingRef?: RefObject<HTMLHeadingElement | null>;
   onClose: () => void;
 };
 
@@ -40,6 +41,7 @@ export function RecordPaymentDialog({
   clubId,
   bill,
   memberName,
+  headingRef,
   onClose,
 }: RecordPaymentDialogProps) {
   const recordPayment = useRecordPaymentMutation(clubId, bill.id);
@@ -62,12 +64,15 @@ export function RecordPaymentDialog({
 
   // 제출 동기 가드 — isSubmitting·isPending 은 렌더 값이라 같은 순간 들어온 두 번째 제출(버튼을 거치지 않는 submit)을 못 막는다(#1608).
   const isSubmittingRef = useRef(false);
+  // 완납이면 누른 버튼이 없어지거나 잠긴다. 일부 납부면 버튼이 남지만, 기록한 뒤에는 늘 같은 자리(화면 제목)로 초점을 보낸다.
+  const isRecordedRef = useRef(false);
 
   const onSubmit = (formData: RecordPaymentInput) => {
     if (isSubmittingRef.current) return;
     isSubmittingRef.current = true;
     recordPayment.mutate(formData, {
       onSuccess: () => {
+        isRecordedRef.current = true;
         addToast('납부를 기록했습니다.');
         onClose();
       },
@@ -105,6 +110,11 @@ export function RecordPaymentDialog({
         title="납부 기록"
         description={<>{memberName} · {bill.billingPeriod} 청구에 납부 내역을 기록합니다.</>}
         busy={isPending}
+        onCloseAutoFocus={(event) => {
+          if (!isRecordedRef.current) return;
+          event.preventDefault();
+          headingRef?.current?.focus({ preventScroll: true });
+        }}
       >
 
         <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">

@@ -238,6 +238,8 @@ type ScreenCase = {
   endpoint: Endpoint;
   /** 버튼이 보이기까지 실패하는 횟수 — 레이아웃으로 감싼 화면은 레이아웃과 페이지가 한 번씩 부른다. */
   failures?: number;
+  /** 같은 주소를 조건만 바꿔 여럿 부르는 화면에서 실패시킬 조회. */
+  isTarget?: (query: URLSearchParams) => boolean;
   /** 768px 미만으로 본다. */
   isMobile?: boolean;
   ui: () => ReactElement;
@@ -307,7 +309,8 @@ const SCREENS: ScreenCase[] = [
     focusTarget: heading('회비 관리'),
   },
   {
-    name: '수납 현황', endpoint: 'feeSummary', ui: () => <ClubFeesPage clubId={CLUB_ID} initialTab="bill" />,
+    // 이전 학기 미납 줄의 조회(to)는 실패해도 줄만 빠진다(club-fees-page-semester.test.tsx).
+    name: '수납 현황', endpoint: 'feeSummary', isTarget: (query) => !query.has('to'), ui: () => <ClubFeesPage clubId={CLUB_ID} initialTab="bill" />,
     failureText: '수납 현황을 불러오지 못했어요.', loadedText: '수납률', focusTarget: heading('회비 관리'),
   },
   {
@@ -360,9 +363,9 @@ const SCREENS: ScreenCase[] = [
 ];
 
 describe('운영진 화면 — 알리지 않던 불러오기 실패', () => {
-  it.each(SCREENS)('$name', async ({ endpoint, failures = 1, isMobile, ui, open, failureText, absent, loadedText, focusTarget }) => {
+  it.each(SCREENS)('$name', async ({ endpoint, failures = 1, isTarget, isMobile, ui, open, failureText, absent, loadedText, focusTarget }) => {
     if (isMobile) stubMobile();
-    const { answer, requestCount } = failFirstThenHold(endpoint, { failures });
+    const { answer, requestCount } = failFirstThenHold(endpoint, { failures, isTarget });
     renderScreen(ui());
     await open?.();
 

@@ -17,11 +17,16 @@ export function useCashbookEntriesQuery(clubId: number, params: CashbookSearchPa
   });
 }
 
-export function useCashbookSummaryQuery(clubId: number, params: CashbookSearchParams) {
+export function useCashbookSummaryQuery(
+  clubId: number,
+  params: CashbookSearchParams,
+  options?: { enabled?: boolean },
+) {
   const client = useApiClient();
   return useQuery({
     queryKey: cashbookQueryKeys.summary(clubId, params),
     queryFn: () => client.leader.cashbook.summary(clubId, params),
+    enabled: options?.enabled ?? true,
   });
 }
 

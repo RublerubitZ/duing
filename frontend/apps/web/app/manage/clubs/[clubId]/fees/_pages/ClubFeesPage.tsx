@@ -2,18 +2,22 @@
 
 import { useId, useRef, useState, type ReactNode, type RefObject } from 'react';
 
-import { useClubBankMatchingStatusQuery, useClubFeeAccountQuery } from '@duing/hooks';
+import { useClubBankMatchingStatusQuery, useClubFeeAccountQuery, useClubFeeSummaryQuery } from '@duing/hooks';
+import { todayKstDateString } from '@duing/hooks/datetime';
 import type { FeeStatus } from '@duing/types';
 
 import { RetryButton } from '@/app/_components/RetryButton';
 import { cn } from '@/app/_lib/cn';
 import { bankLabel } from '@/app/_lib/feeLabels';
+import { currentSemesterPeriod } from '@/app/_lib/semesterPeriod';
 import { useLoadFailure, withoutStaleData } from '@/app/_lib/useLoadFailure';
 
+import { billViewParams, type BillView } from '../_lib/billView';
 import { FEE_TABS, type FeeTab } from '../_lib/feeTabs';
 import { BankReviewQueue } from '../_components/BankReviewQueue';
 import { BankSyncDialog } from '../_components/BankSyncDialog';
 import { BillList } from '../_components/BillList';
+import { BillViewHeader, PastUnpaidLine } from '../_components/BillViewHeader';
 import { CashbookPanel } from '../_components/CashbookPanel';
 import { CreatePolicyDialog } from '../_components/CreatePolicyDialog';
 import { FeeAccountSection } from '../_components/FeeAccountSection';
@@ -36,6 +40,22 @@ export function ClubFeesPage({ clubId, initialTab = 'policy', initialBillStatus 
   const [isGenerateOpen, setGenerateOpen] = useState(false);
   // 정책·청구·계좌·장부 탭 안에는 제목이 없다 — 목록 다시 시도가 성공하거나(#1776) 확인 창이 요청을 보내 누른 버튼이 사라지면 가장 가까운 제목인 화면 제목으로 포커스를 옮긴다.
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const generateButtonRef = useRef<HTMLButtonElement>(null);
+  // 청구 탭의 보기 — 탭을 옮겼다 와도 남게 여기 둔다. 홈의 회비 연체(?status=)는 전체 기간 건수라 전체 기간으로 연다.
+  // 처음 상태 필터는 첫 보기에서만 쓴다 — 남겨 두면 목록이 새로 그려질 때 숨은 연체 필터가 되살아난다.
+  const [bills, setBills] = useState<{ view: BillView; initialStatus: FeeStatus | '' }>({
+    view: initialBillStatus ? 'ALL' : 'SEMESTER',
+    initialStatus: initialBillStatus,
+  });
+  const showBills = (view: BillView) => setBills({ view, initialStatus: '' });
+  const [pastIssueCount, setPastIssueCount] = useState(0);
+  const changeBillView = (view: BillView) => {
+    showBills(view);
+    // 보기를 바꾸는 버튼은 누르면 사라지거나 다른 버튼으로 바뀐다.
+    headingRef.current?.focus({ preventScroll: true });
+  };
+  // 이름·요약·목록이 같은 날을 보게 한 번만 구해 내려 준다.
+  const today = todayKstDateString(new Date());
 
   return (
     <div className="mx-auto max-w-3xl space-y-6 px-6 py-10 max-md:space-y-4 max-md:px-4 max-md:pb-8 max-md:!pt-2">
@@ -102,22 +122,43 @@ export function ClubFeesPage({ clubId, initialTab = 'policy', initialBillStatus 
           aria-labelledby="fee-tab-bill"
           className="space-y-4"
         >
-          <FeeSummaryCards clubId={clubId} headingRef={headingRef} />
+          <BillViewHeader clubId={clubId} today={today} view={bills.view} onViewChange={changeBillView} />
 
-          <div className="flex justify-end">
-            <button
-              type="button"
-              onClick={() => setGenerateOpen(true)}
-              className="rounded-md bg-ink px-4 py-2 text-sm font-semibold text-paper transition-colors hover:bg-ink-deep max-md:min-h-11"
-            >
-              청구 발행
-            </button>
-          </div>
+          {bills.view !== 'PAST_UNPAID' && (
+            <BillOverview
+              clubId={clubId}
+              today={today}
+              view={bills.view}
+              headingRef={headingRef}
+              generateButtonRef={generateButtonRef}
+              onViewChange={changeBillView}
+              onGenerate={() => setGenerateOpen(true)}
+            />
+          )}
 
-          <BillList clubId={clubId} initialStatusFilter={initialBillStatus} headingRef={headingRef} />
+          <BillList
+            // 이전 학기 미납을 드나들거나 지난 귀속일 청구를 발행했을 때만 새로 그려 쪽과 필터를 비운다 — 다른 두 보기 사이에서는 필터가 남는다.
+            key={bills.view === 'PAST_UNPAID' ? 'past-unpaid' : `bills-${pastIssueCount}`}
+            clubId={clubId}
+            initialStatusFilter={bills.initialStatus}
+            view={bills.view}
+            onViewChange={changeBillView}
+            today={today}
+            headingRef={headingRef}
+          />
 
           {isGenerateOpen && (
-            <GenerateBillsDialog clubId={clubId} onClose={() => setGenerateOpen(false)} />
+            <GenerateBillsDialog
+              clubId={clubId}
+              onClose={() => setGenerateOpen(false)}
+              onIssued={(date) => {
+                if (date >= currentSemesterPeriod(today).from) return;
+                // 이번 학기 보기에는 없는 청구다 — 전체 기간으로 바꾸고 필터도 비워 방금 발행한 것이 보이게 한다.
+                showBills('ALL');
+                setPastIssueCount((count) => count + 1);
+              }}
+              returnFocusRef={generateButtonRef}
+            />
           )}
         </section>
       )}
@@ -151,10 +192,60 @@ export function ClubFeesPage({ clubId, initialTab = 'policy', initialBillStatus 
           aria-labelledby="fee-tab-cashbook"
           className="space-y-4"
         >
-          <CashbookPanel clubId={clubId} headingRef={headingRef} />
+          <CashbookPanel clubId={clubId} today={today} headingRef={headingRef} />
         </section>
       )}
     </div>
+  );
+}
+
+type BillOverviewProps = {
+  clubId: number;
+  today: string;
+  view: Exclude<BillView, 'PAST_UNPAID'>;
+  headingRef: RefObject<HTMLHeadingElement | null>;
+  generateButtonRef: RefObject<HTMLButtonElement | null>;
+  onViewChange: (view: BillView) => void;
+  onGenerate: () => void;
+};
+
+// 청구 목록 위쪽 — 수납 현황·이전 학기 미납 줄·청구 발행. 이번 학기 청구가 0건이면 미납 줄이 먼저 오고 발행 버튼은 빈 안내 안에 든다.
+function BillOverview({ clubId, today, view, headingRef, generateButtonRef, onViewChange, onGenerate }: BillOverviewProps) {
+  // 수납 현황 카드와 같은 쿼리다.
+  const { data: summary } = useClubFeeSummaryQuery(clubId, billViewParams(view, today));
+  const isSemesterEmpty = view === 'SEMESTER' && summary?.billCount === 0;
+
+  const pastUnpaidLine = view === 'SEMESTER' && (
+    <PastUnpaidLine clubId={clubId} today={today} onViewChange={onViewChange} />
+  );
+  const generateButton = (
+    <button
+      ref={generateButtonRef}
+      type="button"
+      onClick={onGenerate}
+      className="rounded-md bg-ink px-4 py-2 text-sm font-semibold text-paper transition-colors hover:bg-ink-deep max-md:min-h-11"
+    >
+      청구 발행
+    </button>
+  );
+
+  return (
+    <>
+      {isSemesterEmpty && pastUnpaidLine}
+      <FeeSummaryCards
+        clubId={clubId}
+        view={view}
+        today={today}
+        emptyAction={isSemesterEmpty && generateButton}
+        headingRef={headingRef}
+      />
+      {!isSemesterEmpty && (
+        <>
+          {pastUnpaidLine}
+          <div className="flex justify-end">{generateButton}</div>
+        </>
+      )}
+    </>
   );
 }
 

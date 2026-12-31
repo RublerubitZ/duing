@@ -85,6 +85,24 @@ describe('FeeSummaryCards', () => {
     expect(screen.queryByText('0%')).not.toBeInTheDocument();
   });
 
+  it.each([
+    ['이전 기록이 있으면', { isSuccess: true, data: buildSummary() }, '이번 학기에 시작한 청구가 아직 없어요.', '지난 학기 기록은 전체 기간에 그대로 있어요.'],
+    ['이전 기록이 없으면', { isSuccess: true, data: buildSummary({ billCount: 0 }) }, '아직 발행된 청구가 없어요.', '청구를 발행하면 수납 현황이 여기에 표시됩니다.'],
+    ['다시 받기에 실패했으면', { isSuccess: false, data: buildSummary({ billCount: 0 }) }, '이번 학기에 시작한 청구가 아직 없어요.', null],
+  ])('이번 학기 0건 — %s 그에 맞는 말만 한다', (_label, pastSummary, message, detail) => {
+    mockUseClubFeeSummaryQuery.mockImplementation((_clubId: number, params: { to?: string }) =>
+      params.to ? pastSummary : { data: buildSummary({ billCount: 0 }), isLoading: false },
+    );
+    const { container } = render(
+      <FeeSummaryCards clubId={9} view="SEMESTER" today="2026-12-30" emptyAction={<button type="button">청구 발행</button>} />,
+    );
+
+    expect(mockUseClubFeeSummaryQuery).toHaveBeenCalledWith(9, { from: '2026-09-01' });
+    expect(mockUseClubFeeSummaryQuery).toHaveBeenCalledWith(9, { to: '2026-08-31' });
+    expect([...container.querySelectorAll('p')].map((line) => line.textContent)).toEqual(detail ? [message, detail] : [message]);
+    expect(screen.getByRole('button', { name: '청구 발행' })).toBeInTheDocument();
+  });
+
   it('로딩 중에는 로딩 스피너를 표시한다', () => {
     mockUseClubFeeSummaryQuery.mockReturnValue({ data: undefined, isLoading: true });
     render(<FeeSummaryCards clubId={1} />);

@@ -273,6 +273,25 @@ describe('BankReviewQueue', () => {
     expect(screen.getByText(/탈퇴한 부원 #42/)).toHaveTextContent('탈퇴한 부원 #42 · 2026-06');
   });
 
+  it('동아리를 떠난 부원의 이름이 오면 후보에 이름과 "나간 부원"을 보이고, 지금 부원에게는 붙이지 않는다', () => {
+    const [candidate] = pendingWithCandidate.candidates;
+    if (!candidate) throw new Error('후보가 없습니다');
+    mockPendingContent.mockReturnValue([
+      {
+        ...pendingWithCandidate,
+        candidates: [
+          { ...candidate, memberName: '김민지', formerMemberName: null },
+          { ...candidate, feeBillId: 902, userId: 77, memberName: null, formerMemberName: '문태윤' },
+        ],
+      },
+    ]);
+    render(<BankReviewQueue clubId={1} />);
+
+    expect(screen.getByText(/^김민지 ·/)).toHaveTextContent('김민지 · 2026-06');
+    expect(screen.getByText(/문태윤/)).toHaveTextContent('문태윤 나간 부원 · 2026-06');
+    expect(screen.getAllByText('나간 부원')).toHaveLength(1);
+  });
+
   describe('검토 대기가 한 페이지를 넘을 때', () => {
     // 1원부터 21원까지 — 금액이 곧 순번이다.
     const deposits = Array.from({ length: PAGE_SIZE + 1 }, (_, index) => ({
@@ -455,6 +474,49 @@ describe('BankReviewQueue', () => {
 
     expect(screen.getByText(/입금자 구승율 → 매칭 구승율 · 2026-07/)).toBeInTheDocument();
     expect(screen.queryByText('입금자명 불일치 — 확인 필요')).not.toBeInTheDocument();
+  });
+
+  it('나간 부원의 매칭은 이름과 "나간 부원"을 보이되, 입금자명이 달라도 불일치 경고를 새로 띄우지 않는다', () => {
+    mockAutoMatchedContent.mockReturnValue([
+      {
+        id: 1012,
+        transactionAt: '2026-06-13T09:00:00',
+        amount: 10000,
+        counterparty: '이승민',
+        transactionType: 'DEPOSIT',
+        matchStatus: 'AUTO_MATCHED',
+        matchedFeeBillId: 4006,
+        candidates: [],
+        matchedMemberName: null,
+        matchedFormerMemberName: '문태윤',
+        matchedBillingPeriod: '2026-07',
+      },
+    ]);
+    render(<BankReviewQueue clubId={1} />);
+
+    expect(screen.getByText(/입금자 이승민/)).toHaveTextContent('입금자 이승민 → 매칭 문태윤 나간 부원 · 2026-07');
+    expect(screen.queryByText('입금자명 불일치 — 확인 필요')).not.toBeInTheDocument();
+  });
+
+  it('매칭된 부원의 이름이 어느 쪽으로도 오지 않으면 지금처럼 "—"로 보인다', () => {
+    mockAutoMatchedContent.mockReturnValue([
+      {
+        id: 1013,
+        transactionAt: '2026-06-13T09:00:00',
+        amount: 10000,
+        counterparty: '이승민',
+        transactionType: 'DEPOSIT',
+        matchStatus: 'AUTO_MATCHED',
+        matchedFeeBillId: 4007,
+        candidates: [],
+        matchedMemberName: null,
+        matchedBillingPeriod: '2026-07',
+      },
+    ]);
+    render(<BankReviewQueue clubId={1} />);
+
+    expect(screen.getByText('입금자 이승민 → 매칭 — · 2026-07')).toBeInTheDocument();
+    expect(screen.queryByText('나간 부원')).not.toBeInTheDocument();
   });
 
   it('입금자명이 없으면(NH/우리) 매칭 회원명만 노출하고 불일치 경고를 띄우지 않는다', () => {
