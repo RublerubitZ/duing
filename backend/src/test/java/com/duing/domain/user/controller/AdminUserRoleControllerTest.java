@@ -159,6 +159,7 @@ class AdminUserRoleControllerTest extends IntegrationTestBase {
     void otherAdminForbidden() {
         User otherAdmin = saveUser("다른관리자", UserRole.ADMIN);
         User target = saveUser("대상학생", UserRole.STUDENT);
+        linkKakao(target);
 
         changeRole(tokenFor(otherAdmin), target.getId(), "ADMIN")
                 .then().statusCode(HttpStatus.FORBIDDEN.value());
@@ -167,6 +168,7 @@ class AdminUserRoleControllerTest extends IntegrationTestBase {
         assertThat(reloaded.getRole()).isEqualTo(UserRole.STUDENT);
         assertThat(reloaded.getTokenVersion()).isEqualTo(target.getTokenVersion());
         assertThat(actionLogRepository.findAll()).isEmpty();
+        assertKakaoLinked(target);
     }
 
     @Test
