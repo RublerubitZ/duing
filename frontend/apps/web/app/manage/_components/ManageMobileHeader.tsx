@@ -6,17 +6,19 @@ import { usePathname, useSearchParams } from 'next/navigation';
 import type { ManagedClub } from '@duing/types';
 
 import { ClubLogo } from '../../_components/ClubLogo';
-import { ConsoleMobileHeader } from '../../_components/ConsoleMobileHeader';
+import { ConsoleMobileHeader, type ConsoleMobileHeaderProps } from '../../_components/ConsoleMobileHeader';
 import { consoleTabLabel, resolveConsoleRoute } from '../../_lib/consoleRoutes';
 import { toRoute } from '../../_lib/route';
 import {
   APPLICANT_DETAIL_PATH,
   FEES_PATH,
+  INTERVIEW_PATH,
   JOIN_REQUESTS_PATH,
   MANAGE_ROUTES,
   PHOTOS_PATH,
 } from '../_lib/manageRoutes';
 import { FeesHeaderSummary } from './FeesHeaderSummary';
+import { InterviewHeaderSummary } from './InterviewHeaderSummary';
 import { JoinRequestsHeaderSummary } from './JoinRequestsHeaderSummary';
 import { useManageNavGroups } from './ManageNav';
 
@@ -47,6 +49,17 @@ export function ManageMobileHeader({ club, onOpenMenu }: Props) {
   else if (route?.path === FEES_PATH) summary = <FeesHeaderSummary clubId={club.clubId} />;
   else if (route?.path === PHOTOS_PATH) summary = '대표 활동 사진과 소개';
 
+  let action: ConsoleMobileHeaderProps['action'];
+  const recruitmentId = Number(pathname.split('/')[5]);
+  // 숫자가 아닌 모집 번호로 들어오면 본문은 오류다 — 그 번호로 조회하거나 만들기로 보내지 않는다.
+  if (route?.path === INTERVIEW_PATH && Number.isInteger(recruitmentId)) {
+    summary = <InterviewHeaderSummary recruitmentId={recruitmentId} />;
+    action = {
+      href: toRoute(`/manage/clubs/${club.clubId}/recruitments/${recruitmentId}/interview/rounds/new`),
+      label: '새 라운드',
+    };
+  }
+
   return (
     <ConsoleMobileHeader
       tone="operator"
@@ -58,6 +71,7 @@ export function ManageMobileHeader({ club, onOpenMenu }: Props) {
       owner={club.clubName}
       title={route?.title}
       summary={summary}
+      action={action}
       backHref={backPath && toRoute(backPath)}
       expanded={route?.expanded}
       // 지금 열 수 없는 화면은 뺀다 — 이유는 메뉴가 알려 준다.
