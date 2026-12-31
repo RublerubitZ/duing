@@ -75,7 +75,7 @@ export function AdminAssignLeaderCard({ clubId, currentLeaderName }: Props) {
       </header>
 
       <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="space-y-1">
+        <div className="space-y-1 max-md:[&_button]:min-h-11 max-md:[&_input]:min-h-11">
           <label className="block text-xs font-semibold text-coral-deep">
             신규 회장 <span className="text-coral-deep">*</span>
           </label>
@@ -102,7 +102,7 @@ export function AdminAssignLeaderCard({ clubId, currentLeaderName }: Props) {
           <button
             type="submit"
             disabled={submitDisabled}
-            className="inline-flex items-center gap-1.5 rounded-md bg-danger px-4 py-1.5 text-sm font-medium text-white hover:bg-danger-hover disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-md bg-danger px-4 py-1.5 text-sm font-medium text-white hover:bg-danger-hover disabled:opacity-50 max-md:min-h-11"
           >
             {mutation.isPending && <ButtonSpinner />}
             {actionLabel}
