@@ -3,13 +3,20 @@
 import { useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import type { PromotionRequestStatus } from '@duing/types';
-import { useAdminPromotionRequestListQuery } from '@duing/hooks';
+import { formatDateTimeKst, useAdminPromotionRequestListQuery } from '@duing/hooks';
+import { toRoute } from '@/app/_lib/route';
+import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
 import { Pagination } from '@/components/Pagination';
 import { LoadingGate } from '@/components/loading/LoadingGate';
+import { AdminRequestList } from '../../_components/AdminRequestList';
+import { AdminStatusPills } from '../../_components/AdminStatusPills';
 import { pickSearchParam } from '../../_lib/searchParamChoice';
 import { AdminPromotionRequestsFilterBar } from '../_components/AdminPromotionRequestsFilterBar';
 import { AdminPromotionRequestsTable } from '../_components/AdminPromotionRequestsTable';
-import { PROMOTION_REQUEST_STATUS_LABEL } from '../_lib/promotionRequestLabels';
+import {
+  PROMOTION_REQUEST_STATUS_BADGE_CLASS,
+  PROMOTION_REQUEST_STATUS_LABEL,
+} from '../_lib/promotionRequestLabels';
 
 const PAGE_SIZE = 20;
 
@@ -31,6 +38,7 @@ function AdminPromotionRequestsList({ initialStatus }: { initialStatus: Promotio
   const [statusFilter, setStatusFilter] = useState<PromotionRequestStatus | 'ALL'>(initialStatus);
   const [clubIdInput, setClubIdInput] = useState('');
   const [page, setPage] = useState(0);
+  const isBelowMd = useIsBelowMd();
 
   const parsedClubId =
     clubIdInput.trim() !== '' ? Number(clubIdInput) : undefined;
@@ -57,31 +65,25 @@ function AdminPromotionRequestsList({ initialStatus }: { initialStatus: Promotio
 
   return (
     <main className="max-w-layout mx-auto px-4 sm:px-6 md:px-10 py-10">
-      <header className="mb-6">
-        <h1 className="text-[22px] font-bold text-ink max-md:sr-only">홍보 요청 관리</h1>
+      <header className="mb-6 max-md:sr-only">
+        <h1 className="text-[22px] font-bold text-ink">홍보 요청 관리</h1>
         <p className="mt-1 text-[13.5px] text-charcoal-2">
           접수된 동아리 홍보 요청을 확인하고 처리합니다.
         </p>
       </header>
 
-      <div className="mb-4 flex gap-1">
-        {STATUS_TABS.map((tab) => (
-          <button
-            key={tab}
-            type="button"
-            onClick={() => handleStatusTabChange(tab)}
-            className={`px-3 py-1.5 rounded-full text-[13px] font-semibold transition-colors ${
-              statusFilter === tab
-                ? 'bg-ink text-paper'
-                : 'text-charcoal-2 hover:bg-graysoft'
-            }`}
-          >
-            {tab === 'ALL' ? '전체' : PROMOTION_REQUEST_STATUS_LABEL[tab]}
-          </button>
-        ))}
-      </div>
+      <AdminStatusPills
+        options={STATUS_TABS.map((tab) => ({ value: tab, label: tab === 'ALL' ? '전체' : PROMOTION_REQUEST_STATUS_LABEL[tab] }))}
+        value={statusFilter}
+        onChange={handleStatusTabChange}
+      />
 
-      <div className="mb-5">
+      <div className="mb-5 max-md:mb-3 max-md:flex max-md:min-h-11 max-md:items-center max-md:justify-between max-md:gap-3">
+        {isBelowMd && (
+          <p className="text-[13px] text-charcoal-2">
+            {listQuery.isSuccess && `${listQuery.data.totalElements.toLocaleString('ko-KR')}건`}
+          </p>
+        )}
         <AdminPromotionRequestsFilterBar
           status={statusFilter}
           clubIdInput={clubIdInput}
@@ -94,7 +96,25 @@ function AdminPromotionRequestsList({ initialStatus }: { initialStatus: Promotio
       {listQuery.isError && (
         <p className="py-12 text-center text-coral-deep text-[13px]">목록을 불러오지 못했습니다.</p>
       )}
-      {listQuery.isSuccess && <AdminPromotionRequestsTable items={items} />}
+      {listQuery.isSuccess &&
+        (isBelowMd ? (
+          <AdminRequestList
+            items={items.map((request) => ({
+              id: request.id,
+              href: toRoute(`/admin/promotion-requests/${request.id}`),
+              title: request.club.name,
+              badge: {
+                label: PROMOTION_REQUEST_STATUS_LABEL[request.status],
+                className: PROMOTION_REQUEST_STATUS_BADGE_CLASS[request.status],
+              },
+              detail: request.title,
+              timestamp: `${request.requester.name} · ${formatDateTimeKst(request.createdAt)} 신청`,
+            }))}
+            emptyText="조건에 맞는 홍보 요청이 없습니다."
+          />
+        ) : (
+          <AdminPromotionRequestsTable items={items} />
+        ))}
 
       <Pagination page={page} totalPages={totalPages} onChange={setPage} />
     </main>

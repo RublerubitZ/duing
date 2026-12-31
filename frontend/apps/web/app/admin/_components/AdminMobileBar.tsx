@@ -38,7 +38,9 @@ export function AdminMobileBar() {
 
   const { data: pendingCounts } = useAdminPendingCountsQuery();
   const route = resolveConsoleRoute(ADMIN_ROUTES, pathname);
-  const group = ADMIN_SECTIONS.find((section) => section.href === route?.path)?.group;
+  const currentSection = ADMIN_SECTIONS.find((section) => section.href === route?.path);
+  const group = currentSection?.group;
+  const pendingLabel = route && PENDING_SUMMARY_LABEL[route.path];
   const header: ConsoleMobileHeaderProps = {
     tone: 'admin',
     // 로고 파일에서 첫 글자(두) 자리만 보이게 자른다.
@@ -49,10 +51,13 @@ export function AdminMobileBar() {
     ),
     owner: '총동연 관리자',
     title: route?.title,
-    ...(route?.path === CLUBS_PATH && {
-      summary: clubApprovalSummary(pendingCounts?.clubApproval),
-      action: { href: toRoute('/admin/clubs/new'), label: '새 동아리' },
+    ...(pendingLabel && {
+      summary: pendingSummary(
+        pendingLabel,
+        currentSection?.pendingCountKey && pendingCounts?.[currentSection.pendingCountKey],
+      ),
     }),
+    ...(route?.path === CLUBS_PATH && { action: { href: toRoute('/admin/clubs/new'), label: '새 동아리' } }),
     backHref: route?.back && toRoute(route.back),
     expanded: route?.expanded,
     tabs: ADMIN_SECTIONS.filter((section) => section.group === group).map((section) => ({
@@ -111,10 +116,18 @@ export function AdminMobileBar() {
   );
 }
 
+/** 큰 제목 아래에 남은 일의 건수를 적는 화면 — 건수는 메뉴 배지와 같은 값이다. */
+const PENDING_SUMMARY_LABEL: Record<string, string | undefined> = {
+  [CLUBS_PATH]: '승인 대기',
+  '/admin/reports': '처리 대기',
+  '/admin/promotion-requests': '처리 대기',
+  '/admin/leader-succession': '처리 대기',
+};
+
 /** 아직 모르면(받는 중·실패·옛 백엔드) 빈 줄로 자리만 지킨다. */
-const clubApprovalSummary = (count: number | undefined): string => {
+const pendingSummary = (label: string, count: number | undefined): string => {
   if (count === undefined) return '';
-  return count > 0 ? `승인 대기 ${count}건` : '승인 대기 없음';
+  return count > 0 ? `${label} ${count}건` : `${label} 없음`;
 };
 
 /** 제출 목록 상세의 뒤로는 제출 상태에 따라 갈린다 — 이 화면에서만 마운트해 다른 화면에 요청이 늘지 않게 한다. */
