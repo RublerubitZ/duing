@@ -384,6 +384,98 @@ describe('AdminClubDetailPage — 학생 등록 신청 자료(읽기)', () => {
     expect(within(section).queryByText(/명단·지도교수 정보를 파기했습니다/)).not.toBeInTheDocument();
   });
 
+  it('종교 명단 별도 동의를 받은 중앙 신청은 "받음"을 보이고 경고하지 않는다', async () => {
+    server.use(
+      http.get('*/admin/clubs/1', () => clubResponse({ ...PENDING_CLUB, division: '종교', category: 'RELIGION' })),
+      http.get('*/admin/clubs/1/registration', () => registrationResponse({ ...REGISTRATION, sensitiveConsent: true })),
+    );
+    renderPage();
+    const section = await findSection();
+
+    expect(within(section).getByText('종교 명단 별도 동의').parentElement).toHaveTextContent(/받음$/);
+    expect(within(section).queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it.each<{ label: string; club: Pick<ClubDetail, 'division' | 'category'> }>([
+    { label: '분과', club: { division: '종교', category: 'ACADEMIC' } },
+    { label: '카테고리', club: { division: null, category: 'RELIGION' } },
+  ])('별도 동의 없이 접수한 중앙 신청인데 지금 $label 이(가) 종교면 승인 전에 확인하라고 경고한다', async ({ club }) => {
+    server.use(
+      http.get('*/admin/clubs/1', () => clubResponse({ ...PENDING_CLUB, ...club })),
+      http.get('*/admin/clubs/1/registration', () => registrationResponse({ ...REGISTRATION, sensitiveConsent: false })),
+    );
+    renderPage();
+    const section = await findSection();
+
+    expect(within(section).getByRole('alert')).toHaveTextContent(
+      '지금 분과·카테고리는 종교인데, 신청할 때 명단의 종교 정보 별도 동의를 받지 않았습니다. 승인하기 전에 신청자가 명단의 모든 분에게 따로 동의를 받았는지 확인해 주세요.',
+    );
+    expect(within(section).queryByText('종교 명단 별도 동의')).not.toBeInTheDocument();
+  });
+
+  it('심사가 끝난 뒤에도 별도 동의가 없었다는 사실은 보이되, 승인 전에 확인하라는 말은 하지 않는다', async () => {
+    server.use(
+      http.get('*/admin/clubs/1', () => clubResponse({ ...PENDING_CLUB, status: 'ACTIVE', division: '종교' })),
+      http.get('*/admin/clubs/1/registration', () =>
+        registrationResponse({
+          ...REGISTRATION,
+          sensitiveConsent: false,
+          reviewedAt: '2026-12-30T05:00:00Z',
+          purgeScheduledAt: '2027-02-13T19:45:00Z',
+        }),
+      ),
+    );
+    renderPage();
+    const section = await findSection();
+
+    // 접힌 details 안이다 — 역할 대신 글자로 찾는다. 끝난 심사의 사실 문장이라 끼어들어 읽히는 alert 도 아니다.
+    const notice = within(section).getByText(/명단의 종교 정보 별도 동의를 받지 않았습니다\./);
+    expect(notice).not.toHaveTextContent('승인하기 전에');
+    expect(notice).not.toHaveAttribute('role');
+  });
+
+  it('명단을 파기한 신청에는 별도 동의가 없었다고 경고하지 않는다 — 확인할 명단이 없다', async () => {
+    server.use(
+      http.get('*/admin/clubs/1', () => clubResponse({ ...PENDING_CLUB, division: '종교', category: 'RELIGION' })),
+      http.get('*/admin/clubs/1/registration', () =>
+        registrationResponse({
+          ...REGISTRATION,
+          members: null,
+          advisor: null,
+          purged: true,
+          purgedAt: '2027-02-13T19:45:00Z',
+          sensitiveConsent: false,
+        }),
+      ),
+    );
+    renderPage();
+    const section = await findSection();
+
+    expect(within(section).getByText('보관 기간이 지나 명단·지도교수 정보를 파기했습니다.')).toBeInTheDocument();
+    expect(within(section).queryByText(/별도 동의/)).not.toBeInTheDocument();
+  });
+
+  it.each<{ label: string; club: Partial<ClubDetail>; registration: Partial<AdminClubRegistration> }>([
+    { label: '종교가 아닌 중앙 신청', club: {}, registration: { sensitiveConsent: false } },
+    {
+      label: '단과대 신청',
+      club: { category: 'RELIGION' },
+      registration: { centralClub: false, members: null, sensitiveConsent: false },
+    },
+    { label: '동의 여부를 주지 않는 옛 백엔드의 응답', club: { division: '종교', category: 'RELIGION' }, registration: {} },
+  ])('$label 에는 종교 명단 별도 동의를 말하지 않는다', async ({ club, registration }) => {
+    server.use(
+      http.get('*/admin/clubs/1', () => clubResponse({ ...PENDING_CLUB, ...club })),
+      http.get('*/admin/clubs/1/registration', () => registrationResponse({ ...REGISTRATION, ...registration })),
+    );
+    renderPage();
+    const section = await findSection();
+
+    expect(within(section).getByText('동의 시각')).toBeInTheDocument();
+    expect(within(section).queryByText(/별도 동의/)).not.toBeInTheDocument();
+    expect(within(section).queryByRole('alert')).not.toBeInTheDocument();
+  });
+
   it('승인된 학생 신청은 접힌 채 처리일·결과·파기 예정일을, 파기 뒤에는 파기 사실·회원 수·처리일을 요약 줄에 보인다', async () => {
     server.use(
       http.get('*/admin/clubs/1', () => clubResponse({ ...PENDING_CLUB, status: 'ACTIVE' })),

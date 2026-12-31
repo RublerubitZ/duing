@@ -190,7 +190,7 @@ export function PhoneVerificationField({
               <p className="text-xs text-charcoal-3">수신번호 {formatMoNumber(moNumber)}</p>
               <div className="mt-1.5 flex flex-wrap items-center gap-3">
                 <span className="tabular-nums text-2xl font-bold tracking-wide text-ink">{code}</span>
-                <button type="button" onClick={handleCopyCode} className="btn btn-sm shrink-0 whitespace-nowrap">
+                <button type="button" onClick={handleCopyCode} className="btn btn-sm tap-44 shrink-0 whitespace-nowrap">
                   코드 복사
                 </button>
               </div>

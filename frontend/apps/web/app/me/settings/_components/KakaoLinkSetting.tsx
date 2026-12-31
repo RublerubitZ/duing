@@ -87,7 +87,7 @@ export function KakaoLinkSetting({ Row, isAdmin, isMemberError }: Props) {
     value = linkStatus.linkedAt ? `연결됨 · ${formatDateKst(linkStatus.linkedAt)}` : '연결됨';
     if (isAdmin) value = `연결됨 · ${ADMIN_BLOCKED_MESSAGE}`;
     action = (
-      <button type="button" onClick={() => setUnlinkConfirmOpen(true)} className="btn btn-ghost btn-sm">
+      <button type="button" onClick={() => setUnlinkConfirmOpen(true)} className="btn btn-ghost btn-sm tap-44">
         연결 해제
       </button>
     );
@@ -96,7 +96,7 @@ export function KakaoLinkSetting({ Row, isAdmin, isMemberError }: Props) {
   } else if (linkStatus && isAdmin === false) {
     value = '연결 안 됨';
     action = (
-      <button type="button" onClick={handleStartLink} className="btn btn-secondary btn-sm">
+      <button type="button" onClick={handleStartLink} className="btn btn-secondary btn-sm tap-44">
         연결하기
       </button>
     );

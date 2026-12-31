@@ -111,7 +111,7 @@ export function PhotoLightbox({ slides, initialIndex, open, onClose }: Props) {
             </span>
             <DialogPrimitive.Close
               aria-label="닫기"
-              className="grid h-10 w-10 place-items-center rounded-full bg-white/10 text-white transition hover:bg-white/20"
+              className="tap-44 grid h-10 w-10 place-items-center rounded-full bg-white/10 text-white transition hover:bg-white/20"
             >
               <X size={20} />
             </DialogPrimitive.Close>
