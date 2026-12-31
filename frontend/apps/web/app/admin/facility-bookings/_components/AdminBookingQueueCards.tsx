@@ -2,7 +2,7 @@
 
 import type { AdminFacilityBookingSummary } from '@duing/types';
 import { BookingStatusBadge } from '@/app/_components/BookingStatusBadge';
-import { bookingDateLabel, bookingTimeLabel } from '@/app/_lib/bookingDisplay';
+import { bookingDateWithYearLabel, bookingTimeLabel } from '@/app/_lib/bookingDisplay';
 import { cn } from '@/app/_lib/cn';
 import { BookingRequestTime } from './AdminBookingQueueTable';
 
@@ -29,7 +29,7 @@ export function AdminBookingQueueCards({ rows, onSelect }: Props) {
               </div>
             </div>
             <p className="tabular-nums text-[17px] font-bold text-ink-deep">
-              {bookingDateLabel(row.date)} {bookingTimeLabel(row.startTime, row.endTime)}
+              {bookingDateWithYearLabel(row.date)} {bookingTimeLabel(row.startTime, row.endTime)}
             </p>
             {/* 목적은 200자까지라 맨 뒤에 둔다 — 두 줄에서 잘려도 시설과 인원은 남는다. */}
             <p className="line-clamp-2 break-words text-[13px] text-charcoal-2">

@@ -18,7 +18,7 @@ import { useToast } from '@/app/_components/toast/ToastProvider';
 import { BookingStatusBadge } from '@/app/_components/BookingStatusBadge';
 import { SHEET_DIALOG_CLASS } from '@/app/_components/SheetDialog';
 import {
-  bookingDateLabel,
+  bookingDateWithYearLabel,
   bookingTimeLabel,
   BOOKING_STATUS_META,
 } from '@/app/_lib/bookingDisplay';
@@ -382,7 +382,7 @@ export function AdminBookingDetailModal({ bookingId, onClose, neighborIds, onNav
                       <div className="border-r border-line px-[18px] py-3 max-md:order-first max-md:border-b">
                         <dt className="text-[11.5px] font-semibold text-charcoal-3">사용 시간</dt>
                         <dd className="mt-0.5 tabular-nums text-[13px] font-semibold text-ink-deep">
-                          {bookingDateLabel(detail.date)} {bookingTimeLabel(detail.startTime, detail.endTime)}
+                          {bookingDateWithYearLabel(detail.date)} {bookingTimeLabel(detail.startTime, detail.endTime)}
                         </dd>
                       </div>
                       <div className="px-[18px] py-3">

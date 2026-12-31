@@ -14,7 +14,7 @@ import { useToast } from '@/app/_components/toast/ToastProvider';
 import { useLoadFailure, withoutStaleData } from '@/app/_lib/useLoadFailure';
 import {
   BOOKING_STATUS_META,
-  bookingDateLabel,
+  bookingDateWithYearLabel,
   bookingTimeLabel,
 } from '@/app/_lib/bookingDisplay';
 import { BookingStatusBadge } from '@/app/_components/BookingStatusBadge';
@@ -121,7 +121,7 @@ export function BookingDetailModal({ clubId, bookingId, onClose }: Props) {
 
               <div className="rounded-md border border-line bg-cream/60 px-3 py-3 text-sm">
                 <p className="font-medium text-ink-deep">
-                  {detail.roomName} · {bookingDateLabel(detail.date)} {bookingTimeLabel(detail.startTime, detail.endTime)}
+                  {detail.roomName} · {bookingDateWithYearLabel(detail.date)} {bookingTimeLabel(detail.startTime, detail.endTime)}
                 </p>
                 <p className="mt-1 text-charcoal-2">{detail.purpose}</p>
                 {detail.attendeeCount !== undefined && (
@@ -177,7 +177,7 @@ export function BookingDetailModal({ clubId, bookingId, onClose }: Props) {
           open={cancelConfirmOpen}
           isPending={cancelMutation.isPending}
           errorMessage={cancelErrorMessage}
-          summaryLabel={`${detail.roomName} · ${bookingDateLabel(detail.date)} ${bookingTimeLabel(detail.startTime, detail.endTime)}`}
+          summaryLabel={`${detail.roomName} · ${bookingDateWithYearLabel(detail.date)} ${bookingTimeLabel(detail.startTime, detail.endTime)}`}
           onConfirm={confirmCancel}
           onClose={() => {
             if (!cancelMutation.isPending) setCancelConfirmOpen(false);
