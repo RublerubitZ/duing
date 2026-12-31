@@ -43,9 +43,9 @@ public interface InterviewRoundService {
 
     /**
      * 라운드 취소 (스펙 §9.1 API 12·§16-2) — CANCELLED 전이 + 활성 schedule 전부 정리.
-     * 멤버는 전이 없이 자동 재큐잉, 알림 없음 (§8).
+     * 멤버는 전이 없이 자동 재큐잉. 응답 수집·배정 검토 중이던 라운드는 제외되지 않은 멤버에게 취소 알림이 가고, 초안은 알림이 없다.
      * {@code expectedRoundStatus} 는 요청자가 화면에서 본 단계 — 있고 잠금 뒤 실제 단계와 다르면 RoundStatusChanged(409),
-     * null 이면 검사하지 않는다(옛 클라이언트·라운드 현황의 취소).
+     * null 이면 검사하지 않는다(옛 클라이언트).
      */
     void cancelRound(Long roundId, RoundStatus expectedRoundStatus, Long currentUserId);
 
