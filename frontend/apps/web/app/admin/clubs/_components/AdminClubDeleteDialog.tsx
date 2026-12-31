@@ -14,6 +14,8 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog';
 
+import { CONFIRM_DIALOG_MOBILE_CLASS } from '../_lib/confirmDialogMobile';
+
 type Props = {
   club: AdminClubSummary;
   isPending: boolean;
@@ -48,6 +50,7 @@ export function AdminClubDeleteDialog({ club, isPending, errorMessage, onConfirm
       }}
     >
       <DialogContent
+        className={CONFIRM_DIALOG_MOBILE_CLASS}
         busy={isPending}
       >
         <DialogHeader>

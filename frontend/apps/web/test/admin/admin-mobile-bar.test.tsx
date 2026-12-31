@@ -225,4 +225,28 @@ describe('AdminMobileBar', () => {
     const drawer = within(await screen.findByRole('dialog', { name: '관리 메뉴' }));
     expect(drawer.getByRole('link', { name: linkName })).toHaveAttribute('data-replace', expectedReplace);
   });
+
+  it.each<[string, Record<string, number>, string]>([
+    ['있으면 건수', { clubApproval: 3 }, '승인 대기 3건'],
+    ['없으면 없음', { clubApproval: 0 }, '승인 대기 없음'],
+  ])('동아리 관리 헤더 — 승인 대기가 %s을 적고 새 동아리로 가는 버튼을 둔다', async (_label, counts, summary) => {
+    server.use(http.get('*/admin/pending-counts', () => HttpResponse.json({ ok: true, data: counts, message: null })));
+    mockUsePathname.mockReturnValue('/admin/clubs');
+    render(<AdminMobileBar />);
+
+    expect(await screen.findByText(summary)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '새 동아리' })).toHaveAttribute('href', '/admin/clubs/new');
+  });
+
+  it('승인 대기 건수를 모르면 요약을 비우고, 다른 화면에는 새 동아리 버튼이 없다', async () => {
+    mockUsePathname.mockReturnValue('/admin/clubs');
+    const { unmount } = render(<AdminMobileBar />);
+    expect(screen.getByRole('link', { name: '새 동아리' })).toBeInTheDocument();
+    expect(screen.queryByText(/승인 대기/)).not.toBeInTheDocument();
+    unmount();
+
+    mockUsePathname.mockReturnValue('/admin/users');
+    render(<AdminMobileBar />);
+    expect(screen.queryByRole('link', { name: '새 동아리' })).not.toBeInTheDocument();
+  });
 });
