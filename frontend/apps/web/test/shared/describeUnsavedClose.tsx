@@ -18,6 +18,8 @@ type Options = {
   /** 창이 미리 채워 두는 값. */
   seed?: string;
   submit: (user: User) => Promise<void>;
+  /** 저장 요청을 스스로 보내는 창 — 보내고 응답을 붙잡아 둔다. 없으면 isPending 을 넘겨 처리 중을 만든다. */
+  startSaving?: (user: User) => Promise<void>;
 };
 
 const TYPED = ' 적던 글';
@@ -41,6 +43,13 @@ export async function goBack(delta = -1) {
   await settleHistory();
 }
 
+export const closersFor = (closeButtonName: string): [string, (user: User) => Promise<void>][] => [
+  ['닫기 버튼', (user) => user.click(screen.getByRole('button', { name: closeButtonName }))],
+  ['바깥 클릭', async () => void fireEvent.pointerDown(document.body)],
+  ['Esc', (user) => user.keyboard('{Escape}')],
+  ['뒤로가기', () => goBack()],
+];
+
 function Host({ renderWindow, isPending, onClose }: Pick<Options, 'renderWindow'> & Omit<WindowState, 'onDone'>) {
   const [open, setOpen] = useState(true);
   if (!open) return null;
@@ -58,16 +67,18 @@ function Host({ renderWindow, isPending, onClose }: Pick<Options, 'renderWindow'
  * 글을 적는 공용 Dialog·Sheet 창의 닫기 계약 — 쓴 글이 있으면 네 경로 모두 묻고, 없으면 바로 닫힌다.
  * 부르는 파일은 useGuardedRouter 를 목으로 둔다(확인 창의 이탈 가드가 라우터를 읽는다).
  */
-export function describeUnsavedClose({ renderWindow, inputName, closeButtonName, seed = '', submit }: Options) {
+export function describeUnsavedClose({
+  renderWindow,
+  inputName,
+  closeButtonName,
+  seed = '',
+  submit,
+  startSaving,
+}: Options) {
   // 확인 창이 떠 있는 동안 아래 창은 aria-hidden 이라 hidden 까지 찾는다.
   const input = () => screen.getByRole('textbox', { name: inputName, hidden: true });
   const write = (text: string) => fireEvent.change(input(), { target: { value: text } });
-  const closers: [string, (user: User) => Promise<void>][] = [
-    ['닫기 버튼', (user) => user.click(screen.getByRole('button', { name: closeButtonName }))],
-    ['바깥 클릭', async () => void fireEvent.pointerDown(document.body)],
-    ['Esc', (user) => user.keyboard('{Escape}')],
-    ['뒤로가기', () => goBack()],
-  ];
+  const closers = closersFor(closeButtonName);
   const open = async (isPending = false) => {
     const onClose = vi.fn();
     const { rerender } = render(<Host renderWindow={renderWindow} isPending={isPending} onClose={onClose} />);
@@ -126,7 +137,8 @@ export function describeUnsavedClose({ renderWindow, inputName, closeButtonName,
       const user = userEvent.setup();
       const { onClose, setPending } = await open();
       write(seed + TYPED);
-      setPending();
+      if (startSaving) await startSaving(user);
+      else setPending();
       for (const [, close] of closers) await close(user);
       expect(discardConfirm()).not.toBeInTheDocument();
       expect(onClose).not.toHaveBeenCalled();
