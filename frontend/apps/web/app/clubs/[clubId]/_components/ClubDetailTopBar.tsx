@@ -11,7 +11,7 @@ import { FavoriteToggleButton } from '../../../_components/FavoriteToggleButton'
 import { useShareLink } from '@/app/_lib/useShareLink';
 
 // 보이는 원은 36px 로 두고 가상 요소로 누르는 영역만 44px 로 넓힌다. 찜·공유 간격(gap-2=8px)을 4px 씩 나눠 써 서로 겹치지 않는다.
-const HIT_AREA = 'relative before:absolute before:-inset-1';
+const HIT_AREA = "relative before:absolute before:-inset-1 before:content-['']";
 const ROUND = `${HIT_AREA} grid h-9 w-9 place-items-center rounded-full bg-cream/85 text-ink shadow-1 backdrop-blur transition active:scale-95`;
 
 export function ClubDetailTopBar({ clubId }: { clubId: number }) {

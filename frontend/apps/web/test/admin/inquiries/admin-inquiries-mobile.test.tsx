@@ -27,6 +27,10 @@ vi.mock('next/link', () => ({
   ),
 }));
 
+vi.mock('@/app/_lib/useGuardedRouter', () => ({
+  useGuardedRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+}));
+
 /** 1:1 문의의 모바일(768px 미만) 모양 — 카드 목록·검색 칸·상태별 고정 바. 버전 충돌 처리는 admin-inquiry-detail.test.tsx. */
 const apiClient = createApiClient({ baseUrl: 'http://localhost:8080/api/v1' });
 const json = (data: unknown) => HttpResponse.json({ ok: true, message: null, data });

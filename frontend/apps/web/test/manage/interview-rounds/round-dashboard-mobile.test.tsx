@@ -90,12 +90,19 @@ afterAll(() => server.close());
 const passDoubleTapWindow = () => vi.setSystemTime(Date.now() + 400);
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)));
 
+// 서버는 확정할 때 비로소 배정된 사람을 ASSIGNED 로 바꾸고 센다 — 배정 검토 중에는 일정만 잡힌 응답자다.
+const ASSIGNING_ROUND = {
+  counts: { ...COUNTS, respondedCount: 2, assignedCount: 0 },
+  members: MEMBERS.map((each) => (each.status === 'ASSIGNED' ? { ...each, status: 'RESPONDED' } : each)),
+};
+
 async function renderRound(status: InterviewRoundStatus, overrides: object = {}) {
   round = {
     roundId: 30, title: '1차 면접', status, availabilityDeadline: '2027-01-03T18:00:00', location: '공학관 2201호',
     requestSequence: 1, deadlinePassed: false,
     counts: COUNTS,
-    members: MEMBERS, slots: [slot(1, 18, { assignedCount: 1 }), slot(2, 19)], ...overrides,
+    members: MEMBERS, slots: [slot(1, 18, { assignedCount: 1 }), slot(2, 19)],
+    ...(status === 'ASSIGNING' && ASSIGNING_ROUND), ...overrides,
   };
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   render(
@@ -189,7 +196,7 @@ describe('라운드 상세 모바일 — 한눈에 보는 글', () => {
     expect(within(summary).getByText('마감 2027.01.03 18:00 · 공학관 2201호')).toBeInTheDocument();
     expect(within(summary).getAllByRole('term').map((term) => term.textContent)).toEqual(['응답 완료', '응답 대기', '가능없음', '배정됨']);
     const text = (name: string) => screen.getByRole('group', { name: new RegExp(`^${name}`) }).textContent;
-    expect(text('정하늘')).toBe('정하늘 202691011월 5일 18:00 ~ 18:30배정됨');
+    expect(text('정하늘')).toBe('정하늘 202691011월 5일 18:00 ~ 18:30응답 완료');
     expect(text('이준호')).toBe('이준호 20269102배정 없음 · 선택 1개응답 완료');
     expect(text('김서연')).toBe('김서연 20269103배정 없음 · 선택 0개미응답');
     expect(text('오지훈')).toBe('오지훈 20269104평일 저녁 7시 이후만 가능합니다.');
@@ -298,7 +305,7 @@ describe('라운드 상세 모바일 — 라운드 관리', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     cleanup();
 
-    failure = '이미 확정된 라운드입니다.';
+    failure = '현재 단계에서 허용되지 않는 라운드 상태 변경입니다.';
     await renderRound('COLLECTING');
     tap(button('라운드 관리'));
     tap(button(/^라운드 취소/));
@@ -379,7 +386,7 @@ describe('라운드 상세 모바일 — 지원자', () => {
   it('시트를 연 사이 확정되면 항목도 일정 변경으로 바뀌고, 할 일이 없어진 사람의 시트는 내려간다', async () => {
     const queryClient = await renderRound('ASSIGNING');
     openMember('정하늘');
-    round = { ...round, status: 'SCHEDULED' };
+    round = { ...round, status: 'SCHEDULED', members: MEMBERS, counts: COUNTS };
     await act(() => queryClient.invalidateQueries());
     expect(await screen.findByRole('button', { name: /^일정 변경/ })).toBeInTheDocument();
     round = { ...round, status: 'CANCELLED' };
@@ -496,6 +503,7 @@ describe('라운드 상세 모바일 — 아래 바', () => {
     await renderRound('ASSIGNING');
     server.use(http.post('*/leader/interview-rounds/30/confirm', recorded({ assignedMemberCount: 1 })));
     tap(button('확정'));
+    expect(screen.getByRole('dialog', { name: '라운드 확정' })).toHaveTextContent('배정된 1명에게 면접 일정 알림이 갑니다.');
     fireEvent.click(button('확정하기'));
     await settle();
     expect(requests).toEqual([]);
@@ -511,7 +519,7 @@ describe('라운드 상세 모바일 — 아래 바', () => {
     tap(button('확정'));
     round = { ...round, status: 'SCHEDULED' };
     await act(() => queryClient.invalidateQueries());
-    failure = '이미 확정된 라운드입니다.';
+    failure = '현재 단계에서 허용되지 않는 라운드 상태 변경입니다.';
     tap(button('확정하기'));
     expect(await within(screen.getByRole('dialog')).findByRole('alert')).toHaveTextContent(failure);
     tap(button('취소'));
@@ -565,5 +573,84 @@ describe('라운드 상세 모바일 — 아래 바', () => {
     act(() => widthListeners.forEach((listener) => listener()));
     expect(screen.getByLabelText('정원 (명)')).toHaveValue(7);
     expect(bar()).not.toBeInTheDocument();
+  });
+});
+
+describe('라운드 상세 모바일 — 사실대로 알리기', () => {
+  it('배정 검토 중의 배정됨은 자리를 가진 사람 수다', async () => {
+    await renderRound('ASSIGNING', {
+      counts: { ...COUNTS, assignedCount: 0 },
+      members: [1, 2, 3].map((id) => member(id, `배정${id}`, 'RESPONDED', { assignedSlotId: 1 })).concat(member(4, '빠진이', 'EXCLUDED', { assignedSlotId: 1 })),
+    });
+    const term = within(screen.getByRole('group', { name: '배정 검토 중 1차 면접' })).getByText('배정됨', { selector: 'dt' });
+    expect(term.nextElementSibling).toHaveTextContent(/^3$/);
+  });
+
+  const STOPS = '응답 받기가 끝나고 다시 열 수 없습니다 지원자는 시간을 고르거나 바꿀 수 없고, 확정하기 전까지 면접 시간도 더 만들 수 없습니다';
+  const MANUAL = '한 명씩 직접 정해 줄 수는 있습니다';
+  const WAIT = '기다리면 더 많은 사람을 배정할 수 있습니다';
+  it.each([
+    {
+      why: '마감 전 — 답하지 않은 사람이 있음', now: '2027-01-01T12:00:00+09:00', counts: { invitedCount: 5, noAvailableSlotCount: 0 },
+      title: '응답을 그만 받고 시간을 정할까요?', wait: '더 기다리기',
+      notices: [STOPS, `아직 답하지 않은 5명은 빠집니다 ${MANUAL}`, `마감까지 2일 남았습니다 ${WAIT}`],
+    },
+    {
+      why: '마감 당일 — 되는 시간 없는 사람도 있음', now: '2027-01-03T09:00:00+09:00', counts: { invitedCount: 5, noAvailableSlotCount: 3 },
+      title: '응답을 그만 받고 시간을 정할까요?', wait: '더 기다리기',
+      notices: [STOPS, `답하지 않은 5명과 되는 시간이 없는 3명은 빠집니다 ${MANUAL}`, `오늘 18:00 마감입니다 ${WAIT}`],
+    },
+    {
+      why: '모두 답함 — 되는 시간 없는 사람만', now: '2027-01-01T12:00:00+09:00', counts: { invitedCount: 0, noAvailableSlotCount: 3 },
+      title: '응답을 그만 받고 시간을 정할까요?', wait: '취소',
+      notices: [STOPS, `되는 시간이 없는 3명은 빠집니다 ${MANUAL}`],
+    },
+    {
+      why: '모두 답함 — 빠질 사람 없음', now: '2027-01-01T12:00:00+09:00', counts: { invitedCount: 0, noAvailableSlotCount: 0 },
+      title: '응답을 그만 받고 시간을 정할까요?', wait: '취소', notices: [STOPS],
+    },
+    {
+      why: '마감 뒤', now: '2027-01-04T12:00:00+09:00', deadlinePassed: true, counts: { invitedCount: 5, unrespondedCount: 5, noAvailableSlotCount: 0 },
+      title: '시간을 정할까요?', wait: '취소', notices: [STOPS, `아직 답하지 않은 5명은 빠집니다 ${MANUAL}`],
+    },
+    {
+      why: '당일 마감 전에 받은 상세 — 기기 시각은 마감을 넘김', now: '2027-01-03T19:00:00+09:00', counts: { invitedCount: 5, noAvailableSlotCount: 0 },
+      title: '응답을 그만 받고 시간을 정할까요?', wait: '취소', notices: [STOPS, `아직 답하지 않은 5명은 빠집니다 ${MANUAL}`],
+    },
+    {
+      why: '어제 받은 상세라 서버의 마감 지남이 아직 없음', now: '2027-01-04T12:00:00+09:00', counts: { invitedCount: 5, noAvailableSlotCount: 0 },
+      title: '응답을 그만 받고 시간을 정할까요?', wait: '취소', notices: [STOPS, `아직 답하지 않은 5명은 빠집니다 ${MANUAL}`],
+    },
+  ])('자동배정 창 — $why', async ({ now, deadlinePassed = false, counts, title, wait, notices }) => {
+    vi.setSystemTime(new Date(now));
+    await renderRound('COLLECTING', { deadlinePassed, counts: { ...COUNTS, ...counts } });
+    tap(button('자동배정 실행'));
+    const dialog = screen.getByRole('dialog', { name: title });
+    expect(dialog).toHaveAttribute('data-bottom-bar');
+    expect(within(dialog).getAllByRole('listitem').map((notice) => notice.textContent)).toEqual(notices);
+    expect(sheetItems()).toEqual([wait, '시간 정하기']);
+    tap(button('시간 정하기'));
+    await waitFor(() => expect(actionPaths()).toEqual(['POST /leader/interview-rounds/30/auto-assign']));
+  });
+
+  it('배정 검토 중의 재실행 창은 문구가 그대로다', async () => {
+    await renderRound('ASSIGNING');
+    tap(button('자동배정 실행'));
+    expect(screen.getByRole('dialog', { name: '자동배정 재실행' })).toHaveAccessibleDescription(
+      '기존 배정이 다시 계산됩니다. 수동으로 지정한 배정도 갈아엎을 수 있습니다.',
+    );
+    expect(sheetItems()).toEqual(['취소', '재실행']);
+  });
+
+  const DECIDED_AND_EXCLUDED = [member(5, '가합격', 'RESPONDED', { applicationResult: 'ACCEPTED' }), member(6, '빠진이', 'EXCLUDED')];
+  it.each([
+    ['COLLECTING', [...MEMBERS, ...DECIDED_AND_EXCLUDED], '4명에게 취소되었다는 알림이 가고, 모두 대기열로 돌아갑니다'],
+    ['ASSIGNING', MEMBERS, '4명에게 취소되었다는 알림이 가고, 모두 대기열로 돌아갑니다'],
+    ['COLLECTING', DECIDED_AND_EXCLUDED, '지원자는 모두 대기열로 돌아갑니다'],
+    ['DRAFT', MEMBERS, '지원자는 모두 대기열로 돌아갑니다'],
+  ] as const)('%s — 관리 시트의 라운드 취소는 알림이 가는 사람 수를 적는다 (%#)', async (status, members, result) => {
+    await renderRound(status, { members });
+    tap(button('라운드 관리'));
+    expect(button(/^라운드 취소/)).toHaveTextContent(new RegExp(`^라운드 취소 ${result}$`));
   });
 });

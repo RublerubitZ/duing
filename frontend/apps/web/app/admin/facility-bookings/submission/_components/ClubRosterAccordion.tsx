@@ -48,7 +48,7 @@ export function ClubRosterAccordion({ clubId, clubName }: { clubId: number; club
         onClick={() => setOpen((current) => !current)}
         aria-expanded={open}
         aria-controls={panelId}
-        className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left outline-none hover:bg-sage-tint focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink"
+        className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left outline-none hover:bg-sage-tint focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink max-md:min-h-11"
       >
         <Users size={16} className="shrink-0 text-charcoal-3" />
         <span className="flex-1 text-[13px] font-semibold text-charcoal-2">
@@ -71,7 +71,7 @@ export function ClubRosterAccordion({ clubId, clubName }: { clubId: number; club
               <p>동아리원 명단을 불러오지 못했어요.</p>
               <button
                 type="button"
-                className="btn btn-ghost btn-sm mt-1.5"
+                className="btn btn-ghost btn-sm mt-1.5 max-md:min-h-11"
                 onClick={() => void membersQuery.refetch()}
               >
                 다시 시도
@@ -86,13 +86,13 @@ export function ClubRosterAccordion({ clubId, clubName }: { clubId: number; club
           {membersQuery.isSuccess && members.length > 0 && (
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-[11.5px] font-bold text-charcoal-3">
+                <span className="text-[11.5px] font-bold text-charcoal-3 max-md:text-xs">
                   총 <span className="tabular-nums">{members.length}</span>명
                 </span>
                 <button
                   type="button"
                   onClick={copyAll}
-                  className="btn btn-ghost btn-sm"
+                  className="btn btn-ghost btn-sm max-md:min-h-11"
                 >
                   <Copy size={13} />
                   전체 명단 복사
@@ -109,9 +109,9 @@ export function ClubRosterAccordion({ clubId, clubName }: { clubId: number; club
                         type="button"
                         onClick={() => copyRow(member)}
                         aria-label={`${member.name} 명단 복사`}
-                        className="flex w-full items-center gap-2 px-3 py-2 text-left outline-none hover:bg-sage-tint focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink"
+                        className="flex w-full items-center gap-2 px-3 py-2 text-left outline-none hover:bg-sage-tint focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink max-md:min-h-11"
                       >
-                        <span className="min-w-0 flex-1 truncate text-[13px] text-charcoal-2">
+                        <span className="min-w-0 flex-1 truncate text-[13px] text-charcoal-2 max-md:whitespace-normal max-md:[overflow-wrap:anywhere]">
                           <span className="font-semibold text-ink-deep">{member.name}</span>
                           <span className="ml-2 tabular-nums text-[12px] text-charcoal-3">{member.studentId}</span>
                           <span className="ml-2 break-keep text-[12px] text-charcoal-3">

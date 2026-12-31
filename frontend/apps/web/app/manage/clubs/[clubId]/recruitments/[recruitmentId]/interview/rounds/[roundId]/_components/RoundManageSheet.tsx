@@ -6,6 +6,7 @@ import type { InterviewRoundDetail } from '@duing/types';
 import { ActionItem, ActionSheet } from '@/app/_components/ActionSheet';
 import { DoubleTapGuard } from '@/app/_lib/doubleTapGuard';
 
+import { cancelNoticeCount } from '../_lib/roundProgress';
 import { pendingResponseCount } from './RoundCountCards';
 
 type Props = {
@@ -28,6 +29,7 @@ export function RoundManageSheet({
 }: Props) {
   const { title, status, availabilityDeadline } = detail;
   const pendingCount = pendingResponseCount(detail);
+  const noticeCount = cancelNoticeCount(detail);
 
   return (
     <ActionSheet title={`${title} 관리`} description="할 일을 고르세요." descriptionClassName="sr-only" onClose={onClose}>
@@ -59,7 +61,11 @@ export function RoundManageSheet({
         )}
         <ActionItem
           label="라운드 취소"
-          result="지원자는 모두 대기열로 돌아갑니다"
+          result={
+            noticeCount > 0
+              ? `${noticeCount}명에게 취소되었다는 알림이 가고, 모두 대기열로 돌아갑니다`
+              : '지원자는 모두 대기열로 돌아갑니다'
+          }
           danger
           onClick={onCancelRound}
         />

@@ -28,7 +28,7 @@ export function FaqDeepLinkCard({ faqId, onClose }: Props) {
           type="button"
           onClick={onClose}
           aria-label="공유된 질문 닫기"
-          className="grid h-7 w-7 place-items-center rounded-full text-charcoal-3 transition-colors hover:bg-graysoft hover:text-charcoal"
+          className="tap-44 grid h-7 w-7 place-items-center rounded-full text-charcoal-3 transition-colors hover:bg-graysoft hover:text-charcoal"
         >
           ×
         </button>

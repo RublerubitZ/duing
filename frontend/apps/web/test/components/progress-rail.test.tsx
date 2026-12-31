@@ -74,6 +74,13 @@ describe('ProgressRail — 항목 일반화', () => {
     expect(screen.queryByText('남은 섹션 1개를 채워 주세요')).toBeNull();
   });
 
+  it('항목 이름은 두 줄까지 보이고 긴 영문·주소도 줄을 바꾼다 — 앞부분이 같은 긴 문항을 구분하게', () => {
+    renderRail();
+    const label = within(screen.getByRole('button', { name: /^기본 정보/ })).getByText('기본 정보');
+    expect(label).toHaveClass('line-clamp-2', 'break-keep', '[overflow-wrap:anywhere]', 'min-w-0', 'flex-1');
+    expect(label).not.toHaveClass('truncate');
+  });
+
   it('레일 항목을 누르면 그 항목 id 로 이동을 요청한다', async () => {
     const user = userEvent.setup();
     const { onJumpToItem } = renderRail();

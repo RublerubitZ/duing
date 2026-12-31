@@ -26,6 +26,9 @@ vi.mock('next/link', () => ({
 }));
 
 const mockAddToast = vi.fn();
+vi.mock('@/app/_lib/useGuardedRouter', () => ({
+  useGuardedRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+}));
 vi.mock('@/app/_components/toast/ToastProvider', () => ({
   useToast: () => ({ addToast: mockAddToast }),
   useOptionalToast: () => vi.fn(),

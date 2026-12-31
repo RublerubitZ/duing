@@ -1,6 +1,6 @@
 'use client';
 
-import { useDeferredValue, useEffect, useState } from 'react';
+import { useDeferredValue, useEffect, useId, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   formatDateKst,
@@ -14,18 +14,23 @@ import type {
   SubmissionBatchStatusFilter,
   SubmissionBatchSummary,
 } from '@duing/types';
+import { ActionItem, ActionSheet } from '@/app/_components/ActionSheet';
 import { useToast } from '@/app/_components/toast/ToastProvider';
 import { StatusPill } from '@/app/_components/StatusPill';
 import { LoadingGate } from '@/components/loading/LoadingGate';
 import { ButtonSpinner } from '@/components/loading/Spinner';
 import { Pagination } from '@/components/Pagination';
+import { cn } from '@/app/_lib/cn';
 import { downloadBlobFile } from '@/app/_lib/downloadFile';
+import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
 import { toRoute } from '../../../_lib/route';
 import { ConsoleCard } from '../../_components/ConsoleCard';
 import { EmptyState } from '../../_components/EmptyState';
+import { FilterField, FilterFoldButton } from '../_components/MobileFilterFold';
 import { BatchCancelDialog } from '../submission/_components/BatchCancelDialog';
 import { BatchCompleteDialog } from '../submission/_components/BatchCompleteDialog';
 import { BatchCompleteResultDialog } from '../submission/_components/BatchCompleteResultDialog';
+import { SubmissionBatchCards } from '../submission/_components/SubmissionBatchCards';
 import {
   BATCH_STATUS_META,
   batchAgeDays,
@@ -74,6 +79,14 @@ export function SubmissionBatchesTab({ statusFilter }: { statusFilter?: Submissi
   const [cancelTarget, setCancelTarget] = useState<SubmissionBatchSummary | null>(null);
   const [completeTarget, setCompleteTarget] = useState<SubmissionBatchSummary | null>(null);
   const [completeResult, setCompleteResult] = useState<CompleteSubmissionBatchResult | null>(null);
+  const isBelowMd = useIsBelowMd();
+  // 모바일에서만 접는다 — 데스크탑은 이 값과 상관없이 생성일 두 칸이 늘 보인다.
+  const [isFilterOpen, setIsFilterOpen] = useState(false);
+  const filterPanelId = useId();
+  const [managedBatchId, setManagedBatchId] = useState<number | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  // 닫힘 처리는 마지막 렌더의 함수로 불린다 — 상태로 두면 닫기 직전의 변경이 반영되지 않는다.
+  const isDecidedRef = useRef(false);
   const batchesQuery = useSubmissionBatchesQuery({
     page,
     size: PAGE_SIZE,
@@ -98,13 +111,26 @@ export function SubmissionBatchesTab({ statusFilter }: { statusFilter?: Submissi
     if (loadedTotalPages === 0 && page !== 0) setPage(0);
     else if (loadedTotalPages > 0 && page >= loadedTotalPages) setPage(loadedTotalPages - 1);
   }, [loadedTotalPages, page]);
+  const managedBatch = batches.find((batch) => batch.batchId === managedBatchId) ?? null;
+  // 받은 목록에서 빠졌거나 데스크탑 폭이 되면 시트를 닫은 것으로 친다 — id 를 남기면 그 목록이 다시 보일 때 저절로 열린다.
+  if (managedBatchId !== null && (!isBelowMd || (batchesQuery.data && managedBatch === null))) setManagedBatchId(null);
+  const isManagedCsvPending =
+    managedBatch !== null && csvMutation.isPending && csvMutation.variables?.batchId === managedBatch.batchId;
   // 에이징 표기 기준 시각 — 렌더당 1회 계산해 전 행이 같은 기준을 공유한다(큐 테이블 전례).
   const now = new Date();
+
+  /** 처리한 목록은 '제출 대기'에서 사라진다 — 누른 버튼 대신 목록 상자로 초점을 보낸다. 제외 결과 창이 이어서 뜨면 그 창이 닫힐 때 옮긴다. */
+  const handleOverlayCloseFocus = (event: Event) => {
+    if (!isBelowMd || !isDecidedRef.current || completeResult !== null) return;
+    event.preventDefault();
+    listRef.current?.focus({ preventScroll: true });
+  };
 
   const handleDownloadCsv = async (batch: SubmissionBatchSummary) => {
     try {
       const csvBlob = await csvMutation.mutateAsync({ batchId: batch.batchId });
       downloadBlobFile(submissionCsvFileName(batch.submissionNo), csvBlob);
+      setManagedBatchId((current) => (current === batch.batchId ? null : current));
     } catch {
       addToast('CSV 다운로드에 실패했어요. 잠시 후 다시 시도해 주세요.', { variant: 'error' });
     }
@@ -114,7 +140,9 @@ export function SubmissionBatchesTab({ statusFilter }: { statusFilter?: Submissi
     if (cancelTarget === null) return;
     try {
       await cancelMutation.mutateAsync({ batchId: cancelTarget.batchId });
+      isDecidedRef.current = true;
       setCancelTarget(null);
+      setManagedBatchId(null);
       addToast('제출 목록이 취소되었어요.');
     } catch (error) {
       addToast(batchCancelErrorMessage(error), { variant: 'error' });
@@ -125,6 +153,7 @@ export function SubmissionBatchesTab({ statusFilter }: { statusFilter?: Submissi
     if (completeTarget === null) return;
     try {
       const result = await completeMutation.mutateAsync({ batchId: completeTarget.batchId });
+      isDecidedRef.current = true;
       setCompleteTarget(null);
       // 스킵 0 은 토스트로 마무리, 스킵 있으면 확인 Dialog 를 닫고 결과 Dialog(제외 목록)를 연다.
       if (result.skippedCount === 0) {
@@ -141,8 +170,8 @@ export function SubmissionBatchesTab({ statusFilter }: { statusFilter?: Submissi
   return (
     <div className="space-y-4">
       {/* 목업 CCard — 테이블·빈 상태·페이지네이션을 한 카드가 감싼다. */}
-      <ConsoleCard data-pagination-anchor="" className="scroll-mt-16 md:scroll-mt-6">
-      <div className="flex flex-wrap items-center gap-2 border-b border-line px-[18px] py-3">
+      <ConsoleCard data-pagination-anchor="" className="scroll-mt-16 max-md:overflow-visible max-md:rounded-none max-md:bg-transparent max-md:forced-colors:border-0 md:scroll-mt-6">
+      <div className="flex flex-wrap items-center gap-2 border-b border-line px-[18px] py-3 max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:border-b-0 max-md:p-0">
         <input
           type="search"
           aria-label="제출 목록 검색"
@@ -152,41 +181,70 @@ export function SubmissionBatchesTab({ statusFilter }: { statusFilter?: Submissi
             setKeyword(event.target.value);
             setPage(0);
           }}
-          className="w-full max-w-xs rounded-[10px] border border-field bg-paper px-3 py-[7px] text-[13px] text-charcoal"
+          className="w-full max-w-xs rounded-[10px] border border-field bg-paper px-3 py-[7px] text-[13px] text-charcoal max-md:min-h-11 max-md:min-w-0 max-md:max-w-none"
         />
-        <input
-          type="date"
-          aria-label="생성일 시작"
-          value={submittedFrom}
-          onChange={(event) => {
-            setSubmittedFrom(event.target.value);
-            setPage(0);
-          }}
-          className="rounded-[10px] border border-field bg-paper px-3 py-[7px] text-[13px] text-charcoal"
+        <FilterFoldButton
+          label="생성일"
+          appliedCount={[submittedFrom, submittedTo].filter((value) => value !== '').length}
+          isOpen={isFilterOpen}
+          panelId={filterPanelId}
+          onToggle={() => setIsFilterOpen((isOpen) => !isOpen)}
         />
-        <input
-          type="date"
-          aria-label="생성일 종료"
-          value={submittedTo}
-          onChange={(event) => {
-            setSubmittedTo(event.target.value);
-            setPage(0);
-          }}
-          className="rounded-[10px] border border-field bg-paper px-3 py-[7px] text-[13px] text-charcoal"
-        />
+        <div
+          id={filterPanelId}
+          className={cn(
+            'md:contents max-md:col-span-2 max-md:grid min-[390px]:max-md:grid-cols-2 max-md:gap-3 max-md:rounded-lg max-md:bg-paper max-md:p-4 max-md:forced-colors:border',
+            !isFilterOpen && 'max-md:hidden',
+          )}
+        >
+          <FilterField label="생성일 시작">
+            <input
+              type="date"
+              aria-label="생성일 시작"
+              value={submittedFrom}
+              onChange={(event) => {
+                setSubmittedFrom(event.target.value);
+                setPage(0);
+              }}
+              className="rounded-[10px] border border-field bg-paper px-3 py-[7px] text-[13px] text-charcoal max-md:min-h-11 max-md:w-full max-md:min-w-0"
+            />
+          </FilterField>
+          <FilterField label="생성일 종료">
+            <input
+              type="date"
+              aria-label="생성일 종료"
+              value={submittedTo}
+              onChange={(event) => {
+                setSubmittedTo(event.target.value);
+                setPage(0);
+              }}
+              className="rounded-[10px] border border-field bg-paper px-3 py-[7px] text-[13px] text-charcoal max-md:min-h-11 max-md:w-full max-md:min-w-0"
+            />
+          </FilterField>
+        </div>
         {hasFilter && (
-          <button type="button" className="btn btn-ghost btn-sm" onClick={resetFilters}>
+          <button type="button" className="btn btn-ghost btn-sm max-md:col-span-2 max-md:min-h-11 max-md:justify-self-start" onClick={resetFilters}>
             필터 초기화
           </button>
         )}
       </div>
 
+      {/* 쪽·검색을 바꾸거나 마지막 목록을 처리하면 안이 비므로, 초점을 받는 이 묶음은 늘 그려 둔다. */}
+      <div
+        ref={listRef}
+        {...(isBelowMd && {
+          role: 'group',
+          'aria-label': statusFilter === 'REVIEWING' ? '제출 대기 목록' : '제출 이력 목록',
+          tabIndex: -1,
+          className: 'outline-none',
+        })}
+      >
       {batchesQuery.isLoading && <LoadingGate className="min-h-0 py-8" label="제출 목록 불러오는 중" />}
 
       {!batchesQuery.isLoading && batchesQuery.isError && (
-        <div role="alert" className="px-[18px] py-8 text-sm text-charcoal-2">
+        <div role="alert" className="px-[18px] py-8 text-sm text-charcoal-2 max-md:px-0">
           <p>제출 목록을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.</p>
-          <button type="button" className="btn btn-ghost mt-2" onClick={() => void batchesQuery.refetch()}>
+          <button type="button" className="btn btn-ghost mt-2 max-md:min-h-11" onClick={() => void batchesQuery.refetch()}>
             다시 시도
           </button>
         </div>
@@ -201,7 +259,7 @@ export function SubmissionBatchesTab({ statusFilter }: { statusFilter?: Submissi
             title={statusFilter === 'REVIEWING' ? '진행 중인 제출 목록이 없어요' : '아직 만든 제출 목록이 없어요'}
             body="'제출 준비' 탭에서 승인된 예약을 골라 만들 수 있어요."
             action={
-              <Link href={toRoute('/admin/facility-bookings?tab=prepare')} className="btn btn-secondary btn-sm">
+              <Link href={toRoute('/admin/facility-bookings?tab=prepare')} className="btn btn-secondary btn-sm max-md:min-h-11">
                 제출 준비로 이동
               </Link>
             }
@@ -209,7 +267,26 @@ export function SubmissionBatchesTab({ statusFilter }: { statusFilter?: Submissi
         )
       )}
 
-      {!batchesQuery.isLoading && batchesQuery.isSuccess && batches.length > 0 && (
+      {!batchesQuery.isLoading && batchesQuery.isSuccess && batches.length > 0 && isBelowMd && (
+        <div
+          aria-busy={batchesQuery.isPlaceholderData}
+          className={batchesQuery.isPlaceholderData ? 'opacity-60 transition-opacity' : undefined}
+        >
+          <SubmissionBatchCards
+            batches={batches}
+            onManage={(batch) => {
+              isDecidedRef.current = false;
+              setManagedBatchId(batch.batchId);
+            }}
+            onComplete={(batch) => {
+              isDecidedRef.current = false;
+              setCompleteTarget(batch);
+            }}
+          />
+        </div>
+      )}
+
+      {!batchesQuery.isLoading && batchesQuery.isSuccess && batches.length > 0 && !isBelowMd && (
         /* keepPreviousData 전환 중(검색·기간·페이지 변경)에는 이전 목록이 남는다 — 딤으로 "갱신 전 데이터" 신호(회비 콘솔 #906 전례). 필터 행은 딤 밖. */
         <div
           aria-busy={batchesQuery.isPlaceholderData}
@@ -355,9 +432,10 @@ export function SubmissionBatchesTab({ statusFilter }: { statusFilter?: Submissi
           </table>
         </div>
       )}
+      </div>
 
       {totalPages > 1 && (
-        <div className="px-[18px] pb-4">
+        <div className="px-[18px] pb-4 max-md:px-0 max-md:pb-0 max-md:pt-3">
           <Pagination
             page={page}
             totalPages={totalPages}
@@ -370,11 +448,49 @@ export function SubmissionBatchesTab({ statusFilter }: { statusFilter?: Submissi
       )}
       </ConsoleCard>
 
+      {managedBatch && isBelowMd && (
+        <ActionSheet
+          title={managedBatch.submissionNo}
+          description={
+            batchTitle(managedBatch) === managedBatch.submissionNo ? batchFacilityLabel(managedBatch) : batchTitle(managedBatch)
+          }
+          descriptionClassName="line-clamp-2"
+          busy={isManagedCsvPending || cancelMutation.isPending}
+          onClose={() => setManagedBatchId(null)}
+          onCloseAutoFocus={handleOverlayCloseFocus}
+        >
+          <div className="flex flex-col">
+            <ActionItem
+              label="상세"
+              result="담긴 예약과 처리 기록을 봅니다"
+              href={toRoute(`/admin/facility-bookings/submission/${managedBatch.batchId}`)}
+            />
+            <ActionItem
+              label="CSV 받기"
+              result={isManagedCsvPending ? '받는 중입니다' : '담긴 예약을 파일로 내려받습니다'}
+              locked={isManagedCsvPending}
+              onClick={() => void handleDownloadCsv(managedBatch)}
+            />
+            {deriveBatchStatus(managedBatch) === 'REVIEWING' && (
+              <ActionItem
+                danger
+                label="제출 목록 취소"
+                result="담긴 예약이 미제출 예약으로 돌아갑니다"
+                locked={isManagedCsvPending}
+                onClick={() => setCancelTarget(managedBatch)}
+              />
+            )}
+          </div>
+          <span role="status" className="sr-only">{isManagedCsvPending ? 'CSV 받는 중' : null}</span>
+        </ActionSheet>
+      )}
+
       <BatchCancelDialog
         batch={cancelTarget}
         isPending={cancelMutation.isPending}
         onConfirm={() => void handleCancelConfirm()}
         onClose={() => setCancelTarget(null)}
+        onCloseAutoFocus={handleOverlayCloseFocus}
       />
 
       <BatchCompleteDialog
@@ -382,6 +498,7 @@ export function SubmissionBatchesTab({ statusFilter }: { statusFilter?: Submissi
         isPending={completeMutation.isPending}
         onConfirm={() => void handleCompleteConfirm()}
         onClose={() => setCompleteTarget(null)}
+        onCloseAutoFocus={handleOverlayCloseFocus}
       />
 
       {/* 목록 탭은 bookingsById 미공급 → 제외 행을 예약번호로 표기(상세 화면 Task 5 만 예약일·동아리 공급). */}
@@ -389,6 +506,7 @@ export function SubmissionBatchesTab({ statusFilter }: { statusFilter?: Submissi
         result={completeResult}
         bookingsById={null}
         onClose={() => setCompleteResult(null)}
+        onCloseAutoFocus={handleOverlayCloseFocus}
       />
     </div>
   );

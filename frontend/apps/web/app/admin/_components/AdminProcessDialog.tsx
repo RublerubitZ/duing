@@ -4,6 +4,7 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { SheetDialogContent, SheetDialogFooter } from '@/app/_components/SheetDialog';
+import { useFormModalClose } from '@/app/_lib/useFormModalClose';
 import { ButtonSpinner } from '@/components/loading/Spinner';
 import { Dialog } from '@/components/ui/dialog';
 
@@ -48,6 +49,12 @@ export function AdminProcessDialog<TStatus extends string>({
   const [selectedStatus, setSelectedStatus] = useState(accept.status);
   const [actionNote, setActionNote] = useState('');
   const justOpened = useJustOpenedOnMobile();
+  const { requestClose, closeDialogs } = useFormModalClose({
+    isDirty: actionNote !== '',
+    isSaving: isPending,
+    onClose: onCancel,
+    isRadixDialog: true,
+  });
   const selected = selectedStatus === decline.status ? decline : accept;
 
   const handleSubmit = () => {
@@ -59,7 +66,7 @@ export function AdminProcessDialog<TStatus extends string>({
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open && !isPending) onCancel();
+        if (!open) requestClose();
       }}
     >
       <SheetDialogContent title={title} description={description} busy={isPending}>
@@ -119,7 +126,7 @@ export function AdminProcessDialog<TStatus extends string>({
             type="button"
             onClick={() => {
               // 고정 바의 왼쪽을 두 번 두드리면 두 번째가 여기 떨어져 창이 뜨자마자 닫힌다.
-              if (!justOpened()) onCancel();
+              if (!justOpened()) requestClose();
             }}
             disabled={isPending}
             className="btn btn-ghost btn-sm max-md:border max-md:border-line"
@@ -140,6 +147,7 @@ export function AdminProcessDialog<TStatus extends string>({
             {selected.submitLabel}
           </button>
         </SheetDialogFooter>
+        {closeDialogs}
       </SheetDialogContent>
     </Dialog>
   );

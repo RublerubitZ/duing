@@ -18,7 +18,7 @@ const MESSAGE_MAX_LENGTH = 300;
 const SAVE_FALLBACK_MESSAGE = '저장하지 못했어요. 잠시 후 다시 시도해 주세요.';
 const SEMESTER_CHANGED_MESSAGE = '학기가 바뀌어 최신 설정을 다시 불러왔어요. 확인한 뒤 다시 저장해 주세요.';
 const FIELD_CLASS =
-  'w-full rounded-md border border-field bg-paper px-3.5 py-2 text-[14px] focus-visible:border-ink focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ink/15';
+  'w-full rounded-md border border-field bg-paper px-3.5 py-2 text-[14px] focus-visible:border-ink focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ink/15 max-md:min-h-11';
 
 type SettingsDraft = Partial<Pick<AdminProfileCheck, 'title' | 'message' | 'enabled'>>;
 
@@ -116,7 +116,7 @@ export function ProfileCheckSettingsForm({ profileCheck }: { profileCheck: Admin
                 팝업 제목
               </label>
               {/* 입력을 실제로 끊는 건 maxLength 이고 그건 원문 길이를 본다 — 카운터도 같은 값을 센다. */}
-              <span id={titleCountId} className="text-[11px] tabular-nums text-charcoal-2">
+              <span id={titleCountId} className="text-[11px] max-md:text-xs tabular-nums text-charcoal-2">
                 {title.length}/{TITLE_MAX_LENGTH}
               </span>
             </div>
@@ -139,7 +139,7 @@ export function ProfileCheckSettingsForm({ profileCheck }: { profileCheck: Admin
               <label htmlFor={messageId} className="text-[12.5px] font-semibold text-charcoal-2">
                 안내 문구
               </label>
-              <span id={messageCountId} className="text-[11px] tabular-nums text-charcoal-2">
+              <span id={messageCountId} className="text-[11px] max-md:text-xs tabular-nums text-charcoal-2">
                 {message.length}/{MESSAGE_MAX_LENGTH}
               </span>
             </div>

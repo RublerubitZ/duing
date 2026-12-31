@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 
@@ -16,6 +16,7 @@ import type {
 } from '@duing/types';
 
 import { cn } from '@/app/_lib/cn';
+import { useFormModalClose } from '@/app/_lib/useFormModalClose';
 import { Field } from '@/app/_components/Field';
 import { Dialog } from '@/components/ui/dialog';
 
@@ -81,6 +82,20 @@ export function CreatePolicyDialog({ clubId, policy, onClose }: CreatePolicyDial
   const effectiveTargetType = isEditMode ? policy.targetType : watchedTargetType;
   const showAutoIssue = effectiveBillingType === 'MONTHLY' && effectiveTargetType === 'ALL_MEMBERS';
 
+  // 숫자 칸은 만지면 글자로 바뀐다 — 글자로 맞춰 견줘야 되돌린 값이 처음 값과 같아진다.
+  const fieldsSnapshot = JSON.stringify(
+    watch(['name', 'amount', 'billingType', 'targetType', 'autoIssue', 'issueDay', 'dueDay']).map((value) =>
+      String(value ?? ''),
+    ),
+  );
+  const [initialFieldsSnapshot] = useState(fieldsSnapshot);
+  const { requestClose, closeDialogs } = useFormModalClose({
+    isDirty: fieldsSnapshot !== initialFieldsSnapshot,
+    isSaving: isSubmitting || activeMutation.isPending,
+    onClose,
+    isRadixDialog: true,
+  });
+
   // 제출 동기 가드 — isSubmitting·isPending 은 렌더 값이라 같은 순간 들어온 두 번째 제출(버튼을 거치지 않는 submit)을 못 막는다(#1608).
   const isSubmittingRef = useRef(false);
   const releaseSubmit = () => {
@@ -131,7 +146,7 @@ export function CreatePolicyDialog({ clubId, policy, onClose }: CreatePolicyDial
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open && !isSubmitting && !activeMutation.isPending) onClose();
+        if (!open) requestClose();
       }}
     >
       <FeeDialogContent
@@ -337,7 +352,7 @@ export function CreatePolicyDialog({ clubId, policy, onClose }: CreatePolicyDial
           <FeeDialogFooter status={activeMutation.isPending ? '회비 정책 저장 중' : null}>
             <button
               type="button"
-              onClick={onClose}
+              onClick={requestClose}
               disabled={isSubmitting || activeMutation.isPending}
               className="flex-1 rounded-md border border-line py-3 text-sm font-semibold text-charcoal-2 transition-colors hover:bg-graysoft disabled:opacity-50"
             >
@@ -357,6 +372,7 @@ export function CreatePolicyDialog({ clubId, policy, onClose }: CreatePolicyDial
             </button>
           </FeeDialogFooter>
         </form>
+        {closeDialogs}
       </FeeDialogContent>
     </Dialog>
   );

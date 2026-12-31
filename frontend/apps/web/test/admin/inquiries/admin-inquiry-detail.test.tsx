@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import type { AdminFederationInquiryDetail } from '@duing/types';
@@ -44,6 +44,10 @@ vi.mock('@duing/hooks', async (importOriginal) => ({
 const mockAddToast = vi.fn();
 vi.mock('@/app/_components/toast/ToastProvider', () => ({
   useToast: () => ({ addToast: mockAddToast }),
+}));
+
+vi.mock('@/app/_lib/useGuardedRouter', () => ({
+  useGuardedRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
 }));
 
 /* ── 테스트 대상 ───────────────────────────────────────────── */
@@ -251,6 +255,30 @@ describe('AdminInquiryDetailPage', () => {
     );
     rerender(<AdminInquiryDetailPage inquiryId={INQUIRY_ID} />);
     expect(screen.queryByRole('button', { name: '접수로 되돌리기' })).not.toBeInTheDocument();
+  });
+
+  it('종료에 성공한 뒤 재조회를 기다리는 동안 닫으려 해도 묻지 않고, 끝나면 창이 닫힌다', async () => {
+    const user = userEvent.setup();
+    let finishRefetch = () => {};
+    const refetch = vi.fn(() => new Promise<void>((resolve) => { finishRefetch = resolve; }));
+    mockUseAdminFederationInquiryDetailQuery.mockReturnValue(
+      detailSuccess(makeAdminDetail({ status: 'RECEIVED', version: 3 }), refetch),
+    );
+    mockChangeStatusMutateAsync.mockResolvedValue(undefined);
+    render(<AdminInquiryDetailPage inquiryId={INQUIRY_ID} />);
+
+    await user.click(screen.getByRole('button', { name: '종료' }));
+    const dialog = screen.getByRole('dialog');
+    await user.type(within(dialog).getByLabelText(/^종료 사유/), '전화로 안내');
+    await user.click(within(dialog).getByRole('button', { name: '종료' }));
+    await waitFor(() => expect(refetch).toHaveBeenCalledOnce());
+
+    await user.keyboard('{Escape}');
+    expect(screen.queryByText('저장하지 않은 변경이 있어요')).not.toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: '종료' })).toBeDisabled();
+
+    await act(async () => finishRefetch());
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
   it('문의 종결 확인 시 현재 version이 함께 전송된다', async () => {

@@ -2,6 +2,11 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { AdminClubSummary } from '@duing/types';
 import { AdminClubDeleteDialog } from '../../../app/admin/clubs/_components/AdminClubDeleteDialog';
+import { describeUnsavedClose } from '../../shared/describeUnsavedClose';
+
+vi.mock('@/app/_lib/useGuardedRouter', () => ({
+  useGuardedRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+}));
 
 function makeClub(overrides: Partial<AdminClubSummary> = {}): AdminClubSummary {
   return {
@@ -127,5 +132,41 @@ describe('AdminClubDeleteDialog', () => {
       />,
     );
     expect(screen.getByRole('alert')).toHaveTextContent('삭제에 실패했습니다.');
+  });
+});
+
+describe('삭제 사유', () => {
+  describeUnsavedClose({
+    renderWindow: ({ isPending, onClose, onDone }) => (
+      <AdminClubDeleteDialog
+        club={makeClub()}
+        isPending={isPending}
+        errorMessage={null}
+        onConfirm={onDone}
+        onCancel={onClose}
+      />
+    ),
+    inputName: '삭제 사유 (선택)',
+    closeButtonName: '취소',
+    submit: async (user) => {
+      await user.type(screen.getByLabelText('동아리명 입력 확인'), '삭제 동아리');
+      await user.click(screen.getByRole('button', { name: '삭제' }));
+    },
+  });
+
+  it('동아리명 확인만 친 상태는 쓴 글이 아니라 묻지 않고 닫힌다', () => {
+    const onCancel = vi.fn();
+    render(
+      <AdminClubDeleteDialog
+        club={makeClub()}
+        isPending={false}
+        errorMessage={null}
+        onConfirm={vi.fn()}
+        onCancel={onCancel}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText('동아리명 입력 확인'), { target: { value: '삭제 동아리' } });
+    fireEvent.click(screen.getByRole('button', { name: '취소' }));
+    expect(onCancel).toHaveBeenCalledTimes(1);
   });
 });

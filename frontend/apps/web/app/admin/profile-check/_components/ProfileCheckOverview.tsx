@@ -64,7 +64,7 @@ function KpiTile({ label, value, sub }: { label: string; value: number; sub?: st
         {value.toLocaleString('ko-KR')}
         <span className="ml-0.5 text-xs font-semibold text-charcoal-2">명</span>
       </p>
-      {sub && <p className="mt-0.5 text-[11.5px] text-charcoal-2">{sub}</p>}
+      {sub && <p className="mt-0.5 text-[11.5px] text-charcoal-2 max-md:text-xs">{sub}</p>}
     </li>
   );
 }
