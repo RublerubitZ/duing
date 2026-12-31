@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { ButtonSpinner } from '@/components/loading/Spinner';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { CONFIRM_DIALOG_MOBILE_CLASS, useJustOpenedOnMobile } from '../../_lib/confirmDialogMobile';
 
 type Props = {
   open: boolean;
@@ -30,6 +31,8 @@ export function BookingActionDialog({
   onClose,
 }: Props) {
   const [reason, setReason] = useState(initialReason ?? '');
+  // 상세 아래 고정 버튼을 두 번 두드렸을 때 두 번째 누름이 확정·돌아가기·창 바깥에 떨어질 수 있다.
+  const justOpened = useJustOpenedOnMobile();
   const reasonInvalid = reasonLabel !== null && (reason.trim().length === 0 || reason.trim().length > 500);
   return (
     <Dialog
@@ -42,8 +45,11 @@ export function BookingActionDialog({
       }}
     >
       <DialogContent
-        className="w-[calc(100%-2rem)] rounded-[22px]"
+        className={`w-[calc(100%-2rem)] rounded-[22px] ${CONFIRM_DIALOG_MOBILE_CLASS}`}
         busy={isPending}
+        onPointerDownOutside={(event) => {
+          if (justOpened()) event.preventDefault();
+        }}
         aria-describedby={undefined}
       >
         <DialogTitle className="text-[21px] font-extrabold leading-snug text-ink-deep">{title}</DialogTitle>
@@ -65,14 +71,23 @@ export function BookingActionDialog({
           </p>
         )}
         <div className="flex justify-end gap-2 pt-1">
-          <button type="button" className="btn btn-ghost btn-sm" disabled={isPending} onClick={onClose}>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            disabled={isPending}
+            onClick={() => {
+              if (!justOpened()) onClose();
+            }}
+          >
             돌아가기
           </button>
           <button
             type="button"
             className={`btn btn-sm ${destructive ? 'rounded-[10px] btn-danger disabled:opacity-50' : 'btn-primary'}`}
             disabled={isPending || reasonInvalid}
-            onClick={() => onConfirm(reason.trim())}
+            onClick={() => {
+              if (!justOpened()) onConfirm(reason.trim());
+            }}
           >
             {isPending && <ButtonSpinner />}
             {title}
