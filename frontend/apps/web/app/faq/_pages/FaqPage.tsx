@@ -156,7 +156,7 @@ export function FaqPage() {
             {/* 연타가 진행 중 요청을 취소·재시작하지 않게 막는다(refetch 의 cancelRefetch 기본값이 true). */}
             <button
               type="button"
-              className="btn btn-secondary btn-sm"
+              className="btn btn-secondary btn-sm tap-44"
               disabled={listQuery.isFetching}
               onClick={() => void listQuery.refetch()}
             >
@@ -202,7 +202,7 @@ export function FaqPage() {
           <p className="text-[14px] font-semibold text-ink-deep">원하는 답을 못 찾으셨나요?</p>
           <Link
             href={toRoute('/me/inquiries/new')}
-            className="rounded-full bg-danger px-5 py-2.5 text-[14px] font-semibold text-paper hover:bg-danger-hover"
+            className="tap-44 rounded-full bg-danger px-5 py-2.5 text-[14px] font-semibold text-paper hover:bg-danger-hover"
           >
             1:1 문의하기
           </Link>
