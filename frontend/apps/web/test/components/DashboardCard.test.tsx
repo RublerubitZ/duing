@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, useQuery } from '@tanstack/react-query';
 import { describe, expect, it, vi } from 'vitest';
@@ -234,6 +234,7 @@ describe('DashboardCard 다시 시도', () => {
     expect(retryButton).toBeInTheDocument();
     expect(document.activeElement).toBe(retryButton);
     expect(screen.getByText('불러오지 못했어요. 잠시 후 다시 시도해 주세요.')).toBeInTheDocument();
+    expect(screen.getByText('다시 불러오지 못했어요.')).toHaveAttribute('aria-live', 'polite');
   });
 
   it('다시 받은 뒤 전부 실패가 일부 실패로 바뀌면 버튼이 새 자리에 그려지므로 포커스를 카드 제목으로 옮긴다', async () => {
@@ -247,5 +248,46 @@ describe('DashboardCard 다시 시도', () => {
     expect(screen.getByText('동아리 회의')).toBeInTheDocument();
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { name: '오늘 일정' })));
     expect(screen.getByRole('button', { name: '오늘 일정 다시 시도' })).not.toHaveAttribute('aria-disabled');
+    // 일부는 받았으니 "다시 불러오지 못했어요"라고 하지 않는다 — 제목으로 옮긴 뒤 일부 실패 문구가 이어진다.
+    expect(screen.queryByText('다시 불러오지 못했어요.')).not.toBeInTheDocument();
+  });
+
+  it('일부 실패에서 눌러 또 실패해도 스크린리더에 알린다', async () => {
+    const retryResponse = deferred<string[]>();
+    const fetchSchedule = vi.fn<() => Promise<string[]>>().mockRejectedValueOnce(new Error('일정 조회 실패')).mockReturnValueOnce(retryResponse.promise);
+    const fetchNotices = vi.fn<() => Promise<string[]>>().mockResolvedValue(['공지']);
+    renderWithQueryClient(<ScheduleCard fetchSchedule={fetchSchedule} fetchNotices={fetchNotices} />);
+
+    await userEvent.click(await screen.findByRole('button', { name: '오늘 일정 다시 시도' }));
+    await screen.findByText('다시 불러오는 중');
+    expect(screen.queryByText('다시 불러오지 못했어요.')).not.toBeInTheDocument();
+    retryResponse.reject(new Error('일정 조회 다시 실패'));
+
+    expect(await screen.findByText('다시 불러오지 못했어요.')).toHaveAttribute('aria-live', 'polite');
+  });
+
+  it('또 실패를 알린 뒤 성공했으면, 다음에 누르지 않은 재조회가 실패해도 옛 알림이 남아 있지 않다', async () => {
+    const retryResponse = deferred<string[]>();
+    const fetchSchedule = vi
+      .fn<() => Promise<string[]>>()
+      .mockRejectedValueOnce(new Error('일정 조회 실패'))
+      .mockReturnValueOnce(retryResponse.promise)
+      .mockResolvedValueOnce(['동아리 회의'])
+      .mockRejectedValueOnce(new Error('자동 재조회 실패'));
+    const fetchNotices = vi.fn<() => Promise<string[]>>().mockResolvedValue([]);
+    const { queryClient } = renderWithQueryClient(<ScheduleCard fetchSchedule={fetchSchedule} fetchNotices={fetchNotices} />);
+    const retryButton = await screen.findByRole('button', { name: '오늘 일정 다시 시도' });
+    await userEvent.click(retryButton);
+    await screen.findByText('다시 불러오는 중');
+    retryResponse.reject(new Error('일정 조회 다시 실패'));
+    await screen.findByText('다시 불러오지 못했어요.');
+    await userEvent.click(retryButton);
+    expect(await screen.findByText('동아리 회의')).toBeInTheDocument();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+
+    await act(() => queryClient.refetchQueries({ queryKey: ['test', 'schedule'] }));
+
+    expect(await screen.findByText('일부 정보를 불러오지 못했어요.')).toBeInTheDocument();
+    expect(screen.queryByText('다시 불러오지 못했어요.')).not.toBeInTheDocument();
   });
 });

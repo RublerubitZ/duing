@@ -11,6 +11,7 @@ import { Pagination } from '@/components/Pagination';
 import { ListRowsSkeleton } from '@/components/loading/Skeleton';
 import { cn } from '@/app/_lib/cn';
 import { toRoute } from '@/app/_lib/route';
+import { useRetryFailedStatus } from '@/app/_lib/useRetryFailedStatus';
 import { useRetrySuccessFocus } from '@/app/_lib/useRetrySuccessFocus';
 import {
   INQUIRY_STATUS_BADGE_CLASS,
@@ -57,6 +58,8 @@ export function MyInquiriesPage() {
   // 다시 시도가 성공하면 누른 버튼이 실패 안내와 함께 사라진다 — 포커스를 화면 제목으로 옮긴다(#1776).
   const headingRef = useRef<HTMLHeadingElement>(null);
   const markRetry = useRetrySuccessFocus(headingRef, listQuery.isError || isRetrying, isRetrying);
+  // 받은 목록이 있으면 다시 받는 동안 버튼을 잠그지 않으므로 isRetrying 이 아니라 받는 중인지로 본다.
+  const { status: retryFailedStatus, markRetryPressed } = useRetryFailedStatus(listQuery.fetchStatus !== 'idle', listQuery.isError || isRetrying);
 
   // 상태 탭을 바꾸는 동안 이전 탭 자리표시의 페이지 버튼으로 새 탭에 없는 쪽에 갈 수 있다 — 그대로 두면 빈 쪽에 갇히므로
   // 남은 마지막 쪽으로 옮긴다. 총 0쪽(0건)이면 옮기지 않는다 — 그 쪽에 머물러도 빈 안내가 맞다(찜 목록 보정과 같은 규칙).
@@ -129,6 +132,7 @@ export function MyInquiriesPage() {
                   // 받은 목록이 있으면 받는 중에도 잠기지 않는다 — 거듭 눌러도 진행 중 요청을 취소하고 새로 보내지 않고 합친다.
                   if (isRetrying) return;
                   markRetry();
+                  markRetryPressed();
                   void listQuery.refetch({ cancelRefetch: false });
                 }}
                 className="btn btn-secondary btn-sm tap-44"
@@ -141,6 +145,7 @@ export function MyInquiriesPage() {
                 </button>
               )}
             </div>
+            {retryFailedStatus}
           </div>
         )}
 

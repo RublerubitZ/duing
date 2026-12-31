@@ -397,6 +397,9 @@ describe('마이페이지 — 받은 목록이 없으면 숫자를 모른다', (
     expect(retryButton).toHaveFocus();
     expect(myClubsRequests).toBe(2);
     expect(within(section('joined')).getByText('가입한 동아리를 불러오지 못했어요.')).toBeInTheDocument();
+    // 누른 섹션만 스크린리더에 알린다 — 함께 그려진 다른 실패 안내는 조용하다.
+    expect(screen.getByText('다시 불러오지 못했어요.')).toHaveAttribute('aria-live', 'polite');
+    expect(section('joined')).toContainElement(screen.getByText('다시 불러오지 못했어요.'));
     expect(within(section('joined')).queryByRole('status')).not.toBeInTheDocument();
   });
 

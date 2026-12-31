@@ -95,6 +95,40 @@ describe('useLoadFailure — 첫 조회 실패와 다시 시도', () => {
     expect(button).toHaveFocus();
   });
 
+  it('눌러서 다시 받은 것이 또 실패하면 그때마다 스크린리더에 알린다 — 첫 실패와 받는 동안에는 말하지 않는다', async () => {
+    const response = controlledFetch();
+    renderWithQueryClient(<Screen fetchValue={response.fetchValue} />);
+    await response.fail('첫 실패');
+    const button = await retryButton();
+    // 알림 자리는 누르기 전부터 비어 있어야 나중에 들어온 글이 읽힌다.
+    const announcement = button.nextElementSibling;
+    expect(announcement).toHaveAttribute('aria-live', 'polite');
+    expect(announcement).toBeEmptyDOMElement();
+
+    for (const message of ['두 번째 실패', '세 번째 실패']) {
+      await userEvent.click(button);
+      await waitFor(() => expect(button).toHaveAccessibleName('다시 불러오는 중'));
+      expect(announcement).toBeEmptyDOMElement();
+      await response.fail(message);
+      await waitFor(() => expect(announcement).toHaveTextContent('다시 불러오지 못했어요.'));
+      expect(button.nextElementSibling).toBe(announcement);
+    }
+  });
+
+  it('누르지 않았는데 화면이 다시 받다 실패한 것은 알리지 않는다', async () => {
+    const response = controlledFetch();
+    const { queryClient } = renderWithQueryClient(<Screen fetchValue={response.fetchValue} />);
+    await response.fail('첫 실패');
+    const button = await retryButton();
+
+    act(() => void queryClient.refetchQueries({ queryKey: ['test', 'load-failure'] }));
+    await waitFor(() => expect(button).toHaveAccessibleName('다시 불러오는 중'));
+    await response.fail('두 번째 실패');
+
+    await waitFor(() => expect(button).toHaveAccessibleName('다시 시도'));
+    expect(button.nextElementSibling).toBeEmptyDOMElement();
+  });
+
   it('성공하면 안내가 사라지고 초점이 제목으로 간다', async () => {
     const response = controlledFetch();
     renderWithQueryClient(<Screen fetchValue={response.fetchValue} />);

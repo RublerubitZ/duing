@@ -2,6 +2,7 @@
 
 import { useRef } from 'react';
 import { LoadingGate } from '@/components/loading/LoadingGate';
+import { useRetryFailedStatus } from '@/app/_lib/useRetryFailedStatus';
 import { useFailedQueriesRetry } from './useFailedQueriesRetry';
 
 import type { ReactNode } from 'react';
@@ -19,7 +20,8 @@ type DashboardCardProps = {
 
 export function DashboardCard({ title, badge, isLoading, isError, isEmpty, emptyText, children, footer }: DashboardCardProps) {
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const { errorBranch, isRetrying, retry } = useFailedQueriesRetry(isLoading || !isError ? null : isEmpty ? 'failedEmpty' : 'partial', headingRef);
+  const { errorBranch, isRetrying, isPressedRetryShown, retry } = useFailedQueriesRetry(isLoading || !isError ? null : isEmpty ? 'failedEmpty' : 'partial', headingRef);
+  const { status: retryFailedStatus, markRetryPressed } = useRetryFailedStatus(isRetrying, isPressedRetryShown);
   // 조회 실패로 비었으면 "없어요"·건수 배지가 사실처럼 보이지 않게 오류 안내로 바꾸고, 데이터와 무관한 푸터(바로가기)는 남긴다
   const isFailedEmpty = errorBranch === 'failedEmpty';
 
@@ -29,7 +31,10 @@ export function DashboardCard({ title, badge, isLoading, isError, isEmpty, empty
   const retryButton = (
     <button
       type="button"
-      onClick={retry}
+      onClick={() => {
+        markRetryPressed();
+        void retry();
+      }}
       aria-disabled={isRetrying || undefined}
       aria-label={`${title} ${retryLabel}`}
       className="no-print btn btn-ghost btn-sm"
@@ -67,6 +72,7 @@ export function DashboardCard({ title, badge, isLoading, isError, isEmpty, empty
           ) : null}
         </>
       )}
+      {errorBranch !== null && retryFailedStatus}
       {(errorBranch !== null || (!isLoading && !isEmpty)) && footer ? <div className="mt-auto pt-3">{footer}</div> : null}
     </section>
   );

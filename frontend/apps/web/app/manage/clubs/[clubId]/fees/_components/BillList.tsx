@@ -18,6 +18,7 @@ import { feeStatusChip, feeStatusLabel, formatWon } from '@/app/_lib/feeLabels';
 import { scrollToPaginatedListStart } from '@/app/_lib/paginationScroll';
 import { toRoute } from '@/app/_lib/route';
 import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
+import { useRetryFailedStatus } from '@/app/_lib/useRetryFailedStatus';
 import { useRetrySuccessFocus } from '@/app/_lib/useRetrySuccessFocus';
 
 import { billActions, billProgressPercent } from '../_lib/billActions';
@@ -143,7 +144,9 @@ export function BillList({ clubId, initialStatusFilter = '', headingRef }: BillL
   // 처음 가는 쪽·새 조건을 받는 동안 푸터는 이전 쪽 번호를 보인다 — 또 누르면 한 쪽을 건너뛰므로 잠근다(겉모습은 그대로).
   const isPreviousLocked = page0Based === 0 || isPlaceholderData;
   const isNextLocked = !hasNext || isPlaceholderData;
-  const markRetry = useRetrySuccessFocus(headingRef, !isListLoading && (isRetrying || !bills), isRetrying);
+  const isRetryShown = !isListLoading && (isRetrying || !bills);
+  const markRetry = useRetrySuccessFocus(headingRef, isRetryShown, isRetrying);
+  const { status: retryFailedStatus, markRetryPressed } = useRetryFailedStatus(isRetrying, isRetryShown);
 
   return (
     <div data-pagination-anchor="" className="space-y-4 scroll-mt-16 md:scroll-mt-6">
@@ -249,6 +252,7 @@ export function BillList({ clubId, initialStatusFilter = '', headingRef }: BillL
               onClick={() => {
                 if (isRetrying) return;
                 markRetry();
+                markRetryPressed();
                 void refetchBills();
               }}
               className="rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:bg-graysoft max-md:min-h-11 max-md:px-4"
@@ -265,6 +269,7 @@ export function BillList({ clubId, initialStatusFilter = '', headingRef }: BillL
               </button>
             )}
           </div>
+          {retryFailedStatus}
         </div>
       ) : bills.content.length === 0 ? (
         <div className="rounded-xl border border-dashed border-line px-6 py-12 text-center">
