@@ -444,6 +444,28 @@ describe('라운드 상세 모바일 — 면접 슬롯', () => {
     expect(actionPaths()).toEqual(['DELETE /leader/interview-slots/2']);
   });
 
+  it('다른 운영진이 배정을 시작해 슬롯 추가가 거절되면, 시트가 닫혀도 까닭이 남는다. 확정된 뒤 다시 연 시트에는 없다', async () => {
+    const addName = /^(슬롯|시간) 추가$/;
+    const queryClient = await renderRound('COLLECTING');
+    tap(screen.getByRole('button', { name: addName }));
+    const sheet = screen.getByRole('dialog', { name: addName });
+    failure = '현재 단계에서는 슬롯을 추가할 수 없습니다.';
+    round = { ...round, status: 'ASSIGNING', ...ASSIGNING_ROUND };
+    const fill = (label: string, value: string) => fireEvent.change(within(sheet).getByLabelText(label), { target: { value } });
+    fill('시작 날짜', '2027-01-06');
+    fill('시작 시각', '18:00');
+    fill('종료 시각', '18:30');
+    tap(within(sheet).getByRole('button', { name: '슬롯 생성' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.getByRole('alert')).toHaveTextContent('현재 단계에서는 슬롯을 추가할 수 없습니다.');
+
+    round = { ...round, status: 'SCHEDULED' };
+    await act(() => queryClient.invalidateQueries());
+    await screen.findByRole('group', { name: '확정 1차 면접' });
+    tap(screen.getByRole('button', { name: addName }));
+    expect(within(screen.getByRole('dialog', { name: addName })).queryByRole('alert')).not.toBeInTheDocument();
+  });
+
   it('배정 검토 중에는 슬롯을 고칠 수 없다', async () => {
     await renderRound('ASSIGNING');
     expect(screen.queryByRole('button', { name: /~ .* 관리$/ })).not.toBeInTheDocument();
