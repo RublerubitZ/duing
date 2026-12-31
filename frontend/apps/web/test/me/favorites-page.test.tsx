@@ -343,7 +343,7 @@ describe('MyFavoritesPage — 페이지 이동', () => {
 
     // 2쪽의 마지막 찜을 풀어 1쪽으로 보정된다 — 2쪽 키에는 빈 쪽(총 1쪽) 캐시가 남는다.
     // 페이지 버튼은 2쪽의 빈 프레임에서도 잠깐 사라지므로, 1쪽 카드가 보인 뒤에 사라지기를 기다린다 — 1쪽을 다시 받아 총 1쪽이 그려진 때다.
-    // isFetching 0 으로는 못 가린다 — 옛 1쪽 캐시가 그려진 직후(다시 받기 시작 전)와 다시 받은 뒤 화면이 따라오기 전에도 0 이다.
+    // isFetching 0 으로는 못 가린다 — 옛 1쪽 캐시가 그려진 직후에는 1쪽을 다시 받기가 아직 시작되지 않아 그때도 0 이다.
     serverFavorites.list = serverFavorites.list.slice(0, 20);
     await act(() => queryClient.invalidateQueries({ queryKey: favoriteQueryKeys.all }));
     await waitFor(() => expect(cardCount()).toBe(20));
