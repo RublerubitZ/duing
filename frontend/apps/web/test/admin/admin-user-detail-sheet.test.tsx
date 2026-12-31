@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AdminUserDetail } from '@duing/types';
 
@@ -368,6 +368,37 @@ describe('회원 상세 Sheet', () => {
 
     expect(screen.getByText('관리자 지정')).toBeInTheDocument();
     expect(screen.getByText('관리자 해제')).toBeInTheDocument();
+  });
+});
+
+describe('회원 상세 Sheet — 카카오 로그인 연결 여부', () => {
+  beforeEach(() => {
+    vi.stubEnv('NEXT_PUBLIC_KAKAO_REST_API_KEY', 'test-rest-api-key');
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('연결한 회원은 "연결됨"으로 표시한다', () => {
+    render(<AdminUserDetailSheetContent {...props} detail={{ ...detail, kakaoLinked: true }} />);
+    expect(screen.getByText('카카오 로그인').parentElement).toHaveTextContent(/^카카오 로그인연결됨$/);
+  });
+
+  it('연결하지 않은 회원은 "연결 안 됨"으로 표시한다', () => {
+    render(<AdminUserDetailSheetContent {...props} detail={{ ...detail, kakaoLinked: false }} />);
+    expect(screen.getByText('카카오 로그인').parentElement).toHaveTextContent(/^카카오 로그인연결 안 됨$/);
+  });
+
+  it('카카오 로그인이 꺼져 있으면 칸을 그리지 않는다', () => {
+    vi.stubEnv('NEXT_PUBLIC_KAKAO_REST_API_KEY', '');
+    render(<AdminUserDetailSheetContent {...props} detail={{ ...detail, kakaoLinked: true }} />);
+    expect(screen.queryByText('카카오 로그인')).not.toBeInTheDocument();
+  });
+
+  it('서버가 연결 여부를 주지 않으면 칸을 그리지 않는다', () => {
+    render(<AdminUserDetailSheetContent {...props} />);
+    expect(screen.queryByText('카카오 로그인')).not.toBeInTheDocument();
   });
 });
 

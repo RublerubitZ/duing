@@ -17,6 +17,7 @@ import type { AdminUserDetail } from '@duing/types';
 import { useToast } from '@/app/_components/toast/ToastProvider';
 import { ArrowRight, Info } from '@/components/duing/Icon';
 import { clubMemberRoleLabel } from '@/app/_lib/clubMemberRoleLabel';
+import { isKakaoLoginEnabled } from '@/app/_lib/kakaoLoginEnabled';
 import { ListRowsSkeleton } from '@/components/loading/Skeleton';
 import { ButtonSpinner } from '@/components/loading/Spinner';
 import {
@@ -161,6 +162,11 @@ export function AdminUserDetailSheetContent({
           <Field label="마지막 로그인">
             {detail.lastLoginAt ? formatDateTimeKst(detail.lastLoginAt) : '기록 없음'}
           </Field>
+          {isKakaoLoginEnabled() && detail.kakaoLinked !== undefined && (
+            <Field label="카카오 로그인" span2>
+              {detail.kakaoLinked ? '연결됨' : '연결 안 됨'}
+            </Field>
+          )}
         </dl>
 
         <SectionLabel className="mt-6">가입 동아리 · {detail.clubs.length}개</SectionLabel>
