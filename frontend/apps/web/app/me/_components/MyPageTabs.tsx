@@ -52,7 +52,7 @@ export function MyPageTabs({ sections, active, onSelect }: Props) {
                 // border-none 은 border-style:none 이라 아래 border-b-[2.5px] 의 두께가 사용값 0 으로
                 // 눌려 활성 탭 밑줄이 아예 그려지지 않았다. 버튼 기본 테두리는 border-0 으로 지우고
                 // 밑줄만 명시적으로 solid 로 되살린다(비활성도 같은 두께의 투명 선이라 전환 시 안 밀린다).
-                'flex shrink-0 items-center gap-1.5 sm:gap-2 py-3 sm:py-4 bg-transparent border-0 border-b-[2.5px] border-solid text-[14px] sm:text-[15px] font-semibold whitespace-nowrap cursor-pointer transition-colors duration-150',
+                'tap-44 flex shrink-0 items-center gap-1.5 sm:gap-2 py-3 sm:py-4 bg-transparent border-0 border-b-[2.5px] border-solid text-[14px] sm:text-[15px] font-semibold whitespace-nowrap cursor-pointer transition-colors duration-150',
                 // 모바일 행은 overflow-x-auto 라 바깥쪽 포커스 링이 위아래로 잘린다 → 안쪽으로 그린다.
                 'max-sm:focus-visible:outline-offset-[-2px]',
                 isActive

@@ -1,6 +1,6 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
 
 import type { ClubDetail, ClubPhoto, MyClubMembership, ClubHeroActivity } from '@duing/types';
 
@@ -278,11 +278,78 @@ describe('ClubDetailTabs', () => {
       />,
     );
     for (const tab of screen.getAllByRole('tab')) {
-      expect(tab).toHaveClass('px-0', 'max-md:before:absolute', 'max-md:before:inset-y-0', 'max-md:before:-inset-x-2.5');
+      expect(tab).toHaveClass('px-0', 'max-md:before:absolute', 'max-md:before:inset-y-0', 'max-md:before:-inset-x-2.5', "max-md:before:content-['']");
     }
     const tabList = screen.getByRole('tablist');
     expect(tabList).toHaveClass('gap-5', 'md:gap-8');
     expect(tabList.parentElement).toHaveClass('overflow-x-auto', 'max-md:-mx-2.5', 'max-md:px-2.5');
+  });
+
+  describe('누른 탭 가로 스크롤', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    const clubWithThreeTabs: ClubDetail = {
+      ...baseClub,
+      description: '본문',
+      faqs: [{ question: 'q', answer: 'a', order: 0 }],
+      foundedYear: 2020,
+    };
+
+    // jsdom 에는 레이아웃이 없다 — 래퍼는 왼쪽 여백 6px, 탭은 래퍼 안쪽 여백 10px 뒤로 20px 간격으로 놓인 배치를 준다(내용 폭 214px).
+    const TAB_LAYOUT: Record<string, { left: number; width: number }> = {
+      소개: { left: 10, width: 26 },
+      'Q&A': { left: 56, width: 33 },
+      '동아리 상세정보': { left: 109, width: 95 },
+    };
+
+    function mockLayout(scrollerClientWidth: number) {
+      vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockImplementation(function offsetLeft(this: HTMLElement) {
+        return 6 + (TAB_LAYOUT[this.textContent ?? '']?.left ?? 0);
+      });
+      vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function offsetWidth(this: HTMLElement) {
+        return TAB_LAYOUT[this.textContent ?? '']?.width ?? 0;
+      });
+      vi.spyOn(Element.prototype, 'clientWidth', 'get').mockImplementation(function clientWidth(this: Element) {
+        return this.classList.contains('overflow-x-auto') ? scrollerClientWidth : 0;
+      });
+    }
+
+    function getScroller(): HTMLElement {
+      const scroller = screen.getByRole('tablist').parentElement;
+      if (!scroller) throw new Error('탭 스크롤 래퍼가 없다');
+      return scroller;
+    }
+
+    it.each([
+      ['왼쪽으로 벗어난 탭은 맨 앞까지 당긴다', '소개', 150, 64, 0],
+      ['오른쪽으로 벗어난 탭은 끝 여유 10px 까지 당긴다', '동아리 상세정보', 150, 0, 64],
+      ['다 보이는 탭은 그대로 둔다', 'Q&A', 150, 20, 20],
+      ['왼쪽 끝이 딱 맞게 보이는 탭은 그대로 둔다', 'Q&A', 150, 56, 56],
+      // 오른쪽 비교에서 지금 스크롤 위치를 빼먹으면 64 로 튄다.
+      ['스크롤된 상태에서 다 보이는 끝 탭은 그대로 둔다', '동아리 상세정보', 150, 60, 60],
+      ['탭 줄이 넘치지 않으면 그대로 둔다', '동아리 상세정보', 378, 0, 0],
+    ])('%s', async (_label, tabName, scrollerClientWidth, initialScrollLeft, expectedScrollLeft) => {
+      mockLayout(scrollerClientWidth);
+      render(<ClubDetailTabs club={clubWithThreeTabs} photos={[]} />);
+      const scroller = getScroller();
+      scroller.scrollLeft = initialScrollLeft;
+
+      const tab = screen.getByRole('tab', { name: tabName });
+      await userEvent.click(tab);
+
+      expect(tab).toHaveAttribute('data-state', 'active');
+      expect(scroller.scrollLeft).toBe(expectedScrollLeft);
+    });
+
+    it('첫 렌더와 탭 구성이 바뀔 때는 활성 탭이 벗어나 있어도 움직이지 않는다', () => {
+      mockLayout(20); // 활성 탭(소개, 오른쪽 끝 36px)이 래퍼 밖에 걸친다.
+      const { rerender } = render(<ClubDetailTabs club={clubWithThreeTabs} photos={[]} />);
+      expect(getScroller().scrollLeft).toBe(0);
+
+      rerender(<ClubDetailTabs club={clubWithThreeTabs} photos={[photo]} />);
+      expect(screen.getByRole('tab', { name: '활동' })).toBeInTheDocument();
+      expect(getScroller().scrollLeft).toBe(0);
+    });
   });
 
   it('탭이 뒤늦게 생겨도(사진 도착) 활성 탭과 패널이 비지 않는다', () => {

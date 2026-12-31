@@ -12,6 +12,7 @@ import com.duing.domain.user.profilecheck.service.dto.command.ConfirmProfileChec
 import com.duing.domain.user.profilecheck.service.dto.query.ProfileCheckStatusQuery;
 import com.duing.domain.user.repository.UserRepository;
 import java.time.Clock;
+import java.time.LocalDate;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -30,7 +31,7 @@ public class GeneralProfileCheckService implements ProfileCheckService {
 
     @Override
     public ProfileCheckStatusQuery getStatus(Long userId) {
-        Semester today = Semester.current(clock);
+        Semester today = Semester.forCheck(LocalDate.now(clock));
         Optional<ProfileCheckSetting> activeSetting = settingRepository.findById(ProfileCheckSetting.SINGLETON_ID)
                 .filter(setting -> setting.isActiveIn(today));
         if (activeSetting.isEmpty()) {
@@ -56,7 +57,7 @@ public class GeneralProfileCheckService implements ProfileCheckService {
     @Override
     @Transactional
     public void confirm(ConfirmProfileCheckCommand command) {
-        Semester today = Semester.current(clock);
+        Semester today = Semester.forCheck(LocalDate.now(clock));
         // 잠금 조회가 이 트랜잭션의 첫 사용자 조회다 — 무잠금 선조회가 1차 캐시에 옛 값을 남기지 않게.
         User user = userRepository.findByIdForUpdate(command.userId())
                 .orElseThrow(UserException.UserNotFoundException::new);

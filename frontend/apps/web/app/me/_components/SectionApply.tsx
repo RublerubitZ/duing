@@ -213,7 +213,7 @@ export function SectionApply({ applications, isPending = false, onRetry, isRetry
                 <Link
                   href={`/me/applications/${app.id}`}
                   className={cn(
-                    'btn btn-sm flex items-center gap-1.5 col-span-2 justify-self-start lg:col-span-1',
+                    'btn btn-sm tap-44 flex items-center gap-1.5 col-span-2 justify-self-start lg:col-span-1',
                     showsInterview ? 'btn-primary' : 'btn-secondary',
                   )}
                 >
