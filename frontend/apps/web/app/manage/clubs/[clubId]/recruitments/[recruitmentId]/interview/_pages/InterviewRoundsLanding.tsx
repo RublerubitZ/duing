@@ -179,13 +179,13 @@ export function InterviewRoundsLanding({ clubId, recruitmentId }: Props) {
       <div className="mb-6 flex flex-col gap-1">
         <Link
           href={toRoute(`/manage/clubs/${clubId}/recruitments/${recruitmentId}`)}
-          className="inline-flex items-center gap-1 text-sm text-charcoal-3 hover:text-charcoal"
+          className="inline-flex items-center gap-1 text-sm text-charcoal-3 hover:text-charcoal max-md:hidden"
         >
           <ArrowLeft size={14} aria-hidden />
           모집 상세로 돌아가기
         </Link>
-        <div className="flex items-center justify-between gap-2">
-          <h1 className="text-xl font-bold text-ink-deep">면접 관리</h1>
+        <div className="flex items-center justify-between gap-2 max-md:justify-end">
+          <h1 className="text-xl font-bold text-ink-deep max-md:sr-only">면접 관리</h1>
           <Link
             href={toRoute(
               `/manage/clubs/${clubId}/recruitments/${recruitmentId}/interview/rounds/new`,

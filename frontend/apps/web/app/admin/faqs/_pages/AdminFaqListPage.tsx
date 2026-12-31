@@ -127,7 +127,7 @@ export function AdminFaqListPage() {
     <main className="max-w-layout mx-auto px-4 sm:px-6 md:px-10 py-10">
       <header className="mb-6 flex items-center justify-between">
         <div>
-          <h1 className="text-[22px] font-bold text-ink">FAQ 관리</h1>
+          <h1 className="text-[22px] font-bold text-ink max-md:sr-only">FAQ 관리</h1>
           <p className="mt-1 text-[13.5px] text-charcoal-2">총동연 자주 묻는 질문을 작성·정렬·공개 관리합니다.</p>
         </div>
         <Link

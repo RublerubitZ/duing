@@ -78,4 +78,13 @@ describe('NotificationBell — 태블릿·모바일/데스크탑 분기', () => 
     render(<NotificationBell />);
     expect(screen.getAllByText('3')).toHaveLength(2);
   });
+
+  it('진한 바탕(운영진 콘솔)에서는 두 트리거 모두 밝은 색으로 그린다', () => {
+    setStatus('authenticated');
+    render(<NotificationBell onDark />);
+    for (const trigger of [screen.getByRole('link', { name: /알림/ }), screen.getByRole('button', { name: /알림/ })]) {
+      expect(trigger).toHaveClass('text-cream');
+      expect(trigger).not.toHaveClass('text-ink-deep');
+    }
+  });
 });

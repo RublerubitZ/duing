@@ -122,12 +122,12 @@ function JoinRequestsView({ clubId }: { clubId: number }) {
       <header>
         <Link
           href={toRoute(`/manage/clubs/${clubId}/members`)}
-          className="inline-flex items-center gap-1 text-sm font-medium text-charcoal-3 hover:text-ink"
+          className="inline-flex items-center gap-1 text-sm font-medium text-charcoal-3 hover:text-ink max-md:hidden"
         >
           <ArrowLeft size={14} aria-hidden />
           부원 관리
         </Link>
-        <h1 className="mt-2 text-xl font-bold">가입 요청</h1>
+        <h1 className="mt-2 text-xl font-bold max-md:sr-only">가입 요청</h1>
         <p className="mt-1 text-sm text-charcoal-3">
           가입 링크로 접수된 요청을 확인하고 승인·거절합니다. 승인하면 바로 동아리 부원이 됩니다.
         </p>

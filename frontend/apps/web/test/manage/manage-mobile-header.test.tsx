@@ -1,0 +1,124 @@
+import { render, screen, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { ManagedClub } from '@duing/types';
+
+const nav = vi.hoisted(() => ({ pathname: '', search: '' }));
+vi.mock('next/navigation', () => ({
+  usePathname: () => nav.pathname,
+  useSearchParams: () => new URLSearchParams(nav.search),
+}));
+
+const mockRecruitmentDetail = vi.fn(() => ({ data: undefined }) as { data: unknown });
+const mockClubRecruitments = vi.fn(() => ({ data: undefined }) as { data: unknown });
+vi.mock('@duing/hooks', () => ({
+  useRecruitmentDetailQuery: () => mockRecruitmentDetail(),
+  useClubRecruitmentsQuery: () => mockClubRecruitments(),
+  useManagedClubsQuery: () => ({ data: undefined }),
+  useClubFacilityBookingsQuery: () => ({ data: undefined, isError: false }),
+  useUnreadCountQuery: () => ({ data: undefined }),
+}) satisfies Partial<Record<keyof typeof import('@duing/hooks'), unknown>>);
+
+import { resolveConsoleRoute } from '@/app/_lib/consoleRoutes';
+import { ManageMobileHeader } from '@/app/manage/_components/ManageMobileHeader';
+import { MANAGE_ROUTES } from '@/app/manage/_lib/manageRoutes';
+
+const CLUB: ManagedClub = {
+  clubId: 1,
+  clubName: 'AI 동아리',
+  logoUrl: null,
+  myRole: 'LEADER',
+  centralClub: true,
+  activeRecruitmentCount: 1,
+};
+const CLUB_PATH = '/manage/clubs/1';
+const OPEN_RECRUITMENT = { id: 10, status: 'OPEN', applicationMode: 'SELF', useInterview: true };
+
+function renderAt(pathname: string, search = '') {
+  nav.pathname = pathname;
+  nav.search = search;
+  render(<ManageMobileHeader club={CLUB} onOpenMenu={() => undefined} />);
+}
+const tabLabels = (navName: string) =>
+  within(screen.getByRole('navigation', { name: navName }))
+    .getAllByRole('link')
+    .map((tab) => tab.textContent);
+const backHref = () => screen.getByRole('link', { name: '뒤로' }).getAttribute('href');
+
+beforeEach(() => {
+  mockRecruitmentDetail.mockReturnValue({ data: undefined });
+  mockClubRecruitments.mockReturnValue({ data: undefined });
+});
+
+describe('ManageMobileHeader — 이동 탭', () => {
+  it('진행 중 모집이 있으면 모집 묶음의 네 화면을 모두 둔다', () => {
+    mockClubRecruitments.mockReturnValue({ data: [OPEN_RECRUITMENT] });
+    renderAt(`${CLUB_PATH}/recruitments`);
+    expect(tabLabels('모집 화면 이동')).toEqual(['모집', '지원자', '면접', '통계']);
+    expect(screen.getByRole('link', { name: '모집' })).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('지금 열 수 없는 화면은 뺀다', () => {
+    renderAt(`${CLUB_PATH}/recruitments`);
+    expect(tabLabels('모집 화면 이동')).toEqual(['모집', '지원자']);
+  });
+
+  it('면접을 쓰지 않는 모집을 보는 중이면 면접만 뺀다', () => {
+    mockRecruitmentDetail.mockReturnValue({ data: { ...OPEN_RECRUITMENT, useInterview: false } });
+    renderAt(`${CLUB_PATH}/recruitments/10/applicants`);
+    expect(tabLabels('모집 화면 이동')).toEqual(['모집', '지원자', '통계']);
+  });
+
+  it('새 창으로 여는 공지·일정은 탭에 넣지 않는다', () => {
+    renderAt(`${CLUB_PATH}/members/requests`);
+    expect(tabLabels('운영 화면 이동')).toEqual(['부원', '가입 요청', '회비', '시설 예약', '활동 피드']);
+    expect(screen.getByRole('link', { name: '가입 요청' })).toHaveAttribute('aria-current', 'page');
+  });
+
+  it.each([CLUB_PATH, `${CLUB_PATH}/info`, `${CLUB_PATH}/recruitments/10`])('%s 에는 탭 줄이 없다', (pathname) => {
+    renderAt(pathname);
+    expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
+  });
+});
+
+describe('ManageMobileHeader — 뒤로', () => {
+  it('메뉴로도 가는 하위 화면은 탭과 함께 뒤로를 둔다', () => {
+    renderAt(`${CLUB_PATH}/recruitments/10/stats`);
+    expect(backHref()).toBe(`${CLUB_PATH}/recruitments/10`);
+  });
+
+  it('지원자 상세의 뒤로는 목록 필터를 유지하고 검색어(q)는 싣지 않는다', () => {
+    renderAt(`${CLUB_PATH}/recruitments/10/applicants/21`, 'status=HOLD&q=20240001&sort=latest');
+    expect(backHref()).toBe(`${CLUB_PATH}/recruitments/10/applicants?status=HOLD&sort=latest`);
+  });
+
+  it.each(['', 'q=20240001'])('유지할 필터가 없으면 물음표를 붙이지 않는다(쿼리 "%s")', (search) => {
+    renderAt(`${CLUB_PATH}/recruitments/10/applicants/21`, search);
+    expect(backHref()).toBe(`${CLUB_PATH}/recruitments/10/applicants`);
+  });
+
+  it('다른 상세에는 쿼리를 붙이지 않는다', () => {
+    renderAt(`${CLUB_PATH}/recruitments/10`, 'tab=info');
+    expect(backHref()).toBe(`${CLUB_PATH}/recruitments`);
+  });
+});
+
+it('큰 제목을 두는 화면은 모두 메뉴로 갈 수 있는 화면이다', () => {
+  // 지원현황은 모집을 고르기 전 '지원자' 메뉴의 도착 화면이라 모집을 보는 중의 메뉴와 나눠 모은다.
+  mockClubRecruitments.mockReturnValue({ data: [OPEN_RECRUITMENT] });
+  const expanded = MANAGE_ROUTES.map((route) => route.path.replace('[clubId]', '1').replace('[recruitmentId]', '10')).filter(
+    (pathname) => !pathname.includes('[') && resolveConsoleRoute(MANAGE_ROUTES, pathname)?.expanded,
+  );
+  for (const pathname of expanded) {
+    nav.pathname = pathname;
+    const { unmount } = render(<ManageMobileHeader club={CLUB} onOpenMenu={() => undefined} />);
+    const current = screen.queryByRole('navigation')
+      ? within(screen.getByRole('navigation'))
+          .getAllByRole('link')
+          .find((tab) => tab.getAttribute('aria-current') === 'page')
+          ?.getAttribute('href')
+      : pathname;
+    expect(current, pathname).toBe(pathname);
+    unmount();
+  }
+});

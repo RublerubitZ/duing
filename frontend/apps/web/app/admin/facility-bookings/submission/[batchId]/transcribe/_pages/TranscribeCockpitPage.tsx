@@ -95,12 +95,12 @@ export function TranscribeCockpitPage({ batchId }: { batchId: number }) {
   return (
     <main className="max-w-layout mx-auto space-y-4 px-4 py-8 sm:px-6 md:px-10">
       <div className="flex flex-wrap items-center gap-2">
-        <Link href={backHref} className="btn btn-ghost btn-sm">
+        <Link href={backHref} className="btn btn-ghost btn-sm max-md:hidden">
           <ArrowLeft size={15} />
           제출 대기로
         </Link>
         {/* 메모=제목 승격(개편 스펙 §7, 목록·상세와 동일) — 어느 제출 목록을 옮겨 쓰는지 헤더에서 확인한다(감사 #13). */}
-        <h1 className="text-xl text-ink-deep">{batch !== undefined ? batchTitle(batch) : '제출 정보 보기'}</h1>
+        <h1 className={cn('text-xl text-ink-deep', batch === undefined && 'max-md:sr-only')}>{batch !== undefined ? batchTitle(batch) : '제출 정보 보기'}</h1>
         {batch !== undefined && batchTitle(batch) !== batch.submissionNo && (
           <span className="tabular-nums text-xs text-charcoal-3">{batch.submissionNo}</span>
         )}

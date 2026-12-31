@@ -51,7 +51,7 @@ export function ApplicantNavBar({
     <nav aria-label="지원자 탐색" className="card flex flex-wrap items-center gap-2 p-3">
       <Link
         href={toRoute(`/manage/clubs/${clubId}/recruitments/${recruitmentId}/applicants${qs ? `?${qs}` : ''}`)}
-        className="inline-flex min-h-11 items-center gap-1 rounded-sm px-2 text-sm text-charcoal-2 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+        className="inline-flex min-h-11 items-center gap-1 rounded-sm px-2 text-sm text-charcoal-2 hover:underline max-md:hidden focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
       >
         {/* 화살표는 장식 — 접근 이름에 섞이지 않게 aria-hidden 아이콘으로 둔다. */}
         <ArrowLeft size={14} aria-hidden="true" />
@@ -61,7 +61,7 @@ export function ApplicantNavBar({
         type="button"
         disabled={!prevId}
         onClick={() => goTo(prevId)}
-        className={cn(NAV_BUTTON_CLASS, 'ml-3')}
+        className={cn(NAV_BUTTON_CLASS, 'ml-3 max-md:ml-0')}
       >
         <ChevronLeft size={14} aria-hidden="true" />
         이전

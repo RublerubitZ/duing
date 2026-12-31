@@ -42,7 +42,7 @@ export function AdminNoticesListPage() {
     <main className="max-w-layout mx-auto px-4 sm:px-6 md:px-10 py-10">
       <header className="mb-6 flex items-center justify-between">
         <div>
-          <h1 className="text-[22px] font-bold text-ink">공지 관리</h1>
+          <h1 className="text-[22px] font-bold text-ink max-md:sr-only">공지 관리</h1>
           <p className="mt-1 text-[13.5px] text-charcoal-2">총동연 공지를 작성·수정·삭제합니다.</p>
         </div>
         <Link

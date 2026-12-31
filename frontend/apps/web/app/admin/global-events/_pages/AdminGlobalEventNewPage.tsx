@@ -16,7 +16,7 @@ export function AdminGlobalEventNewPage() {
   return (
     <main className="max-w-[760px] mx-auto px-6 py-10">
       <header className="mb-6">
-        <h1 className="text-[20px] font-bold text-ink">새 글로벌 이벤트</h1>
+        <h1 className="text-[20px] font-bold text-ink max-md:sr-only">새 글로벌 이벤트</h1>
         <p className="mt-1 text-[13px] text-charcoal-3">
           캘린더 모든 사용자에게 노출됩니다 (비로그인 포함).
         </p>
