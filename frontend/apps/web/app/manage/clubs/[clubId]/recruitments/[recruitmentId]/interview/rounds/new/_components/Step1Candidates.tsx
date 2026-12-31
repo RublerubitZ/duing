@@ -1,10 +1,12 @@
 'use client';
 
-import { useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { useInterviewRoundCandidatesQuery } from '@duing/hooks';
 import type { InterviewRoundCandidate } from '@duing/types';
+import { RetryButton } from '@/app/_components/RetryButton';
 import { cn } from '@/app/_lib/cn';
 import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
+import { useLoadFailure, withoutStaleData } from '@/app/_lib/useLoadFailure';
 import {
   APPLICATION_STATUS_BADGE_CLASS,
   APPLICATION_STATUS_OPERATOR_LABEL,
@@ -28,23 +30,36 @@ export function isUndecidedCandidate(candidate: InterviewRoundCandidate): boolea
 
 type Props = {
   recruitmentId: number;
-  /** applicationId → 선택된 후보 레코드 (RoundWizard 보유) */
-  selectedMap: Map<number, InterviewRoundCandidate>;
+  /** applicationId → 선택된 후보 레코드 (RoundWizard 보유) — 아직 손대지 않았으면 null */
+  chosenMap: Map<number, InterviewRoundCandidate> | null;
+  preselectedApplicationIds: number[];
   onSelectionMapChange: (nextMap: Map<number, InterviewRoundCandidate>) => void;
   onNext: () => void;
 };
 
 export function Step1Candidates({
   recruitmentId,
-  selectedMap,
+  chosenMap,
+  preselectedApplicationIds,
   onSelectionMapChange,
   onNext,
 }: Props) {
   const isBelowMd = useIsBelowMd();
   const [includeUndecided, setIncludeUndecided] = useState(true);
   const candidatesQuery = useInterviewRoundCandidatesQuery(recruitmentId, includeUndecided);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const loadFailureId = useId();
+  const loadFailure = useLoadFailure(withoutStaleData(candidatesQuery), headingRef);
 
   const candidates = candidatesQuery.data ?? [];
+  // 손대기 전에는 목록을 따라간다 — 초안을 폐기해 돌아온 사람은 더해지고, 그사이 다른 라운드에 든 사람은 빠진다.
+  const selectedMap =
+    chosenMap ??
+    new Map(
+      candidates
+        .filter((candidate) => preselectedApplicationIds.includes(candidate.applicationId))
+        .map((candidate) => [candidate.applicationId, candidate]),
+    );
 
   const undecidedCandidates = candidates.filter(isUndecidedCandidate);
   const interviewPendingCandidates = candidates.filter(
@@ -163,28 +178,38 @@ export function Step1Candidates({
     renderGroup(APPLICATION_STATUS_OPERATOR_LABEL.INTERVIEW_PENDING, interviewPendingCandidates),
   ];
 
-  if (candidatesQuery.isLoading) {
-    return <LoadingGate label="후보 목록 불러오는 중" className="min-h-0 py-8" />;
+  if (loadFailure.isShown) {
+    return (
+      <div className="p-4">
+        <p id={loadFailureId} role="alert" className="text-sm text-coral-deep">
+          후보 목록을 불러오지 못했습니다.
+        </p>
+        <RetryButton onRetry={loadFailure.retry} isRetrying={loadFailure.isRetrying} describedBy={loadFailureId} className="mt-3" />
+      </div>
+    );
   }
 
-  if (candidatesQuery.isError) {
-    return (
-      <p role="alert" className="p-4 text-sm text-coral-deep">
-        후보 목록을 불러오지 못했습니다.
-      </p>
-    );
+  // 미리 고를 사람이 있으면 새 목록을 기다린다 — 옛 목록에서 건드리면 고르기가 그 목록에 굳어, 대기열로 막 돌아온 사람이 빠진다.
+  const isAwaitingPreselection =
+    chosenMap === null && preselectedApplicationIds.length > 0 && candidatesQuery.isFetching;
+  if (candidatesQuery.isPending || isAwaitingPreselection) {
+    return <LoadingGate label="후보 목록 불러오는 중" className="min-h-0 py-8" />;
   }
 
   return (
     <div className="space-y-6 max-md:space-y-3">
       <div className="flex items-center justify-between">
-        <h2 className="text-base font-semibold text-ink-deep max-md:sr-only">대상 선정</h2>
+        <h2 ref={headingRef} tabIndex={-1} className="text-base font-semibold text-ink-deep outline-none max-md:sr-only">대상 선정</h2>
         <label className="flex cursor-pointer items-center gap-2 text-sm text-charcoal-2 max-md:min-h-11 max-md:pr-3">
           <input
             type="checkbox"
             aria-label="미결정 포함"
             checked={includeUndecided}
-            onChange={(event) => setIncludeUndecided(event.target.checked)}
+            onChange={(event) => {
+              // 목록이 바뀌기 전에 미리 고른 사람을 굳힌다 — 미결정을 숨겨도 고른 사람은 남는다.
+              onSelectionMapChange(selectedMap);
+              setIncludeUndecided(event.target.checked);
+            }}
             className="h-4 w-4 rounded border-line max-md:h-5 max-md:w-5"
           />
           미결정 포함
@@ -241,7 +266,10 @@ export function Step1Candidates({
         </span>
         <button
           type="button"
-          onClick={onNext}
+          onClick={() => {
+            onSelectionMapChange(selectedMap);
+            onNext();
+          }}
           disabled={!canProceed}
           className="rounded-md bg-ink px-4 py-2 text-sm font-medium text-white hover:bg-ink-deep disabled:cursor-not-allowed disabled:opacity-40"
         >

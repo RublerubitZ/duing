@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { JoinRequestDecisionResult } from '@duing/types';
 import {
   formatDateTimeKst,
@@ -14,10 +14,12 @@ import { LoadingGate } from '@/components/loading/LoadingGate';
 import { X } from '@/components/duing/Icon';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { ConfirmDialog } from '@/app/_components/ConfirmDialog';
+import { RetryButton } from '@/app/_components/RetryButton';
 import { useToast } from '@/app/_components/toast/ToastProvider';
 import { cn } from '@/app/_lib/cn';
 import { extractErrorMessage } from '@/app/_lib/extractErrorMessage';
 import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
+import { useLoadFailure, withoutStaleData } from '@/app/_lib/useLoadFailure';
 import { joinRequestStatusLabel } from '../_lib/joinRequestStatus';
 
 type JoinRequestDetailPanelProps = {
@@ -51,6 +53,9 @@ export function JoinRequestDetailPanel({
   onFocusList,
 }: JoinRequestDetailPanelProps) {
   const detailQuery = useJoinRequestDetailQuery(clubId, joinRequestId);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const loadFailureId = useId();
+  const loadFailure = useLoadFailure(withoutStaleData(detailQuery), headingRef);
   const decideJoinRequest = useDecideJoinRequestMutation(clubId);
   const { addToast } = useToast();
   const [error, setError] = useState<string | null>(null);
@@ -108,7 +113,7 @@ export function JoinRequestDetailPanel({
     <>
       <div className="flex items-start gap-3 border-b border-line px-5 py-4 max-md:sticky max-md:top-0 max-md:z-10 max-md:border-b-0 max-md:bg-card max-md:pb-2">
         <div className="min-w-0 flex-1">
-          <h3 className="truncate text-lg font-semibold text-ink-deep">
+          <h3 ref={headingRef} tabIndex={-1} className="truncate text-lg font-semibold text-ink-deep outline-none">
             {displayName ?? '가입 요청'}
           </h3>
           {joinRequest && (
@@ -135,11 +140,14 @@ export function JoinRequestDetailPanel({
         </button>
       </div>
 
-      {detailQuery.isLoading && <LoadingGate label="가입 요청 불러오는 중" className="min-h-0 py-10" />}
-      {detailQuery.isError && (
-        <p role="alert" className="px-5 py-6 text-sm text-coral-deep">
-          {extractErrorMessage(detailQuery.error) ?? '가입 요청을 불러오지 못했어요.'}
-        </p>
+      {!loadFailure.isShown && detailQuery.isPending && <LoadingGate label="가입 요청 불러오는 중" className="min-h-0 py-10" />}
+      {loadFailure.isShown && (
+        <div className="px-5 py-6">
+          <p id={loadFailureId} role="alert" className="text-sm text-coral-deep">
+            {extractErrorMessage(loadFailure.error) ?? '가입 요청을 불러오지 못했어요.'}
+          </p>
+          <RetryButton onRetry={loadFailure.retry} isRetrying={loadFailure.isRetrying} describedBy={loadFailureId} className="mt-3" />
+        </div>
       )}
 
       {joinRequest && (

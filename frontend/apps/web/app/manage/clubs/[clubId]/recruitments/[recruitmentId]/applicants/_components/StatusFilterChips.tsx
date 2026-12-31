@@ -27,8 +27,8 @@ const CHIPS: StatusChip[] = [
 type Props = {
   value: ApplicationStatus | undefined;
   onChange: (next: ApplicationStatus | undefined) => void;
-  /** 목록에서 파생한 카운트 — 항상 존재하므로 로딩 분기가 없다. */
-  counts: StatusCounts;
+  /** 목록에서 파생한 카운트 — 목록을 받지 못했으면 null 이고, 0명으로 읽히지 않게 숫자를 뺀다. */
+  counts: StatusCounts | null;
   useInterview: boolean;
 };
 
@@ -50,21 +50,23 @@ export function StatusFilterChips({ value, onChange, counts, useInterview }: Pro
     >
       {visibleChips.map((chip) => {
         const selected = value === chip.value;
-        const count = chip.value === undefined ? counts.total : counts[chip.value];
+        const count = counts === null ? null : counts[chip.value ?? 'total'];
         return (
           <button
             key={chip.value ?? 'ALL'}
             type="button"
             aria-pressed={selected}
             // 인라인 span 은 accname 에 공백을 넣지 않아 "전체5명" 이 된다 — 이름을 직접 준다.
-            aria-label={`${chip.label} ${count}명`}
+            aria-label={count === null ? chip.label : `${chip.label} ${count}명`}
             onClick={() => onChange(chip.value)}
             className={cn(CHIP_BASE, selected ? CHIP_ON : CHIP_OFF)}
           >
             {chip.label}
-            <span aria-hidden className="ml-1 tabular-nums">
-              {count}
-            </span>
+            {count !== null && (
+              <span aria-hidden className="ml-1 tabular-nums">
+                {count}
+              </span>
+            )}
           </button>
         );
       })}

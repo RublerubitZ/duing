@@ -198,6 +198,7 @@ describe('MyInquiriesPage — 이전 목록 유지·다시 시도·첫 페이지
     await waitFor(() => expect(retryButton).toHaveAccessibleName('다시 시도'));
     expect(retryButton).not.toHaveAttribute('aria-disabled');
     expect(retryButton).toHaveFocus();
+    expect(screen.getByText('다시 불러오지 못했어요.')).toHaveAttribute('aria-live', 'polite');
 
     const succeedingRetryGate = createGate();
     serveInquiries({ status: null, page: 0, gate: succeedingRetryGate, outcome: 'ok' });
@@ -313,11 +314,19 @@ describe('MyInquiriesPage — 이전 목록 유지·다시 시도·첫 페이지
     expect(pagination()).toBeInTheDocument();
     // 페이지 버튼이 있으니 돌아갈 길을 따로 두지 않는다.
     expect(screen.queryByRole('button', { name: '첫 페이지로' })).not.toBeInTheDocument();
+    // 잠기지 않는 버튼도 또 실패하면 알린다.
+    const failingRetryGate = createGate();
+    serveInquiries({ status: null, page: 1, gate: failingRetryGate, outcome: 'fail' });
+    await userEvent.click(retryButton);
+    failingRetryGate.open();
+    expect(await screen.findByText('다시 불러오지 못했어요.')).toHaveAttribute('aria-live', 'polite');
+
     const retryGate = createGate();
     serveInquiries({ status: null, page: 1, gate: retryGate, outcome: 'ok' });
 
     await userEvent.click(retryButton);
 
+    expect(screen.queryByText('다시 불러오지 못했어요.')).not.toBeInTheDocument();
     // 진짜 data 가 있어 status 가 error 로 남는다 — 문구·버튼은 그대로라 포커스는 남지만 잠기지 않는다.
     expect(retryButton).toHaveAccessibleName('다시 시도');
     expect(retryButton).not.toHaveAttribute('aria-disabled');

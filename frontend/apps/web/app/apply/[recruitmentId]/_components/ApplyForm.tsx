@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import Link from 'next/link';
 import { ChevronLeft } from 'lucide-react';
@@ -15,6 +15,7 @@ import type {
 } from '@duing/types';
 import { kstDateTimeFormatter, parseKstInstant, useSubmitApplicationMutation } from '@duing/hooks';
 import { ConfirmDialog } from '@/app/_components/ConfirmDialog';
+import { useOptionalToast } from '@/app/_components/toast/ToastProvider';
 import { cn } from '@/app/_lib/cn';
 import { Spinner } from '@/components/loading/Spinner';
 import { useAutosaveDraft } from '../_hooks/useAutosaveDraft';
@@ -70,6 +71,12 @@ const SAVE_STATUS_OWN_LINE_CLASS = 'max-lg:min-w-0 max-lg:shrink max-lg:basis-fu
 // 마감 배너를 다시 들이기 전 사용자가 직접 스크롤·조작한 신호. 키는 스크롤 키에 한하지 않는다 — Tab 등으로 포커스를 옮긴 뒤에 배너로 끌어오지 않게.
 const USER_SCROLL_INPUT_EVENTS = ['wheel', 'touchmove', 'keydown', 'pointerdown'] as const;
 
+// 상단 바가 흐름에 놓이는 화면(아래 header 의 max-lg:[@media(max-height:400px)]:static 과 같은 조건)인가. matchMedia 가 없는 환경은 아니라고 본다.
+const isStaticHeaderViewport = () =>
+  typeof window.matchMedia === 'function' &&
+  !window.matchMedia('(min-width: 1024px)').matches &&
+  window.matchMedia('(max-height: 400px)').matches;
+
 function draftSavedAtLabelOf(updatedAt: string | null): string | null {
   if (updatedAt === null) return null;
   const parsed = parseKstInstant(updatedAt);
@@ -83,6 +90,7 @@ function draftSavedAtLabelOf(updatedAt: string | null): string | null {
 export function ApplyForm({ recruitment, recruitmentId, questionItems, initialAnswers, restoredDraft = false, draftUpdatedAt = null }: Props) {
   const router = useGuardedRouter();
   const submit = useSubmitApplicationMutation(recruitmentId);
+  const addToast = useOptionalToast();
 
   const [answers, setAnswers] = useState<DraftAnswer[]>(initialAnswers);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -116,6 +124,23 @@ export function ApplyForm({ recruitment, recruitmentId, questionItems, initialAn
   // 렌더 밖(확인 창 닫힘 포커스·blur 콜백)에서 그 순간의 마감 여부를 읽는다.
   const isClosedRef = useRef(isClosed);
   isClosedRef.current = isClosed;
+
+  // 저장 중에는 직전 문구(마지막 저장 시각·오류)를 그대로 두고 점 자리에 스피너만 띄운다.
+  const settledAutosaveStatus =
+    autosaveStatus.kind === 'saving' ? autosaveStatus.previous : autosaveStatus;
+  // 자동저장 실패는 이 문구로만 알린다 — 저장 중에도 직전 문구라 오류 → 재시도 → 오류 동안 글이 그대로여서 다시 읽히거나 토스트가 다시 뜨지 않는다.
+  // 마감은 배너(role="alert")가 알리므로 여기서는 비운다(두 번 읽힘 방지).
+  const autosaveFailure =
+    !isClosed && settledAutosaveStatus.kind === 'error' ? settledAutosaveStatus.message : '';
+  // 상단 바가 흐름에 있으면 스크롤한 자리에서 실패 문구가 안 보여 토스트로 알린다. 토스트도 스스로 읽히므로(role="alert") 이때 낭독 영역은 비운다.
+  // 실패로 바뀐 순간의 화면으로 정한다 — 렌더마다 재면 화면을 돌렸을 때 이미 알린 실패가 낭독 영역으로 또 읽힌다.
+  const isFailureToasted = useMemo(
+    () => addToast !== null && autosaveFailure !== '' && isStaticHeaderViewport(),
+    [addToast, autosaveFailure],
+  );
+  useEffect(() => {
+    if (isFailureToasted) addToast?.(autosaveFailure, { variant: 'error' });
+  }, [isFailureToasted, autosaveFailure, addToast]);
 
   useEffect(() => () => cancelBannerRevealRef.current(), []);
 
@@ -265,13 +290,6 @@ export function ApplyForm({ recruitment, recruitmentId, questionItems, initialAn
   }
 
   // 긴 상태(자동저장 오류·마감)는 모바일 상단 바에서 이름 옆에 들어가지 않는다 — 문구는 테스트가 전문을 고정하므로 줄이지 않고 같은 요소를 둘째 줄로 내린다.
-  // 저장 중에는 직전 문구(마지막 저장 시각·오류)를 그대로 두고 점 자리에 스피너만 띄운다.
-  const settledAutosaveStatus =
-    autosaveStatus.kind === 'saving' ? autosaveStatus.previous : autosaveStatus;
-  // 자동저장 낭독은 실패 문구만 — 저장 중에도 직전 문구라 오류 → 재시도 → 오류 동안 글이 그대로여서 다시 읽히지 않는다.
-  // 마감은 배너(role="alert")가 알리므로 여기서는 비운다(두 번 읽힘 방지).
-  const autosaveAnnouncement =
-    !isClosed && settledAutosaveStatus.kind === 'error' ? settledAutosaveStatus.message : '';
   const saveStatus = isClosed ? (
     <span className={cn(SAVE_STATUS_CLASS, 'text-coral-deep', SAVE_STATUS_OWN_LINE_CLASS)}>
       {isNotStarted ? '모집 시작 전' : '모집 마감'} — 임시저장·제출 불가
@@ -334,7 +352,7 @@ export function ApplyForm({ recruitment, recruitmentId, questionItems, initialAn
         )}
       </div>
       <div data-testid="apply-autosave-announcer" aria-live="polite" className="sr-only">
-        {autosaveAnnouncement}
+        {isFailureToasted ? '' : autosaveFailure}
       </div>
 
       {/* 모바일 하단 여백 = 고정 바 높이(약 4.5rem) + 여유 + 홈 표시줄 — 마지막 질문·제출 오류 알림이 바에 가리지 않게. 바가 흐름에 있는 짧은 화면은 0.

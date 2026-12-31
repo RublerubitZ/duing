@@ -408,10 +408,26 @@ test.describe('총동연 홈', () => {
     }
   });
 
-  test('폭마다 가로 넘침 없이 8칸이 2열·4열·8열로 같은 폭이다', async ({ page }) => {
+  test('폭마다 가로 넘침 없이 칸이 2열·4열·8열로 같은 폭이고, 모바일은 0건 칸을 접는다', async ({ page }) => {
     const tileItems = tileRegion(page).getByRole('listitem');
     const tileCount = await tileItems.count();
-    for (const width of [390, 768, 1024, 1280]) {
+    const quietCount = await tileItems.filter({ hasText: '대기 없음' }).count();
+
+    await page.setViewportSize({ width: 390, height: 900 });
+    await expectNoHorizontalOverflow(page);
+    // 모두 0건이면 칸 대신 '대기 중인 일이 없어요' 한 줄이 남는다.
+    await expect(tileItems).toHaveCount(Math.max(tileCount - quietCount, 1));
+    const foldedTiles = tileRegion(page).getByRole('button', { name: /대기 없음$/ });
+    await expect(foldedTiles).toHaveCount(quietCount > 0 ? 1 : 0);
+    if (quietCount > 0) {
+      await foldedTiles.click();
+      await expect(tileRegion(page).getByRole('link')).toHaveCount(tileCount);
+      await expectNoHorizontalOverflow(page);
+    }
+    await expect(page.getByRole('button', { name: '관리 메뉴 열기', exact: true })).toBeVisible();
+    await expect(page.locator('aside[aria-label="관리자 메뉴"]')).toBeHidden();
+
+    for (const width of [768, 1024, 1280]) {
       await page.setViewportSize({ width, height: 900 });
       await expectNoHorizontalOverflow(page);
       const tileBoxes = await Promise.all(Array.from({ length: tileCount }, (_, index) => boxOf(tileItems.nth(index))));
@@ -435,10 +451,6 @@ test.describe('총동연 홈', () => {
         const trendLinkBox = await boxOf(card(page, '처리 대기 추이').getByRole('link', { name: '주간 브리핑 보기', exact: true }));
         const feeAuditLinkBox = await boxOf(card(page, '회비 감사 요약').getByRole('link', { name: '회비 감사', exact: true }));
         expect(Math.abs(trendLinkBox.y - feeAuditLinkBox.y), '1280px 두 카드의 바로가기가 같은 줄').toBeLessThanOrEqual(1);
-      }
-      if (width === 390) {
-        await expect(page.getByRole('button', { name: '관리 메뉴 열기', exact: true })).toBeVisible();
-        await expect(page.locator('aside[aria-label="관리자 메뉴"]')).toBeHidden();
       }
     }
 

@@ -18,7 +18,9 @@ import { useToast } from '@/app/_components/toast/ToastProvider';
 import { ArrowRight, Info } from '@/components/duing/Icon';
 import { clubMemberRoleLabel } from '@/app/_lib/clubMemberRoleLabel';
 import { cn } from '@/app/_lib/cn';
+import { useFormModalClose } from '@/app/_lib/useFormModalClose';
 import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
+import { isKakaoLoginEnabled } from '@/app/_lib/kakaoLoginEnabled';
 import { ListRowsSkeleton } from '@/components/loading/Skeleton';
 import { ButtonSpinner } from '@/components/loading/Spinner';
 import {
@@ -71,7 +73,10 @@ type ContentProps = {
   isRevealingPhone: boolean;
   isSavingNote: boolean;
   onRevealPhone: () => void;
-  onSaveNote: (note: string) => void;
+  /** 저장에 성공하면 onSaved 를 부른다 — 그때부터 그 값이 '쓴 글'을 가르는 기준이 된다. */
+  onSaveNote: (note: string, onSaved: () => void) => void;
+  /** 저장하지 않은 메모가 생기거나 사라질 때 — 시트가 닫기 전에 물을지 정한다. */
+  onUnsavedNoteChange?: (hasUnsavedNote: boolean) => void;
   onSuspend: () => void;
   onUnsuspend: () => void;
   onForceLogout: () => void;
@@ -86,12 +91,15 @@ export function AdminUserDetailSheetContent({
   isSavingNote,
   onRevealPhone,
   onSaveNote,
+  onUnsavedNoteChange,
   onSuspend,
   onUnsuspend,
   onForceLogout,
   onChangeRole,
 }: ContentProps) {
   const [note, setNote] = useState(detail.adminNote ?? '');
+  // 처음 채운 값이나 마지막으로 저장한 값. detail.adminNote 와 견주면 재조회가 다른 관리자의 수정을 가져왔을 때 쓰지 않은 글이 쓴 글이 된다.
+  const [savedNote, setSavedNote] = useState(detail.adminNote ?? '');
   const [showAllActions, setShowAllActions] = useState(false);
 
   // 다른 회원으로 패널이 바뀌면 메모 입력값을 그 회원 것으로 다시 시드한다.
@@ -101,11 +109,17 @@ export function AdminUserDetailSheetContent({
   // 입력이 조용히 사라지는 것보다 낫다고 판단했다.
   useEffect(() => {
     setNote(detail.adminNote ?? '');
+    setSavedNote(detail.adminNote ?? '');
     // 다른 회원으로 바뀌면 펼침도 접는다 — 앞 회원에서 펼친 상태가 따라오면 이 회원의 기록이
     // 몇 건인지 오해하게 된다.
     setShowAllActions(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [detail.id]);
+
+  const hasUnsavedNote = note !== savedNote;
+  useEffect(() => {
+    onUnsavedNoteChange?.(hasUnsavedNote);
+  }, [hasUnsavedNote, onUnsavedNoteChange]);
 
   const noteUpdatedAt = detail.adminNoteUpdatedAt ? formatDateTimeKst(detail.adminNoteUpdatedAt) : null;
   // maxLength 는 타이핑·붙여넣기만 끊는다. 드래그-드롭 삽입이나 자동입력 확장으로 들어온 값은
@@ -161,6 +175,11 @@ export function AdminUserDetailSheetContent({
           <Field label="마지막 로그인">
             {detail.lastLoginAt ? formatDateTimeKst(detail.lastLoginAt) : '기록 없음'}
           </Field>
+          {isKakaoLoginEnabled() && detail.kakaoLinked !== undefined && (
+            <Field label="카카오 로그인" span2>
+              {detail.kakaoLinked ? '연결됨' : '연결 안 됨'}
+            </Field>
+          )}
         </dl>
 
         <SectionLabel className="mt-6">가입 동아리 · {detail.clubs.length}개</SectionLabel>
@@ -233,7 +252,7 @@ export function AdminUserDetailSheetContent({
             )}
             <button
               type="button"
-              onClick={() => onSaveNote(note)}
+              onClick={() => onSaveNote(note, () => setSavedNote(note))}
               disabled={isSavingNote || isNoteOverLimit}
               className="btn btn-sm btn-secondary"
             >
@@ -436,6 +455,13 @@ export function AdminUserDetailSheet({
   const detailQuery = useAdminUserDetailQuery(userId);
   const revealPhone = useAdminUserPhoneMutation();
   const saveNote = useAdminUserNoteMutation();
+  const [hasUnsavedNote, setHasUnsavedNote] = useState(false);
+  const { requestClose, closeDialogs } = useFormModalClose({
+    isDirty: hasUnsavedNote,
+    isSaving: saveNote.isPending,
+    onClose,
+    isRadixDialog: true,
+  });
 
   // 원본 번호는 컴포넌트 로컬 상태에만 둔다 — 쿼리 캐시에는 안 남지만 뮤테이션 캐시에는 gcTime 동안
   // 남으므로, 로컬 state 를 비우는 것만으로는 부족하다. reset() 을 함께 불러야 `revealPhone.data` 로
@@ -456,11 +482,12 @@ export function AdminUserDetailSheet({
     <Sheet
       open
       onOpenChange={(open) => {
-        if (!open) onClose();
+        if (!open) requestClose();
       }}
     >
       <SheetContent
         side="right"
+        busy={saveNote.isPending}
         {...doubleTapGuard}
         className={cn('w-full max-w-[460px] overflow-hidden px-5 py-5', SIDE_SHEET_MOBILE_CLASS)}
       >
@@ -491,11 +518,15 @@ export function AdminUserDetailSheet({
                 onError: () => addToast('번호를 불러오지 못했어요.', { variant: 'error' }),
               })
             }
-            onSaveNote={(note) =>
+            onUnsavedNoteChange={setHasUnsavedNote}
+            onSaveNote={(note, onSaved) =>
               saveNote.mutate(
                 { userId, note },
                 {
-                  onSuccess: () => addToast('메모를 저장했어요.'),
+                  onSuccess: () => {
+                    onSaved();
+                    addToast('메모를 저장했어요.');
+                  },
                   onError: () => addToast('메모 저장에 실패했어요.', { variant: 'error' }),
                 },
               )
@@ -506,6 +537,7 @@ export function AdminUserDetailSheet({
             onChangeRole={() => onChangeRole(detail)}
           />
         )}
+        {closeDialogs}
       </SheetContent>
     </Sheet>
   );

@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef } from 'react';
+import { useRef, useState, type RefObject } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 
@@ -12,6 +12,7 @@ import type { RecordPaymentInput } from '@duing/schemas';
 import type { FeeBill } from '@duing/types';
 
 import { cn } from '@/app/_lib/cn';
+import { useFormModalClose } from '@/app/_lib/useFormModalClose';
 import { Field } from '@/app/_components/Field';
 import { useToast } from '@/app/_components/toast/ToastProvider';
 import { Dialog } from '@/components/ui/dialog';
@@ -25,6 +26,7 @@ type RecordPaymentDialogProps = {
   clubId: number;
   bill: FeeBill;
   memberName: string;
+  headingRef?: RefObject<HTMLHeadingElement | null>;
   onClose: () => void;
 };
 
@@ -39,6 +41,7 @@ export function RecordPaymentDialog({
   clubId,
   bill,
   memberName,
+  headingRef,
   onClose,
 }: RecordPaymentDialogProps) {
   const recordPayment = useRecordPaymentMutation(clubId, bill.id);
@@ -47,6 +50,7 @@ export function RecordPaymentDialog({
   const {
     register,
     handleSubmit,
+    watch,
     formState: { errors, isSubmitting },
   } = useForm({
     resolver: zodResolver(recordPaymentSchema),
@@ -60,12 +64,15 @@ export function RecordPaymentDialog({
 
   // 제출 동기 가드 — isSubmitting·isPending 은 렌더 값이라 같은 순간 들어온 두 번째 제출(버튼을 거치지 않는 submit)을 못 막는다(#1608).
   const isSubmittingRef = useRef(false);
+  // 완납이면 누른 버튼이 없어지거나 잠긴다. 일부 납부면 버튼이 남지만, 기록한 뒤에는 늘 같은 자리(화면 제목)로 초점을 보낸다.
+  const isRecordedRef = useRef(false);
 
   const onSubmit = (formData: RecordPaymentInput) => {
     if (isSubmittingRef.current) return;
     isSubmittingRef.current = true;
     recordPayment.mutate(formData, {
       onSuccess: () => {
+        isRecordedRef.current = true;
         addToast('납부를 기록했습니다.');
         onClose();
       },
@@ -85,12 +92,29 @@ export function RecordPaymentDialog({
 
   const isPending = isSubmitting || recordPayment.isPending;
 
+  // 숫자 칸은 만지면 글자로 바뀐다 — 글자로 맞춰 견줘야 되돌린 값이 처음 값과 같아진다.
+  const fieldsSnapshot = JSON.stringify(
+    watch(['amount', 'method', 'paidAt', 'memo']).map((value) => String(value ?? '')),
+  );
+  const [initialFieldsSnapshot] = useState(fieldsSnapshot);
+  const { requestClose, closeDialogs } = useFormModalClose({
+    isDirty: fieldsSnapshot !== initialFieldsSnapshot,
+    isSaving: isPending,
+    onClose,
+    isRadixDialog: true,
+  });
+
   return (
-    <Dialog open onOpenChange={(open) => !open && !isPending && onClose()}>
+    <Dialog open onOpenChange={(open) => !open && requestClose()}>
       <FeeDialogContent
         title="납부 기록"
         description={<>{memberName} · {bill.billingPeriod} 청구에 납부 내역을 기록합니다.</>}
         busy={isPending}
+        onCloseAutoFocus={(event) => {
+          if (!isRecordedRef.current) return;
+          event.preventDefault();
+          headingRef?.current?.focus({ preventScroll: true });
+        }}
       >
 
         <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
@@ -154,7 +178,7 @@ export function RecordPaymentDialog({
           <FeeDialogFooter status={recordPayment.isPending ? '납부 기록 중' : null}>
             <button
               type="button"
-              onClick={onClose}
+              onClick={requestClose}
               disabled={isPending}
               className="flex-1 rounded-md border border-line py-3 text-sm font-semibold text-charcoal-2 transition-colors hover:bg-graysoft disabled:opacity-50"
             >
@@ -173,6 +197,7 @@ export function RecordPaymentDialog({
             </button>
           </FeeDialogFooter>
         </form>
+        {closeDialogs}
       </FeeDialogContent>
     </Dialog>
   );

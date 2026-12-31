@@ -100,10 +100,12 @@ describe('ClubFeesPage 거래 탭 게이팅', () => {
 
   it('사용 가능 여부 확정 전(로딩) 에는 동기화 버튼을 노출하지 않는다', async () => {
     const user = userEvent.setup();
-    mockMatchingStatus.mockReturnValue({ data: undefined, isLoading: true, error: null });
+    mockMatchingStatus.mockReturnValue({ data: undefined, isLoading: true, isPending: true, error: null });
     render(<ClubFeesPage clubId={1} />);
 
     await user.click(screen.getByRole('tab', { name: '거래' }));
+
+    expect(screen.getByRole('status', { name: '자동매칭 상태 확인 중' })).toBeInTheDocument();
 
     expect(screen.queryByRole('button', { name: '거래내역 동기화' })).not.toBeInTheDocument();
   });

@@ -3,15 +3,22 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import {
+  formatDateKst,
   useAdminPromotionListQuery,
   useDeletePromotionMutation,
 } from '@duing/hooks';
 import { Pagination } from '@/components/Pagination';
 import { LoadingGate } from '@/components/loading/LoadingGate';
+import { ActionItem, ActionSheet } from '@/app/_components/ActionSheet';
 import { ConfirmDialog } from '@/app/_components/ConfirmDialog';
+import { DoubleTapGuard } from '@/app/_lib/doubleTapGuard';
 import { extractErrorMessage } from '@/app/_lib/extractErrorMessage';
+import { toRoute } from '@/app/_lib/route';
+import { useManagedRow } from '../../_components/AdminManagedList';
+import { AdminPromotionList } from '../_components/AdminPromotionList';
 import { AdminPromotionsFilterBar } from '../_components/AdminPromotionsFilterBar';
 import { AdminPromotionsTable } from '../_components/AdminPromotionsTable';
+import { RENDER_MODE_LABEL } from '../_lib/promotionLabels';
 
 type ActiveFilter = 'ALL' | 'ACTIVE' | 'INACTIVE';
 
@@ -36,6 +43,7 @@ export function AdminPromotionsListPage() {
     size: PAGE_SIZE,
   });
   const deleteMutation = useDeletePromotionMutation();
+  const managed = useManagedRow(listQuery.data?.content);
 
   const items = listQuery.data?.content ?? [];
   const totalPages = listQuery.data?.totalPages ?? 0;
@@ -55,7 +63,7 @@ export function AdminPromotionsListPage() {
         </Link>
       </header>
 
-      <div className="mb-5">
+      <div className="mb-5 max-md:mb-0">
         <AdminPromotionsFilterBar
           activeFilter={activeFilter}
           onActiveFilterChange={(next) => {
@@ -65,18 +73,42 @@ export function AdminPromotionsListPage() {
         />
       </div>
 
-      {listQuery.isLoading && <LoadingGate className="min-h-0 py-12" label="배너 목록 불러오는 중" />}
-      {listQuery.isError && (
-        <p className="py-12 text-center text-coral-deep text-[13px]">목록을 불러오지 못했습니다.</p>
-      )}
-      {listQuery.isSuccess && (
-        <AdminPromotionsTable
-          items={items}
-          onDeleteClick={(id, title) => setDeleteTarget({ id, title })}
-        />
-      )}
+      <div {...managed.listBoxProps('배너 목록')}>
+        {listQuery.isLoading && <LoadingGate className="min-h-0 py-12" label="배너 목록 불러오는 중" />}
+        {listQuery.isError && (
+          <p className="py-12 text-center text-coral-deep text-[13px]">목록을 불러오지 못했습니다.</p>
+        )}
+        {listQuery.isSuccess &&
+          (managed.isBelowMd && items.length > 0 ? (
+            <AdminPromotionList items={items} onManage={managed.open} />
+          ) : (
+            <AdminPromotionsTable
+              items={items}
+              onDeleteClick={(id, title) => setDeleteTarget({ id, title })}
+            />
+          ))}
 
-      <Pagination page={page} totalPages={totalPages} onChange={setPage} />
+        <Pagination page={page} totalPages={totalPages} onChange={setPage} />
+      </div>
+
+      {managed.item && (
+        <ActionSheet
+          title={managed.item.title}
+          description={`${RENDER_MODE_LABEL[managed.item.renderMode]} · ${managed.item.createdBy.name} · ${formatDateKst(managed.item.createdAt)} 등록`}
+          busy={deleteMutation.isPending}
+          onClose={managed.close}
+          onCloseAutoFocus={managed.handleSheetCloseFocus}
+        >
+          <div className="flex flex-col">
+            <ActionItem
+              label="수정"
+              result="그림, 글, 연결 대상, 노출 기간을 바꿉니다"
+              href={toRoute(`/admin/promotions/${managed.item.id}/edit`)}
+            />
+            <ActionItem danger label="삭제" result="한 번 더 확인합니다" onClick={() => setDeleteTarget(managed.item)} />
+          </div>
+        </ActionSheet>
+      )}
 
       <ConfirmDialog
         open={deleteTarget !== null}
@@ -85,6 +117,7 @@ export function AdminPromotionsListPage() {
         isPending={deleteMutation.isPending}
         busyLabel="배너 삭제 중"
         errorMessage={deleteError}
+        onCloseAutoFocus={managed.handleConfirmCloseFocus}
         onCancel={() => {
           setDeleteTarget(null);
           setDeleteError(null);
@@ -93,11 +126,16 @@ export function AdminPromotionsListPage() {
           if (!deleteTarget) return;
           setDeleteError(null);
           deleteMutation.mutate(deleteTarget.id, {
-            onSuccess: () => setDeleteTarget(null),
+            onSuccess: () => {
+              setDeleteTarget(null);
+              managed.finish();
+            },
             onError: (error) => setDeleteError(extractErrorMessage(error) ?? '삭제에 실패했습니다.'),
           });
         }}
-      />
+      >
+        <DoubleTapGuard />
+      </ConfirmDialog>
     </main>
   );
 }

@@ -1,5 +1,6 @@
 'use client';
 
+import { useRef } from 'react';
 import { useSearchParams } from 'next/navigation';
 
 import { useApplicantDetailQuery, useRecruitmentDetailQuery } from '@duing/hooks';
@@ -14,8 +15,10 @@ import { EvaluationPanel } from './EvaluationPanel';
 import { StatusActionBar, statusTransitionsFor } from './StatusActionBar';
 import { StatusTimeline } from './StatusTimeline';
 import { useApplicantSearch } from '../../_lib/applicantSearch';
+import { ListLoadError } from '@/app/_components/ListLoadError';
 import { cn } from '@/app/_lib/cn';
 import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
+import { useLoadFailure } from '@/app/_lib/useLoadFailure';
 import { LoadingGate } from '@/components/loading/LoadingGate';
 
 type Props = {
@@ -41,17 +44,39 @@ export function ApplicantDetailPage({ clubId, recruitmentId, applicationId }: Pr
     submittedTo: searchParams.get('submittedTo') ?? undefined,
   };
 
-  const { data: recruitment } = useRecruitmentDetailQuery(recruitmentId);
-  const { data: detail, isLoading } = useApplicantDetailQuery(applicationId);
+  const recruitmentQuery = useRecruitmentDetailQuery(recruitmentId);
+  const recruitment = recruitmentQuery.data;
+  const detailQuery = useApplicantDetailQuery(applicationId);
+  const detail = detailQuery.data;
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const detailFailure = useLoadFailure(detailQuery, headingRef);
+  const recruitmentFailure = useLoadFailure(recruitmentQuery, headingRef);
 
-  if (isLoading || !detail) {
+  if (detailFailure.isShown || recruitmentFailure.isShown) {
+    return (
+      <div className="mx-auto max-w-6xl px-4 py-4 sm:px-6">
+        <h1 className="sr-only">지원자 상세</h1>
+        <ListLoadError
+          message={detailFailure.isShown ? '지원서를 불러오지 못했어요.' : '모집 정보를 불러오지 못했어요.'}
+          onRetry={() => {
+            if (detailFailure.isShown) detailFailure.retry();
+            if (recruitmentFailure.isShown) recruitmentFailure.retry();
+          }}
+          isRetrying={detailFailure.isRetrying || recruitmentFailure.isRetrying}
+        />
+      </div>
+    );
+  }
+
+  // 모집을 모른 채 그리면 면접을 쓰는 모집이 쓰지 않는 모집처럼 보인다 — 면접 일정이 사라지고, 되돌릴 수 없는 불합격은 서버도 받아 준다.
+  if (!detail || !recruitment) {
     return <LoadingGate label="지원자 정보 불러오는 중" />;
   }
 
-  const useInterview = recruitment?.useInterview ?? false;
-  // 마감(raw CLOSED) 모집은 남은 지원서의 최종 결과 확정만 허용 (스펙 §1-3 개정). status 를 아직 못 받았으면 차단하지 않는다(fail-open) —
-  // 그 창에서 실행된 쓰기는 BE 409(RECRUITMENT_CLOSED)가 막고, 화면은 실패 토스트로 안내한다.
-  const isFinalizeOnly = recruitment?.status === 'CLOSED';
+  const { useInterview } = recruitment;
+  // 마감(raw CLOSED) 모집은 남은 지원서의 최종 결과 확정만 허용 (스펙 §1-3 개정). 화면이 열린 뒤 마감된 창에서
+  // 실행된 쓰기는 BE 409(RECRUITMENT_CLOSED)가 막고, 화면은 실패 토스트로 안내한다.
+  const isFinalizeOnly = recruitment.status === 'CLOSED';
   // 전이가 없으면 StatusActionBar 가 모바일 하단 고정 바를 렌더하지 않는다 — 판정을 여기서 다시
   // 계산하면 둘이 어긋나므로 바와 같은 함수를 쓴다.
   const hasBottomActionBar =
@@ -87,7 +112,7 @@ export function ApplicantDetailPage({ clubId, recruitmentId, applicationId }: Pr
           답변의 break-words 는 조상이 폭을 제약해야만 동작한다. ApplicantCardList 의 min-w-0 과 같은 원리. */}
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-4">
-          <ApplicantProfilePanel detail={detail} />
+          <ApplicantProfilePanel detail={detail} headingRef={headingRef} />
           <ApplicantAnswersPanel answers={detail.answers} />
           <StatusTimeline history={detail.statusHistory} submittedAt={detail.submittedAt} />
         </div>

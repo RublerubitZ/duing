@@ -1,25 +1,37 @@
 'use client';
 
 import type { SubmissionBatchSummary } from '@duing/types';
+import { cn } from '@/app/_lib/cn';
+import { DoubleTapGuard } from '@/app/_lib/doubleTapGuard';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { ButtonSpinner } from '@/components/loading/Spinner';
 import { TriangleAlert } from 'lucide-react';
+import { CONFIRM_DIALOG_MOBILE_CLASS } from '../../../_lib/confirmDialogMobile';
 
 type Props = {
   batch: SubmissionBatchSummary | null;
   isPending: boolean;
   onConfirm: () => void;
   onClose: () => void;
+  /** 처리한 줄이 목록에서 사라질 때 초점을 옮길 곳이 있으면 준다. */
+  onCloseAutoFocus?: (event: Event) => void;
 };
 
 /**
  * 학교 제출 완료 확인(스펙 v3 §7.3) — 완료하면 예약이 학교 등록 완료로 넘어가고 다시 취소할 수 없어,
  * 안내 3줄로 결과를 미리 알린다. 펜딩 중 확인·돌아가기 잠금 + onOpenChange 가드(BatchBulkCreateDialog 전례).
  */
-export function BatchCompleteDialog({ batch, isPending, onConfirm, onClose }: Props) {
+export function BatchCompleteDialog({ batch, isPending, onConfirm, onClose, onCloseAutoFocus }: Props) {
   return (
     <Dialog open={batch !== null} onOpenChange={(nextOpen) => { if (!nextOpen && !isPending) onClose(); }}>
-      <DialogContent busy={isPending} className="w-[calc(100%-2rem)] max-w-sm rounded-[22px]" aria-describedby={undefined}>
+      <DialogContent
+        busy={isPending}
+        data-bottom-bar=""
+        className={cn('w-[calc(100%-2rem)] max-w-sm rounded-[22px]', CONFIRM_DIALOG_MOBILE_CLASS)}
+        aria-describedby={undefined}
+        onCloseAutoFocus={onCloseAutoFocus}
+      >
+        <DoubleTapGuard />
         {/* 목업 SubmitCompleteDialog — sage-mist 체크 타일 + 큰 타이틀. */}
         <span aria-hidden className="flex h-12 w-12 items-center justify-center rounded-[14px] bg-sage-mist">
           <svg

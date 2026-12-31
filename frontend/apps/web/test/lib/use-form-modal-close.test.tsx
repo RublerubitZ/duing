@@ -8,6 +8,7 @@ vi.mock('@/app/_lib/useGuardedRouter', () => ({
 }));
 
 import { useFormModalClose } from '@/app/_lib/useFormModalClose';
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 
 function Modal({ onClose, isSaving }: { onClose: () => void; isSaving: boolean }) {
   const [text, setText] = useState('');
@@ -217,5 +218,83 @@ describe('useFormModalClose — 글을 쓰는 창의 닫기', () => {
     expect(confirmDialog()).not.toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
     expect(body()).toHaveValue('글');
+  });
+});
+
+// 네 경로의 닫기 계약은 이 훅을 쓰는 창마다 describeUnsavedClose 가 본다 — 여기서는 뒤로가기가 두 겹이 되지 않는지와 예외만 본다.
+describe('useFormModalClose — 공용 Dialog 창(isRadixDialog)', () => {
+  function RadixModal({ onClose }: { onClose: () => void }) {
+    const [text, setText] = useState('');
+    const { requestClose, closeDialogs } = useFormModalClose({
+      isDirty: text !== '',
+      isSaving: false,
+      onClose,
+      isRadixDialog: true,
+    });
+    return (
+      <Dialog open onOpenChange={(open) => !open && requestClose()}>
+        <DialogContent aria-describedby={undefined}>
+          <DialogTitle>처리 메모</DialogTitle>
+          <textarea aria-label="본문" value={text} onChange={(event) => setText(event.target.value)} />
+          {closeDialogs}
+        </DialogContent>
+      </Dialog>
+    );
+  }
+
+  beforeEach(() => {
+    window.history.replaceState({ marker: 'prev' }, '', '/other-page');
+    window.history.pushState({ marker: 'page' }, '', '/test-page');
+  });
+  afterEach(async () => {
+    cleanup();
+    await settle();
+  });
+
+  it('뒤로가기로 연 확인 창은 뒤로가기로 닫히고, 다음 뒤로가기는 다시 묻는다', async () => {
+    const onClose = vi.fn();
+    render(<RadixModal onClose={onClose} />);
+    await userEvent.setup().type(body(), '글');
+
+    await pressBack();
+    expect(confirmDialog()).toBeInTheDocument();
+    await pressBack();
+    expect(confirmDialog()).not.toBeInTheDocument();
+    await pressBack();
+    expect(confirmDialog()).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(body()).toHaveValue('글');
+  });
+
+  it('Esc 로 연 확인 창은 Esc 로 닫히고, 쓰던 칸으로 돌아간다', async () => {
+    const user = userEvent.setup();
+    render(<RadixModal onClose={vi.fn()} />);
+    await user.type(body(), '글');
+    await user.keyboard('{Escape}');
+    expect(confirmDialog()).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await settle();
+    expect(confirmDialog()).not.toBeInTheDocument();
+    expect(body()).toHaveFocus();
+  });
+
+  it('여러 칸을 돌아가 이미 다른 페이지에 닿았으면 묻지 않고 닫는다', async () => {
+    const onClose = vi.fn();
+    render(<RadixModal onClose={onClose} />);
+    await userEvent.setup().type(body(), '글');
+    await goBack(-2);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(confirmDialog()).not.toBeInTheDocument();
+  });
+
+  it('창을 연 채 쿼리만 바뀌어도 쓴 글이 있으면 묻는다', async () => {
+    const onClose = vi.fn();
+    const user = userEvent.setup();
+    render(<RadixModal onClose={onClose} />);
+    await user.type(body(), '글');
+    window.history.replaceState(window.history.state, '', '/test-page?page=0');
+    await user.keyboard('{Escape}');
+    expect(confirmDialog()).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
   });
 });

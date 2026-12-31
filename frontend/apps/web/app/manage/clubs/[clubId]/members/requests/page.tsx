@@ -1,6 +1,6 @@
 'use client';
 
-import { use, useRef, useState } from 'react';
+import { use, useId, useRef, useState } from 'react';
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import type { BulkApproveResult, JoinRequestStatus } from '@duing/types';
@@ -11,9 +11,11 @@ import { parsePositiveIdParam } from '@/app/_lib/idParam';
 import { toRoute } from '@/app/_lib/route';
 import { ButtonSpinner } from '@/components/loading/Spinner';
 import { LoadingGate } from '@/components/loading/LoadingGate';
+import { RetryButton } from '@/app/_components/RetryButton';
 import { useToast } from '@/app/_components/toast/ToastProvider';
 import { extractErrorMessage } from '@/app/_lib/extractErrorMessage';
 import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
+import { useLoadFailure, withoutStaleData } from '@/app/_lib/useLoadFailure';
 import { JoinRequestBulkBar } from './_components/JoinRequestBulkBar';
 import { JoinRequestCardList } from './_components/JoinRequestCardList';
 import { JoinRequestTable } from './_components/JoinRequestTable';
@@ -52,7 +54,10 @@ function JoinRequestsView({ clubId }: { clubId: number }) {
   } | null>(null);
   const [bulkError, setBulkError] = useState<string | null>(null);
 
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const loadFailureId = useId();
   const requestsQuery = useJoinRequestsQuery(clubId, status);
+  const loadFailure = useLoadFailure(withoutStaleData(requestsQuery), headingRef);
   // 다른 상태를 보는 동안에도 대기 칩에 건수를 붙인다 — 대기를 볼 때는 위와 같은 쿼리다.
   const pendingQuery = useJoinRequestsQuery(clubId, 'PENDING');
   const bulkApprove = useBulkApproveJoinRequestsMutation(clubId);
@@ -151,7 +156,7 @@ function JoinRequestsView({ clubId }: { clubId: number }) {
           <ArrowLeft size={14} aria-hidden />
           부원 관리
         </Link>
-        <h1 className="mt-2 text-xl font-bold max-md:sr-only">가입 요청</h1>
+        <h1 ref={headingRef} tabIndex={-1} className="mt-2 text-xl font-bold outline-none max-md:sr-only">가입 요청</h1>
         <p className="mt-1 text-sm text-charcoal-3">
           <span className="max-md:hidden">가입 링크로 접수된 요청을 확인하고 승인·거절합니다. </span>승인하면 바로 동아리 부원이 됩니다.
         </p>
@@ -207,11 +212,14 @@ function JoinRequestsView({ clubId }: { clubId: number }) {
         </div>
       )}
 
-      {requestsQuery.isLoading && <LoadingGate label="가입 요청 목록 불러오는 중" />}
-      {requestsQuery.isError && (
-        <p role="alert" className="py-12 text-center text-sm text-coral-deep">
-          {extractErrorMessage(requestsQuery.error) ?? '가입 요청을 불러오지 못했어요.'}
-        </p>
+      {!loadFailure.isShown && requestsQuery.isPending && <LoadingGate label="가입 요청 목록 불러오는 중" />}
+      {loadFailure.isShown && (
+        <div className="py-12 text-center">
+          <p id={loadFailureId} role="alert" className="text-sm text-coral-deep">
+            {extractErrorMessage(loadFailure.error) ?? '가입 요청을 불러오지 못했어요.'}
+          </p>
+          <RetryButton onRetry={loadFailure.retry} isRetrying={loadFailure.isRetrying} describedBy={loadFailureId} className="mt-3" />
+        </div>
       )}
 
       {requestsQuery.isSuccess && (

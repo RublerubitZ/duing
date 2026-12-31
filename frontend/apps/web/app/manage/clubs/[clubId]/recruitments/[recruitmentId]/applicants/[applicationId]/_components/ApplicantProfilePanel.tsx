@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { formatDateTimeKst, useApplicantPhoneMutation } from '@duing/hooks';
 import type { ApplicantDetail } from '@duing/types';
 import { COLLEGE_DISPLAY_NAME, GRADE_DISPLAY_NAME } from '@duing/types';
@@ -97,20 +97,26 @@ function ApplicantPhoneValue({
   );
 }
 
-export function ApplicantProfilePanel({ detail }: { detail: ApplicantDetail }) {
+type ApplicantProfilePanelProps = {
+  detail: ApplicantDetail;
+  /** 지원서 다시 시도가 성공하면 포커스를 받을 제목. */
+  headingRef?: RefObject<HTMLHeadingElement | null>;
+};
+
+export function ApplicantProfilePanel({ detail, headingRef }: ApplicantProfilePanelProps) {
   const isBelowMd = useIsBelowMd();
   return (
     <section className="card p-4">
       {isBelowMd ? (
         // 모바일은 위쪽 탐색 카드가 없어 이름과 상태를 여기서 보인다.
         <div className="mb-3 flex items-start justify-between gap-2">
-          <h2 className="min-w-0 break-words text-base font-semibold text-ink">{detail.applicant.name}</h2>
+          <h2 ref={headingRef} tabIndex={-1} className="min-w-0 break-words text-base font-semibold text-ink outline-none">{detail.applicant.name}</h2>
           <span className={cn(APPLICATION_STATUS_BADGE_CLASS[detail.status], 'shrink-0 px-2 py-0.5 text-xs')}>
             {APPLICATION_STATUS_LABEL[detail.status]}
           </span>
         </div>
       ) : (
-        <h2 className="mb-3 text-base font-semibold text-ink">지원자 정보</h2>
+        <h2 ref={headingRef} tabIndex={-1} className="mb-3 text-base font-semibold text-ink outline-none">지원자 정보</h2>
       )}
       {/* 고정 2열(50%)은 320px 에서 값 컬럼이 144px 로 좁아져 '단과대 · 전공' 이 넘친다.
           라벨은 내용폭, 값은 나머지 전부 + minmax(0)으로 그리드 블로우아웃 차단. */}

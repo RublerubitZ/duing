@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useMemo, useState, type RefObject } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react';
 
 import {
   useCashbookEntriesQuery,
@@ -8,6 +8,7 @@ import {
   useDeleteCashbookEntryMutation,
   useToggleCashbookExclusionMutation,
 } from '@duing/hooks';
+import { todayKstDateString } from '@duing/hooks/datetime';
 import type { CashbookCategory, CashbookEntry, CashbookEntryType } from '@duing/types';
 
 import { cn } from '@/app/_lib/cn';
@@ -15,14 +16,19 @@ import { ConfirmDialog } from '@/app/_components/ConfirmDialog';
 import { useToast } from '@/app/_components/toast/ToastProvider';
 import { cashbookCategoryLabel, formatWon } from '@/app/_lib/feeLabels';
 import { scrollToPaginatedListStart } from '@/app/_lib/paginationScroll';
+import { currentSemesterPeriod, dayBeforeSemester } from '@/app/_lib/semesterPeriod';
+import { useRetryFailedStatus } from '@/app/_lib/useRetryFailedStatus';
 import { useRetrySuccessFocus } from '@/app/_lib/useRetrySuccessFocus';
 
+import { SemesterSpan, ViewHeaderRow, viewButtonCls } from './BillViewHeader';
 import { CashbookEntryDialog } from './CashbookEntryDialog';
 import { LoadingGate } from '@/components/loading/LoadingGate';
 
 type CashbookPanelProps = {
   clubId: number;
-  /** 다시 시도가 성공해 누른 버튼이 사라지면 포커스를 받을 화면 제목(#1776). */
+  /** KST yyyy-MM-dd. */
+  today?: string;
+  /** 다시 시도가 성공하거나(#1776) 기간을 바꿔 누른 버튼이 사라지면 포커스를 받을 화면 제목. */
   headingRef?: RefObject<HTMLHeadingElement | null>;
 };
 
@@ -36,20 +42,24 @@ function isCashbookCategory(value: string): value is CashbookCategory {
   return ALL_CATEGORIES.some((code) => code === value);
 }
 
-export function CashbookPanel({ clubId, headingRef }: CashbookPanelProps) {
+export function CashbookPanel({ clubId, today = todayKstDateString(new Date()), headingRef }: CashbookPanelProps) {
   const { addToast } = useToast();
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('ALL');
   const [categoryFilter, setCategoryFilter] = useState<CashbookCategory | 'ALL'>('ALL');
-  const [fromDate, setFromDate] = useState('');
+  const semesterStart = currentSemesterPeriod(today).from;
+  const [fromDate, setFromDate] = useState(semesterStart);
   const [toDate, setToDate] = useState('');
   const [keyword, setKeyword] = useState('');
   const [hideExcluded, setHideExcluded] = useState(false);
   const [page, setPage] = useState(0);
   const [registerType, setRegisterType] = useState<CashbookEntryType | null>(null);
   const [editTarget, setEditTarget] = useState<CashbookEntry | null>(null);
+  // 수정 창을 연 버튼 — 저장한 항목이 지금 보기에서 빠지면 행과 함께 사라진다.
+  const editButtonRef = useRef<HTMLButtonElement | null>(null);
   // 삭제는 되돌릴 수 없다 — 확인받는 동안 대상 항목을 들고 있는다.
   const [deleteTarget, setDeleteTarget] = useState<CashbookEntry | null>(null);
 
+  // 제외 항목 숨기기는 목록 조건에만 붙인다 — 서버의 합계는 늘 제외 항목을 뺀다. 합계에도 붙이면 누를 때 합계만 새로 받아 옛 이월과 섞인다.
   const filterParams = useMemo(
     () => ({
       ...(typeFilter !== 'ALL' ? { entryType: typeFilter } : {}),
@@ -57,9 +67,8 @@ export function CashbookPanel({ clubId, headingRef }: CashbookPanelProps) {
       ...(fromDate ? { from: fromDate } : {}),
       ...(toDate ? { to: toDate } : {}),
       ...(keyword.trim() ? { keyword: keyword.trim() } : {}),
-      ...(hideExcluded ? { hideExcluded: true } : {}),
     }),
-    [typeFilter, categoryFilter, fromDate, toDate, keyword, hideExcluded],
+    [typeFilter, categoryFilter, fromDate, toDate, keyword],
   );
 
   // page 는 목록 요청에만 붙인다 — 합계는 조건 전체를 세므로 페이지를 넘겨도 다시 부르지 않는다.
@@ -70,8 +79,24 @@ export function CashbookPanel({ clubId, headingRef }: CashbookPanelProps) {
     isFetchedAfterMount,
     isPlaceholderData,
     refetch: refetchEntries,
-  } = useCashbookEntriesQuery(clubId, { ...filterParams, page, size: PAGE_SIZE });
-  const { data: summary, isError: isSummaryError, refetch: refetchSummary } = useCashbookSummaryQuery(clubId, filterParams);
+  } = useCashbookEntriesQuery(clubId, { ...filterParams, ...(hideExcluded ? { hideExcluded: true } : {}), page, size: PAGE_SIZE });
+  const {
+    data: summary,
+    isSuccess: isSummaryLoaded,
+    isError: isSummaryError,
+    refetch: refetchSummary,
+  } = useCashbookSummaryQuery(clubId, filterParams);
+
+  const isAllTime = fromDate === '' && toDate === '';
+  const isSemester = fromDate === semesterStart && toDate === '';
+  // 다른 조건으로 거른 합계에 이월을 더하면 맞지 않는다.
+  const hasCarryover = isSemester && typeFilter === 'ALL' && categoryFilter === 'ALL' && keyword.trim() === '';
+  const carryoverQuery = useCashbookSummaryQuery(clubId, { to: dayBeforeSemester(today) }, { enabled: hasCarryover });
+  // 다시 받기가 실패해도 옛 값은 남는다 — 새 값과 섞어 셈하지 않게 둘 다 성공했을 때만 잔액을 말한다.
+  const carryover = carryoverQuery.isSuccess ? carryoverQuery.data.bookBalance : undefined;
+  const balanceWithCarryover =
+    isSummaryLoaded && carryover !== undefined ? carryover + summary.totalIncome - summary.totalExpense : undefined;
+
   const deleteEntry = useDeleteCashbookEntryMutation(clubId);
   const toggleExclusion = useToggleCashbookExclusionMutation(clubId);
   const failureMessageId = useId();
@@ -99,7 +124,29 @@ export function CashbookPanel({ clubId, headingRef }: CashbookPanelProps) {
   const isLastPage = entryPage?.hasNext === false;
   const isPreviousLocked = isFirstPage || isPlaceholderData;
   const isNextLocked = isLastPage || isPlaceholderData;
-  const markRetry = useRetrySuccessFocus(headingRef, !isListLoading && (isRetrying || !entryPage), isRetrying);
+  const isRetryShown = !isListLoading && (isRetrying || !entryPage);
+  const markRetry = useRetrySuccessFocus(headingRef, isRetryShown, isRetrying);
+  const { status: retryFailedStatus, markRetryPressed } = useRetryFailedStatus(isRetrying, isRetryShown);
+
+  /** 시작일만 채운다(빈 값이면 전체 기간). */
+  const showFrom = (startDate: string) => {
+    setFromDate(startDate);
+    setToDate('');
+    setPage(0);
+  };
+  /** 기간 버튼 — 누르면 사라지므로 포커스를 옮긴다. */
+  const pressPeriod = (startDate: string) => {
+    showFrom(startDate);
+    headingRef?.current?.focus({ preventScroll: true });
+  };
+
+  const onSaved = (transactionDate: string) => {
+    if (!isSemester || transactionDate >= semesterStart) return;
+    // 이번 학기 목록에는 없는 날짜다 — 안 적힌 줄 알고 또 적지 않게 전체 기간으로 바꾸고 알린다.
+    showFrom('');
+    editButtonRef.current = null;
+    addToast('저장했어요. 이번 학기 이전 날짜라 전체 기간으로 바꿨어요.');
+  };
 
   const onDelete = (entry: CashbookEntry) => {
     deleteEntry.mutate(entry.id, {
@@ -127,11 +174,38 @@ export function CashbookPanel({ clubId, headingRef }: CashbookPanelProps) {
 
   return (
     <div data-pagination-anchor="" className="space-y-4 scroll-mt-16 md:scroll-mt-6">
-      {/* 모바일은 세 칸이면 금액이 꺾인다 — 흰 상자 하나에 이름·금액 세 줄로 둔다. */}
-      <div className="grid grid-cols-3 gap-3 max-md:grid-cols-1 max-md:gap-0 max-md:rounded-lg max-md:bg-card max-md:px-4 max-md:py-2">
-        <SummaryCard label="총수입" value={summary?.totalIncome} tone="income" />
-        <SummaryCard label="총지출" value={summary?.totalExpense} tone="expense" />
-        <SummaryCard label="장부 잔액" value={summary?.bookBalance} tone="balance" />
+      <ViewHeaderRow
+        name={isSemester ? '이번 학기' : isAllTime ? '전체 기간' : undefined}
+        detail={isSemester && <SemesterSpan today={today} />}
+      >
+        {!isAllTime && (
+          <button type="button" onClick={() => pressPeriod('')} className={viewButtonCls}>
+            전체 기간 보기
+          </button>
+        )}
+        {!isSemester && (
+          <button type="button" onClick={() => pressPeriod(semesterStart)} className={viewButtonCls}>
+            이번 학기로
+          </button>
+        )}
+      </ViewHeaderRow>
+
+      {/* 모바일은 여러 칸이면 금액이 꺾인다 — 흰 상자 하나에 이름·금액 한 줄씩 둔다. md 는 사이드바가 붙어 좁다 — 네 칸은 lg 부터. */}
+      <div
+        className={cn(
+          'grid gap-3 max-md:grid-cols-1 max-md:gap-0 max-md:rounded-lg max-md:bg-card max-md:px-4 max-md:py-2',
+          hasCarryover ? 'grid-cols-2 lg:grid-cols-4' : 'grid-cols-3',
+        )}
+      >
+        {hasCarryover && <SummaryCard label="지난 학기까지 이월" value={carryover} tone="balance" />}
+        <SummaryCard label={hasCarryover ? '이번 학기 수입' : '총수입'} value={summary?.totalIncome} tone="income" />
+        <SummaryCard label={hasCarryover ? '이번 학기 지출' : '총지출'} value={summary?.totalExpense} tone="expense" />
+        <SummaryCard
+          label="장부 잔액"
+          value={hasCarryover ? balanceWithCarryover : summary?.bookBalance}
+          tone="balance"
+          isTotal={hasCarryover}
+        />
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -237,9 +311,12 @@ export function CashbookPanel({ clubId, headingRef }: CashbookPanelProps) {
               onClick={() => {
                 if (isRetrying) return;
                 markRetry();
+                markRetryPressed();
                 void refetchEntries();
                 // 함께 실패한 합계도 다시 받는다 — 받은 합계는 그대로 둔다(쪽 이동처럼 다시 부르지 않는다).
                 if (isSummaryError) void refetchSummary({ cancelRefetch: false });
+                // 꺼진 조회도 refetch 는 보낸다 — 이월을 보일 때만 부른다.
+                if (hasCarryover && carryoverQuery.isError) void carryoverQuery.refetch({ cancelRefetch: false });
               }}
               className="rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:bg-graysoft max-md:min-h-11 max-md:px-4"
             >
@@ -255,11 +332,29 @@ export function CashbookPanel({ clubId, headingRef }: CashbookPanelProps) {
               </button>
             )}
           </div>
+          {retryFailedStatus}
         </div>
       ) : entryPage.content.length === 0 ? (
         <div className="rounded-xl border border-dashed border-line px-6 py-12 text-center">
-          <p className="text-sm text-charcoal-2">장부 항목이 없습니다.</p>
-          <p className="mt-1 text-xs text-charcoal-3">수입·지출을 등록하거나 BANK 거래를 동기화하면 표시됩니다.</p>
+          {isSemester ? (
+            <>
+              <p className="text-sm text-charcoal-2">
+                {hasCarryover && !hideExcluded ? '이번 학기에 적은 내역이 아직 없어요.' : '이번 학기에는 조건에 맞는 내역이 없어요.'}
+              </p>
+              <button
+                type="button"
+                onClick={() => pressPeriod('')}
+                className="mt-3 rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:bg-graysoft max-md:min-h-11 max-md:px-4"
+              >
+                전체 기간 보기
+              </button>
+            </>
+          ) : (
+            <>
+              <p className="text-sm text-charcoal-2">장부 항목이 없습니다.</p>
+              <p className="mt-1 text-xs text-charcoal-3">수입·지출을 등록하거나 BANK 거래를 동기화하면 표시됩니다.</p>
+            </>
+          )}
         </div>
       ) : (
         // 처음 가는 쪽·새 조건을 받는 동안(자리 채움) 목록·푸터를 흐린다 — 이전 조건의 건수를 새 결과로 읽지 않게(#906).
@@ -310,7 +405,16 @@ export function CashbookPanel({ clubId, headingRef }: CashbookPanelProps) {
                   >
                     {entry.excluded ? '복원' : '제외'}
                   </button>
-                  <button type="button" onClick={() => setEditTarget(entry)} className="rounded-md border border-line px-2.5 py-1 text-xs font-semibold text-charcoal-2 transition-colors hover:bg-graysoft max-md:min-h-11 max-md:min-w-11">수정</button>
+                  <button
+                    type="button"
+                    onClick={(event) => {
+                      editButtonRef.current = event.currentTarget;
+                      setEditTarget(entry);
+                    }}
+                    className="rounded-md border border-line px-2.5 py-1 text-xs font-semibold text-charcoal-2 transition-colors hover:bg-graysoft max-md:min-h-11 max-md:min-w-11"
+                  >
+                    수정
+                  </button>
                   {entry.source === 'MANUAL' && (
                     <button type="button" onClick={() => setDeleteTarget(entry)} disabled={deleteEntry.isPending} className="rounded-md border border-line px-2.5 py-1 text-xs font-semibold text-danger transition-colors hover:bg-danger/5 disabled:opacity-50 max-md:min-h-11 max-md:min-w-11">삭제</button>
                   )}
@@ -358,10 +462,21 @@ export function CashbookPanel({ clubId, headingRef }: CashbookPanelProps) {
       )}
 
       {registerType && (
-        <CashbookEntryDialog clubId={clubId} entryType={registerType} onClose={() => setRegisterType(null)} />
+        <CashbookEntryDialog clubId={clubId} entryType={registerType} onSaved={onSaved} onClose={() => setRegisterType(null)} />
       )}
       {editTarget && (
-        <CashbookEntryDialog clubId={clubId} entryType={editTarget.entryType} entry={editTarget} onClose={() => setEditTarget(null)} />
+        <CashbookEntryDialog
+          clubId={clubId}
+          entryType={editTarget.entryType}
+          entry={editTarget}
+          onSaved={onSaved}
+          onCloseAutoFocus={(event) => {
+            if (editButtonRef.current?.isConnected) return;
+            event.preventDefault();
+            headingRef?.current?.focus({ preventScroll: true });
+          }}
+          onClose={() => setEditTarget(null)}
+        />
       )}
 
       <ConfirmDialog
@@ -393,11 +508,18 @@ type SummaryCardProps = {
   /** 못 받았으면(로딩·실패) undefined — 0원으로 단정하지 않고 '—' 를 보인다. */
   value: number | undefined;
   tone: 'income' | 'expense' | 'balance';
+  /** 윗줄들을 셈한 줄 — 모바일에서 위에 선을 긋는다. */
+  isTotal?: boolean;
 };
 
-function SummaryCard({ label, value, tone }: SummaryCardProps) {
+function SummaryCard({ label, value, tone, isTotal = false }: SummaryCardProps) {
   return (
-    <div className="rounded-xl border border-line px-4 py-3 max-md:flex max-md:items-baseline max-md:justify-between max-md:rounded-none max-md:border-0 max-md:px-0 max-md:py-1.5">
+    <div
+      className={cn(
+        'rounded-xl border border-line px-4 py-3 max-md:flex max-md:items-baseline max-md:justify-between max-md:rounded-none max-md:border-0 max-md:px-0 max-md:py-1.5',
+        isTotal && 'max-md:mt-1 max-md:border-t max-md:pt-2.5',
+      )}
+    >
       <p className="text-xs text-charcoal-3 max-md:text-[13px]">{label}</p>
       <p className={cn('mt-1 text-sm font-bold max-md:mt-0 max-md:text-base', tone === 'income' ? 'text-sage-deep' : tone === 'expense' ? 'text-coral-deep' : 'text-ink')}>
         {value === undefined ? '—' : formatWon(value)}

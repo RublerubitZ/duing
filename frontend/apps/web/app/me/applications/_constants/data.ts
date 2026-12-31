@@ -142,3 +142,10 @@ export const FILTERS: Filter[] = [
   { key: 'fail', label: APPLICATION_STATUS_APPLICANT_LABEL.REJECTED },
   { key: 'closed', label: APPLICATION_CLOSED_WITHOUT_RESULT_LABEL },
 ];
+
+/* 모바일 알약 — 위 상태 필터를 세 묶음으로 줄인다. */
+export const FILTER_GROUPS: { label: string; keys: FilterKey[] }[] = [
+  { label: '전체', keys: ['all'] },
+  { label: '진행 중', keys: ['doc', 'intv'] },
+  { label: '끝남', keys: ['pass', 'fail', 'closed'] },
+];

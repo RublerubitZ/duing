@@ -1,5 +1,6 @@
 'use client';
 
+import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 
@@ -10,8 +11,8 @@ import type { SubmitSuccessionRequestInput } from '@duing/schemas';
 import type { LatestLeaderSuccessionRequest } from '@duing/types';
 
 import { cn } from '@/app/_lib/cn';
+import { useFormModalClose } from '@/app/_lib/useFormModalClose';
 import {
-  Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
@@ -45,6 +46,12 @@ export function SuccessionRequestModal({ clubId, clubName, latestRequest, onClos
 
   const reasonValue = watch('reason') ?? '';
 
+  const { requestClose, closeDialogs } = useFormModalClose({
+    isDirty: reasonValue !== '',
+    isSaving: submitSuccession.isPending,
+    onClose,
+  });
+
   const onSubmit = (formData: SubmitSuccessionRequestInput) => {
     submitSuccession.mutate(formData, {
       onSuccess: () => {
@@ -55,10 +62,11 @@ export function SuccessionRequestModal({ clubId, clubName, latestRequest, onClos
   };
 
   return (
-    <Dialog
+    // 뒤로가기는 useFormModalClose 가 받는다 — 공용 Dialog 로 감싸면 히스토리 엔트리가 두 겹으로 쌓인다.
+    <DialogPrimitive.Root
       open
       onOpenChange={(open) => {
-        if (!open && !submitSuccession.isPending) onClose();
+        if (!open) requestClose();
       }}
     >
       {/* 사유·메모가 각각 최대 1000자라 최근 요청 카드만으로 뷰포트를 넘길 수 있다 — 제출·닫기 버튼에 닿도록 창 안에서 스크롤한다. */}
@@ -71,7 +79,7 @@ export function SuccessionRequestModal({ clubId, clubName, latestRequest, onClos
           </DialogHeader>
           <button
             type="button"
-            onClick={onClose}
+            onClick={requestClose}
             disabled={submitSuccession.isPending}
             aria-label="닫기"
             className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-charcoal-3 transition-colors hover:bg-graysoft hover:text-ink disabled:opacity-50"
@@ -128,7 +136,7 @@ export function SuccessionRequestModal({ clubId, clubName, latestRequest, onClos
           <div className="flex gap-2 pt-1">
             <button
               type="button"
-              onClick={onClose}
+              onClick={requestClose}
               disabled={submitSuccession.isPending}
               className="flex-1 rounded-md border border-line py-3 text-sm font-semibold text-charcoal-2 transition-colors hover:bg-graysoft disabled:opacity-50"
             >
@@ -149,7 +157,8 @@ export function SuccessionRequestModal({ clubId, clubName, latestRequest, onClos
           <span role="status" className="sr-only">{submitSuccession.isPending ? '승계 요청 보내는 중' : null}</span>
         </form>
       </DialogContent>
-    </Dialog>
+      {closeDialogs}
+    </DialogPrimitive.Root>
   );
 }
 

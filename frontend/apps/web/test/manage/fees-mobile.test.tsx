@@ -14,6 +14,10 @@ vi.mock('@/app/_components/toast/ToastProvider', () => ({
   useToast: () => ({ addToast: mockAddToast }),
 }));
 
+vi.mock('@/app/_lib/useGuardedRouter', () => ({
+  useGuardedRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+}));
+
 import { FeesHeaderSummary } from '@/app/manage/_components/FeesHeaderSummary';
 import { BillList } from '@/app/manage/clubs/[clubId]/fees/_components/BillList';
 
@@ -168,7 +172,7 @@ describe('회비 청구(모바일) — 카드', () => {
     const card = await findCard();
 
     await userEvent.click(within(card).getByRole('button', { name: '취소' }));
-    const confirm = screen.getByRole('alertdialog', { name: '청구 취소 확인' });
+    const confirm = screen.getByRole('dialog', { name: '청구 취소' });
     expect(confirm).toHaveTextContent('김민지');
     expect(confirm).toHaveTextContent('2026-2학기');
     await userEvent.click(within(confirm).getByRole('button', { name: '닫기' }));
@@ -181,6 +185,13 @@ describe('회비 청구(모바일) — 카드', () => {
     bills = [bill({ userId: 99 })];
     renderFees(<BillList clubId={CLUB_ID} />);
     expect(await screen.findByText('부원 #99')).toBeInTheDocument();
+  });
+
+  it('나간 부원은 이름·학번과 "나간 부원"으로 보인다', async () => {
+    bills = [bill({ userId: 99, memberName: '문태윤', memberStudentId: '22110395', formerMember: true })];
+    renderFees(<BillList clubId={CLUB_ID} />);
+    expect(await screen.findByText('문태윤')).toHaveTextContent('문태윤 22110395');
+    expect(screen.getByText('나간 부원')).toBeInTheDocument();
   });
 });
 
@@ -243,9 +254,9 @@ describe('회비 청구(모바일) — 납부 기록 시트', () => {
 
 describe('회비 헤더 요약', () => {
   it.each([
-    ['연체가 있으면', summary(), '연체 5건 · 남은 금액 88,000원'],
-    ['연체가 없으면', summary({ overdueCount: 0 }), '남은 금액 88,000원'],
-    ['다 냈으면', summary({ outstanding: 0, overdueCount: 0 }), '남은 회비가 없어요'],
+    ['연체가 있으면', summary(), '전체 기간 · 연체 5건 · 남은 금액 88,000원'],
+    ['연체가 없으면', summary({ overdueCount: 0 }), '전체 기간 · 남은 금액 88,000원'],
+    ['다 냈으면', summary({ outstanding: 0, overdueCount: 0 }), '전체 기간 · 남은 회비가 없어요'],
     ['청구가 없으면', summary({ billCount: 0, outstanding: 0, overdueCount: 0 }), '아직 발행된 청구가 없어요'],
   ])('%s 그에 맞는 한 줄을 보인다', async (_label, value, text) => {
     feeSummary = value;
@@ -255,7 +266,7 @@ describe('회비 헤더 요약', () => {
 
   it('다시 받기에 실패하면 받아 둔 옛 금액을 말하지 않는다', async () => {
     const { queryClient, container } = renderFees(<FeesHeaderSummary clubId={CLUB_ID} />);
-    await screen.findByText('연체 5건 · 남은 금액 88,000원');
+    await screen.findByText('전체 기간 · 연체 5건 · 남은 금액 88,000원');
 
     server.use(http.get(`${BILLS_URL}/summary`, () => failure(500, '오류')));
     await act(() => queryClient.invalidateQueries({ queryKey: feeQueryKeys.summaryByClub(CLUB_ID) }));

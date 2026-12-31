@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 
@@ -18,6 +18,7 @@ import type {
 } from '@duing/types';
 
 import { cn } from '@/app/_lib/cn';
+import { useFormModalClose } from '@/app/_lib/useFormModalClose';
 import { Field } from '@/app/_components/Field';
 import { Dialog } from '@/components/ui/dialog';
 import { cashbookCategoryLabel } from '@/app/_lib/feeLabels';
@@ -37,10 +38,13 @@ type CashbookEntryDialogProps = {
   // 등록 모드에서 결정되는 유형(수입/지출). 수정 모드면 entry 로 대체.
   entryType: CashbookEntryType;
   entry?: CashbookEntry;
+  /** 저장에 성공하면 닫기 전에 그 거래일(yyyy-MM-dd)로 부른다. */
+  onSaved?: (transactionDate: string) => void;
+  onCloseAutoFocus?: (event: Event) => void;
   onClose: () => void;
 };
 
-export function CashbookEntryDialog({ clubId, entryType, entry, onClose }: CashbookEntryDialogProps) {
+export function CashbookEntryDialog({ clubId, entryType, entry, onSaved, onCloseAutoFocus, onClose }: CashbookEntryDialogProps) {
   const isEditMode = entry !== undefined;
   const isBankApi = entry?.source === 'BANK_API';
   const effectiveType: CashbookEntryType = isEditMode ? entry.entryType : entryType;
@@ -80,6 +84,20 @@ export function CashbookEntryDialog({ clubId, entryType, entry, onClose }: Cashb
 
   const watchedCategory = watch('categoryCode');
 
+  // 숫자 칸은 만지면 글자로 바뀐다 — 글자로 맞춰 견줘야 되돌린 값이 처음 값과 같아진다.
+  const fieldsSnapshot = JSON.stringify(
+    watch(['categoryCode', 'customCategory', 'amount', 'description', 'transactionDate', 'memo']).map((value) =>
+      String(value ?? ''),
+    ),
+  );
+  const [initialFieldsSnapshot] = useState(fieldsSnapshot);
+  const { requestClose, closeDialogs } = useFormModalClose({
+    isDirty: fieldsSnapshot !== initialFieldsSnapshot,
+    isSaving: isSubmitting || activeMutation.isPending,
+    onClose,
+    isRadixDialog: true,
+  });
+
   // 제출 동기 가드 — isSubmitting·isPending 은 렌더 값이라 같은 순간 들어온 두 번째 제출(버튼을 거치지 않는 submit)을 못 막는다(#1608).
   const isSubmittingRef = useRef(false);
   const releaseSubmit = () => {
@@ -89,6 +107,10 @@ export function CashbookEntryDialog({ clubId, entryType, entry, onClose }: Cashb
   const onSubmit = (formData: CreateCashbookEntryInput) => {
     if (isSubmittingRef.current) return;
     isSubmittingRef.current = true;
+    const onSuccess = () => {
+      onSaved?.(formData.transactionDate);
+      onClose();
+    };
     const customCategory =
       formData.categoryCode === 'OTHER' && formData.customCategory
         ? formData.customCategory
@@ -101,7 +123,7 @@ export function CashbookEntryDialog({ clubId, entryType, entry, onClose }: Cashb
         payload.transactionDate = formData.transactionDate;
       }
       payload.memo = formData.memo?.trim() || undefined;
-      updateEntry.mutate({ entryId: entry.id, payload }, { onSuccess: onClose, onSettled: releaseSubmit });
+      updateEntry.mutate({ entryId: entry.id, payload }, { onSuccess, onSettled: releaseSubmit });
       return;
     }
     const payload: CreateCashbookEntryPayload = {
@@ -113,14 +135,14 @@ export function CashbookEntryDialog({ clubId, entryType, entry, onClose }: Cashb
       transactionDate: formData.transactionDate,
       memo: formData.memo?.trim() || undefined,
     };
-    createEntry.mutate(payload, { onSuccess: onClose, onSettled: releaseSubmit });
+    createEntry.mutate(payload, { onSuccess, onSettled: releaseSubmit });
   };
 
   const submitError = activeMutation.error;
   const submitErrorMessage = submitError instanceof ApiError ? submitError.message : null;
 
   return (
-    <Dialog open onOpenChange={(open) => { if (!open && !isSubmitting && !activeMutation.isPending) onClose(); }}>
+    <Dialog open onOpenChange={(open) => { if (!open) requestClose(); }}>
       <FeeDialogContent
         title={isEditMode ? '장부 항목 수정' : effectiveType === 'INCOME' ? '수입 등록' : '지출 등록'}
         description={
@@ -129,6 +151,7 @@ export function CashbookEntryDialog({ clubId, entryType, entry, onClose }: Cashb
             : '카테고리·금액·설명·거래일을 입력하세요.'
         }
         busy={isSubmitting || activeMutation.isPending}
+        onCloseAutoFocus={onCloseAutoFocus}
       >
 
         <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
@@ -169,13 +192,14 @@ export function CashbookEntryDialog({ clubId, entryType, entry, onClose }: Cashb
           )}
 
           <FeeDialogFooter status={activeMutation.isPending ? '장부 항목 저장 중' : null}>
-            <button type="button" onClick={onClose} disabled={isSubmitting || activeMutation.isPending} className="flex-1 rounded-md border border-line py-3 text-sm font-semibold text-charcoal-2 transition-colors hover:bg-graysoft disabled:opacity-50">취소</button>
+            <button type="button" onClick={requestClose} disabled={isSubmitting || activeMutation.isPending} className="flex-1 rounded-md border border-line py-3 text-sm font-semibold text-charcoal-2 transition-colors hover:bg-graysoft disabled:opacity-50">취소</button>
             <button type="submit" disabled={isSubmitting || activeMutation.isPending} className={cn('inline-flex flex-1 items-center justify-center gap-1.5 rounded-md py-3 text-sm font-semibold text-paper transition-colors bg-ink hover:bg-ink-deep', (isSubmitting || activeMutation.isPending) && 'cursor-not-allowed opacity-60')}>
               {activeMutation.isPending && <ButtonSpinner />}
               {isEditMode ? '수정' : '등록'}
             </button>
           </FeeDialogFooter>
         </form>
+        {closeDialogs}
       </FeeDialogContent>
     </Dialog>
   );

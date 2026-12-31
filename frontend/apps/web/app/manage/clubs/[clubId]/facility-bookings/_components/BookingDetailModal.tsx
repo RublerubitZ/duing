@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { ApiError } from '@duing/api';
 import {
   formatDateTimeKst,
@@ -9,10 +9,12 @@ import {
 } from '@duing/hooks';
 import type { BookingStatus } from '@duing/types';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { RetryButton } from '@/app/_components/RetryButton';
 import { useToast } from '@/app/_components/toast/ToastProvider';
+import { useLoadFailure, withoutStaleData } from '@/app/_lib/useLoadFailure';
 import {
   BOOKING_STATUS_META,
-  bookingDateLabel,
+  bookingDateWithYearLabel,
   bookingTimeLabel,
 } from '@/app/_lib/bookingDisplay';
 import { BookingStatusBadge } from '@/app/_components/BookingStatusBadge';
@@ -47,6 +49,9 @@ type Props = {
 
 export function BookingDetailModal({ clubId, bookingId, onClose }: Props) {
   const detailQuery = useFacilityBookingDetailQuery(clubId, bookingId);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const loadFailureId = useId();
+  const loadFailure = useLoadFailure(withoutStaleData(detailQuery), titleRef);
   const cancelMutation = useCancelFacilityBookingMutation();
   const { addToast } = useToast();
   const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
@@ -78,13 +83,16 @@ export function BookingDetailModal({ clubId, bookingId, onClose }: Props) {
     <>
       <Dialog open onOpenChange={(next) => !next && onClose()}>
         <DialogContent className="w-[calc(100%-2rem)]" aria-describedby={undefined}>
-          <DialogTitle>예약 신청 상세</DialogTitle>
+          <DialogTitle ref={titleRef} tabIndex={-1} className="outline-none">예약 신청 상세</DialogTitle>
 
-          {detailQuery.isLoading && (
+          {!loadFailure.isShown && detailQuery.isPending && (
             <LoadingGate label="예약 상세 불러오는 중" className="min-h-0 py-8" />
           )}
-          {detailQuery.isError && (
-            <p role="alert" className="text-sm text-charcoal-2">상세 정보를 불러오지 못했어요. 잠시 후 다시 시도해주세요.</p>
+          {loadFailure.isShown && (
+            <div>
+              <p id={loadFailureId} role="alert" className="text-sm text-charcoal-2">상세 정보를 불러오지 못했어요. 잠시 후 다시 시도해주세요.</p>
+              <RetryButton onRetry={loadFailure.retry} isRetrying={loadFailure.isRetrying} describedBy={loadFailureId} className="mt-3" />
+            </div>
           )}
 
           {detail && (
@@ -113,7 +121,7 @@ export function BookingDetailModal({ clubId, bookingId, onClose }: Props) {
 
               <div className="rounded-md border border-line bg-cream/60 px-3 py-3 text-sm">
                 <p className="font-medium text-ink-deep">
-                  {detail.roomName} · {bookingDateLabel(detail.date)} {bookingTimeLabel(detail.startTime, detail.endTime)}
+                  {detail.roomName} · {bookingDateWithYearLabel(detail.date)} {bookingTimeLabel(detail.startTime, detail.endTime)}
                 </p>
                 <p className="mt-1 text-charcoal-2">{detail.purpose}</p>
                 {detail.attendeeCount !== undefined && (
@@ -169,7 +177,7 @@ export function BookingDetailModal({ clubId, bookingId, onClose }: Props) {
           open={cancelConfirmOpen}
           isPending={cancelMutation.isPending}
           errorMessage={cancelErrorMessage}
-          summaryLabel={`${detail.roomName} · ${bookingDateLabel(detail.date)} ${bookingTimeLabel(detail.startTime, detail.endTime)}`}
+          summaryLabel={`${detail.roomName} · ${bookingDateWithYearLabel(detail.date)} ${bookingTimeLabel(detail.startTime, detail.endTime)}`}
           onConfirm={confirmCancel}
           onClose={() => {
             if (!cancelMutation.isPending) setCancelConfirmOpen(false);

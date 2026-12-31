@@ -14,6 +14,10 @@ import { ProfileCheckPrompt } from '@/app/_components/ProfileCheckPrompt';
 import { ToastProvider } from '@/app/_components/toast/ToastProvider';
 import { PROFILE_CHECK_SNOOZE_KEY } from '@/app/_lib/profileCheckSnooze';
 
+vi.mock('@/app/_lib/useGuardedRouter', () => ({
+  useGuardedRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+}));
+
 /**
  * 학기별 정보 확인 팝업(스펙 §6.2). 실제 ApiClient + MSW — TanStack Query 는 모킹하지 않는다.
  * 문서 한정 숨김(모듈 변수)은 파일 안에서 테스트 사이에 남으므로 테스트마다 새 사용자 id 를 쓴다(createState).
