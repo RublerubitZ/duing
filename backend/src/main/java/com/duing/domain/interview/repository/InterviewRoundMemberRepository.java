@@ -4,6 +4,7 @@ import com.duing.domain.interview.entity.InterviewRoundMember;
 import com.duing.domain.interview.entity.RoundMemberStatus;
 import com.duing.domain.interview.entity.RoundStatus;
 import jakarta.persistence.LockModeType;
+import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -82,4 +83,18 @@ public interface InterviewRoundMemberRepository
     @Query(value = "SELECT a.id FROM application a JOIN users u ON u.id = a.user_id "
             + "WHERE a.id IN (:applicationIds) AND u.deleted_at IS NOT NULL", nativeQuery = true)
     List<Long> findApplicationIdsOfWithdrawnApplicants(@Param("applicationIds") Collection<Long> applicationIds);
+
+    /** 응답 마감 리마인더 대상 — 응답 받는 중(COLLECTING)이고 마감이 구간 안인 라운드에서 아직 답하지 않은(INVITED) 멤버. */
+    @Query("""
+            select m.roundId as roundId, m.applicationId as applicationId, r.availabilityDeadline as availabilityDeadline
+              from InterviewRoundMember m
+              join InterviewRound r on r.id = m.roundId
+             where m.status = com.duing.domain.interview.entity.RoundMemberStatus.INVITED
+               and r.status = com.duing.domain.interview.entity.RoundStatus.COLLECTING
+               and r.deletedAt is null
+               and r.availabilityDeadline between :start and :end
+            """)
+    List<UnansweredRoundMemberRow> findUnansweredWithDeadlineBetween(
+            @Param("start") LocalDateTime start,
+            @Param("end") LocalDateTime end);
 }
