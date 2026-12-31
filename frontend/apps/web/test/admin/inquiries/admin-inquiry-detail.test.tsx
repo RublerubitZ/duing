@@ -12,6 +12,11 @@ vi.mock('next/link', () => ({
   ),
 }));
 
+// 이탈 가드(useUnsavedChangesGuard)가 useRouter 컨텍스트를 요구한다 — 단독 렌더라 스텁한다.
+vi.mock('@/app/_lib/useGuardedRouter', () => ({
+  useGuardedRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+}));
+
 const mockUseAdminFederationInquiryDetailQuery = vi.fn();
 const mockChangeStatusMutateAsync = vi.fn();
 const mockAnswerMutateAsync = vi.fn();
@@ -30,6 +35,7 @@ vi.mock('@duing/hooks', async (importOriginal) => ({
   useUpdateFederationInquiryAnswerMutation: () => ({
     mutateAsync: mockUpdateAnswerMutateAsync,
     isPending: false,
+    reset: vi.fn(),
   }),
   // AttachmentImage(첨부 그리드)가 내부에서 사용 — 이 파일의 테스트는 첨부 렌더 여부만 확인한다.
   useFederationInquiryAttachmentQuery: (...args: unknown[]) => mockUseFederationInquiryAttachmentQuery(...args),

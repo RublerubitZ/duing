@@ -19,6 +19,7 @@ import { useToast } from '@/app/_components/toast/ToastProvider';
 import { extractErrorMessage } from '@/app/_lib/extractErrorMessage';
 import { preventEnterSubmit } from '@/app/_lib/preventEnterSubmit';
 import { useUnsavedChangesGuard } from '@/app/_lib/useUnsavedChangesGuard';
+import { FULL_TEXT_PREFIX } from '@/app/assembly/_lib/assemblyProgress';
 import {
   Badge,
   FIELDSET_CLASS,
@@ -186,7 +187,19 @@ function PostEditor({
       className="rounded-lg border border-line p-4"
     >
       <fieldset disabled={isPending} className={FIELDSET_CLASS}>
-        <Field id={`${idPrefix}-title`} label="제목" required>
+        <Field
+          id={`${idPrefix}-title`}
+          label="제목"
+          required
+          hint={
+            type === 'NOTICE' && (
+              <p className="mt-1 break-keep text-xs text-charcoal-3">
+                시국선언문·결의문은 제목을 ‘{FULL_TEXT_PREFIX}’으로 시작하면 공지와 따로 모아 보여
+                줍니다.
+              </p>
+            )
+          }
+        >
           <input
             id={`${idPrefix}-title`}
             maxLength={120}

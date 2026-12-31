@@ -281,6 +281,45 @@ describe('AdminClubDetailPage', () => {
     );
   });
 
+  it('기본 정보를 수정하고 돌아와도 회장 지정 카드에 적던 사유가 남는다', async () => {
+    renderPage();
+    const reason = await screen.findByPlaceholderText(/사유를 입력하세요/);
+    await userEvent.type(reason, '연락이 안 됨');
+
+    await userEvent.click(screen.getByRole('button', { name: '수정' }));
+    await screen.findByLabelText('동아리명');
+    expect(reason).not.toBeVisible();
+
+    await userEvent.click(screen.getByRole('button', { name: '취소' }));
+    expect(screen.queryByLabelText('동아리명')).not.toBeInTheDocument();
+    expect(screen.getByPlaceholderText(/사유를 입력하세요/)).toHaveValue('연락이 안 됨');
+    expect(reason).toBeVisible();
+  });
+
+  it('기본 정보를 저장한 뒤 회원 목록을 다시 받지 못해도 회장 지정 카드에 적던 사유가 남는다', async () => {
+    server.use(
+      http.patch('*/admin/clubs/1', () =>
+        HttpResponse.json({ ok: true, data: { ...CLUB_DETAIL, name: '두잉 리브랜드' }, message: null }),
+      ),
+    );
+    renderPage();
+    await userEvent.type(await screen.findByPlaceholderText(/사유를 입력하세요/), '연락이 안 됨');
+    server.use(
+      http.get('*/admin/clubs/1/members', () =>
+        HttpResponse.json({ ok: false, data: null, message: '주입한 실패' }, { status: 403 }),
+      ),
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: '수정' }));
+    const nameInput = await screen.findByLabelText('동아리명');
+    await userEvent.clear(nameInput);
+    await userEvent.type(nameInput, '두잉 리브랜드');
+    await userEvent.click(screen.getByRole('button', { name: '저장' }));
+
+    expect(await screen.findByText('회원 목록을 불러오지 못했습니다.')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText(/사유를 입력하세요/)).toHaveValue('연락이 안 됨');
+  });
+
   it('학생 신청이 아니면(신청 자료 200 + null) 신청 자료 섹션 없이 지금 상세 그대로다', async () => {
     registrationRequestCount = 0;
     renderPage();

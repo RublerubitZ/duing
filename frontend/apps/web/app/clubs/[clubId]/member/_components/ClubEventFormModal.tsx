@@ -120,7 +120,7 @@ export function ClubEventFormModal(props: Props) {
               {errors.title && <p className="mt-1 text-xs text-coral-deep">{errors.title.message}</p>}
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <label className="mb-1.5 block text-sm font-semibold text-ink">
                   시작 <span className="text-coral-deep">*</span>

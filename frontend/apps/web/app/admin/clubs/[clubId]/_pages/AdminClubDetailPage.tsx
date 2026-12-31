@@ -189,17 +189,19 @@ export function AdminClubDetailPage({ clubId }: Props) {
         <p className="py-12 text-center text-coral-deep text-[13px]">동아리 정보를 불러오지 못했습니다.</p>
       )}
 
-      {club &&
-        (editing ? (
-          <ClubInfoForm
-            detail={club}
-            mode="admin"
-            mutation={updateMutation}
-            onCancel={() => setEditing(false)}
-            onSaved={() => setEditing(false)}
-          />
-        ) : (
-          <div className="space-y-8">
+      {club && (
+        <>
+          {editing && (
+            <ClubInfoForm
+              detail={club}
+              mode="admin"
+              mutation={updateMutation}
+              onCancel={() => setEditing(false)}
+              onSaved={() => setEditing(false)}
+            />
+          )}
+          {/* 수정하는 동안에도 내리지 않고 숨긴다 — 회장 지정 카드에 고른 회장과 적던 사유가 남는다. */}
+          <div hidden={editing} className="space-y-8">
             {/* 학생 등록 신청이면 맨 위에 신청 자료(스펙 §8-3) — 아니면 아무것도 그리지 않는다. */}
             <AdminClubRegistrationSection club={club} registrationQuery={registrationQuery} />
 
@@ -336,12 +338,13 @@ export function AdminClubDetailPage({ clubId }: Props) {
               )}
             </section>
 
-            {/* 강제 회장 지정·교체 카드 — 회원 로딩 완료 후에만 (현재 회장 이름을 확정한 뒤 노출) */}
-            {membersQuery.isSuccess && (
+            {/* 강제 회장 지정·교체 카드 — 회원을 한 번 받은 뒤에만 (현재 회장 이름을 확정한 뒤 노출). 다시 받다 실패해도 적던 입력이 남게 내리지 않는다. */}
+            {membersQuery.data && (
               <AdminAssignLeaderCard clubId={clubId} currentLeaderName={currentLeaderName} />
             )}
           </div>
-        ))}
+        </>
+      )}
     </main>
   );
 }
