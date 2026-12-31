@@ -9,10 +9,13 @@ import com.duing.domain.user.entity.AdminUserActionLog;
 import com.duing.domain.user.entity.College;
 import com.duing.domain.user.entity.Grade;
 import com.duing.domain.user.entity.SessionPlatform;
+import com.duing.domain.user.entity.SocialProvider;
 import com.duing.domain.user.entity.User;
 import com.duing.domain.user.entity.UserRole;
+import com.duing.domain.user.entity.UserSocialAccount;
 import com.duing.domain.user.repository.AdminUserActionLogRepository;
 import com.duing.domain.user.repository.UserRepository;
+import com.duing.domain.user.repository.UserSocialAccountRepository;
 import com.duing.domain.user.service.AuthSessionService;
 import com.duing.domain.user.service.dto.command.IssueSessionCommand;
 import com.duing.domain.user.service.dto.query.IssuedSession;
@@ -32,17 +35,22 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class AdminUserRoleControllerTest extends IntegrationTestBase {
 
+    private static final String KAKAO_USER_ID = "1001";
+
     @LocalServerPort int port;
 
     @Autowired UserRepository userRepository;
+    @Autowired UserSocialAccountRepository userSocialAccountRepository;
     @Autowired AdminUserActionLogRepository actionLogRepository;
     @Autowired AuthSessionService authSessionService;
     @Autowired JwtTokenProvider jwtTokenProvider;
+    @Autowired JdbcTemplate jdbcTemplate;
 
     private final AtomicLong sequence = new AtomicLong(System.nanoTime());
 
@@ -103,6 +111,47 @@ class AdminUserRoleControllerTest extends IntegrationTestBase {
         assertThat(actionLogRepository.findAll())
                 .extracting(AdminUserActionLog::getAction)
                 .containsExactly(AdminUserAction.ADMIN_ROLE_REVOKED);
+    }
+
+    @Test
+    @DisplayName("카카오를 연결한 회원을 관리자로 지정하면 연결이 해제되고 카카오 회원번호가 남지 않는다")
+    void grantReleasesKakaoLink() {
+        User target = saveUser("카카오연결회원", UserRole.STUDENT);
+        linkKakao(target);
+
+        changeRole(roleManagerToken, target.getId(), "ADMIN")
+                .then().statusCode(HttpStatus.NO_CONTENT.value());
+
+        assertThat(userSocialAccountRepository.findByUserIdAndProvider(target.getId(), SocialProvider.KAKAO)).isEmpty();
+        assertThat(storedKakaoUserIdCount()).isZero();
+    }
+
+    @Test
+    @DisplayName("관리자를 해제할 때는 남아 있던 카카오 연결을 건드리지 않는다")
+    void revokeKeepsKakaoLink() {
+        User target = saveUser("카카오연결관리자", UserRole.ADMIN);
+        linkKakao(target);
+
+        changeRole(roleManagerToken, target.getId(), "STUDENT")
+                .then().statusCode(HttpStatus.NO_CONTENT.value());
+
+        assertKakaoLinked(target);
+    }
+
+    @Test
+    @DisplayName("이용 정지된 회원의 관리자 지정이 거절되면 카카오 연결은 그대로다")
+    void rejectedGrantKeepsKakaoLink() {
+        User suspended = saveUser("카카오정지회원", UserRole.STUDENT);
+        suspended.suspend();
+        userRepository.saveAndFlush(suspended);
+        linkKakao(suspended);
+
+        changeRole(roleManagerToken, suspended.getId(), "ADMIN")
+                .then()
+                .statusCode(HttpStatus.BAD_REQUEST.value())
+                .body("code", Matchers.equalTo("SUSPENDED_ADMIN_GRANT_NOT_ALLOWED"));
+
+        assertKakaoLinked(suspended);
     }
 
     @Test
@@ -169,9 +218,10 @@ class AdminUserRoleControllerTest extends IntegrationTestBase {
     }
 
     @Test
-    @DisplayName("현재와 같은 역할로 바꾸면 204 를 반환하되 토큰 버전도 감사 로그도 그대로다")
+    @DisplayName("현재와 같은 역할로 바꾸면 204 를 반환하되 토큰 버전도 감사 로그도 카카오 연결도 그대로다")
     void sameRoleIsNoOp() {
         User target = saveUser("이미관리자", UserRole.ADMIN);
+        linkKakao(target);
 
         changeRole(roleManagerToken, target.getId(), "ADMIN")
                 .then().statusCode(HttpStatus.NO_CONTENT.value());
@@ -179,6 +229,7 @@ class AdminUserRoleControllerTest extends IntegrationTestBase {
         assertThat(userRepository.findById(target.getId()).orElseThrow().getTokenVersion())
                 .isEqualTo(target.getTokenVersion());
         assertThat(actionLogRepository.findAll()).isEmpty();
+        assertKakaoLinked(target);
     }
 
     @Test
@@ -207,6 +258,21 @@ class AdminUserRoleControllerTest extends IntegrationTestBase {
                 .contentType("application/json")
                 .body("{\"role\":\"%s\"}".formatted(role))
                 .when().patch("/api/v1/admin/users/{userId}/role", targetUserId);
+    }
+
+    private void linkKakao(User user) {
+        userSocialAccountRepository.saveAndFlush(
+                UserSocialAccount.link(user.getId(), SocialProvider.KAKAO, KAKAO_USER_ID));
+    }
+
+    private void assertKakaoLinked(User user) {
+        assertThat(userSocialAccountRepository.existsByUserIdAndProviderAndProviderUserId(
+                user.getId(), SocialProvider.KAKAO, KAKAO_USER_ID)).isTrue();
+    }
+
+    private int storedKakaoUserIdCount() {
+        return jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM user_social_account WHERE provider_user_id IS NOT NULL", Integer.class);
     }
 
     private String tokenFor(User user) {

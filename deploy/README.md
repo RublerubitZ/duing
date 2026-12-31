@@ -182,11 +182,11 @@ push 한다 — `gh run list --workflow backup.yml --event schedule --limit 1 --
   ```
 
 - 카카오는 180일 동안 설정 변경도 API 호출도 없는 앱의 호출을 막는다(`KOE130`). 오래 꺼 뒀다가 켤 때는 콘솔에서 앱 상태를 먼저 본다.
-- 저장하는 개인정보는 카카오 회원번호 하나다(`user_social_account.provider_user_id`). 연결 해제·비밀번호 변경·재설정·탈퇴 때 NULL 로 지워지고, 행(회원 id·제공자·시각)은 남는다. 닉네임은 서버에 저장하지 않는다.
+- 저장하는 개인정보는 카카오 회원번호 하나다(`user_social_account.provider_user_id`). 연결 해제·비밀번호 변경·재설정·탈퇴·관리자 지정 때 NULL 로 지워지고, 행(회원 id·제공자·시각)은 남는다. 닉네임은 서버에 저장하지 않는다.
 
 #### 백엔드를 이전 이미지로 되돌렸을 때
 
-이전 이미지에는 카카오 연결 해제 처리가 없다. 되돌린 동안 탈퇴하거나 비밀번호를 바꾼 회원의 연결이 남으므로, 새 이미지를 다시 올린 뒤 아래를 실행한다. 실행하지 않으면 탈퇴한 회원의 카카오 계정은 설정 화면에서 다른 계정에 연결할 때 "이미 다른 계정에 연결"로 거절된다(로그인 화면 경로만 남은 행을 스스로 치운다).
+이전 이미지에는 카카오 연결 해제 처리가 없다. 되돌린 동안 탈퇴하거나 비밀번호를 바꾼 회원, 관리자로 지정된 회원의 연결이 남으므로, 새 이미지를 다시 올린 뒤 아래를 실행한다. 실행하지 않으면 탈퇴한 회원의 카카오 계정은 설정 화면에서 다른 계정에 연결할 때 "이미 다른 계정에 연결"로 거절된다(로그인 화면 경로만 남은 행을 스스로 치운다).
 
 ```sql
 -- 탈퇴한 회원의 연결 해제
@@ -208,7 +208,18 @@ UPDATE user_social_account account
                 WHERE revoked.user_id = account.user_id
                   AND revoked.event_type = 'SESSIONS_REVOKED'
                   AND revoked.created_at > account.created_at);
+
+-- 관리자 계정에 남은 연결 해제. 관리자는 카카오로 로그인할 수 없어 남은 연결은 쓰이지 않는다.
+-- 관리자 지정은 위 이벤트(SESSIONS_REVOKED)가 아니라 ADMIN_FORCE_LOGOUT 으로 남아 둘째 UPDATE 에 걸리지 않는다.
+UPDATE user_social_account account
+   SET deleted_at = NOW(), provider_user_id = NULL
+  FROM users member
+ WHERE member.id = account.user_id
+   AND member.role = 'ADMIN'
+   AND account.deleted_at IS NULL;
 ```
+
+셋째 UPDATE 는 관리자 지정 때 연결을 해제하는 처리가 처음 나간 배포 뒤에도 한 번 실행한다 — 그 전에 지정된 관리자의 연결은 남아 있을 수 있다.
 
 둘째 UPDATE 를 되돌린 동안의 변경으로만 좁히려면 EXISTS 안에 `AND revoked.created_at >= '<롤백 시각>'` 을 더한다 — 그 전의 비밀번호 변경·재설정·탈퇴는 새 이미지가 이미 해제했다. `<롤백 시각>` 은 아래 '로고 썸네일 롤백 뒤 정리' 절과 같이 이전 이미지 컨테이너의 기동 시각(UTC)이다(`auth_event.created_at` 도 naive `TIMESTAMP` 에 JVM `TZ=UTC` 벽시계로 기록된다).
 
