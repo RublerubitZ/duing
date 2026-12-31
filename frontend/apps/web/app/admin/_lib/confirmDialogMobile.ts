@@ -8,7 +8,8 @@ import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
 export const CONFIRM_DIALOG_MOBILE_CLASS =
   'max-md:max-h-[calc(100dvh-2rem)] max-md:w-[calc(100%-2rem)] max-md:overflow-y-auto max-md:[&_.btn]:min-h-11';
 
-const DOUBLE_TAP_MS = 300;
+/** 두 번 두드린 것으로 보는 간격. */
+export const DOUBLE_TAP_MS = 300;
 
 /**
  * 모바일에서 창이 막 열렸으면 참 — 확정이 이때는 아무 일도 하지 않는다. 누른 버튼 자리에 확정 버튼이 겹쳐 뜨면

@@ -119,6 +119,7 @@ export function AdminMobileBar() {
 /** 큰 제목 아래에 남은 일의 건수를 적는 화면 — 건수는 메뉴 배지와 같은 값이다. */
 const PENDING_SUMMARY_LABEL: Record<string, string | undefined> = {
   [CLUBS_PATH]: '승인 대기',
+  '/admin/inquiries': '답변할 문의',
   '/admin/reports': '처리 대기',
   '/admin/promotion-requests': '처리 대기',
   '/admin/leader-succession': '처리 대기',
