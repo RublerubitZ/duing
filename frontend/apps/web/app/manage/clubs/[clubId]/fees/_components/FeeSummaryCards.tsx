@@ -44,19 +44,19 @@ export function FeeSummaryCards({ clubId, billingPeriod }: FeeSummaryCardsProps)
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        <div className="rounded-xl border border-line px-4 py-3">
+        <div className="rounded-xl border border-line px-4 py-3 max-md:rounded-lg max-md:border-transparent max-md:bg-card">
           <p className="text-xs font-semibold text-charcoal-3">수납률</p>
-          <p className="mt-1 text-2xl font-bold text-ink">{summary.collectionRate}%</p>
+          <p className="mt-1 text-2xl font-bold text-ink max-md:text-xl">{summary.collectionRate}%</p>
           <p className="mt-1 text-xs text-charcoal-3">
             총 {formatWon(summary.totalPaid)} / {formatWon(summary.totalBilled)}
           </p>
         </div>
 
-        <div className="rounded-xl border border-line px-4 py-3">
+        <div className="rounded-xl border border-line px-4 py-3 max-md:rounded-lg max-md:border-transparent max-md:bg-card">
           <p className="text-xs font-semibold text-charcoal-3">미수금</p>
           <p
             className={cn(
-              'mt-1 text-2xl font-bold',
+              'mt-1 text-2xl font-bold max-md:text-xl',
               hasOutstanding ? 'text-coral-deep' : 'text-ink',
             )}
           >
@@ -64,9 +64,9 @@ export function FeeSummaryCards({ clubId, billingPeriod }: FeeSummaryCardsProps)
           </p>
         </div>
 
-        <div className="rounded-xl border border-line px-4 py-3">
+        <div className="rounded-xl border border-line px-4 py-3 max-md:rounded-lg max-md:border-transparent max-md:bg-card max-sm:col-span-2">
           <p className="text-xs font-semibold text-charcoal-3">총 청구액</p>
-          <p className="mt-1 text-2xl font-bold text-ink">{formatWon(summary.totalBilled)}</p>
+          <p className="mt-1 text-2xl font-bold text-ink max-md:text-xl">{formatWon(summary.totalBilled)}</p>
           <p className="mt-1 text-xs text-charcoal-3">청구 {summary.billCount}건</p>
         </div>
       </div>

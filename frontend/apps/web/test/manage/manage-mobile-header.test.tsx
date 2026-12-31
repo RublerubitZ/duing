@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ManagedClub } from '@duing/types';
@@ -19,6 +19,7 @@ vi.mock('@duing/hooks', () => ({
   useClubFacilityBookingsQuery: () => ({ data: undefined, isError: false }),
   useUnreadCountQuery: () => ({ data: undefined }),
   useJoinRequestsQuery: (clubId: number, status: string) => mockJoinRequests(clubId, status),
+  useClubFeeSummaryQuery: () => ({ isSuccess: true, data: { billCount: 5, outstanding: 88000, overdueCount: 5 } }),
 }) satisfies Partial<Record<keyof typeof import('@duing/hooks'), unknown>>);
 
 import { resolveConsoleRoute } from '@/app/_lib/consoleRoutes';
@@ -132,6 +133,19 @@ describe('ManageMobileHeader — 가입 요청 요약', () => {
     renderAt(`${CLUB_PATH}/members`);
     expect(mockJoinRequests).not.toHaveBeenCalled();
   });
+});
+
+it('회비 요약은 회비 관리에만 붙고, 하위 화면인 영수증에는 붙지 않는다', () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
+  try {
+    renderAt(`${CLUB_PATH}/fees`);
+    expect(screen.getByText('연체 5건 · 남은 금액 88,000원')).toBeInTheDocument();
+    cleanup();
+    renderAt(`${CLUB_PATH}/fees/1/receipt`);
+    expect(screen.queryByText(/남은 금액/)).not.toBeInTheDocument();
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
 
 it('큰 제목을 두는 화면은 모두 메뉴로 갈 수 있는 화면이다', () => {

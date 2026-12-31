@@ -130,7 +130,7 @@ function TransactionSection({ clubId, status, title, emptyMessage, notice, rende
                   setPage(0);
                   scrollToPaginatedListStart(event.currentTarget);
                 }}
-                className="rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:bg-graysoft"
+                className="rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:bg-graysoft max-md:min-h-11 max-md:px-4"
               >
                 첫 페이지로
               </button>
@@ -156,7 +156,8 @@ function TransactionSection({ clubId, status, title, emptyMessage, notice, rende
             ariaLabel={`${title} 페이지`}
             totalElements={transactionPage.totalElements}
             pageSize={transactionPage.size}
-            className="flex-wrap"
+            // 모바일은 범위 표기를 한 줄로 올린다 — 한 줄에 두면 '다음'만 아랫줄로 내려간다.
+            className="flex-wrap max-md:[&>button]:min-h-11 max-md:[&>span]:mr-0 max-md:[&>span]:w-full max-md:[&>span]:text-center"
           />
         </>
       )}
@@ -202,10 +203,10 @@ function PendingTransactionCard({ clubId, transaction }: PendingTransactionCardP
   const isPending = approveMatch.isPending || ignoreTransaction.isPending;
 
   return (
-    <li className="rounded-xl border border-line px-4 py-3">
-      <div className="flex items-start justify-between gap-4">
+    <li className="rounded-xl border border-line px-4 py-3 max-md:rounded-lg max-md:border-transparent max-md:bg-card">
+      <div className="flex items-start justify-between gap-4 max-md:flex-col max-md:items-stretch max-md:gap-3">
         <div className="min-w-0">
-          <p className="text-sm font-bold text-ink">{formatWon(transaction.amount)}</p>
+          <p className="text-sm font-bold text-ink max-md:text-lg">{formatWon(transaction.amount)}</p>
           <p className="mt-0.5 text-xs text-charcoal-3">
             입금시각 {formatDateTimeKst(transaction.transactionAt)}
             {transaction.counterparty && ` · ${transaction.counterparty}`}
@@ -216,7 +217,7 @@ function PendingTransactionCard({ clubId, transaction }: PendingTransactionCardP
             type="button"
             onClick={() => setManualMatchOpen(true)}
             disabled={isPending}
-            className="rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:bg-graysoft disabled:opacity-50"
+            className="rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:bg-graysoft disabled:opacity-50 max-md:min-h-11 max-md:flex-1 max-md:text-sm"
           >
             부원 선택 후 매칭
           </button>
@@ -224,7 +225,7 @@ function PendingTransactionCard({ clubId, transaction }: PendingTransactionCardP
             type="button"
             onClick={() => setIgnoreOpen(true)}
             disabled={isPending}
-            className="rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-charcoal-2 transition-colors hover:bg-graysoft disabled:opacity-50"
+            className="rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-charcoal-2 transition-colors hover:bg-graysoft disabled:opacity-50 max-md:min-h-11 max-md:px-5 max-md:text-sm"
           >
             무시
           </button>
@@ -252,7 +253,7 @@ function PendingTransactionCard({ clubId, transaction }: PendingTransactionCardP
                 type="button"
                 onClick={() => approve(candidate)}
                 disabled={isPending}
-                className="shrink-0 rounded-md bg-ink px-3 py-1.5 text-xs font-semibold text-paper transition-colors hover:bg-ink-deep disabled:opacity-50"
+                className="shrink-0 rounded-md bg-ink px-3 py-1.5 text-xs font-semibold text-paper transition-colors hover:bg-ink-deep disabled:opacity-50 max-md:min-h-11 max-md:px-4 max-md:text-sm"
               >
                 승인
               </button>
@@ -333,7 +334,7 @@ function IgnoreTransactionConfirm({
             type="button"
             onClick={onClose}
             disabled={mutation.isPending}
-            className="flex-1 rounded-md border border-line py-2.5 text-sm font-semibold text-charcoal-2 transition-colors hover:bg-graysoft disabled:opacity-50"
+            className="flex-1 rounded-md border border-line py-2.5 text-sm font-semibold text-charcoal-2 transition-colors hover:bg-graysoft disabled:opacity-50 max-md:min-h-11"
           >
             취소
           </button>
@@ -341,7 +342,7 @@ function IgnoreTransactionConfirm({
             type="button"
             onClick={confirmIgnore}
             disabled={mutation.isPending}
-            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-md bg-danger py-2.5 text-sm font-semibold text-paper transition-colors hover:bg-danger-hover disabled:opacity-50"
+            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-md bg-danger py-2.5 text-sm font-semibold text-paper transition-colors hover:bg-danger-hover disabled:opacity-50 max-md:min-h-11"
           >
             {mutation.isPending && <ButtonSpinner />}무시
           </button>
@@ -368,8 +369,8 @@ function MatchedTransactionRow({ clubId, transaction }: MatchedTransactionRowPro
   return (
     <li
       className={cn(
-        'flex items-center justify-between gap-4 rounded-xl border px-4 py-3',
-        isMismatch ? 'border-coral/40 bg-coral/5' : 'border-line',
+        'flex items-center justify-between gap-4 rounded-xl border px-4 py-3 max-md:rounded-lg',
+        isMismatch ? 'border-coral/40 bg-coral/5' : 'border-line max-md:border-transparent max-md:bg-card',
       )}
     >
       <div className="min-w-0">
@@ -382,7 +383,7 @@ function MatchedTransactionRow({ clubId, transaction }: MatchedTransactionRowPro
             <span className="text-xs font-medium text-charcoal-3">자동</span>
           )}
         </p>
-        <p className="mt-0.5 truncate text-xs text-charcoal-2">
+        <p className="mt-0.5 truncate text-xs text-charcoal-2 max-md:whitespace-normal max-md:break-keep max-md:[overflow-wrap:anywhere]">
           {hasCounterparty
             ? `입금자 ${transaction.counterparty} → 매칭 ${transaction.matchedMemberName ?? '—'}`
             : `매칭 ${transaction.matchedMemberName ?? '—'}`}
@@ -401,7 +402,7 @@ function MatchedTransactionRow({ clubId, transaction }: MatchedTransactionRowPro
         type="button"
         onClick={() => setUnmatchOpen(true)}
         disabled={unmatchTransaction.isPending}
-        className="shrink-0 rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-danger transition-colors hover:bg-danger/5 disabled:opacity-50"
+        className="shrink-0 rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-danger transition-colors hover:bg-danger/5 disabled:opacity-50 max-md:min-h-11"
       >
         매칭취소
       </button>
@@ -427,7 +428,7 @@ function MatchedTransactionRow({ clubId, transaction }: MatchedTransactionRowPro
                 type="button"
                 onClick={() => setUnmatchOpen(false)}
                 disabled={unmatchTransaction.isPending}
-                className="flex-1 rounded-md border border-line py-2.5 text-sm font-semibold text-charcoal-2 transition-colors hover:bg-graysoft disabled:opacity-50"
+                className="flex-1 rounded-md border border-line py-2.5 text-sm font-semibold text-charcoal-2 transition-colors hover:bg-graysoft disabled:opacity-50 max-md:min-h-11"
               >
                 닫기
               </button>
@@ -448,7 +449,7 @@ function MatchedTransactionRow({ clubId, transaction }: MatchedTransactionRowPro
                   })
                 }
                 disabled={unmatchTransaction.isPending}
-                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-md bg-danger py-2.5 text-sm font-semibold text-paper transition-colors hover:bg-danger-hover disabled:opacity-50"
+                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-md bg-danger py-2.5 text-sm font-semibold text-paper transition-colors hover:bg-danger-hover disabled:opacity-50 max-md:min-h-11"
               >
                 {unmatchTransaction.isPending && <ButtonSpinner />}매칭 취소
               </button>

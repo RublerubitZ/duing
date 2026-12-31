@@ -97,7 +97,7 @@ export function FeeAccountSection({ clubId }: FeeAccountSectionProps) {
   return (
     <div className="space-y-4">
       {account ? (
-        <div className="rounded-xl border border-line px-4 py-3">
+        <div className="rounded-xl border border-line px-4 py-3 max-md:rounded-lg max-md:border-transparent max-md:bg-card">
           <p className="text-xs font-semibold text-charcoal-3">현재 등록된 계좌</p>
           <p className="mt-1 text-sm font-semibold text-ink">
             {bankLabel(account.bank)} · {account.accountNumber}
@@ -248,7 +248,7 @@ function DeleteFeeAccountConfirm({
   };
 
   return (
-    <div className="fixed inset-0 z-[70] grid place-items-center bg-black/40 px-4" role="presentation">
+    <div className="fixed inset-0 z-[70] grid place-items-center bg-black/40 px-4 max-md:!mt-0" role="presentation">
       <div
         role="alertdialog"
         aria-modal="true"
@@ -275,7 +275,7 @@ function DeleteFeeAccountConfirm({
             type="button"
             onClick={onClose}
             disabled={deleteAccount.isPending}
-            className="flex-1 rounded-md border border-line py-2.5 text-sm font-semibold text-charcoal-2 transition-colors hover:bg-graysoft disabled:opacity-50"
+            className="flex-1 rounded-md border border-line py-2.5 text-sm font-semibold text-charcoal-2 transition-colors hover:bg-graysoft disabled:opacity-50 max-md:min-h-11"
           >
             취소
           </button>
@@ -283,7 +283,7 @@ function DeleteFeeAccountConfirm({
             type="button"
             onClick={confirmDelete}
             disabled={deleteAccount.isPending}
-            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-md bg-danger py-2.5 text-sm font-semibold text-paper transition-colors hover:bg-danger-hover disabled:opacity-50"
+            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-md bg-danger py-2.5 text-sm font-semibold text-paper transition-colors hover:bg-danger-hover disabled:opacity-50 max-md:min-h-11"
           >
             {deleteAccount.isPending && <ButtonSpinner />}삭제
           </button>

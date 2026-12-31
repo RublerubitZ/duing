@@ -14,16 +14,12 @@ import type { FeeBill } from '@duing/types';
 import { cn } from '@/app/_lib/cn';
 import { Field } from '@/app/_components/Field';
 import { useToast } from '@/app/_components/toast/ToastProvider';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from '@/components/ui/dialog';
+import { Dialog } from '@/components/ui/dialog';
 
 import { formatWon, paymentMethodLabel } from '@/app/_lib/feeLabels';
 import { ButtonSpinner } from '@/components/loading/Spinner';
+
+import { FeeDialogContent, FeeDialogFooter } from './FeeDialog';
 
 type RecordPaymentDialogProps = {
   clubId: number;
@@ -91,13 +87,11 @@ export function RecordPaymentDialog({
 
   return (
     <Dialog open onOpenChange={(open) => !open && !isPending && onClose()}>
-      <DialogContent busy={isPending} className="max-w-md">
-        <DialogHeader>
-          <DialogTitle>납부 기록</DialogTitle>
-          <DialogDescription className="text-sm text-charcoal-2">
-            {memberName} · {bill.billingPeriod} 청구에 납부 내역을 기록합니다.
-          </DialogDescription>
-        </DialogHeader>
+      <FeeDialogContent
+        title="납부 기록"
+        description={<>{memberName} · {bill.billingPeriod} 청구에 납부 내역을 기록합니다.</>}
+        busy={isPending}
+      >
 
         <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
           <Field
@@ -114,6 +108,7 @@ export function RecordPaymentDialog({
             <input
               id="payment-amount"
               type="number"
+              inputMode="numeric"
               {...register('amount')}
               className={cn(inputCls, errors.amount && errorInputCls)}
             />
@@ -156,7 +151,7 @@ export function RecordPaymentDialog({
             <p role="alert" className="rounded-md bg-coral/5 px-4 py-3 text-sm text-coral-deep">{submitErrorMessage}</p>
           )}
 
-          <div className="flex gap-2 pt-1">
+          <FeeDialogFooter status={recordPayment.isPending ? '납부 기록 중' : null}>
             <button
               type="button"
               onClick={onClose}
@@ -176,10 +171,9 @@ export function RecordPaymentDialog({
             >
               {recordPayment.isPending && <ButtonSpinner />}기록
             </button>
-          </div>
-          <span role="status" className="sr-only">{recordPayment.isPending ? '납부 기록 중' : null}</span>
+          </FeeDialogFooter>
         </form>
-      </DialogContent>
+      </FeeDialogContent>
     </Dialog>
   );
 }
