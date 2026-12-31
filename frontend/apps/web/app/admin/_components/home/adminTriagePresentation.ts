@@ -125,6 +125,18 @@ export const ADMIN_TRIAGE_TILES: readonly TriageTile[] = [
   { key: 'INACTIVE_CLUB', label: '운영 중단 미결', countKey: 'inactiveClubPending', isDanger: false, todayLabel: '오늘 운영 중단' },
 ];
 
+/** 한글 마지막 글자에 받침이 있는가 — 한글이 아니면 받침 없음으로 본다. */
+export function hasFinalConsonant(word: string): boolean {
+  const syllableOffset = word.charCodeAt(word.length - 1) - 0xac00;
+  return syllableOffset >= 0 && syllableOffset <= 11171 && syllableOffset % 28 !== 0;
+}
+
+/** 모바일에서 한 줄로 접은 0건 칸의 이름 — "회장 승계, 운영 중단 미결은"(뒤에 '대기 없음'이 붙는다). */
+export const quietTileNames = (tiles: readonly TriageTile[]): string => {
+  const names = tiles.map((tile) => tile.label).join(', ');
+  return `${names}${hasFinalConsonant(names) ? '은' : '는'}`;
+};
+
 export const triageTileHref = (key: TriageTileKey, inquiryTotals: AdminTriageQueue['inquiryTotals']): `/${string}` => {
   switch (key) {
     case 'REPORT':
