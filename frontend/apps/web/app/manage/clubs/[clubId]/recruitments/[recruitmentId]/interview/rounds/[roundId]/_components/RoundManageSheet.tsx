@@ -3,9 +3,9 @@
 import { formatDateTimeKst } from '@duing/hooks';
 import type { InterviewRoundDetail } from '@duing/types';
 
+import { ActionItem, ActionSheet } from '@/app/_components/ActionSheet';
 import { DoubleTapGuard } from '@/app/_lib/doubleTapGuard';
 
-import { RoundActionItem, RoundActionSheet } from './RoundActionSheet';
 import { pendingResponseCount } from './RoundCountCards';
 
 type Props = {
@@ -30,13 +30,13 @@ export function RoundManageSheet({
   const pendingCount = pendingResponseCount(detail);
 
   return (
-    <RoundActionSheet title={`${title} 관리`} description="할 일을 고르세요." descriptionClassName="sr-only" onClose={onClose}>
+    <ActionSheet title={`${title} 관리`} description="할 일을 고르세요." descriptionClassName="sr-only" onClose={onClose}>
       {/* 시트를 연 사이 수집이 시작되면 [라운드 취소] 자리에 바로 알림이 나가는 [재알림]이 온다 — 직후의 누름을 삼킨다. */}
       <DoubleTapGuard key={status} />
       <div className="flex flex-col">
         {status === 'COLLECTING' && (
           <>
-            <RoundActionItem
+            <ActionItem
               label="재알림"
               result={
                 pendingCount > 0
@@ -46,7 +46,7 @@ export function RoundManageSheet({
               disabled={pendingCount === 0 || remindPending}
               onClick={onRemind}
             />
-            <RoundActionItem
+            <ActionItem
               label="마감 연장"
               result={
                 availabilityDeadline
@@ -57,13 +57,13 @@ export function RoundManageSheet({
             />
           </>
         )}
-        <RoundActionItem
+        <ActionItem
           label="라운드 취소"
           result="지원자는 모두 대기열로 돌아갑니다"
           danger
           onClick={onCancelRound}
         />
       </div>
-    </RoundActionSheet>
+    </ActionSheet>
   );
 }

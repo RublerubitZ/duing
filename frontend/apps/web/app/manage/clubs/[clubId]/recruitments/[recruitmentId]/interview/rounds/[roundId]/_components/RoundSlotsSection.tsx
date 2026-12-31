@@ -9,6 +9,7 @@ import {
   useUpdateRoundSlotMutation,
 } from '@duing/hooks';
 import type { InterviewRoundDetail, InterviewRoundDetailSlot } from '@duing/types';
+import { ActionSheet } from '@/app/_components/ActionSheet';
 import { ConfirmDialog } from '@/app/_components/ConfirmDialog';
 import { DoubleTapGuard } from '@/app/_lib/doubleTapGuard';
 import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
@@ -16,7 +17,6 @@ import { SlotPatternForm } from '@/components/interview/SlotPatternForm';
 import type { RoundSlotEntry } from '@/components/interview/_utils/generateSlotsFromPattern';
 import { formatSlotRange } from '@/components/interview/_utils/localDateTime';
 import { ButtonSpinner } from '@/components/loading/Spinner';
-import { RoundActionSheet } from './RoundActionSheet';
 import { RoundSlotSheet } from './RoundSlotSheet';
 
 // 면접 슬롯 섹션 — 슬롯 행(시간·정원·선택/배정) + DRAFT·COLLECTING 한정
@@ -312,7 +312,7 @@ export function RoundSlotsSection({
       )}
 
       {isAddSheetOpen && (
-        <RoundActionSheet
+        <ActionSheet
           title="슬롯 추가"
           description="날짜와 시간 범위를 입력하면 면접 시간 단위로 슬롯을 만듭니다."
           busy={createSlotsMutation.isPending}
@@ -322,7 +322,7 @@ export function RoundSlotsSection({
           }}
         >
           <div>{slotPatternForm}</div>
-        </RoundActionSheet>
+        </ActionSheet>
       )}
 
       {sheetSlot && (

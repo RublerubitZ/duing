@@ -27,6 +27,8 @@ type SheetDialogContentProps = {
   /** 요청이 나가 있는 동안 닫기를 막는다(DialogContent busy). */
   busy: boolean;
   descriptionClassName?: string;
+  /** 닫힌 뒤 초점을 직접 옮길 때 — 옮겼으면 event.preventDefault() 를 부른다. */
+  onCloseAutoFocus?: (event: Event) => void;
   children: ReactNode;
 };
 
@@ -41,12 +43,14 @@ export function SheetDialogContent({
   description,
   busy,
   descriptionClassName,
+  onCloseAutoFocus,
   children,
 }: SheetDialogContentProps) {
   const isBelowMd = useIsBelowMd();
   return (
     <DialogContent
       busy={busy}
+      onCloseAutoFocus={onCloseAutoFocus}
       // 토스트가 시트 위로 비켜 뜬다 — 앞 작업의 결과 토스트가 항목·버튼을 덮으면, 그 자리를 누른 것이 바깥 누름이 되어 시트가 닫힌다.
       data-bottom-bar=""
       // scroll-p*: 오류 칸으로 초점이 갈 때 위아래에 붙은 줄에 가려지지 않게 한다.

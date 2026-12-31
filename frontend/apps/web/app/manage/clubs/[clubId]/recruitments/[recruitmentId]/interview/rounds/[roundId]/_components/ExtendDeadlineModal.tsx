@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 
+import { MOBILE_SHEET_DIALOG_CLASS } from '@/app/_components/ActionSheet';
 import { cn } from '@/app/_lib/cn';
 import { useDoubleTapGuard } from '@/app/_lib/doubleTapGuard';
 import {
@@ -12,7 +13,6 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog';
 import { ButtonSpinner } from '@/components/loading/Spinner';
-import { ROUND_DIALOG_SHEET_CLASS } from './RoundActionSheet';
 
 // 마감 연장 모달 — COLLECTING 한정. 연장만 가능(단축 거부)하며 서버 거부 메시지는 모달 내부에 노출.
 
@@ -43,7 +43,7 @@ export function ExtendDeadlineModal({
       }}
     >
       <DialogContent
-        className={cn('max-w-sm', ROUND_DIALOG_SHEET_CLASS, 'max-md:overflow-y-auto')}
+        className={cn('max-w-sm', MOBILE_SHEET_DIALOG_CLASS, 'max-md:overflow-y-auto')}
         data-bottom-bar=""
         aria-describedby={undefined}
         busy={isPending}

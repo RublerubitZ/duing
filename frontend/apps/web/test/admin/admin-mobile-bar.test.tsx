@@ -1,6 +1,6 @@
 import { act, render as rtlRender, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { ReactElement, ReactNode } from 'react';
+import type { ComponentType, ReactElement, ReactNode } from 'react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { setupServer } from 'msw/node';
@@ -10,6 +10,12 @@ import { ApiClientProvider } from '@duing/hooks';
 import { useAuthStore } from '@duing/stores';
 
 import { AdminMobileBar } from '@/app/admin/_components/AdminMobileBar';
+import { AdminBankMatchingPage } from '@/app/admin/bank-matching/_pages/AdminBankMatchingPage';
+import { AdminFaqListPage } from '@/app/admin/faqs/_pages/AdminFaqListPage';
+import { AdminFeesPage } from '@/app/admin/fees/_pages/AdminFeesPage';
+import { AdminGlobalEventsListPage } from '@/app/admin/global-events/_pages/AdminGlobalEventsListPage';
+import { AdminNoticesListPage } from '@/app/admin/notices/_pages/AdminNoticesListPage';
+import { AdminPromotionsListPage } from '@/app/admin/promotions/_pages/AdminPromotionsListPage';
 import { ToastProvider } from '@/app/_components/toast/ToastProvider';
 import { SESSION_USER_KEY } from '@/app/_lib/authBoot';
 import { ADMIN_SECTIONS } from '@/app/admin/_lib/adminSections';
@@ -21,8 +27,10 @@ const LOGOUT_BLOCKED_TEXT =
   '로그아웃하지 못했어요. 다른 탭에서 로그인 상태가 바뀌었어요 — 새로고침한 뒤 다시 로그아웃해주세요.';
 const OFFLINE_LOGOUT_TEXT = '로그아웃하지 못했습니다. 네트워크 연결 후 다시 시도해 주세요.';
 const mockUsePathname = vi.fn(() => '/admin');
+let searchParams = '';
 vi.mock('next/navigation', () => ({
   usePathname: () => mockUsePathname(),
+  useSearchParams: () => new URLSearchParams(searchParams),
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
 }));
 // replace 는 DOM 에 남지 않으므로 data 속성으로 드러낸다(값이 없으면 Next 기본값처럼 false).
@@ -70,6 +78,8 @@ beforeAll(() => {
 });
 afterEach(() => {
   vi.useRealTimers();
+  // 되돌리는 전역은 이것뿐이다 — unstubAllGlobals 는 location 까지 되돌린다.
+  vi.stubGlobal('matchMedia', undefined);
   server.resetHandlers();
   logoutSpy.mockClear();
   hardReplaceSpy.mockClear();
@@ -80,7 +90,25 @@ afterAll(() => {
   server.close();
   vi.unstubAllGlobals();
 });
-beforeEach(() => mockUsePathname.mockReturnValue('/admin'));
+beforeEach(() => {
+  mockUsePathname.mockReturnValue('/admin');
+  searchParams = '';
+});
+
+const FEE_DASHBOARD = {
+  clubCount: 22, feeUsingClubCount: 2, totalBilled: 135000, totalPaid: 23800, totalOutstanding: 111200, collectionRate: 16.5,
+  openOpinionCount: 0,
+  recentActivity: { since: '2026-12-29T00:00:00', eventCounts: {}, newOpinionCount: 0 },
+};
+
+/** 휴대폰 폭 — jsdom 은 matchMedia 가 없어 기본이 데스크탑이다. */
+const stubPhoneWidth = () =>
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: false,
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
 
 const apiClient = createApiClient({ baseUrl: 'http://localhost:8080/api/v1' });
 function render(ui: ReactElement) {
@@ -256,6 +284,7 @@ describe('AdminMobileBar', () => {
   });
 
   it('회원 관리 헤더 — 전체와 이용 정지 건수를 적고, 다른 화면에서는 그 건수를 묻지 않는다', async () => {
+    stubPhoneWidth();
     const countRequests: string[] = [];
     server.use(
       http.get('*/admin/users', ({ request }) => {
@@ -287,5 +316,91 @@ describe('AdminMobileBar', () => {
     mockUsePathname.mockReturnValue('/admin/users');
     render(<AdminMobileBar />);
     expect(screen.queryByRole('link', { name: '새 동아리' })).not.toBeInTheDocument();
+  });
+
+  const SUMMARIES: [string, ComponentType, string, object, string][] = [
+    ['/admin/notices', AdminNoticesListPage, '/admin/notices?page=0&size=20', { content: [], totalElements: 1204 }, '공지 1,204건'],
+    ['/admin/faqs', AdminFaqListPage, '/admin/federation/faqs?page=0&size=20', { content: [], totalElements: 4 }, '질문 4건'],
+    ['/admin/global-events', AdminGlobalEventsListPage, '/admin/global-events?page=0&size=20', { content: [], totalElements: 0 }, '이벤트 0건'],
+    ['/admin/promotions', AdminPromotionsListPage, '/admin/promotions?page=0&size=20', { content: [], totalElements: 3 }, '배너 3건'],
+    ['/admin/fees', AdminFeesPage, '/admin/fees/dashboard?from=2026-09-01&to=2026-09-30', FEE_DASHBOARD, '미수금 111,200원 · 수납률 16.5%'],
+    ['/admin/bank-matching', AdminBankMatchingPage, '/admin/clubs/bank-matching', { registeredCount: 1, clubs: [] }, '자동매칭 등록 1개 동아리'],
+  ];
+  /** address 에만 답하고 나머지 조회는 비워 둔다. 돌려주는 배열에 address 로 온 요청이 쌓인다. */
+  const answerSummary = (address: string, answer: () => Response) => {
+    const asked: string[] = [];
+    server.use(
+      http.get('*/api/v1/*', ({ request }) => {
+        const url = new URL(request.url);
+        url.searchParams.sort();
+        const requested = url.pathname.replace('/api/v1', '') + url.search;
+        if (requested !== address) return HttpResponse.json({ ok: true, data: null, message: null });
+        asked.push(requested);
+        return answer();
+      }),
+    );
+    return asked;
+  };
+
+  it.each(SUMMARIES)('%s 헤더 — 목록과 같은 조회 하나로 요약을 적는다', async (pathname, Page, address, data, summary) => {
+    stubPhoneWidth();
+    searchParams = pathname === '/admin/fees' ? 'period=CUSTOM&from=2026-09-01&to=2026-09-30' : '';
+    const asked = answerSummary(address, () => HttpResponse.json({ ok: true, data, message: null }));
+    mockUsePathname.mockReturnValue(pathname);
+    render(
+      <>
+        <AdminMobileBar />
+        <Page />
+      </>,
+    );
+
+    expect((await screen.findAllByText(summary))[0]).toBeInTheDocument();
+    expect(asked).toHaveLength(1);
+  });
+
+  it.each(SUMMARIES)('%s 헤더 — 데스크탑에서는 요약을 묻지 않고, 못 받으면 빈 줄로 둔다', async (pathname, _Page, address) => {
+    searchParams = pathname === '/admin/fees' ? 'period=CUSTOM&from=2026-09-01&to=2026-09-30' : '';
+    const asked = answerSummary(address, () => HttpResponse.json({ ok: false, data: null, message: '서버 오류' }, { status: 500 }));
+    mockUsePathname.mockReturnValue(pathname);
+    const { unmount } = render(<AdminMobileBar />);
+    await screen.findByText('총동연 관리자');
+    expect(asked).toHaveLength(0);
+    unmount();
+
+    stubPhoneWidth();
+    render(<AdminMobileBar />);
+    await waitFor(() => expect(asked).toHaveLength(1));
+    expect(screen.queryByText(/\d건$|개 동아리|미수금/)).not.toBeInTheDocument();
+  });
+
+  it('자동매칭 헤더 — 옛 서버가 등록 수를 주지 않으면 0개라고 적지 않는다', async () => {
+    stubPhoneWidth();
+    const asked = answerSummary('/admin/clubs/bank-matching', () => HttpResponse.json({ ok: true, data: { clubs: [] }, message: null }));
+    mockUsePathname.mockReturnValue('/admin/bank-matching');
+    render(<AdminMobileBar />);
+    await waitFor(() => expect(asked).toHaveLength(1));
+    expect(screen.queryByText(/개 동아리/)).not.toBeInTheDocument();
+  });
+
+  it('대시보드 헤더 — 오늘 날짜와 처리 대기 건수', async () => {
+    stubPhoneWidth();
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-29T12:00:00+09:00') });
+    server.use(
+      http.get('*/admin/pending-counts', () => HttpResponse.json({ ok: true, data: { totalPendingCount: 8 }, message: null })),
+    );
+    render(<AdminMobileBar />);
+    expect(await screen.findByText('처리 대기 8건')).toBeInTheDocument();
+    expect(screen.getByText('12월 29일 화요일')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['/admin/notices', '새 공지', '/admin/notices/new'],
+    ['/admin/faqs', '새 FAQ', '/admin/faqs/new'],
+    ['/admin/global-events', '새 이벤트', '/admin/global-events/new'],
+    ['/admin/promotions', '배너 등록', '/admin/promotions/new'],
+  ])('%s 헤더 — %s 버튼', (pathname, name, href) => {
+    mockUsePathname.mockReturnValue(pathname);
+    render(<AdminMobileBar />);
+    expect(screen.getByRole('link', { name })).toHaveAttribute('href', href);
   });
 });

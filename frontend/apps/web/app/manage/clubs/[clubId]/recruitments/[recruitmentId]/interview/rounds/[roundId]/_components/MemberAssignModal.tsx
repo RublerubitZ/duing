@@ -8,6 +8,7 @@ import type {
   InterviewRoundStatus,
 } from '@duing/types';
 
+import { MOBILE_SHEET_DIALOG_CLASS } from '@/app/_components/ActionSheet';
 import { cn } from '@/app/_lib/cn';
 import { useDoubleTapGuard } from '@/app/_lib/doubleTapGuard';
 import { formatSlotRange } from '@/components/interview/_utils/localDateTime';
@@ -19,7 +20,6 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog';
 import { ButtonSpinner } from '@/components/loading/Spinner';
-import { ROUND_DIALOG_SHEET_CLASS } from './RoundActionSheet';
 
 // 수동 배정 모달 — ASSIGNING 한정 + SCHEDULED 일정 변경(재배정) 겸용.
 // roundStatus 가 SCHEDULED 면 제목·진행 문구를 일정 변경으로 바꾸고, "변경 시 지원자에게 일정 변경 알림이 발송됩니다" 안내와
@@ -68,7 +68,7 @@ export function MemberAssignModal({
     >
       {/* 슬롯이 많으면 창이 화면을 넘는다 — 높이에 상한을 두고 목록만 스크롤해 제목·안내·실패 문구·버튼은 늘 보이게 한다 */}
       <DialogContent
-        className={cn('flex max-h-[calc(100dvh-4rem)] max-w-sm flex-col', ROUND_DIALOG_SHEET_CLASS)}
+        className={cn('flex max-h-[calc(100dvh-4rem)] max-w-sm flex-col', MOBILE_SHEET_DIALOG_CLASS)}
         data-bottom-bar=""
         aria-describedby={undefined}
         busy={isPending}
