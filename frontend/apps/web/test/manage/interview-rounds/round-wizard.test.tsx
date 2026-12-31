@@ -539,7 +539,8 @@ describe('RoundWizard — 면접 라운드 생성 wizard', () => {
     await waitFor(() => {
       expect(screen.getByRole('button', { name: /발송/ })).not.toBeDisabled();
     });
-    await userEvent.click(screen.getByRole('button', { name: /발송/ }));
+    await userEvent.click(screen.getByRole('button', { name: '발송' }));
+    await userEvent.click(screen.getByRole('button', { name: '발송하기' }));
 
     // 완료 화면
     await waitFor(() => {
@@ -946,7 +947,8 @@ describe('RoundWizard — 면접 라운드 생성 wizard', () => {
     await userEvent.click(screen.getByRole('button', { name: /다음/ }));
     await waitFor(() => expect(screen.getByRole('button', { name: /발송/ })).not.toBeDisabled());
 
-    await userEvent.click(screen.getByRole('button', { name: /발송/ }));
+    await userEvent.click(screen.getByRole('button', { name: '발송' }));
+    await userEvent.click(screen.getByRole('button', { name: '발송하기' }));
     // 중간 상태로 통과하지 않게: 발송 무효화로 목록을 다시 받고, 다 받은 뒤에 본다.
     await waitFor(() => expect(roundListRequests.count).toBe(2));
     await waitFor(() => expect(queryClient.isFetching({ queryKey: roundListKey })).toBe(0));

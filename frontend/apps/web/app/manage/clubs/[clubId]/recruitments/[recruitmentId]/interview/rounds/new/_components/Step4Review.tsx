@@ -1,21 +1,23 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ApiError } from '@duing/api';
 import {
   formatDateTimeKst,
   useInterviewRoundDetailQuery,
   useRequestAvailabilityMutation,
 } from '@duing/hooks';
+import { ConfirmDialog } from '@/app/_components/ConfirmDialog';
+import { DoubleTapGuard } from '@/app/_lib/doubleTapGuard';
 import { toRoute } from '@/app/_lib/route';
 import { LoadingGate } from '@/components/loading/LoadingGate';
-import { ButtonSpinner } from '@/components/loading/Spinner';
 import { Check, X } from 'lucide-react';
+import { WizardFooter } from './WizardFooter';
 
 // Step4: 검토·발송
 // 발송 조건 3종 (§10.3):  슬롯≥1 && 멤버≥1 && deadline≠null
-// 미충족 항목은 rose 텍스트로 사유 표시. 조건 충족 시에만 [발송] 활성.
+// 미충족 항목은 rose 텍스트로 사유 표시. 조건 충족 시에만 [발송] 활성 — 누르면 확인 창에서 한 번 더 묻는다.
 // 발송 성공 → 완료 화면 ({notifiedMemberCount}명에게 알림 + 면접 관리로 링크).
 
 type Props = {
@@ -29,7 +31,9 @@ export function Step4Review({ recruitmentId, roundId, clubId }: Props) {
   const requestAvailabilityMutation = useRequestAvailabilityMutation(recruitmentId, roundId);
 
   const [notifiedCount, setNotifiedCount] = useState<number | null>(null);
+  const [isSendConfirmOpen, setIsSendConfirmOpen] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
+  const conditionsRef = useRef<HTMLDivElement>(null);
 
   const detail = detailQuery.data;
 
@@ -63,13 +67,13 @@ export function Step4Review({ recruitmentId, roundId, clubId }: Props) {
       <div className="space-y-4 text-center">
         <div className="rounded-lg border border-sage-soft bg-sage-mist px-6 py-8">
           <p className="text-lg font-semibold text-ink">발송 완료</p>
-          <p className="mt-2 text-sm text-ink">
+          <p className="mt-2 text-sm text-ink max-md:break-keep">
             {notifiedCount}명에게 알림이 전송되었습니다. 면접 가능시간 요청을 보냈습니다.
           </p>
         </div>
         <Link
           href={toRoute(`/manage/clubs/${clubId}/recruitments/${recruitmentId}/interview`)}
-          className="inline-block rounded-md bg-ink px-4 py-2 text-sm font-medium text-white hover:bg-ink-deep"
+          className="inline-block rounded-md bg-ink px-4 py-2 text-sm font-medium text-white hover:bg-ink-deep max-md:flex max-md:min-h-12 max-md:items-center max-md:justify-center max-md:font-semibold"
         >
           면접 관리로
         </Link>
@@ -78,11 +82,11 @@ export function Step4Review({ recruitmentId, roundId, clubId }: Props) {
   }
 
   return (
-    <div className="space-y-6">
-      <h2 className="text-base font-semibold text-ink-deep">검토·발송</h2>
+    <div className="space-y-6 max-md:space-y-3">
+      <h2 className="text-base font-semibold text-ink-deep max-md:sr-only">검토·발송</h2>
 
       {detail && (
-        <div className="rounded-lg border border-line bg-cream p-4 text-sm space-y-2">
+        <div className="rounded-lg border border-line bg-cream p-4 text-sm space-y-2 max-md:border-0 max-md:bg-white max-md:forced-colors:border max-md:[&>div]:gap-4 max-md:[&_span:first-child]:shrink-0 max-md:[&_span:last-child]:min-w-0 max-md:[&_span:last-child]:break-keep max-md:[&_span:last-child]:text-right max-md:[&_span:last-child]:[overflow-wrap:anywhere]">
           <div className="flex justify-between">
             <span className="text-charcoal-3">제목</span>
             <span className="font-medium text-ink-deep">{detail.title}</span>
@@ -111,9 +115,9 @@ export function Step4Review({ recruitmentId, roundId, clubId }: Props) {
       )}
 
       {/* 발송 조건 체크리스트 */}
-      <div className="space-y-2">
-        <h3 className="text-xs font-semibold text-charcoal-3">발송 조건</h3>
-        <ul className="space-y-1 text-sm">
+      <div ref={conditionsRef} role="group" aria-label="발송 조건" tabIndex={-1} className="space-y-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink max-md:card max-md:p-4">
+        <h3 className="text-xs font-semibold text-charcoal-3 max-md:text-[13px]">발송 조건</h3>
+        <ul className="space-y-1 text-sm max-md:break-keep">
           <li className={hasSlots ? 'text-ink' : 'text-coral-deep'}>
             {hasSlots ? <Check size={14} aria-hidden className="mr-1 inline-block align-[-2px]" /> : <X size={14} aria-hidden className="mr-1 inline-block align-[-2px]" />}
             {hasSlots ? `슬롯 ${detail?.slots.length ?? 0}개 등록됨` : '슬롯을 1개 이상 등록해야 합니다'}
@@ -131,25 +135,50 @@ export function Step4Review({ recruitmentId, roundId, clubId }: Props) {
         </ul>
       </div>
 
-      {apiError && (
-        <div
-          role="alert"
-          className="rounded-md border border-coral/40 bg-coral/10 px-3 py-2 text-sm text-coral-deep"
-        >
-          {apiError}
-        </div>
-      )}
-
-      <div className="flex justify-end pt-4">
+      <WizardFooter className="flex justify-end pt-4">
         <button
           type="button"
-          onClick={handleSend}
-          disabled={!canSend || requestAvailabilityMutation.isPending}
+          aria-haspopup="dialog"
+          onClick={() => {
+            setIsSendConfirmOpen(true);
+            // 창에 적는 인원이 화면을 열어 둔 사이 바뀌었을 수 있어 열 때 다시 받는다.
+            void detailQuery.refetch();
+          }}
+          disabled={!canSend}
           className="inline-flex items-center justify-center gap-1.5 rounded-md bg-ink px-4 py-2 text-sm font-medium text-white hover:bg-ink-deep disabled:cursor-not-allowed disabled:opacity-40"
         >
-          {requestAvailabilityMutation.isPending && <ButtonSpinner />}발송
+          발송
         </button>
-      </div>
+      </WizardFooter>
+
+      <ConfirmDialog
+        open={isSendConfirmOpen}
+        title="가능시간 요청 발송"
+        description={
+          canSend
+            ? `면접 대상 ${detail?.counts.totalMemberCount ?? 0}명에게 가능시간을 묻는 알림이 갑니다. 보낸 알림은 되돌릴 수 없습니다.`
+            : '발송 조건이 바뀌어 보낼 수 없습니다. 창을 닫고 발송 조건을 확인해 주세요.'
+        }
+        confirmDisabled={!canSend}
+        onCloseAutoFocus={(event) => {
+          // 조건이 깨지면 [발송]이 꺼져 초점을 받지 못한다 — 까닭이 적힌 조건 목록으로 보낸다.
+          if (canSend) return;
+          event.preventDefault();
+          conditionsRef.current?.focus();
+        }}
+        confirmLabel="발송하기"
+        confirmVariant="primary"
+        onConfirm={handleSend}
+        onCancel={() => {
+          setIsSendConfirmOpen(false);
+          setApiError(null);
+        }}
+        isPending={requestAvailabilityMutation.isPending}
+        busyLabel="발송 중"
+        errorMessage={apiError}
+      >
+        <DoubleTapGuard />
+      </ConfirmDialog>
     </div>
   );
 }
