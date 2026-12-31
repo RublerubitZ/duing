@@ -96,7 +96,7 @@ function SettingsPageTabs() {
       <div className="max-w-layout mx-auto px-4 sm:px-6 md:px-10 flex gap-6 flex-wrap items-center">
         <Link
           href="/me"
-          className="btn btn-ghost btn-sm px-2.5 py-1.5 text-[13px] flex items-center gap-1"
+          className="btn btn-ghost btn-sm tap-44 px-2.5 py-1.5 text-[13px] flex items-center gap-1"
         >
           <ArrowLeft size={14} aria-hidden />
           마이페이지로
@@ -113,7 +113,7 @@ function SettingsPageTabs() {
                   .getElementById(TAB_TARGET_IDS[tab])
                   ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
               }}
-              className={`py-4 bg-transparent border-none text-[15px] font-semibold cursor-pointer transition-colors duration-150 ${
+              className={`tap-44 py-4 bg-transparent border-none text-[15px] font-semibold cursor-pointer transition-colors duration-150 ${
                 isActive
                   ? 'text-ink border-b-[2.5px] border-ink'
                   : 'text-charcoal-3 border-b-[2.5px] border-transparent hover:text-charcoal'
@@ -233,7 +233,7 @@ export function SettingsPage() {
                   type="button"
                   onClick={openProfileEdit}
                   disabled={!user}
-                  className="btn btn-ghost btn-sm"
+                  className="btn btn-ghost btn-sm tap-44"
                 >
                   수정
                 </button>
@@ -254,7 +254,7 @@ export function SettingsPage() {
                   type="button"
                   onClick={() => setPhoneOpen(true)}
                   disabled={!user}
-                  className="btn btn-ghost btn-sm"
+                  className="btn btn-ghost btn-sm tap-44"
                 >
                   변경
                 </button>
@@ -272,7 +272,7 @@ export function SettingsPage() {
                 <button
                   type="button"
                   onClick={() => setPasswordOpen(true)}
-                  className="btn btn-secondary btn-sm"
+                  className="btn btn-secondary btn-sm tap-44"
                 >
                   변경하기
                 </button>

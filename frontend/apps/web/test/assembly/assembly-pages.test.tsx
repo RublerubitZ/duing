@@ -128,7 +128,8 @@ describe('/assembly', () => {
     const progressbar = await screen.findByRole('progressbar', { name: '개회 정족수 달성률' });
     expect(progressbar).toHaveAttribute('aria-valuenow', '100');
     expect(progressbar).toHaveAttribute('aria-valuetext', '목표 1,000명 중 1,250명, 125%');
-    expect(screen.getByText('정족수를 채웠어요.')).toBeInTheDocument();
+    expect(screen.getByText('정족수를 채웠어요. 개회를 기다리고 있어요.')).toBeInTheDocument();
+    expect(screen.getByText('개회 대기')).toBeInTheDocument();
     expect(screen.getByText('소진')).toBeInTheDocument();
   });
 
@@ -148,6 +149,102 @@ describe('/assembly', () => {
     renderPage(<AssemblyPage />);
 
     expect(await screen.findByText(/<b>굵게<\/b>/)).toHaveClass('whitespace-pre-wrap');
+  });
+
+  it('공지에 유튜브 주소가 있으면 생중계 보기 버튼을 새 창 링크로 둔다', async () => {
+    assembly = {
+      ...EMPTY_ASSEMBLY,
+      notices: [{ id: 2, title: '중계 링크 안내', body: 'https://www.youtube.com/live/J9AVJeaHp58', createdAt: '2026-12-28T17:48:46', updatedAt: '2026-12-28T17:48:46' }],
+    };
+    renderPage(<AssemblyPage />);
+
+    const liveLink = await screen.findByRole('link', { name: /생중계 보기/ });
+    expect(liveLink).toHaveAttribute('href', 'https://www.youtube.com/live/J9AVJeaHp58');
+    expect(liveLink).toHaveAttribute('target', '_blank');
+  });
+
+  it('표결한 안건은 상태와 표수를, 정족수 충족 공지가 있으면 그 시각을 보인다', async () => {
+    assembly = {
+      ...EMPTY_ASSEMBLY,
+      info: {
+        ...EMPTY_ASSEMBLY.info,
+        agenda: [
+          '규탄 결의 (무효 13) (20:50 의결) [찬성 1400 · 반대 3 · 기권 0 · 가결]',
+          '권한 위임',
+          '회칙 개정 [찬성 0 · 반대 0 · 기권 0 · 표결 중]',
+          '예산 심의 [찬성 0 · 반대 0 · 기권 0 · 가결]',
+          '감사 선임 [상정·발언 중]',
+          '세칙 개정 (개표 중) [찬성 0 · 반대 0 · 기권 0 · 표결 중]',
+        ],
+      },
+      quorum: { current: 1440, target: 1433, updatedAt: '2026-12-28T20:10:00' },
+      notices: [{ id: 4, title: '개회 정족수 충족', body: '12월 28일 (월) 20:05에 1,435명이 모여 개회 정족수 1,433명을 채웠습니다.', createdAt: '2026-12-28T20:06:00', updatedAt: '2026-12-28T20:06:00' }],
+    };
+    renderPage(<AssemblyPage />);
+
+    const [voted, notVoted, voting, passedWithoutCount, discussing, counting] = within(
+      (await screen.findByRole('heading', { name: '상정 안건' })).closest('section')!,
+    ).getAllByRole('listitem');
+    expect(voted).toHaveTextContent('규탄 결의가결98.9% 찬성총 1,416표찬성1,400표반대3표기권0표무효13표');
+    expect(notVoted).toHaveTextContent(/^2권한 위임$/);
+    expect(voting).toHaveTextContent('회칙 개정표결 진행 중표결이 끝나면 결과를 알려 드려요.');
+    expect(voting).not.toHaveTextContent('0표');
+    expect(passedWithoutCount).toHaveTextContent(/^4예산 심의가결$/);
+    expect(discussing).toHaveTextContent('감사 선임상정·발언 중자유 발언 시간이에요. 표결은 아직 시작하지 않았어요.');
+    expect(discussing).not.toHaveTextContent('0표');
+    expect(counting).toHaveTextContent(/^6세칙 개정개표 진행 중개표가 끝나면 결과를 알려 드려요\.$/);
+    expect(screen.getByText('정족수 충족 20:05')).toBeInTheDocument();
+    const records = screen.getByRole('heading', { name: '총회 기록' }).nextElementSibling;
+    expect(records).toHaveTextContent(/^20:05정족수 충족20:501안건 가결$/);
+  });
+
+  it('충족을 공지한 뒤에는 개회 전에 인원이 줄어도 개회 대기로 보인다', async () => {
+    assembly = {
+      ...EMPTY_ASSEMBLY,
+      quorum: { current: 1400, target: 1433, updatedAt: '2026-12-28T20:10:00' },
+      notices: [{ id: 4, title: '개회 정족수 충족', body: '12월 28일 (월) 20:05에 채웠습니다.', createdAt: '2026-12-28T20:06:00', updatedAt: '2026-12-28T20:06:00' }],
+    };
+    renderPage(<AssemblyPage />);
+
+    expect(await screen.findByText('정족수를 채웠어요. 개회를 기다리고 있어요.')).toBeInTheDocument();
+    expect(screen.queryByText(/더 모이면/)).not.toBeInTheDocument();
+  });
+
+  it('개회를 선언하면 인원이 목표보다 줄어도 열린 것으로 보이고 선언 시각이 나온다', async () => {
+    const at = { createdAt: '2026-12-28T20:13:00', updatedAt: '2026-12-28T20:13:00' };
+    assembly = {
+      ...EMPTY_ASSEMBLY,
+      quorum: { current: 1400, target: 1433, updatedAt: '2026-12-28T20:20:00' },
+      notices: [
+        { id: 5, title: '개회 선언', body: '12월 28일 (월) 20:12에 개회를 선언했습니다.', ...at },
+        { id: 4, title: '개회 정족수 충족', body: '12월 28일 (월) 20:05에 채웠습니다.', ...at },
+      ],
+    };
+    renderPage(<AssemblyPage />);
+
+    expect(await screen.findByText('총회가 열렸어요.')).toBeInTheDocument();
+    expect(screen.getByText('정족수 충족 20:05 · 개회 선언 20:12')).toBeInTheDocument();
+    expect(screen.queryByText(/더 모이면/)).not.toBeInTheDocument();
+  });
+
+  it('폐회하면 귀가 안내를 보이고, 전문은 공지와 따로 모은다', async () => {
+    const at = { createdAt: '2026-12-28T21:00:00', updatedAt: '2026-12-28T21:00:00' };
+    assembly = {
+      ...EMPTY_ASSEMBLY,
+      notices: [
+        { id: 6, title: '[전문] 시국선언문', body: '선언 내용', ...at },
+        { id: 5, title: '폐회', body: '12월 28일 (월) 21:00에 학생총회를 마쳤습니다.', ...at },
+      ],
+    };
+    renderPage(<AssemblyPage />);
+
+    expect(await screen.findByRole('link', { name: /집으로 가는 길 택시팟/ })).toHaveAttribute('href', '/assembly/taxi');
+    const fullTexts = screen.getByRole('heading', { name: '선언문·결의문' }).closest('section')!;
+    expect(within(fullTexts).getByText('시국선언문')).toBeInTheDocument();
+    const notices = screen.getByRole('heading', { name: '공지' }).closest('section')!;
+    expect(within(notices).getAllByRole('listitem')).toHaveLength(1);
+    const progress = screen.getByRole('heading', { name: '진행 단계' }).closest('section')!;
+    expect(within(progress).getByText('폐회', { selector: '[aria-current=step]' })).toBeInTheDocument();
   });
 
   it('받은 뒤 갱신이 실패하면 마지막 값을 두고 작게 알린다', async () => {

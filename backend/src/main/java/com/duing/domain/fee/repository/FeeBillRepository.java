@@ -142,6 +142,6 @@ public interface FeeBillRepository extends JpaRepository<FeeBill, Long>, FeeBill
     @Query(value = "UPDATE fee_bill SET status = 'OVERDUE', updated_at = now() WHERE id IN (:ids)", nativeQuery = true)
     int markOverdue(@Param("ids") java.util.Collection<Long> ids);
 
-    /** 주간 브리핑 — 기간에 발행한 회원 청구(status ≠ 주어진 값, 감사 created_at). 감사 청구 집계(aggregateBills)와 같은 정의. */
+    /** 주간 브리핑 — 기간에 발행한 회원 청구(status ≠ 주어진 값, 감사 created_at). 청구 기간 시작일로 세는 감사 청구 집계(aggregateBills)와 기준이 다르다. */
     long countByStatusNotAndCreatedAtGreaterThanEqualAndCreatedAtLessThan(FeeStatus status, LocalDateTime from, LocalDateTime to);
 }
