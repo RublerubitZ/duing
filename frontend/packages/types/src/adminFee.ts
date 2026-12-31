@@ -78,6 +78,8 @@ export type AdminFeeClubSummary = {
   totalBilled: number;
   totalPaid: number;
   outstanding: number;
+  /** 고른 기간과 무관한 전체 기간 미수금. 옛 서버는 주지 않는다. */
+  totalOutstandingAllTime?: number;
   unpaidMemberCount: number;
   /** 납부 이력이 없으면 null — 0 이 아니라 "해당 없음"이다. ISO 절대시각(서버가 존 변환을 끝냈다). */
   lastPaidAt: string | null;

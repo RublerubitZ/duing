@@ -64,6 +64,15 @@ export function FeeClubRows({ items, onOpenDetail }: Props) {
                     }`
                   : `회원 ${club.memberCount}명`}
               </span>
+              {(club.totalOutstandingAllTime ?? 0) > club.outstanding && (
+                <>
+                  {' '}
+                  <span className="mt-0.5 block text-[13px] text-charcoal-2">
+                    전체 기간 미수금{' '}
+                    <b className="font-semibold text-ink-deep">{formatFeeAmount(club.totalOutstandingAllTime ?? 0)}원</b>
+                  </span>
+                </>
+              )}
               {club.feeUsing && (
                 <>
                   {' '}
