@@ -2,14 +2,14 @@ import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
-import { StrictMode, useEffect, useSyncExternalStore, type ComponentProps, type ReactNode } from 'react';
+import { StrictMode, useEffect, useInsertionEffect, useSyncExternalStore, type ComponentProps, type ReactNode } from 'react';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { createApiClient } from '@duing/api';
 import { ApiClientProvider } from '@duing/hooks';
 
 import { ToastProvider } from '@/app/_components/toast/ToastProvider';
-import { clearNavigationPending } from '@/app/_lib/backDismiss';
+import { clearNavigationPending, markNavigationPending } from '@/app/_lib/backDismiss';
 
 /**
  * ClubsSlotFrame 판별 매트릭스(스펙 P1 §3.2 표·§5) — modal 경로(useSelectedLayoutSegments('modal'))·children 세그먼트로 children 을
@@ -207,6 +207,7 @@ function expectKeptHidden(listWrapper: HTMLElement | null) {
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks(); // 단언이 실패해도 스파이가 다음 테스트로 새지 않게
   navigationStore.set(LIST);
   routerMock.replace.mockReset();
   mountCounts.list = 0;
@@ -385,6 +386,102 @@ describe('ClubsSlotFrame — 판별 매트릭스(스펙 P1 §3.2)', () => {
     expect(lastChild).toHaveAttribute('role', 'status');
     expect(lastChild).toHaveClass('sr-only');
     expect(lastChild).not.toHaveAttribute('aria-live');
+  });
+});
+
+// iOS Safari 는 스와이프 백 뒤 돌아온 화면의 렌더 트리가 떠날 때 스냅숏의 절반을 넘어야 스냅숏을 걷는다(못 넘으면 3초 멈춘 그림).
+// 그려 둔 숨은 목록이 떠나는 순간의 크기에 들어가면, 목록 없이 돌아오는 화면(지원서·로그인에서 뒤로)이 그 절반에 못 미친다.
+describe('ClubsSlotFrame — 이동이 시작되면 숨은 목록을 걷는다(스와이프 백 스냅숏 크기)', () => {
+  it('인터셉트 상세에서 이동이 예약되면 숨은 목록을 display:none 으로 걷고, 예약이 풀리면 다시 그려 둔다 — 목록 노드는 그대로다', async () => {
+    navigationStore.set(LIST);
+    renderFrame();
+    navigateTo(intercepted('5', []));
+    const listWrapper = screen.getByTestId('list-probe').parentElement;
+    expectKeptHidden(listWrapper);
+
+    await act(async () => markNavigationPending());
+
+    expect(listWrapper).toHaveClass('hidden');
+    expect(listWrapper).not.toHaveClass('max-md:fixed');
+    expect(listWrapper).toHaveAttribute('data-clubs-hidden-list', 'true');
+    expect(listWrapper).toHaveAttribute('inert');
+
+    await act(async () => clearNavigationPending());
+
+    expectKeptHidden(listWrapper);
+    expect(listWrapper).not.toHaveClass('hidden');
+    expect(screen.getByTestId('list-probe').parentElement).toBe(listWrapper);
+    expect(mountCounts.list).toBe(1);
+  });
+
+  it('목록 카드를 눌러 상세로 들어오는 커밋(예약이 선 채)에서는 걷지 않는다 — 막 숨기는 목록을 걷었다 다시 그리지 않는다', async () => {
+    navigationStore.set(LIST);
+    renderFrame();
+    const listWrapper = screen.getByTestId('list-probe').parentElement;
+    if (!(listWrapper instanceof HTMLElement)) throw new Error('목록 래퍼가 없다');
+    const classHistory: string[] = [];
+    const observer = new MutationObserver((records) => records.forEach((record) => classHistory.push(record.oldValue ?? '')));
+    observer.observe(listWrapper, { attributes: true, attributeFilter: ['class'], attributeOldValue: true });
+
+    await act(async () => markNavigationPending());
+    navigateTo(intercepted('5', []));
+    classHistory.push(...observer.takeRecords().map((record) => record.oldValue ?? ''), listWrapper.className);
+    observer.disconnect();
+
+    expectKeptHidden(listWrapper);
+    expect(classHistory.filter((className) => className.split(' ').includes('hidden'))).toEqual([]);
+  });
+
+  it('걷는 커밋에서 레이아웃을 한 번 읽는다 — 걷은 크기가 주소가 바뀌기 전에 Safari 에 전해지게', async () => {
+    navigationStore.set(LIST);
+    renderFrame();
+    navigateTo(intercepted('5', []));
+    const readLayout = vi.spyOn(document.documentElement, 'offsetTop', 'get');
+
+    await act(async () => markNavigationPending());
+    expect(readLayout).toHaveBeenCalledTimes(1);
+
+    await act(async () => clearNavigationPending());
+    expect(readLayout).toHaveBeenCalledTimes(1);
+    readLayout.mockRestore();
+  });
+
+  it('Next 처럼 insertion effect 안에서 예약이 풀려도 React 오류를 내지 않고 목록을 다시 그려 둔다', async () => {
+    // Next 는 주소를 바꾸는 pushState 를 insertion effect 에서 부르고, 예약은 그 안에서 풀린다.
+    function CommitClearsPendingProbe() {
+      useNavigation();
+      useInsertionEffect(() => {
+        clearNavigationPending();
+      });
+      return <p data-testid="modal-probe">인터셉트 상세</p>;
+    }
+    navigationStore.set(LIST);
+    render(
+      <ClubsSlotFrame modal={<CommitClearsPendingProbe />}>
+        <ChildrenProbe />
+      </ClubsSlotFrame>,
+    );
+    navigateTo(intercepted('5', []));
+    const listWrapper = screen.getByTestId('list-probe').parentElement;
+    await act(async () => markNavigationPending());
+    expect(listWrapper).toHaveClass('hidden');
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    await act(async () => navigationStore.set(intercepted('6', [])));
+
+    expect(consoleError).not.toHaveBeenCalled();
+    consoleError.mockRestore();
+    expectKeptHidden(listWrapper);
+  });
+
+  it('보이는 목록은 이동이 예약돼도 그대로 그린다', async () => {
+    navigationStore.set(LIST);
+    renderFrame();
+
+    await act(async () => markNavigationPending());
+
+    expect(screen.getByTestId('list-probe').parentElement).not.toHaveClass('hidden');
+    expect(document.querySelector('[data-clubs-hidden-list]')).toBeNull();
   });
 });
 

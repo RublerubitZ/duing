@@ -13,7 +13,7 @@ type Props = {
 };
 
 const controlCls =
-  'rounded-md border border-field bg-paper px-2.5 py-2 text-[12.5px] text-charcoal focus-visible:border-ink focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ink/15';
+  'rounded-md border border-field bg-paper px-2.5 py-2 text-[12.5px] text-charcoal focus-visible:border-ink focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ink/15 max-md:min-h-11';
 
 /**
  * 감사 콘솔 전역 기간 셀렉터. 목록과 상세가 같은 컴포넌트를 쓴다.
@@ -50,7 +50,7 @@ export function FeePeriodSelect({ value, onChange }: Props) {
       </label>
 
       {value.preset === 'CUSTOM' && (
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 max-md:w-full max-md:[&>input]:min-w-0 max-md:[&>input]:flex-1">
           <input
             type="date"
             aria-label="시작일"

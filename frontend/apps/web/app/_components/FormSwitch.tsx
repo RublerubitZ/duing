@@ -18,7 +18,7 @@ export function FormSwitch({ checked, onChange, ariaLabel, disabled = false }: F
       aria-label={ariaLabel}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={`relative h-[26px] w-[46px] shrink-0 rounded-full transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:cursor-default disabled:opacity-60 ${
+      className={`relative h-[26px] w-[46px] shrink-0 rounded-full max-md:before:absolute max-md:before:inset-x-0 max-md:before:-inset-y-[9px] max-md:before:content-[''] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:cursor-default disabled:opacity-60 ${
         checked ? 'bg-ink' : 'bg-charcoal-3/75'
       }`}
     >

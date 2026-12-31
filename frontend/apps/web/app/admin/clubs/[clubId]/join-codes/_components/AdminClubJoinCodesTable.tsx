@@ -10,7 +10,9 @@ import { ConfirmDialog } from '@/app/_components/ConfirmDialog';
 import { CopyButton } from '@/app/_components/CopyButton';
 import { useToast } from '@/app/_components/toast/ToastProvider';
 import { cn } from '@/app/_lib/cn';
+import { DoubleTapGuard } from '@/app/_lib/doubleTapGuard';
 import { joinLinkUrl } from '@/app/_lib/joinLinkUrl';
+import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
 import { ConsoleCard } from '@/app/admin/_components/ConsoleCard';
 import { EmptyState } from '@/app/admin/_components/EmptyState';
 import { ErrorState } from '@/app/admin/_components/ErrorState';
@@ -22,6 +24,7 @@ import {
   joinCodeDateTimeLabel,
   joinCodeKindLabel,
 } from '../_lib/joinCodeLabels';
+import { AdminClubJoinCodeList } from './AdminClubJoinCodeList';
 
 const REASON_MAX_LENGTH = 500;
 
@@ -39,31 +42,55 @@ function revokeErrorMessage(error: unknown): string {
 
 /**
  * 총동연 가입 링크 목록. 폐기·만료·소진된 링크까지 전부 실린 이력이라 페이지네이션·필터가 없다.
- * 표 자체가 넓어 가로 스크롤은 표 컨테이너 안에서만 일어난다(본문은 가로로 밀리지 않는다).
+ * 표 자체가 넓어 가로 스크롤은 표 컨테이너 안에서만 일어난다(본문은 가로로 밀리지 않는다). 모바일은 링크마다 카드다.
  */
 export function AdminClubJoinCodesTable({ clubId, highlightJoinCodeId = null }: Props) {
   const joinCodesQuery = useAdminClubJoinCodesQuery(clubId);
   const forceRevoke = useForceRevokeAdminClubJoinCodeMutation(clubId);
   const { addToast } = useToast();
+  const isBelowMd = useIsBelowMd();
 
   const [revokeTarget, setRevokeTarget] = useState<AdminClubJoinCode | null>(null);
   const [reason, setReason] = useState('');
   const highlightRowRef = useRef<HTMLTableRowElement | null>(null);
+  const highlightCardRef = useRef<HTMLLIElement | null>(null);
+  const cardListRef = useRef<HTMLUListElement | null>(null);
+  // 닫힘 처리는 마지막 렌더의 함수로 불린다 — 상태로 두면 닫기 직전의 변경이 반영되지 않는다.
+  const isRevokedRef = useRef(false);
   // 강조 행으로의 스크롤은 첫 도착 때 한 번만 — 강제 폐기 뒤 refetch 마다 다시 튀면 안 된다.
   const hasScrolledToHighlightRef = useRef(false);
 
   const joinCodes = joinCodesQuery.data ?? [];
 
   useEffect(() => {
-    // 목록이 도착한 뒤에야 강조 행이 존재한다. jsdom 에는 scrollIntoView 가 없어 있을 때만 부른다.
-    if (hasScrolledToHighlightRef.current || highlightRowRef.current === null) return;
-    hasScrolledToHighlightRef.current = true;
-    highlightRowRef.current.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
-  }, [joinCodesQuery.data, highlightJoinCodeId]);
+    if (hasScrolledToHighlightRef.current) return;
+    // 하이드레이션 첫 프레임은 모바일에서도 표다 — 한 박자 미루면 폭이 정해져 카드로 바뀔 때 이 예약이 취소되고 다시 잡힌다.
+    const scrollTimer = window.setTimeout(() => {
+      // 목록이 도착한 뒤에야 강조 행이 존재한다. jsdom 에는 scrollIntoView 가 없어 있을 때만 부른다.
+      const highlightedElement = highlightCardRef.current ?? highlightRowRef.current;
+      if (highlightedElement === null) return;
+      hasScrolledToHighlightRef.current = true;
+      highlightedElement.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+    }, 0);
+    return () => window.clearTimeout(scrollTimer);
+  }, [joinCodesQuery.data, highlightJoinCodeId, isBelowMd]);
+
+  function openRevokeDialog(joinCode: AdminClubJoinCode) {
+    isRevokedRef.current = false;
+    setRevokeTarget(joinCode);
+    setReason('');
+  }
 
   function closeDialog() {
     setRevokeTarget(null);
     setReason('');
+  }
+
+  /** 폐기한 카드의 버튼은 재조회 뒤 사라져 초점이 빠진다 — 카드 목록으로 보낸다(표에는 이 목록이 없어 전과 같다). */
+  function handleDialogCloseFocus(event: Event) {
+    if (!isRevokedRef.current || cardListRef.current === null) return;
+    event.preventDefault();
+    cardListRef.current.focus({ preventScroll: true });
   }
 
   function confirmRevoke() {
@@ -72,6 +99,7 @@ export function AdminClubJoinCodesTable({ clubId, highlightJoinCodeId = null }: 
       { joinCodeId: revokeTarget.joinCodeId, payload: { reason: reason.trim() } },
       {
         onSuccess: () => {
+          isRevokedRef.current = true;
           addToast('가입 링크를 폐기했어요');
           closeDialog();
         },
@@ -109,102 +137,109 @@ export function AdminClubJoinCodesTable({ clubId, highlightJoinCodeId = null }: 
 
   return (
     <>
-      <div className="overflow-x-auto rounded-xl border border-line">
-        <table className="w-full min-w-[1080px] text-[13px]">
-          <caption className="sr-only">가입 링크 목록</caption>
-          <thead className="bg-graysoft text-charcoal-2">
-            <tr>
-              <Th>종류</Th>
-              <Th>링크</Th>
-              <Th>상태</Th>
-              <Th>사용</Th>
-              <Th>자동승인</Th>
-              <Th>만료</Th>
-              <Th>발급</Th>
-              <Th>폐기</Th>
-              <Th>작업</Th>
-            </tr>
-          </thead>
-          <tbody>
-            {joinCodes.map((joinCode) => {
-              const highlighted = joinCode.joinCodeId === highlightJoinCodeId;
-              return (
-                <tr
-                  key={joinCode.joinCodeId}
-                  ref={highlighted ? highlightRowRef : undefined}
-                  data-highlighted={highlighted ? 'true' : undefined}
-                  className={cn(
-                    'border-t border-line hover:bg-graysoft/50',
-                    highlighted && 'bg-sage-tint ring-2 ring-inset ring-ink',
-                  )}
-                >
-                  <Td>{joinCodeKindLabel(joinCode)}</Td>
-                  <Td>
-                    <div className="flex items-center gap-1">
-                      <span className="tabular-nums font-semibold tracking-wide text-ink-deep">
-                        {joinCode.code}
-                      </span>
-                      <CopyButton label="링크 복사" value={joinLinkUrl(joinCode.code)} />
-                    </div>
-                  </Td>
-                  <Td>
-                    <span
-                      className={cn(
-                        'inline-flex rounded-full px-2 py-0.5 text-[11.5px] font-semibold',
-                        JOIN_CODE_STATUS_BADGE_CLASS[joinCode.status],
-                      )}
-                    >
-                      {JOIN_CODE_STATUS_LABEL[joinCode.status]}
-                    </span>
-                  </Td>
-                  <Td>
-                    <span className="tabular-nums">
-                      {joinCode.usedCount}/{joinCode.maxUses}
-                    </span>
-                    <span className="ml-1 text-charcoal-3">· 대기 {joinCode.pendingCount}건</span>
-                  </Td>
-                  <Td>{joinCodeAutoApproveLabel(joinCode)}</Td>
-                  <Td>{joinCodeDateTimeLabel(joinCode.joinExpiresAt)}</Td>
-                  <Td>
-                    <span>{joinCode.createdByName ?? '탈퇴한 회원'}</span>
-                    <span className="ml-1 text-charcoal-3">
-                      · {joinCodeDateTimeLabel(joinCode.createdAt)}
-                    </span>
-                  </Td>
-                  <Td>
-                    {joinCode.revokedAt === null ? (
-                      <span className="text-charcoal-3">-</span>
-                    ) : (
-                      <>
-                        <span>{joinCode.revokedByName ?? '탈퇴한 회원'}</span>
-                        <span className="ml-1 text-charcoal-3">
-                          · {joinCodeDateTimeLabel(joinCode.revokedAt)}
+      {isBelowMd ? (
+        <AdminClubJoinCodeList
+          joinCodes={joinCodes}
+          highlightJoinCodeId={highlightJoinCodeId}
+          listRef={cardListRef}
+          highlightRef={highlightCardRef}
+          onRevoke={openRevokeDialog}
+        />
+      ) : (
+        <div className="overflow-x-auto rounded-xl border border-line">
+          <table className="w-full min-w-[1080px] text-[13px]">
+            <caption className="sr-only">가입 링크 목록</caption>
+            <thead className="bg-graysoft text-charcoal-2">
+              <tr>
+                <Th>종류</Th>
+                <Th>링크</Th>
+                <Th>상태</Th>
+                <Th>사용</Th>
+                <Th>자동승인</Th>
+                <Th>만료</Th>
+                <Th>발급</Th>
+                <Th>폐기</Th>
+                <Th>작업</Th>
+              </tr>
+            </thead>
+            <tbody>
+              {joinCodes.map((joinCode) => {
+                const highlighted = joinCode.joinCodeId === highlightJoinCodeId;
+                return (
+                  <tr
+                    key={joinCode.joinCodeId}
+                    ref={highlighted ? highlightRowRef : undefined}
+                    data-highlighted={highlighted ? 'true' : undefined}
+                    className={cn(
+                      'border-t border-line hover:bg-graysoft/50',
+                      highlighted && 'bg-sage-tint ring-2 ring-inset ring-ink',
+                    )}
+                  >
+                    <Td>{joinCodeKindLabel(joinCode)}</Td>
+                    <Td>
+                      <div className="flex items-center gap-1">
+                        <span className="tabular-nums font-semibold tracking-wide text-ink-deep">
+                          {joinCode.code}
                         </span>
-                      </>
-                    )}
-                  </Td>
-                  <Td>
-                    {/* 끊을 수 있는 건 활성 링크뿐이다 — 판정은 서버 상태만 본다. */}
-                    {joinCode.status === 'ACTIVE' && (
-                      <button
-                        type="button"
-                        aria-label={`${joinCodeKindLabel(joinCode)} 링크 강제 폐기`}
-                        onClick={() => {
-                          setRevokeTarget(joinCode);
-                          setReason('');
-                        }}
-                        className="btn btn-sm btn-danger-quiet"
+                        <CopyButton label="링크 복사" value={joinLinkUrl(joinCode.code)} />
+                      </div>
+                    </Td>
+                    <Td>
+                      <span
+                        className={cn(
+                          'inline-flex rounded-full px-2 py-0.5 text-[11.5px] font-semibold',
+                          JOIN_CODE_STATUS_BADGE_CLASS[joinCode.status],
+                        )}
                       >
-                        강제 폐기
-                      </button>
-                    )}
-                  </Td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+                        {JOIN_CODE_STATUS_LABEL[joinCode.status]}
+                      </span>
+                    </Td>
+                    <Td>
+                      <span className="tabular-nums">
+                        {joinCode.usedCount}/{joinCode.maxUses}
+                      </span>
+                      <span className="ml-1 text-charcoal-3">· 대기 {joinCode.pendingCount}건</span>
+                    </Td>
+                    <Td>{joinCodeAutoApproveLabel(joinCode)}</Td>
+                    <Td>{joinCodeDateTimeLabel(joinCode.joinExpiresAt)}</Td>
+                    <Td>
+                      <span>{joinCode.createdByName ?? '탈퇴한 회원'}</span>
+                      <span className="ml-1 text-charcoal-3">
+                        · {joinCodeDateTimeLabel(joinCode.createdAt)}
+                      </span>
+                    </Td>
+                    <Td>
+                      {joinCode.revokedAt === null ? (
+                        <span className="text-charcoal-3">-</span>
+                      ) : (
+                        <>
+                          <span>{joinCode.revokedByName ?? '탈퇴한 회원'}</span>
+                          <span className="ml-1 text-charcoal-3">
+                            · {joinCodeDateTimeLabel(joinCode.revokedAt)}
+                          </span>
+                        </>
+                      )}
+                    </Td>
+                    <Td>
+                      {/* 끊을 수 있는 건 활성 링크뿐이다 — 판정은 서버 상태만 본다. */}
+                      {joinCode.status === 'ACTIVE' && (
+                        <button
+                          type="button"
+                          aria-label={`${joinCodeKindLabel(joinCode)} 링크 강제 폐기`}
+                          onClick={() => openRevokeDialog(joinCode)}
+                          className="btn btn-sm btn-danger-quiet"
+                        >
+                          강제 폐기
+                        </button>
+                      )}
+                    </Td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
 
       <ConfirmDialog
         open={revokeTarget !== null}
@@ -220,7 +255,9 @@ export function AdminClubJoinCodesTable({ clubId, highlightJoinCodeId = null }: 
         confirmDisabled={reason.trim() === ''}
         onConfirm={confirmRevoke}
         onCancel={closeDialog}
+        onCloseAutoFocus={handleDialogCloseFocus}
       >
+        <DoubleTapGuard />
         <div>
           <label
             htmlFor="join-code-revoke-reason"
@@ -241,7 +278,7 @@ export function AdminClubJoinCodesTable({ clubId, highlightJoinCodeId = null }: 
           />
           <div
             id="join-code-revoke-reason-hint"
-            className="mt-1 flex items-center justify-between gap-2 text-[11px] text-charcoal-3"
+            className="mt-1 flex items-center justify-between gap-2 text-[11px] text-charcoal-3 max-md:text-xs"
           >
             <span>입력한 사유는 동아리 활동 이력에 기록됩니다.</span>
             <span>

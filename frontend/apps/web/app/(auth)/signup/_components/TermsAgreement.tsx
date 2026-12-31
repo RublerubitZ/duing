@@ -63,8 +63,10 @@ type ConsentRowProps = {
 
 function ConsentRow({ checked, onChange, label, href }: ConsentRowProps) {
   return (
+    // 두 줄이 10px 간격으로 붙어 있어 누르는 범위는 줄 사이 절반(한 줄 30px)까지만 넓힌다.
+    // 넓힌 범위가 체크박스를 덮지만 같은 label 이라 어디를 눌러도 같은 체크박스가 바뀐다.
     <div className="flex items-center justify-between gap-3">
-      <label className="flex cursor-pointer items-center gap-2.5">
+      <label className="tap-44 max-md:before:-inset-y-[5px] flex cursor-pointer items-center gap-2.5">
         <input
           type="checkbox"
           checked={checked}
@@ -79,7 +81,7 @@ function ConsentRow({ checked, onChange, label, href }: ConsentRowProps) {
         href={href}
         target="_blank"
         rel="noopener noreferrer"
-        className="shrink-0 text-xs text-charcoal-2 underline underline-offset-2 hover:text-charcoal"
+        className="tap-44 max-md:before:-inset-y-[7px] shrink-0 text-xs text-charcoal-2 underline underline-offset-2 hover:text-charcoal"
       >
         보기
       </Link>
