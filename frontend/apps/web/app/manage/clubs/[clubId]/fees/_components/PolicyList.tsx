@@ -12,7 +12,9 @@ import type { FeePolicy } from '@duing/types';
 
 import { cn } from '@/app/_lib/cn';
 import { ConfirmDialog } from '@/app/_components/ConfirmDialog';
+import { ListLoadError } from '@/app/_components/ListLoadError';
 import { useToast } from '@/app/_components/toast/ToastProvider';
+import { useLoadFailure } from '@/app/_lib/useLoadFailure';
 
 import { billingTypeLabel, formatWon } from '@/app/_lib/feeLabels';
 
@@ -21,20 +23,26 @@ import { LoadingGate } from '@/components/loading/LoadingGate';
 
 type PolicyListProps = {
   clubId: number;
-  /** 정책 삭제를 보낸 뒤 포커스를 받을 화면 제목. */
+  /** 정책 삭제를 보내거나 다시 시도가 성공한 뒤 포커스를 받을 화면 제목. */
   headingRef?: RefObject<HTMLHeadingElement | null>;
 };
 
 export function PolicyList({ clubId, headingRef }: PolicyListProps) {
-  const { data: policies, isLoading } = useClubFeePoliciesQuery(clubId);
+  const policiesQuery = useClubFeePoliciesQuery(clubId);
+  const policies = policiesQuery.data;
+  const loadFailure = useLoadFailure(policiesQuery, headingRef);
   const [editTarget, setEditTarget] = useState<FeePolicy | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<FeePolicy | null>(null);
 
-  if (isLoading) {
+  if (loadFailure.isShown) {
+    return <ListLoadError message="회비 정책을 불러오지 못했어요." onRetry={loadFailure.retry} isRetrying={loadFailure.isRetrying} />;
+  }
+
+  if (!policies) {
     return <LoadingGate label="회비 정책 불러오는 중" className="min-h-0 py-8" />;
   }
 
-  if (!policies || policies.length === 0) {
+  if (policies.length === 0) {
     return (
       <div className="rounded-xl border border-dashed border-line px-6 py-12 text-center">
         <p className="text-sm text-charcoal-2">아직 등록된 회비 정책이 없습니다.</p>

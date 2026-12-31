@@ -423,7 +423,7 @@ describe('운영진 화면 — 불러오기 실패와 다시 시도', () => {
     await open?.();
 
     const retryButton = await retryButtonFor(failureText);
-    expect(retryButton).toHaveClass('max-md:min-h-11');
+    expect(retryButton).toHaveClass('tap-44');
     await userEvent.click(retryButton);
 
     // 다시 받는 동안 — 같은 문구, 잠긴 같은 버튼, 초점

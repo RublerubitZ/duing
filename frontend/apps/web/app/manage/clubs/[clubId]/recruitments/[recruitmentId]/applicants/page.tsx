@@ -1,11 +1,12 @@
 'use client';
 
-import { use, useCallback, useMemo, useState } from 'react';
+import { use, useCallback, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useGuardedRouter } from '@/app/_lib/useGuardedRouter';
 import Link from 'next/link';
 import { ApiError } from '@duing/api';
 import type {
+  Applicant,
   ApplicantsFilters,
   ApplicationStatus,
   BulkUpdateApplicationStatusPayload,
@@ -36,7 +37,9 @@ import {
   selectAllState,
   toggleSelectAll,
 } from './_lib/applicantSelection';
+import { ListLoadError } from '@/app/_components/ListLoadError';
 import { cn } from '@/app/_lib/cn';
+import { useLoadFailure } from '@/app/_lib/useLoadFailure';
 import { LoadingGate } from '@/components/loading/LoadingGate';
 import { ArrowLeft } from '@/components/duing/Icon';
 
@@ -48,6 +51,9 @@ function readStatusParam(raw: string | null): ApplicationStatus | undefined {
 function readCollegeParam(raw: string | null): College | undefined {
   return raw !== null && isCollege(raw) ? raw : undefined;
 }
+
+// 받은 목록이 없을 때 — 렌더마다 새 배열이면 검색 입력의 지연 타이머가 매번 다시 걸린다.
+const NO_APPLICANTS: Applicant[] = [];
 
 type PageParams = { params: Promise<{ clubId: string; recruitmentId: string }> };
 
@@ -74,22 +80,25 @@ export default function ApplicantsPage({ params }: PageParams) {
     [searchParams, searchTerm],
   );
 
-  const { data: recruitment, isLoading: isRecruitmentLoading } = useRecruitmentDetailQuery(
-    isNaN(recruitmentId) ? undefined : recruitmentId,
-  );
+  const recruitmentQuery = useRecruitmentDetailQuery(isNaN(recruitmentId) ? undefined : recruitmentId);
+  const recruitment = recruitmentQuery.data;
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const recruitmentFailure = useLoadFailure(recruitmentQuery, headingRef);
   // 상태는 클라이언트에서 건다 — 칩 숫자가 현재 필터 결과 안의 분포와 항상 일치해야 한다(설계 §6).
   // URL 의 status 는 그대로 둔다: 상세 이전/다음 탐색을 서버가 같은 조건으로 계산한다.
   const listFilters = useMemo(() => ({ ...filters, status: undefined }), [filters]);
-  const {
-    data: allApplicants = [],
-    isLoading: isApplicantsLoading,
-    isFetching: isApplicantsFetching,
-  } = useApplicantsQuery(
+  const applicantsQuery = useApplicantsQuery(
     recruitment?.applicationMode === 'SELF' && !isNaN(recruitmentId)
       ? recruitmentId
       : undefined,
     listFilters,
   );
+  // 실패한 필터를 다시 받는 동안 이전 필터의 목록이 자리 채움으로 온다 — 받은 것으로 치지 않는다.
+  const applicantsFailure = useLoadFailure(
+    { ...applicantsQuery, data: applicantsQuery.isPlaceholderData ? undefined : applicantsQuery.data },
+    headingRef,
+  );
+  const allApplicants = applicantsFailure.isShown ? NO_APPLICANTS : (applicantsQuery.data ?? NO_APPLICANTS);
   const counts = useMemo(() => countByStatus(allApplicants), [allApplicants]);
   const applicants = useMemo(
     () =>
@@ -274,7 +283,20 @@ export default function ApplicantsPage({ params }: PageParams) {
 
   const hasActiveFilters = Object.values(filters).some(Boolean);
 
-  if (isRecruitmentLoading || !recruitment) {
+  if (recruitmentFailure.isShown) {
+    return (
+      <div className="mx-auto max-w-6xl px-4 pb-10 pt-6 sm:px-6 sm:pt-10">
+        <h1 className="sr-only">지원자 관리</h1>
+        <ListLoadError
+          message="모집 정보를 불러오지 못했어요."
+          onRetry={recruitmentFailure.retry}
+          isRetrying={recruitmentFailure.isRetrying}
+        />
+      </div>
+    );
+  }
+
+  if (!recruitment) {
     return <LoadingGate label="모집 정보 불러오는 중" />;
   }
 
@@ -300,7 +322,7 @@ export default function ApplicantsPage({ params }: PageParams) {
         {/* 모집 제목은 전환 드롭다운이 현재 선택값으로 들고 있다 — 제목을 h1 에 겹쳐 쓰지 않는다.
             드롭다운이 걷히는 경우(외부 폼·목록 조회 실패)에도 제목은 폴백으로 남는다. */}
         <div className="flex flex-wrap items-center gap-2.5">
-          <h1 className="text-xl font-bold text-ink-deep max-md:sr-only">지원자 관리</h1>
+          <h1 ref={headingRef} tabIndex={-1} className="text-xl font-bold text-ink-deep outline-none max-md:sr-only">지원자 관리</h1>
           <RecruitmentSwitcher
             clubId={clubId}
             currentRecruitmentId={recruitmentId}
@@ -359,7 +381,7 @@ export default function ApplicantsPage({ params }: PageParams) {
             filters={filters}
             onChange={updateFilters}
             useInterview={useInterview}
-            counts={counts}
+            counts={applicantsFailure.isShown ? null : counts}
           />
 
           {/* 일괄 처리 결과 알림 */}
@@ -409,8 +431,16 @@ export default function ApplicantsPage({ params }: PageParams) {
             </p>
           )}
 
-          {/* 로딩 / 빈 상태 / 테이블 */}
-          {isApplicantsLoading ? (
+          {/* 실패 / 로딩 / 빈 상태 / 테이블 */}
+          {applicantsFailure.isShown ? (
+            <div className="mt-8">
+              <ListLoadError
+                message="지원자 목록을 불러오지 못했어요."
+                onRetry={applicantsFailure.retry}
+                isRetrying={applicantsFailure.isRetrying}
+              />
+            </div>
+          ) : applicantsQuery.data === undefined ? (
             <LoadingGate label="지원자 목록 불러오는 중" className="min-h-0 py-8" />
           ) : applicants.length === 0 ? (
             <p className="mt-8 py-8 text-center text-charcoal-3">
@@ -420,8 +450,8 @@ export default function ApplicantsPage({ params }: PageParams) {
             // 필터 전환 중에는 이전 결과를 그대로 두고 딤으로만 갱신을 알린다 — 목록이 비었다
             // 다시 차오르면 스크롤과 선택 맥락이 끊긴다.
             <div
-              aria-busy={isApplicantsFetching}
-              className={cn(isApplicantsFetching && 'opacity-60 transition-opacity')}
+              aria-busy={applicantsQuery.isFetching}
+              className={cn(applicantsQuery.isFetching && 'opacity-60 transition-opacity')}
             >
               {/* 목록이 0건이면 위 빈 상태 분기로 빠져 이 블록 자체가 렌더되지 않는다. */}
               <SelectAllBar

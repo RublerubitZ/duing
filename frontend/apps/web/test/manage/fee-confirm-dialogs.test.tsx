@@ -11,6 +11,10 @@ import type { BankTransaction, ClubMember, FeeAccount, FeeBill, FeePolicy, Payme
 
 const mockAddToast = vi.fn();
 vi.mock('@/app/_components/toast/ToastProvider', () => ({ useToast: () => ({ addToast: mockAddToast }) }));
+// 납부 기록 취소 창의 이탈 가드가 useRouter 컨텍스트를 요구한다 — 단독 렌더라 스텁한다.
+vi.mock('@/app/_lib/useGuardedRouter', () => ({
+  useGuardedRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+}));
 
 import type { FeeTab } from '@/app/manage/clubs/[clubId]/fees/_lib/feeTabs';
 import { ClubFeesPage } from '@/app/manage/clubs/[clubId]/fees/_pages/ClubFeesPage';
@@ -338,6 +342,11 @@ describe.each(CONFIRM_CASES)('$title 확인 창', (confirmCase) => {
     expect(sentRequests.map(({ target }) => target)).toEqual([request]);
     expect(mockAddToast.mock.calls).toEqual([[done]]);
   });
+});
+
+// 납부 기록 취소만 다르다 — 적던 사유가 있어 실패해도 닫지 않는다(아래 묶음).
+describe.each(CONFIRM_CASES.filter((confirmCase) => confirmCase !== VOID_PAYMENT))('$title 확인 창의 실패', (confirmCase) => {
+  const { title, cancel, confirm, sectionHeading } = confirmCase;
 
   it('실패하면 서버 문구를 알리고 닫히며 초점이 구역 제목으로 가고, 다시 열어 취소하면 누른 버튼으로 간다', async () => {
     respondToChange = () => HttpResponse.json({ ok: false, message: '처리하지 못했습니다.', data: null }, { status: 400 });
@@ -389,6 +398,8 @@ describe('보내는 동안의 잠금', () => {
 });
 
 describe('납부 기록 취소 창과 납부 내역 창', () => {
+  const LEAVE_TITLE = '저장하지 않은 변경이 있어요';
+
   it.each([
     { width: '모바일', isDesktop: false },
     { width: '데스크탑', isDesktop: true },
@@ -422,6 +433,80 @@ describe('납부 기록 취소 창과 납부 내역 창', () => {
   });
 
   it.each([
+    { way: '닫기 버튼', close: () => userEvent.click(screen.getByRole('button', { name: '닫기' })) },
+    { way: 'Esc', close: () => userEvent.keyboard('{Escape}') },
+    { way: '바깥 누름', close: pressOutside },
+    { way: '뒤로 가기', close: pressBack },
+  ])('$way — 적은 사유가 있으면 닫기 전에 묻는다. 계속 쓰면 사유가 남고, 닫으면 누른 버튼으로 돌아온다', async ({ close }) => {
+    const { user, triggerButton, dialog } = await openConfirm(VOID_PAYMENT);
+    const reasonInput = within(dialog).getByLabelText('취소 사유 (선택)');
+    await user.type(reasonInput, '중복 기록');
+
+    await close();
+    const leaveDialog = await screen.findByRole('dialog', { name: LEAVE_TITLE });
+    expect(screen.getAllByRole('dialog', { hidden: true })).toHaveLength(3);
+    await user.click(within(leaveDialog).getByRole('button', { name: '계속 쓰기' }));
+    await waitFor(() => expect(leaveDialog).not.toBeInTheDocument());
+    expect(dialog).toBeInTheDocument();
+    expect(reasonInput).toHaveValue('중복 기록');
+    await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+
+    await close();
+    await user.click(within(await screen.findByRole('dialog', { name: LEAVE_TITLE })).getByRole('button', { name: '닫기' }));
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    expect(screen.getByRole('dialog', { name: '납부 내역 · 김민지' })).toBeInTheDocument();
+    await waitFor(() => expect(triggerButton).toHaveFocus());
+    expect(sentRequests).toEqual([]);
+  });
+
+  it('사유를 적은 채 뒤로 가면 묻는 창·취소 창·내역 창 차례로 하나씩 닫힌다', async () => {
+    const { user, dialog } = await openConfirm(VOID_PAYMENT);
+    const reasonInput = within(dialog).getByLabelText('취소 사유 (선택)');
+    await user.type(reasonInput, '중복 기록');
+
+    await pressBack();
+    expect(screen.getByRole('dialog', { name: LEAVE_TITLE })).toBeInTheDocument();
+    await pressBack();
+    expect(screen.queryByRole('dialog', { name: LEAVE_TITLE })).not.toBeInTheDocument();
+    expect(reasonInput).toHaveValue('중복 기록');
+
+    await user.clear(reasonInput);
+    await pressBack();
+    expect(dialog).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: '납부 내역 · 김민지' })).toBeInTheDocument();
+    await pressBack();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('공백만 적었으면 묻지 않고 닫는다', async () => {
+    const { user, dialog } = await openConfirm(VOID_PAYMENT);
+    await user.type(within(dialog).getByLabelText('취소 사유 (선택)'), '   ');
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    expect(screen.queryByRole('dialog', { name: LEAVE_TITLE })).not.toBeInTheDocument();
+  });
+
+  it('사유를 적어 보내는 동안에는 묻지도 닫지도 않고, 끝나면 묻지 않고 닫혀 초점이 내역 창 제목으로 간다', async () => {
+    const release = holdChange();
+    const { user, dialog } = await openConfirm(VOID_PAYMENT);
+    await user.type(within(dialog).getByLabelText('취소 사유 (선택)'), '중복 기록');
+    const openDialogs = screen.getAllByRole('dialog', { hidden: true });
+    const confirmButton = within(dialog).getByRole('button', { name: '기록 취소' });
+    await user.click(confirmButton);
+    await waitFor(() => expect(confirmButton).toBeDisabled());
+
+    await user.keyboard('{Escape}');
+    await pressOutside();
+    await pressBack();
+    expect(screen.getAllByRole('dialog', { hidden: true })).toEqual(openDialogs);
+
+    release();
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    await waitFor(() => expect(VOID_PAYMENT.sectionHeading()).toHaveFocus());
+    expect(screen.queryByRole('dialog', { name: LEAVE_TITLE })).not.toBeInTheDocument();
+  });
+
+  it.each([
     { typed: '  중복 기록 ', body: { reason: '중복 기록' } },
     { typed: '   ', body: {} },
   ])('적은 사유($typed)는 앞뒤 공백을 빼고 요청에 실린다', async ({ typed, body }) => {
@@ -431,6 +516,67 @@ describe('납부 기록 취소 창과 납부 내역 창', () => {
 
     await waitFor(() => expect(sentRequests).toHaveLength(1));
     expect(JSON.parse(sentRequests[0]!.body)).toEqual(body);
+  });
+
+  it('실패하면 까닭을 창 안에 알리고 적던 사유를 남기며, 다시 보내 성공하면 닫힌다', async () => {
+    respondToChange = () => HttpResponse.json({ ok: false, message: '처리하지 못했습니다.', data: null }, { status: 400 });
+    const { user, dialog } = await openConfirm(VOID_PAYMENT);
+    const reasonInput = within(dialog).getByLabelText('취소 사유 (선택)');
+    const confirmButton = within(dialog).getByRole('button', { name: '기록 취소' });
+    await user.type(reasonInput, '중복 기록');
+    await user.click(confirmButton);
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('처리하지 못했습니다.');
+    expect(dialog).toBeInTheDocument();
+    expect(reasonInput).toHaveValue('중복 기록');
+    expect(confirmButton).toBeEnabled();
+    expect(mockAddToast).not.toHaveBeenCalled();
+
+    const release = holdChange();
+    await user.click(confirmButton);
+    await waitFor(() => expect(confirmButton).toBeDisabled());
+    expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument();
+    release();
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    await waitFor(() => expect(VOID_PAYMENT.sectionHeading()).toHaveFocus());
+    expect(sentRequests.map(({ body }) => JSON.parse(body))).toEqual([{ reason: '중복 기록' }, { reason: '중복 기록' }]);
+    expect(mockAddToast.mock.calls).toEqual([['납부 기록을 취소했습니다.']]);
+  });
+
+  it('곧바로 또 실패해도 까닭을 새로 알린다', async () => {
+    respondToChange = () => HttpResponse.json({ ok: false, message: '처리하지 못했습니다.', data: null }, { status: 400 });
+    const { user, dialog } = await openConfirm(VOID_PAYMENT);
+    const confirmButton = within(dialog).getByRole('button', { name: '기록 취소' });
+    await user.click(confirmButton);
+    const firstAlert = await within(dialog).findByRole('alert');
+
+    await user.click(confirmButton);
+    await waitFor(() => expect(sentRequests).toHaveLength(2));
+    await waitFor(() => expect(firstAlert).not.toBeInTheDocument());
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('처리하지 못했습니다.');
+  });
+
+  it.each([
+    { way: '닫기 버튼', close: (dialog: HTMLElement) => userEvent.click(within(dialog).getByRole('button', { name: '닫기' })) },
+    { way: 'Esc', close: () => userEvent.keyboard('{Escape}') },
+    { way: '바깥 누름', close: pressOutside },
+    { way: '뒤로 가기', close: pressBack },
+  ])('실패한 뒤 $way 로 닫으면 적던 사유를 묻고, 닫으면 초점이 누른 버튼으로 돌아오며 다시 열면 비어 있다', async ({ close }) => {
+    respondToChange = () => HttpResponse.json({ ok: false, message: '처리하지 못했습니다.', data: null }, { status: 400 });
+    const { user, triggerButton, dialog } = await openConfirm(VOID_PAYMENT);
+    await user.type(within(dialog).getByLabelText('취소 사유 (선택)'), '중복 기록');
+    await user.click(within(dialog).getByRole('button', { name: '기록 취소' }));
+    await within(dialog).findByRole('alert');
+
+    await close(dialog);
+    await user.click(within(await screen.findByRole('dialog', { name: LEAVE_TITLE })).getByRole('button', { name: '닫기' }));
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    await waitFor(() => expect(triggerButton).toHaveFocus());
+
+    await user.click(triggerButton);
+    const reopened = await screen.findByRole('dialog', { name: VOID_PAYMENT.title });
+    expect(within(reopened).getByLabelText('취소 사유 (선택)')).toHaveValue('');
+    expect(within(reopened).queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('끝난 뒤에는 내역 창의 잠금이 풀려 닫을 수 있다', async () => {

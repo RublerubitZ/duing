@@ -19,6 +19,10 @@ const mockAddToast = vi.fn();
 vi.mock('@/app/_components/toast/ToastProvider', () => ({
   useToast: () => ({ addToast: mockAddToast }),
 }));
+// 납부 기록 취소 창의 이탈 가드가 useRouter 컨텍스트를 요구한다 — 단독 렌더라 스텁한다.
+vi.mock('@/app/_lib/useGuardedRouter', () => ({
+  useGuardedRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+}));
 
 import { PaymentHistory } from '@/app/manage/clubs/[clubId]/fees/_components/PaymentHistory';
 

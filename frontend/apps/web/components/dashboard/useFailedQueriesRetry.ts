@@ -9,7 +9,7 @@ import { useRetrySuccessFocus } from '@/app/_lib/useRetrySuccessFocus';
 export type ErrorBranch = 'failedEmpty' | 'partial';
 
 /**
- * 여러 조회를 묶어 어느 조회가 실패했는지 모르는 카드의 다시 시도(대시보드 카드·모집 상세 할 일 카드).
+ * 여러 조회를 묶어 실패를 한 번만 알리는 곳의 다시 시도(대시보드 카드·모집 상세 할 일 카드·새 모집 작성).
  * 누르면 화면에서 실패한 활성 조회를 함께 다시 부르고, 끝날 때까지 누른 때의 안내를 그대로 둔다.
  *
  * @param currentBranch 지금 조회 상태로 본 실패 안내 — 로딩·성공이면 null.

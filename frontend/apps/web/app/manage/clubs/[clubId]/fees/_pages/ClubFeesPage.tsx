@@ -102,7 +102,7 @@ export function ClubFeesPage({ clubId, initialTab = 'policy', initialBillStatus 
           aria-labelledby="fee-tab-bill"
           className="space-y-4"
         >
-          <FeeSummaryCards clubId={clubId} />
+          <FeeSummaryCards clubId={clubId} headingRef={headingRef} />
 
           <div className="flex justify-end">
             <button
