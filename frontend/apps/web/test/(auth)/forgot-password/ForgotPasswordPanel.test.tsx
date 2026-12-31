@@ -162,6 +162,20 @@ describe('ForgotPasswordPanel — 문자 인증 기반 비밀번호 재설정', 
     expect(screen.getByRole('button', { name: '비밀번호 재설정' })).toBeInTheDocument();
   });
 
+  it('카카오 로그인이 켜져 있으면 새 비밀번호 단계에서 카카오 연결이 해제된다고 알린다', async () => {
+    vi.stubEnv('NEXT_PUBLIC_KAKAO_REST_API_KEY', 'test-rest-api-key');
+    vi.useFakeTimers();
+    try {
+      renderPanel();
+
+      await startVerifyReset();
+
+      expect(screen.getByText(/카카오 로그인을 연결해 두셨다면 연결이 해제됩니다/)).toBeInTheDocument();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('새 비밀번호 재설정에 성공하면 로그인으로 이동한다', async () => {
     vi.useFakeTimers();
     renderPanel();

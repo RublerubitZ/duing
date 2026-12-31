@@ -16,7 +16,8 @@ import {
 import { STATUS_LABEL, type StatusAction } from '../_lib/clubStatus';
 
 type Props = {
-  club: AdminClubSummary;
+  /** 이름·상태만 읽는다 — 목록 행(AdminClubSummary)과 상세(ClubDetail) 모두 넘길 수 있게 좁힌다(스펙 §8-3). */
+  club: Pick<AdminClubSummary, 'id' | 'name' | 'status'>;
   action: StatusAction;
   isPending: boolean;
   errorMessage: string | null;

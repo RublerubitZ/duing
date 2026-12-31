@@ -20,18 +20,18 @@ function articleOf(title: string): HTMLElement {
 // 개정일은 상수 하나로 두고 시행일은 개정일 + 7일(개정 고지 유예)로 산출한다 — 헤더·약관 부칙·처리방침 13조가
 // 같은 값을 쓰므로, 상수를 바꾸면 세 곳이 함께 움직여야 한다.
 describe('TermsPage 개정일·시행일', () => {
-  it('최종 개정일 2026-12-14 과 시행일 2026-12-21(개정일 + 7일)를 헤더에 나란히 보여준다', () => {
+  it('최종 개정일 2026-12-24 과 시행일 2026-12-31(개정일 + 7일)를 헤더에 나란히 보여준다', () => {
     render(<TermsPage />);
 
-    expect(screen.getByText(/최종 개정일: 2026-12-14/)).toBeInTheDocument();
-    expect(screen.getByText(/시행일: 2026-12-21/)).toBeInTheDocument();
+    expect(screen.getByText(/최종 개정일: 2026-12-24/)).toBeInTheDocument();
+    expect(screen.getByText(/시행일: 2026-12-31/)).toBeInTheDocument();
   });
 
   it('약관 부칙과 처리방침 13조가 같은 시행일로 "부터 시행합니다" 를 말한다', () => {
     render(<TermsPage />);
 
-    expect(screen.getAllByText(/2026-12-21부터 시행합니다/)).toHaveLength(2);
-    expect(screen.queryByText(/2026-12-10/)).not.toBeInTheDocument();
+    expect(screen.getAllByText(/2026-12-31부터 시행합니다/)).toHaveLength(2);
+    expect(screen.queryByText(/2026-12-21/)).not.toBeInTheDocument();
   });
 });
 
@@ -232,6 +232,143 @@ describe('TermsPage 처리 위탁·국외 이전·분석 쿠키 고지', () => {
     expect(
       collected.getByText(
         /^동아리 회비 계좌 관리\(운영진\): .*계좌 비밀번호와 예금주 생년월일\(주민등록번호 앞 6자리 — 조회에만 쓰고 저장하지 않음\)/,
+      ),
+    ).toBeInTheDocument();
+  });
+});
+
+// 동아리 등록 신청(설계 스펙 §9) — 총동연 공동 운영(결정 D6)과 신청 명단(신청자에게서 받는 제3자 정보)의 수집·목적·보유·출처 고지.
+describe('TermsPage 동아리 등록 신청·총동연 공동 운영 고지', () => {
+  it('처리방침 서문이 총동아리연합회와의 공동 운영과 총동연 담당자의 열람 범위를 밝힌다', () => {
+    render(<TermsPage />);
+
+    expect(
+      screen.getByText(
+        /두잉은 두잉 운영팀이 대구대학교 총동아리연합회와 협력하여 공동으로 운영합니다\. 총동아리연합회 담당자는 동아리 등록 심사, 동아리·모집·회비·시설 예약 관리, 회원 관리, 1:1 문의와 신고 처리에 필요한 범위에서 개인정보를 열람·처리하며, 그 항목은 4\. 개인정보의 제3자 제공에 적었습니다\./,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('이용약관 제1조의 운영자 표기도 공동 운영으로 맞추고, 예전 "학생들이 자율적으로 운영" 표기는 없다', () => {
+    render(<TermsPage />);
+    const purpose = within(articleOf('제1조 (목적)'));
+
+    expect(
+      purpose.getByText(/두잉은 두잉 운영팀이 대구대학교 총동아리연합회와 협력하여 공동으로 운영하는 서비스입니다\./),
+    ).toBeInTheDocument();
+    expect(purpose.queryByText(/학생들이 자율적으로 운영하는/)).not.toBeInTheDocument();
+  });
+
+  it('상단 안내 배너도 공동 운영으로 맞추고, 예전 "대구대학교 학생들이 운영하는 서비스" 표기는 페이지 어디에도 없다', () => {
+    render(<TermsPage />);
+    const bannerEmphasis = screen.getByText('두잉 운영팀과 대구대학교 총동아리연합회가 함께 운영하는 서비스', {
+      selector: 'strong',
+    });
+
+    expect(bannerEmphasis.parentElement?.textContent).toBe(
+      '두잉은 두잉 운영팀과 대구대학교 총동아리연합회가 함께 운영하는 서비스입니다.',
+    );
+    expect(document.body.textContent).not.toContain('대구대학교 학생들이 운영하는 서비스');
+  });
+
+  it('1조가 등록 신청으로 받는 항목과, 신청자가 아닌 분의 정보는 신청자에게서 받는다는 점을 적는다', () => {
+    render(<TermsPage />);
+    const collected = within(articleOf('1. 수집하는 개인정보 항목'));
+
+    expect(
+      collected.getByText(
+        /^동아리 등록 신청: 동아리 정보·회칙, 신청자가 적은 회원 명단\(이름·학번·학과·전화번호, 임원은 직책 포함\)과 지도교수 정보\(이름·소속\)\. 단과대 동아리는 명단 대신 회원 수만 받으며 지도교수 정보는 선택입니다\. 신청자가 아닌 분의 정보는 신청자에게서 받습니다\.$/,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('2조가 등록 신청 심사와 결과 안내를 목적으로 적는다', () => {
+    render(<TermsPage />);
+    const purposes = within(articleOf('2. 개인정보의 수집·이용 목적'));
+
+    expect(
+      purposes.getByText(/^동아리 등록 신청 심사\(회원·임원·지도교수 요건 확인\)와 결과 안내, 동아리 등록·현황 확인을 위한 회원 명단의 학교 제출$/),
+    ).toBeInTheDocument();
+  });
+
+  it('3조가 명단·임원·지도교수 정보의 처리 후 45일 보관·파기, 남기는 동아리 기록, 백업 잔존을 한 줄로 적는다', () => {
+    render(<TermsPage />);
+    const retention = within(articleOf('3. 개인정보의 보유 및 이용 기간'));
+
+    expect(
+      retention.getByText(
+        /^동아리 등록 신청의 회원 명단·임원·지도교수 정보는 심사가 끝난 뒤\(승인·반려·취소\) 45일 동안 보관하고 파기합니다\. 동아리 정보·회칙·처리 결과·반려 사유·회원 수와 신청 기록\(신청자의 회원 식별번호, 신청 일시, 종교 동아리의 별도 동의 여부\)은 동아리 기록으로 계속 보관합니다\. 신청자의 이름·학번은 회원 탈퇴 시 첫 항목의 기간에 따라 파기합니다\. 파기 전에 만들어진 데이터베이스 백업에는 백업 생성 후 30일 동안 암호화된 상태로 남을 수 있습니다\.$/,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('7조가 신청 명단에 든 분의 수집 출처·목적 확인과 처리정지 요구권을 알린다', () => {
+    render(<TermsPage />);
+    const rights = within(articleOf('7. 정보주체의 권리·의무 및 행사방법'));
+
+    expect(
+      rights.getByText(
+        /^신청자가 제출한 명단에 포함된 분은 수집 출처와 처리 목적을 알려 달라고 하거나 처리정지·삭제를 요구할 수 있고, 동의한 경우 그 동의를 철회할 수 있습니다\.$/,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('11조가 총동아리연합회가 받은 개인정보 요청의 처리 방법을 적는다', () => {
+    render(<TermsPage />);
+    const officer = within(articleOf('11. 개인정보 보호책임자 및 문의'));
+
+    expect(
+      officer.getByText(
+        /^대구대학교 총동아리연합회가 받은 개인정보 요청은 운영팀에 전달되어 함께 처리합니다\. 빠른 처리를 위해 위 이메일로 보내 주세요\.$/,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('2조·4조가 명단의 처리 근거와, 총동아리연합회·대구대학교에 무엇을 왜 언제까지 제공하는지 적는다', () => {
+    render(<TermsPage />);
+    expect(within(articleOf('2. 개인정보의 수집·이용 목적')).getByText(/정당한 이익\(같은 항 제6호\)을 근거로 처리합니다/)).toBeInTheDocument();
+
+    const provision = within(articleOf('4. 개인정보의 제3자 제공'));
+    const recipients = provision.getAllByRole('listitem').map((item) => item.textContent ?? '');
+    expect(recipients.map((text) => text.split(/\(| — /)[0])).toEqual([
+      '대구대학교 총동아리연합회',
+      '대구대학교 총동아리연합회',
+      '대구대학교',
+      '대구대학교',
+    ]);
+    // 총동연·학교가 실제로 보는 항목이 빠지지 않는지 — 관리자 응답·시설 제출 CSV 열과 맞춘 값이다.
+    const requiredItems = [
+      ['전화번호와 임원 직책', '지도교수의 이름·소속'],
+      ['휴대전화번호', '마지막 로그인', '지원서 답변', '입금자명', '예금주명', '시설 예약', '문의·신고'],
+      ['대표 연락처', '사용 시설·일시'],
+      ['학년', '직책', '등록 신청 명단에 적힌 분의 이름·학번·학과·전화번호'],
+    ];
+    requiredItems.forEach((items, index) => items.forEach((item) => expect(recipients[index]).toContain(item)));
+    for (const text of recipients) {
+      expect(text).toMatch(/이용 목적: .+ \/ 제공 항목: .+ \/ 보유·이용 기간: .+/);
+    }
+    expect(provision.getByText(/종교 동아리의 등록 신청 명단은 신청자가 명단에 적힌 분마다 받은 별도 동의를 근거로 제공합니다/)).toBeInTheDocument();
+  });
+});
+
+// 카카오 로그인 연결은 선택 기능이지만, 받는 항목(회원번호·닉네임)은 켜기 전에 처리방침에 실려 있어야 한다.
+describe('TermsPage 카카오 로그인 연결 고지', () => {
+  it('카카오 로그인 연결의 수집 항목·목적·보유 기간을 적는다', () => {
+    render(<TermsPage />);
+
+    expect(
+      within(articleOf('1. 수집하는 개인정보 항목')).getByText(
+        '카카오 로그인(선택, 카카오 로그인을 시도한 경우): 카카오 회원번호, 카카오 닉네임 — 카카오로부터 받습니다. 회원번호는 계정에 연결한 경우에만 저장하고, 닉네임은 연결할 계정을 확인하는 화면에만 쓰고 서버에 저장하지 않습니다.',
+      ),
+    ).toBeInTheDocument();
+    // 서버는 연결을 끝내지 않은 사람의 회원번호·닉네임도 받는다 — 받는 범위를 연결한 회원으로 좁혀 적지 않는다.
+    expect(screen.queryByText(/연결한 회원에 한함/)).not.toBeInTheDocument();
+    expect(
+      within(articleOf('2. 개인정보의 수집·이용 목적')).getByText('카카오 계정을 이용한 로그인'),
+    ).toBeInTheDocument();
+    expect(
+      within(articleOf('3. 개인정보의 보유 및 이용 기간')).getByText(
+        '카카오 회원번호는 연결을 해제하거나 탈퇴하면 바로 지웁니다.',
       ),
     ).toBeInTheDocument();
   });

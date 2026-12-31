@@ -17,7 +17,7 @@ const CHIP_CLASS = 'shrink-0 break-keep rounded-full px-2 py-0.5 text-xs font-se
 const CONTACT_LINK_CLASS =
   'inline-flex min-h-11 items-center rounded text-xs font-medium text-ink hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink';
 
-/** 총동연 홈 자동 작업 — 업무에 닿는 스케줄 잡 5개의 상태. 경고가 있을 때만 배지와 두잉팀 연락 경로를 보인다. */
+/** 총동연 홈 자동 작업 — 업무에 닿는 스케줄 잡 6개의 상태. 경고가 있을 때만 배지와 두잉팀 연락 경로를 보인다. */
 export function AdminJobStatusCard() {
   const jobStatusesQuery = useAdminJobStatusesQuery();
   const jobStatuses = jobStatusesQuery.data;

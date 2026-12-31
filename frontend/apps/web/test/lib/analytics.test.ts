@@ -56,6 +56,7 @@ describe('PostHog 이벤트 레지스트리', () => {
         'club_favorited',
         'club_unfavorited',
         'inquiry_submitted',
+        'kakao_linked',
         'password_reset_completed',
         'recruitment_created',
         'user_logged_in',

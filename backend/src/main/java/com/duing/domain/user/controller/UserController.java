@@ -3,13 +3,16 @@ package com.duing.domain.user.controller;
 import com.duing.domain.user.api.UserApi;
 import com.duing.domain.user.controller.dto.request.ChangePasswordRequest;
 import com.duing.domain.user.controller.dto.request.ChangePhoneRequest;
+import com.duing.domain.user.controller.dto.request.LinkKakaoRequest;
 import com.duing.domain.user.controller.dto.request.StartPhoneChangeVerificationRequest;
 import com.duing.domain.user.controller.dto.request.UpdateProfileRequest;
+import com.duing.domain.user.controller.dto.response.KakaoLinkResponse;
 import com.duing.domain.user.controller.dto.response.MySessionResponse;
 import com.duing.domain.user.controller.dto.response.PhoneVerificationIssueResponse;
 import com.duing.domain.user.controller.dto.response.UserResponse;
 import com.duing.domain.user.exception.UserException;
 import com.duing.domain.user.service.AuthSessionService;
+import com.duing.domain.user.service.KakaoLinkService;
 import com.duing.domain.user.service.PhoneVerificationService;
 import com.duing.domain.user.service.UserService;
 import com.duing.domain.user.service.dto.query.PhoneVerificationIssueResult;
@@ -40,6 +43,7 @@ public class UserController implements UserApi {
     private final AuthSessionService authSessionService;
     private final PhoneVerificationService phoneVerificationService;
     private final WebAuthCookieService webAuthCookieService;
+    private final KakaoLinkService kakaoLinkService;
 
     @Override
     public ResponseEntity<ApiResponse<UserResponse>> getMe(@AuthenticationPrincipal UserPrincipal currentUser) {
@@ -65,6 +69,28 @@ public class UserController implements UserApi {
     ) {
         userService.changePassword(changePasswordRequest.toCommand(currentUser.id()));
         clearWebCookiesWhenCookieAuthenticated(httpServletRequest, httpServletResponse);
+        return ResponseEntity.noContent().build();
+    }
+
+    @Override
+    public ResponseEntity<Void> linkKakao(
+            @Valid @RequestBody LinkKakaoRequest linkKakaoRequest,
+            @AuthenticationPrincipal UserPrincipal currentUser
+    ) {
+        kakaoLinkService.link(linkKakaoRequest.toCommand(currentUser.id()));
+        return ResponseEntity.status(HttpStatus.CREATED).build();
+    }
+
+    @Override
+    public ResponseEntity<ApiResponse<KakaoLinkResponse>> getKakaoLink(
+            @AuthenticationPrincipal UserPrincipal currentUser) {
+        return ResponseEntity.ok(ApiResponse.success(
+                KakaoLinkResponse.from(kakaoLinkService.getLink(currentUser.id()))));
+    }
+
+    @Override
+    public ResponseEntity<Void> unlinkKakao(@AuthenticationPrincipal UserPrincipal currentUser) {
+        kakaoLinkService.unlink(currentUser.id());
         return ResponseEntity.noContent().build();
     }
 

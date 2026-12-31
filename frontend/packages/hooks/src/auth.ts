@@ -1,9 +1,12 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { selectIsAuthenticated, useAuthStore } from '@duing/stores';
 import type {
   ChangePasswordPayload,
   ChangePhonePayload,
   CompletePasswordResetPayload,
+  KakaoLinkStatus,
+  KakaoLoginPayload,
+  LinkKakaoPayload,
   LoginPayload,
   MySession,
   RequestPasswordResetPayload,
@@ -14,6 +17,7 @@ import type {
 } from '@duing/types';
 import { useApiClient } from './api-context';
 import { authQueryKeys } from './authQueryKeys';
+import { retryUnlessStatuses } from './retry';
 import { userQueryKeys } from './userQueryKeys';
 
 export function useSignupMutation() {
@@ -23,21 +27,80 @@ export function useSignupMutation() {
   });
 }
 
+// 로그인 응답으로 세션을 연다 — 학번 로그인과 카카오 로그인이 함께 쓴다.
+function openSession(queryClient: QueryClient, setSession: (user: User) => void, user: User): void {
+  // 로그인 페이지가 세션 보유 상태에서도 열리므로(사용자 전환), 이전 계정의 캐시가
+  // 새 계정 화면에 노출되지 않도록 로그아웃 경로들과 동일하게 비운 뒤 세션을 연다.
+  queryClient.clear();
+  // 로그인 응답의 user 는 /users/me 와 같은 서버 표현(UserResponse)이다 — 비운 자리에
+  // 심어 두면 로그인 직후 열리는 화면이 같은 정보를 다시 받아오지 않는다. 세션을 열기
+  // 전에 심어야 이미 마운트된 소비자가 활성화 전이에서 요청을 내지 않는다.
+  queryClient.setQueryData(userQueryKeys.me(), user);
+  setSession(user);
+}
+
 export function useLoginMutation() {
   const client = useApiClient();
   const setSession = useAuthStore((s) => s.setSession);
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: LoginPayload) => client.auth.login(payload),
-    onSuccess: (user) => {
-      // 로그인 페이지가 세션 보유 상태에서도 열리므로(사용자 전환), 이전 계정의 캐시가
-      // 새 계정 화면에 노출되지 않도록 로그아웃 경로들과 동일하게 비운 뒤 세션을 연다.
-      queryClient.clear();
-      // 로그인 응답의 user 는 /users/me 와 같은 서버 표현(UserResponse)이다 — 비운 자리에
-      // 심어 두면 로그인 직후 열리는 화면이 같은 정보를 다시 받아오지 않는다. 세션을 열기
-      // 전에 심어야 이미 마운트된 소비자가 활성화 전이에서 요청을 내지 않는다.
-      queryClient.setQueryData(userQueryKeys.me(), user);
-      setSession(user);
+    onSuccess: (user) => openSession(queryClient, setSession, user),
+  });
+}
+
+export function useKakaoLoginMutation() {
+  const client = useApiClient();
+  const setSession = useAuthStore((s) => s.setSession);
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: KakaoLoginPayload) => client.auth.kakaoLogin(payload),
+    onSuccess: (kakaoLoginResult) => {
+      // 연결되지 않은 카카오 계정이면 세션이 없다 — 연결 증표만 돌아온다.
+      if (kakaoLoginResult.linked && kakaoLoginResult.user !== null) {
+        openSession(queryClient, setSession, kakaoLoginResult.user);
+      }
+    },
+  });
+}
+
+export function useKakaoLinkTicketMutation() {
+  const client = useApiClient();
+  return useMutation({
+    mutationFn: (code: string) => client.auth.issueKakaoLinkTicket(code),
+  });
+}
+
+export function useKakaoLinkQuery() {
+  const client = useApiClient();
+  const isAuthenticated = useAuthStore(selectIsAuthenticated);
+  return useQuery<KakaoLinkStatus>({
+    queryKey: userQueryKeys.kakaoLink(),
+    queryFn: () => client.users.kakaoLink(),
+    enabled: isAuthenticated,
+  });
+}
+
+export function useLinkKakaoMutation() {
+  const client = useApiClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: LinkKakaoPayload) => client.users.linkKakao(payload),
+    // 실패해도 다시 읽는다 — 타임아웃·오프라인으로 끊긴 요청은 서버에서 연결됐을 수 있다.
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: userQueryKeys.kakaoLink() });
+    },
+  });
+}
+
+export function useUnlinkKakaoMutation() {
+  const client = useApiClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => client.users.unlinkKakao(),
+    // onSettled — 실패해도 다시 조회해 화면이 실제 상태를 따라가게 한다.
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: userQueryKeys.kakaoLink() });
     },
   });
 }
@@ -62,14 +125,17 @@ export function useLogout() {
  * 내 정보. 웹(SSR)에서는 이 결과의 어떤 값으로든(data·isLoading·isError·status …) 분기하는 렌더에 하이드레이션 게이트
  * (apps/web 의 useHydrated)를 둔다 — 셸의 부팅 세션 복원이 본문 하이드레이션 전에 이 조회를 등록하거나 끝내 첫 렌더가
  * 서버 HTML 과 갈린다(#1003·#1496).
+ *
+ * refetchOnWindowFocus — 다른 탭에서 내 정보를 고치고 돌아왔을 때 바로 따라가야 하는 화면만 'always' 로 켠다(앱 기본은 끔).
  */
-export function useMeQuery() {
+export function useMeQuery({ refetchOnWindowFocus = false }: { refetchOnWindowFocus?: false | 'always' } = {}) {
   const client = useApiClient();
   const isAuthenticated = useAuthStore(selectIsAuthenticated);
   return useQuery<User>({
     queryKey: userQueryKeys.me(),
     queryFn: () => client.users.me(),
     enabled: isAuthenticated,
+    refetchOnWindowFocus,
   });
 }
 
@@ -215,6 +281,8 @@ export function usePhoneVerificationStatusQuery(
       return phoneVerificationPollIntervalMs(query.state.dataUpdateCount + query.state.errorUpdateCount);
     },
     refetchIntervalInBackground: false,
+    // 503(호출 상한·네트워크 몫·벤더 한도 초과)은 1초 뒤 다시 불러도 결과가 같다 — 안내를 바로 띄우고 다음 폴링에 맡긴다.
+    retry: retryUnlessStatuses(503),
     staleTime: 0,
     gcTime: 0,
   });

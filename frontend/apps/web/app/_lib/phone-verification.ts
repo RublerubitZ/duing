@@ -53,6 +53,10 @@ export function mapPhoneChangeIssueError(error: unknown): string {
 export function mapStatusError(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.code === 'SMS_POLL_QUOTA_EXCEEDED') return '일시적으로 인증 확인이 제한됐어요. 잠시 후 다시 시도해주세요.';
+    if (error.code === 'SMS_POLL_NETWORK_QUOTA_EXCEEDED')
+      return '지금 쓰는 네트워크에서 오늘 확인할 수 있는 인증 횟수를 넘었어요. 모바일 데이터 등 다른 네트워크로 바꿔 다시 시도해주세요.';
+    if (error.code === 'SMS_VENDOR_QUOTA_EXCEEDED')
+      return '확인 서비스의 이용 한도를 넘어 지금은 인증 문자를 확인할 수 없어요. 잠시 후 다시 시도하고, 계속 안 되면 총동아리연합회에 문의해주세요.';
     if (error.code === 'PHONE_VERIFICATION_NOT_FOUND') return '인증 세션을 찾을 수 없어요. 다시 시작해주세요.';
     return error.message;
   }

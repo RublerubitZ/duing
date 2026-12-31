@@ -33,11 +33,14 @@ public record AdminClubSummaryQuery(
         Long undecidedApplicationCount,
         Long pendingJoinRequestCount,
         // signal 을 보낸 요청만 객체, 아니면 null(응답에 null 키 — 옛 백엔드의 "키 없음"과 구분된다). 동아리 신호 스펙 §6-1.
-        AdminClubSignalDetailQuery signalDetail
+        AdminClubSignalDetailQuery signalDetail,
+        // 학생 신청(club_registration 행)이면 신청 당시 회원 수, 총동연이 직접 만든 동아리는 null — 동아리 등록 신청 스펙 §7-2.
+        Integer registrationMemberCount
 ) {
     public AdminClubSummaryQuery withSignalDetail(AdminClubSignalDetailQuery nextSignalDetail) {
         return new AdminClubSummaryQuery(id, name, category, division, college, logoUrl, status, tags, leaderId, leaderName,
                 leaderStudentId, centralClub, facilitySecuredTimeTarget, rejectionReason, statusChangedAt,
-                statusChangedByName, pendingSince, undecidedApplicationCount, pendingJoinRequestCount, nextSignalDetail);
+                statusChangedByName, pendingSince, undecidedApplicationCount, pendingJoinRequestCount, nextSignalDetail,
+                registrationMemberCount);
     }
 }

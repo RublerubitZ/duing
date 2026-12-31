@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import com.duing.common.fixture.UserFixture;
 import com.duing.domain.clubmember.repository.ClubMemberRepository;
 import com.duing.domain.clubmember.service.ClubMemberCommandService;
+import com.duing.domain.clubregistration.service.ClubRegistrationService;
 import com.duing.domain.interview.service.InterviewAssignmentService;
 import com.duing.domain.joincode.service.JoinRequestService;
 import com.duing.domain.user.entity.College;
@@ -21,6 +22,7 @@ import com.duing.domain.user.exception.UserException;
 import com.duing.domain.user.profilecheck.service.ProfileCheckConfirmationRecorder;
 import com.duing.domain.user.repository.AdminUserActionLogRepository;
 import com.duing.domain.user.repository.UserRepository;
+import com.duing.domain.user.repository.UserSocialAccountRepository;
 import com.duing.domain.user.service.dto.command.ChangePhoneCommand;
 import com.duing.domain.user.service.dto.command.SignupCommand;
 import com.duing.global.auth.JwtTokenProvider;
@@ -52,6 +54,7 @@ class SignupPhoneChangeRaceGuardTest {
             mock(UnknownStudentLoginLock.class),
             mock(StepUpAttemptRateLimiter.class),
             mock(AuthSessionService.class),
+            mock(UserSocialAccountRepository.class),
             mock(ClubMemberRepository.class),
             mock(AdminUserActionLogRepository.class),
             phoneVerificationSessionManager,
@@ -61,7 +64,8 @@ class SignupPhoneChangeRaceGuardTest {
             mock(ClubMemberCommandService.class),
             mock(JoinRequestService.class),
             mock(InterviewAssignmentService.class),
-            mock(ProfileCheckConfirmationRecorder.class));
+            mock(ProfileCheckConfirmationRecorder.class),
+            mock(ClubRegistrationService.class));
 
     @Test
     @DisplayName("재검증을 함께 통과한 동시 가입이 학번 unique 인덱스에 걸리면 사전 검사와 같은 중복 계정 409 로 치환된다")

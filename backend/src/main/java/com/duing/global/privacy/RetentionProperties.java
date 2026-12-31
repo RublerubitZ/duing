@@ -13,7 +13,8 @@ import org.springframework.validation.annotation.Validated;
  *
  * <ul>
  *   <li>{@code window} — 회원 탈퇴(soft-delete) 후 PII 보관기간. 사용자 비식별화, soft-delete 지원서 답변 비우기,
- *       탈퇴 회원의 지원서 자유서술 답변·미제출 초안 파기, MO 인증 감사 이벤트 삭제에 쓴다.</li>
+ *       탈퇴 회원의 지원서 자유서술 답변·미제출 초안 파기, MO 인증 감사 이벤트 삭제,
+ *       탈퇴 회원의 시설 예약 대표 연락처 비우기에 쓴다.</li>
  *   <li>{@code applicationAnswerWindow} — 모집 마감({@code LEAST(closed_at::date, end_date)}) 후 지원서 자유서술
  *       답변·미제출 초안 보관기간. 개인정보 처리방침 3조 "모집 종료 후 6개월" 과 일치시킨다.</li>
  * </ul>

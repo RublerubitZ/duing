@@ -255,7 +255,7 @@ class FacilityAvailabilityPolicyTest {
     @Test
     @DisplayName("충돌 키 — 정규화 후 2개 이상 동아리가 공유하는 키만 모은다(빈 키 제외)")
     void collidingClubKeysCollectsSharedNormalizedKeys() {
-        when(clubRepository.findAllNames()).thenReturn(List.of("밴드부", "밴드부(중앙)", "고정관념", "  "));
+        when(clubRepository.findApprovedNames()).thenReturn(List.of("밴드부", "밴드부(중앙)", "고정관념", "  "));
 
         assertThat(policy.collidingClubKeys()).containsExactly("밴드부");
     }

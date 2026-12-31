@@ -97,7 +97,7 @@ export default function NotificationsPage() {
   const bucketed = groupByTimeBucket(allNotifications);
 
   const handleClick = (notification: Notification) => {
-    readMutation.mutate({ source: notification.source, id: notification.id });
+    readMutation.mutate({ source: notification.source, id: notification.id, type: notification.type });
     const destination = toLinkRoute(notification.linkUrl);
     if (destination) router.push(destination);
   };

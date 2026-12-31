@@ -153,7 +153,7 @@ public class GeneralApplicationService implements ApplicationService {
         // 운영진 접수 알림 — 리스너가 AFTER_COMMIT 에 돌아 롤백된 제출은 알리지 않는다.
         eventPublisher.publishEvent(new ApplicationSubmittedEvent(
                 savedApplicationId, recruitment.getId(), recruitment.getClub().getId(),
-                submitApplicationCommand.userId(), recruitment.getTitle()));
+                submitApplicationCommand.userId(), recruitment.getTitle(), LocalDate.now(clock)));
         return savedApplicationId;
     }
 

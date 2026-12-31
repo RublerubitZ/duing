@@ -12,6 +12,7 @@ import { useAuthStore } from '@duing/stores';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { ButtonSpinner } from '@/components/loading/Spinner';
 import { useToast } from '@/app/_components/toast/ToastProvider';
+import { KakaoUnlinkNotice } from '@/app/_components/KakaoUnlinkNotice';
 import { toRoute } from '@/app/_lib/route';
 
 type Props = { open: boolean; onClose: () => void };
@@ -117,6 +118,7 @@ export function PasswordChangeDialog({ open, onClose }: Props) {
               className="w-full rounded-lg border border-field px-3 py-2 text-sm text-ink-deep focus:border-ink focus:outline-none focus:ring-[3px] focus:ring-ink/15"
             />
           </label>
+          <KakaoUnlinkNotice audience="linked-only" />
           {error && <p role="alert" className="text-[12.5px] text-coral-deep">{error}</p>}
           <div className="flex justify-end gap-2 pt-1">
             <button

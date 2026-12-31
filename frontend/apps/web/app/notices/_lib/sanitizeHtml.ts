@@ -22,7 +22,8 @@ function ensureAnchorHook(): void {
   hookRegistered = true;
 }
 
-export function sanitizeNoticeHtml(html: string): string {
+/** images: false 면 img 도 지운다 — 승인 전 학생이 적은 글처럼 외부 이미지가 열람자 브라우저의 요청을 부르면 안 되는 곳에 쓴다. */
+export function sanitizeNoticeHtml(html: string, { images = true }: { images?: boolean } = {}): string {
   // 브라우저 전용이다. window 없이 로드된 dompurify 는 sanitize/addHook 이 아예 없으므로(isSupported=false)
   // 어차피 TypeError 로 죽지만, 원인을 읽을 수 있게 먼저 던진다. 빈 문자열로 눙치지 않는 이유는
   // ① SSR 이 빈 본문을 내보내 SEO 이득이 0 이 되고 ② React 는 hydration 불일치를 반드시 되돌린다고
@@ -34,5 +35,10 @@ export function sanitizeNoticeHtml(html: string): string {
     );
   }
   ensureAnchorHook();
-  return DOMPurify.sanitize(html, { ALLOWED_TAGS, ALLOWED_ATTR, ALLOWED_URI_REGEXP });
+  return DOMPurify.sanitize(html, {
+    ALLOWED_TAGS,
+    ALLOWED_ATTR,
+    ALLOWED_URI_REGEXP,
+    ...(images ? {} : { FORBID_TAGS: ['img'] }),
+  });
 }

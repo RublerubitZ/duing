@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeAll, afterAll, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeAll, beforeEach, afterAll, afterEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -382,7 +382,17 @@ describe('PasswordChangeDialog', () => {
 });
 
 describe('WithdrawAccountDialog', () => {
-  it('탈퇴에 성공하면 세션을 정리하고 홈으로 보낸다', async () => {
+  const operatorKeys = ['duing:manage:last-club', 'duing:recruitment-draft:7:1'];
+  const remainingOperatorKeys = () =>
+    operatorKeys.filter((operatorKey) => window.localStorage.getItem(operatorKey) !== null);
+  beforeEach(() => {
+    for (const operatorKey of operatorKeys) window.localStorage.setItem(operatorKey, '1');
+  });
+  afterEach(() => {
+    for (const operatorKey of operatorKeys) window.localStorage.removeItem(operatorKey);
+  });
+
+  it('탈퇴에 성공하면 세션과 운영진의 모집 임시저장·마지막 동아리를 정리하고 홈으로 보낸다', async () => {
     server.use(http.delete(`${BASE}/users/me`, ok204));
     useAuthStore.setState({ status: 'authenticated' });
     const user = userEvent.setup();
@@ -392,6 +402,7 @@ describe('WithdrawAccountDialog', () => {
 
     await waitFor(() => expect(replaceSpy).toHaveBeenCalledWith('/'));
     expect(useAuthStore.getState().status).toBe('unauthenticated');
+    expect(remainingOperatorKeys()).toEqual([]);
   });
 
   it('저장소 정리가 실패해도 안내 토스트를 띄우고 홈으로 보낸다', async () => {
@@ -408,7 +419,7 @@ describe('WithdrawAccountDialog', () => {
     expect(useAuthStore.getState().status).toBe('unauthenticated');
   });
 
-  it('회장이라 탈퇴할 수 없으면(409) 사유를 보여주고 이동하지 않는다', async () => {
+  it('회장이라 탈퇴할 수 없으면(409) 사유를 보여주고 이동하지 않으며 모집 임시저장도 남긴다', async () => {
     server.use(
       http.delete(`${BASE}/users/me`, () =>
         HttpResponse.json(
@@ -425,6 +436,7 @@ describe('WithdrawAccountDialog', () => {
     expect(await screen.findByText(/회장직을 인계/)).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent(/회장직을 인계/);
     expect(replaceSpy).not.toHaveBeenCalled();
+    expect(remainingOperatorKeys()).toEqual(operatorKeys);
   });
 
   it('탈퇴 요청이 진행 중이면 보조기술에 "회원 탈퇴 중" 상태를 알린다', async () => {

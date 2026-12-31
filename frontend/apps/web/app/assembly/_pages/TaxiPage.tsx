@@ -10,7 +10,7 @@ import {
 } from '@duing/hooks';
 import type { TaxiPot, TaxiPotSort } from '@duing/types';
 
-import { runAfterOverlayTraversal } from '@/app/apply/[recruitmentId]/_lib/afterOverlayTraversal';
+import { runAfterOverlayTraversal } from '@/app/_lib/afterOverlayTraversal';
 import { hasPendingSelfTraversal } from '@/app/_lib/backDismiss';
 import { cn } from '@/app/_lib/cn';
 import { ListRowsSkeleton } from '@/components/loading/Skeleton';

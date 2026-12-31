@@ -5,6 +5,7 @@
 프론트(Vercel)·DB(Supabase prod)·스토리지(R2)·메일(Resend 주 발송 + Brevo SMTP 폴백)은 외부 매니지드 서비스다.
 외부 가용성 감시·장애 알림·대응 런북은 [`UPTIME.md`](./UPTIME.md), DB 백업·복원(RTO/RPO 포함)은 [`DB-RESTORE.md`](./DB-RESTORE.md),
 공격·트래픽 폭증 때 Cloudflare 프록시를 다시 켜는 비상 모드와 되돌리기는 [`EDGE-EMERGENCY.md`](./EDGE-EMERGENCY.md) 참조.
+동아리 등록 신청 명단에 든 분의 요청(출처 확인·처리정지)과 롤백 때 명단 수동 파기는 [`PRIVACY-REQUESTS.md`](./PRIVACY-REQUESTS.md) 참조.
 
 ## 사전 준비 (1회)
 
@@ -40,6 +41,8 @@ cp .env.example .env   # backend 에서 가져온 .env.example 복사 → DB/JWT
 - `AUTH_HINT_COOKIE_DOMAIN=.duings.com`(`.env.example` 는 빈 값이니 새 서버에도 이 값을 넣는다) — #1350 부터 운영 힌트 Cookie Domain 은 코드 상수라 앱이 이 값을 쓰지 않는다. 그러나 #1350 이전 이미지는 이 값을 기본값 없이 읽고 정확히 `.duings.com` 인지 검사하므로, 줄이 없거나 값이 다르면 그 이미지로의 롤백(같은 `.env` 를 쓰는 자동 롤백 포함)이 기동에 실패한다. **지우거나 바꾸지 않는다**
 - `SENTRY_DSN=...`(운영 필수 — 빈 값이면 Sentry 비활성)
 - `DUING_FRONTEND_REVALIDATE_SECRET=...`(동아리 탐색 정각·상세 변경 시·매일 00:05 재생성 트리거, 32바이트 이상 — Vercel `REVALIDATE_SECRET` 과 같은 값. 비우면 트리거만 꺼지고 부팅은 정상)
+- `CLUB_REGISTRATION_ENC_KEY=...`(동아리 등록 신청 명단·지도교수 암호화 키, `openssl rand -base64 32` — 비거나 32바이트가 아니면 백엔드가 기동에 실패한다 — CD 는 `FEE_ACCOUNT_ENC_KEY` 와 함께 설정 교체 전에 검사해 멈춘다. `FEE_ACCOUNT_ENC_KEY` 와 다른 값. 바꾸거나 잃으면 저장된 명단을 풀 수 없으니 **바꾸지 않는다**. 서버를 잃으면 `.env` 도 함께 사라지므로 이 키와 `FEE_ACCOUNT_ENC_KEY` 의 사본을 서버 밖에 하나 두되, DB 백업(R2)과 같은 곳에는 두지 않는다)
+- `KAKAO_PROVIDER`·`KAKAO_REST_API_KEY`·`KAKAO_CLIENT_SECRET`·`KAKAO_REDIRECT_URI`·`KAKAO_LINK_TICKET_SECRET`(카카오 로그인, 선택 — 비우면 꺼진 채로 기동한다. 아래 "카카오 로그인 — 켜기·끄기·롤백 때")
 - `DB_POOL_MAX_SIZE=10`(**10 을 넘기지 말 것** — Supabase 세션 풀러 한도 15 에서 백업·관리도구 몫 5 를 남긴다. 15 로 올리면 04:15 백업이 실패한다, 2026-09-20 실사고)
 - `BACKEND_IMAGE=ghcr.io/rublerubitz/duing-backend:<tag>`
 
@@ -132,7 +135,7 @@ UPDATE bank_matching_setting SET last_synced_at = NULL WHERE club_id = <club_id>
 할 일·손으로 다시 볼 명령은 [`UPTIME.md`](./UPTIME.md#배포-직후-확인) 의 '배포 직후 확인' 에 있다. 실패해도 워크플로는 되돌리지 않는다.
 
 main push·`BACKEND_IMAGE` 롤백·배포 재실행은 매일 잡 시각을 피한다 — 23:55\~00:03(00:01 `AdminPendingSnapshotJob`, 놓친 날은 처리 대기
-추이에 '기록 없음'), 00:35\~00:45(00:40 `RecruitmentAutoCloseJob`), 04:35\~04:45(04:40 `FederationInquiryPurgeJob`), 09:25\~09:35(09:30
+추이에 '기록 없음'), 00:35\~00:45(00:40 `RecruitmentAutoCloseJob`), 04:35\~04:50(04:40 `FederationInquiryPurgeJob`·04:45 `ClubRegistrationPurgeJob`), 09:25\~09:35(09:30
 `ApplicationPendingReminderJob`). 매일 잡 시각에 컨테이너가 내려가 있으면 그날 실행은 건너뛴다(기동할 때 따라잡지 않는다). 건너뛴 날은 예정 시각 2시간 뒤부터 다음
 실행까지 총동연 홈 '자동 작업' 카드에 '늦음'이 켜진다(판정은 마지막 기록 뒤 26시간) — 그래서 배포 직후 카드의 '정상'은 그날 잡이 돌았다는
 뜻이 아니다. 도는 중에 내려가면 정상 종료가 진행 중인 잡을 최대 30초 기다려 대개 끝까지 돌고, 그보다 길게 도는 실행은 '실패'로 남거나
@@ -143,6 +146,75 @@ push 한다 — `gh run list --workflow backup.yml --event schedule --limit 1 --
 늦은 예약 실행은 따로 돈다 — 배포와 겹칠 수 있으니 push 직전에 진행 중인 백업 실행이 없는지 다시 보고(겹쳐서 자동 롤백되면 백업이 끝난 뒤 배포를 다시 돌린다 — re-run 해도 되는지는 [UPTIME.md](./UPTIME.md#caddy-롤백-증상별) 에서 잡 로그의 끝 줄로 가른다), 같은 날 돌면 그날 폴더를 덮어써 수동 백업이 뜬 마이그레이션 직전 스냅샷이 사라진다(앞선 날짜 폴더는 건드리지 않는다). 되돌릴 수 없는
 마이그레이션(컬럼 DROP·백필)이면 예약 실행을 기다리거나, 수동 백업의 스냅샷을 먼저 내려받아 둔다(DB-RESTORE.md '표준 복원 절차'의 2번). Flyway 에 잠금 대기 제한이 없어 백업 등 다른 세션이
 테이블을 잡고 있으면 마이그레이션이 기다리다 헬스 체크(약 100초)를 넘겨 자동 롤백된다.
+
+### 카카오 로그인 — 켜기·끄기·롤백 때
+
+기본은 꺼져 있다. 켜기 전에 카카오 콘솔에서 아래를 준비한다.
+
+- 동의 항목에서 닉네임(`profile_nickname`)을 켠다 — 꺼 두면 닉네임이 오지 않아, 연결 전 확인 안내가 "카카오 계정 '○○'을(를) 연결합니다." 대신 닉네임 없는 일반 문구("지금 이 브라우저에 로그인된 카카오 계정이 연결됩니다.")로 나간다(처리방침은 닉네임을 받는다고 적는다).
+- Redirect URI 에 `https://duings.com/login/kakao/callback` 을 등록한다(아래 표의 `KAKAO_REDIRECT_URI` 와 같은 값).
+- Client Secret 을 발급하고 '사용함' 상태로 둔다.
+
+켜려면 운영 `.env` 에 다섯 값을 넣고 백엔드를 다시 띄운다.
+
+| 변수 | 값 |
+|---|---|
+| `KAKAO_PROVIDER` | `kakao` |
+| `KAKAO_REST_API_KEY` | 카카오 콘솔의 REST API 키 |
+| `KAKAO_CLIENT_SECRET` | 카카오 콘솔의 Client Secret('사용함' 상태) |
+| `KAKAO_REDIRECT_URI` | `https://duings.com/login/kakao/callback` |
+| `KAKAO_LINK_TICKET_SECRET` | `openssl rand -base64 48` 로 만든 값. `JWT_SECRET`·`AUTH_HINT_SECRET` 과 달라야 한다 |
+
+- 값이 비거나 잘못되면 기동은 하되 카카오 로그인만 꺼지고 기동 로그에 `[카카오 로그인] 설정 오류` ERROR 가 남는다. 배포 뒤 이 로그가 없는지 본다. 예외로 `KAKAO_LINK_TICKET_SECRET` 에 테스트·CI 에 공개된 더미 값을 넣으면 카카오 로그인을 켜지 않았어도 운영 기동 자체가 실패한다(`JWT_SECRET`·`AUTH_HINT_SECRET` 등 다른 시크릿과 같은 운영 더미 시크릿 가드).
+- 서버의 `KAKAO_REDIRECT_URI`, 카카오 콘솔의 Redirect URI, 프론트가 만드는 주소(`<사이트 주소>/login/kakao/callback`) 세 값이 같아야 한다.
+- 프론트는 Vercel 운영 환경의 `NEXT_PUBLIC_KAKAO_REST_API_KEY` 로 켠다. 값을 바꾼 뒤에는 직접 Redeploy 한다.
+- 켠 뒤 확인은 총동연 관리자가 아닌 계정으로 한다 — 관리자 계정은 카카오 로그인·연결이 403(`KAKAO_ADMIN_NOT_ALLOWED`)으로 막혀 있다.
+- 켜는 순서는 서버 먼저다: 서버 `.env` 에 값을 넣고 재기동 → 기동 로그에 `[카카오 로그인] 설정 오류` 가 없고 `[카카오 로그인] 활성.` 이 찍힌 것을 본 뒤 → Vercel 값을 넣고 Redeploy. 반대로 하면 버튼은 보이는데 "지금은 카카오 로그인을 쓸 수 없습니다." 가 뜬다.
+- 끄는 순서는 프론트 먼저다: Vercel 값을 비우고 Redeploy → 서버 `KAKAO_PROVIDER` 를 비우고 재기동.
+- 끈 동안에는 회원이 연결을 해제할 화면이 없어(프론트가 카카오 관련 화면 요소를 모두 숨긴다) 카카오 회원번호가 DB 에 남는다. 다시 켤 계획 없이 오래 끌 거면 두 쪽을 다 끈 뒤 아래로 모든 연결을 해제한다(다시 켜면 회원이 설정에서 다시 연결한다).
+
+  ```sql
+  -- 모든 카카오 연결 해제 — 앱의 연결 해제와 같다(행은 남기고 deleted_at 을 채우며 회원번호를 지운다).
+  UPDATE user_social_account
+     SET deleted_at = NOW(), provider_user_id = NULL
+   WHERE provider = 'KAKAO'
+     AND deleted_at IS NULL;
+  ```
+
+- 카카오는 180일 동안 설정 변경도 API 호출도 없는 앱의 호출을 막는다(`KOE130`). 오래 꺼 뒀다가 켤 때는 콘솔에서 앱 상태를 먼저 본다.
+- 저장하는 개인정보는 카카오 회원번호 하나다(`user_social_account.provider_user_id`). 연결 해제·비밀번호 변경·재설정·탈퇴 때 NULL 로 지워지고, 행(회원 id·제공자·시각)은 남는다. 닉네임은 서버에 저장하지 않는다.
+
+#### 백엔드를 이전 이미지로 되돌렸을 때
+
+이전 이미지에는 카카오 연결 해제 처리가 없다. 되돌린 동안 탈퇴하거나 비밀번호를 바꾼 회원의 연결이 남으므로, 새 이미지를 다시 올린 뒤 아래를 실행한다. 실행하지 않으면 탈퇴한 회원의 카카오 계정은 설정 화면에서 다른 계정에 연결할 때 "이미 다른 계정에 연결"로 거절된다(로그인 화면 경로만 남은 행을 스스로 치운다).
+
+```sql
+-- 탈퇴한 회원의 연결 해제
+UPDATE user_social_account account
+   SET deleted_at = NOW(), provider_user_id = NULL
+  FROM users member
+ WHERE member.id = account.user_id
+   AND member.deleted_at IS NOT NULL
+   AND account.deleted_at IS NULL;
+
+-- 연결한 뒤 비밀번호(또는 전화번호)를 바꾼 회원의 연결 해제.
+-- 인증 이벤트 SESSIONS_REVOKED 는 비밀번호 변경·재설정·전화번호 변경·탈퇴 때마다 한 줄 남는다(그때 살아 있는 세션이
+-- 없어도 남고, 90일 보관한다). 세션 테이블(auth_session)로 찾으면 로그아웃 상태에서 재설정한 회원이 빠진다.
+-- 전화번호만 바꾼 회원도 걸린다 — 과하게 잡는 쪽으로 틀린다(해제된 회원은 다시 연결하면 된다).
+UPDATE user_social_account account
+   SET deleted_at = NOW(), provider_user_id = NULL
+ WHERE account.deleted_at IS NULL
+   AND EXISTS (SELECT 1 FROM auth_event revoked
+                WHERE revoked.user_id = account.user_id
+                  AND revoked.event_type = 'SESSIONS_REVOKED'
+                  AND revoked.created_at > account.created_at);
+```
+
+둘째 UPDATE 를 되돌린 동안의 변경으로만 좁히려면 EXISTS 안에 `AND revoked.created_at >= '<롤백 시각>'` 을 더한다 — 그 전의 비밀번호 변경·재설정·탈퇴는 새 이미지가 이미 해제했다. `<롤백 시각>` 은 아래 '로고 썸네일 롤백 뒤 정리' 절과 같이 이전 이미지 컨테이너의 기동 시각(UTC)이다(`auth_event.created_at` 도 naive `TIMESTAMP` 에 JVM `TZ=UTC` 벽시계로 기록된다).
+
+되돌린 기간이 90일을 넘었으면 이벤트가 지워졌을 수 있다 — 그때는 연결을 모두 해제하고(`WHERE deleted_at IS NULL` 만 남긴다) 다시 연결하도록 안내한다.
+
+되돌린 동안에는 프론트의 카카오 요청이 404 를 받는다. Vercel 값을 비우고 Redeploy 해 버튼을 내린다.
 
 ### 내 동아리 일정·모집 마감 기록 — 롤백 때 (#1810·V141 이후 이미지에서 이전 이미지로 되돌릴 때)
 
@@ -184,6 +256,38 @@ V141(`recruitment.closed_via`·`closed_by`, #1812)은 비워 둘 수 있는 두 
   둘 다 되돌린 동안은 상한이 2000 이라 지원자가 301~2000자 임시저장본을 만들 수 있다 — 다시 올리기 직전과
   백엔드 배포 직후에 #1855 PR 본문의 게이트 SQL 1번(아직 받는 모집 — 시작 전 포함 — 의 300자 넘는 임시저장본)을 돌려, 0 이 아니면 그 지원자가 '줄여 달라'는 안내를 보게 됨을 알고 낸다.
 - 배포 직후 열려 있던 옛 탭은 새로고침 전까지 같은 증상을 보인다(되돌릴 일 아님).
+
+### 동아리 등록 신청 — 롤백 때 (V142 이후 이미지·프론트에서 이전으로 되돌릴 때)
+
+V142(`club_registration`)는 새 테이블만 만들어 옛 이미지도 그대로 뜬다. V143(명단 열람 기록)은 허용 값 하나를 더할 뿐이고, 옛 이미지의 조회는 아는 종류만 골라 읽어 영향이 없으므로 그대로 둔다. V144(종교 동아리 별도 동의 기록)도 기본값이 있는 칸 하나를 더할 뿐이라 그대로 둔다.
+알림 종류 3개는 다르다 — #1873 이 없는 이미지(2026-12-14 릴리스 `fb9b01a23` 포함)로 되돌리면 등록 신청 알림을 받은 총동연·신청자의 **알림 목록이 오류**가 난다.
+백엔드를 되돌린 직후 운영 DB 에서 아래 SQL 로 그 알림을 지운다(알림만 사라지고 신청 자료는 남는다). #1873 이 든 이미지로 되돌리면 지우지 않는다.
+
+```sql
+DELETE FROM notification WHERE type LIKE 'CLUB\_REGISTRATION%' RETURNING id, type;
+```
+
+- **순서**: 프론트를 먼저, 바로 이어서 백엔드(신청 화면이 없는 API 는 무해하고, API 없는 화면은 404 다).
+- **되돌린 동안**:
+  - 명단 파기 잡이 멈춘다 — 하루를 넘기면 [PRIVACY-REQUESTS.md](./PRIVACY-REQUESTS.md) '3. 롤백 때' 의 낡은 심사 시각 비우기 SQL 과 수동 파기 SQL 을 그 순서로 매일 돌린다.
+  - 총동연 목록에서 학생 신청을 신청 자료 없이 바로 승인할 수 있다 — 되돌린 동안은 승인·반려를 미루도록 총동연에 알린다.
+  - 승인 대기 학생 신청자의 탈퇴가 다시 막힌다(옛 회장 검사) — 되돌린 동안만이라 받아들인다.
+  - 시설 예약이 일부 막힐 수 있다 — 옛 이미지는 승인 대기·반려 동아리의 이름까지 이름 충돌로 센다. 운영 중인 동아리와 끝의 괄호·띄어쓰기·대소문자만 다른 이름('밴드부'와 '밴드부(중앙)' 등)의 신청이 남아 있는지 총동연 목록의 승인 대기·반려 동아리에서 찾는다(신청을 반려해도 풀리지 않는다). 겹치면 그 동아리 예약은 이렇게 처리한다:
+    - 이미 승인한 예약: 자동 확정되지 않으니, 학교에 반영된 것을 확인하고 '수동 확정'한다. 자동 확정은 이번 달과 다음 달 예약만 보므로, 달을 넘겨 남은 예약은 다시 올린 뒤에도 수동 확정한다.
+    - 학교에 아직 반영되지 않은 신청: 평소대로 승인한다(미루면 학교 제출이 늦어진다).
+    - 학교가 먼저 반영해 승인이 409 로 막히는 신청: 거절하지 말고 다시 올릴 때까지 둔다.
+    - 겹친 동아리가 '기본 확보 시간 대상'이면 그 확보 시간이 다른 동아리의 신청·승인까지 막는다 — 다시 올리면 풀린다.
+  - 되돌린 동안 승인·반려된 신청은 신청자에게 승인·반려 알림이 가지 않는다. 다시 올린 뒤 심사 시각 채우기 SQL 로 채워도 알림은 만들어지지 않는다(받아들인다 — 필요하면 총동연이 따로 알린다).
+- **다시 앞으로 낼 때**: 백엔드를 먼저 올리고 바로 아래 '다시 올린 직후'의 SQL 두 개를 돌린 뒤, Vercel 프로젝트 개요의 운영 배포 칸 Manage 에서 빌드가 끝난(Ready) 가장 새 main 배포를 직접 Promote 한다 — 되돌린 뒤에는 main 에 push 해도 프론트 새 배포가 운영 도메인에 붙지 않는다(대상을 고르는 법은 위 '내 동아리 일정·모집 마감 기록 — 롤백 때' 절과 같다).
+- **다시 올린 직후**: 첫 04:45 KST 잡 실행 전에 [PRIVACY-REQUESTS.md](./PRIVACY-REQUESTS.md) '3. 롤백 때' 의 낡은 심사 시각 비우기 SQL, 이어서 심사 시각 채우기 SQL 을 한 번씩 돌린다(반려 뒤 다시 대기가 된 신청에 남은 옛 반려 시각을 지워 다시 심사된 날부터 45일을 세게, 되돌린 동안 승인·반려된 신청이 파기 대상에 들게).
+- **이 기능이 처음 나가는 배포 때**: Deploy Backend 성공을 바로 확인한다. 백엔드가 자동 롤백돼 못 올리면 프론트도 되돌린다(옛 백엔드 + 새 프론트면 진입점은 보이는데 신청 화면이 열리지 않는다).
+
+### 회비 매칭 내역 — 롤백 때 보이는 것 (#1923 이후 이미지에서 이전 이미지로 되돌릴 때)
+
+운영진 회비 '거래' 탭의 매칭 내역은 프론트(#1924)가 자동 매칭과 수동 매칭을 한 번에 요청하고, 백엔드(#1923)가 둘을 한 목록으로 준다. 이전 백엔드는 상태를 하나만
+받아 **앞의 자동 매칭만 돌려준다 — 오류 없이 수동 매칭이 목록과 건수에서 빠진다.** 조회만 그렇고 납부·매칭 기록은 그대로다. 백엔드를 되돌릴 때
+프론트를 릴리스 직전 배포(#1924 가 없는 배포)로 먼저 되돌리면 이 증상도 없다. 백엔드만 되돌린 상태라면 운영진에게 매칭 내역이 덜 보인다고 알리고,
+새 이미지를 다시 올리면 따로 할 일 없이 돌아온다. 프론트가 먼저 뜬 릴리스 직후에도 백엔드가 뜰 때까지 같다.
 
 ### 운영 중단 동아리 미결 정리 — 롤백 때 보이는 것 (V138 이후 이미지에서 이전 이미지로 되돌릴 때)
 

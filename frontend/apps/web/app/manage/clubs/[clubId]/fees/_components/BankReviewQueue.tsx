@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 
 import { ApiError } from '@duing/api';
 import {
@@ -10,7 +10,7 @@ import {
   useIgnoreTransactionMutation,
   useUnmatchTransactionMutation,
 } from '@duing/hooks';
-import type { BankTransaction, MatchCandidate } from '@duing/types';
+import type { BankTransaction, MatchCandidate, MatchStatus } from '@duing/types';
 
 import { useToast } from '@/app/_components/toast/ToastProvider';
 
@@ -21,6 +21,8 @@ import { formatWon } from '@/app/_lib/feeLabels';
 import { ManualMatchDialog } from './ManualMatchDialog';
 import { LoadingGate } from '@/components/loading/LoadingGate';
 import { ButtonSpinner } from '@/components/loading/Spinner';
+import { Pagination } from '@/components/Pagination';
+import { scrollToPaginatedListStart } from '@/app/_lib/paginationScroll';
 
 type BankReviewQueueProps = {
   clubId: number;
@@ -32,7 +34,8 @@ function normalizeName(name: string): string {
 }
 
 // 입금자명이 있고(NH/우리는 비어 있음) 매칭 부원명과 다르면 오매칭 가능성 → 총무가 확인하도록 경고를 띄운다.
-// 입금자명이 없으면 대조할 대상이 없어 경고하지 않는다(대리 입금처럼 다른 게 정상인 경우도 있어 매칭 로직은 그대로다).
+// 입금자명이 없으면 대조할 대상이 없어 경고하지 않는다. 대리 입금처럼 다른 게 정상인 경우도 있어 승인은 막지 않는다
+// (자동매칭은 KB 입금이면 이름이 같을 때만 된다).
 function hasNameMismatch(counterparty: string | null, matchedMemberName: string | null): boolean {
   if (!counterparty || !matchedMemberName) return false;
   return normalizeName(counterparty) !== normalizeName(matchedMemberName);
@@ -50,81 +53,114 @@ function mutationErrorMessage(error: unknown, fallback: string): string {
   return fallback;
 }
 
+// 자동·수동 매칭을 한 번에 조회해 '매칭 내역' 한 목록으로 보여준다.
+const MATCHED_STATUSES: MatchStatus[] = ['AUTO_MATCHED', 'MANUAL_MATCHED'];
+
 export function BankReviewQueue({ clubId }: BankReviewQueueProps) {
-  const {
-    data: pendingPage,
-    isLoading: isPendingLoading,
-    isError: isPendingError,
-  } = useBankTransactionsQuery(clubId, { status: 'PENDING' });
-  const {
-    data: autoMatchedPage,
-    isLoading: isAutoMatchedLoading,
-    isError: isAutoMatchedError,
-  } = useBankTransactionsQuery(clubId, { status: 'AUTO_MATCHED' });
-  const {
-    data: manualMatchedPage,
-    isLoading: isManualMatchedLoading,
-    isError: isManualMatchedError,
-  } = useBankTransactionsQuery(clubId, { status: 'MANUAL_MATCHED' });
-
-  const pendingTransactions = pendingPage?.content ?? [];
-
-  // 매칭 상태 필터가 단일 값이라 자동/수동 매칭을 각각 조회한 뒤 합쳐 하나의 '매칭 내역' 목록으로 보여준다.
-  const isMatchedLoading = isAutoMatchedLoading || isManualMatchedLoading;
-  const isMatchedError = isAutoMatchedError || isManualMatchedError;
-  const matchedTransactions = [
-    ...(autoMatchedPage?.content ?? []),
-    ...(manualMatchedPage?.content ?? []),
-  ].sort((first, second) => second.transactionAt.localeCompare(first.transactionAt));
-
   return (
     <div className="space-y-8">
-      <section className="space-y-3">
-        <h2 className="text-sm font-bold text-ink">검토 대기</h2>
-        {isPendingLoading ? (
-          <LoadingGate label="검토 대기 거래 불러오는 중" className="min-h-0 py-8" />
-        ) : isPendingError ? (
-          <QueryErrorCard />
-        ) : pendingTransactions.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-line px-6 py-10 text-center">
-            <p className="text-sm text-charcoal-2">검토할 입금 거래가 없습니다.</p>
-          </div>
-        ) : (
-          <ul className="space-y-3">
-            {pendingTransactions.map((transaction) => (
-              <PendingTransactionCard
-                key={transaction.id}
-                clubId={clubId}
-                transaction={transaction}
-              />
-            ))}
-          </ul>
+      <TransactionSection
+        clubId={clubId}
+        status="PENDING"
+        title="검토 대기"
+        emptyMessage="검토할 입금 거래가 없습니다."
+        notice={
+          <p className="break-keep text-xs text-charcoal-3">
+            청구에 이미 &lsquo;납부 기록&rsquo;을 남긴 입금이면 승인·매칭하지 말고 &lsquo;무시&rsquo;를 눌러 주세요. 승인·매칭하면 다른 청구까지 납부 처리될 수 있어요.
+          </p>
+        }
+        renderTransaction={(transaction) => (
+          <PendingTransactionCard key={transaction.id} clubId={clubId} transaction={transaction} />
         )}
-      </section>
-
-      <section className="space-y-3">
-        <h2 className="text-sm font-bold text-ink">매칭 내역</h2>
-        {isMatchedLoading ? (
-          <LoadingGate label="매칭 내역 불러오는 중" className="min-h-0 py-8" />
-        ) : isMatchedError ? (
-          <QueryErrorCard />
-        ) : matchedTransactions.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-line px-6 py-10 text-center">
-            <p className="text-sm text-charcoal-2">매칭된 거래가 없습니다.</p>
-          </div>
-        ) : (
-          <ul className="space-y-3">
-            {matchedTransactions.map((transaction) => (
-              <MatchedTransactionRow
-                key={transaction.id}
-                clubId={clubId}
-                transaction={transaction}
-              />
-            ))}
-          </ul>
+      />
+      <TransactionSection
+        clubId={clubId}
+        status={MATCHED_STATUSES}
+        title="매칭 내역"
+        emptyMessage="매칭된 거래가 없습니다."
+        renderTransaction={(transaction) => (
+          <MatchedTransactionRow key={transaction.id} clubId={clubId} transaction={transaction} />
         )}
-      </section>
+      />
     </div>
+  );
+}
+
+type TransactionSectionProps = {
+  clubId: number;
+  status: MatchStatus | MatchStatus[];
+  title: string;
+  emptyMessage: string;
+  notice?: ReactNode;
+  renderTransaction: (transaction: BankTransaction) => ReactNode;
+};
+
+function TransactionSection({ clubId, status, title, emptyMessage, notice, renderTransaction }: TransactionSectionProps) {
+  const [page, setPage] = useState(0);
+  const {
+    data: transactionPage,
+    isError,
+    fetchStatus,
+  } = useBankTransactionsQuery(clubId, { status, page });
+
+  // 승인·무시·매칭취소로 지금 페이지가 범위 밖이 되면 마지막 유효 페이지로 옮긴다(청구 목록 BillList 와 같은 보정).
+  // 다시 받는 중에는 판단하지 않는다 — 무효 표시된 옛 캐시는 지난 totalPages 를 들고 있다.
+  const loadedTotalPages = fetchStatus === 'idle' ? transactionPage?.totalPages : undefined;
+  useEffect(() => {
+    if (loadedTotalPages === undefined) return;
+    const lastPage = Math.max(0, loadedTotalPages - 1);
+    if (page > lastPage) setPage(lastPage);
+  }, [loadedTotalPages, page]);
+
+  const isEmpty = !transactionPage?.content.length;
+
+  return (
+    <section data-pagination-anchor="" className="space-y-3 scroll-mt-16 md:scroll-mt-6">
+      <h2 className="text-sm font-bold text-ink">{title}</h2>
+      {/* 다시 받기만 실패했으면 받아 둔 목록을 둔다 — 열려 있던 확인 창이 함께 사라지지 않게. */}
+      {isError && isEmpty ? (
+        <>
+          <QueryErrorCard />
+          {/* 페이지를 옮긴 직후의 실패엔 페이지 버튼이 없다 — 돌아갈 길을 둔다. */}
+          {page > 0 && (
+            <div className="text-center">
+              <button
+                type="button"
+                onClick={(event) => {
+                  setPage(0);
+                  scrollToPaginatedListStart(event.currentTarget);
+                }}
+                className="rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:bg-graysoft"
+              >
+                첫 페이지로
+              </button>
+            </div>
+          )}
+        </>
+      ) : transactionPage === undefined || (isEmpty && fetchStatus !== 'idle') ? (
+        // 받는 중인데 목록이 비면(비웠던 쪽으로 다시 감 등) "없습니다"를 단정하지 않고 로딩으로 둔다(BillList 와 같은 기준).
+        // 옮긴 쪽을 받는 동안은 높이를 잡아 둔다 — 문서가 짧아지면 WebKit 은 밀려 올라간 스크롤을 되돌리지 않아 앞 섹션에 남는다. 스피너는 화면 밖으로 밀리지 않게 위에 붙인다.
+        <LoadingGate label={`${title} 불러오는 중`} className={cn('py-8', page > 0 ? 'min-h-dvh items-start' : 'min-h-0')} />
+      ) : transactionPage.totalElements === 0 ? (
+        <div className="rounded-xl border border-dashed border-line px-6 py-10 text-center">
+          <p className="text-sm text-charcoal-2">{emptyMessage}</p>
+        </div>
+      ) : (
+        <>
+          {notice}
+          <ul className="space-y-3">{transactionPage.content.map(renderTransaction)}</ul>
+          <Pagination
+            page={page}
+            totalPages={transactionPage.totalPages}
+            onChange={setPage}
+            ariaLabel={`${title} 페이지`}
+            totalElements={transactionPage.totalElements}
+            pageSize={transactionPage.size}
+            className="flex-wrap"
+          />
+        </>
+      )}
+    </section>
   );
 }
 
@@ -203,8 +239,10 @@ function PendingTransactionCard({ clubId, transaction }: PendingTransactionCardP
               className="flex items-center justify-between gap-4 rounded-md bg-graysoft px-3 py-2"
             >
               <div className="min-w-0">
-                <p className="truncate text-sm font-semibold text-ink">
-                  {candidate.memberName} · {candidate.billingPeriod}
+                <p className="break-keep break-words text-sm font-semibold text-ink">
+                  {/* 떠난 부원은 이름이 오지 않는다 — 청구 탭(BillList)의 '부원 #번호'와 같은 번호로 구분한다. */}
+                  {candidate.memberName ?? `탈퇴한 부원 #${candidate.userId}`} ·{' '}
+                  <span className="inline-block max-w-full">{candidate.billingPeriod}</span>
                 </p>
                 <p className="mt-0.5 text-xs text-charcoal-3">
                   잔액 {formatWon(candidate.remaining)}
@@ -261,6 +299,7 @@ function IgnoreTransactionConfirm({
 }: IgnoreTransactionConfirmProps) {
   useBackDismiss(true, onClose);
   const { addToast } = useToast();
+  const descriptionId = useId();
 
   const confirmIgnore = () => {
     mutation.mutate(transaction.id, {
@@ -281,12 +320,13 @@ function IgnoreTransactionConfirm({
         role="alertdialog"
         aria-modal="true"
         aria-label="거래 무시 확인"
+        aria-describedby={descriptionId}
         className="w-full max-w-sm rounded-xl bg-paper p-5 shadow-3"
       >
         <h2 className="text-base font-bold text-ink">거래 무시</h2>
-        <p className="mt-2 text-sm text-charcoal-2">
+        <p id={descriptionId} className="mt-2 break-keep text-sm text-charcoal-2">
           <span className="font-medium text-ink">{formatWon(transaction.amount)}</span> 입금 거래를
-          무시할까요? 무시한 거래는 검토 큐에서 사라집니다.
+          무시할까요? 무시한 거래는 검토 대기에서 사라지고 되돌릴 수 없습니다.
         </p>
         <div className="mt-4 flex gap-2">
           <button

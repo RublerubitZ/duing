@@ -78,9 +78,11 @@ export function PhoneVerificationField({
   const waitingNotice =
     status === 'waiting' ? (
       stalled ? (
+        // 오류 배너가 떠 있으면 재발급을 권하지 않는다 — 확인이 막힌 때에는 문자만 또 보내게 된다.
         <p className="mt-3 text-xs text-coral-deep" aria-live="polite">
-          아직 확인되지 않았어요. 문자에 인증 코드만 포함되어 있는지 확인해주세요. 문자를 보냈다면 [지금
-          확인]을, 계속 안 되면 [재발급]을 눌러주세요.
+          {errorMessage
+            ? '자동 확인이 멈췄어요. 위 안내를 확인한 뒤 [지금 확인]을 눌러주세요.'
+            : '아직 확인되지 않았어요. 문자에 인증 코드만 포함되어 있는지 확인해주세요. 문자를 보냈다면 [지금 확인]을, 계속 안 되면 [재발급]을 눌러주세요.'}
         </p>
       ) : (
         <p role="status" className="mt-3 text-xs text-charcoal-3">

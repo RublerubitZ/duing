@@ -49,6 +49,8 @@ function matchTabHref(pathname: string): string | null {
   if (/^\/(clubs|notices)\/\d+$/.test(pathname)) return null;
   // 인쇄용 영수증은 탭바를 두지 않는다.
   if (/^\/me\/fees\/\d+\/receipt$/.test(pathname)) return null;
+  // 동아리 등록 신청서는 아래 고정 진행 바(지원서와 같은 방식)를 쓴다 — 탭바와 겹치지 않게 숨긴다.
+  if (pathname === '/me/club-registration') return null;
   // 알림은 개인영역(MY)의 일부로 접는다 — 탭바를 숨기면 모바일에서 되돌아갈 길이 없다.
   if (pathname === '/notifications' || pathname.startsWith('/notifications/')) return '/me';
   // 소식 탭은 단일 prefix 가 아니라 정보 섹션 전체에 매칭된다.

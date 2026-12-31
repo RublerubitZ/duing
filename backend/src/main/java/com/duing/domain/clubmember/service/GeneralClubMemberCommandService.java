@@ -193,7 +193,7 @@ public class GeneralClubMemberCommandService implements ClubMemberCommandService
         // 잠금 조회가 유일한 첫 조회다(id 순) — 회장 인계·승계·지정이 먼저 잡은 행은 커밋 뒤 역할로 재읽힌다(#1138).
         List<ClubMember> memberships = clubMemberRepository.findAllByUserIdForUpdate(userId);
         for (ClubMember membership : memberships) {
-            // withdraw 의 선검사는 잠금 전이라 창을 못 닫는다(빠른 실패용). 잠금 조회 뒤의 이 검사가
+            // withdraw 의 선검사는 club_member 잠금 전이라 창을 못 닫는다(빠른 실패용). 잠금 조회 뒤의 이 검사가
             // 인계·승계·지정과의 경합을 닫는다 — LEADER 로 재읽히면 409.
             if (membership.getRole() == ClubMemberRole.LEADER) {
                 throw new ClubMemberException.LeaderCannotLeave();

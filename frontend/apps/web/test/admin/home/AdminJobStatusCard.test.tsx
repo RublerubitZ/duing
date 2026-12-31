@@ -17,6 +17,7 @@ const JOB_KEYS = [
   'FACILITY_RESERVATION_CRAWL',
   'FACILITY_BOOKING_MATCHING',
   'FEDERATION_INQUIRY_PURGE',
+  'CLUB_REGISTRATION_PURGE',
 ];
 
 function healthyStatus(job: string): AdminJobStatus {
@@ -38,12 +39,12 @@ beforeEach(() => {
 });
 
 describe('AdminJobStatusCard', () => {
-  it('모두 정상이면 정상 문장과 작업 다섯 줄을 보이고, 배지·연락 경로는 숨긴다', () => {
+  it('모두 정상이면 정상 문장과 작업 여섯 줄을 보이고, 배지·연락 경로는 숨긴다', () => {
     renderWithQueryClient(<AdminJobStatusCard />);
     expect(screen.getByRole('heading', { name: '자동 작업' })).toBeInTheDocument();
     expect(screen.getByText('모두 제때 돌고 있어요')).toBeInTheDocument();
-    expect(within(screen.getByRole('list')).getAllByRole('listitem')).toHaveLength(5);
-    for (const name of ['모집 자동 마감', '미처리 지원 리마인더', '학교 시설 예약 수집', '학교 반영 확인', '문의 보관 기간 파기']) {
+    expect(within(screen.getByRole('list')).getAllByRole('listitem')).toHaveLength(6);
+    for (const name of ['모집 자동 마감', '미처리 지원 리마인더', '학교 시설 예약 수집', '학교 반영 확인', '문의 보관 기간 파기', '등록 신청 명단 파기']) {
       expect(screen.getByText(name)).toBeInTheDocument();
     }
     expect(screen.queryByText(/^확인 필요/)).toBeNull();
@@ -109,7 +110,18 @@ describe('AdminJobStatusCard', () => {
       loaded({ jobs: [...statuses.jobs, { ...healthyStatus('RETIRED_JOB'), health: 'FAILED' }] }),
     );
     renderWithQueryClient(<AdminJobStatusCard />);
+    expect(within(screen.getByRole('list')).getAllByRole('listitem')).toHaveLength(6);
+    expect(screen.getByText('모두 제때 돌고 있어요')).toBeInTheDocument();
+  });
+
+  it('이 작업을 모르는 옛 백엔드가 다섯 개만 보내면 다섯 줄을 그대로 그린다', () => {
+    const statuses = statusesWith({});
+    mockJobStatuses.mockReturnValue(
+      loaded({ jobs: statuses.jobs.filter((jobStatus) => jobStatus.job !== 'CLUB_REGISTRATION_PURGE') }),
+    );
+    renderWithQueryClient(<AdminJobStatusCard />);
     expect(within(screen.getByRole('list')).getAllByRole('listitem')).toHaveLength(5);
+    expect(screen.queryByText('등록 신청 명단 파기')).toBeNull();
     expect(screen.getByText('모두 제때 돌고 있어요')).toBeInTheDocument();
   });
 

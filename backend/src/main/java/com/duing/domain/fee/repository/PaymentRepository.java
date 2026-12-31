@@ -36,6 +36,23 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
             """)
     List<Object[]> sumActiveGroupedByFeeBillIds(@Param("feeBillIds") Collection<Long> feeBillIds);
 
+    // 자동매칭 보류 판단용 — recordedFrom(JVM 존 벽시계, 포함) 이후 수기로 기록된 같은 금액의 활성 납부마다 청구 회원의 이름.
+    // 탈퇴 회원의 이름도 필요해 User 의 @SQLRestriction 을 우회하는 네이티브 쿼리로 읽는다.
+    @Query(value = """
+            SELECT u.name
+            FROM payment p
+            JOIN fee_bill b ON b.id = p.fee_bill_id AND b.deleted_at IS NULL
+            JOIN users u ON u.id = b.user_id
+            WHERE b.club_id = :clubId
+              AND p.amount = :amount
+              AND p.status = 'ACTIVE'
+              AND p.bank_transaction_id IS NULL
+              AND p.created_at >= :recordedFrom
+              AND p.deleted_at IS NULL
+            """, nativeQuery = true)
+    List<String> findManualPayerNames(@Param("clubId") Long clubId, @Param("amount") long amount,
+                                      @Param("recordedFrom") LocalDateTime recordedFrom);
+
     /** 주간 브리핑 — 기간에 입력한 납부 기록(감사 created_at). 나중에 정정된 납부도 센다(상태 무관). from 포함·to 미만. */
     long countByCreatedAtGreaterThanEqualAndCreatedAtLessThan(LocalDateTime from, LocalDateTime to);
 

@@ -25,5 +25,18 @@ public enum NotificationType {
     FACILITY_BOOKING_CANCELLED,
     APPLICATION_RECEIVED,
     APPLICATION_PENDING_REMINDER,
-    EXTERNAL_RECRUITMENT_STILL_OPEN
+    EXTERNAL_RECRUITMENT_STILL_OPEN,
+    /**
+     * 동아리 등록 신청 접수(총동연 전원)·승인·반려(신청자) — 동아리 등록 신청 스펙 §7-4.
+     * 저장 enum 이라 두 릴리스로 나눈다: 이 릴리스는 상수만 더하고(쓰는 코드 없음), 다음 릴리스에서 쓰기 시작한다.
+     * 롤백 기준 이미지가 모르는 값을 읽으면 enum 변환 예외로 그 사용자의 알림 목록이 500 이 된다.
+     */
+    CLUB_REGISTRATION_RECEIVED,
+    CLUB_REGISTRATION_APPROVED,
+    CLUB_REGISTRATION_REJECTED,
+    /**
+     * 지원 결과가 정해짐(지원자) — 합격·불합격은 알림에 적지 않는다.
+     * 위와 같은 이유로 두 릴리스로 나눈다: 이 릴리스는 상수만 더하고(쓰는 코드 없음), 이 릴리스가 운영에 나간 뒤에 쓰기 시작한다.
+     */
+    APPLICATION_RESULT
 }

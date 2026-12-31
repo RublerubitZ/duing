@@ -110,7 +110,7 @@ type FeeAccountNoticeProps = {
   clubId: number;
 };
 
-// 동아리원이 회비를 입금할 납부 계좌 안내. 미등록(404)은 정상적인 빈 상태이므로 에러로 표시하지 않고
+// 동아리원이 회비를 입금할 납부 계좌 안내. 미등록(null)은 정상적인 빈 상태이므로 에러로 표시하지 않고
 // 옅은 힌트만 노출한다. 로딩 중에는 청구 목록을 막지 않도록 아무것도 그리지 않는다.
 function FeeAccountNotice({ clubId }: FeeAccountNoticeProps) {
   const { data: account, isLoading } = useMemberFeeAccountQuery(clubId);
@@ -121,9 +121,15 @@ function FeeAccountNotice({ clubId }: FeeAccountNoticeProps) {
     return null;
   }
 
-  // 미등록(404)은 ApiError 로 surface 되어 data 가 비어 있다 — 에러 UI 가 아니라 옅은 안내로 처리한다.
+  // 둘 다 에러 UI 가 아니라 옅은 안내로 처리한다 — null 은 미등록, undefined 는 불러오지 못한 것(탈퇴한 동아리는 403)이다.
   if (!account) {
-    return <p className="px-1 text-xs text-charcoal-3">아직 납부 계좌가 없어요. 운영진이 등록하면 여기에 표시돼요.</p>;
+    return (
+      <p className="px-1 text-xs text-charcoal-3">
+        {account === null
+          ? '아직 납부 계좌가 없어요. 운영진이 등록하면 여기에 표시돼요.'
+          : '납부 계좌를 불러오지 못했어요. 동아리 운영진에게 확인해 주세요.'}
+      </p>
+    );
   }
 
   const copyAccountNumber = async () => {

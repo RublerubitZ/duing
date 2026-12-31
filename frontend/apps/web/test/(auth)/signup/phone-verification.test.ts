@@ -37,6 +37,8 @@ describe('phone-verification 유틸', () => {
   });
   it('상태조회 에러 코드를 한국어로 매핑한다', () => {
     expect(mapStatusError(new ApiError(503, 'x', undefined, 'SMS_POLL_QUOTA_EXCEEDED'))).toContain('제한');
+    expect(mapStatusError(new ApiError(503, 'x', undefined, 'SMS_POLL_NETWORK_QUOTA_EXCEEDED'))).toContain('다른 네트워크');
+    expect(mapStatusError(new ApiError(503, 'x', undefined, 'SMS_VENDOR_QUOTA_EXCEEDED'))).toContain('문의');
     expect(mapStatusError(new ApiError(404, 'x', undefined, 'PHONE_VERIFICATION_NOT_FOUND'))).toContain('다시 시작');
   });
 });

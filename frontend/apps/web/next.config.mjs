@@ -104,6 +104,8 @@ const nextConfig = {
     // 기본값 0 이면 하단 탭 재방문마다 풀 RSC 재페치가 돌아 로딩 폴백이 번쩍인다(모바일 깜빡임).
     // 홈은 ISR(#925) 전환으로 static 분류(기본 staleTimes.static 5분)를 받는다.
     staleTimes: { dynamic: 180 },
+    // 16.5 `next dev` 는 업그레이드 알림을 따르라는 지침으로 AGENTS.md 를 만든다 — 위 agentRules 와 같은 이유로 끈다.
+    agentUpgrade: false,
   },
   // 리다이렉트만 하는 페이지는 루트 loading 경계가 셸을 먼저 스트리밍해 200 + 클라이언트 이동으로 늦게 나가므로,
   // 페이지의 redirect() 대신 여기서 HTTP 리다이렉트로 처리한다.

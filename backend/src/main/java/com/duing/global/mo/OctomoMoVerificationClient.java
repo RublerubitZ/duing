@@ -7,6 +7,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
@@ -43,6 +44,10 @@ public class OctomoMoVerificationClient implements MoVerificationClient {
                     .retrieve()
                     .body(ExistsResponse.class);
             return existsResponse != null && existsResponse.exists();
+        } catch (HttpClientErrorException.TooManyRequests quotaExceeded) {
+            // 월 한도 초과와 속도 제한(10초당 100회)이 둘 다 429 이고 구분 필드가 문서에 없어 나누지 않는다.
+            throw new MoQuotaExceededException(
+                    "Octomo 호출 한도 초과(HTTP 429) — 마이페이지 > 사용량에서 월 한도를 확인하라", quotaExceeded);
         } catch (RestClientResponseException httpFailure) {
             throw new MoProviderException(
                     "Octomo exists 조회 실패(HTTP " + httpFailure.getStatusCode().value() + ")", httpFailure);

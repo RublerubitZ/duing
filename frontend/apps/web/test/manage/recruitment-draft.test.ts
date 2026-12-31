@@ -1,6 +1,7 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   clearRecruitmentDraft,
+  hasRecruitmentDraft,
   invalidatePendingRecruitmentDraftSaves,
   loadRecruitmentDraft,
   recruitmentDraftClearGeneration,
@@ -28,6 +29,24 @@ describe('recruitmentDraft', () => {
 
     expect(loadRecruitmentDraft({ userId: 2, clubId: 7 })).toBeNull();
     expect(loadRecruitmentDraft(owner)?.values.title).toBe('이전 운영진이 쓰던 제목');
+  });
+
+  it('로그아웃 전에 묻는 판정 — 내 임시저장은 어느 동아리 것이든 있다고 보고, 다른 사용자 것은 세지 않는다', () => {
+    expect(hasRecruitmentDraft(1)).toBe(false);
+    saveRecruitmentDraft({ userId: 12, clubId: 7 }, { title: '다른 운영진의 글' });
+    expect(hasRecruitmentDraft(1)).toBe(false);
+    // 누구인지 모르면(내 정보 로딩·실패) 묻는 쪽으로 — 말없이 지우는 것보다 낫다.
+    expect(hasRecruitmentDraft(undefined)).toBe(true);
+    saveRecruitmentDraft({ userId: 1, clubId: 99 }, { title: '내 글' });
+    expect(hasRecruitmentDraft(1)).toBe(true);
+  });
+
+  it('저장소가 차단돼 있으면 임시저장이 없다고 본다 — 로그아웃을 막지 않는다', () => {
+    const storageSpy = vi.spyOn(window, 'localStorage', 'get').mockImplementation(() => {
+      throw new Error('localStorage blocked (privacy mode)');
+    });
+    expect(hasRecruitmentDraft(1)).toBe(false);
+    storageSpy.mockRestore();
   });
 
   it('손상된 값은 null', () => {

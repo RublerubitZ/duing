@@ -307,6 +307,7 @@ export default function ClubMembersPage({
       {transferTarget && (
         <TransferLeaderDialog
           target={transferTarget}
+          clubId={currentClubId}
           clubName={clubName}
           isPending={transferLeader.isPending}
           onConfirm={doTransfer}

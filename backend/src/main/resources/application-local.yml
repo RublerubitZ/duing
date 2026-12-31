@@ -32,3 +32,7 @@ duing:
     # 로컬은 조회 요청 제한을 끈다 — E2E(Playwright)와 개발 중 새로고침이 전부 127.0.0.1 한 IP 에서 나가 한 창을 쓴다.
     # 로컬에서 동작을 보려면 DUING_RATE_LIMIT_API_READ_PER_MINUTE 를 준다.
     api-read-per-minute: ${DUING_RATE_LIMIT_API_READ_PER_MINUTE:0}
+
+# 로컬은 카카오를 부르지 않는 스텁이 기본이다(코드 stub:<숫자>). 실제 카카오로 확인하려면 .env 에 KAKAO_PROVIDER=kakao 와 키 4개를 넣는다.
+kakao:
+  provider: ${KAKAO_PROVIDER:stub}

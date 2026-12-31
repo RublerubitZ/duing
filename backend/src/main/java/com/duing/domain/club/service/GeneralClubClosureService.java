@@ -2,6 +2,7 @@ package com.duing.domain.club.service;
 
 import com.duing.domain.application.service.ApplicationService;
 import com.duing.domain.club.entity.Club;
+import com.duing.domain.club.entity.ClubStatus;
 import com.duing.domain.club.exception.ClubException;
 import com.duing.domain.club.photo.repository.ClubPhotoRepository;
 import com.duing.domain.club.repository.ClubRepository;
@@ -49,6 +50,9 @@ public class GeneralClubClosureService implements ClubClosureService {
     private final ClubPhotoRepository clubPhotoRepository;
     private final UploadedObjectService uploadedObjectService;
 
+    // 등록 신청 취소의 감사 사유 — 총동연 폐쇄와 같은 CLUB_CLOSED 행으로 남고 행위자가 신청자다.
+    private static final String REGISTRATION_CANCEL_REASON = "등록 신청 취소";
+
     @Override
     @Transactional
     public void close(CloseClubCommand command) {
@@ -65,6 +69,35 @@ public class GeneralClubClosureService implements ClubClosureService {
         clubAuditEventRepository.save(ClubAuditEvent.clubClosed(clubId, actorAdminUserId, reason));
         // 아래 entityManager.clear() 로 detached 되기 전에 읽어 둔다.
         String clubName = club.getName();
+        closeAndCascade(club, actorAdminUserId, reason);
+
+        // 운영 Slack 알림 — soft-delete 까지 커밋된 뒤에만 간다(폐쇄 사유는 싣지 않는다).
+        eventPublisher.publishEvent(new ClubClosedEvent(clubId, clubName, actorAdminUserId));
+    }
+
+    @Override
+    @Transactional
+    public void cancelRegistration(Long clubId, Long requesterUserId) {
+        // 호출자(신청 서비스)가 users → club 순으로 이미 잠갔다 — 같은 트랜잭션의 재잠금이라 기다리지 않는다.
+        Club club = clubRepository.findByIdForUpdate(clubId)
+                .orElseThrow(ClubException.ClubNotFoundException::new);
+        if (club.getStatus() != ClubStatus.PENDING_APPROVAL && club.getStatus() != ClubStatus.REJECTED) {
+            // 호출자가 같은 잠금 아래에서 상태를 먼저 갈라 409 로 끝낸다 — 여기 닿으면 호출 순서 버그다.
+            throw new IllegalStateException(
+                    "등록 신청 취소는 승인 대기·반려 동아리만 할 수 있습니다. 현재 상태: " + club.getStatus());
+        }
+        // 기존 close 와 validateClosable 은 그대로 둔다 — 총동연 '삭제'로 승인 대기 동아리를 닫는 길을 새로 열지 않는다.
+        clubAuditEventRepository.save(ClubAuditEvent.clubClosed(clubId, requesterUserId, REGISTRATION_CANCEL_REASON));
+        closeAndCascade(club, requesterUserId, REGISTRATION_CANCEL_REASON);
+        // 학생 취소는 운영 사건이 아니라 Slack 폐쇄 알림(ClubClosedEvent)을 보내지 않는다.
+    }
+
+    /**
+     * 폐쇄와 등록 신청 취소가 함께 쓰는 연쇄 정리 — 멤버십·위임, 모집 체인, 홍보·이벤트·즐겨찾기, 동아리 soft delete, 이미지 해제.
+     * 끝에서 영속성 컨텍스트를 비우므로(flush·clear) 함께 저장할 변경은 부르기 전에 하고, 이 뒤에 쓰는 엔티티는 다시 읽는다.
+     */
+    private void closeAndCascade(Club club, Long actorUserId, String reason) {
+        Long clubId = club.getId();
         // 폐쇄된 동아리의 로고·커버·살아 있는 사진은 더는 어디서도 서빙되지 않는다 — clear() 전에 URL 을 모아 두고
         // soft-delete 뒤 해제한다(#1153). findByClubId 는 @SQLRestriction 으로 살아 있는 사진만 돌려준다.
         List<String> imageUrlsToRelease = new ArrayList<>();
@@ -75,13 +108,13 @@ public class GeneralClubClosureService implements ClubClosureService {
         clubPhotoRepository.findByClubId(clubId).forEach(photo -> imageUrlsToRelease.add(photo.getStorageKey()));
 
         // 1. 멤버십 · 위임
-        clubMemberCommandService.removeAllOnClubClosure(clubId, actorAdminUserId, reason);
-        leaderSuccessionService.cancelPendingOnClubClosure(clubId, actorAdminUserId, reason);
+        clubMemberCommandService.removeAllOnClubClosure(clubId, actorUserId, reason);
+        leaderSuccessionService.cancelPendingOnClubClosure(clubId, actorUserId, reason);
 
         // 2. 모집 → 가입 링크 → 지원 → 면접 (모집 id 체인)
         // 모집의 soft-delete 는 지원/면접 cascade 가 모집을 참조해 처리할 수 있도록 가장 마지막에 한다.
         // (먼저 삭제하면 @SQLRestriction 으로 모집이 가려져 cascade 가 누락된다.)
-        List<Long> recruitmentIds = recruitmentService.closeAllOnClubClosure(clubId, actorAdminUserId);
+        List<Long> recruitmentIds = recruitmentService.closeAllOnClubClosure(clubId, actorUserId);
         // 이미 배포된 가입 링크는 회수할 수 없으므로 폐쇄가 서버에서 끊어야 한다 — 폐기하지 않으면
         // 죽은 동아리로 학생이 계속 유입된다(#869).
         //
@@ -90,14 +123,14 @@ public class GeneralClubClosureService implements ClubClosureService {
         // 요청의 코드 행 뒤에서 대기하는 사이 폐쇄 중인 동아리로 요청이 접수된다 — Hibernate 의 PESSIMISTIC_WRITE 는 PG 에서
         // FOR NO KEY UPDATE 라 FK 의 KEY SHARE 와 충돌하지 않아 교착까지는 가지 않지만, 잠금 모드가 FOR UPDATE 로 바뀌는 순간 진짜 교착이 된다
         // (가드: RecruitmentRowLockModeTest).
-        joinCodeService.revokeActiveOnClubClosure(clubId, recruitmentIds, actorAdminUserId);
-        applicationService.rejectActiveOnClubClosure(recruitmentIds, actorAdminUserId);
+        joinCodeService.revokeActiveOnClubClosure(clubId, recruitmentIds, actorUserId);
+        applicationService.rejectActiveOnClubClosure(recruitmentIds, actorUserId);
         interviewRoundService.softDeleteAllOnClubClosure(recruitmentIds);
         recruitmentService.softDeleteAllOnClubClosure(recruitmentIds);
 
         // 3. 홍보 · 이벤트 · 즐겨찾기
         promotionService.removeAllOnClubClosure(clubId);
-        promotionRequestService.rejectPendingOnClubClosure(clubId, actorAdminUserId, reason);
+        promotionRequestService.rejectPendingOnClubClosure(clubId, actorUserId, reason);
         clubEventService.removeAllOnClubClosure(clubId);
         clubFavoriteService.removeAllOnClubClosure(clubId);
 
@@ -107,11 +140,8 @@ public class GeneralClubClosureService implements ClubClosureService {
         // 방지하기 위해 flush 로 변경분을 먼저 기록한 뒤 session 을 clear 한다.
         entityManager.flush();
         entityManager.clear();
-        Club clubToDelete = clubRepository.getReferenceById(club.getId());
+        Club clubToDelete = clubRepository.getReferenceById(clubId);
         clubRepository.delete(clubToDelete);
         uploadedObjectService.release(imageUrlsToRelease.toArray(String[]::new));
-
-        // 운영 Slack 알림 — soft-delete 까지 커밋된 뒤에만 간다(폐쇄 사유는 싣지 않는다).
-        eventPublisher.publishEvent(new ClubClosedEvent(clubId, clubName, actorAdminUserId));
     }
 }

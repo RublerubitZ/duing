@@ -41,8 +41,11 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.time.ZoneId;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.IntStream;
 import org.hibernate.SessionFactory;
 import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
@@ -195,6 +198,35 @@ class LeaderBankTransactionReviewTest extends IntegrationTestBase {
     }
 
     @Test
+    @DisplayName("검토 큐 조회: 거래 시각이 같은 입금이 많아도 페이지를 넘기면 겹치거나 빠지지 않는다")
+    void listPagesThroughSameTimeDepositsWithoutDuplicateOrGap() {
+        // 시각을 주지 않는 은행의 거래는 그날 자정으로 저장된다 — 사흘에 나눠 100건을 넣어 같은 시각이 여러 페이지에 걸치게 한다.
+        jdbcTemplate.update("""
+                INSERT INTO bank_transaction (club_id, bank_code, transaction_at, amount, transaction_type,
+                                              match_status, transaction_hash, raw_payload)
+                SELECT ?, '011', TIMESTAMPTZ '2026-06-10 00:00+09' + (n % 3) * INTERVAL '1 day', 10000, 'DEPOSIT',
+                       'PENDING', 'same-time-' || n, '{}'
+                FROM generate_series(1, 100) n
+                """, clubId);
+        // 매칭했다 취소한 거래는 행이 다시 쓰여 저장 위치가 바뀐다 — 순서가 저장 위치에 기대면(인덱스를 거꾸로 읽는 계획) 여기서 드러난다.
+        jdbcTemplate.update("UPDATE bank_transaction SET match_status = 'MANUAL_MATCHED' WHERE club_id = ? AND id % 7 = 0", clubId);
+        jdbcTemplate.update("UPDATE bank_transaction SET match_status = 'PENDING' WHERE club_id = ? AND match_status = 'MANUAL_MATCHED'", clubId);
+        List<Integer> newestFirstIds = jdbcTemplate.queryForList(
+                "SELECT id FROM bank_transaction WHERE club_id = ? ORDER BY transaction_at DESC, id DESC",
+                Integer.class, clubId);
+
+        List<Integer> pagedIds = IntStream.range(0, 5)
+                .mapToObj(page -> authed(leaderToken)
+                        .when().get("/api/v1/leader/clubs/" + clubId + "/bank-transactions?page=" + page)
+                        .then().statusCode(HttpStatus.OK.value())
+                        .extract().jsonPath().getList("data.content.id", Integer.class))
+                .flatMap(List::stream)
+                .toList();
+
+        assertThat(pagedIds).containsExactlyElementsOf(newestFirstIds);
+    }
+
+    @Test
     @DisplayName("검토 큐 조회: 같은 금액의 PENDING 입금이 여러 건이면 모든 행에 같은 후보 목록이 같은 정렬로 동봉된다")
     void listAttachesSameCandidatesToEveryDepositOfSameAmount() {
         User memberEarlier = joinMember(club);
@@ -248,11 +280,11 @@ class LeaderBankTransactionReviewTest extends IntegrationTestBase {
         statistics.setStatisticsEnabled(true);
         Pageable pageable = PageRequest.of(0, 20);
         // 워밍업: 세션 최초 쿼리의 1회성 준비 비용을 계측에서 배제한다(RecruitmentPublicQueryCountTest 전례).
-        bankTransactionReviewService.list(clubId, leader.getId(), MatchStatus.PENDING, pageable);
+        bankTransactionReviewService.list(clubId, leader.getId(), List.of(MatchStatus.PENDING), pageable);
 
         // 기준선: PENDING 이 0건이면 후보 조회가 아예 나가지 않는다.
         long beforeEmpty = statistics.getPrepareStatementCount();
-        bankTransactionReviewService.list(clubId, leader.getId(), MatchStatus.PENDING, pageable);
+        bankTransactionReviewService.list(clubId, leader.getId(), List.of(MatchStatus.PENDING), pageable);
         long emptyPageQueries = statistics.getPrepareStatementCount() - beforeEmpty;
 
         User member = joinMember(club);
@@ -261,7 +293,7 @@ class LeaderBankTransactionReviewTest extends IntegrationTestBase {
 
         long beforeSingle = statistics.getPrepareStatementCount();
         Page<BankTransactionView> singlePendingPage =
-                bankTransactionReviewService.list(clubId, leader.getId(), MatchStatus.PENDING, pageable);
+                bankTransactionReviewService.list(clubId, leader.getId(), List.of(MatchStatus.PENDING), pageable);
         long singlePendingQueries = statistics.getPrepareStatementCount() - beforeSingle;
 
         // 금액이 서로 달라야 행마다 후보 조회가 필요했던 옛 경로와 배치 경로가 갈린다.
@@ -270,7 +302,7 @@ class LeaderBankTransactionReviewTest extends IntegrationTestBase {
 
         long beforeMultiple = statistics.getPrepareStatementCount();
         Page<BankTransactionView> multiplePendingPage =
-                bankTransactionReviewService.list(clubId, leader.getId(), MatchStatus.PENDING, pageable);
+                bankTransactionReviewService.list(clubId, leader.getId(), List.of(MatchStatus.PENDING), pageable);
         long multiplePendingQueries = statistics.getPrepareStatementCount() - beforeMultiple;
 
         assertThat(singlePendingPage.getContent()).hasSize(1);
@@ -404,6 +436,33 @@ class LeaderBankTransactionReviewTest extends IntegrationTestBase {
                 .body("data.content[0].counterparty", equalTo("이승민"))
                 .body("data.content[0].matchedMemberName", equalTo("구승율"))
                 .body("data.content[0].matchedBillingPeriod", equalTo("2026-07"));
+    }
+
+    @Test
+    @DisplayName("매칭 내역 조회: 상태를 여러 개 주면 자동·수동 매칭을 한 목록으로 최신순 페이지로 나누고 다른 상태는 빼며, 전체 건수도 함께 센다")
+    void listMergesMultipleStatusesIntoOnePagedList() {
+        User member = joinMember(club);
+        // 거래 시각이 모두 같아 id 역순이 최신순이다. 자동·수동을 번갈아 넣어, 상태별로 따로 나누면 순서가 어긋나게 한다.
+        List<Integer> newestFirstIds = IntStream.rangeClosed(1, 5)
+                .mapToObj(monthsAgo -> saveMatchedDeposit(
+                        saveBill(clubId, policyId, member.getId(), DEPOSIT_AMOUNT, YearMonth.now().minusMonths(monthsAgo).toString()),
+                        monthsAgo % 2 == 0 ? MatchStatus.AUTO_MATCHED : MatchStatus.MANUAL_MATCHED))
+                .map(transaction -> transaction.getId().intValue())
+                .sorted(Comparator.reverseOrder())
+                .toList();
+        savePendingDeposit(clubId, DEPOSIT_AMOUNT, "홍길동");
+
+        List<Integer> pagedIds = IntStream.range(0, 3)
+                .mapToObj(page -> authed(leaderToken)
+                        .when().get("/api/v1/leader/clubs/" + clubId
+                                + "/bank-transactions?status=AUTO_MATCHED&status=MANUAL_MATCHED&size=2&page=" + page)
+                        .then().statusCode(HttpStatus.OK.value())
+                        .body("data.totalElements", equalTo(5))
+                        .extract().jsonPath().getList("data.content.id", Integer.class))
+                .flatMap(List::stream)
+                .toList();
+
+        assertThat(pagedIds).containsExactlyElementsOf(newestFirstIds);
     }
 
     @Test

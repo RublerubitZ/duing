@@ -48,8 +48,8 @@ class OpsSlackMessageFormatterTest {
     @Test
     @DisplayName("회원가입 메시지는 이름·학번·UserId·환경·KST 가입시간·Octomo 자체 집계 줄을 명시 필드로만 조립한다")
     void userRegisteredMessageContainsExplicitFieldsOnly() {
-        moPollThrottle.reserveDailyQuota(NOW);
-        moPollThrottle.reserveDailyQuota(NOW);
+        moPollThrottle.reserveDailyQuota("203.0.113.7", NOW);
+        moPollThrottle.reserveDailyQuota("203.0.113.7", NOW);
 
         String message = formatter.userRegistered(new UserRegisteredEvent(812L, "20231234", "홍길동", NOW));
 
@@ -120,6 +120,15 @@ class OpsSlackMessageFormatterTest {
 
         assertThat(formatter.clubClosed(new ClubClosedEvent(7L, "두잉개발회", 3L)))
                 .contains("⛔ 동아리 폐쇄", "이벤트: CLUB_CLOSED", "동아리: 두잉개발회", "ClubId: 7", "관리자 UserId: 3");
+    }
+
+    @Test
+    @DisplayName("Slack 메시지에 넣는 사용자 입력 값의 & < > 는 이스케이프돼 <!channel> 같은 제어 문자열로 해석되지 않는다")
+    void userInputFieldsAreEscapedForSlack() {
+        String message = formatter.clubCreated(new ClubCreatedEvent(7L, "<!channel> R&D <b>", 5L));
+
+        assertThat(message).contains("동아리: &lt;!channel&gt; R&amp;D &lt;b&gt;");
+        assertThat(message).doesNotContain("<!channel>");
     }
 
     @Test
@@ -262,7 +271,7 @@ class OpsSlackMessageFormatterTest {
                 "서비스: Duing",
                 "이벤트: TRAFFIC_DAILY_SUMMARY",
                 TRAFFIC_LINES,
-                "자동 작업: 정상 5",
+                "자동 작업: 정상 6",
                 "마지막 백업 성공: 2026-08-22 10:17 KST",
                 "환경: production",
                 "시간: 2026-08-22 23:41 KST"));
@@ -286,7 +295,7 @@ class OpsSlackMessageFormatterTest {
                 "한 IP 분당 최대 조회: 제한 비활성",
                 "이상 감지: 0회",
                 "기준: 분당 요청 3,000 · 분당 429 300",
-                "자동 작업: 정상 5",
+                "자동 작업: 정상 6",
                 "마지막 백업 성공: 2026-08-22 10:17 KST",
                 "환경: production",
                 "시간: 2026-08-22 23:41 KST"));
@@ -371,7 +380,7 @@ class OpsSlackMessageFormatterTest {
                 .endsWith("\n" + RUNBOOK_LINE);
         assertThat(formatter.trafficDailySummary(dailySummary(ALL_OK, null)))
                 .startsWith(WARNING_HEADER + "\n")
-                .contains("\n자동 작업: 정상 5\n⚠️ 마지막 백업 성공: 기록 없음\n환경: production\n");
+                .contains("\n자동 작업: 정상 6\n⚠️ 마지막 백업 성공: 기록 없음\n환경: production\n");
     }
 
     @Test

@@ -1,6 +1,11 @@
 export { ApiClientProvider, useApiClient } from './api-context';
 export {
   useLoginMutation,
+  useKakaoLoginMutation,
+  useKakaoLinkTicketMutation,
+  useKakaoLinkQuery,
+  useLinkKakaoMutation,
+  useUnlinkKakaoMutation,
   useSignupMutation,
   useLogout,
   useMeQuery,
@@ -144,6 +149,14 @@ export {
   useUpdateFederationInquiryAnswerMutation,
 } from './federationInquiries';
 export { federationInquiryQueryKeys } from './federationInquiryQueryKeys';
+export {
+  useMyClubRegistrationQuery,
+  useMyClubRegistrationDetailsQuery,
+  useClubRegistrationNameCheckQuery,
+  useSubmitClubRegistrationMutation,
+  useCancelClubRegistrationMutation,
+} from './clubRegistrations';
+export { clubRegistrationQueryKeys } from './clubRegistrationQueryKeys';
 export { useFileUploadMutation } from './files';
 export {
   useAdminPendingCountsQuery,
@@ -155,6 +168,7 @@ export {
   useAdminClubsQuery,
   useAdminActiveClubsQuery,
   useAdminClubDetailQuery,
+  useAdminClubRegistrationQuery,
   shouldRunAdminUserSearch,
   useAdminUserSearchQuery,
   useAdminUserDetailQuery,

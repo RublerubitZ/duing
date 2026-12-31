@@ -16,7 +16,10 @@ import { COLLEGE_DISPLAY_NAME, GRADE_DISPLAY_NAME, isCollege, type Grade } from 
 
 import { logoutBlockedMessageOf } from '@/app/_lib/authBoot';
 import { skipNextOverlayReclaim } from '@/app/_lib/backDismiss';
+import { isKakaoLoginEnabled } from '@/app/_lib/kakaoLogin';
+import { deferKakaoLogoutNotice } from '@/app/_lib/kakaoLogoutNotice';
 import { clearOperatorLocalState } from '@/app/_lib/operatorLocalState';
+import { hasRecruitmentDraft } from '@/app/manage/clubs/[clubId]/recruitments/_lib/recruitmentDraft';
 import { toRoute } from '@/app/_lib/route';
 import { useHydrated } from '@/app/_lib/useHydrated';
 import { ConfirmDialog } from '@/app/_components/ConfirmDialog';
@@ -28,6 +31,7 @@ import { SparkleFull } from '@/components/duing/Sparkle';
 
 import { MyPageHeader } from '../../_components/MyPageHeader';
 import { partitionApplications } from '../../_lib/partitionApplications';
+import { KakaoLinkSetting } from '../_components/KakaoLinkSetting';
 import { SessionListCard } from '../_components/SessionListCard';
 import { PasswordChangeDialog } from '../_components/PasswordChangeDialog';
 import { PhoneChangeDialog } from '../_components/PhoneChangeDialog';
@@ -153,8 +157,8 @@ export function SettingsPage() {
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [phoneOpen, setPhoneOpen] = useState(false);
   const [withdrawOpen, setWithdrawOpen] = useState(false);
-  // 계정 카드의 안내("한 번 더 확인 후 진행")대로 확인 모달을 거친다. 헤더 사용자 메뉴의
-  // 로그아웃은 관례대로 즉시 실행이라 이 경로만 확인을 받는다.
+  // 계정 카드의 안내("한 번 더 확인 후 진행")대로 늘 확인 모달을 거친다. 헤더·콘솔의 로그아웃은
+  // 사라질 글이 있을 때만 묻는다(useLogoutConfirm).
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [logoutPending, setLogoutPending] = useState(false);
   // "수정"을 누르는 순간의 정보 확인 제안 학년 — 창이 열린 동안 바꾸지 않는다. 수정 창은 열린 동안 학년 prop 이 바뀌면 입력을
@@ -174,6 +178,7 @@ export function SettingsPage() {
     try {
       await logout();
       clearOperatorLocalState();
+      deferKakaoLogoutNotice();
       // 문서 하드 이동 — 라우터 캐시에 남은 인증 트리(/me·/manage, staleTimes.dynamic 180초)를 버리고
       // 메모리 상태를 통째로 비운다(공용 단말). router.replace 는 캐시를 남겨 로그아웃 직후 MY 탭이
       // 미들웨어 대신 옛 셸을 재생했다(#1225 의 반대 방향).
@@ -273,9 +278,16 @@ export function SettingsPage() {
                 </button>
               }
             />
+            {isKakaoLoginEnabled() && (
+              <KakaoLinkSetting
+                Row={SettingsRow}
+                isAdmin={user && user.role === 'ADMIN'}
+                isMemberError={hydrated && meQuery.isError}
+              />
+            )}
           </SettingsCard>
 
-          <SessionListCard />
+          <SessionListCard userId={user?.id} />
 
           <SettingsCard id="settings-notifications" title="알림 설정">
             <div className="py-6 text-center">
@@ -356,7 +368,7 @@ export function SettingsPage() {
       <ConfirmDialog
         open={logoutConfirmOpen}
         title="로그아웃할까요?"
-        description="이 기기에서 로그아웃돼요."
+        description={`이 기기에서 로그아웃돼요.${hasRecruitmentDraft(user?.id) ? ' 임시저장한 모집 글도 지워져요.' : ''}`}
         confirmLabel="로그아웃"
         isPending={logoutPending}
         busyLabel="로그아웃 중"

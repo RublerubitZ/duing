@@ -11,6 +11,22 @@ export type ClubCategory =
   | 'HOBBY'
   | 'OTHER';
 
+/** 서버 ClubCategory enum 순서 — 등록 신청서의 카테고리 선택지와 판정이 같은 목록을 쓴다. */
+export const CLUB_CATEGORY_OPTIONS: ReadonlyArray<ClubCategory> = [
+  'ACADEMIC',
+  'CREATION',
+  'ART',
+  'SPORTS',
+  'VOLUNTEER',
+  'RELIGION',
+  'HOBBY',
+  'OTHER',
+];
+
+export function isClubCategory(value: unknown): value is ClubCategory {
+  return typeof value === 'string' && CLUB_CATEGORY_OPTIONS.some((category) => category === value);
+}
+
 export type ClubStatus = 'PENDING_APPROVAL' | 'ACTIVE' | 'INACTIVE' | 'REJECTED';
 
 export type ClubDayOfWeek =

@@ -96,6 +96,11 @@ duing:
   federation-inquiry:
     purge:
       enabled: ${DUING_FEDERATION_INQUIRY_PURGE_ENABLED:true}
+  # 동아리 등록 신청 명단 파기 잡 — 다른 파기 잡들과 동일한 하드코딩 관례로 운영 기본 활성화한다.
+  # DUING_CLUB_REGISTRATION_PURGE_ENABLED=false 로 끌 수 있다(끄면 deploy/PRIVACY-REQUESTS.md 의 수동 파기를 돌린다).
+  club-registration:
+    purge:
+      enabled: ${DUING_CLUB_REGISTRATION_PURGE_ENABLED:true}
   # 학생총회 재학생 인증·택시팟 파기(7일) — 신청 화면에서 약속한 보유 기간이라 끄지 않는다.
   assembly:
     purge:

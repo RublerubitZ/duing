@@ -19,8 +19,9 @@ describe('zod JIT 미사용', () => {
       },
     });
     try {
-      const { createFeePolicySchema } = await import('../src/index');
+      const { createFeePolicySchema, clubRegistrationFormSchema } = await import('../src/index');
       createFeePolicySchema.safeParse({ name: '', amount: '1.5' });
+      clubRegistrationFormSchema.safeParse({});
     } finally {
       globalThis.Function = OriginalFunction;
     }

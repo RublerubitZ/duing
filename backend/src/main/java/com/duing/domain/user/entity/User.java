@@ -157,8 +157,25 @@ public class User extends BaseEntity {
 
     /** 로그인 성공 시 실패 카운터·잠금을 초기화하고 마지막 로그인 시각을 남긴다. */
     public void recordSuccessfulLogin(LocalDateTime now) {
+        clearLoginLock();
+        this.lastLoginAt = now;
+    }
+
+    /**
+     * 비밀번호 오입력 실패 횟수와 잠금을 푼다 — 로그인 성공, 비밀번호 재설정(등록된 번호로 본인 확인), 비밀번호 변경(현재
+     * 비밀번호 확인)에서 부른다. 전화번호 변경도 재로그인을 요구하지만 부르지 않는다 — 비밀번호가 그대로라, 추측하던 쪽에 시도
+     * 횟수를 돌려주게 된다.
+     */
+    public void clearLoginLock() {
         this.failedLoginAttempts = 0;
         this.lockedUntil = null;
+    }
+
+    /**
+     * 비밀번호 없이 들어온 로그인(카카오)의 기록 — 마지막 로그인 시각만 바꾼다.
+     * 실패 횟수와 잠금은 건드리지 않는다. 여기서 풀면 비밀번호를 추측하던 쪽에 시도 횟수가 다시 생긴다.
+     */
+    public void recordSocialLogin(LocalDateTime now) {
         this.lastLoginAt = now;
     }
 

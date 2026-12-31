@@ -12,7 +12,7 @@ import { useGuardedRouter } from '@/app/_lib/useGuardedRouter';
 import { ListRowsSkeleton } from '@/components/loading/Skeleton';
 import { ConsoleCard } from '../../_components/ConsoleCard';
 import { ErrorState } from '../../_components/ErrorState';
-import { useDebouncedValue } from '../../_hooks/useDebouncedValue';
+import { useDebouncedValue } from '@/app/_lib/useDebouncedValue';
 import { pickSearchParam } from '../../_lib/searchParamChoice';
 import {
   AdminRecruitmentsTable,

@@ -2,6 +2,7 @@ package com.duing.domain.fee.service;
 
 import com.duing.domain.fee.entity.MatchStatus;
 import com.duing.domain.fee.service.dto.query.BankTransactionView;
+import java.util.List;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
@@ -17,8 +18,8 @@ public interface BankTransactionReviewService {
      */
     boolean isMatchingEnabled(Long clubId, Long actorId);
 
-    /** 거래를 상태별로 페이지 조회한다. PENDING 입금에는 잔액=입금액 후보 청구를 동봉한다. */
-    Page<BankTransactionView> list(Long clubId, Long actorId, MatchStatus status, Pageable pageable);
+    /** 거래를 상태별로 페이지 조회한다(상태를 여러 개 주면 한 목록으로 합쳐 최신순). PENDING 입금에는 잔액=입금액 후보 청구를 동봉한다. */
+    Page<BankTransactionView> list(Long clubId, Long actorId, List<MatchStatus> statuses, Pageable pageable);
 
     /** PENDING 입금을 후보 청구 1건에 수동 매칭한다(MANUAL_MATCHED + TRANSFER 납부 생성). */
     void approve(Long clubId, Long actorId, Long txId, Long feeBillId);

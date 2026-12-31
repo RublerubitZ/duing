@@ -30,7 +30,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/** 테스트 설정은 다섯 잡의 플래그가 모두 꺼져 있어(또는 없음) 모든 줄이 DISABLED 다 — 판정 자체는 서비스 단위 테스트가 본다. */
+/** 테스트 설정은 여섯 잡의 플래그가 모두 꺼져 있어(또는 없음) 모든 줄이 DISABLED 다 — 판정 자체는 서비스 단위 테스트가 본다. */
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class AdminJobStatusControllerTest extends IntegrationTestBase {
@@ -56,8 +56,8 @@ class AdminJobStatusControllerTest extends IntegrationTestBase {
     }
 
     @Test
-    @DisplayName("작업 다섯 개를 순서대로 주고, 기록 없는 작업도 값 키를 null 로 남긴다")
-    void returnsFiveJobsInOrderWithNullKeysForMissingRuns() {
+    @DisplayName("작업 여섯 개를 순서대로 주고, 기록 없는 작업도 값 키를 null 로 남긴다")
+    void returnsSixJobsInOrderWithNullKeysForMissingRuns() {
         jobRunRecorder.record(MonitoredJob.RECRUITMENT_AUTO_CLOSE, Instant.now(clock), JobRunOutcome.SUCCESS, 2, 0);
         jobRunRecorder.record(MonitoredJob.FEDERATION_INQUIRY_PURGE, Instant.now(clock), JobRunOutcome.FAILED, 0, 0);
 
@@ -69,7 +69,7 @@ class AdminJobStatusControllerTest extends IntegrationTestBase {
                 .then()
                     .statusCode(HttpStatus.OK.value())
                     .body("ok", equalTo(true))
-                    .body("data.jobs", hasSize(5))
+                    .body("data.jobs", hasSize(6))
                     .body("data.jobs.health", everyItem(equalTo("DISABLED")))
                     .body("data.jobs[0].job", equalTo("RECRUITMENT_AUTO_CLOSE"))
                     .body("data.jobs[0].lastFinishedAt", notNullValue())
@@ -90,11 +90,12 @@ class AdminJobStatusControllerTest extends IntegrationTestBase {
                     .body("data.jobs[4].lastOutcome", equalTo("FAILED"))
                     .body("data.jobs[4].lastFinishedAt", notNullValue())
                     .body("data.jobs[4]", hasKey("lastSucceededAt"))
-                    .body("data.jobs[4].lastSucceededAt", nullValue());
+                    .body("data.jobs[4].lastSucceededAt", nullValue())
+                    .body("data.jobs[5].job", equalTo("CLUB_REGISTRATION_PURGE"));
     }
 
     @Test
-    @DisplayName("DB 에 지금 모르는 작업 키 줄이 있어도 200 과 다섯 줄을 준다 — 작업 키를 더한 이미지에서 롤백해도 깨지지 않는다")
+    @DisplayName("DB 에 지금 모르는 작업 키 줄이 있어도 200 과 여섯 줄을 준다 — 작업 키를 더한 이미지에서 롤백해도 깨지지 않는다")
     void ignoresUnknownJobKeyRows() {
         // 모르는 키 줄은 아예 읽지 않으므로 그 줄의 모르는 결과 값('SKIPPED')도 견딘다 — 아는 키 줄의 모르는 결과 값은 이 테스트 범위 밖이다(JobRunOutcome Javadoc).
         jdbcTemplate.update("""
@@ -110,7 +111,7 @@ class AdminJobStatusControllerTest extends IntegrationTestBase {
                     .get("/api/v1/admin/job-statuses")
                 .then()
                     .statusCode(HttpStatus.OK.value())
-                    .body("data.jobs", hasSize(5));
+                    .body("data.jobs", hasSize(6));
     }
 
     @Test

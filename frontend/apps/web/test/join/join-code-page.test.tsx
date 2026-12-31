@@ -250,7 +250,7 @@ describe('가입 링크 랜딩 — 가입 신청', () => {
     await userEvent.click(await screen.findByRole('button', { name: '동아리 가입하기' }));
 
     expect(await screen.findByText('가입 신청이 완료되었습니다.')).toBeInTheDocument();
-    expect(mockAddToast).toHaveBeenCalledWith('가입 신청을 보냈어요. 승인되면 알려드릴게요.');
+    expect(mockAddToast).toHaveBeenCalledWith('가입 신청을 보냈어요. 운영진이 승인하면 동아리 회원으로 등록돼요.');
   });
 
   // 자동 승인 ON 은 신청 성공 뒤 재조회 결과가 alreadyMember=true 로 바뀐다 — 그 상태에서도
@@ -317,7 +317,7 @@ describe('가입 링크 랜딩 — 가입 신청', () => {
       screen.getByText('운영진 확인 후 두잉 개발동아리 동아리 회원으로 등록됩니다.'),
     ).toBeInTheDocument();
     expect(screen.queryByText(/가입이 완료되었습니다/)).not.toBeInTheDocument();
-    expect(mockAddToast).toHaveBeenCalledWith('가입 신청을 보냈어요. 승인되면 알려드릴게요.');
+    expect(mockAddToast).toHaveBeenCalledWith('가입 신청을 보냈어요. 운영진이 승인하면 동아리 회원으로 등록돼요.');
   });
 
   it('요청이 409로 거절되면 서버가 준 사유를 그대로 토스트로 보여준다', async () => {

@@ -14,6 +14,7 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import java.util.List;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -46,6 +47,10 @@ public interface LeaderBankTransactionApi {
                     + "다음 동기화는 같은 기간을 다시 돌려주지 않는다. 적재한 거래가 없고 기억도 남지 않았으면"
                     + "(적재 롤백, 응답을 끝까지 읽지 못함, 기억 기록 실패, 그 뒤 자동매칭을 껐다 켬) 다시 돌려준다. "
                     + "14일보다 오래된 입금과 직전 마지막 적재 거래보다 앞선(같은 시각 포함) 새 입금은 자동매칭하지 않고 검토 대기로 둔다. "
+                    + "KB 입금은 입금자명이 있으면 이름이 같은 후보가 정확히 1건일 때만 자동매칭한다. "
+                    + "거래 시각 이후(시각이 없는 거래는 그날 0시부터) 기록한 같은 금액의 수기 납부가 정정되지 않고 남아 있으면"
+                    + "(KB 입금자명이 있으면 같은 이름의 회원이 낸 것만) 검토 대기로 둔다. "
+                    + "거래 상대는 100자까지만, NUL 문자는 빼고 저장하며, 그래도 저장하지 못하는 거래가 있으면 아무것도 적재하지 않고 500 으로 답한다. "
                     + "인증정보는 API 호출에만 쓰고 저장하지 않는다.")
     @PostMapping("/leader/clubs/{clubId}/bank-transactions/sync")
     ResponseEntity<ApiResponse<SyncResultResponse>> sync(
@@ -55,12 +60,12 @@ public interface LeaderBankTransactionApi {
     );
 
     @Operation(summary = "거래 검토 큐 조회 (LEADER/OFFICER)",
-            description = "거래를 매칭 상태별로 페이지 조회한다. PENDING 입금에는 잔액이 입금액과 일치하는 후보 청구를 "
+            description = "거래를 매칭 상태별로 최신순 페이지 조회한다. status 를 여러 개 주면 한 목록으로 합쳐 나눈다. PENDING 입금에는 잔액이 입금액과 일치하는 후보 청구를 "
                     + "마감일 오름차순으로 동봉한다.")
     @GetMapping("/leader/clubs/{clubId}/bank-transactions")
     ResponseEntity<ApiResponse<PageResponse<BankTransactionResponse>>> list(
             @PathVariable Long clubId,
-            @RequestParam(defaultValue = "PENDING") MatchStatus status,
+            @RequestParam(defaultValue = "PENDING") List<MatchStatus> status,
             Pageable pageable,
             @Parameter(hidden = true) @AuthenticationPrincipal UserPrincipal currentUser
     );

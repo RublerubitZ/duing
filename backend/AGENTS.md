@@ -390,7 +390,7 @@ DUING_NOTIFICATION_JOBS_ENABLED=false  # 로컬 default. true 로 두면 매일 
 ```
 
 모든 값은 환경변수 또는 팀 공유 `.env` 파일로 주입한다. 코드/yml 직접 기재 금지.
-위 목록은 일부다 — 전체 목록과 필수 여부의 정본은 [`.env.example`](./.env.example) 이다(예: `AUTH_HINT_SECRET`·`PHONE_VERIFICATION_SECRET`·`FEE_ACCOUNT_ENC_KEY` 는 없으면 기동이 실패하고, `CORS_ALLOWED_ORIGINS` 는 운영에서 필수다).
+위 목록은 일부다 — 전체 목록과 필수 여부의 정본은 [`.env.example`](./.env.example) 이다(예: `AUTH_HINT_SECRET`·`PHONE_VERIFICATION_SECRET`·`FEE_ACCOUNT_ENC_KEY`·`CLUB_REGISTRATION_ENC_KEY` 는 없으면 기동이 실패하고, `CORS_ALLOWED_ORIGINS` 는 운영에서 필수다).
 
 ### 알림 스케줄러 운영 활성화 (Phase 3)
 

@@ -8,11 +8,14 @@ import com.duing.common.IntegrationTestBase;
 import com.duing.common.TestcontainersConfiguration;
 import com.duing.domain.user.entity.PhoneVerification;
 import com.duing.domain.user.entity.PhoneVerificationEventType;
+import com.duing.domain.user.entity.SocialProvider;
 import com.duing.domain.user.entity.User;
+import com.duing.domain.user.entity.UserSocialAccount;
 import com.duing.domain.user.entity.VerificationPurpose;
 import com.duing.domain.user.repository.PhoneVerificationEventRepository;
 import com.duing.domain.user.repository.PhoneVerificationRepository;
 import com.duing.domain.user.repository.UserRepository;
+import com.duing.domain.user.repository.UserSocialAccountRepository;
 import com.duing.domain.user.service.MoPollThrottle;
 import com.duing.domain.user.service.PhoneVerificationRateLimiter;
 import com.duing.global.mo.StubMoVerificationClient;
@@ -63,6 +66,9 @@ class UserPhoneChangeTest extends IntegrationTestBase {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private UserSocialAccountRepository userSocialAccountRepository;
 
     // MO 세션 시각은 서버(seoulClock)와 같은 기준으로 시드해야 한다 — raw now() 는 CI(UTC JVM)에서 +9h 어긋난다.
     @Autowired
@@ -163,6 +169,26 @@ class UserPhoneChangeTest extends IntegrationTestBase {
                 .anyMatch(event -> event.getEventType() == PhoneVerificationEventType.CONSUMED
                         && myUserId.equals(event.getUserId())
                         && event.getPurpose() == VerificationPurpose.PHONE_CHANGE);
+    }
+
+    @Test
+    @DisplayName("번호를 바꿔도 비밀번호 오입력 잠금은 풀리지 않는다 — 비밀번호가 그대로라 추측하던 쪽에 시도 횟수를 돌려주게 된다")
+    void changePhoneKeepsLoginLock() {
+        AuthenticatedUser requester = signupAndLogin(uniquePhone(), uniqueStudentId());
+        String token = issueAndVerifyPhoneChangeSession(requester.accessToken(), uniquePhone());
+        jdbcTemplate.update(
+                "UPDATE users SET failed_login_attempts = 2, locked_until = now() + interval '1 day' WHERE id = ?",
+                requester.userId());
+
+        given().contentType(ContentType.JSON)
+                .header("Authorization", "Bearer " + requester.accessToken())
+                .body(Map.of("verificationToken", token, "currentPassword", PASSWORD))
+                .when().patch("/api/v1/users/me/phone")
+                .then().statusCode(HttpStatus.NO_CONTENT.value());
+
+        User updated = userRepository.findById(requester.userId()).orElseThrow();
+        assertThat(updated.getLockedUntil()).isNotNull();
+        assertThat(updated.getFailedLoginAttempts()).isEqualTo(2);
     }
 
     @Test
@@ -302,6 +328,24 @@ class UserPhoneChangeTest extends IntegrationTestBase {
         given().header("Authorization", "Bearer " + requester.accessToken())
                 .when().get("/api/v1/users/me")
                 .then().statusCode(HttpStatus.UNAUTHORIZED.value());
+    }
+
+    @Test
+    @DisplayName("번호를 변경해도 카카오 연결은 유지된다")
+    void changePhoneKeepsKakaoLink() {
+        AuthenticatedUser requester = signupAndLogin(uniquePhone(), uniqueStudentId());
+        userSocialAccountRepository.saveAndFlush(
+                UserSocialAccount.link(requester.userId(), SocialProvider.KAKAO, "1001"));
+        String token = issueAndVerifyPhoneChangeSession(requester.accessToken(), uniquePhone());
+
+        given().contentType(ContentType.JSON)
+                .header("Authorization", "Bearer " + requester.accessToken())
+                .body(Map.of("verificationToken", token, "currentPassword", PASSWORD))
+                .when().patch("/api/v1/users/me/phone")
+                .then().statusCode(HttpStatus.NO_CONTENT.value());
+
+        assertThat(userSocialAccountRepository.findByUserIdAndProvider(requester.userId(), SocialProvider.KAKAO))
+                .isPresent();
     }
 
     /**

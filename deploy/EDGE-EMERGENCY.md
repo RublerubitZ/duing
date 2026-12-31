@@ -22,6 +22,8 @@
 
 - **신뢰 블록 없이 프록시를 켜면**: 모든 요청의 연결 상대가 Cloudflare 엣지가 되어, 같은 거점(PoP)을 쓰는 사용자 전원이
   IP 레이트리밋 버킷을 나눠 쓴다. 로그인 실패·휴대폰 인증 발송 등이 무더기로 막힌다(#1112 이전 상태).
+  휴대폰 인증 확인도 Octomo 일일 몫(상한의 1/5)을 엣지 IP 단위로 나눠 써, 한 엣지 IP 가 몫에 닿으면 그 엣지를 타는 사용자의 확인이
+  503 `SMS_POLL_NETWORK_QUOTA_EXCEEDED` 가 될 수 있다 — 신뢰 블록을 복원하면 키가 실제 IP 로 바뀌어 바로 풀린다(그동안 쓴 전역 집계는 자정까지 남는다).
   조회 요청 제한(한 IP 분당 GET·HEAD, 기본 1000)도 엣지 IP 단위로 세게 되어, 공격 트래픽이 섞이면 조회 전체가 429 가 될 수 있다 —
   이미 그렇게 됐으면 서버 `.env` 에 `DUING_RATE_LIMIT_API_READ_PER_MINUTE=0` 을 넣고 `docker compose up -d` 로 먼저 끈다.
   꺼졌는지는 `docker compose ps backend` 의 healthy 와 함께 `docker compose logs backend | grep '조회 요청 제한'` 의 시작 줄이
@@ -228,6 +230,7 @@ docker compose exec -T caddy curl -s localhost:2019/config/apps/http/servers | g
 ### 1-7. (며칠 이상 유지할 때) 원본 인증(AOP) — 아직 준비 안 됨
 
 - 1-3 방화벽은 "우리 존" 이 아니라 **Cloudflare 고객 전체**를 허용한다. 공격자가 자기 Cloudflare 존을 우리 서버로 겨누면 방화벽을 통과하고 `Cf-Connecting-Ip` 를 마음대로 정할 수 있다. 그러면 IP 기준 레이트리밋이 우회된다(#1329).
+  휴대폰 인증의 IP 별 Octomo 하루 몫(상한의 1/5)도 같이 우회된다.
 - 닫는 방법: **존 전용 인증서**로 Authenticated Origin Pulls 를 켜고, Caddy 가 그 인증서가 없는 연결을 거절하게 한다.
   - Caddy 쪽은 Caddyfile `tls { client_auth { … } }` 설정과 인증서 파일 마운트가 필요하다.
   - Cloudflare 공용 인증서는 모든 고객이 같이 쓰므로 소용없다.

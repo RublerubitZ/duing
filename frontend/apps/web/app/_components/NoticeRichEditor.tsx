@@ -95,7 +95,12 @@ export function NoticeRichEditor({ value, format, onChange, features }: Props) {
     ],
     content: toInitialHtml(value, format),
     onUpdate: ({ editor: instance }) => onChange(instance.getHTML(), instance.getText().length),
-    onCreate: ({ editor: instance }) => onChange(instance.getHTML(), instance.getText().length),
+    onCreate: ({ editor: instance }) => {
+      // 목록·제목·이미지로 끝나는 글은 첫 트랜잭션에서 끝에 빈 문단이 붙는다(Tiptap TrailingNode). 미리 붙여 두지 않으면
+      // 소비처가 첫 onChange 를 기준으로 삼는 변경 판정이 본문에 커서만 놓아도 바뀐 것으로 본다.
+      instance.view.dispatch(instance.state.tr.setMeta('addToHistory', false));
+      onChange(instance.getHTML(), instance.getText().length);
+    },
     editorProps: {
       handlePaste: (_view, event) => {
         const clipboard = event.clipboardData;

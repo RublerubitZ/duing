@@ -97,6 +97,16 @@ public class UploadedObjectService {
         }
     }
 
+    /**
+     * 이 목적으로 올린 자기 스토리지 URL 인지 — 외부 URL·다른 목적(비공개 문의 첨부 등)을 걸러 낸다. {@link #activateOwnedBy} 는
+     * 외부 URL 을 건너뛰고 목적을 보지 않으므로 본인 이미지만 받는 경로는 이 검사를 먼저 한다. NUL 은 PostgreSQL 이 거부해 조회 전에 막는다.
+     */
+    public boolean isUploadFor(FilePurpose purpose, String fileUrl) {
+        String storageKey = toStorageKey(fileUrl);
+        return storageKey != null && storageKey.startsWith(purpose.directory() + "/")
+                && !storageKey.contains("..") && storageKey.indexOf('\u0000') < 0;
+    }
+
     /** 공지 본문(HTML·마크다운 불문)에 등장하는 자기 스토리지 URL 을 전부 활성화한다(스펙 §3.3). */
     public void activateReferencedIn(String content) {
         for (String storageKey : storageKeysIn(content)) {

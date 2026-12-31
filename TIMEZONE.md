@@ -52,7 +52,7 @@ Du-ing 전체(backend/frontend/DB)의 날짜·시간 처리 정책. 2026-07 타�
 
 **writer 근거는 `파일#메서드` 로 적는다 — 줄번호는 리팩터링마다 드리프트해 오히려 틀린 정보가 된다.**
 
-### Group 1 — adminconsole/application/draft/club/clubevent/clubmember/favorite/globalevent/joincode/notice/notification/promotion/recruitment/report/user
+### Group 1 — adminconsole/application/draft/club/clubevent/clubmember/clubregistration/favorite/globalevent/joincode/notice/notification/promotion/recruitment/report/user
 
 | 응답DTO.필드 | 원본 테이블.컬럼 | regime | writer 근거 |
 |---|---|---|---|
@@ -64,6 +64,8 @@ Du-ing 전체(backend/frontend/DB)의 날짜·시간 처리 정책. 2026-07 타�
 | DraftResponse.updatedAt | application_drafts.updated_at | system | ApplicationDraft#create·#replace 무클럭 now() |
 | AdminClubSummaryResponse.statusChangedAt | clubs.status_changed_at | system | Club#changeStatus 무클럭 now() |
 | AdminClubSummaryResponse.pendingSince | (파생 — 저장 컬럼 없음) clubs.status_changed_at ?? clubs.created_at | system | Club#approvalPendingSince — 승인 대기(PENDING_APPROVAL)일 때만, 아니면 null. Club#changeStatus 무클럭 now() / BaseEntity @CreatedDate |
+| AdminClubRegistrationResponse.consentedAt·reviewedAt·purgedAt | club_registration.consented_at·reviewed_at·pii_purged_at | system | GeneralClubRegistrationService#submit 의 TimeMapper.systemNow(clock)(동의 시각) / ClubRegistrationReviewRecorder#onClubStatusChanged 의 TimeMapper.systemNow(clock) / ClubRegistrationRepository#purgeExpired(파기 잡이 TimeMapper.systemNow(clock) 로 넘긴다) |
+| AdminClubRegistrationResponse.purgeScheduledAt | (파생 — 저장 컬럼 없음) club_registration.reviewed_at + 45일 뒤 첫 04:45 KST | system → Instant | ClubRegistrationRetentionPolicy#purgeScheduledAt — 잡 조건(reviewed_at < systemNow − 45일, strict)과 같은 경계 |
 | ClubEventDetailResponse.createdAt/updatedAt | club_events.* | system | BaseEntity (startAt/endAt은 Schedule 유지) |
 | ClubMember{Export,History,…}Response.joinedAt/createdAt | club_members·club_member_histories.created_at | system | BaseEntity (joinedAt = created_at 알리아스) |
 | SuccessionRequest{Detail,Summary}Response.createdAt/handledAt | leader_succession_requests.* | system | BaseEntity / LeaderSuccessionRequest#process 무클럭 now() (승인·거절 공용) |
@@ -97,17 +99,20 @@ Du-ing 전체(backend/frontend/DB)의 날짜·시간 처리 정책. 2026-07 타�
 | NotificationResponse.createdAt/readAt | notifications.* / notice_broadcasts.created_at | system | Notification#create·#markRead · NoticeBroadcast#snapshot 무클럭 now() (읽음 벌크는 NotificationRepositoryImpl 무클럭 now()) |
 | Promotion 계열.createdAt/updatedAt/handledAt | promotions·promotion_requests.* | system | BaseEntity / PromotionRequest#process 무클럭 now() (startAt/endAt은 Schedule 유지) |
 | LatestPromotionRequestResponse.createdAt·handledAt (운영진 최근 홍보 요청) | promotion_requests.created_at·handled_at | system | 위 Promotion 계열과 같은 컬럼·같은 변환 — BaseEntity @CreatedDate / PromotionRequest#process 무클럭 now() |
+| MyClubRegistrationSummaryResponse.submittedAt·reviewedAt (학생 내 동아리 등록 신청 요약) | club_registration.created_at·reviewed_at | system | GeneralClubRegistrationService#submit 의 TimeMapper.systemNow(clock)(created_at = 동의 시각) / reviewed_at 은 ClubRegistration#markReviewed(총동연 상태 변경 리스너, 같은 systemNow) |
+| MyClubRegistrationDetailResponse.submittedAt·reviewedAt (학생 내 동아리 등록 신청 상세) | club_registration.created_at·reviewed_at | system | 위 요약 행과 같은 컬럼·같은 변환 |
 | Report{Detail,Summary}Response.createdAt/handledAt | reports.* | system | BaseEntity / Report#process 무클럭 now() |
 | PublicActivityResponse.Item.occurredAt (공개 활동 피드) | recruitment·notice·interview_round·club_event·fee_policy.created_at (5종) | system | PublicActivityQueryRepository#toItems 의 기본 변환이 systemWallClockToInstant — 이 5종은 BaseEntity 감사라 정합 |
 | PublicActivityResponse.Item.occurredAt (INTERVIEW_RESULT 피드만) | interview_round.assignment_completed_at (timestamptz) | **Instant** | GeneralInterviewAssignmentService#confirmRound 가 `Instant.now(clock)` 을 InterviewRound#confirm 에 넘겨 절대시각으로 저장 — 읽기도 PublicActivityQueryRepository#findRecentInterviewResult 가 TimeMapper 없이 직비교·직반환(2026-08-21 에 넣었던 seoul 해석 축은 제거). 위 5종(system)과 저장 regime 만 갈리고 응답 절대시각은 정합. V113 백필 완료(2026-08-22) |
 | AdminUserDetailResponse.createdAt | users.created_at | system | BaseEntity 감사 |
-| AdminUserDetailResponse.lastLoginAt | users.last_login_at | system | GeneralUserService#login 무클럭 now() → User#recordSuccessfulLogin |
+| AdminUserDetailResponse.lastLoginAt | users.last_login_at | system | GeneralUserService#loginNow 무클럭 now() → User#recordSuccessfulLogin(비밀번호 로그인)·User#recordSocialLogin(카카오 로그인) |
 | AdminUserDetailResponse.phoneVerifiedAt | users.phone_verified_at | **seoul** | GeneralUserService#signup(가입)·#changePhone(번호 변경) now(clock) — writer 양쪽 모두 seoulClock. 같은 응답의 나머지 시각(createdAt/lastLoginAt/clubs.joinedAt)은 system 이라 한 DTO 에 두 regime 이 섞인다 |
 | AdminUserDetailResponse.ClubItem.joinedAt | club_member.created_at | system | BaseEntity 감사 (joinedAt = created_at 알리아스) |
 | MySessionResponse.lastUsedAt | auth_sessions.last_used_at | **seoul** | GeneralAuthSessionService#issue·#rotate now(clock) |
 | PasswordResetStartResponse.expiresAt / PhoneVerificationIssueResponse.expiresAt | phone_verifications.expires_at | **seoul** | GeneralPhoneVerificationService#issue 의 now(clock) 에서 파생(#startPasswordReset 도 #issue 로 위임) |
 | RecruitmentDetailResponse 전 시각 필드 | recruitments.* (LocalDate) | 유지 | 모집/면접 일정(Schedule) |
 | AutoCloseOutlookResponse.closesOn (StatsSummaryResponse.autoClose · AdminRecruitmentSummaryResponse.autoClose) | recruitment.end_date + 8일(계산, 저장 안 함) | 유지(Schedule, KST 날짜) | RecruitmentAutoClosePolicy#closesOn — 같은 응답의 gracePeriodOver 는 서버가 LocalDate.now(seoulClock) 로 판정해 화면이 날짜를 비교하지 않는다(#1572) |
+| KakaoLinkResponse.linkedAt | user_social_account.created_at | system | BaseEntity @CreatedDate |
 
 ### Group 2 — cashbook/facility/facilitybooking/facilitysubmission/federation/fee/interview
 

@@ -14,11 +14,11 @@ export type MatchStatus = 'PENDING' | 'AUTO_MATCHED' | 'MANUAL_MATCHED' | 'IGNOR
 export type TransactionType = 'DEPOSIT' | 'WITHDRAWAL';
 
 // MatchCandidateResponse 미러. PENDING 입금에 동봉되는 매칭 후보 청구 1건.
-// dueDate 는 LocalDate(YYYY-MM-DD). remaining 은 후보 청구의 잔액(원, long).
+// dueDate 는 LocalDate(YYYY-MM-DD). remaining 은 후보 청구의 잔액(원, long). memberName 은 동아리를 떠난 부원이면 null 이다.
 export type MatchCandidate = {
   feeBillId: number;
   userId: number;
-  memberName: string;
+  memberName: string | null;
   billingPeriod: string;
   dueDate: string;
   remaining: number;
@@ -90,9 +90,9 @@ export type BankMatchingStatus = {
 };
 
 // GET /leader/clubs/{clubId}/bank-transactions 의 동적 필터 + 페이지네이션 쿼리.
-// status 미지정 시 백엔드는 PENDING 으로 기본 동작한다.
+// status 미지정 시 백엔드는 PENDING 으로 기본 동작한다. 여러 개 주면 한 목록으로 합쳐 최신순 페이지로 나눈다.
 export type BankTransactionSearchParams = {
-  status?: MatchStatus;
+  status?: MatchStatus | MatchStatus[];
   page?: number;
   size?: number;
 };

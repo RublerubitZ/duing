@@ -13,6 +13,7 @@ import com.duing.common.TestcontainersConfiguration;
 import com.duing.common.fixture.ClubFixture;
 import com.duing.common.fixture.UserFixture;
 import com.duing.domain.club.entity.Club;
+import com.duing.domain.club.entity.ClubStatus;
 import com.duing.domain.club.repository.ClubRepository;
 import com.duing.domain.facility.entity.CrawlSource;
 import com.duing.domain.facility.entity.DataSource;
@@ -103,6 +104,7 @@ class AdminWeeklyFacilityHeatmapAcceptanceTest extends IntegrationTestBase {
         crawl(hall, currentMonday, LocalTime.of(11, 0), LocalTime.of(13, 0), "학교 행사", false);
         crawl(hall, currentMonday.plusDays(4), LocalTime.of(9, 0), LocalTime.of(10, 0), "학교 행사", false);
         Club securedClub = ClubFixture.academic("확보동아리");
+        securedClub.changeStatus(ClubStatus.ACTIVE, null, null);
         securedClub.changeFacilitySecuredTimeTarget(true);
         clubRepository.save(securedClub);
         crawl(hall, currentMonday.plusDays(4), LocalTime.of(18, 0), LocalTime.of(19, 0), "확보동아리", true);

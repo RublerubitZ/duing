@@ -72,4 +72,14 @@ class ClientIpKeysTest {
     void nonLiteralIsReturnedAsIs(String clientIp) {
         assertThat(ClientIpKeys.normalize(clientIp)).isEqualTo(clientIp);
     }
+
+    @Test
+    @DisplayName("로그에는 IP 전체가 아니라 대역만 남긴다 — IPv4 는 앞 세 옥텟, IPv6 는 앞 세 그룹")
+    void masksClientIpForLog() {
+        assertThat(ClientIpKeys.maskForLog("203.0.113.7")).isEqualTo("203.0.113.x");
+        assertThat(ClientIpKeys.maskForLog(ClientIpKeys.normalize("2001:db8:1:2::9")))
+                .isEqualTo("2001:db8:1::/48");
+        assertThat(ClientIpKeys.maskForLog("203.0")).isEqualTo("unknown");
+        assertThat(ClientIpKeys.maskForLog("unknown")).isEqualTo("unknown");
+    }
 }

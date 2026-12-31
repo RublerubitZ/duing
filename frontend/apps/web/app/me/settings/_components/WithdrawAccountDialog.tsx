@@ -11,6 +11,7 @@ import { useAuthStore } from '@duing/stores';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { ButtonSpinner } from '@/components/loading/Spinner';
 import { useToast } from '@/app/_components/toast/ToastProvider';
+import { clearOperatorLocalState } from '@/app/_lib/operatorLocalState';
 import { toRoute } from '@/app/_lib/route';
 
 type Props = { open: boolean; onClose: () => void };
@@ -34,6 +35,7 @@ export function WithdrawAccountDialog({ open, onClose }: Props) {
         // 상태는 동기적으로 먼저 내려가고 저장소 정리는 best-effort — 실패해도 이동·안내는 진행한다.
         void clearSession().catch(() => {});
         queryClient.clear();
+        clearOperatorLocalState();
         addToast('탈퇴가 완료되었어요. 그동안 이용해 주셔서 감사합니다.');
         router.replace(toRoute('/'));
       },

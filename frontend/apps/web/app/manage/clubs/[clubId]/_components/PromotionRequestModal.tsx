@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import { useForm, useController } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 
@@ -37,6 +38,8 @@ const inputCls =
 export function PromotionRequestModal({ clubId, clubName, latestRequest, onClose }: PromotionRequestModalProps) {
   const { addToast } = useToast();
   const submitPromotion = useSubmitPromotionRequestMutation(clubId);
+  // 접수한 요청은 고칠 수 없다 — 배너가 올라가는 중에 보내 배너 없이 접수되지 않게 막는다.
+  const [isBannerUploading, setIsBannerUploading] = useState(false);
 
   const {
     register,
@@ -166,6 +169,7 @@ export function PromotionRequestModal({ clubId, clubName, latestRequest, onClose
               aspectRatio="16/9"
               placeholder="희망 배너 이미지를 업로드하세요 (선택)"
               altText="희망 배너"
+              onUploadingChange={setIsBannerUploading}
             />
             {errors.suggestedBannerImageUrl && (
               <p className="mt-1 text-xs text-coral-deep">{errors.suggestedBannerImageUrl.message}</p>
@@ -208,11 +212,11 @@ export function PromotionRequestModal({ clubId, clubName, latestRequest, onClose
             </button>
             <button
               type="submit"
-              disabled={isSubmitting || submitPromotion.isPending}
+              disabled={isSubmitting || submitPromotion.isPending || isBannerUploading}
               className={cn(
                 'inline-flex flex-1 items-center justify-center gap-1.5 rounded-md py-3 text-sm font-semibold text-paper transition-colors',
                 'bg-ink hover:bg-ink-deep',
-                (isSubmitting || submitPromotion.isPending) && 'cursor-not-allowed opacity-60',
+                (isSubmitting || submitPromotion.isPending || isBannerUploading) && 'cursor-not-allowed opacity-60',
               )}
             >
               {submitPromotion.isPending && <ButtonSpinner />}홍보 요청 제출

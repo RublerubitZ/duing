@@ -93,9 +93,12 @@ web-auth:
 
 # 회비 계좌번호 AES-256-GCM 암호화 키. base64 인코딩된 32바이트(256bit) 값을 FEE_ACCOUNT_ENC_KEY 환경변수로 주입한다.
 # 기본값 없음(빈 문자열) — 키 미주입 시 FeeAccountCipher 가 기동 시점에 실패한다(fail fast). 운영은 env var 필수, yml/코드에 실키 금지.
+# 동아리 등록 신청 명단·지도교수 암호화 키도 같은 방식이고 회비 키와 다른 값이다(CLUB_REGISTRATION_ENC_KEY → ClubRegistrationCipher).
 security:
   fee-account:
     encryption-key: ${FEE_ACCOUNT_ENC_KEY:}
+  club-registration:
+    encryption-key: ${CLUB_REGISTRATION_ENC_KEY:}
 
 springdoc:
   swagger-ui:
@@ -142,6 +145,7 @@ mo:
   inbound-number: "16663538"          # 수신 대표번호(1666-3538) — 안내 문구·딥링크·QR 본문용
   # Octomo 일일 자체 상한 — 80% 도달 시 조기 경보(ERROR). 피크(모집 시즌) 상향은 반드시
   # 벤더 플랜(Free 월 1만 콜) 상향과 세트로만 — 상한만 올리면 월 쿼터가 며칠에 소진된다.
+  # 이 값을 올리면 클라이언트 IP 별 하루 몫(1/5)도 같이 오른다.
   daily-call-limit: ${MO_DAILY_CALL_LIMIT:1000}
   stub:
     # 양수(N)면 stub 이 최초 조회 후 N초 지난 세션을 수신된 것으로 간주 — 로컬 수동 플로우 확인용. 0 = 비활성.
@@ -154,6 +158,14 @@ phone-verification:
 octomo:
   api-key: ${OCTOMO_API_KEY:}
   base-url: https://api.octoverse.kr
+
+# 카카오 로그인(선택 기능) — kakao | stub(local·test 전용) | disabled. 값이 비거나 틀리면 기동은 하되 꺼진다(KakaoLoginConfig).
+kakao:
+  provider: ${KAKAO_PROVIDER:disabled}
+  rest-api-key: ${KAKAO_REST_API_KEY:}
+  client-secret: ${KAKAO_CLIENT_SECRET:}
+  redirect-uri: ${KAKAO_REDIRECT_URI:}
+  link-ticket-secret: ${KAKAO_LINK_TICKET_SECRET:}
 
 # BANK API(bankapi.co.kr) 연동 — 회비 자동매칭의 거래내역 조회용(POST /v1/transactions).
 # 제공사에 계좌 등록 절차는 없다 — 키만 있으면 바로 조회하며, 자동매칭 허용 동아리는 DB 설정으로 관리한다.
@@ -218,6 +230,12 @@ duing:
       # 운영에서 DUING_FEDERATION_INQUIRY_PURGE_ENABLED=true 주입 시 활성화한다.
       enabled: ${DUING_FEDERATION_INQUIRY_PURGE_ENABLED:false}
       window: ${DUING_FEDERATION_INQUIRY_PURGE_WINDOW:P45D}
+  club-registration:
+    purge:
+      # 동아리 등록 신청 명단·지도교수 암호문 파기 잡(매일 04:45 Asia/Seoul). 보관기간 45일은 코드 상수
+      # (ClubRegistrationRetentionPolicy.RETENTION_PERIOD — 총동연 화면의 파기 예정일과 같은 값)라 설정이 없다.
+      # 기본 비활성 — 운영은 application-prod.yml 이 켠다(DUING_CLUB_REGISTRATION_PURGE_ENABLED=false 로 끌 수 있다).
+      enabled: ${DUING_CLUB_REGISTRATION_PURGE_ENABLED:false}
   assembly:
     purge:
       # 학생총회 재학생 인증·택시팟 파기 잡(매시 :25 Asia/Seoul) — 만든 지 7일 뒤 행째 지운다. 기본 비활성, 운영은 활성.

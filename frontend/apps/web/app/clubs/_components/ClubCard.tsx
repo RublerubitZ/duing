@@ -37,6 +37,11 @@ type Props = {
   onLikeToggle?: (id: number) => void;
   /** 카드 누름(pointerdown) — 탐색 화면이 상세 선조회를 붙인다(스펙 P1 §3.4). 넘기지 않으면(서버 fallback·단독 렌더) 지금과 같다. */
   onPointerDown?: (event: React.PointerEvent<HTMLAnchorElement>) => void;
+  /**
+   * 신청서 미리보기(스펙 §8-1) — 링크·찜 버튼·공유요소 이름 없이 같은 모양만 그린다. 래퍼가 div 라 프리페치도 없다.
+   * 감싸는 쪽이 미리보기 전체를 aria-hidden 으로 두고 옆에 설명 라벨을 단다.
+   */
+  preview?: boolean;
 };
 
 type StatusKey = RecruitmentDisplayStatus | 'NONE';
@@ -56,6 +61,9 @@ const STATUS_STYLES: Record<StatusKey, StatusStyle> = {
   // '모집 없음'은 표시 상태 테이블의 키가 아니라 리터럴로 둔다.
   NONE:        { label: '모집 없음',                               dotClass: 'bg-charcoal-3', chipClass: 'bg-graysoft text-charcoal-2' },
 };
+
+// 미리보기(div)와 링크가 같은 모양을 쓴다 — 누를 수 있다는 신호(커서·hover 그림자)는 링크에만 붙인다.
+const CARD_SHAPE_CLASS = 'relative flex flex-col gap-3.5 overflow-hidden bg-paper forced-colors:border rounded-[18px] p-[18px]';
 
 /** "2026-08-08" → "8.8" — 앞자리 0 을 떼 달력 표기처럼 읽히게 한다. */
 function formatMonthDay(isoDate: string): string {
@@ -99,6 +107,7 @@ export function ClubCard({
   isFavoriteStateReady = true,
   onLikeToggle,
   onPointerDown,
+  preview = false,
 }: Props) {
   const cat = CAT_COLORS[club.cat];
   const affiliation = clubAffiliationLabel(club);
@@ -110,13 +119,8 @@ export function ClubCard({
   const initial = (club.name || '?').trim().charAt(0);
   const shouldPop = useHeartPop(liked, isFavoriteStateReady);
 
-  // 모집 없음·마감도 흐리게 그리지 않는다 — 탐색은 동아리 정보를 보는 화면이라 상태는 칩·기간 글자로만 말한다(#1759).
-  return (
-    <Link
-      href={toRoute(`/clubs/${club.id}`)}
-      onPointerDown={onPointerDown}
-      className="relative flex flex-col gap-3.5 overflow-hidden bg-paper forced-colors:border rounded-[18px] p-[18px] cursor-pointer transition hover:shadow-2"
-    >
+  const cardBody = (
+    <>
       <div className="flex items-start justify-between gap-2">
         <div
           className={`relative grid place-items-center shrink-0 text-white font-bold leading-none shadow-1 overflow-hidden ${size === 'lg' ? 'rounded-[22px]' : 'rounded-[16px]'}`}
@@ -128,8 +132,8 @@ export function ClubCard({
             background: `linear-gradient(135deg, ${club.color} 0%, ${club.color}CC 100%)`,
             fontSize: size === 'lg' ? 44 : 30,
             letterSpacing: '-0.03em',
-            // 공유요소 전환 — 상세 히어로의 같은 이름 로고로 모핑된다(clubs 목록 → 상세).
-            viewTransitionName: `club-logo-${club.id}`,
+            // 공유요소 전환 — 상세 히어로의 같은 이름 로고로 모핑된다(clubs 목록 → 상세). 미리보기는 이동할 상세가 없어 달지 않는다.
+            viewTransitionName: preview ? undefined : `club-logo-${club.id}`,
           }}
           aria-label={`${club.name} 로고`}
         >
@@ -139,22 +143,28 @@ export function ClubCard({
         {/* 계층 2 — 소속은 우측 상단 속성 자리(이름과 경쟁 금지), 하트는 그 옆 코너 액션. */}
         <div className="flex items-center gap-1 shrink-0">
           <ScopeChip scope={club.scope} />
-          <button
-            type="button"
-            aria-label={liked ? '찜 해제' : '찜 추가'}
-            aria-pressed={liked}
-            aria-disabled={!isFavoriteStateReady || undefined}
-            disabled={isLikeBusy}
-            onClick={(event) => {
-              // 준비 전에도 카드 링크 이동은 막는다 — 토글만 건너뛴다.
-              event.preventDefault();
-              event.stopPropagation();
-              if (isFavoriteStateReady) onLikeToggle?.(club.id);
-            }}
-            className={`grid place-items-center w-8 h-8 rounded-full shrink-0 disabled:opacity-50 ${liked ? 'bg-coral/10 text-coral' : 'bg-transparent text-charcoal-3'}`}
-          >
-            <HeartIcon key={liked ? 'on' : 'off'} filled={liked} pop={shouldPop} />
-          </button>
+          {preview ? (
+            <span aria-hidden="true" className="grid place-items-center w-8 h-8 rounded-full shrink-0 bg-transparent text-charcoal-3">
+              <HeartIcon />
+            </span>
+          ) : (
+            <button
+              type="button"
+              aria-label={liked ? '찜 해제' : '찜 추가'}
+              aria-pressed={liked}
+              aria-disabled={!isFavoriteStateReady || undefined}
+              disabled={isLikeBusy}
+              onClick={(event) => {
+                // 준비 전에도 카드 링크 이동은 막는다 — 토글만 건너뛴다.
+                event.preventDefault();
+                event.stopPropagation();
+                if (isFavoriteStateReady) onLikeToggle?.(club.id);
+              }}
+              className={`grid place-items-center w-8 h-8 rounded-full shrink-0 disabled:opacity-50 ${liked ? 'bg-coral/10 text-coral' : 'bg-transparent text-charcoal-3'}`}
+            >
+              <HeartIcon key={liked ? 'on' : 'off'} filled={liked} pop={shouldPop} />
+            </button>
+          )}
         </div>
       </div>
 
@@ -192,6 +202,21 @@ export function ClubCard({
           {renderPeriod(club)}
         </span>
       </div>
+    </>
+  );
+
+  if (preview) {
+    return <div className={CARD_SHAPE_CLASS}>{cardBody}</div>;
+  }
+
+  // 모집 없음·마감도 흐리게 그리지 않는다 — 탐색은 동아리 정보를 보는 화면이라 상태는 칩·기간 글자로만 말한다(#1759).
+  return (
+    <Link
+      href={toRoute(`/clubs/${club.id}`)}
+      onPointerDown={onPointerDown}
+      className={`${CARD_SHAPE_CLASS} cursor-pointer transition hover:shadow-2`}
+    >
+      {cardBody}
     </Link>
   );
 }

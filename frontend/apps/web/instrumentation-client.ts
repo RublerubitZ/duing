@@ -257,7 +257,8 @@ if (!posthogKey) {
     // 그 경로는 아래 전송 직전 훅을 타지 않는다. 검색어 파라미터를 SDK 단계에서 가려 그 창을 막는다.
     // (근본 해법은 주소에 검색어를 싣지 않는 것 — 총동연 회원 관리는 이미 그렇게 되어 있다.)
     mask_personal_data_properties: true,
-    custom_personal_data_properties: ['q'],
+    // code·state 는 카카오 콜백 주소의 인가 코드다 — 콜백이 최초 방문 주소면 주소를 지우기 전에 저장소에 굳는다.
+    custom_personal_data_properties: ['q', 'code', 'state'],
     // 주소에 실린 검색어(관리자 콘솔의 이름·학번)가 전송되는 것을 막는다.
     // 이 줄이 사라지면 학생 PII 가 분석 도구에 축적되고 회수할 수 없다.
     before_send: scrubAnalyticsEvent,

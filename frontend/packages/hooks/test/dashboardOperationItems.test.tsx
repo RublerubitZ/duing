@@ -85,7 +85,7 @@ describe('useClubOperationItems', () => {
     expect(queryClient.getQueryData(clubQueryKeys.joinRequests(CLUB_ID, 'PENDING'))).toBeDefined();
     expect(queryClient.getQueryData(feeQueryKeys.summary(CLUB_ID, {}))).toBeDefined();
     expect(queryClient.getQueryData(bankQueryKeys.matchingStatus(CLUB_ID))).toBeDefined();
-    expect(queryClient.getQueryData(bankQueryKeys.transactions(CLUB_ID, { status: 'PENDING' }))).toBeDefined();
+    expect(queryClient.getQueryData(bankQueryKeys.transactions(CLUB_ID, { status: 'PENDING', page: 0 }))).toBeDefined();
     expect(queryClient.getQueryData(facilityQueryKeys.clubBookings(CLUB_ID))).toBeDefined();
   });
 

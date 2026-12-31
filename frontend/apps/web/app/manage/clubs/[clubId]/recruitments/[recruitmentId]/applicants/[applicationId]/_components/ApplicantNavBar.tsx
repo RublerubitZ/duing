@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { cn } from '@/app/_lib/cn';
 import { useGuardedRouter } from '@/app/_lib/useGuardedRouter';
+import { requestGuardedNavigation } from '@/app/_lib/useUnsavedChangesGuard';
 import { useApplicantNeighborsQuery } from '@duing/hooks';
 import type { ApplicantsFilters, ApplicationStatus } from '@duing/types';
 import {
@@ -36,15 +37,14 @@ export function ApplicantNavBar({
   const prevId = neighbors?.prevApplicationId;
   const nextId = neighbors?.nextApplicationId;
 
-  const prevBase = prevId
-    ? `/manage/clubs/${clubId}/recruitments/${recruitmentId}/applicants/${prevId}`
-    : undefined;
-  const prevHref = prevBase ? (qs ? `${prevBase}?${qs}` : prevBase) : undefined;
-
-  const nextBase = nextId
-    ? `/manage/clubs/${clubId}/recruitments/${recruitmentId}/applicants/${nextId}`
-    : undefined;
-  const nextHref = nextBase ? (qs ? `${nextBase}?${qs}` : nextBase) : undefined;
+  function goTo(targetApplicationId: number | null | undefined) {
+    if (!targetApplicationId) return;
+    const route = toRoute(
+      `/manage/clubs/${clubId}/recruitments/${recruitmentId}/applicants/${targetApplicationId}${qs ? `?${qs}` : ''}`,
+    );
+    // 저장하지 않은 평가가 있으면 평가 카드의 이탈 가드가 묻고 이동까지 맡는다.
+    if (!requestGuardedNavigation(route)) router.push(route);
+  }
 
   return (
     // flex-wrap: 320px 에서 상태 pill 이 다음 줄로 내려가 찌그러지지 않게 한다.
@@ -59,12 +59,8 @@ export function ApplicantNavBar({
       </Link>
       <button
         type="button"
-        disabled={!prevHref}
-        onClick={() => {
-          if (prevHref) {
-            router.push(toRoute(`/manage/clubs/${clubId}/recruitments/${recruitmentId}/applicants/${prevId}${qs ? `?${qs}` : ''}`));
-          }
-        }}
+        disabled={!prevId}
+        onClick={() => goTo(prevId)}
         className={cn(NAV_BUTTON_CLASS, 'ml-3')}
       >
         <ChevronLeft size={14} aria-hidden="true" />
@@ -72,12 +68,8 @@ export function ApplicantNavBar({
       </button>
       <button
         type="button"
-        disabled={!nextHref}
-        onClick={() => {
-          if (nextHref) {
-            router.push(toRoute(`/manage/clubs/${clubId}/recruitments/${recruitmentId}/applicants/${nextId}${qs ? `?${qs}` : ''}`));
-          }
-        }}
+        disabled={!nextId}
+        onClick={() => goTo(nextId)}
         className={NAV_BUTTON_CLASS}
       >
         다음

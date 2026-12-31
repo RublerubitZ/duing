@@ -21,6 +21,8 @@ type Props = {
    */
   description?: ReactNode;
   confirmLabel?: string;
+  /** 취소 버튼 글. 기본 '취소' — 확인 버튼이 '보내기'처럼 되돌릴 수 있는 일이면 '더 볼게요'처럼 바꿔 쓴다. */
+  cancelLabel?: string;
   /**
    * 확인 버튼의 색. 기본은 파괴적 액션용 danger — 공개처럼 되돌릴 수 있는 확인에는 primary 를 쓴다.
    */
@@ -59,6 +61,7 @@ export function ConfirmDialog({
   title,
   description,
   confirmLabel = '삭제',
+  cancelLabel = '취소',
   confirmVariant = 'danger',
   isPending = false,
   busyLabel = '처리 중',
@@ -99,7 +102,7 @@ export function ConfirmDialog({
 
         <DialogFooter>
           <button type="button" onClick={onCancel} disabled={isPending} className="btn btn-ghost btn-sm">
-            취소
+            {cancelLabel}
           </button>
           <button
             type="button"

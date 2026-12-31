@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { useGuardedRouter } from '@/app/_lib/useGuardedRouter';
+import { useUnsavedChangesGuard } from '@/app/_lib/useUnsavedChangesGuard';
 import Link from 'next/link';
 import { ApiError } from '@duing/api';
 import { useCreateClubMutation } from '@duing/hooks';
@@ -51,6 +52,11 @@ export function AdminClubCreateForm() {
   const [department, setDepartment] = useState('');
 
   const [formError, setFormError] = useState<string | null>(null);
+
+  // 새로고침·다른 메뉴로 나가기 전에 묻는다. 저장에 성공하면 페이지가 이동하므로 기준은 처음 값 하나면 된다.
+  const snapshot = JSON.stringify([name, category, division, description, logoUrl, leader?.id, centralClub, college, department]);
+  const [initialSnapshot] = useState(snapshot);
+  const { leaveDialog } = useUnsavedChangesGuard(snapshot !== initialSnapshot);
 
   function validate(): string | null {
     const trimmedName = name.trim();
@@ -235,6 +241,7 @@ export function AdminClubCreateForm() {
           {mutation.isPending && <ButtonSpinner />}등록
         </button>
       </div>
+      {leaveDialog}
     </form>
   );
 }

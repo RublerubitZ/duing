@@ -14,6 +14,7 @@ import com.duing.global.auth.UserPrincipal;
 import com.duing.global.response.ApiResponse;
 import com.duing.global.response.PageResponse;
 import jakarta.validation.Valid;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
@@ -57,7 +58,7 @@ public class LeaderBankTransactionController implements LeaderBankTransactionApi
     @Override
     public ResponseEntity<ApiResponse<PageResponse<BankTransactionResponse>>> list(
             @PathVariable Long clubId,
-            @RequestParam(defaultValue = "PENDING") MatchStatus status,
+            @RequestParam(defaultValue = "PENDING") List<MatchStatus> status,
             Pageable pageable,
             @AuthenticationPrincipal UserPrincipal currentUser
     ) {

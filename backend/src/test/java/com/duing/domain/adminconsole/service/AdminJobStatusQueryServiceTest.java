@@ -77,7 +77,7 @@ class AdminJobStatusQueryServiceTest {
     }
 
     @Test
-    @DisplayName("작업 다섯 개를 선언 순서대로 주고, 기록이 없는 작업도 줄을 빠뜨리지 않는다")
+    @DisplayName("작업 여섯 개를 선언 순서대로 주고, 기록이 없는 작업도 줄을 빠뜨리지 않는다")
     void returnsEveryJobInDeclarationOrder() {
         enableAllJobs();
         // 실패한 기록은 마지막 성공 시각이 마지막 종료 시각과 다르다 — 두 값이 섞이지 않고 그대로 나가는지 본다

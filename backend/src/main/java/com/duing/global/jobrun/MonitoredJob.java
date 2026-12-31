@@ -26,7 +26,9 @@ public enum MonitoredJob {
     /** 10분마다(3분 오프셋). */
     FACILITY_BOOKING_MATCHING("duing.facility.booking.matching.enabled", Duration.ofMinutes(30), 3),
     /** 매일 04:40 KST. */
-    FEDERATION_INQUIRY_PURGE("duing.federation-inquiry.purge.enabled", Duration.ofHours(26), 1);
+    FEDERATION_INQUIRY_PURGE("duing.federation-inquiry.purge.enabled", Duration.ofHours(26), 1),
+    /** 매일 04:45 KST — 동아리 등록 신청 명단 파기. */
+    CLUB_REGISTRATION_PURGE("duing.club-registration.purge.enabled", Duration.ofHours(26), 1);
 
     private final String enabledProperty;
     private final Duration maxGap;

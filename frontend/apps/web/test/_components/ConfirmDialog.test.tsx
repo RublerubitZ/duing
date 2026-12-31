@@ -211,4 +211,18 @@ describe('ConfirmDialog — 긴 글 줄바꿈', () => {
     expect(screen.getByText('삭제하면 되돌릴 수 없어요.')).toHaveClass('break-keep', '[overflow-wrap:anywhere]');
     expect(screen.getByRole('alert')).toHaveClass('break-keep', '[overflow-wrap:anywhere]');
   });
+
+  it('cancelLabel 을 주면 취소 버튼 글을 바꾸고, 안 주면 취소다', async () => {
+    const user = userEvent.setup();
+    const handleCancel = vi.fn();
+    const { rerender } = render(
+      <ConfirmDialog open title="보낼까요?" cancelLabel="더 볼게요" onConfirm={() => {}} onCancel={handleCancel} />,
+    );
+    await user.click(screen.getByRole('button', { name: '더 볼게요' }));
+    expect(handleCancel).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('button', { name: '취소' })).toBeNull();
+
+    rerender(<ConfirmDialog open title="보낼까요?" onConfirm={() => {}} onCancel={handleCancel} />);
+    expect(screen.getByRole('button', { name: '취소' })).toBeInTheDocument();
+  });
 });

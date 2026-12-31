@@ -228,7 +228,7 @@ public class Club extends BaseEntity {
     @Builder(access = AccessLevel.PRIVATE)
     private Club(String name, ClubCategory category, String division, String description,
                  String logoUrl, ClubStatus status, boolean centralClub, College college,
-                 String department) {
+                 String department, String tagline) {
         this.name = name;
         this.category = category;
         this.division = division;
@@ -238,6 +238,7 @@ public class Club extends BaseEntity {
         this.centralClub = centralClub;
         this.college = college;
         this.department = department;
+        this.tagline = tagline;
     }
 
     public static Club create(String name, ClubCategory category, String division,
@@ -254,6 +255,13 @@ public class Club extends BaseEntity {
     public static Club create(String name, ClubCategory category, String division,
                               String description, String logoUrl, boolean centralClub,
                               College college, String department) {
+        return create(name, category, division, description, logoUrl, centralClub, college, department, null);
+    }
+
+    /** 학생 등록 신청 경로 — 한 줄 소개까지 받는다(스펙 §6-3). 빈 값은 프로필 수정과 같이 null 로 둔다. */
+    public static Club create(String name, ClubCategory category, String division,
+                              String description, String logoUrl, boolean centralClub,
+                              College college, String department, String tagline) {
         return Club.builder()
                 .name(name)
                 .category(category)
@@ -264,6 +272,7 @@ public class Club extends BaseEntity {
                 .centralClub(centralClub)
                 .college(college)
                 .department(normalizeDepartment(department))
+                .tagline(blankToNull(tagline))
                 .build();
     }
 

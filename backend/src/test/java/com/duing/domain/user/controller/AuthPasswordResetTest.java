@@ -8,15 +8,20 @@ import com.duing.common.IntegrationTestBase;
 import com.duing.common.TestcontainersConfiguration;
 import com.duing.common.fixture.PasswordFixture;
 import com.duing.domain.user.entity.PhoneVerification;
+import com.duing.domain.user.entity.SocialProvider;
+import com.duing.domain.user.entity.UserSocialAccount;
 import com.duing.domain.user.entity.VerificationPurpose;
 import com.duing.domain.user.repository.PhoneVerificationRepository;
 import com.duing.domain.user.repository.UserRepository;
+import com.duing.domain.user.repository.UserSocialAccountRepository;
+import com.duing.domain.user.service.LoginAttemptRateLimiter;
 import com.duing.domain.user.service.MoPollThrottle;
 import com.duing.domain.user.service.PhoneVerificationRateLimiter;
 import com.duing.global.mo.StubMoVerificationClient;
 import io.restassured.RestAssured;
 import io.restassured.http.ContentType;
 import io.restassured.path.json.JsonPath;
+import io.restassured.response.Response;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.Map;
@@ -31,6 +36,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -55,6 +61,9 @@ class AuthPasswordResetTest extends IntegrationTestBase {
     private MoPollThrottle moPollThrottle;
 
     @Autowired
+    private LoginAttemptRateLimiter loginAttemptRateLimiter;
+
+    @Autowired
     private PhoneVerificationRepository phoneVerificationRepository;
 
     @Autowired
@@ -62,6 +71,9 @@ class AuthPasswordResetTest extends IntegrationTestBase {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private UserSocialAccountRepository userSocialAccountRepository;
 
     // MO 세션 시각은 서버(seoulClock)와 같은 기준으로 시드해야 한다 — raw now() 는 CI(UTC JVM)에서 +9h 어긋난다.
     @Autowired
@@ -76,6 +88,7 @@ class AuthPasswordResetTest extends IntegrationTestBase {
         // @SpringBootTest 컨텍스트 공유로 in-memory 상태가 누적되므로 테스트마다 초기화한다.
         rateLimiter.reset();
         moPollThrottle.reset();
+        loginAttemptRateLimiter.reset();
         stubMoClient.clear();
     }
 
@@ -310,6 +323,26 @@ class AuthPasswordResetTest extends IntegrationTestBase {
     }
 
     @Test
+    @DisplayName("비밀번호를 5번 틀려 잠긴 계정도 재설정을 마치면 기다리지 않고 새 비밀번호로 로그인된다")
+    void completePasswordResetClearsLoginLock() {
+        String phone = uniquePhone();
+        String studentId = uniqueStudentId();
+        signupUser(phone, studentId);
+        for (int attempt = 0; attempt < 5; attempt++) {
+            requestLogin(studentId, "Wrong1234!").then().statusCode(HttpStatus.UNAUTHORIZED.value());
+        }
+        requestLogin(studentId, ORIGINAL_PASSWORD).then().statusCode(HttpStatus.TOO_MANY_REQUESTS.value());
+
+        String token = issueAndVerifyResetSession(studentId);
+        given().contentType(ContentType.JSON)
+                .body(Map.of("verificationToken", token, "newPassword", "newPass123!"))
+                .when().post("/api/v1/auth/password-resets/complete")
+                .then().statusCode(HttpStatus.NO_CONTENT.value());
+
+        login(studentId, "newPass123!");
+    }
+
+    @Test
     @DisplayName("문자 인증 전의 세션으로 재설정을 완료하려 하면 403 을 반환한다")
     void completePasswordResetWithPendingSessionReturns403() {
         String studentId = uniqueStudentId();
@@ -436,6 +469,30 @@ class AuthPasswordResetTest extends IntegrationTestBase {
         login(studentId, PasswordFixture.PASSWORD_72_BYTES);
     }
 
+    @Test
+    @DisplayName("비밀번호를 재설정하면 카카오 연결이 해제돼 카카오로 로그인되지 않는다")
+    void completePasswordResetReleasesKakaoLink() {
+        String phone = uniquePhone();
+        String studentId = uniqueStudentId();
+        signupUser(phone, studentId);
+        Long memberId = jdbcTemplate.queryForObject(
+                "SELECT id FROM users WHERE student_id = ?", Long.class, studentId);
+        userSocialAccountRepository.saveAndFlush(UserSocialAccount.link(memberId, SocialProvider.KAKAO, "1001"));
+        String token = issueAndVerifyResetSession(studentId);
+
+        given().contentType(ContentType.JSON)
+                .body(Map.of("verificationToken", token, "newPassword", "newPass123!"))
+                .when().post("/api/v1/auth/password-resets/complete")
+                .then().statusCode(HttpStatus.NO_CONTENT.value());
+
+        given().contentType(ContentType.JSON)
+                .header(HttpHeaders.ORIGIN, "http://localhost:3000")
+                .body(Map.of("code", "stub:1001"))
+                .when().post("/api/v1/auth/web/kakao/login")
+                .then().statusCode(HttpStatus.OK.value())
+                .body("data.linked", equalTo(false));
+    }
+
     /**
      * 인증 완료 SIGNUP 세션 시드 → 가입까지만 마친다(로그인 불필요). 세션 시드는 UserPhoneChangeTest 의
      * signupAndLogin 패턴, 가입은 실제 API 경유 — 가입 시 SIGNUP 세션은 소비(삭제)된다.
@@ -473,11 +530,15 @@ class AuthPasswordResetTest extends IntegrationTestBase {
 
     /** 로그인(또는 재로그인) — 액세스 토큰을 돌려준다. 재설정 후 새 비밀번호 로그인 성공 검증에 재사용한다. */
     private String login(String studentId, String password) {
-        return given().contentType(ContentType.JSON)
-                .body(Map.of("studentId", studentId, "password", password))
-                .when().post("/api/v1/auth/login")
+        return requestLogin(studentId, password)
                 .then().statusCode(HttpStatus.OK.value())
                 .extract().jsonPath().getString("data.accessToken");
+    }
+
+    private Response requestLogin(String studentId, String password) {
+        return given().contentType(ContentType.JSON)
+                .body(Map.of("studentId", studentId, "password", password))
+                .when().post("/api/v1/auth/login");
     }
 
     /**

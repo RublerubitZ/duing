@@ -3,12 +3,14 @@ package com.duing.domain.user.service;
 import com.duing.domain.clubmember.entity.ClubMemberRole;
 import com.duing.domain.clubmember.repository.ClubMemberRepository;
 import com.duing.domain.clubmember.service.ClubMemberCommandService;
+import com.duing.domain.clubregistration.service.ClubRegistrationService;
 import com.duing.domain.interview.service.InterviewAssignmentService;
 import com.duing.domain.joincode.service.JoinRequestService;
 import com.duing.domain.user.entity.AdminUserAction;
 import com.duing.domain.user.entity.AdminUserActionLog;
 import com.duing.domain.user.entity.PhoneVerification;
 import com.duing.domain.user.entity.SessionRevokeReason;
+import com.duing.domain.user.entity.SocialProvider;
 import com.duing.domain.user.entity.User;
 import com.duing.domain.user.entity.UserRole;
 import com.duing.domain.user.entity.UserStatus;
@@ -19,6 +21,7 @@ import com.duing.domain.user.profilecheck.entity.Semester;
 import com.duing.domain.user.profilecheck.service.ProfileCheckConfirmationRecorder;
 import com.duing.domain.user.repository.AdminUserActionLogRepository;
 import com.duing.domain.user.repository.UserRepository;
+import com.duing.domain.user.repository.UserSocialAccountRepository;
 import com.duing.domain.user.service.dto.command.ChangePasswordCommand;
 import com.duing.domain.user.service.dto.command.ChangePhoneCommand;
 import com.duing.domain.user.service.dto.command.ForceLogoutCommand;
@@ -45,6 +48,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -77,6 +81,7 @@ public class GeneralUserService implements UserService {
     private final UnknownStudentLoginLock unknownStudentLoginLock;
     private final StepUpAttemptRateLimiter stepUpAttemptRateLimiter;
     private final AuthSessionService authSessionService;
+    private final UserSocialAccountRepository userSocialAccountRepository;
     private final ClubMemberRepository clubMemberRepository;
     private final AdminUserActionLogRepository adminUserActionLogRepository;
     private final PhoneVerificationSessionManager phoneVerificationSessionManager;
@@ -88,6 +93,8 @@ public class GeneralUserService implements UserService {
     private final InterviewAssignmentService interviewAssignmentService;
     // 학기 중 프로필 저장·가입을 그 학기 정보 확인으로 기록한다(학기별 정보 확인 팝업 — 학년 이중 상승 방지).
     private final ProfileCheckConfirmationRecorder profileCheckConfirmationRecorder;
+    // 탈퇴 때 열린 동아리 등록 신청을 자동 취소한다 — 신청만 가진 학생도 탈퇴할 수 있게(동아리 등록 신청 스펙 §7-5).
+    private final ClubRegistrationService clubRegistrationService;
     private final ReservedNamePolicy reservedNamePolicy = new ReservedNamePolicy();
 
     private static final int MAX_FAILED_LOGIN_ATTEMPTS = 5;
@@ -171,7 +178,7 @@ public class GeneralUserService implements UserService {
             UserException.AccountSuspendedException.class
     })
     public LoginResult login(LoginCommand loginCommand, LoginContext loginContext) {
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = loginNow();
         // IP 단위 실패 제한(credential stuffing/spraying) — 계정 조회 이전에, 이미 실패 한도를 넘긴 IP 를
         // 차단한다. 성공 로그인은 세지 않으므로 공유 IP(교내 NAT) 의 정상 사용자는 막히지 않는다.
         loginAttemptRateLimiter.assertWithinLimit(loginContext.clientIp(), now);
@@ -213,22 +220,91 @@ public class GeneralUserService implements UserService {
 
         // 정지 검사는 반드시 비밀번호 검증 뒤에 둔다 — 앞에 두면 학번만 아는 제3자가 로그인 시도만으로
         // "이 계정은 정지 상태"를 알아낼 수 있다(계정 열거 + 상태 노출).
-        if (!user.isActive()) {
-            String suspensionReason = adminUserActionLogRepository
-                    .findTopByTargetUserIdAndActionOrderByIdDesc(user.getId(), AdminUserAction.ACCOUNT_SUSPENDED)
-                    .map(AdminUserActionLog::getReason)
-                    .orElse(null);
-            throw new UserException.AccountSuspendedException(suspensionReason);
-        }
+        assertActive(user);
 
         user.recordSuccessfulLogin(now);
-        // 세션 발급은 이 트랜잭션의 user 행잠금 안 — LRU 상한 계산의 동시성 보호 전제 (spec §13)
+        return issueLoginSession(user, loginContext);
+    }
+
+    @Override
+    @Transactional
+    public Optional<LoginResult> loginWithKakao(String kakaoUserId, LoginContext loginContext) {
+        // 회원 id 만 먼저 읽는다 — 회원 엔티티를 올리지 않아야 아래 잠금 조회가 이 트랜잭션의 첫 조회가 된다.
+        Long linkedUserId = userSocialAccountRepository
+                .findUserIdByProviderAndProviderUserId(SocialProvider.KAKAO, kakaoUserId)
+                .orElse(null);
+        if (linkedUserId == null) {
+            return Optional.empty();
+        }
+        User user = userRepository.findByIdForUpdate(linkedUserId).orElse(null);
+        if (user == null) {
+            // 연결 해제 처리가 없던 이전 이미지에서 탈퇴한 회원의 연결 — 남기지 않고 지운다.
+            userSocialAccountRepository.unlink(linkedUserId, SocialProvider.KAKAO);
+            log.info("[카카오 로그인] 해제 userId={} 사유=탈퇴 회원의 남은 연결", linkedUserId);
+            return Optional.empty();
+        }
+        // 잠금을 기다리는 사이 비밀번호 변경·해제가 연결을 지웠을 수 있다 — 잠금 안에서 다시 확인한다.
+        if (!userSocialAccountRepository.existsByUserIdAndProviderAndProviderUserId(
+                linkedUserId, SocialProvider.KAKAO, kakaoUserId)) {
+            return Optional.empty();
+        }
+        LocalDateTime now = loginNow();
+        // 비밀번호 오입력 잠금은 카카오 로그인도 막는다 — 학번 로그인과 같은 응답, 같은 순서(잠금 → 정지).
+        // 실패 횟수·잠금은 건드리지 않고 IP 실패로도 세지 않는다(카카오 요청은 KakaoAuthRateLimiter 가 이미 센다).
+        if (user.isLocked(now)) {
+            throw new UserException.AccountLockedException();
+        }
+        assertActive(user);
+        // 공용 PC 에서는 두잉을 로그아웃해도 브라우저의 카카오 로그인이 남아, 다음 사람이 비밀번호 없이 들어올 수 있다.
+        // 회원 개인정보를 다루는 관리자 계정은 막는다 — 연결한 뒤 관리자가 된 계정도 있어 연결만 막아서는 안 된다.
+        if (user.getRole() == UserRole.ADMIN) {
+            throw new UserException.KakaoAdminNotAllowedException();
+        }
+
+        user.recordSocialLogin(now);
+        return Optional.of(issueLoginSession(user, loginContext));
+    }
+
+    // 로그인 시각 칸(last_login_at·locked_until)의 기준 — JVM 기본 존 벽시계. 비밀번호·카카오 로그인이 함께 쓴다.
+    // 같은 칸에 다른 시계를 섞으면 9시간 어긋나므로 이 한 곳에서만 읽는다(ClocklessNowGuardTest 허용 1).
+    private LocalDateTime loginNow() {
+        return LocalDateTime.now();
+    }
+
+    /** 이용 정지 회원이면 정지 사유를 실어 막는다 — 비밀번호·카카오 로그인이 같은 응답을 낸다. */
+    private void assertActive(User user) {
+        if (user.isActive()) {
+            return;
+        }
+        String suspensionReason = adminUserActionLogRepository
+                .findTopByTargetUserIdAndActionOrderByIdDesc(user.getId(), AdminUserAction.ACCOUNT_SUSPENDED)
+                .map(AdminUserActionLog::getReason)
+                .orElse(null);
+        throw new UserException.AccountSuspendedException(suspensionReason);
+    }
+
+    /**
+     * 세션을 발급하고 로그인 토큰을 만든다 — 인증 이벤트(LOGIN)는 세션 발급이 기록한다.
+     * 호출하는 쪽이 이 트랜잭션에서 user 행을 잠근 상태여야 한다 — LRU 상한 계산의 동시성 보호 전제 (spec §13).
+     */
+    private LoginResult issueLoginSession(User user, LoginContext loginContext) {
         IssuedSession issuedSession = authSessionService.issue(new IssueSessionCommand(
                 user.getId(), loginContext.platform(), loginContext.deviceLabel(),
                 loginContext.userAgent(), loginContext.clientIp(), loginContext.rememberMe()));
         String accessToken = jwtTokenProvider.createToken(
                 user.getId(), user.getRole().name(), user.getTokenVersion(), issuedSession.sessionId());
         return new LoginResult(accessToken, issuedSession.refreshToken(), UserQuery.from(user));
+    }
+
+    /**
+     * 자격이 바뀌거나 사라질 때 카카오 연결을 끊는다. 비밀번호를 아는 사람이 자기 카카오를 붙여 뒀다면,
+     * 주인이 비밀번호를 바꿔도 카카오로 계속 들어올 수 있기 때문이다. 호출하는 쪽은 users 행을 잠근 상태여야 한다 —
+     * 진행 중인 카카오 로그인이 이 해제를 기다렸다가 연결 없음으로 끝난다.
+     */
+    private void releaseKakaoLink(Long userId, String reason) {
+        if (userSocialAccountRepository.unlink(userId, SocialProvider.KAKAO)) {
+            log.info("[카카오 로그인] 해제 userId={} 사유={}", userId, reason);
+        }
     }
 
     /** 존재하지 않는 학번 분기에서도 BCrypt 비교 비용을 소비해 타이밍 오라클을 제거한다. */
@@ -335,9 +411,12 @@ public class GeneralUserService implements UserService {
             throw new UserException.SamePasswordException();
         }
         user.changePassword(encodePassword(changePasswordCommand.newPassword()));
+        // 아래에서 재로그인을 요구하므로, 그 사이 남이 틀려 걸린 잠금이 새 비밀번호의 로그인까지 막지 않게 푼다(#1440).
+        user.clearLoginLock();
         // 변경 후 재로그인 강제 — 발급된 모든 토큰을 무효화한다(탈취된 세션 차단).
         user.bumpTokenVersion();
         authSessionService.revokeAll(user.getId(), SessionRevokeReason.CREDENTIAL_CHANGE);
+        releaseKakaoLink(user.getId(), "비밀번호 변경");
     }
 
     @Override
@@ -426,27 +505,36 @@ public class GeneralUserService implements UserService {
         }
 
         user.changePassword(encodePassword(resetPasswordCommand.newPassword()));
+        // 비밀번호를 잊어(또는 남이 일부러 틀려) 잠긴 사람이 재설정을 마치고도 남은 시간 동안 못 들어가지 않게 잠금을 푼다(#1440).
+        user.clearLoginLock();
         // 재설정 = 계정 탈취 대응 경로일 수 있다 — 발급된 모든 토큰을 무효화한다(전 기기 로그아웃).
         user.bumpTokenVersion();
         authSessionService.revokeAll(user.getId(), SessionRevokeReason.CREDENTIAL_CHANGE);
+        releaseKakaoLink(user.getId(), "비밀번호 재설정");
         phoneVerificationSessionManager.consume(verifiedSession, user.getId(), clientIp, userAgent);
     }
 
     @Override
     @Transactional
     public void withdraw(Long userId) {
-        // 동아리 회장이 탈퇴하면 회장직이 공석이 되어 운영이 막힌다. 회장 인계(succession) 후 탈퇴하도록 막는다.
-        if (clubMemberRepository.existsByUserIdAndRole(userId, ClubMemberRole.LEADER)) {
-            throw new UserException.LeaderCannotWithdrawException();
-        }
         // logout 과 동일하게 행을 잠가 token_version lost update 를 막고, @SQLDelete 로 soft-delete 한다.
         // bumpTokenVersion 으로 발급된 모든 토큰이 즉시 무효화되고, soft-delete 로 이후 인증이 차단된다.
         // 소속 멤버십은 LEFT 이력과 함께 soft-delete 한다 — 회원 수·회비 발행·감사 집계가 같은 기준을 본다(#911).
         // 멤버십 행은 deleted_at 으로 남아 가입 이력이 보존된다. 행 자체엔 PII 가 없어(user_id·club_id·role)
         // 잔존해도 무방하고, 물리 파기가 필요해지면 PiiRetentionJob 을 확장한다(현재 잡은 club_member 를 다루지 않는다).
         // 지원서 등 잔여 데이터·PII 물리 파기는 보관기간 파기 잡(PIPA)이 맡는다.
-        User user = userRepository.findByIdForUpdate(userId)
+        // users 행 잠금이 이 트랜잭션의 첫 조회다 — 아래 등록 신청 자동 취소가 같은 잠금 순서(users → club → …)를 따른다.
+        userRepository.findByIdForUpdate(userId).orElseThrow(UserException.UserNotFoundException::new);
+        // 승인 대기·반려 동아리 등록 신청은 탈퇴와 함께 취소한다 — 그 동아리의 회장 행도 지워져 아래 회장 검사를 통과한다.
+        // 잠근 뒤 승인됐으면 건너뛰고, 아래 회장 검사가 탈퇴 전체를 롤백한다(동아리 등록 신청 스펙 §7-5).
+        clubRegistrationService.cancelOpenOnWithdrawal(userId);
+        // 취소의 연쇄 정리가 영속성 컨텍스트를 비웠을 수 있어 다시 읽는다(행 잠금은 트랜잭션 끝까지 유지된다).
+        User user = userRepository.findById(userId)
                 .orElseThrow(UserException.UserNotFoundException::new);
+        // 동아리 회장이 탈퇴하면 회장직이 공석이 되어 운영이 막힌다. 회장 인계(succession) 후 탈퇴하도록 막는다.
+        if (clubMemberRepository.existsByUserIdAndRole(userId, ClubMemberRole.LEADER)) {
+            throw new UserException.LeaderCannotWithdrawException();
+        }
         user.bumpTokenVersion();
         // 탈퇴도 계정 자격 소멸 계열로 CREDENTIAL_CHANGE 로 묶는다(전용 사유 분리는 감사 수요 생기면 후속).
         authSessionService.revokeAll(user.getId(), SessionRevokeReason.CREDENTIAL_CHANGE);
@@ -456,6 +544,7 @@ public class GeneralUserService implements UserService {
         // 면접 라운드의 가능 시간 응답·배정을 지우고 멤버를 제외한다 — 탈퇴자는 운영진 인원 목록에 없어
         // 자동 배정·정원·확정에 남으면 아무도 치울 수 없다(#1637). 잠금은 위 뒤에 interview_round_member(id 순).
         interviewAssignmentService.releaseAllOnWithdrawal(user.getId());
+        releaseKakaoLink(user.getId(), "탈퇴");
         userRepository.delete(user);
     }
 

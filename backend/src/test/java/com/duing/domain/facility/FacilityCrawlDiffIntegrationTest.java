@@ -9,6 +9,7 @@ import com.duing.common.IntegrationTestBase;
 import com.duing.common.TestcontainersConfiguration;
 import com.duing.domain.club.entity.Club;
 import com.duing.domain.club.entity.ClubCategory;
+import com.duing.domain.club.entity.ClubStatus;
 import com.duing.domain.club.repository.ClubRepository;
 import com.duing.domain.facility.crawler.SchoolFacilityClient;
 import com.duing.domain.facility.crawler.exception.FacilityClientException.FacilityFetchException;
@@ -262,6 +263,7 @@ class FacilityCrawlDiffIntegrationTest extends IntegrationTestBase {
     @DisplayName("기본 확보 시간 대상 분류는 재크롤이 반복되어도 유지된다 — 분류는 저장값이 아니라 플래그 파생값이다")
     void securedClassificationSurvivesRecrawl() {
         Club securedClub = clubRepository.save(Club.create("고정관념", ClubCategory.OTHER, "분과", "설명", null));
+        securedClub.changeStatus(ClubStatus.ACTIVE, null, null);
         securedClub.changeFacilitySecuredTimeTarget(true);
         clubRepository.save(securedClub);
         crawlBaseline(); // 18134 = "고정관념(9:00~20:00)" 확장 행

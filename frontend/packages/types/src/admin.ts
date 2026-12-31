@@ -42,6 +42,11 @@ export type AdminClubSummary = {
    * 키가 없으면 신호를 모르는 옛 백엔드다 — 목록 화면은 롤백 가드로 물러선다(null 과 구분한다).
    */
   signalDetail?: AdminClubSignalDetail | null;
+  /**
+   * 학생 등록 신청으로 만든 동아리면 신청 당시 회원 수, 아니면 null(복호화하지 않은 값만). 키가 없으면 옛 백엔드 —
+   * 목록은 배지 없이 기존 승인·거절 버튼을 그린다. 선택 필드라 이 타입을 만드는 테스트 픽스처를 고치지 않아도 된다.
+   */
+  registration?: { memberCount: number } | null;
 };
 
 // === 시설 예약 오픈일(총동연) — 시설별 booking_open_date ===
@@ -682,7 +687,8 @@ export type AdminJobKey =
   | 'APPLICATION_PENDING_REMINDER'
   | 'FACILITY_RESERVATION_CRAWL'
   | 'FACILITY_BOOKING_MATCHING'
-  | 'FEDERATION_INQUIRY_PURGE';
+  | 'FEDERATION_INQUIRY_PURGE'
+  | 'CLUB_REGISTRATION_PURGE';
 
 /** 자동 작업 한 줄의 화면 상태 — 판정은 서버가 한다. NOT_YET = 첫 실행 전, OVERDUE = 늦음, DISABLED = 꺼짐. */
 export type AdminJobHealth = 'OK' | 'PARTIAL' | 'FAILED' | 'OVERDUE' | 'NOT_YET' | 'DISABLED';
@@ -703,7 +709,7 @@ export type AdminJobStatus = {
   failedCount: number | null;
 };
 
-/** GET /admin/job-statuses 응답 — 작업 5개, 서버 순서. */
+/** GET /admin/job-statuses 응답 — 작업 6개, 서버 순서. */
 export type AdminJobStatuses = {
   jobs: AdminJobStatus[];
 };

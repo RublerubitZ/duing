@@ -5,9 +5,11 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import com.duing.common.IntegrationTestBase;
@@ -155,6 +157,17 @@ class ClubLogoThumbnailServiceTest extends IntegrationTestBase {
     private BufferedImage downloadImage(String fileUrl) throws IOException {
         return ImageIO.read(new ByteArrayInputStream(
                 fileStorageService.download(fileStorageService.toStorageKey(fileUrl)).stream().readAllBytes()));
+    }
+
+    /** 원본을 내려받는 순간(생성 도중) 주어진 변경을 먼저 커밋하는 서비스 — 시작 때는 최신이던 작업이 도중에 낡는 경합을 만든다. */
+    private ClubLogoThumbnailService serviceRunningOnDownload(Runnable concurrentChange) {
+        FileStorageService racingStorage = spy(fileStorageService);
+        doAnswer(invocation -> {
+            concurrentChange.run();
+            return invocation.callRealMethod();
+        }).when(racingStorage).download(any());
+        return new ClubLogoThumbnailService(
+                clubRepository, racingStorage, uploadedObjectService, eventPublisher, platformTransactionManager);
     }
 
     // UpdateClubCommand 29개 컴포넌트 — 7번째 logoUrl 만 채운다.
@@ -328,9 +341,11 @@ class ClubLogoThumbnailServiceTest extends IntegrationTestBase {
     void discardsResultWhenLogoChangedMeanwhile() throws Exception {
         String staleLogoUrl = seedLogo(ImageFixture.png(800, 600, true), "png");
         String currentLogoUrl = seedLogo(ImageFixture.png(800, 600, true), "png");
-        Club club = saveClub(ClubStatus.ACTIVE, currentLogoUrl);
+        Club club = saveClub(ClubStatus.ACTIVE, staleLogoUrl);
 
-        LogoThumbnailOutcome outcome = clubLogoThumbnailService.generateAfterLogoChange(club.getId(), staleLogoUrl, 42L);
+        LogoThumbnailOutcome outcome = serviceRunningOnDownload(() ->
+                jdbcTemplate.update("UPDATE club SET logo_url = ? WHERE id = ?", currentLogoUrl, club.getId()))
+                .generateAfterLogoChange(club.getId(), staleLogoUrl, 42L);
 
         assertThat(outcome).isEqualTo(LogoThumbnailOutcome.DISCARDED);
         assertThat(thumbnailUrlOf(club.getId())).isNull();
@@ -348,15 +363,36 @@ class ClubLogoThumbnailServiceTest extends IntegrationTestBase {
     void discardsResultWhenClubWasDeletedMeanwhile() throws Exception {
         String logoUrl = seedLogo(ImageFixture.png(800, 600, true), "png");
         Club club = saveClub(ClubStatus.INACTIVE, logoUrl);
-        clubRepository.delete(club);
 
-        LogoThumbnailOutcome outcome = clubLogoThumbnailService.generateAfterLogoChange(club.getId(), logoUrl, 42L);
+        LogoThumbnailOutcome outcome = serviceRunningOnDownload(() -> clubRepository.delete(club))
+                .generateAfterLogoChange(club.getId(), logoUrl, 42L);
 
         assertThat(outcome).isEqualTo(LogoThumbnailOutcome.DISCARDED);
         assertThat(thumbnailUrlOf(club.getId())).isNull();
         assertThat(uploadedObjectRepository.findAll()).singleElement()
                 .satisfies(tracked -> assertThat(tracked.getStatus()).isEqualTo(UploadedObjectStatus.RELEASED));
         verify(frontendRevalidator, after(QUIET_WAIT_MS).never()).revalidateWithoutAlert(anyString());
+    }
+
+    @Test
+    @DisplayName("작업 순서가 왔을 때 로고가 이미 바뀌었거나 썸네일이 있으면 내려받지 않고 건너뛴다")
+    void staleJobsAreSkippedBeforeDownload() throws Exception {
+        String currentLogoUrl = seedLogo(ImageFixture.png(800, 600, true), "png");
+        String replacedLogoUrl = seedLogo(ImageFixture.png(900, 600, true), "png");
+        FileStorageService observedStorage = spy(fileStorageService);
+        ClubLogoThumbnailService observedService = new ClubLogoThumbnailService(
+                clubRepository, observedStorage, uploadedObjectService, eventPublisher, platformTransactionManager);
+        Club club = saveClub(ClubStatus.ACTIVE, currentLogoUrl);
+
+        assertThat(observedService.generateAfterLogoChange(club.getId(), replacedLogoUrl, 42L))
+                .isEqualTo(LogoThumbnailOutcome.SKIPPED);
+        assertThat(observedService.generateAfterLogoChange(club.getId(), currentLogoUrl, 42L))
+                .isEqualTo(LogoThumbnailOutcome.STORED);
+        assertThat(observedService.generateAfterLogoChange(club.getId(), currentLogoUrl, 42L))
+                .isEqualTo(LogoThumbnailOutcome.SKIPPED);
+
+        verify(observedStorage, times(1)).download(any());
+        assertThat(thumbnailTrackingRowCount()).isEqualTo(1);
     }
 
     @Test

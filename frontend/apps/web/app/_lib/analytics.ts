@@ -24,7 +24,10 @@ import type { College, Grade } from '@duing/types';
  */
 type AnalyticsEvents = {
   user_signed_up: { college: College; grade: Grade };
-  user_logged_in: { remember_me: boolean };
+  /** method 는 카카오 로그인일 때만 붙는다(학번 로그인은 속성 없음 — 기존 와이어 값 그대로). */
+  user_logged_in: { remember_me: boolean; method?: 'kakao' };
+  /** 카카오 계정을 연결했다. 카카오 회원번호·닉네임은 보내지 않는다. */
+  kakao_linked: { source: 'login' | 'settings' };
   /** 속성 없이 발화한다. */
   password_reset_completed: void;
   club_detail_viewed: { club_id: number };
@@ -60,6 +63,7 @@ type EventWithProperties = Exclude<AnalyticsEventName, EventWithoutProperties>;
 const REGISTERED_EVENTS: Record<AnalyticsEventName, true> = {
   user_signed_up: true,
   user_logged_in: true,
+  kakao_linked: true,
   password_reset_completed: true,
   club_detail_viewed: true,
   apply_page_viewed: true,

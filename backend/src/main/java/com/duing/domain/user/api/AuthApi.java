@@ -2,11 +2,15 @@ package com.duing.domain.user.api;
 
 import com.duing.domain.user.controller.dto.request.CompletePasswordResetRequest;
 import com.duing.domain.user.controller.dto.request.IssuePhoneVerificationRequest;
+import com.duing.domain.user.controller.dto.request.KakaoLinkTicketRequest;
+import com.duing.domain.user.controller.dto.request.KakaoLoginRequest;
 import com.duing.domain.user.controller.dto.request.LoginRequest;
 import com.duing.domain.user.controller.dto.request.PasswordResetStartRequest;
 import com.duing.domain.user.controller.dto.request.PhoneVerificationStatusRequest;
 import com.duing.domain.user.controller.dto.request.RefreshRequest;
 import com.duing.domain.user.controller.dto.request.SignupRequest;
+import com.duing.domain.user.controller.dto.response.KakaoLinkTicketResponse;
+import com.duing.domain.user.controller.dto.response.KakaoLoginResponse;
 import com.duing.domain.user.controller.dto.response.LoginResponse;
 import com.duing.domain.user.controller.dto.response.PasswordResetStartResponse;
 import com.duing.domain.user.controller.dto.response.PhoneVerificationIssueResponse;
@@ -58,6 +62,29 @@ public interface AuthApi {
             @Valid @RequestBody LoginRequest loginRequest,
             HttpServletRequest httpServletRequest,
             HttpServletResponse httpServletResponse);
+
+    @Operation(summary = "카카오 로그인(웹)",
+            description = "카카오 인가 코드로 카카오 계정을 확인한다. 그 계정이 회원에게 연결돼 있으면 HttpOnly Cookie 를 발급하고, "
+                    + "아니면 로그인시키지 않고 10분짜리 연결 증표를 돌려준다. 코드 오류 400(KAKAO_AUTH_FAILED), 정지 403, "
+                    + "총동연 관리자 계정 403(KAKAO_ADMIN_NOT_ALLOWED), "
+                    + "비밀번호 오입력 잠금 429(학번 로그인과 같은 안내), 요청 과다 429(KAKAO_RATE_LIMITED), 카카오 장애 502, 기능 꺼짐 503.")
+    @ApiResponses(@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "확인 완료"))
+    @PostMapping("/auth/web/kakao/login")
+    ResponseEntity<ApiResponse<KakaoLoginResponse>> webKakaoLogin(
+            @Valid @RequestBody KakaoLoginRequest kakaoLoginRequest,
+            HttpServletRequest httpServletRequest,
+            HttpServletResponse httpServletResponse);
+
+    @Operation(summary = "카카오 연결 증표 발급",
+            description = "카카오 인가 코드로 카카오 계정을 확인하고 10분짜리 연결 증표만 돌려준다. 그 계정이 이미 회원에게 "
+                    + "연결돼 있어도 로그인시키지 않는다(설정 화면의 연결용). 코드 오류 400(KAKAO_AUTH_FAILED), "
+                    + "요청 과다 429(KAKAO_RATE_LIMITED), 카카오 장애 502, 기능 꺼짐 503. 회원을 조회하지 않으므로 "
+                    + "정지·잠금 검사는 없다.")
+    @ApiResponses(@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "증표 발급"))
+    @PostMapping("/auth/kakao/link-ticket")
+    ResponseEntity<ApiResponse<KakaoLinkTicketResponse>> issueKakaoLinkTicket(
+            @Valid @RequestBody KakaoLinkTicketRequest kakaoLinkTicketRequest,
+            HttpServletRequest httpServletRequest);
 
     @Operation(summary = "로그아웃",
             description = "access 토큰의 sid 로 현재 기기의 세션과 리프레시 토큰을 폐기한다. 세션을 특정할 수 없는 "
@@ -124,7 +151,7 @@ public interface AuthApi {
 
     @Operation(summary = "휴대폰 MO 인증 상태 조회",
             description = "발급 토큰으로 인증 상태(PENDING/VERIFIED/EXPIRED)를 조회한다. 프론트 폴링용(3s→5s→8s 백오프) — "
-                    + "PENDING 이면 서버가 Octomo 수신 여부를 확인한다(세션당 2.5→4.5→7.5초 사다리 스로틀, 일일 상한 초과 시 503). "
+                    + "PENDING 이면 서버가 Octomo 수신 여부를 확인한다(세션당 2.5→4.5→7.5초 사다리 스로틀, 일일 상한·같은 네트워크의 하루 몫·Octomo 자체 한도 초과 시 503). "
                     + "토큰이 URL 에 남지 않도록 body 로 받는 조회용 POST 다(#626).")
     @ApiResponses({
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "조회 성공"),
@@ -132,7 +159,9 @@ public interface AuthApi {
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "429",
                     description = "세션 토큰 폴링 한도 초과(주 원인) 또는 IP 백스톱 초과"),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "503",
-                    description = "Octomo 일일 호출 상한 소진 — 잠시 후 재시도")
+                    description = "Octomo 일일 호출 상한 소진(SMS_POLL_QUOTA_EXCEEDED) — 잠시 후 재시도. "
+                            + "같은 네트워크(IP)의 하루 몫 초과는 SMS_POLL_NETWORK_QUOTA_EXCEEDED — 다른 네트워크로 바꿔 재시도. "
+                            + "Octomo 가 429(월 한도 또는 속도 제한)로 거절하면 SMS_VENDOR_QUOTA_EXCEEDED")
     })
     @PostMapping("/auth/phone-verifications/status")
     ResponseEntity<ApiResponse<PhoneVerificationStatusResponse>> getPhoneVerificationStatus(
@@ -156,7 +185,7 @@ public interface AuthApi {
 
     @Operation(summary = "비밀번호 재설정 완료",
             description = "PASSWORD_RESET MO 인증 세션(인증 후 10분 내)으로 새 비밀번호를 설정한다. 완료 시 "
-                    + "token_version 을 올려 전 기기에서 로그아웃되며, 세션은 즉시 소비된다. "
+                    + "token_version 을 올려 전 기기에서 로그아웃되고 비밀번호 오입력 잠금이 풀리며, 세션은 즉시 소비된다. "
                     + "미인증·만료·용도 불일치 세션은 403(PHONE_NOT_VERIFIED), 대상 계정 소실은 400.")
     @ApiResponses({
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "204", description = "재설정됨"),

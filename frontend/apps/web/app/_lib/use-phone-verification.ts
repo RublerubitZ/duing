@@ -89,8 +89,12 @@ function usePhoneVerificationCore<S extends PhoneVerificationSession>(
   // status 가드로 issue/발급 단계에서 세팅한 errorMessage(issueErrorMapper)를 이 effect 가 덮어쓰지 않게 분리한다.
   useEffect(() => {
     if (status !== 'waiting') return;
+    // 조회가 실패한 적이 없으면 지울 조회 오류도 없다 — 첫 조회 중에 뜬 재발급 실패 안내를 지우지 않는다.
+    if (poll.errorUpdateCount === 0) return;
+    // 성공한 조회가 아직 없으면 재조회가 시작될 때마다 poll.error 가 비워진다 — 결과가 나올 때까지 안내를 유지한다(깜빡임 방지).
+    if (poll.isPending) return;
     setErrorMessage(poll.error ? mapStatusError(poll.error) : null);
-  }, [status, poll.error]);
+  }, [status, poll.error, poll.isPending, poll.errorUpdateCount]);
 
   // 1초 틱 — 만료·재발급/재확인 쿨다운 카운트다운
   useEffect(() => {
@@ -140,6 +144,7 @@ function usePhoneVerificationCore<S extends PhoneVerificationSession>(
 
   function markSent() {
     if (status !== 'issued') return;
+    setErrorMessage(null); // 직전 재발급 실패 안내를 대기 단계로 넘기지 않는다
     setWaitingSeconds(0);
     setStatus('waiting');
   }

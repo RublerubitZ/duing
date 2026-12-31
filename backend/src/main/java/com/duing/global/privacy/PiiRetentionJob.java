@@ -2,6 +2,7 @@ package com.duing.global.privacy;
 
 import com.duing.domain.application.repository.ApplicationRepository;
 import com.duing.domain.draft.repository.ApplicationDraftRepository;
+import com.duing.domain.facilitybooking.repository.FacilityBookingRepository;
 import com.duing.domain.user.repository.PhoneVerificationEventRepository;
 import com.duing.domain.user.repository.PhoneVerificationRepository;
 import com.duing.domain.user.repository.UserRepository;
@@ -37,10 +38,10 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 은 system regime(JPA 감사·DB NOW(), prod 는 UTC)이라 {@link TimeMapper#systemNow(Clock)} 로 경계를 만든다.
  * phone_verifications.expires_at 은 발급 시 now(seoulClock) 으로 기록된 seoul regime 이라 KST 벽시계 그대로 비교한다.
  *
- * <p>단계별 독립 트랜잭션 — 6개 벌크 문을 한 트랜잭션에 묶지 않고 {@link TransactionTemplate} 으로 단계마다 따로
+ * <p>단계별 독립 트랜잭션 — 7개 벌크 문을 한 트랜잭션에 묶지 않고 {@link TransactionTemplate} 으로 단계마다 따로
  * 커밋한다(FederationInquiryPurgeJob 전례). 한 단계가 실패해도 앞 단계의 파기는 롤백되지 않으며, 실패한 단계는
- * 다음날 실행이 자연 재시도한다 — 6개 문 모두 cutoff + 멱등 술어(anonymized_at IS NULL · answers &lt;&gt; '[]' ·
- * answers_purged_at IS NULL · cutoff DELETE)라 재실행이 안전하기 때문이다. 실패 단계가 하나라도 있으면 최종 요약
+ * 다음날 실행이 자연 재시도한다 — 7개 문 모두 cutoff + 멱등 술어(anonymized_at IS NULL · answers &lt;&gt; '[]' ·
+ * answers_purged_at IS NULL · contact_phone &lt;&gt; '' · cutoff DELETE)라 재실행이 안전하기 때문이다. 실패 단계가 하나라도 있으면 최종 요약
  * 로그를 INFO 대신 WARN 으로 남긴다(런북 grep 태그 {@code [PII 보관기간 파기]} 는 그대로).
  */
 @Slf4j
@@ -57,6 +58,7 @@ public class PiiRetentionJob {
     private static final String SUMMARY_LOG_FORMAT =
             "[PII 보관기간 파기] usersAnonymized={}, applicationsScrubbed={}, applicationAnswersPurged={}, "
                     + "applicationDraftsDeleted={}, phoneVerificationsDeleted={}, phoneVerificationEventsDeleted={}, "
+                    + "facilityBookingContactsCleared={}, "
                     + "withdrawnCutoff={}, closedCutoffDate={}, failedSteps={}";
 
     private final RetentionProperties properties;
@@ -66,6 +68,7 @@ public class PiiRetentionJob {
     private final PhoneVerificationRepository phoneVerificationRepository;
     private final PhoneVerificationEventRepository phoneVerificationEventRepository;
     private final ApplicationDraftRepository applicationDraftRepository;
+    private final FacilityBookingRepository facilityBookingRepository;
     /** 단계마다 독립 트랜잭션을 여는 템플릿 — 벌크 @Modifying 문은 반드시 이 안에서만 호출한다. */
     private final TransactionTemplate transactionTemplate;
 
@@ -77,6 +80,7 @@ public class PiiRetentionJob {
             PhoneVerificationRepository phoneVerificationRepository,
             PhoneVerificationEventRepository phoneVerificationEventRepository,
             ApplicationDraftRepository applicationDraftRepository,
+            FacilityBookingRepository facilityBookingRepository,
             PlatformTransactionManager platformTransactionManager) {
         this.properties = properties;
         this.clock = clock;
@@ -85,6 +89,7 @@ public class PiiRetentionJob {
         this.phoneVerificationRepository = phoneVerificationRepository;
         this.phoneVerificationEventRepository = phoneVerificationEventRepository;
         this.applicationDraftRepository = applicationDraftRepository;
+        this.facilityBookingRepository = facilityBookingRepository;
         this.transactionTemplate = new TransactionTemplate(platformTransactionManager);
     }
 
@@ -123,18 +128,20 @@ public class PiiRetentionJob {
                 () -> phoneVerificationRepository.deleteExpiredVerifications(phoneVerificationCutoff));
         int deletedPhoneVerificationEvents = runStep("phoneVerificationEvents", failedSteps,
                 () -> phoneVerificationEventRepository.deleteExpiredEvents(withdrawnCutoff));
+        int clearedFacilityBookingContacts = runStep("facilityBookingContacts", failedSteps,
+                () -> facilityBookingRepository.clearContactPhonesOfWithdrawnApplicants(withdrawnCutoff));
         // 건수와 cutoff 만 남긴다 — 답변 내용·사용자 식별자는 로그에 쓰지 않는다(스펙 §3.4).
         // 실패 단계(건수 -1)가 있으면 같은 줄을 WARN 으로 올려 운영이 놓치지 않게 한다.
         if (failedSteps.isEmpty()) {
             log.info(SUMMARY_LOG_FORMAT,
                     anonymizedUsers, scrubbedApplications, purgedApplicationAnswers, deletedApplicationDrafts,
-                    deletedPhoneVerifications, deletedPhoneVerificationEvents, withdrawnCutoff, closedCutoffDate,
-                    failedSteps);
+                    deletedPhoneVerifications, deletedPhoneVerificationEvents, clearedFacilityBookingContacts,
+                    withdrawnCutoff, closedCutoffDate, failedSteps);
         } else {
             log.warn(SUMMARY_LOG_FORMAT,
                     anonymizedUsers, scrubbedApplications, purgedApplicationAnswers, deletedApplicationDrafts,
-                    deletedPhoneVerifications, deletedPhoneVerificationEvents, withdrawnCutoff, closedCutoffDate,
-                    failedSteps);
+                    deletedPhoneVerifications, deletedPhoneVerificationEvents, clearedFacilityBookingContacts,
+                    withdrawnCutoff, closedCutoffDate, failedSteps);
         }
     }
 
