@@ -297,6 +297,32 @@ class LeaderFeeSummaryControllerTest extends IntegrationTestBase {
     }
 
     @Test
+    @DisplayName("from·to 구간을 주면 청구액과 납부액이 모두 그 구간의 청구로만 집계된다")
+    void periodFilterScopesBilledAndPaid() {
+        FeeBill july = saveBill(memberUserId, 20000L, FUTURE_PERIOD);
+        FeeBill august = saveBill(memberUserId, 90000L, "2026-08");
+        FeeBill september = saveBill(memberUserId, 50000L, "2026-09");
+        recordPaymentId(july.getId(), 5000L, "2026-06-10");
+        recordPaymentId(august.getId(), 30000L, "2026-06-10");
+        recordPaymentId(september.getId(), 7000L, "2026-06-10");
+
+        Response response = getSummaryAs(leaderToken, "?from=2026-08-01&to=2026-08-31");
+        response.then().statusCode(HttpStatus.OK.value());
+
+        assertThat(response.jsonPath().getLong("data.billCount")).isEqualTo(1L);
+        assertThat(response.jsonPath().getLong("data.totalBilled")).isEqualTo(90000L);
+        assertThat(response.jsonPath().getLong("data.totalPaid")).isEqualTo(30000L);
+        assertThat(response.jsonPath().getLong("data.outstanding")).isEqualTo(60000L);
+    }
+
+    @Test
+    @DisplayName("없는 날짜로 수납 현황을 조회하면 400 을 반환한다")
+    void invalidDateRejected() {
+        getSummaryAs(leaderToken, "?from=2027-13-01")
+                .then().statusCode(HttpStatus.BAD_REQUEST.value());
+    }
+
+    @Test
     @DisplayName("운영진이 아닌 일반 멤버가 수납 현황을 조회하면 403 을 반환한다")
     void nonManagerForbidden() {
         saveBill(memberUserId, 10000L, FUTURE_PERIOD);

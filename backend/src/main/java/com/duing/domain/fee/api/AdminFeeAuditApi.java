@@ -49,8 +49,9 @@ public interface AdminFeeAuditApi {
 
     @Operation(summary = "회비 감사 동아리 목록 (ADMIN)",
             description = "전 동아리 회비 현황. q 는 동아리명 부분 일치(대소문자 무시), usage 생략 시 전체. "
-                    + "from/to(KST 날짜, to 포함)는 청구 발행일 기준으로 집계 범위를 자르며, "
+                    + "from/to(KST 날짜, to 포함)는 청구 기간 시작일 기준(연 회비는 그해 3월 1일)으로 집계 범위를 자르며, "
                     + "수납액은 그 범위에 든 청구의 납부 합계라 납부 시점이 기간 밖이어도 포함된다. "
+                    + "회비 사용 여부(feeUsing)와 최근 납부 시각(lastPaidAt)은 기간과 무관한 전체 이력으로 정한다. "
                     + "집계에서 취소 청구·정정 납부는 제외된다. 기본 정렬은 미수금 많은 순. "
                     + "목록에는 운영 중(ACTIVE)·비활성(INACTIVE) 동아리만 실린다 — "
                     + "승인 대기·거절 동아리는 회비 데이터가 존재할 수 없다.")
@@ -58,7 +59,8 @@ public interface AdminFeeAuditApi {
     ResponseEntity<ApiResponse<PageResponse<AdminFeeClubSummaryResponse>>> searchFeeClubs(
             @Parameter(description = "검색어 (동아리명 부분 일치). 생략 가능")
             @RequestParam(required = false) String q,
-            @Parameter(description = "회비 사용 여부 필터. 활성 정책이나 청구 이력이 있으면 사용 중으로 본다. "
+            @Parameter(description = "회비 사용 여부 필터. 활성 정책이나 청구 이력(기간과 무관한 전체 이력)이 있으면 "
+                    + "사용 중으로 본다. "
                     + "생략하면 전체", example = "USING")
             @RequestParam(required = false) AdminFeeUsageFilter usage,
             @Parameter(description = "집계 시작일 (KST, 포함). 생략하면 전체 기간", example = "2026-03-01")
@@ -74,7 +76,8 @@ public interface AdminFeeAuditApi {
 
     @Operation(summary = "회비 감사 전체 현황 (ADMIN)",
             description = "전 동아리를 합산한 청구액·수납액·미수금과 수납률을 반환한다. "
-                    + "기간 기준은 목록과 같고, 청구가 없으면 수납률은 0 이다.")
+                    + "기간 기준은 목록과 같고, 청구가 없으면 수납률은 0 이다. "
+                    + "totalOutstandingAllTime(전체 기간 미수금)과 feeUsingClubCount 는 기간과 무관한 전체 이력 값이다.")
     @GetMapping("/admin/fees/dashboard")
     ResponseEntity<ApiResponse<AdminFeeDashboardResponse>> getFeeDashboard(
             @Parameter(description = "집계 시작일 (KST, 포함). 생략하면 전체 기간", example = "2026-03-01")
@@ -84,7 +87,8 @@ public interface AdminFeeAuditApi {
     );
 
     @Operation(summary = "회비 감사 동아리 상세 KPI (ADMIN)",
-            description = "동아리 한 곳의 청구 건수 분류와 금액 지표를 반환한다. "
+            description = "동아리 한 곳의 청구 건수 분류와 금액 지표를 반환한다. 기간 기준은 목록과 같고, "
+                    + "totalOutstandingAllTime(전체 기간 미수금)은 기간과 무관한 전체 이력 값이다. "
                     + "미납과 연체는 저장된 상태값이 아니라 마감일로 가른다 — 연체 전이 배치가 하루 늦거나 "
                     + "꺼져 있어도 감사 수치가 흔들리지 않게 하기 위한 것이라, 운영진 화면과 수치가 다를 수 있다. "
                     + "청구 건수는 취소 건을 포함하고 금액 지표는 취소 건을 뺀 값이다. "
@@ -102,8 +106,8 @@ public interface AdminFeeAuditApi {
 
     @Operation(summary = "회비 감사 정책 목록 (ADMIN)",
             description = "동아리의 회비 정책 전부를 반환한다 — 비활성 정책도 감사 대상이라 함께 실린다. "
-                    + "납부율은 그 정책으로 기간 내 발행된 청구(취소 제외) 중 완납 비율이며, "
-                    + "기간 내 발행 청구가 없으면 0 이다. 최근 생성순으로 정렬한다.")
+                    + "납부율은 그 정책의 청구(취소 제외) 중 기간에 든 것의 완납 비율이며, "
+                    + "기간은 청구 기간 시작일 기준(연 회비는 그해 3월 1일)이고 기간에 든 청구가 없으면 0 이다. 최근 생성순으로 정렬한다.")
     @GetMapping("/admin/fees/{clubId}/policies")
     ResponseEntity<ApiResponse<List<AdminFeePolicyResponse>>> getFeePolicies(
             @Parameter(description = "조회 대상 동아리 ID", required = true)
@@ -119,8 +123,10 @@ public interface AdminFeeAuditApi {
                     + "미납(UNPAID)과 연체(OVERDUE)는 마감일로 갈리며 마감 당일은 아직 미납이다. "
                     + "응답의 status 는 DB 원본이고 overdue 는 같은 기준으로 계산한 파생 값이라, "
                     + "연체 전이 배치가 늦어 status 가 PENDING 인 청구도 연체로 표시할 수 있다. "
-                    + "q 는 회원명 부분 일치 또는 학번 앞자리 일치이고, 기간은 청구 발행일 기준이다. "
-                    + "탈퇴 회원의 청구는 이름·학번 없이, 삭제된 정책의 청구는 정책명 없이 실린다.")
+                    + "q 는 회원명 부분 일치 또는 학번 앞자리 일치이고, 기간은 청구 기간 시작일 기준(연 회비는 그해 3월 1일)이다. "
+                    + "동아리를 나간 부원의 청구도 이름·학번이 실리고 검색에 걸리며 formerMember 가 true 다. "
+                    + "계정을 탈퇴한 사람의 청구는 formerMember 가 true 이고 이름·학번이 없으며, "
+                    + "삭제된 정책의 청구는 정책명 없이 실린다.")
     @GetMapping("/admin/fees/{clubId}/bills")
     ResponseEntity<ApiResponse<PageResponse<AdminFeeBillRowResponse>>> searchFeeBills(
             @Parameter(description = "조회 대상 동아리 ID", required = true)
@@ -130,9 +136,9 @@ public interface AdminFeeAuditApi {
             @RequestParam(required = false) AdminFeeBillFilter filter,
             @Parameter(description = "검색어 (회원명 부분 일치 또는 학번 앞자리). 생략 가능")
             @RequestParam(required = false) String q,
-            @Parameter(description = "발행 시작일 (KST, 포함). 생략하면 전체 기간", example = "2026-03-01")
+            @Parameter(description = "청구 기간 시작일의 하한 (KST, 포함). 생략하면 전체 기간", example = "2026-03-01")
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
-            @Parameter(description = "발행 종료일 (KST, 당일 포함). 생략하면 전체 기간", example = "2026-08-31")
+            @Parameter(description = "청구 기간 시작일의 상한 (KST, 당일 포함). 생략하면 전체 기간", example = "2026-08-31")
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             @Parameter(description = "정렬 기준. LATEST=최근 발행순(기본), DUE=마감 임박순, AMOUNT=청구액 큰 순",
                     example = "LATEST")
@@ -145,7 +151,8 @@ public interface AdminFeeAuditApi {
                     + "누가·언제·왜 정정했는지가 감사의 핵심이다. 기간은 납부일 기준이다. "
                     + "matchType 은 DIRECT(수기 기록)·AUTO(자동매칭)·MANUAL(운영자가 거래를 골라 승인) 이며, "
                     + "매칭을 해제한 뒤 정정된 납부는 원래 방식을 복원할 수 없어 MANUAL 로 표기된다. "
-                    + "입금자명은 거래가 연결된 납부에만 있다.")
+                    + "입금자명은 거래가 연결된 납부에만 있다. "
+                    + "동아리를 나간 부원은 formerMember 가 true 이고, 계정을 탈퇴한 사람은 이름도 비어 있다.")
     @GetMapping("/admin/fees/{clubId}/payments")
     ResponseEntity<ApiResponse<PageResponse<AdminFeePaymentRowResponse>>> searchFeePayments(
             @Parameter(description = "조회 대상 동아리 ID", required = true)
