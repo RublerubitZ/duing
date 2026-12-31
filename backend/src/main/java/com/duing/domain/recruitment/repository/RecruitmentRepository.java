@@ -7,6 +7,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
@@ -14,6 +15,11 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface RecruitmentRepository extends JpaRepository<Recruitment, Long>, RecruitmentRepositoryCustom {
+
+    /** 양식을 함께 읽는다 — mappedBy @OneToOne 은 LAZY 가 듣지 않아 모집마다 양식 SELECT 가 하나씩 나간다. */
+    @Override
+    @EntityGraph(attributePaths = "form")
+    List<Recruitment> findAllById(Iterable<Long> recruitmentIds);
 
     /**
      * 모집 스코프 경로(가입 코드 등)의 clubId↔recruitmentId 소속 대조용 조회 — 타 동아리 모집은
