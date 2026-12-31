@@ -394,8 +394,8 @@ export function RoundDashboard({ clubId, recruitmentId, roundId }: Props) {
 
   return (
     <div className="mx-auto max-w-3xl px-6 py-10">
-      {/* 헤더 */}
-      <div className="mb-6">
+      {/* 헤더 — 모바일은 콘솔 헤더의 뒤로가 맡는다 */}
+      <div className="mb-6 max-md:hidden">
         <Link
           href={toRoute(`/manage/clubs/${clubId}/recruitments/${recruitmentId}/interview`)}
           className="inline-flex items-center gap-1 text-sm text-charcoal-3 hover:text-charcoal"

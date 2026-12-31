@@ -160,7 +160,7 @@ function WeeklyBriefingContent() {
     <>
       <header className="mb-6 flex flex-wrap items-start justify-between gap-3 print:hidden">
         <div className="min-w-0">
-          <h1 className="text-2xl font-bold text-ink">주간 브리핑</h1>
+          <h1 className="text-2xl font-bold text-ink max-md:sr-only">주간 브리핑</h1>
           <p className="mt-1 break-keep text-sm text-charcoal-2">지난주에 접수·처리한 일과 이번 주 일정을 모았어요.</p>
         </div>
         <div className="no-print flex flex-col items-end gap-1">

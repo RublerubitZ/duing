@@ -94,7 +94,7 @@ class ClubRegistrationToStringTest {
     void adminRegistrationContainersDoNotLeakPersonalValues() {
         AdminClubRegistrationQuery registrationQuery = new AdminClubRegistrationQuery(1L, 2L,
                 new AdminClubRegistrationQuery.Requester(3L, MEMBER_NAME, STUDENT_ID), true, 25, 25,
-                List.of(MEMBER), ADVISOR, false, false, true, "회칙", true, true, true, List.of(),
+                List.of(MEMBER), ADVISOR, false, false, true, "회칙", true, true, true, false, List.of(),
                 null, null, null, null);
 
         assertThat(String.valueOf(registrationQuery)).doesNotContain(PERSONAL_VALUES);

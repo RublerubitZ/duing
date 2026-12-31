@@ -26,8 +26,11 @@ import com.duing.domain.joincode.repository.ClubJoinRequestRepository;
 import com.duing.domain.recruitment.entity.ApplicationMode;
 import com.duing.domain.recruitment.entity.Recruitment;
 import com.duing.domain.recruitment.entity.RecruitmentClosedVia;
+import com.duing.domain.recruitment.entity.RecruitmentForm;
 import com.duing.domain.recruitment.entity.TargetRole;
 import com.duing.domain.recruitment.repository.RecruitmentRepository;
+import com.duing.domain.recruitment.service.AdminRecruitmentQueryService;
+import com.duing.domain.recruitment.service.dto.query.AdminRecruitmentSearchCondition;
 import com.duing.domain.user.entity.AuthSession;
 import com.duing.domain.user.entity.SessionPlatform;
 import com.duing.domain.user.entity.SessionRevokeReason;
@@ -39,6 +42,7 @@ import com.duing.global.auth.JwtTokenProvider;
 import com.duing.global.time.TimeMapper;
 import io.restassured.RestAssured;
 import io.restassured.response.Response;
+import jakarta.persistence.EntityManagerFactory;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
@@ -49,6 +53,8 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -86,6 +92,8 @@ class AdminRecruitmentQueryControllerTest extends IntegrationTestBase {
     @Autowired ClubJoinCodeRepository clubJoinCodeRepository;
     @Autowired ClubJoinRequestRepository clubJoinRequestRepository;
     @Autowired AuthSessionRepository authSessionRepository;
+    @Autowired AdminRecruitmentQueryService adminRecruitmentQueryService;
+    @Autowired EntityManagerFactory entityManagerFactory;
     @Autowired JdbcTemplate jdbcTemplate;
     @Autowired JwtTokenProvider jwtTokenProvider;
     /** 마감 시각은 프로덕션과 같은 seoulClock 으로 찍는다 — 시스템 존(UTC CI)으로 찍으면 KST 로 해석돼 어긋난다. */
@@ -260,6 +268,22 @@ class AdminRecruitmentQueryControllerTest extends IntegrationTestBase {
                 .as("외부 폼 모집은 지원 데이터 자체가 없으므로 0 이 아니라 비어 있다").isNull();
         assertThat(findRow(listed, closedRecruitment.getId()).get("applicantCount"))
                 .as("자체 폼 모집은 지원자가 없으면 0 이다").isEqualTo(0);
+    }
+
+    @Test
+    @DisplayName("관리자 목록의 쿼리 수는 모집 수와 무관하게 상수다 — 모집마다 지원 양식을 따로 읽지 않는다")
+    void listQueryCountIsConstant() {
+        long queriesForFourRows = countListQueries(4);
+
+        for (int index = 0; index < 5; index++) {
+            Club addedClub = clubRepository.save(ClubFixture.academic("추가동아리-" + sequence.incrementAndGet()));
+            Recruitment added = saveRecruitment(addedClub, "추가 모집", ApplicationMode.SELF,
+                    LocalDate.now().minusDays(1), LocalDate.now().plusDays(5));
+            added.attachForm(RecruitmentForm.create(added, List.of()));
+            recruitmentRepository.save(added);
+        }
+
+        assertThat(countListQueries(9)).isEqualTo(queriesForFourRows);
     }
 
     @Test
@@ -602,6 +626,15 @@ class AdminRecruitmentQueryControllerTest extends IntegrationTestBase {
         RestAssured.given()
                 .when().get(DETAIL_PATH, selfRecruitment.getId())
                 .then().statusCode(HttpStatus.UNAUTHORIZED.value());
+    }
+
+    private long countListQueries(int expectedRows) {
+        Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+        statistics.setStatisticsEnabled(true);
+        long before = statistics.getPrepareStatementCount();
+        assertThat(adminRecruitmentQueryService.search(new AdminRecruitmentSearchCondition(null, null, null, null)))
+                .hasSize(expectedRows);
+        return statistics.getPrepareStatementCount() - before;
     }
 
     private Response getList(String token, Map<String, ?> queryParams) {

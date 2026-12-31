@@ -38,7 +38,7 @@ export function ClubFeesPage({ clubId, initialTab = 'policy', initialBillStatus 
   return (
     <div className="mx-auto max-w-3xl space-y-6 px-6 py-10">
       <header>
-        <h1 ref={headingRef} tabIndex={-1} className="text-xl font-bold outline-none">
+        <h1 ref={headingRef} tabIndex={-1} className="text-xl font-bold outline-none max-md:sr-only">
           회비 관리
         </h1>
         <p className="mt-1 text-sm text-charcoal-2">

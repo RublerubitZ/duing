@@ -3,10 +3,13 @@ package com.duing.domain.fee.service.dto.query;
 import java.time.LocalDateTime;
 import java.util.Map;
 
-/** 감사 콘솔 전체 현황 KPI(스펙 §7.2). 목록과 같은 병합 결과를 합산해 산출한다. */
+/**
+ * 감사 콘솔 전체 현황 KPI(스펙 §7.2). 목록과 같은 병합 결과를 합산해 산출한다.
+ * {@code feeUsingClubCount}·{@code totalOutstandingAllTime} 은 고른 기간과 무관한 전체 이력 값이다.
+ */
 public record AdminFeeDashboardQuery(
         long clubCount, long feeUsingClubCount,
-        long totalBilled, long totalPaid, long totalOutstanding, double collectionRate,
+        long totalBilled, long totalPaid, long totalOutstanding, long totalOutstandingAllTime, double collectionRate,
         long openOpinionCount, RecentActivity recentActivity
 ) {
     /**

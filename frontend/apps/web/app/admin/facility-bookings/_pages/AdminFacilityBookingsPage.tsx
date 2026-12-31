@@ -141,9 +141,10 @@ export function AdminFacilityBookingsPage() {
   return (
     // 다른 admin 페이지와 동일한 컨테이너 관례(max-w-layout+px+py) — 없으면 사이드바에 붙고 와이드에서 과확장된다.
     <main className="max-w-layout mx-auto space-y-5 px-4 py-10 sm:px-6 md:px-10">
-      <div className="flex flex-wrap items-end justify-between gap-2">
+      {/* 모바일은 제목이 없어 칩만 남는다 — 칩이 늦게 떠도 아래가 밀리지 않게 자리를 둔다. */}
+      <div className="flex flex-wrap items-end justify-between gap-2 max-md:min-h-[30px]">
         <div>
-          <h1 className="text-2xl text-ink-deep">시설 예약 관리</h1>
+          <h1 className="text-2xl text-ink-deep max-md:sr-only">시설 예약 관리</h1>
         </div>
         <CrawlFreshnessChip crawledAt={summaryQuery.data?.crawledAt} />
       </div>

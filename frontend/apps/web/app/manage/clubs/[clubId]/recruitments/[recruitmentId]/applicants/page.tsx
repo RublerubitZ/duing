@@ -292,7 +292,7 @@ export default function ApplicantsPage({ params }: PageParams) {
       <div className="mb-6 flex flex-col gap-1">
         <Link
           href={toRoute(`/manage/clubs/${clubId}/recruitments/${recruitmentId}`)}
-          className="inline-flex items-center gap-1 text-sm text-charcoal-3 hover:text-charcoal"
+          className="inline-flex items-center gap-1 text-sm text-charcoal-3 hover:text-charcoal max-md:hidden"
         >
           <ArrowLeft size={14} aria-hidden />
           모집 상세로 돌아가기
@@ -300,7 +300,7 @@ export default function ApplicantsPage({ params }: PageParams) {
         {/* 모집 제목은 전환 드롭다운이 현재 선택값으로 들고 있다 — 제목을 h1 에 겹쳐 쓰지 않는다.
             드롭다운이 걷히는 경우(외부 폼·목록 조회 실패)에도 제목은 폴백으로 남는다. */}
         <div className="flex flex-wrap items-center gap-2.5">
-          <h1 className="text-xl font-bold text-ink-deep">지원자 관리</h1>
+          <h1 className="text-xl font-bold text-ink-deep max-md:sr-only">지원자 관리</h1>
           <RecruitmentSwitcher
             clubId={clubId}
             currentRecruitmentId={recruitmentId}
