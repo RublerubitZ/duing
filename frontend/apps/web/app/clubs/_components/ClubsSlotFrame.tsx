@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
 import { useSelectedLayoutSegment, useSelectedLayoutSegments } from 'next/navigation';
 
+import { isNavigationPending, subscribeNavigationPending } from '@/app/_lib/backDismiss';
 import { parsePositiveIdParam } from '@/app/_lib/idParam';
 
 import { ClubsRouteAnnouncer } from './ClubsRouteAnnouncer';
@@ -16,6 +17,10 @@ const PASSTHROUGH_SEGMENT = '(passthrough)';
 const HIDDEN_LIST_CLASS =
   'max-md:fixed max-md:inset-0 max-md:-z-10 max-md:overflow-clip md:hidden [&_*]:![view-transition-name:none] ' +
   'max-md:after:absolute max-md:after:inset-0 max-md:after:z-50 max-md:after:bg-cream';
+
+// 예약은 Next 가 주소를 바꾸는 insertion effect 안에서 풀린다 — 그 자리에서 바로 통지를 받아 다시 그리면 dev 콘솔에 React 오류가 찍힌다.
+const subscribeNavigationPendingDeferred = (listener: () => void) =>
+  subscribeNavigationPending(() => queueMicrotask(listener));
 
 type Props = {
   children: ReactNode;
@@ -46,6 +51,17 @@ type Props = {
  *   (clubs-native-back.webkit E2E 가 확인). 다만 상세 맨 아래에서 세게 튕길 때 고정된 목록이 화면에 잠깐 비쳤다(시뮬레이터 녹화) —
  *   그래서 래퍼 안에 목록을 덮는 불투명 크림 막(after:)을 둔다. 목록은 그 아래에서 계속 그려진다.
  *   md 이상은 스냅숏 깜박임 보고가 없어 그대로 display:none 이다.
+ * - 상세에서 이동이 시작되면(이동 예약 — backDismiss) 그려 둔 목록을 display:none 으로 걷는다. iOS Safari 는 스와이프 백 뒤 돌아온 화면의
+ *   렌더 트리가 그 엔트리를 떠날 때 스냅숏의 절반을 넘어야 스냅숏을 걷고, 못 넘으면 3초 동안 멈춘 그림이 남는다(WebKit
+ *   ViewGestureController). 목록 밖(지원서·로그인·회원 화면)으로 나갔다 뒤로 오면 목록 없이 상세만 그려져(위 '새로 마운트하지 않는다')
+ *   떠날 때 크기(목록+상세)의 0.16~0.44배였다(2026-12-27 운영 측정). 걷어 두면 스냅숏 크기가 상세만큼이라 돌아온 화면과 같다.
+ *   예약이 풀리면(커밋·뒤로가기·failsafe) 다시 그려 둔다 — 목록 노드는 그대로다.
+ *   스냅숏 크기는 주소가 바뀔 때 Safari 가 들고 있던 값이고 그 값은 레이아웃이 끝날 때 갱신된다(WebKit 소스 판독) — 프리페치가 끝난
+ *   링크는 걷은 뒤 한 프레임도 없이 커밋될 수 있어, 걷는 커밋에서 레이아웃을 한 번 강제한다.
+ *   ponytail: iPhone 에서 여전히 멈추면, 목록 없이 돌아온 상세에 떠날 때만큼 빈 요소를 채워 문턱을 넘긴다.
+ *   남는 길 — 예약 없이 떠나는 이동('앞으로 가기', 같은 탭에서 문서째 넘어가는 외부 링크), 8초(예약 failsafe)를 넘겨 커밋되는 이동,
+ *   예약이 일찍 풀리는 경우(오버레이를 닫으며 나가는 이동의 popstate). 예약 중에 스와이프 백하면 목록이 걷힌 채라 위 '숨기는 방식'의
+ *   처방(검색 바 층 유지)이 그 한 번은 빠진다.
  * - 상세(modal)는 children 래퍼 뒤에 문서 흐름으로 그린다(고정 오버레이 아님 — iOS 문서 스크롤·툴바 접힘 유지).
  * 루트 data-clubs-slot(list·page·intercepted)과 숨은 목록 래퍼의 data-clubs-hidden-list 는 테스트·QA 가 인터셉트와 전체 페이지를
  * 가르는 표식이다. 마지막 자식은 라우트 공지 영역(ClubsRouteAnnouncer)이다.
@@ -63,11 +79,22 @@ export function ClubsSlotFrame({ children, modal }: Props) {
   // 직전 커밋에 목록이 마운트돼 있었는지 — 렌더에서 읽고 커밋 뒤에 갱신한다.
   const listMountedRef = useRef(false);
   const keepsHiddenList = intercepted && childIsList && listMountedRef.current;
+  const navigationPending = useSyncExternalStore(subscribeNavigationPendingDeferred, isNavigationPending, () => false);
+  // 목록 카드를 눌러 상세로 들어오는 커밋도 예약이 선 채다 — 이미 숨겨 둔 목록만 걷는다(막 숨기는 목록을 걷었다 다시 그리지 않는다).
+  const keptHiddenRef = useRef(false);
+  const collapsesHiddenList = keepsHiddenList && navigationPending && keptHiddenRef.current;
   const rendersChildren = !intercepted || keepsHiddenList;
   const slotState = intercepted ? 'intercepted' : childIsList ? 'list' : 'page';
 
+  useLayoutEffect(() => {
+    // 값은 쓰지 않는다 — 읽는 것만으로 레이아웃이 돌아 걷은 크기가 Safari 에 전해진다.
+    // offsetTop 이어야 한다: WebKit 은 offsetHeight·getBoundingClientRect 를 읽는 요소 쪽만 보고 건너뛰어, 고정 래퍼만 바뀐 이 커밋에서는 돌지 않는다(2026-12-28 WebKit 27.2 실측).
+    if (collapsesHiddenList) void document.documentElement.offsetTop;
+  }, [collapsesHiddenList]);
+
   useEffect(() => {
     listMountedRef.current = rendersChildren && childIsList;
+    keptHiddenRef.current = keepsHiddenList;
   });
 
   return (
@@ -75,7 +102,7 @@ export function ClubsSlotFrame({ children, modal }: Props) {
       {rendersChildren && (
         <div
           inert={keepsHiddenList}
-          className={keepsHiddenList ? HIDDEN_LIST_CLASS : undefined}
+          className={keepsHiddenList ? (collapsesHiddenList ? 'hidden' : HIDDEN_LIST_CLASS) : undefined}
           data-clubs-hidden-list={keepsHiddenList ? 'true' : undefined}
         >
           {children}

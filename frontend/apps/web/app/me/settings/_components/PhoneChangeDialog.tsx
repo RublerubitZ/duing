@@ -132,7 +132,7 @@ export function PhoneChangeDialog({ open, onClose }: Props) {
               type="button"
               onClick={onClose}
               disabled={changePhoneMutation.isPending}
-              className="btn btn-ghost btn-sm"
+              className="btn btn-ghost btn-sm tap-44"
             >
               취소
             </button>
@@ -142,7 +142,7 @@ export function PhoneChangeDialog({ open, onClose }: Props) {
               disabled={
                 !verification.verified || changePhoneMutation.isPending || currentPassword.length === 0
               }
-              className="btn btn-primary btn-sm"
+              className="btn btn-primary btn-sm tap-44"
             >
               {changePhoneMutation.isPending && <ButtonSpinner />}번호 변경하기
             </button>
