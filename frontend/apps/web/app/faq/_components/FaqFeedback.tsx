@@ -63,7 +63,7 @@ export function FaqFeedback({ faqId }: Props) {
           onClick={() => handleSubmit(true)}
           aria-pressed={selectedHelpful === true}
           className={cn(
-            'inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[13px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50',
+            'tap-44 inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[13px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50',
             selectedHelpful === true
               ? 'border-ink bg-ink text-paper'
               : 'border-line bg-paper text-charcoal-2 hover:border-ink',
@@ -78,7 +78,7 @@ export function FaqFeedback({ faqId }: Props) {
           onClick={() => handleSubmit(false)}
           aria-pressed={selectedHelpful === false}
           className={cn(
-            'inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[13px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50',
+            'tap-44 inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[13px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50',
             selectedHelpful === false
               ? 'border-ink bg-ink text-paper'
               : 'border-line bg-paper text-charcoal-2 hover:border-ink',

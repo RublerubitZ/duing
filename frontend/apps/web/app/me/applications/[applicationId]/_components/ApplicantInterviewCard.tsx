@@ -88,6 +88,7 @@ export function ApplicantInterviewCard({ applicationId }: Props) {
             <button
               type="button"
               onClick={() => setModalOpen(true)}
+              className="tap-44"
               style={{
                 padding: '7px 14px',
                 borderRadius: 8,
@@ -145,6 +146,7 @@ export function ApplicantInterviewCard({ applicationId }: Props) {
             <button
               type="button"
               onClick={() => setModalOpen(true)}
+              className="tap-44"
               style={{
                 padding: '6px 12px',
                 borderRadius: 8,
@@ -186,6 +188,7 @@ export function ApplicantInterviewCard({ applicationId }: Props) {
             <button
               type="button"
               onClick={() => setModalOpen(true)}
+              className="tap-44"
               style={{
                 padding: '6px 12px',
                 borderRadius: 8,
@@ -237,7 +240,6 @@ export function ApplicantInterviewCard({ applicationId }: Props) {
       {/* RespondAvailabilityModal — AVAILABILITY_REQUESTED / RESPONDED / NO_SLOT_REPORTED */}
       {isModalOpen && slots && (
         <RespondAvailabilityModal
-          isOpen={isModalOpen}
           onClose={() => setModalOpen(false)}
           applicationId={applicationId}
           slots={slots}

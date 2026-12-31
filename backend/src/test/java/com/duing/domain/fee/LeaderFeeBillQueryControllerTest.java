@@ -1,5 +1,6 @@
 package com.duing.domain.fee;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.everyItem;
 import static org.hamcrest.Matchers.hasSize;
@@ -25,12 +26,20 @@ import com.duing.domain.fee.entity.PaymentMethod;
 import com.duing.domain.fee.repository.FeeBillRepository;
 import com.duing.domain.fee.repository.FeePolicyRepository;
 import com.duing.domain.fee.repository.PaymentRepository;
+import com.duing.domain.fee.service.FeeBillService;
+import com.duing.domain.fee.service.dto.query.BillSearchQuery;
 import com.duing.domain.user.entity.User;
 import com.duing.domain.user.repository.UserRepository;
 import com.duing.global.auth.JwtTokenProvider;
 import io.restassured.RestAssured;
+import io.restassured.path.json.JsonPath;
+import jakarta.persistence.EntityManagerFactory;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.List;
+import java.util.Map;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -38,6 +47,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -70,9 +80,15 @@ class LeaderFeeBillQueryControllerTest extends IntegrationTestBase {
     JwtTokenProvider jwtTokenProvider;
     @Autowired
     JdbcTemplate jdbcTemplate;
+    @Autowired
+    FeeBillService feeBillService;
+    @Autowired
+    EntityManagerFactory entityManagerFactory;
 
+    private Club club;
     private Long clubId;
     private Long policyId;
+    private User leader;
     private User memberUser;
     private String leaderToken;
     private String memberToken;
@@ -80,13 +96,13 @@ class LeaderFeeBillQueryControllerTest extends IntegrationTestBase {
     @BeforeEach
     void setUp() {
         RestAssured.port = port;
-        Club club = clubRepository.save(ClubFixture.academic("동아리A"));
+        club = clubRepository.save(ClubFixture.academic("동아리A"));
         clubId = club.getId();
         // Club.create 기본 상태는 PENDING_APPROVAL — 청구 현황 조회(총무 경로)는 운영 행위 게이트(Part C)로
         // ACTIVE 동아리만 허용되므로, 상태 차단 자체를 검증하는 테스트가 아닌 한 ACTIVE 로 둔다.
         jdbcTemplate.update("UPDATE club SET status = 'ACTIVE' WHERE id = ?", clubId);
 
-        User leader = userRepository.save(UserFixture.unique());
+        leader = userRepository.save(UserFixture.unique());
         memberUser = userRepository.save(UserFixture.unique());
         clubMemberRepository.save(ClubMember.asLeader(club, leader));
         clubMemberRepository.save(ClubMember.of(club, memberUser, ClubMemberRole.MEMBER));
@@ -100,6 +116,16 @@ class LeaderFeeBillQueryControllerTest extends IntegrationTestBase {
 
     private Long saveUserId() {
         return userRepository.save(UserFixture.unique()).getId();
+    }
+
+    private User joinMember(Club targetClub) {
+        User member = userRepository.save(UserFixture.unique());
+        clubMemberRepository.save(ClubMember.of(targetClub, member, ClubMemberRole.MEMBER));
+        return member;
+    }
+
+    private void leaveClub(User member) {
+        clubMemberRepository.delete(clubMemberRepository.findByClubIdAndUserId(clubId, member.getId()).orElseThrow());
     }
 
     private FeeBill saveBill(Long clubIdValue, Long userId, String period, FeeStatus status) {
@@ -264,6 +290,111 @@ class LeaderFeeBillQueryControllerTest extends IntegrationTestBase {
                 .body("data.content", hasSize(1))
                 .body("data.content[0].billingPeriod", equalTo("2026-07"))
                 .body("data.content[0].displayStatus", equalTo("PENDING"));
+    }
+
+    @Test
+    @DisplayName("청구 현황은 from·to 구간과 미납만 보기로 좁혀진다")
+    void filterByPeriodAndUnpaidOnly() {
+        saveBill(clubId, saveUserId(), "2026-07", FeeStatus.PENDING);
+        saveBill(clubId, saveUserId(), "2026-08", FeeStatus.PENDING);
+        saveBill(clubId, saveUserId(), "2026-08", FeeStatus.CANCELLED);
+        saveBill(clubId, saveUserId(), "2026-09", FeeStatus.PENDING);
+
+        RestAssured.given()
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + leaderToken)
+                .queryParam("from", "2026-08-01")
+                .queryParam("to", "2026-08-31")
+                .when().get("/api/v1/leader/clubs/" + clubId + "/fee-bills")
+                .then().statusCode(HttpStatus.OK.value())
+                .body("data.totalElements", equalTo(2))
+                .body("data.content.billingPeriod", everyItem(equalTo("2026-08")));
+
+        RestAssured.given()
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + leaderToken)
+                .queryParam("from", "2026-08-01")
+                .queryParam("to", "2026-08-31")
+                .queryParam("unpaidOnly", true)
+                .when().get("/api/v1/leader/clubs/" + clubId + "/fee-bills")
+                .then().statusCode(HttpStatus.OK.value())
+                .body("data.totalElements", equalTo(1))
+                .body("data.content[0].status", equalTo("PENDING"));
+    }
+
+    @Test
+    @DisplayName("청구 현황은 나간 부원도 이름·학번과 함께 나간 부원으로 표시하고, 계정을 탈퇴한 사람은 이름·학번 없이 보여 준다")
+    void carriesMemberNameAndFormerMemberFlag() {
+        User left = joinMember(club);
+        leaveClub(left);
+        // 다른 동아리의 현재 부원이어도 이 동아리에서는 나간 부원이다.
+        clubMemberRepository.save(ClubMember.of(
+                clubRepository.save(ClubFixture.academic("동아리B")), left, ClubMemberRole.MEMBER));
+        User withdrawn = joinMember(club);
+        leaveClub(withdrawn);
+        userRepository.delete(withdrawn);
+        User rejoined = joinMember(club);
+        leaveClub(rejoined);
+        clubMemberRepository.save(ClubMember.of(club, rejoined, ClubMemberRole.MEMBER));
+        // 옛 탈퇴 방식은 계정만 지우고 부원 행을 남겼다.
+        User withdrawnWithMembership = joinMember(club);
+        jdbcTemplate.update("UPDATE users SET deleted_at = now() WHERE id = ?", withdrawnWithMembership.getId());
+        for (User billed : List.of(memberUser, left, withdrawn, rejoined, withdrawnWithMembership)) {
+            saveBill(clubId, billed.getId(), "2026-07", FeeStatus.PENDING);
+        }
+
+        JsonPath response = RestAssured.given()
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + leaderToken)
+                .when().get("/api/v1/leader/clubs/" + clubId + "/fee-bills")
+                .then().statusCode(HttpStatus.OK.value())
+                .body("data.content", hasSize(5))
+                .body("data.totalElements", equalTo(5))
+                .extract().jsonPath();
+
+        assertMember(response, memberUser, memberUser.getName(), memberUser.getStudentId(), false);
+        assertMember(response, left, left.getName(), left.getStudentId(), true);
+        assertMember(response, withdrawn, null, null, true);
+        assertMember(response, rejoined, rejoined.getName(), rejoined.getStudentId(), false);
+        assertMember(response, withdrawnWithMembership, null, null, true);
+    }
+
+    private void assertMember(JsonPath response, User billed, String name, String studentId, boolean formerMember) {
+        Map<String, Object> bill = response.getMap("data.content.find { it.userId == " + billed.getId() + " }");
+        assertThat(bill)
+                .containsEntry("memberName", name)
+                .containsEntry("memberStudentId", studentId)
+                .containsEntry("formerMember", formerMember);
+    }
+
+    @Test
+    @DisplayName("청구 현황의 이름·부원 여부 조회는 청구 건수와 무관하게 페이지당 한 번씩이고, 빈 페이지면 나가지 않는다")
+    void memberLookupQueryCountIsConstantPerPage() {
+        long emptyPageQueries = countListQueries();
+        saveBill(clubId, memberUser.getId(), "2026-07", FeeStatus.PENDING);
+        long singleBillQueries = countListQueries();
+        saveBill(clubId, saveUserId(), "2026-07", FeeStatus.PENDING);
+        saveBill(clubId, saveUserId(), "2026-07", FeeStatus.PENDING);
+
+        // 청구가 있으면 납부 합계·이름·부원 여부 세 문장이 더해진다.
+        assertThat(singleBillQueries).isEqualTo(emptyPageQueries + 3);
+        assertThat(countListQueries()).isEqualTo(singleBillQueries);
+    }
+
+    /** HTTP 로 부르면 인증 쿼리가 통계에 섞여 서비스를 직접 부른다. */
+    private long countListQueries() {
+        Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+        statistics.setStatisticsEnabled(true);
+        long before = statistics.getPrepareStatementCount();
+        feeBillService.getBills(clubId, leader.getId(), new BillSearchQuery(null, null, null), PageRequest.of(0, 20));
+        return statistics.getPrepareStatementCount() - before;
+    }
+
+    @Test
+    @DisplayName("없는 날짜로 청구 현황을 조회하면 400 을 반환한다")
+    void invalidDateRejected() {
+        RestAssured.given()
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + leaderToken)
+                .queryParam("from", "2027-13-01")
+                .when().get("/api/v1/leader/clubs/" + clubId + "/fee-bills")
+                .then().statusCode(HttpStatus.BAD_REQUEST.value());
     }
 
     @Test

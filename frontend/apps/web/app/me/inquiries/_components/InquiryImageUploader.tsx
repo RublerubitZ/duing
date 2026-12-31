@@ -148,7 +148,7 @@ export function InquiryImageUploader({
                 onClick={() => handleRemove(url)}
                 disabled={isDisabled}
                 aria-label="첨부 이미지 삭제"
-                className="absolute right-1 top-1 grid h-5 w-5 place-items-center rounded-full bg-ink-deep/70 text-cream disabled:opacity-50"
+                className="tap-44 absolute right-1 top-1 grid h-5 w-5 place-items-center rounded-full bg-ink-deep/70 text-cream disabled:opacity-50"
               >
                 <X size={12} />
               </button>
