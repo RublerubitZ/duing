@@ -196,11 +196,11 @@ function OpenedProfileEditDialog({
               type="button"
               onClick={requestClose}
               disabled={updateMutation.isPending}
-              className="btn btn-ghost btn-sm"
+              className="btn btn-ghost btn-sm tap-44"
             >
               취소
             </button>
-            <button type="submit" disabled={updateMutation.isPending} className="btn btn-primary btn-sm">
+            <button type="submit" disabled={updateMutation.isPending} className="btn btn-primary btn-sm tap-44">
               {updateMutation.isPending && <ButtonSpinner />}저장
             </button>
           </div>

@@ -9,6 +9,7 @@ import com.duing.domain.user.profilecheck.service.dto.command.UpdateProfileCheck
 import com.duing.domain.user.profilecheck.service.dto.query.AdminProfileCheckQuery;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -25,9 +26,9 @@ public class GeneralAdminProfileCheckService implements AdminProfileCheckService
 
     @Override
     public AdminProfileCheckQuery get() {
-        Semester today = Semester.current(clock);
+        Semester today = Semester.forCheck(LocalDate.now(clock));
         Optional<ProfileCheckSetting> setting = settingRepository.findById(ProfileCheckSetting.SINGLETON_ID);
-        // 통계 기준은 켤 때 기록된 학기 — 학기가 지나도 오늘 학기로 갈아타지 않고 그 학기 기록을 센다(9/1 에 기준 학기가 조용히 바뀌지 않게). 모수는 지금의 회원이라 최종치로 고정되지는 않는다.
+        // 통계 기준은 켤 때 기록된 학기 — 점검 학기가 바뀌어도 갈아타지 않고 그 학기 기록을 센다(2/15·8/18 에 기준 학기가 조용히 바뀌지 않게). 모수는 지금의 회원이라 최종치로 고정되지는 않는다.
         Semester statsSemester = setting.flatMap(ProfileCheckSetting::recordedSemester).orElse(today);
         return new AdminProfileCheckQuery(
                 setting.map(found -> found.isActiveIn(today)).orElse(false),
@@ -41,8 +42,8 @@ public class GeneralAdminProfileCheckService implements AdminProfileCheckService
     @Override
     @Transactional
     public void update(UpdateProfileCheckSettingCommand command) {
-        // 오늘 학기는 한 번만 계산해 대조와 기록에 같이 쓴다 — 시계를 두 번 읽으면 그 사이(3/1·9/1 0시)가 새 틈이 된다.
-        Semester today = Semester.current(clock);
+        // 점검 학기는 한 번만 계산해 대조와 기록에 같이 쓴다 — 시계를 두 번 읽으면 그 사이(2/15·8/18 0시)가 새 틈이 된다.
+        Semester today = Semester.forCheck(LocalDate.now(clock));
         // 선삽입보다 먼저 대조한다 — 설정 행이 없을 때의 409 도 행을 만들지 않는다. 끄기는 학기를 기록하지 않아 대조하지 않는다.
         if (command.enabled() && isRenderedInAnotherSemester(command, today)) {
             throw new ProfileCheckException.ProfileCheckSemesterChangedException();

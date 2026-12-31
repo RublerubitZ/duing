@@ -7,7 +7,9 @@ import com.duing.domain.fee.service.dto.query.FeeBillSummary;
 import com.duing.domain.fee.service.dto.query.FeeBillSummaryQuery;
 import com.duing.global.auth.UserPrincipal;
 import com.duing.global.response.ApiResponse;
+import java.time.LocalDate;
 import lombok.RequiredArgsConstructor;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -29,10 +31,12 @@ public class LeaderFeeSummaryController implements LeaderFeeSummaryApi {
             @PathVariable Long clubId,
             @RequestParam(required = false) String billingPeriod,
             @RequestParam(required = false) Long policyId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             @AuthenticationPrincipal UserPrincipal currentUser
     ) {
         FeeBillSummary summary = feeBillSummaryService.getSummary(
-                clubId, currentUser.id(), new FeeBillSummaryQuery(billingPeriod, policyId));
+                clubId, currentUser.id(), new FeeBillSummaryQuery(billingPeriod, policyId, from, to));
         return ResponseEntity.ok(ApiResponse.success(FeeSummaryResponse.from(summary)));
     }
 }

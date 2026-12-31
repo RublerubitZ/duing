@@ -8,7 +8,12 @@ import {
   verificationFormSchema,
 } from '@/app/assembly/_lib/assemblyForms';
 import { mosaicBlocks } from '@/app/assembly/_lib/mosaic';
-import { formatAssemblyDateTime, quorumProgress, toKstInputValue } from '@/app/assembly/_lib/assemblyView';
+import {
+  formatAssemblyDateTime,
+  liveStreamHref,
+  quorumProgress,
+  toKstInputValue,
+} from '@/app/assembly/_lib/assemblyView';
 
 describe('quorumProgress', () => {
   const quorum = (current: number, target: number | null) => quorumProgress({ current, target, updatedAt: null });
@@ -25,6 +30,23 @@ describe('quorumProgress', () => {
   it('넘치면 숫자는 그대로 두고 막대만 100 에서 멈추며 남은 인원은 0 이다', () => {
     expect(quorum(1250, 1000)).toMatchObject({ percent: 125, barPercent: 100, remaining: 0 });
   });
+});
+
+describe('liveStreamHref', () => {
+  it.each([
+    ['https://www.youtube.com/live/J9AVJeaHp58', 'https://www.youtube.com/live/J9AVJeaHp58'],
+    ['중계: https://youtu.be/J9AVJeaHp58?si=abc 에서', 'https://youtu.be/J9AVJeaHp58'],
+    ['https://m.youtube.com/watch?v=J9AVJeaHp58&t=1', 'https://m.youtube.com/watch?v=J9AVJeaHp58'],
+  ])('공지 %s 에서 영상 주소를 꺼낸다', (body, expected) => {
+    expect(liveStreamHref([{ body: '안내' }, { body }])).toBe(expected);
+  });
+
+  it.each(['중계 준비 중', 'http://www.youtube.com/live/abc', 'https://youtube.com.evil.kr/live/abc'])(
+    '유튜브 https 영상 주소가 아니면 없다 — %s',
+    (body) => {
+      expect(liveStreamHref([{ body }])).toBeNull();
+    },
+  );
 });
 
 describe('탄 시각 — 기기 시간대와 무관하게 KST 벽시계', () => {
