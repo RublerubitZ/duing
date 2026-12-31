@@ -112,7 +112,7 @@ export default function NotificationsPage() {
             type="button"
             onClick={() => readAllMutation.mutate()}
             disabled={readAllMutation.isPending}
-            className="text-sm text-charcoal-3 hover:text-ink-deep disabled:opacity-50"
+            className="tap-44 text-sm text-charcoal-3 hover:text-ink-deep disabled:opacity-50"
           >
             모두 읽음
           </button>
@@ -121,14 +121,14 @@ export default function NotificationsPage() {
           <button
             type="button"
             onClick={() => setUnreadOnly(false)}
-            className={`rounded-full px-3 py-1 text-xs ${!unreadOnly ? 'bg-ink text-paper' : 'bg-graysoft text-charcoal-2'}`}
+            className={`tap-44 rounded-full px-3 py-1 text-xs ${!unreadOnly ? 'bg-ink text-paper' : 'bg-graysoft text-charcoal-2'}`}
           >
             전체
           </button>
           <button
             type="button"
             onClick={() => setUnreadOnly(true)}
-            className={`rounded-full px-3 py-1 text-xs ${unreadOnly ? 'bg-ink text-paper' : 'bg-graysoft text-charcoal-2'}`}
+            className={`tap-44 rounded-full px-3 py-1 text-xs ${unreadOnly ? 'bg-ink text-paper' : 'bg-graysoft text-charcoal-2'}`}
           >
             안 읽음
           </button>

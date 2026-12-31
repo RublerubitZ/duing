@@ -79,7 +79,7 @@ function SessionRow({
           type="button"
           onClick={() => onRevoke(session.sessionId)}
           disabled={revoking}
-          className="btn btn-ghost btn-sm shrink-0"
+          className="btn btn-ghost btn-sm tap-44 shrink-0"
         >
           로그아웃
         </button>
@@ -179,7 +179,7 @@ export function SessionListCard({ userId }: SessionListCardProps) {
                 type="button"
                 onClick={() => setConfirmTarget('all')}
                 disabled={logoutAllMutation.isPending}
-                className="btn btn-sm btn-danger-quiet"
+                className="btn btn-sm tap-44 btn-danger-quiet"
               >
                 모든 기기에서 로그아웃
               </button>

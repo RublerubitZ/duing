@@ -1182,7 +1182,8 @@ describe('배정 검토 — 빈 자리 안내', () => {
         expect(within(dialog).getByText('최유리').closest('li')).toHaveTextContent('고른 시간에 빈 자리 있음(7월 15일 13:00 ~ 13:30, 7월 15일 15:00 ~ 15:30)'),
       );
       expect(within(dialog).getByText('한지민').closest('li')).not.toHaveTextContent('고른 시간에 빈 자리 있음');
-      expect(detailGetCount).toBe(2);
+      // 확인 창을 열 때 한 번, 거부된 뒤 한 번 다시 받는다.
+      expect(detailGetCount).toBe(3);
     } finally {
       releaseRefetch();
     }
@@ -2099,6 +2100,50 @@ describe('라운드 현황 다듬기 — 확정 성공 뒤 상태 배너로 포�
     expect(confirmCount).toBe(1);
   });
 
+  it('확인 창은 열 때 상세를 다시 받아 인원을 맞추고, 배정된 사람이 없으면 확정할 수 없다', async () => {
+    let detailGetCount = 0;
+    server.use(
+      http.get(`*/interview-rounds/${ROUND_ID}`, () => {
+        detailGetCount += 1;
+        // 화면을 열어 둔 사이 다른 운영진이 유일한 배정자의 결과를 정해 라운드에서 빠졌다.
+        const data = detailGetCount === 1 ? DETAIL_ASSIGNING_HOLDER_PENDING : DETAIL_ASSIGNING_HOLDER_DECIDED;
+        return HttpResponse.json({ ok: true, data, message: null });
+      }),
+    );
+    renderDashboard();
+    await screen.findByText('배정 검토 중');
+    await userEvent.click(screen.getByRole('button', { name: /^확정$/ }));
+
+    const dialog = screen.getByRole('dialog', { name: '라운드 확정' });
+    await waitFor(() => expect(dialog).toHaveTextContent('아직 배정된 사람이 없어 확정할 수 없습니다.'));
+    expect(within(dialog).getByRole('button', { name: '확정하기' })).toBeDisabled();
+  });
+
+  it('확인 창을 열 때 다시 받기가 실패해도 화면과 창이 남아 확정할 수 있다', async () => {
+    let detailGetCount = 0;
+    let confirmCount = 0;
+    server.use(
+      http.get(`*/interview-rounds/${ROUND_ID}`, () => {
+        detailGetCount += 1;
+        return detailGetCount === 1
+          ? HttpResponse.json({ ok: true, data: DETAIL_ASSIGNING_HOLDER_PENDING, message: null })
+          : HttpResponse.json({ ok: false, data: null, message: SERVER_ERROR_MESSAGE }, { status: 500 });
+      }),
+      http.post(`*/interview-rounds/${ROUND_ID}/confirm`, () => {
+        confirmCount += 1;
+        return HttpResponse.json({ ok: true, data: { assignedMemberCount: 1 }, message: null });
+      }),
+    );
+    const { queryClient } = renderDashboard();
+    await screen.findByText('배정 검토 중');
+    await userEvent.click(screen.getByRole('button', { name: /^확정$/ }));
+    await waitFor(() => expect(queryClient.getQueryState(interviewRoundKeys.detail(ROUND_ID))?.status).toBe('error'));
+
+    expect(screen.getByText('배정 검토 중')).toBeInTheDocument();
+    await userEvent.click(within(screen.getByRole('dialog', { name: '라운드 확정' })).getByRole('button', { name: '확정하기' }));
+    await waitFor(() => expect(confirmCount).toBe(1));
+  });
+
   it('강제 확정이 성공해 창이 닫히고 [확정]이 사라지면 상태 배너로 간다', async () => {
     let detailGetCount = 0;
     server.use(
@@ -2164,7 +2209,8 @@ describe('라운드 현황 다듬기 — 확정 성공 뒤 상태 배너로 포�
     server.use(
       http.get(`*/interview-rounds/${ROUND_ID}`, () => {
         detailGetCount += 1;
-        const data = detailGetCount === 1 ? DETAIL_ASSIGNING_HOLDER_PENDING : SCHEDULED_AFTER_CONFIRM;
+        // 확인 창을 열 때 한 번 더 받는다 — 확정된 상세는 그 뒤의 관계없는 다시 받기에서만 준다.
+        const data = detailGetCount <= 2 ? DETAIL_ASSIGNING_HOLDER_PENDING : SCHEDULED_AFTER_CONFIRM;
         return HttpResponse.json({ ok: true, data, message: null });
       }),
       http.post(`*/interview-rounds/${ROUND_ID}/confirm`, () =>

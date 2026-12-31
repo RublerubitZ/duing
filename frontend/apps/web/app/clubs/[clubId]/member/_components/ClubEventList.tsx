@@ -50,7 +50,7 @@ export function ClubEventList({ clubId }: Props) {
           <button
             type="button"
             onClick={() => setComposeOpen(true)}
-            className="rounded-lg bg-ink px-4 py-2 text-sm font-medium text-white hover:bg-ink/90"
+            className="tap-44 rounded-lg bg-ink px-4 py-2 text-sm font-medium text-white hover:bg-ink/90"
           >
             일정 추가
           </button>

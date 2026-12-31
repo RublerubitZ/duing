@@ -68,7 +68,7 @@ export function NoticeImageLightbox({ image, onClose }: Props) {
           <div className="flex items-center justify-end px-4 pb-3 pt-[calc(0.75rem+env(safe-area-inset-top))]">
             <DialogPrimitive.Close
               aria-label="닫기"
-              className="grid h-10 w-10 place-items-center rounded-full bg-white/10 text-white transition hover:bg-white/20"
+              className="tap-44 grid h-10 w-10 place-items-center rounded-full bg-white/10 text-white transition hover:bg-white/20"
             >
               <X size={20} />
             </DialogPrimitive.Close>
