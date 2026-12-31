@@ -11,7 +11,7 @@ type Props = {
   onDeleteClick: (eventId: number, title: string) => void;
 };
 
-const formatRange = (startAt: string, endAt: string): string =>
+export const formatEventRange = (startAt: string, endAt: string): string =>
   `${formatDateTimeKst(startAt)} ~ ${formatDateTimeKst(endAt)}`;
 
 export function AdminGlobalEventTable({ items, onDeleteClick }: Props) {
@@ -40,7 +40,7 @@ export function AdminGlobalEventTable({ items, onDeleteClick }: Props) {
               </td>
               <td className="break-keep px-4 py-3 text-ink font-semibold">{item.title}</td>
               <td className="px-4 py-3 text-charcoal-2 tabular-nums text-[12.5px]">
-                {formatRange(item.startAt, item.endAt)}
+                {formatEventRange(item.startAt, item.endAt)}
               </td>
               <td className="break-keep px-4 py-3 text-charcoal-3">{item.location ?? '—'}</td>
               <td className="whitespace-nowrap px-4 py-3">

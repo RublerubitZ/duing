@@ -48,7 +48,7 @@ export function FeeAccountCard({ clubId }: { clubId: number }) {
   }
 
   return (
-    <ConsoleCard className="p-6">
+    <ConsoleCard className="p-6 max-md:rounded-lg max-md:p-4">
       <section aria-label="회비 계좌 정보">
         <p className="text-[17px] font-bold text-ink-deep">
           {/* 복호화에 실패하면 은행·예금주는 살아 있어도 번호만 비어 온다 — 카드를 통째로 감추지 않는다. */}
@@ -74,7 +74,7 @@ export function FeeAccountCard({ clubId }: { clubId: number }) {
           ⓘ 계좌 정보는 조회만 가능합니다. 매칭 허용 설정은{' '}
           <Link
             href={toRoute('/admin/bank-matching')}
-            className="font-semibold text-ink underline underline-offset-2"
+            className="font-semibold text-ink underline underline-offset-2 max-md:py-4"
           >
             BANK 자동매칭 콘솔
           </Link>

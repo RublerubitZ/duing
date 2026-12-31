@@ -69,7 +69,7 @@ export function InquiryDetailPage({ inquiryId }: Props) {
           <p className="text-center">
             <Link
               href={toRoute('/me/inquiries')}
-              className="inline-flex items-center gap-1 text-sm font-semibold text-ink hover:underline"
+              className="tap-44 inline-flex items-center gap-1 text-sm font-semibold text-ink hover:underline"
             >
               <ArrowLeft size={14} aria-hidden />
               내 문의 목록으로
@@ -159,7 +159,7 @@ export function InquiryDetailPage({ inquiryId }: Props) {
     <div className="duing min-h-dvh bg-cream">
       <HomeNav slimOnMobile />
       <main className="mx-auto max-w-3xl px-6 py-10">
-        <Link href={toRoute('/me/inquiries')} className="inline-flex items-center gap-1 text-sm text-charcoal-2 hover:text-ink">
+        <Link href={toRoute('/me/inquiries')} className="tap-44 inline-flex items-center gap-1 text-sm text-charcoal-2 hover:text-ink">
           <ArrowLeft size={14} aria-hidden />
           내 문의
         </Link>
@@ -215,7 +215,7 @@ export function InquiryDetailPage({ inquiryId }: Props) {
                           setIsAttachmentEditMode(true);
                           setEditAttachmentUrls([]);
                         }}
-                        className="btn btn-ghost btn-sm self-start"
+                        className="btn btn-ghost btn-sm tap-44 self-start"
                       >
                         첨부 변경
                       </button>
@@ -244,7 +244,7 @@ export function InquiryDetailPage({ inquiryId }: Props) {
                           setIsAttachmentUploading(false);
                         }}
                         disabled={updateMutation.isPending}
-                        className="btn btn-ghost btn-sm self-start"
+                        className="btn btn-ghost btn-sm tap-44 self-start"
                       >
                         취소하고 기존 첨부 유지
                       </button>
@@ -262,7 +262,7 @@ export function InquiryDetailPage({ inquiryId }: Props) {
                     type="button"
                     onClick={cancelEdit}
                     disabled={updateMutation.isPending}
-                    className="btn btn-ghost btn-sm"
+                    className="btn btn-ghost btn-sm tap-44"
                   >
                     취소
                   </button>
@@ -275,7 +275,7 @@ export function InquiryDetailPage({ inquiryId }: Props) {
                       editContent.trim() === '' ||
                       isAttachmentUploading
                     }
-                    className="btn btn-primary btn-sm"
+                    className="btn btn-primary btn-sm tap-44"
                   >
                     {updateMutation.isPending && <ButtonSpinner />}저장
                   </button>
@@ -344,14 +344,14 @@ export function InquiryDetailPage({ inquiryId }: Props) {
           {!isEditing && (
             <div className="flex items-center justify-end gap-3">
               {canEdit && (
-                <button type="button" onClick={startEdit} className="btn btn-secondary btn-sm">
+                <button type="button" onClick={startEdit} className="btn btn-secondary btn-sm tap-44">
                   수정
                 </button>
               )}
               <button
                 type="button"
                 onClick={() => setIsConfirmOpen(true)}
-                className="btn btn-sm btn-danger"
+                className="btn btn-sm tap-44 btn-danger"
               >
                 삭제
               </button>

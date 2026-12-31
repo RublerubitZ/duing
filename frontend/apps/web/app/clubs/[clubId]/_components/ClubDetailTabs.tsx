@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 
 import type { ClubDetail, ClubPhoto, MyClubMembership } from '@duing/types';
 
@@ -59,12 +59,25 @@ export function ClubDetailTabs({ club, photos, membership, introFooter }: Props)
   // export 하지 않는다) — 그래서 defaultValue 대신 controlled 로 둔다. 훅은 조기 반환보다
   // 위에 있어야 하므로 tabs 가 비어 있는 경우까지 포함해 여기서 초기화한다.
   const [selectedTab, setSelectedTab] = useState<TabKey>(firstTab?.key ?? 'intro');
+  const scrollerRef = useRef<HTMLDivElement>(null);
   if (!firstTab) return null;
 
   // 탭 구성은 사진·멤버십이 늦게 도착하면 늘거나 준다. 저장된 선택값이 지금 목록에 없으면
   // 첫 탭으로 접는다 — 없는 값을 그대로 넘기면 활성 트리거도 패널도 없는 빈 화면이 된다
   // (defaultValue 는 마운트 시점에 한 번만 읽혀 이 경우가 없었다).
   const activeTab = tabs.some((tab) => tab.key === selectedTab) ? selectedTab : firstTab.key;
+
+  // 스크롤로 밀려난 탭도 넓힌 영역의 끝 조각으로 선택될 수 있어, 누른 탭을 보이는 자리로 들인다.
+  // 가로만 당긴다(scrollIntoView 는 창 세로 스크롤까지 움직일 수 있어 쓰지 않는다 — MyPageTabs 와 같다).
+  function revealTab(tabButton: HTMLButtonElement) {
+    const scroller = scrollerRef.current;
+    if (!scroller) return;
+    const EDGE = 10; // 탭의 넓힌 폭(래퍼의 px-2.5)과 같게 — 넓힌 영역까지 들어온다.
+    const left = tabButton.offsetLeft - scroller.offsetLeft;
+    const right = left + tabButton.offsetWidth;
+    if (left < scroller.scrollLeft) scroller.scrollLeft = left - EDGE;
+    else if (right > scroller.scrollLeft + scroller.clientWidth) scroller.scrollLeft = right - scroller.clientWidth + EDGE;
+  }
 
   return (
     <Tabs
@@ -79,7 +92,7 @@ export function ClubDetailTabs({ club, photos, membership, introFooter }: Props)
           TabsList 는 w-max+min-w-full 로 평소엔 전체폭 레일, 넘칠 때만 콘텐츠폭. 데스크탑(md+)은 기존 그대로.
           두 글자 탭은 폭이 26px 이라 모바일에서 누르는 영역만 좌우 10px 씩(간격 20px 의 절반) 넓힌다 — 래퍼의 -mx·px 는
           양 끝 탭의 넓힌 영역이 overflow 에 잘리지 않게 하는 자리이고, 탭 위치는 그대로다. */}
-      <div className="mb-8 overflow-x-auto max-md:-mx-2.5 max-md:px-2.5 md:overflow-visible">
+      <div ref={scrollerRef} className="mb-8 overflow-x-auto max-md:-mx-2.5 max-md:px-2.5 md:overflow-visible">
         <TabsList className="w-max min-w-full gap-5 md:gap-8">
           {tabs.map((tab) => (
             // 공용 TabsTrigger 의 활성 보더는 끄고(레이아웃용 투명 보더는 유지) 활성 표시는
@@ -87,7 +100,8 @@ export function ClubDetailTabs({ club, photos, membership, introFooter }: Props)
             <TabsTrigger
               key={tab.key}
               value={tab.key}
-              className="relative shrink-0 data-[state=active]:border-transparent max-md:before:absolute max-md:before:-inset-x-2.5 max-md:before:inset-y-0"
+              onClick={(event) => revealTab(event.currentTarget)}
+              className="relative shrink-0 data-[state=active]:border-transparent max-md:before:absolute max-md:before:-inset-x-2.5 max-md:before:inset-y-0 max-md:before:content-['']"
             >
               {tab.label}
               {tab.key === activeTab && <TabIndicator layoutId="club-detail-tab" />}

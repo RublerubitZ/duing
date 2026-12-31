@@ -12,6 +12,7 @@ import { formatDateTimeKst } from '@duing/hooks/datetime';
 import type { FeeAuditCommentKind, FeeAuditCommentStatus } from '@duing/types';
 
 import { useToast } from '@/app/_components/toast/ToastProvider';
+import { DoubleTapGuard } from '@/app/_lib/doubleTapGuard';
 import { extractErrorMessage } from '@/app/_lib/extractErrorMessage';
 import { ListRowsSkeleton } from '@/components/loading/Skeleton';
 import { ButtonSpinner } from '@/components/loading/Spinner';
@@ -46,7 +47,7 @@ const KIND_OPTIONS: { label: string; value?: FeeAuditCommentKind }[] = [
 ];
 
 const selectCls =
-  'rounded-md border border-field bg-paper px-2 py-1 text-[11.5px] text-charcoal focus-visible:border-ink focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ink/15';
+  'rounded-md border border-field bg-paper px-2 py-1 text-[11.5px] text-charcoal focus-visible:border-ink focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ink/15 max-md:min-h-11';
 
 /**
  * 의견·메모 탭(스펙 §8.6). 이 콘솔에서 유일하게 쓰기가 있는 화면이지만, 쓰는 대상은 총동연 자신의
@@ -106,7 +107,7 @@ export function FeeAuditCommentPanel({ clubId }: { clubId: number }) {
         }}
       />
 
-      <ConsoleCard className="p-4">
+      <ConsoleCard className="p-4 max-md:rounded-lg">
         <form onSubmit={handleSubmit} className="flex flex-col gap-2">
           <label className="flex flex-col gap-1.5">
             <span className="text-[12px] font-semibold text-charcoal-2">{meta.label} 작성</span>
@@ -120,13 +121,13 @@ export function FeeAuditCommentPanel({ clubId }: { clubId: number }) {
             />
           </label>
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[11.5px] tabular-nums text-charcoal-3">
+            <span className="text-[11.5px] tabular-nums text-charcoal-3 max-md:text-xs">
               {content.length}/{CONTENT_MAX_LENGTH}
             </span>
             <button
               type="submit"
               disabled={trimmedContent === '' || createComment.isPending}
-              className="btn btn-primary btn-sm"
+              className="btn btn-primary btn-sm max-md:min-h-11"
             >
               {createComment.isPending && <ButtonSpinner />}등록
             </button>
@@ -153,7 +154,7 @@ export function FeeAuditCommentPanel({ clubId }: { clubId: number }) {
             <EmptyState title={meta.empty} body="위 입력란에 첫 기록을 남겨 보세요." />
           </ConsoleCard>
         ) : (
-          <ConsoleCard>
+          <ConsoleCard className="max-md:rounded-lg">
             <ul aria-label="감사 의견·운영 메모 목록">
               {comments.map((comment) => {
                 // 상태는 의견에만 있다 — 메모에 status 를 보내면 서버가 400 으로 막으므로 UI 자체를 두지 않는다.
@@ -166,7 +167,7 @@ export function FeeAuditCommentPanel({ clubId }: { clubId: number }) {
                   >
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]">
                       {isOpinion && comment.status !== null && (
-                        <span className="pill-outline inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-[11.5px] font-semibold">
+                        <span className="pill-outline inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-[11.5px] font-semibold max-md:text-xs">
                           {FEE_COMMENT_STATUS_LABEL[comment.status]}
                         </span>
                       )}
@@ -180,13 +181,13 @@ export function FeeAuditCommentPanel({ clubId }: { clubId: number }) {
                       <span className="text-charcoal">{comment.authorName ?? '탈퇴 회원'}</span>
                     </div>
 
-                    <p className="mt-1 whitespace-pre-wrap text-[13px] leading-snug text-ink">
+                    <p className="mt-1 whitespace-pre-wrap text-[13px] leading-snug text-ink max-md:[overflow-wrap:anywhere]">
                       {comment.content}
                     </p>
 
                     <div className="mt-2 flex flex-wrap items-center gap-2">
                       {isOpinion && (
-                        <label className="flex items-center gap-1.5 text-[11.5px] text-charcoal-2">
+                        <label className="flex items-center gap-1.5 text-[11.5px] text-charcoal-2 max-md:text-xs">
                           <span>상태</span>
                           <select
                             value={comment.status ?? 'OPEN'}
@@ -217,6 +218,8 @@ export function FeeAuditCommentPanel({ clubId }: { clubId: number }) {
 
                       {isConfirmingDelete ? (
                         <>
+                          {/* '삭제' 자리에 바로 뜨므로 두 번 두드리면 확인 없이 지워진다. */}
+                          <DoubleTapGuard />
                           <button
                             type="button"
                             disabled={deleteComment.isPending}
@@ -226,14 +229,14 @@ export function FeeAuditCommentPanel({ clubId }: { clubId: number }) {
                                 onError: (error) => notifyFailure(error, '삭제하지 못했어요.'),
                               })
                             }
-                            className="btn btn-danger btn-sm"
+                            className="btn btn-danger btn-sm max-md:min-h-11"
                           >
                             {deleteComment.isPending && <ButtonSpinner />}정말 삭제
                           </button>
                           <button
                             type="button"
                             onClick={() => setPendingDeleteId(null)}
-                            className="btn btn-ghost btn-sm"
+                            className="btn btn-ghost btn-sm max-md:min-h-11"
                           >
                             취소
                           </button>
@@ -242,7 +245,7 @@ export function FeeAuditCommentPanel({ clubId }: { clubId: number }) {
                         <button
                           type="button"
                           onClick={() => setPendingDeleteId(comment.commentId)}
-                          className="btn btn-ghost btn-sm"
+                          className="btn btn-ghost btn-sm max-md:min-h-11"
                         >
                           삭제
                         </button>

@@ -33,7 +33,7 @@ export function ListLoadError({ message, onRetry, isRetrying = false }: Props) {
         }}
         aria-disabled={isRetrying || undefined}
         aria-describedby={messageId}
-        className="btn btn-secondary btn-sm mt-3"
+        className="btn btn-secondary btn-sm tap-44 mt-3"
       >
         {isRetrying ? '다시 불러오는 중' : '다시 시도'}
       </button>

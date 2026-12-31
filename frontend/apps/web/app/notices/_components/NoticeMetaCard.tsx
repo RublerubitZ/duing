@@ -53,7 +53,7 @@ export function NoticeMetaCard({ category, createdAt, expiresAt, tags, linkUrl }
           href={safeLink}
           target="_blank"
           rel="noreferrer"
-          className="mt-4 w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-md bg-ink text-paper text-[13px] font-semibold"
+          className="tap-44 mt-4 w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-md bg-ink text-paper text-[13px] font-semibold"
         >
           <ExternalLink size={15} aria-hidden /> 원문 보기
         </a>

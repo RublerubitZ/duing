@@ -8,6 +8,8 @@ public record MatchCandidateResponse(
         Long feeBillId,
         Long userId,
         String memberName,
+        // 후보가 나간 부원(계정 유지)일 때만 채운다. 현재 부원이면 null 이고 memberName 이 채워진다.
+        String formerMemberName,
         String billingPeriod,
         LocalDate dueDate,
         long remaining
@@ -17,6 +19,7 @@ public record MatchCandidateResponse(
                 candidate.feeBillId(),
                 candidate.userId(),
                 candidate.memberName(),
+                candidate.formerMemberName(),
                 candidate.billingPeriod(),
                 candidate.dueDate(),
                 candidate.remaining());
