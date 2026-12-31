@@ -5,6 +5,12 @@ import type { AdminUserDetail } from '@duing/types';
 
 import { AdminUserStatusDialog } from '@/app/admin/users/_components/AdminUserStatusDialog';
 
+import { describeUnsavedClose } from '../shared/describeUnsavedClose';
+
+vi.mock('@/app/_lib/useGuardedRouter', () => ({
+  useGuardedRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+}));
+
 // `as` 단언 대신 전체 객체로 만든다(레포 규칙) — 회장 경고를 보려면 clubs 가 실제로 채워져 있어야 한다.
 const detail: AdminUserDetail = {
   id: 12,
@@ -150,5 +156,16 @@ describe('계정 상태 변경 확인 다이얼로그', () => {
       />,
     );
     expect(screen.queryByText(/동아리의 회장/)).not.toBeInTheDocument();
+  });
+});
+
+describe('계정 상태 변경 사유', () => {
+  describeUnsavedClose({
+    renderWindow: ({ isPending, onClose, onDone }) => (
+      <AdminUserStatusDialog {...props} isPending={isPending} onConfirm={onDone} onCancel={onClose} />
+    ),
+    inputName: '정지 사유',
+    closeButtonName: '취소',
+    submit: (user) => user.click(screen.getByRole('button', { name: '계정 정지' })),
   });
 });
