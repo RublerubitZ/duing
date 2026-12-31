@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 
 import { notFound } from 'next/navigation';
 
@@ -11,6 +11,7 @@ import {
   parseKstInstant,
   useMyApplicationsQuery,
   useMyApplicationDetailQuery,
+  useMyInterviewsQueries,
 } from '@duing/hooks';
 import type {
   ApplicationSummary,
@@ -27,13 +28,16 @@ import {
   isEndedByClubDeactivation,
 } from '@/app/_constants/application-status';
 import { useHydrated } from '@/app/_lib/useHydrated';
+import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
 import { ListRowsSkeleton } from '@/components/loading/Skeleton';
 
 import { FILTERS, STATUS_TO_FILTER, PAGE_PAD, PAGE_MAX } from '../_constants/data';
 import type { App, FilterKey, Counts, Logo, AppStatus, Step } from '../_constants/data';
 import { ApplyStatusHero } from '../_components/ApplyStatusHero';
 import { ApplyTopTabs } from '../_components/ApplyTopTabs';
-import { ApplyRow } from '../_components/ApplyRow';
+import { ApplyRow, MobileApplyRow } from '../_components/ApplyRow';
+import { InterviewTodoCards, InterviewTodoRespondModal } from '../_components/InterviewTodoCard';
+import type { InterviewTodo } from '../_components/InterviewTodoCard';
 import { ApplySummaryCard } from '../_components/ApplySummaryCard';
 import { StageFilterCard } from '../_components/StageFilterCard';
 import { InfoNoteBox } from '../_components/InfoNoteBox';
@@ -161,6 +165,10 @@ function toApp(summary: ApplicationSummary): App {
   };
 }
 
+// 면접 시간 요청이 와 있을 수 있는 지원 — 면접을 쓰는 열린 모집의 면접 대상 가운데 일정이 아직 없는 것.
+const mayAwaitInterviewTime = ({ status, interview, recruitmentStatus, useInterview }: ApplicationSummary): boolean =>
+  useInterview !== false && toAppStatus(status, interview, recruitmentStatus) === 'interview-pending';
+
 type Props = {
   defaultOpenId?: string | null;
 };
@@ -174,6 +182,41 @@ export function ApplicationsPage({ defaultOpenId = null }: Props) {
   // 정적 HTML·하이드레이션 프레임은 조회가 꺼져 있어 isLoading 이 false 다 — 하이드레이션 전에는 로딩으로 둔다(#1500).
   // 숫자(탭·요약·필터)는 최소한 목록 스켈레톤과 같은 조건에서 숨겨야 "불러오는 중인데 0건" 이 보이지 않는다.
   const listPending = !hydrated || isLoading;
+
+  // 할 일은 모바일에서만 보인다 — PC 에서는 조회도 하지 않는다.
+  const isMobile = useIsBelowMd();
+  // 닫은 뒤에도 남겨 포커스를 돌려줄 자리를 찾는다.
+  const [respondingTodo, setRespondingTodo] = useState<InterviewTodo | null>(null);
+  const [isResponding, setIsResponding] = useState(false);
+  const interviewTargets = isMobile ? (applicationSummaries ?? []).filter(mayAwaitInterviewTime) : [];
+  const interviewQueries = useMyInterviewsQueries(interviewTargets.map((summary) => summary.id));
+  const now = new Date();
+  const interviewTodos = interviewTargets
+    .flatMap<InterviewTodo>(({ id, clubName }, index) => {
+      const interviewView = interviewQueries[index]?.data;
+      if (interviewView?.phase !== 'AVAILABILITY_REQUESTED' || interviewView.slots === null) return [];
+      const deadline = interviewView.availabilityDeadline;
+      // 받아 둔 조회는 마감이 지나도 요청 중이라고 말한다. 정각까지는 서버도 받는다.
+      if (deadline !== null && now > parseKstInstant(deadline)) return [];
+      return [{ applicationId: id, clubName, deadline }];
+    })
+    .sort((left, right) => (left.deadline ?? '9999').localeCompare(right.deadline ?? '9999'));
+  // 할 일 카드가 뒤늦게 끼어들어 목록이 밀리지 않게, 첫 답이 올 때까지 자리표시를 둔다. 한 번 실패하면 재시도는 기다리지 않는다.
+  // 실패로 끝난 조회는 다시 부르면 isLoading·failureCount 가 처음으로 돌아가므로(상세 창을 열 때) isFetched 로 처음만 가른다.
+  const showsListSkeleton =
+    listPending ||
+    interviewQueries.some(({ isLoading: isFirstLoad, isFetched, failureCount }) => isFirstLoad && !isFetched && failureCount === 0);
+
+  // 할 일 카드로 연 창이 닫히면 그 카드로, 보내서 카드가 사라지면 그 지원의 줄로 포커스를 돌린다 — body 로 빠졌을 때만.
+  const respondingId = respondingTodo?.applicationId;
+  const isRespondingCardShown = interviewTodos.some((todo) => todo.applicationId === respondingId);
+  useEffect(() => {
+    if (respondingId === undefined || isResponding) return;
+    if (document.activeElement !== null && document.activeElement !== document.body) return;
+    const returnTarget =
+      document.getElementById(`interview-todo-${respondingId}`) ?? document.getElementById(`apply-row-${respondingId}`);
+    returnTarget?.focus({ preventScroll: true });
+  }, [respondingId, isResponding, isRespondingCardShown]);
 
   const openApplicationId = openId !== null ? Number(openId) : undefined;
   const { data: openDetail } = useMyApplicationDetailQuery(openApplicationId);
@@ -236,7 +279,22 @@ export function ApplicationsPage({ defaultOpenId = null }: Props) {
     <div className="duing min-h-dvh bg-cream">
       <ExploreNav slimOnMobile />
       <ApplyStatusHero />
-      <ApplyTopTabs active={selected} onToggle={toggleFilter} counts={shownCounts} />
+      {!showsListSkeleton && (
+        <InterviewTodoCards
+          todos={interviewTodos}
+          onOpen={(todo) => {
+            setRespondingTodo(todo);
+            setIsResponding(true);
+          }}
+        />
+      )}
+      <ApplyTopTabs
+        active={selected}
+        onToggle={toggleFilter}
+        onSelectGroup={setSelected}
+        isListPending={showsListSkeleton}
+        counts={shownCounts}
+      />
 
       <section style={{ padding: `16px ${PAGE_PAD} 40px` }}>
         <div
@@ -244,7 +302,7 @@ export function ApplicationsPage({ defaultOpenId = null }: Props) {
           style={{ maxWidth: PAGE_MAX }}
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {listPending ? (
+            {showsListSkeleton ? (
               <ListRowsSkeleton
                 rows={4}
                 rowClassName="h-[84px] rounded-[14px]"
@@ -274,7 +332,18 @@ export function ApplicationsPage({ defaultOpenId = null }: Props) {
                 {apps.length === 0 ? '아직 지원한 동아리가 없습니다.' : '선택한 단계에 해당하는 지원 내역이 없습니다.'}
               </div>
             ) : (
-              visibleApps.map(app => (
+              visibleApps.map(app => isMobile ? (
+                <MobileApplyRow
+                  key={app.id}
+                  app={app}
+                  todo={interviewTodos.find((todo) => String(todo.applicationId) === app.id)}
+                  onOpen={(id) => {
+                    // 상세 창이 떠 있는 동안 할 일 카드가 사라져도 포커스를 창 뒤로 보내지 않는다.
+                    setRespondingTodo(null);
+                    setOpenId(id);
+                  }}
+                />
+              ) : (
                 <ApplyRow
                   key={app.id}
                   app={app}
@@ -302,6 +371,9 @@ export function ApplicationsPage({ defaultOpenId = null }: Props) {
         detail={openDetail ?? null}
         onClose={() => setOpenId(null)}
       />
+      {respondingTodo && isResponding && (
+        <InterviewTodoRespondModal todo={respondingTodo} onClose={() => setIsResponding(false)} />
+      )}
     </div>
   );
 }

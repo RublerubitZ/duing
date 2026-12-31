@@ -3,6 +3,7 @@ package com.duing.domain.interview.exception;
 import com.duing.domain.interview.service.dto.query.UnresolvedMembersPayload;
 import com.duing.global.constant.ErrorCodes;
 import com.duing.global.exception.ApplicationException;
+import java.time.LocalDateTime;
 import org.springframework.http.HttpStatus;
 
 public class InterviewException extends ApplicationException {
@@ -169,6 +170,17 @@ public class InterviewException extends ApplicationException {
     public static final class SlotChangeNotAllowedInCurrentPhase extends InterviewException {
         private static final String MESSAGE = "현재 단계에서는 슬롯을 변경할 수 없습니다.";
         public SlotChangeNotAllowedInCurrentPhase() { super(MESSAGE, HttpStatus.CONFLICT); }
+    }
+
+    /** 같은 라운드(또는 한 요청 안)에 시작·끝이 모두 같은 시간이 있을 때 — 가장 이른 시간 하나와 나머지 개수를 알린다. */
+    public static final class DuplicateSlotTime extends InterviewException {
+        public DuplicateSlotTime(LocalDateTime startTime, LocalDateTime endTime, int otherCount) {
+            super("같은 면접 시간은 한 번만 만들 수 있습니다: %d월 %d일 %02d:%02d ~ %02d:%02d%s".formatted(
+                            startTime.getMonthValue(), startTime.getDayOfMonth(),
+                            startTime.getHour(), startTime.getMinute(), endTime.getHour(), endTime.getMinute(),
+                            otherCount > 0 ? " 외 " + otherCount + "개" : ""),
+                    HttpStatus.CONFLICT);
+        }
     }
 
     public static final class SlotHasAvailability extends InterviewException {
