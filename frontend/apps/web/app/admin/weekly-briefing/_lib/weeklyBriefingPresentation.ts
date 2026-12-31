@@ -1,7 +1,7 @@
 import { addDaysIso } from '@duing/hooks';
 
 import { monthDayLabel } from '@/app/admin/_components/home/adminPendingTrendPresentation';
-import { ADMIN_TRIAGE_AREA_LABEL, ADMIN_TRIAGE_TILES } from '@/app/admin/_components/home/adminTriagePresentation';
+import { ADMIN_TRIAGE_AREA_LABEL, ADMIN_TRIAGE_TILES, hasFinalConsonant } from '@/app/admin/_components/home/adminTriagePresentation';
 
 import { mondayOf } from './briefingWeek';
 
@@ -79,11 +79,6 @@ export function endPendingAbsenceText(weekStart: string, pendingRecordStartedOn:
   return `${monthDayLabel(sunday)}(일) 밤 기록이 없어 남은 대기를 보여 드릴 수 없어요.`;
 }
 
-/** 한글 마지막 글자에 받침이 있는가 — 한글이 아니면 받침 없음으로 본다. */
-function hasFinalConsonant(word: string): boolean {
-  const syllableOffset = word.charCodeAt(word.length - 1) - 0xac00;
-  return syllableOffset >= 0 && syllableOffset <= 11171 && syllableOffset % 28 !== 0;
-}
 const withSubjectParticle = (word: string) => `${word}${hasFinalConsonant(word) ? '이' : '가'}`;
 const withAndParticle = (word: string) => `${word}${hasFinalConsonant(word) ? '과' : '와'}`;
 

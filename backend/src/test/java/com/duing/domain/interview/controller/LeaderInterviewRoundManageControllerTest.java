@@ -18,6 +18,9 @@ import com.duing.domain.interview.entity.RoundMemberStatus;
 import com.duing.domain.interview.entity.RoundStatus;
 import com.duing.domain.interview.repository.InterviewScheduleRepository;
 import com.duing.domain.interview.repository.InterviewSlotRepository;
+import com.duing.domain.notification.entity.Notification;
+import com.duing.domain.notification.entity.NotificationType;
+import com.duing.domain.notification.repository.NotificationRepository;
 import com.duing.domain.recruitment.entity.Recruitment;
 import com.duing.domain.recruitment.entity.RecruitmentClosedVia;
 import com.duing.domain.user.entity.User;
@@ -28,6 +31,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -41,7 +45,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.test.util.ReflectionTestUtils;
 
 // 라운드 취소(§16-2 schedule 정리 + 멤버 자동 재큐잉)와 부분 수정(title/location/deadline —
-// phase 별 허용 범위). 취소 알림은 없다 (§8 — INTERVIEW_CANCELLED 발행 경로 없음).
+// phase 별 허용 범위). 요청이 나간 라운드의 취소만 지원자에게 알린다.
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class LeaderInterviewRoundManageControllerTest extends InterviewControllerTestSupport {
@@ -58,6 +62,7 @@ class LeaderInterviewRoundManageControllerTest extends InterviewControllerTestSu
 
     @Autowired private InterviewSlotRepository interviewSlotRepository;
     @Autowired private InterviewScheduleRepository interviewScheduleRepository;
+    @Autowired private NotificationRepository notificationRepository;
 
     private User leader;
     private String leaderToken;
@@ -128,6 +133,110 @@ class LeaderInterviewRoundManageControllerTest extends InterviewControllerTestSu
                 .then().statusCode(HttpStatus.CONFLICT.value());
         givenLeader().when().post(CANCEL_PATH, cancelled.getId())
                 .then().statusCode(HttpStatus.CONFLICT.value());
+    }
+
+    // ── 취소 알림 ─────────────────────────────────────────────────────────────
+    // "0건"은 뒤에(또는 같은 요청에서) 취소된 라운드의 대조군 알림이 도착한 것을 본 다음에 단언한다.
+
+    @Test
+    @DisplayName("응답 수집 중 라운드를 취소하면 요청받은 멤버 모두에게 취소 알림이 한 건씩 가고 제외된 멤버에게는 가지 않는다")
+    void cancelCollectingRoundNotifiesEveryoneButExcluded() {
+        InterviewRound round = saveRound(RoundStatus.COLLECTING, LocalDateTime.now().plusDays(3));
+        Application invited = saveInterviewPendingApplication(recruitment, "미응답자");
+        Application responded = saveInterviewPendingApplication(recruitment, "응답자");
+        Application unavailable = saveInterviewPendingApplication(recruitment, "가능없음자");
+        Application excluded = saveInterviewPendingApplication(recruitment, "제외자");
+        saveMember(round, invited, RoundMemberStatus.INVITED);
+        saveMember(round, responded, RoundMemberStatus.RESPONDED);
+        saveMember(round, unavailable, RoundMemberStatus.NO_AVAILABLE_SLOT);
+        saveMember(round, excluded, RoundMemberStatus.EXCLUDED);
+
+        cancelSuccessfully(round);
+
+        for (Application requested : List.of(invited, responded, unavailable)) {
+            assertThat(cancelNotificationKeysOf(requested)).containsExactly(cancelKey(round, requested));
+        }
+        assertThat(cancelNotificationKeysOf(excluded)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("배정 검토 중 라운드를 취소해도 멤버에게 취소 알림이 한 건 간다")
+    void cancelAssigningRoundNotifiesMember() {
+        InterviewRound round = saveRound(RoundStatus.ASSIGNING, LocalDateTime.now().minusHours(1));
+        Application application = saveInterviewPendingApplication(recruitment, "배정검토자");
+        saveMember(round, application, RoundMemberStatus.RESPONDED);
+
+        cancelSuccessfully(round);
+
+        assertThat(cancelNotificationKeysOf(application)).containsExactly(cancelKey(round, application));
+    }
+
+    @Test
+    @DisplayName("아직 발송하지 않은 초안을 폐기하면 요청을 받은 사람이 없으므로 취소 알림이 가지 않는다")
+    void discardDraftRoundNotifiesNobody() {
+        InterviewRound draftRound = interviewRoundRepository.save(
+                InterviewRoundFixture.draft(recruitment.getId(), LocalDateTime.now().plusDays(7)));
+        Application draftMember = saveInterviewPendingApplication(recruitment, "초안멤버");
+        saveMember(draftRound, draftMember, RoundMemberStatus.INVITED);
+        InterviewRound sentRound = saveRound(RoundStatus.COLLECTING, LocalDateTime.now().plusDays(3));
+        Application sentMember = saveInterviewPendingApplication(recruitment, "발송멤버");
+        saveMember(sentRound, sentMember, RoundMemberStatus.INVITED);
+
+        cancelSuccessfully(draftRound);
+        cancelSuccessfully(sentRound);
+
+        assertThat(cancelNotificationKeysOf(sentMember)).containsExactly(cancelKey(sentRound, sentMember));
+        assertThat(cancelNotificationKeysOf(draftMember)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("화면이 본 단계와 달라 409 로 거절된 취소는 알림을 보내지 않는다")
+    void rejectedCancelNotifiesNobody() {
+        InterviewRound rejectedRound = saveRound(RoundStatus.COLLECTING, LocalDateTime.now().plusDays(3));
+        Application rejectedRoundMember = saveInterviewPendingApplication(recruitment, "취소거절멤버");
+        saveMember(rejectedRound, rejectedRoundMember, RoundMemberStatus.INVITED);
+        InterviewRound cancelledRound = saveRound(RoundStatus.COLLECTING, LocalDateTime.now().plusDays(3));
+        Application cancelledRoundMember = saveInterviewPendingApplication(recruitment, "취소된멤버");
+        saveMember(cancelledRound, cancelledRoundMember, RoundMemberStatus.INVITED);
+
+        givenLeader()
+                .queryParam("expectedRoundStatus", "DRAFT")
+                .when().post(CANCEL_PATH, rejectedRound.getId())
+                .then().statusCode(HttpStatus.CONFLICT.value());
+        cancelSuccessfully(cancelledRound);
+
+        assertThat(cancelNotificationKeysOf(cancelledRoundMember))
+                .containsExactly(cancelKey(cancelledRound, cancelledRoundMember));
+        assertThat(cancelNotificationKeysOf(rejectedRoundMember)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("마감된 모집에 남은 응답 수집 중 라운드를 취소해도 요청받은 지원자에게 취소 알림이 간다")
+    void cancelInClosedRecruitmentStillNotifies() {
+        InterviewRound round = saveRound(RoundStatus.COLLECTING, LocalDateTime.now().plusDays(3));
+        Application application = saveInterviewPendingApplication(recruitment, "마감후취소자");
+        saveMember(round, application, RoundMemberStatus.INVITED);
+        recruitment.close(LocalDateTime.now(), RecruitmentClosedVia.AUTO, null);
+        recruitmentRepository.saveAndFlush(recruitment);
+
+        cancelSuccessfully(round);
+
+        assertThat(cancelNotificationKeysOf(application)).containsExactly(cancelKey(round, application));
+    }
+
+    @Test
+    @DisplayName("같은 지원자가 두 라운드에서 차례로 취소되면 취소 알림을 라운드마다 받는다")
+    void cancelNotifiesOncePerRound() {
+        Application application = saveInterviewPendingApplication(recruitment, "두번취소자");
+        InterviewRound firstRound = saveRound(RoundStatus.COLLECTING, LocalDateTime.now().plusDays(3));
+        saveMember(firstRound, application, RoundMemberStatus.RESPONDED);
+        cancelSuccessfully(firstRound);
+        InterviewRound secondRound = saveRound(RoundStatus.COLLECTING, LocalDateTime.now().plusDays(3));
+        saveMember(secondRound, application, RoundMemberStatus.INVITED);
+        cancelSuccessfully(secondRound);
+
+        assertThat(cancelNotificationKeysOf(application)).containsExactlyInAnyOrder(
+                cancelKey(firstRound, application), cancelKey(secondRound, application));
     }
 
     // ── 취소 — 화면이 본 단계(expectedRoundStatus) ──────────────────────────────
@@ -292,7 +401,7 @@ class LeaderInterviewRoundManageControllerTest extends InterviewControllerTestSu
                 .body(Map.of("title", "재시도 면접",
                         "availabilityDeadline", LocalDateTime.now().plusDays(5)
                                 .format(DateTimeFormatter.ISO_LOCAL_DATE_TIME),
-                        "applicationIds", java.util.List.of(application.getId())))
+                        "applicationIds", List.of(application.getId())))
                 .when().post("/api/v1/leader/recruitments/{recruitmentId}/interview-rounds",
                         recruitment.getId())
                 .then().statusCode(HttpStatus.CREATED.value());
@@ -455,6 +564,24 @@ class LeaderInterviewRoundManageControllerTest extends InterviewControllerTestSu
         User applicant = userRepository.findById(application.getUser().getId()).orElseThrow();
         String token = jwtTokenProvider.createToken(applicant.getId(), applicant.getRole().name());
         return RestAssured.given().header(HttpHeaders.AUTHORIZATION, "Bearer " + token);
+    }
+
+    private void cancelSuccessfully(InterviewRound round) {
+        givenLeader()
+                .when().post(CANCEL_PATH, round.getId())
+                .then().statusCode(HttpStatus.NO_CONTENT.value());
+    }
+
+    private String cancelKey(InterviewRound round, Application application) {
+        return "INTERVIEW_CANCELLED:r=" + round.getId() + ":a=" + application.getId();
+    }
+
+    private List<String> cancelNotificationKeysOf(Application application) {
+        return notificationRepository.findAll().stream()
+                .filter(notification -> notification.getUserId().equals(application.getUser().getId()))
+                .filter(notification -> notification.getType() == NotificationType.INTERVIEW_CANCELLED)
+                .map(Notification::getDedupKey)
+                .toList();
     }
 
     private InterviewRound saveRound(RoundStatus status, LocalDateTime deadline) {

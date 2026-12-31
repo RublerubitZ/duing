@@ -267,7 +267,7 @@ export function ClubDetailHero({ club, recruitmentDisplayStatus }: Props) {
                 <button
                   type="button"
                   onClick={() => setReportOpen(true)}
-                  className="relative before:absolute before:inset-x-0 before:-inset-y-3.5 ml-auto flex shrink-0 items-center gap-1.5 text-[11px] text-charcoal-3 underline-offset-2 hover:text-danger hover:underline"
+                  className="relative before:absolute before:inset-x-0 before:-inset-y-3.5 before:content-[''] ml-auto flex shrink-0 items-center gap-1.5 text-[11px] text-charcoal-3 underline-offset-2 hover:text-danger hover:underline"
                 >
                   <FlagIcon />
                   신고하기

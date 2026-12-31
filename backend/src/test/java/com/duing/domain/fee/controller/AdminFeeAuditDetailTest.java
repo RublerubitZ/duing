@@ -45,9 +45,13 @@ import java.time.LocalDate;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -59,7 +63,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 /**
  * 총동연 회비 감사 상세 탭(정책·청구·납부·계좌) 검증.
  *
- * <p>날짜는 전부 오늘 기준 상대값이다 — 절대 날짜를 박으면 그 날이 지나는 순간 CI 가 깨진다.
+ * <p>날짜는 오늘 기준 상대값이다 — 절대 날짜를 박으면 그 날이 지나는 순간 CI 가 깨진다.
+ * 조회 기간을 직접 넘기고 마감일 파생값을 보지 않는 정책 기간 테스트만 절대 날짜를 쓴다.
  * 연체 케이스도 status 는 PENDING 인 채로 시드한다(OverdueBillJob 이 돌지 않은 상태 재현) —
  * 미납/연체는 저장된 status 가 아니라 마감일 파생이라는 것이 이 API 의 핵심 규칙이다.
  */
@@ -128,7 +133,7 @@ class AdminFeeAuditDetailTest extends IntegrationTestBase {
         clubMemberRepository.save(ClubMember.asLeader(auditClub, leaderUser));
         clubMemberRepository.save(ClubMember.of(auditClub, kimUser, ClubMemberRole.MEMBER, 3));
         clubMemberRepository.save(ClubMember.of(auditClub, parkUser, ClubMemberRole.MEMBER, null));
-        // 탈퇴 회원 — 청구는 남고 회원 정보만 사라지는 상태를 만든다(soft delete).
+        // 나간 부원 — 계정은 살아 있고 부원 행만 지워진 상태를 만든다(soft delete).
         clubMemberRepository.delete(
                 clubMemberRepository.save(ClubMember.asMember(auditClub, withdrawnUser)));
 
@@ -243,14 +248,110 @@ class AdminFeeAuditDetailTest extends IntegrationTestBase {
     }
 
     @Test
-    @DisplayName("탈퇴한 회원의 청구도 목록에 남고 회원 정보만 비어서 내려간다")
-    void withdrawnMemberBillSurvivesWithoutMemberInfo() {
+    @DisplayName("동아리를 나간 부원의 청구는 이름·학번과 함께 나간 부원으로 표시된다")
+    void formerMemberBillKeepsNameWithFormerMemberFlag() {
         JsonPath response = searchBills();
 
-        assertThat(response.getString(billPath(withdrawnMemberBillId) + ".userName")).isNull();
-        assertThat(response.getString(billPath(withdrawnMemberBillId) + ".studentId")).isNull();
+        assertThat(response.getString(billPath(withdrawnMemberBillId) + ".userName")).isEqualTo("탈퇴회원");
+        assertThat(response.getString(billPath(withdrawnMemberBillId) + ".studentId")).isEqualTo("20115555");
+        assertThat(response.getBoolean(billPath(withdrawnMemberBillId) + ".formerMember")).isTrue();
         assertThat(response.getString(billPath(withdrawnMemberBillId) + ".generation")).isNull();
         assertThat(response.getLong(billPath(withdrawnMemberBillId) + ".amount")).isEqualTo(7_000L);
+        assertThat(response.getBoolean(billPath(paidBillId) + ".formerMember")).isFalse();
+    }
+
+    @ParameterizedTest(name = "q={0}")
+    @ValueSource(strings = {"탈퇴회", "20115"})
+    @DisplayName("나간 부원의 청구도 이름·학번 검색에 걸리고 전체 건수가 맞다")
+    void formerMemberBillIsSearchable(String nameOrStudentId) {
+        Long formerMemberId = feeBillRepository.findById(withdrawnMemberBillId).orElseThrow().getUserId();
+        // 다른 동아리의 현재 부원이어도 이 동아리에서는 나간 부원이다.
+        clubMemberRepository.save(ClubMember.asMember(clubRepository.findById(otherClubId).orElseThrow(),
+                userRepository.findById(formerMemberId).orElseThrow()));
+        Long anotherBillId = saveBill(auditClubId, formerMemberId, savePolicy(auditClubId, "행사비", 3_000L, true),
+                3_000L, LocalDate.now(SEOUL).plusDays(5), FeeStatus.PENDING);
+
+        JsonPath response = searchBills("q", nameOrStudentId);
+        assertThat(response.getList("data.content.billId", Long.class))
+                .containsExactlyInAnyOrder(withdrawnMemberBillId, anotherBillId);
+        assertThat(response.getList("data.content.formerMember", Boolean.class)).containsOnly(true);
+        // PageImpl 은 덜 찬 첫 쪽에서 건수 쿼리 결과를 버린다 — 한 쪽을 1건으로 채워야 건수 쿼리가 검증된다.
+        assertThat(searchBills("q", nameOrStudentId, "size", "1").getLong("data.totalElements")).isEqualTo(2L);
+    }
+
+    @ParameterizedTest(name = "부원 행이 남아 있음={0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("계정을 탈퇴한 사람의 청구·납부는 이름 없이 나간 부원으로 남고 이름·학번 검색에는 걸리지 않는다")
+    void withdrawnAccountStaysWithoutNameAndIsNotSearchable(boolean membershipRemains) {
+        User withdrawnAccount = saveUser("20107777", "계정탈퇴");
+        ClubMember membership = clubMemberRepository.save(
+                ClubMember.asMember(clubRepository.findById(auditClubId).orElseThrow(), withdrawnAccount));
+        // 옛 탈퇴 방식은 계정만 지우고 부원 행을 남겼다.
+        if (!membershipRemains) {
+            clubMemberRepository.delete(membership);
+        }
+        userRepository.delete(withdrawnAccount);
+        Long billId = saveBill(auditClubId, withdrawnAccount.getId(), savePolicy(auditClubId, "행사비", 3_000L, true),
+                3_000L, LocalDate.now(SEOUL).plusDays(5), FeeStatus.PARTIAL_PAID);
+        Long paymentId = saveActivePayment(billId, 1_000L, withdrawnAccount.getId(), Instant.now(), null);
+
+        JsonPath bills = searchBills();
+        assertThat(bills.getString(billPath(billId) + ".userName")).isNull();
+        assertThat(bills.getString(billPath(billId) + ".studentId")).isNull();
+        assertThat(bills.getBoolean(billPath(billId) + ".formerMember")).isTrue();
+        assertThat(searchBills("size", "1").getLong("data.totalElements")).isEqualTo(7L);
+
+        JsonPath payments = searchPayments();
+        assertThat(payments.getString(paymentPath(paymentId) + ".userName")).isNull();
+        assertThat(payments.getBoolean(paymentPath(paymentId) + ".formerMember")).isTrue();
+
+        for (String nameOrStudentId : List.of("계정탈퇴", "20107777")) {
+            JsonPath searched = searchBills("q", nameOrStudentId);
+            assertThat(searched.getList("data.content")).isEmpty();
+            assertThat(searched.getLong("data.totalElements")).isZero();
+        }
+    }
+
+    @Test
+    @DisplayName("나갔다 다시 들어온 부원의 청구와 납부는 한 줄씩이고 현재 부원으로 표시된다")
+    void rejoinedMemberHasSingleRowPerBillAndPayment() {
+        User rejoinedUser = saveUser("20156666", "재가입");
+        Club auditClub = clubRepository.findById(auditClubId).orElseThrow();
+        clubMemberRepository.delete(clubMemberRepository.save(
+                ClubMember.of(auditClub, rejoinedUser, ClubMemberRole.MEMBER, 1)));
+        clubMemberRepository.delete(clubMemberRepository.save(
+                ClubMember.of(auditClub, rejoinedUser, ClubMemberRole.MEMBER, 2)));
+        clubMemberRepository.save(ClubMember.of(auditClub, rejoinedUser, ClubMemberRole.MEMBER, 5));
+        Long billId = saveBill(auditClubId, rejoinedUser.getId(), savePolicy(auditClubId, "행사비", 3_000L, true),
+                3_000L, LocalDate.now(SEOUL).plusDays(5), FeeStatus.PARTIAL_PAID);
+        Long paymentId = saveActivePayment(billId, 1_000L, rejoinedUser.getId(), Instant.now(), null);
+
+        JsonPath bills = searchBills("q", "재가입");
+        assertThat(bills.getList("data.content.billId", Long.class)).containsExactly(billId);
+        assertThat(bills.getBoolean("data.content[0].formerMember")).isFalse();
+        assertThat(bills.getInt("data.content[0].generation")).isEqualTo(5);
+        assertThat(bills.getLong("data.content[0].paidAmount")).isEqualTo(1_000L);
+        assertThat(searchBills("q", "재가입", "size", "1").getLong("data.totalElements")).isEqualTo(1L);
+
+        JsonPath payments = searchPayments();
+        assertThat(payments.getList("data.content.paymentId", Long.class))
+                .containsExactly(paymentId, voidedPaymentId, autoMatchedPaymentId, directPaymentId);
+        assertThat(payments.getString("data.content[0].userName")).isEqualTo("재가입");
+        assertThat(payments.getBoolean("data.content[0].formerMember")).isFalse();
+    }
+
+    @Test
+    @DisplayName("납부 목록도 동아리를 나간 부원의 이름을 나간 부원 표시와 함께 보여준다")
+    void formerMemberPaymentKeepsNameWithFormerMemberFlag() {
+        Long formerMemberId = feeBillRepository.findById(withdrawnMemberBillId).orElseThrow().getUserId();
+        Long paymentId = saveActivePayment(withdrawnMemberBillId, 1_000L, formerMemberId, Instant.now(), null);
+
+        JsonPath payments = searchPayments();
+        assertThat(payments.getList("data.content")).hasSize(4);
+        assertThat(payments.getString(paymentPath(paymentId) + ".userName")).isEqualTo("탈퇴회원");
+        assertThat(payments.getBoolean(paymentPath(paymentId) + ".formerMember")).isTrue();
+        assertThat(payments.getBoolean(paymentPath(directPaymentId) + ".formerMember")).isFalse();
+        assertThat(searchPayments("size", "1").getLong("data.totalElements")).isEqualTo(4L);
     }
 
     @Test
@@ -339,6 +440,42 @@ class AdminFeeAuditDetailTest extends IntegrationTestBase {
         assertThat(response.getDouble("data.find { it.name == '지난 학기 정책' }.paymentRate")).isZero();
     }
 
+    @ParameterizedTest(name = "{0} → 월 {1}건 · 연 {2}건")
+    @CsvSource({
+            "page=0, 1, 1", // 기간 없음
+            "to=2027-02-28, 1, 0",
+            "from=2027-03-01, 0, 1",
+            "from=2028-01-01, 0, 0"
+    })
+    @DisplayName("기간 안에 청구가 없는 정책도 0건으로 목록에 남고, 한 정책의 청구가 다른 정책에 섞이지 않는다")
+    void policyWithoutBillInPeriodStaysWithZeroCount(String period, long monthlyBillCount, long yearlyBillCount) {
+        Long clubId = activeClub("감사정책동아리").getId();
+        Long memberId = saveUser("20270001", "최두잉").getId();
+        Long monthlyPolicyId = savePolicy(clubId, "월 회비", 10_000L, true);
+        Long yearlyPolicyId = savePolicy(clubId, "연 회비", 10_000L, true);
+        savePolicy(clubId, "발행한 적 없는 정책", 10_000L, true);
+        saveBill(clubId, memberId, monthlyPolicyId, 10_000L,
+                LocalDate.of(2027, 1, 1), LocalDate.of(2027, 1, 31), LocalDate.of(2027, 1, 31), FeeStatus.PENDING);
+        saveBill(clubId, memberId, monthlyPolicyId, 10_000L,
+                LocalDate.of(2027, 3, 1), LocalDate.of(2027, 3, 31), LocalDate.of(2027, 3, 31), FeeStatus.CANCELLED);
+        saveBill(clubId, memberId, yearlyPolicyId, 10_000L,
+                LocalDate.of(2027, 1, 1), LocalDate.of(2027, 12, 31), LocalDate.of(2027, 3, 31), FeeStatus.PAID);
+
+        JsonPath response = RestAssured.given()
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                .when().get(POLICIES_PATH + "?" + period, clubId)
+                .then().statusCode(HttpStatus.OK.value())
+                .extract().jsonPath();
+
+        // 최근 생성순이라 만든 순서의 역순이다.
+        assertThat(response.getList("data.name"))
+                .containsExactly("발행한 적 없는 정책", "연 회비", "월 회비");
+        assertThat(response.getList("data.billCount", Long.class))
+                .containsExactly(0L, yearlyBillCount, monthlyBillCount);
+        assertThat(response.getList("data.paidCount", Long.class))
+                .containsExactly(0L, yearlyBillCount, 0L);
+    }
+
     @Test
     @DisplayName("존재하지 않는 동아리의 하위 탭은 빈 결과가 아니라 404 이고 열람 감사도 남지 않는다")
     void missingClubSubResourceReturnsNotFound() {
@@ -363,6 +500,17 @@ class AdminFeeAuditDetailTest extends IntegrationTestBase {
             request = request.queryParam(queryParams[index], queryParams[index + 1]);
         }
         return request.when().get(BILLS_PATH, auditClubId)
+                .then().statusCode(HttpStatus.OK.value())
+                .extract().jsonPath();
+    }
+
+    private JsonPath searchPayments(String... queryParams) {
+        var request = RestAssured.given()
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken);
+        for (int index = 0; index < queryParams.length; index += 2) {
+            request = request.queryParam(queryParams[index], queryParams[index + 1]);
+        }
+        return request.when().get(PAYMENTS_PATH, auditClubId)
                 .then().statusCode(HttpStatus.OK.value())
                 .extract().jsonPath();
     }
@@ -400,8 +548,14 @@ class AdminFeeAuditDetailTest extends IntegrationTestBase {
     private Long saveBill(Long clubId, Long userId, Long policyId, long amount,
                           LocalDate dueDate, FeeStatus status) {
         LocalDate billingStartDate = dueDate.minusDays(30);
+        return saveBill(clubId, userId, policyId, amount,
+                billingStartDate, billingStartDate.plusDays(29), dueDate, status);
+    }
+
+    private Long saveBill(Long clubId, Long userId, Long policyId, long amount, LocalDate billingStartDate,
+                          LocalDate billingEndDate, LocalDate dueDate, FeeStatus status) {
         FeeBill bill = FeeBill.issue(clubId, userId, policyId, amount, billingStartDate.toString(),
-                billingStartDate, billingStartDate.plusDays(29), dueDate);
+                billingStartDate, billingEndDate, dueDate);
         if (status == FeeStatus.CANCELLED) {
             bill.cancel();
         } else {

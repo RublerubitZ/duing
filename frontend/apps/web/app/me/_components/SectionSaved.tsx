@@ -48,7 +48,7 @@ export function SectionSaved({ favorites, totalCount, isPending = false, onRetry
             hasMoreFavorites ? (
               <Link
                 href={toRoute('/me/favorites')}
-                className="text-[13px] font-semibold text-ink hover:underline"
+                className="tap-44 text-[13px] font-semibold text-ink hover:underline"
               >
                 {/* 문의 섹션에도 '전체 보기'가 있다 — 링크 목록으로 훑어도 구분되게 접근 이름에만 섹션을 붙인다.
                     띄어쓰기는 span 밖에 둔다(span 안 끝 공백은 이름 계산에서 잘린다). 보이는 쪽 맨 앞 공백은 줄 처음이라 접힌다. */}

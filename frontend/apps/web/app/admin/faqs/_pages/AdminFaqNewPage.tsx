@@ -12,7 +12,7 @@ export function AdminFaqNewPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   return (
-    <main className="max-w-[760px] mx-auto px-6 py-10">
+    <main className="max-w-[760px] mx-auto px-4 sm:px-6 py-10">
       <header className="mb-6 max-md:sr-only">
         <h1 className="text-[20px] font-bold text-ink">새 FAQ 작성</h1>
       </header>

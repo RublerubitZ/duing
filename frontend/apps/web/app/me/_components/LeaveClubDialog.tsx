@@ -75,14 +75,14 @@ export function LeaveClubDialog({ club, onClose }: Props) {
           <p className="text-[12.5px] text-coral-deep">동아리명이 일치하지 않습니다.</p>
         ) : null}
         <div className="flex justify-end gap-2 pt-1">
-          <button type="button" onClick={onClose} disabled={isPending} className="btn btn-ghost btn-sm">
+          <button type="button" onClick={onClose} disabled={isPending} className="btn btn-ghost btn-sm tap-44">
             취소
           </button>
           <button
             type="button"
             onClick={handleLeave}
             disabled={!nameMatches || isPending}
-            className="btn btn-sm rounded-[10px] btn-danger disabled:opacity-50"
+            className="btn btn-sm tap-44 rounded-[10px] btn-danger disabled:opacity-50"
           >
             {isPending && <ButtonSpinner />}동아리 탈퇴
           </button>

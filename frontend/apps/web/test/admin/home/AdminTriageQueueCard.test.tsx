@@ -123,6 +123,34 @@ describe('AdminTriageQueueCard', () => {
     expect(screen.getByRole('status', { name: '불러오는 중' })).toBeInTheDocument();
   });
 
+  it('건수를 먼저 알면 행이 올 자리를 잡아 두고, 다 받거나 건수가 없으면 잡지 않는다', () => {
+    const card = () => document.querySelector<HTMLElement>('[data-pagination-anchor]')!;
+    const showLoading = (totalPendingCount: number | null) => {
+      mockQueue.mockReturnValue(triageQueue({ isLoading: true }));
+      mockCounts.mockReturnValue({
+        data: totalPendingCount === null ? undefined : { ...PENDING_COUNTS, totalPendingCount },
+        isError: totalPendingCount === null,
+      });
+    };
+
+    showLoading(3);
+    const { rerender } = renderWithQueryClient(<AdminTriageQueueCard />);
+    expect(card().style.minHeight).toBe('248px');
+    showLoading(28); // 한 페이지(10행)와 페이지 버튼까지만
+    rerender(<AdminTriageQueueCard />);
+    expect(card().style.minHeight).toBe('684px');
+    for (const unknownCount of [0, null]) {
+      showLoading(unknownCount);
+      rerender(<AdminTriageQueueCard />);
+      expect(card().style.minHeight).toBe('');
+    }
+
+    mockCounts.mockReturnValue({ data: PENDING_COUNTS, isError: false });
+    mockQueue.mockReturnValue(triageQueue({ items: [REPORT_ITEM] }));
+    rerender(<AdminTriageQueueCard />);
+    expect(card().style.minHeight).toBe('');
+  });
+
   it('목록이 먼저 0행으로 끝나도 건수(동아리 승인 줄)를 받기 전에는 "없어요"를 띄우지 않는다', () => {
     mockCounts.mockReturnValue({ data: undefined, isError: false });
     mockQueue.mockReturnValue(triageQueue());

@@ -41,12 +41,12 @@ export function NoticeTagInput({ value, onChange, max = 8, inputId }: Props) {
     <div className="space-y-2">
       <div className="flex flex-wrap gap-1.5">
         {value.map((tag) => (
-          <span key={tag} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-graysoft text-charcoal-2 text-[12px]">
+          <span key={tag} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-graysoft text-charcoal-2 text-[12px] max-md:min-w-0 max-md:gap-0 max-md:py-0 max-md:pl-3.5 max-md:pr-0 max-md:text-[13px] max-md:[overflow-wrap:anywhere]">
             {tagLabel(tag)}
             <button
               type="button"
               onClick={() => removeTag(tag)}
-              className="text-charcoal-3 hover:text-ink"
+              className="text-charcoal-3 hover:text-ink max-md:h-11 max-md:w-11 max-md:shrink-0 max-md:text-base"
               aria-label={`${normalizeTag(tag)} 태그 제거`}
             >×</button>
           </span>
@@ -74,13 +74,13 @@ export function NoticeTagInput({ value, onChange, max = 8, inputId }: Props) {
           // 바깥 라벨이 없으면 입력란에 직접 이름을 붙인다.
           aria-label={inputId ? undefined : '태그 입력'}
           placeholder={`태그 입력 후 Enter (최대 ${max}개, ${MAX_TAG_LENGTH}자 이하)`}
-          className="flex-1 px-3 py-2 rounded-md border border-field bg-paper text-[13px]"
+          className="flex-1 px-3 py-2 rounded-md border border-field bg-paper text-[13px] max-md:min-h-11 max-md:min-w-0"
         />
         <button
           type="button"
           onClick={addTag}
           disabled={value.length >= max}
-          className="px-3 py-2 rounded-md bg-paper border border-line text-[13px] font-semibold disabled:opacity-50"
+          className="px-3 py-2 rounded-md bg-paper border border-line text-[13px] font-semibold disabled:opacity-50 max-md:min-h-11"
         >추가</button>
       </div>
     </div>

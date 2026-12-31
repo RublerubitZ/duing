@@ -1,5 +1,7 @@
 'use client';
 
+import { cn } from '@/app/_lib/cn';
+import { DoubleTapGuard } from '@/app/_lib/doubleTapGuard';
 import { ButtonSpinner } from '@/components/loading/Spinner';
 import {
   Dialog,
@@ -9,6 +11,7 @@ import {
   DialogDescription,
   DialogFooter,
 } from '@/components/ui/dialog';
+import { CONFIRM_DIALOG_MOBILE_CLASS } from '../../_lib/confirmDialogMobile';
 
 type Props = {
   /** 변경 대상 — 시설명 또는 "활성 시설 N개". */
@@ -45,12 +48,13 @@ export function FacilityOpenDateConfirmDialog({
       }}
     >
       <DialogContent
-        className="max-w-sm"
+        className={cn('max-w-sm', CONFIRM_DIALOG_MOBILE_CLASS)}
         busy={isPending}
       >
+        <DoubleTapGuard />
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>
+          <DialogDescription className="max-md:break-keep max-md:text-sm max-md:text-charcoal-2">
             예약 창을 <span className="font-medium text-charcoal-2">{before}</span> →{' '}
             <span className="font-medium text-charcoal-2">{after}</span> 로 바꿀까요?
           </DialogDescription>

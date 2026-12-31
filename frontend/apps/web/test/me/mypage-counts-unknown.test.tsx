@@ -643,6 +643,14 @@ describe('마이페이지·설정 — 찜은 전체 수로 센다(#1580)', () =>
     expect(screen.getByRole('link', { name: '내 문의 전체 보기' })).toHaveAttribute('href', '/me/inquiries');
   });
 
+  it('마이페이지: 전체 보기 링크의 숨김 글자는 스크롤 상자 안에 갇힌다 — 벗어나면 문서가 길어져 끝에서 빈 화면이 나온다', async () => {
+    renderWithClient(<MyPage />);
+    const inquiriesLink = await screen.findByRole('link', { name: '내 문의 전체 보기' });
+
+    // sr-only 는 position:absolute 라 기준 상자(relative)가 없으면 overflow 상자 밖에 놓인다.
+    expect(within(inquiriesLink).getByText('내 문의').closest('.overflow-y-auto')).toHaveClass('relative');
+  });
+
   // 회귀 가드 — 지금도 링크가 없다.
   it('마이페이지: 받은 것이 전부(20)면 전체 보기를 두지 않는다', async () => {
     server.use(http.get(FAVORITES_URL, () => ok(favoritePage(20))));

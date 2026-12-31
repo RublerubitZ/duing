@@ -4,8 +4,9 @@ import { useEffect, useState } from 'react';
 
 import { useAdminFeePaymentsQuery } from '@duing/hooks';
 import { formatDateTimeKst } from '@duing/hooks/datetime';
-import type { AdminFeePeriodParams, PaymentStatus } from '@duing/types';
+import type { AdminFeePaymentRow, AdminFeePeriodParams, PaymentStatus } from '@duing/types';
 
+import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
 import { Pagination } from '@/components/Pagination';
 import { ListRowsSkeleton } from '@/components/loading/Skeleton';
 import { ConsoleCard } from '../../_components/ConsoleCard';
@@ -41,6 +42,7 @@ export function FeePaymentsTable({
 }) {
   const [status, setStatus] = useState<PaymentStatus | undefined>(undefined);
   const [page, setPage] = useState(0);
+  const isBelowMd = useIsBelowMd();
 
   const paymentsQuery = useAdminFeePaymentsQuery(clubId, {
     ...period,
@@ -95,66 +97,70 @@ export function FeePaymentsTable({
               />
             </ConsoleCard>
           ) : (
-            <ConsoleCard>
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[840px] text-[13px]">
-                  <thead className="bg-graysoft text-charcoal-2">
-                    <tr>
-                      <Th>입금자</Th>
-                      <Th>회원</Th>
-                      <Th align="right">금액</Th>
-                      <Th>입금일</Th>
-                      <Th>매칭</Th>
-                      <Th>기록자</Th>
-                      <Th>상태</Th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {payments.map((payment) => {
-                      const voided = payment.status === 'VOIDED';
-                      // 정정된 행은 취소선으로 "이 금액은 집계에서 빠졌다"를 한눈에 알린다.
-                      const cellCls = voided ? 'text-charcoal-3 line-through' : '';
-                      return (
-                        <tr key={payment.paymentId} className="border-t border-line">
-                          <Td className={cellCls}>{payment.counterparty ?? '—'}</Td>
-                          <Td className={cellCls}>{payment.userName ?? '탈퇴 회원'}</Td>
-                          <Td align="right" className={cellCls}>
-                            {formatFeeAmount(payment.amount)}
-                          </Td>
-                          <Td className={cellCls}>
-                            <span className="whitespace-nowrap">
-                              {formatDateTimeKst(payment.paidAt)}
-                            </span>
-                          </Td>
-                          <Td>
-                            <span className="pill-outline inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-[11.5px] font-semibold">
-                              {FEE_MATCH_TYPE_LABEL[payment.matchType]}
-                            </span>
-                          </Td>
-                          <Td className={cellCls}>{payment.recordedByName ?? '—'}</Td>
-                          <Td>
-                            <span
-                              className={`inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-[11.5px] font-semibold ${
-                                voided ? 'pill-coral' : 'bg-sage/10 text-sage-deep'
-                              }`}
-                            >
-                              {FEE_PAYMENT_STATUS_LABEL[payment.status]}
-                            </span>
-                            {voided && (
-                              <span className="mt-1 block whitespace-normal text-[11.5px] leading-snug text-charcoal-2">
-                                {payment.voidReason ?? '사유 없음'}
-                                {payment.voidedByName !== null && ` · ${payment.voidedByName}`}
-                                {payment.voidedAt !== null &&
-                                  ` · ${formatDateTimeKst(payment.voidedAt)}`}
+            <ConsoleCard className="max-md:rounded-lg">
+              {isBelowMd ? (
+                <PaymentRows payments={payments} />
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[840px] text-[13px]">
+                    <thead className="bg-graysoft text-charcoal-2">
+                      <tr>
+                        <Th>입금자</Th>
+                        <Th>회원</Th>
+                        <Th align="right">금액</Th>
+                        <Th>입금일</Th>
+                        <Th>매칭</Th>
+                        <Th>기록자</Th>
+                        <Th>상태</Th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {payments.map((payment) => {
+                        const voided = payment.status === 'VOIDED';
+                        // 정정된 행은 취소선으로 "이 금액은 집계에서 빠졌다"를 한눈에 알린다.
+                        const cellCls = voided ? 'text-charcoal-3 line-through' : '';
+                        return (
+                          <tr key={payment.paymentId} className="border-t border-line">
+                            <Td className={cellCls}>{payment.counterparty ?? '—'}</Td>
+                            <Td className={cellCls}>{payment.userName ?? '탈퇴 회원'}</Td>
+                            <Td align="right" className={cellCls}>
+                              {formatFeeAmount(payment.amount)}
+                            </Td>
+                            <Td className={cellCls}>
+                              <span className="whitespace-nowrap">
+                                {formatDateTimeKst(payment.paidAt)}
                               </span>
-                            )}
-                          </Td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                            </Td>
+                            <Td>
+                              <span className="pill-outline inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-[11.5px] font-semibold">
+                                {FEE_MATCH_TYPE_LABEL[payment.matchType]}
+                              </span>
+                            </Td>
+                            <Td className={cellCls}>{payment.recordedByName ?? '—'}</Td>
+                            <Td>
+                              <span
+                                className={`inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-[11.5px] font-semibold ${
+                                  voided ? 'pill-coral' : 'bg-sage/10 text-sage-deep'
+                                }`}
+                              >
+                                {FEE_PAYMENT_STATUS_LABEL[payment.status]}
+                              </span>
+                              {voided && (
+                                <span className="mt-1 block whitespace-normal text-[11.5px] leading-snug text-charcoal-2">
+                                  {payment.voidReason ?? '사유 없음'}
+                                  {payment.voidedByName !== null && ` · ${payment.voidedByName}`}
+                                  {payment.voidedAt !== null &&
+                                    ` · ${formatDateTimeKst(payment.voidedAt)}`}
+                                </span>
+                              )}
+                            </Td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
               <Pagination
                 page={page}
                 totalPages={paymentsQuery.data?.totalPages ?? 0}
@@ -162,7 +168,7 @@ export function FeePaymentsTable({
                 ariaLabel="납부 내역 페이지"
                 totalElements={paymentsQuery.data?.totalElements}
                 pageSize={PAGE_SIZE}
-                className="py-3"
+                className="py-3 max-md:flex-wrap max-md:px-4"
               />
             </ConsoleCard>
           )}
@@ -171,6 +177,58 @@ export function FeePaymentsTable({
     </div>
   );
 }
+
+/** 모바일(768px 미만) 납부 목록. 정정된 납부는 표처럼 집계에서 빠진 값에 취소선을 긋고 사유 줄을 더한다. */
+function PaymentRows({ payments }: { payments: AdminFeePaymentRow[] }) {
+  return (
+    <ul className="text-[13px] tabular-nums text-charcoal-2">
+      {payments.map((payment) => {
+        const voided = payment.status === 'VOIDED';
+        const voidedCls = voided ? 'text-charcoal-3 line-through' : '';
+        return (
+          <li
+            key={payment.paymentId}
+            className="break-keep border-t border-line px-4 py-3 [overflow-wrap:anywhere] first:border-t-0"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <p className={`min-w-0 ${voidedCls}`}>
+                <span className={`text-[15px] font-semibold ${voided ? '' : 'text-ink-deep'}`}>
+                  {payment.userName ?? '탈퇴 회원'}
+                </span>{' '}
+                <span className="text-xs">입금자 {payment.counterparty ?? '—'}</span>
+              </p>
+              <span
+                className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${
+                  voided ? 'pill-coral' : 'bg-sage/10 text-sage-deep'
+                }`}
+              >
+                {FEE_PAYMENT_STATUS_LABEL[payment.status]}
+              </span>
+            </div>
+            <p className={`mt-0.5 ${voidedCls || 'text-charcoal'}`}>
+              {formatFeeAmount(payment.amount)}원 · 입금 {formatDateTimeKst(payment.paidAt)}
+            </p>
+            <p className="mt-0.5 text-xs text-charcoal-3">
+              매칭 {FEE_MATCH_TYPE_LABEL[payment.matchType]} ·{' '}
+              <span className={voidedCls}>기록자 {payment.recordedByName ?? '—'}</span>
+            </p>
+            {voided && <p className="mt-1 text-xs text-charcoal-2">{voidNote(payment)}</p>}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** 정정 사유 · 정정한 사람 · 정정 시각. */
+const voidNote = (payment: AdminFeePaymentRow) =>
+  [
+    payment.voidReason ?? '사유 없음',
+    payment.voidedByName,
+    payment.voidedAt && formatDateTimeKst(payment.voidedAt),
+  ]
+    .filter(Boolean)
+    .join(' · ');
 
 const Th = ({ children, align }: { children: React.ReactNode; align?: 'right' }) => (
   <th className={`px-3 py-2 font-semibold ${align === 'right' ? 'text-right' : 'text-left'}`}>
