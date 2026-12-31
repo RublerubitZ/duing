@@ -7,6 +7,7 @@ import { useSearchParams } from 'next/navigation';
 import { useAdminFeeClubDetailQuery } from '@duing/hooks';
 import type { AdminFeeClubDetail } from '@duing/types';
 
+import { requestGuardedNavigation } from '@/app/_lib/useUnsavedChangesGuard';
 import { toRoute } from '@/app/_lib/route';
 import { useGuardedRouter } from '@/app/_lib/useGuardedRouter';
 import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
@@ -94,10 +95,11 @@ export function AdminFeeClubDetailPage({ clubId }: { clubId: number }) {
     const nextTab = next.tab ?? activeTab;
     if (nextTab !== DEFAULT_TAB) params.set('tab', nextTab);
     const query = params.toString();
+    const href = toRoute(`/admin/fees/${clubId}${query.length > 0 ? `?${query}` : ''}`);
+    // 탭을 옮기면 쓰던 감사 의견이 사라진다 — 먼저 묻는다. 기간만 바꾸면 그 칸은 그대로다.
+    if (nextTab !== activeTab && requestGuardedNavigation(href)) return;
     // replace 라 탭을 훑을 때마다 뒤로가기 기록이 쌓이지 않는다.
-    router.replace(toRoute(`/admin/fees/${clubId}${query.length > 0 ? `?${query}` : ''}`), {
-      scroll: false,
-    });
+    router.replace(href, { scroll: false });
   };
 
   return (

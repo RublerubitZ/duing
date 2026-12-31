@@ -18,6 +18,7 @@ import { ButtonSpinner } from '@/components/loading/Spinner';
 import { ArrowLeft } from '@/components/duing/Icon';
 import { TextLinesSkeleton } from '@/components/loading/Skeleton';
 import { toRoute } from '@/app/_lib/route';
+import { useUnsavedChangesGuard } from '@/app/_lib/useUnsavedChangesGuard';
 import { ConfirmDialog } from '@/app/_components/ConfirmDialog';
 import { useToast } from '@/app/_components/toast/ToastProvider';
 import { AttachmentImage } from '@/app/_components/AttachmentImage';
@@ -58,6 +59,16 @@ export function InquiryDetailPage({ inquiryId }: Props) {
 
   const inquiry = detailQuery.data;
 
+  const hasUnsavedEdit =
+    inquiry !== undefined &&
+    isEditing &&
+    !updateMutation.isSuccess &&
+    (editTitle.trim() !== inquiry.title.trim() ||
+      editContent.trim() !== inquiry.content.trim() ||
+      editAttachmentUrls.length > 0 ||
+      isAttachmentUploading);
+  const { leaveDialog } = useUnsavedChangesGuard(hasUnsavedEdit);
+
   if (!isValidId || detailQuery.isError) {
     // PC 에는 이 페이지들만 상단바가 없었다. 레이아웃이 아니라 페이지에서 감싼다 —
     // MyPage 의 100dvh 래퍼와 충돌하기 때문(SettingsPage 패턴).
@@ -76,6 +87,7 @@ export function InquiryDetailPage({ inquiryId }: Props) {
             </Link>
           </p>
         </main>
+        {leaveDialog}
       </div>
     );
   }
@@ -99,6 +111,8 @@ export function InquiryDetailPage({ inquiryId }: Props) {
     setIsAttachmentEditMode(false);
     setEditAttachmentUrls([]);
     setIsAttachmentUploading(false);
+    // 지난 저장의 성공 표시가 남으면 다시 고친 글을 묻지 않는다.
+    updateMutation.reset();
     setIsEditing(true);
   }
 
@@ -373,6 +387,7 @@ export function InquiryDetailPage({ inquiryId }: Props) {
           }}
         />
       </main>
+      {leaveDialog}
     </div>
   );
 }
