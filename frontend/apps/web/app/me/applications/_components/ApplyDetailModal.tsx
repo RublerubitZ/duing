@@ -15,10 +15,12 @@ import { useToast } from '@/app/_components/toast/ToastProvider';
 import { isRecruitmentClosed } from '@/app/_constants/application-status';
 import { useBackDismiss } from '@/app/_lib/backDismiss';
 import { toRoute } from '@/app/_lib/route';
+import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
 import { TextLinesSkeleton } from '@/components/loading/Skeleton';
 
 import { ApplicationStepper } from '../[applicationId]/_components/ApplicationStepper';
 import { ApplicantInterviewCard } from '../[applicationId]/_components/ApplicantInterviewCard';
+import { InterviewScheduledHero } from '../[applicationId]/_components/InterviewScheduledHero';
 import type { App } from '../_constants/data';
 
 import { ClubLogo } from './ClubLogo';
@@ -100,6 +102,7 @@ export function ApplyDetailModal({ app, detail, onClose }: ApplyDetailModalProps
     { enabled: applicationId !== undefined && detail?.useInterview === true },
   );
 
+  const isMobile = useIsBelowMd();
   const { addToast } = useToast();
   const withdrawMutation = useWithdrawApplicationMutation();
   const [confirmingWithdraw, setConfirmingWithdraw] = useState(false);
@@ -114,6 +117,9 @@ export function ApplyDetailModal({ app, detail, onClose }: ApplyDetailModalProps
   if (!app) return null;
 
   const phase = interviewView?.phase ?? null;
+  // 마감된 모집·면접을 끈 모집의 일정은 다가올 일정처럼 보이면 안 된다 — 아래 면접 카드·목록과 같은 규칙.
+  const showsInterview = detail != null && detail.useInterview && !isRecruitmentClosed(detail.recruitmentStatus);
+  const scheduledInterview = showsInterview && phase === 'SCHEDULED' ? interviewView?.scheduledInterview : null;
   // 심사 중(SUBMITTED·ON_HOLD)에서 본인이 철회할 수 있다 — BE 가드와 동형.
   // 보류는 지원자에게 SUBMITTED 와 동일하게 동작해야 하므로 버튼 노출도 같다 (스펙 §1-1).
   // 마감된 모집은 BE 가 철회를 409 로 막는데, 여기서는 별도 분기 없이 걸러진다 —
@@ -157,15 +163,19 @@ export function ApplyDetailModal({ app, detail, onClose }: ApplyDetailModalProps
         aria-labelledby="apply-detail-title"
         style={{
           position: 'fixed',
-          top: '50%', left: '50%',
-          transform: 'translate(-50%, -50%)',
-          width: 693,
-          maxWidth: 'calc(100vw - 48px)',
-          maxHeight: 'calc(100vh - 48px)',
-          background: 'var(--paper)',
-          borderRadius: 18,
-          boxShadow: 'var(--shadow-3)',
-          border: '1px solid var(--gray-line)',
+          ...(isMobile
+            ? { inset: 0, background: 'var(--paper)' }
+            : {
+                top: '50%', left: '50%',
+                transform: 'translate(-50%, -50%)',
+                width: 693,
+                maxWidth: 'calc(100vw - 48px)',
+                maxHeight: 'calc(100vh - 48px)',
+                background: 'var(--paper)',
+                borderRadius: 18,
+                boxShadow: 'var(--shadow-3)',
+                border: '1px solid var(--gray-line)',
+              }),
           // 백드롭과 같은 50 — 바로 뒤 형제라 문서 순서로 위. 안에서 띄우는 면접 응답 모달은 body 포털이라 이보다 위다.
           zIndex: 50,
           overflow: 'hidden',
@@ -174,7 +184,7 @@ export function ApplyDetailModal({ app, detail, onClose }: ApplyDetailModalProps
         {/* Header */}
         <div style={{
           display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-          padding: '16px 20px 12px',
+          padding: isMobile ? 'calc(16px + env(safe-area-inset-top)) 20px 12px' : '16px 20px 12px',
         }}>
           <h2 id="apply-detail-title" style={{
             fontSize: 15, fontWeight: 700,
@@ -197,7 +207,15 @@ export function ApplyDetailModal({ app, detail, onClose }: ApplyDetailModalProps
           </button>
         </div>
 
-        <div style={{ padding: '0 20px 60px', overflowY: 'auto' }}>
+        <div style={{ padding: '0 20px 60px', overflowY: 'auto', ...(isMobile && { flex: 1, overscrollBehavior: 'contain' }) }}>
+          {isMobile && detail && scheduledInterview && (
+            <InterviewScheduledHero
+              applicationId={detail.id}
+              clubId={detail.clubId}
+              clubName={detail.clubName}
+              interview={scheduledInterview}
+            />
+          )}
           {/* 전체 funnel stepper — phase 기반으로 재배선.
               detail 도착 후에만 마운트. phase=null 이면 status fallback 사용. */}
           {detail && (
@@ -262,8 +280,8 @@ export function ApplyDetailModal({ app, detail, onClose }: ApplyDetailModalProps
                   마감된 모집은 라운드 진행 자체가 불가능하므로(생성이 409) 회차 준비 안내·시간 선택 CTA 를
                   통째로 접는다 — 도달할 수 없는 미래를 약속하지 않는다.
                   면접을 쓰지 않는 모집은 카드의 조회 자체가 400 이라 올리지 않는다. */}
-              {detail && detail.useInterview && !isRecruitmentClosed(detail.recruitmentStatus) && (
-                <ApplicantInterviewCard applicationId={detail.id} />
+              {detail && showsInterview && (
+                <ApplicantInterviewCard applicationId={detail.id} clubName={detail.clubName} />
               )}
             </div>
           </div>
@@ -273,7 +291,7 @@ export function ApplyDetailModal({ app, detail, onClose }: ApplyDetailModalProps
         {canWithdraw && (
           <div style={{
             borderTop: '1px solid var(--gray-line)',
-            padding: '12px 20px',
+            padding: isMobile ? '12px 20px calc(12px + env(safe-area-inset-bottom))' : '12px 20px',
             display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 10,
             flexWrap: 'wrap',
           }}>

@@ -2,7 +2,8 @@
 
 import { useState } from 'react';
 import { parseKstInstant, useMyInterviewQuery } from '@duing/hooks';
-import type { ApplicantInterviewPhase } from '@duing/types';
+import type { ApplicantInterviewPhase, ApplicantInterviewView } from '@duing/types';
+import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
 import { formatSlotRange } from '@/components/interview/_utils/localDateTime';
 import { RespondAvailabilityModal } from './RespondAvailabilityModal';
 
@@ -15,6 +16,7 @@ import { RespondAvailabilityModal } from './RespondAvailabilityModal';
 
 type Props = {
   applicationId: number;
+  clubName: string;
 };
 
 const CARD_PHASES: ReadonlySet<ApplicantInterviewPhase> = new Set([
@@ -34,18 +36,47 @@ function formatDeadline(isoString: string): string {
   return `${Number(m)}월 ${Number(d)}일 ${hh}:${mm} 마감`;
 }
 
-export function ApplicantInterviewCard({ applicationId }: Props) {
+export function ApplicantInterviewCard({ applicationId, clubName }: Props) {
   const { data: interviewView, isLoading } = useMyInterviewQuery(applicationId);
   const [isModalOpen, setModalOpen] = useState(false);
 
   if (isLoading || !interviewView) return null;
 
+  const { phase, slots, myAlternativeText } = interviewView;
+  return (
+    <>
+      <InterviewPhaseSection interviewView={interviewView} onRespond={() => setModalOpen(true)} />
+      {/* RespondAvailabilityModal — AVAILABILITY_REQUESTED / RESPONDED / NO_SLOT_REPORTED.
+          보낸 것이 거절되는 사이 단계가 바뀌어 카드가 사라져도 서버 문구를 읽을 수 있게 카드 밖에 둔다. */}
+      {isModalOpen && (
+        <RespondAvailabilityModal
+          onClose={() => setModalOpen(false)}
+          applicationId={applicationId}
+          clubName={clubName}
+          slots={slots}
+          initialNoSlot={phase === 'NO_SLOT_REPORTED' ? true : undefined}
+          initialAlternativeText={phase === 'NO_SLOT_REPORTED' ? myAlternativeText : undefined}
+        />
+      )}
+    </>
+  );
+}
+
+type InterviewPhaseSectionProps = {
+  interviewView: ApplicantInterviewView;
+  onRespond: () => void;
+};
+
+function InterviewPhaseSection({ interviewView, onRespond }: InterviewPhaseSectionProps) {
+  const isMobile = useIsBelowMd();
   const { phase, availabilityDeadline, slots, myAlternativeText, scheduledInterview } =
     interviewView;
 
   // 카드 노출 범위 밖이면 렌더하지 않는다 (핵심 결정 3).
   const shouldRender = CARD_PHASES.has(phase);
   if (!shouldRender) return null;
+  // 모바일의 확정 일정은 상세 창 맨 위 InterviewScheduledHero 가 보인다.
+  if (isMobile && phase === 'SCHEDULED') return null;
 
   // 재응답 버튼 노출 판정 (핵심 결정 5) — 클라이언트 비교는 버튼 노출용, 서버 409 가 최종 가드.
   // 마감은 오프셋 없는 한국 시간이라 KST 로 읽는다 — new Date(문자열)은 기기 시간대로 읽어 해외 기기에서 어긋난다.
@@ -87,7 +118,7 @@ export function ApplicantInterviewCard({ applicationId }: Props) {
           {slots !== null && (
             <button
               type="button"
-              onClick={() => setModalOpen(true)}
+              onClick={onRespond}
               className="tap-44"
               style={{
                 padding: '7px 14px',
@@ -145,7 +176,7 @@ export function ApplicantInterviewCard({ applicationId }: Props) {
           {isBeforeDeadline && slots !== null && (
             <button
               type="button"
-              onClick={() => setModalOpen(true)}
+              onClick={onRespond}
               className="tap-44"
               style={{
                 padding: '6px 12px',
@@ -187,7 +218,7 @@ export function ApplicantInterviewCard({ applicationId }: Props) {
           {isBeforeDeadline && slots !== null && (
             <button
               type="button"
-              onClick={() => setModalOpen(true)}
+              onClick={onRespond}
               className="tap-44"
               style={{
                 padding: '6px 12px',
@@ -235,17 +266,6 @@ export function ApplicantInterviewCard({ applicationId }: Props) {
             </dd>
           </div>
         </dl>
-      )}
-
-      {/* RespondAvailabilityModal — AVAILABILITY_REQUESTED / RESPONDED / NO_SLOT_REPORTED */}
-      {isModalOpen && slots && (
-        <RespondAvailabilityModal
-          onClose={() => setModalOpen(false)}
-          applicationId={applicationId}
-          slots={slots}
-          initialNoSlot={phase === 'NO_SLOT_REPORTED' ? true : undefined}
-          initialAlternativeText={phase === 'NO_SLOT_REPORTED' ? myAlternativeText : undefined}
-        />
       )}
     </section>
   );
