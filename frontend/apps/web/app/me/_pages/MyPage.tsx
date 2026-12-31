@@ -257,10 +257,12 @@ export function MyPage() {
     >
       <HomeNav slimOnMobile />
 
-      {/* 아래 여유는 두지 않는다 — 바깥 래퍼가 이미 탭바 높이를 뺀 높이라 스크롤 끝이 탭바 바로 위에서 멈춘다. */}
+      {/* 아래 여유는 두지 않는다 — 바깥 래퍼가 이미 탭바 높이를 뺀 높이라 스크롤 끝이 탭바 바로 위에서 멈춘다.
+          relative 는 안의 sr-only(position:absolute)를 이 상자에 가둔다 — 없으면 숨김 글자가 문서 높이를 늘려,
+          끝에서 더 밀었을 때 문서가 빈 화면으로 밀린다. */}
       <div
         ref={scrollRef}
-        className="flex-1 overflow-y-auto overflow-x-hidden"
+        className="relative flex-1 overflow-y-auto overflow-x-hidden"
       >
         <MyPageHeader
           name={user?.name ?? '—'}
