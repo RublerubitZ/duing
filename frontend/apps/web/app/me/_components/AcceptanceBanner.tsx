@@ -64,14 +64,14 @@ export function AcceptanceBanner({ myClubs }: Props) {
         <Link
           href={`/clubs/${candidate.clubId}`}
           onClick={ack}
-          className="btn btn-primary btn-sm"
+          className="btn btn-primary btn-sm tap-44"
         >
           둘러보기
         </Link>
         <button
           type="button"
           onClick={ack}
-          className="btn btn-ghost btn-sm"
+          className="btn btn-ghost btn-sm tap-44"
           aria-label="합격 배너 닫기"
         >
           닫기

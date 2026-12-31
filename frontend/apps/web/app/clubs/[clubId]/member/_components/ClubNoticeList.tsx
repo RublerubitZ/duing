@@ -54,7 +54,7 @@ export function ClubNoticeList({ clubId }: Props) {
           <button
             type="button"
             onClick={() => setComposeOpen(true)}
-            className="rounded-lg bg-ink px-4 py-2 text-sm font-medium text-white hover:bg-ink/90"
+            className="tap-44 rounded-lg bg-ink px-4 py-2 text-sm font-medium text-white hover:bg-ink/90"
           >
             공지 작성
           </button>
@@ -90,7 +90,7 @@ export function ClubNoticeList({ clubId }: Props) {
               setPage((p) => Math.max(0, p - 1));
               scrollToPaginatedListStart(event.currentTarget);
             }}
-            className="rounded-md border border-line px-3 py-1 text-sm disabled:opacity-40"
+            className="tap-44 rounded-md border border-line px-3 py-1 text-sm disabled:opacity-40"
           >
             이전
           </button>
@@ -104,7 +104,7 @@ export function ClubNoticeList({ clubId }: Props) {
               setPage((p) => p + 1);
               scrollToPaginatedListStart(event.currentTarget);
             }}
-            className="rounded-md border border-line px-3 py-1 text-sm disabled:opacity-40"
+            className="tap-44 rounded-md border border-line px-3 py-1 text-sm disabled:opacity-40"
           >
             다음
           </button>

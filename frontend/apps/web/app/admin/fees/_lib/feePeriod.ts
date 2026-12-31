@@ -2,14 +2,19 @@
  * 회비 감사 콘솔의 전역 기간 상태 — 프리셋 환산과 목록 화면 주소 동기화를 함께 소유한다.
  *
  * <p>프리셋(최근 30일·이번 학기 …)을 from/to 로 바꾸는 일은 전적으로 프론트 몫이다 —
- * 서버에 학기 개념을 심지 않기로 했다(스펙 §7.0). 학기 경계도 여기 상수로만 존재한다.
+ * 서버에 학기 개념을 심지 않기로 했다(스펙 §7.0). 학기 경계는 app/_lib/semesterPeriod 가 계산한다.
  *
  * <p>주소에 싣는 것은 기간·필터·정렬·페이지뿐이다. **동아리명 검색어는 싣지 않는다** —
  * 주소에 들어가는 순간 방문 기록·referrer·페이지뷰 이벤트로 새어나간다(관리자 콘솔 규약).
  */
 
 import { todayKstDateString } from '@duing/hooks/datetime';
+
+import { addDaysKst, currentSemesterPeriod } from '@/app/_lib/semesterPeriod';
+
 import type { AdminFeeClubSort, AdminFeePeriodParams, AdminFeeUsageFilter } from '@duing/types';
+
+export { addDaysKst };
 
 export const FEE_PERIOD_PRESETS = [
   'ALL',
@@ -36,28 +41,6 @@ export const FEE_PERIOD_LABEL: Record<FeePeriodPreset, string> = {
 
 const KST_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
-/** yyyy-MM-dd 에 일수를 더한다. UTC 자정으로 고정해 계산하므로 실행 환경의 시간대·서머타임과 무관하다. */
-export function addDaysKst(date: string, days: number): string {
-  const shifted = new Date(`${date}T00:00:00Z`);
-  shifted.setUTCDate(shifted.getUTCDate() + days);
-  return shifted.toISOString().slice(0, 10);
-}
-
-/**
- * 학기 경계(스펙 §7.0): 1학기 3/1~8/31, 2학기 9/1~익년 2월 말.
- * 1~2월은 전년도 9월에 시작한 2학기의 끝자락이라 시작 연도가 한 해 뒤로 간다.
- */
-function semesterRange(today: string): AdminFeePeriodParams {
-  const year = Number(today.slice(0, 4));
-  const month = Number(today.slice(5, 7));
-  if (month >= 3 && month <= 8) return { from: `${year}-03-01`, to: `${year}-08-31` };
-
-  const startYear = month >= 9 ? year : year - 1;
-  // Date.UTC(y, 2, 0) 은 "3월 0일" = 2월 말일이다 — 윤년 규칙을 직접 쓰지 않고 달력에 맡긴다.
-  const endOfFebruary = new Date(Date.UTC(startYear + 1, 2, 0)).toISOString().slice(0, 10);
-  return { from: `${startYear}-09-01`, to: endOfFebruary };
-}
-
 /** 프리셋을 서버가 이해하는 from/to 로 환산한다. now 를 주입하면 결정적으로 테스트할 수 있다. */
 export function resolvePeriodParams(
   value: FeePeriodValue,
@@ -71,8 +54,11 @@ export function resolvePeriodParams(
       return { from: addDaysKst(today, -30), to: today };
     case 'LAST_90D':
       return { from: addDaysKst(today, -90), to: today };
-    case 'SEMESTER':
-      return semesterRange(today);
+    case 'SEMESTER': {
+      // label 은 조회 파라미터가 아니라 뺀다 — 그대로 넘기면 서버 요청과 쿼리 키에 실린다.
+      const { from, to } = currentSemesterPeriod(today);
+      return { from, to };
+    }
     case 'YEAR':
       return { from: `${today.slice(0, 4)}-01-01`, to: today };
     case 'CUSTOM':

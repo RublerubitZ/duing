@@ -4,6 +4,7 @@ import com.duing.domain.application.entity.Application;
 import com.duing.domain.application.entity.ApplicationStatus;
 import com.duing.domain.application.repository.ApplicationRepository;
 import com.duing.domain.interview.entity.InterviewRound;
+import com.duing.domain.interview.entity.RoundStatus;
 import com.duing.domain.interview.event.InterviewAvailabilityRequestedEvent;
 import com.duing.domain.interview.repository.InterviewRoundRepository;
 import com.duing.domain.notification.entity.NotificationType;
@@ -57,6 +58,12 @@ public class InterviewAvailabilityRequestedListener {
                     .orElse(null);
             if (round == null) {
                 log.warn("INTERVIEW_AVAILABILITY_REQUESTED 알림 생략 — round 없음: roundId={}", event.roundId());
+                return;
+            }
+            // 보내는 사이 취소되면 취소 알림 뒤에 요청 알림이 간다. 요청은 모두 COLLECTING 에서 나가고, 그 뒤 배정으로 넘어간 것은 막지 않는다.
+            if (round.getStatus() == RoundStatus.CANCELLED) {
+                log.debug("INTERVIEW_AVAILABILITY_REQUESTED 알림 생략 — 취소된 라운드: roundId={}, applicationId={}",
+                        event.roundId(), event.applicationId());
                 return;
             }
 
