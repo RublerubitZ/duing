@@ -291,4 +291,17 @@ describe('1:1 문의 상세 — 모바일', () => {
     await waitFor(() => expect(document.body).not.toHaveFocus());
     expect(document.activeElement).toHaveTextContent('이준호 (20269102) · 2026.12.27 14:20 종료');
   });
+
+  it('종료 — 창을 연 뒤 기기 시계가 뒤로 맞춰져도 확정이 눌린다', async () => {
+    const user = userEvent.setup();
+    renderPage(<AdminInquiryDetailPage inquiryId={7} />);
+    await user.click(await screen.findByRole('button', { name: '종료' }));
+    const dialog = within(await screen.findByRole('dialog'));
+
+    vi.setSystemTime(Date.now() - 60_000);
+    await user.type(dialog.getByRole('textbox', { name: /종료 사유/ }), '전화로 안내함');
+    await user.click(dialog.getByRole('button', { name: '종료' }));
+
+    await waitFor(() => expect(changes).toHaveLength(1));
+  });
 });
