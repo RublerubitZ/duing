@@ -80,7 +80,7 @@ export function ConfirmDialog({
       }}
     >
       <DialogContent
-        className="max-w-sm"
+        className="w-[calc(100%-2rem)] max-w-sm"
         busy={isPending}
         onCloseAutoFocus={onCloseAutoFocus}
       >
@@ -101,7 +101,7 @@ export function ConfirmDialog({
         {children}
 
         <DialogFooter>
-          <button type="button" onClick={onCancel} disabled={isPending} className="btn btn-ghost btn-sm">
+          <button type="button" onClick={onCancel} disabled={isPending} className="btn btn-ghost btn-sm max-md:min-h-11">
             {cancelLabel}
           </button>
           <button
@@ -110,8 +110,8 @@ export function ConfirmDialog({
             disabled={isPending || confirmDisabled}
             className={
               confirmVariant === 'primary'
-                ? 'btn btn-sm btn-primary disabled:opacity-50'
-                : 'btn btn-sm btn-danger disabled:opacity-50'
+                ? 'btn btn-sm btn-primary disabled:opacity-50 max-md:min-h-11'
+                : 'btn btn-sm btn-danger disabled:opacity-50 max-md:min-h-11'
             }
           >
             {isPending && <ButtonSpinner />}

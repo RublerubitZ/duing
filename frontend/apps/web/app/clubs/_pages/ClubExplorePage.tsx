@@ -18,6 +18,7 @@ import {
 import { isBackNavigationPending } from '@/app/_lib/backNavigationViewTransition';
 import { useEnteredFromSkeleton } from '@/app/_lib/useEnteredFromSkeleton';
 import { useFavoriteToggleFlow } from '@/app/_lib/useFavoriteToggleFlow';
+import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
 import { useSeededAuthStatus } from '@/app/_lib/useSeededAuthStatus';
 import type { ClubDayOfWeek } from '@duing/types';
 
@@ -32,7 +33,6 @@ import { ClubCard } from '../_components/ClubCard';
 import { ClubListSkeletonItems } from '../_components/ClubExploreSkeleton';
 import { ClubListItem } from '../_components/ClubListItem';
 import { summaryToClub } from '../_lib/clubAdapter';
-import { useIsMobileExplore } from '../_lib/useIsMobileExplore';
 import { CLUB_SEARCH_PLACEHOLDER, DIVISIONS, SCOPE_CLUB_LABEL, type Division } from '../_lib/clubs';
 import { dayLabel, ORDER as DAY_ORDER } from '../_lib/activeDaysLabel';
 import {
@@ -219,7 +219,7 @@ export function ClubExplorePage() {
       staggerGate.locked = true;
     }
   }
-  const isMobileExplore = useIsMobileExplore();
+  const isMobileExplore = useIsBelowMd();
   const [staggerWindowOver, setStaggerWindowOver] = useState(false);
   const isStaggering =
     playsStaggerOnFirstSettle

@@ -1,6 +1,6 @@
 'use client';
 
-import { use, useState } from 'react';
+import { use, useRef, useState } from 'react';
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import type { BulkApproveResult, JoinRequestStatus } from '@duing/types';
@@ -13,6 +13,9 @@ import { ButtonSpinner } from '@/components/loading/Spinner';
 import { LoadingGate } from '@/components/loading/LoadingGate';
 import { useToast } from '@/app/_components/toast/ToastProvider';
 import { extractErrorMessage } from '@/app/_lib/extractErrorMessage';
+import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
+import { JoinRequestBulkBar } from './_components/JoinRequestBulkBar';
+import { JoinRequestCardList } from './_components/JoinRequestCardList';
 import { JoinRequestTable } from './_components/JoinRequestTable';
 import { JoinRequestDetailPanel } from './_components/JoinRequestDetailPanel';
 import { BulkApproveResultDialog } from './_components/BulkApproveResultDialog';
@@ -50,9 +53,14 @@ function JoinRequestsView({ clubId }: { clubId: number }) {
   const [bulkError, setBulkError] = useState<string | null>(null);
 
   const requestsQuery = useJoinRequestsQuery(clubId, status);
+  // 다른 상태를 보는 동안에도 대기 칩에 건수를 붙인다 — 대기를 볼 때는 위와 같은 쿼리다.
+  const pendingQuery = useJoinRequestsQuery(clubId, 'PENDING');
   const bulkApprove = useBulkApproveJoinRequestsMutation(clubId);
   const { addToast } = useToast();
+  const isBelowMd = useIsBelowMd();
+  const listRef = useRef<HTMLDivElement>(null);
 
+  const pendingCount = pendingQuery.isSuccess ? pendingQuery.data.length : 0;
   const requests = requestsQuery.data ?? [];
   // 대기 중일 때만 선택·일괄 승인이 성립한다 — 이미 처리된 요청은 다시 승인할 수 없다.
   const selectable = status === 'PENDING';
@@ -60,6 +68,11 @@ function JoinRequestsView({ clubId }: { clubId: number }) {
   const visibleSelectedIds = requests
     .map((each) => each.joinRequestId)
     .filter((joinRequestId) => selectedIds.has(joinRequestId));
+
+  // 승인·거절로 눌렀던 카드나 버튼이 사라지면 초점이 갈 곳을 잃는다. 데스크탑은 전과 같다(tabIndex 가 없어 아무 일도 없다).
+  function focusList() {
+    listRef.current?.focus({ preventScroll: true });
+  }
 
   function changeStatus(nextStatus: JoinRequestStatus) {
     setStatus(nextStatus);
@@ -69,6 +82,8 @@ function JoinRequestsView({ clubId }: { clubId: number }) {
   }
 
   function toggleSelect(joinRequestId: number) {
+    // 남겨 두면 다시 고를 때 지난 실패 문구가 따라온다.
+    setBulkError(null);
     setSelectedIds((prev) => {
       const next = new Set(prev);
       if (next.has(joinRequestId)) next.delete(joinRequestId);
@@ -78,6 +93,7 @@ function JoinRequestsView({ clubId }: { clubId: number }) {
   }
 
   function toggleAll() {
+    setBulkError(null);
     setSelectedIds((prev) => {
       const everyVisibleSelected =
         requests.length > 0 && requests.every((each) => prev.has(each.joinRequestId));
@@ -107,6 +123,7 @@ function JoinRequestsView({ clubId }: { clubId: number }) {
       // 전부 성공하면 다이얼로그로 한 번 더 막지 않는다 — 확인할 실패 사유가 없다.
       if (result.failures.length === 0) {
         addToast(`${result.approvedCount}건을 승인했습니다.`);
+        focusList();
         return;
       }
       setBulkResult({ result, names: namesAtSubmit });
@@ -116,9 +133,16 @@ function JoinRequestsView({ clubId }: { clubId: number }) {
   }
 
   const detailOpen = detailId !== null;
+  const bulkBarOpen = selectable && visibleSelectedIds.length > 0;
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 px-6 py-10">
+    <div
+      className={cn(
+        'mx-auto max-w-6xl space-y-6 px-6 py-10 max-md:space-y-4 max-md:px-4',
+        // 고정 바가 마지막 카드를 가리지 않게(오류 문구가 붙은 높이까지).
+        bulkBarOpen && 'max-md:pb-[calc(10rem+env(safe-area-inset-bottom))]',
+      )}
+    >
       <header>
         <Link
           href={toRoute(`/manage/clubs/${clubId}/members`)}
@@ -129,7 +153,7 @@ function JoinRequestsView({ clubId }: { clubId: number }) {
         </Link>
         <h1 className="mt-2 text-xl font-bold max-md:sr-only">가입 요청</h1>
         <p className="mt-1 text-sm text-charcoal-3">
-          가입 링크로 접수된 요청을 확인하고 승인·거절합니다. 승인하면 바로 동아리 부원이 됩니다.
+          <span className="max-md:hidden">가입 링크로 접수된 요청을 확인하고 승인·거절합니다. </span>승인하면 바로 동아리 부원이 됩니다.
         </p>
       </header>
 
@@ -141,18 +165,19 @@ function JoinRequestsView({ clubId }: { clubId: number }) {
             aria-pressed={status === each}
             onClick={() => changeStatus(each)}
             className={cn(
-              'rounded-full border px-4 py-1.5 text-sm font-medium transition-colors',
+              'rounded-full border px-4 py-1.5 text-sm font-medium transition-colors max-md:min-h-11',
               status === each
                 ? 'border-ink bg-ink text-paper'
                 : 'border-line text-charcoal-2 hover:border-ink hover:text-ink',
             )}
           >
             {joinRequestStatusLabel(each)}
+            {isBelowMd && each === 'PENDING' && pendingCount > 0 && ` ${pendingCount}`}
           </button>
         ))}
       </div>
 
-      {selectable && visibleSelectedIds.length > 0 && (
+      {bulkBarOpen && !isBelowMd && (
         <div
           role="region"
           aria-label="가입 요청 일괄 작업"
@@ -197,16 +222,33 @@ function JoinRequestsView({ clubId }: { clubId: number }) {
               : undefined
           }
         >
-          <div className="min-w-0">
-            <JoinRequestTable
-              requests={requests}
-              selectable={selectable}
-              selectedIds={selectedIds}
-              onToggleSelect={toggleSelect}
-              onToggleAll={toggleAll}
-              onOpenDetail={setDetailId}
-              emptyMessage={joinRequestEmptyMessage(status)}
-            />
+          <div
+            ref={listRef}
+            role={isBelowMd ? 'group' : undefined}
+            aria-label={isBelowMd ? '가입 요청 목록' : undefined}
+            tabIndex={isBelowMd ? -1 : undefined}
+            className="min-w-0 outline-none"
+          >
+            {isBelowMd && requests.length > 0 ? (
+              <JoinRequestCardList
+                requests={requests}
+                selectable={selectable}
+                selectedIds={selectedIds}
+                onToggleSelect={toggleSelect}
+                onToggleAll={toggleAll}
+                onOpenDetail={setDetailId}
+              />
+            ) : (
+              <JoinRequestTable
+                requests={requests}
+                selectable={selectable}
+                selectedIds={selectedIds}
+                onToggleSelect={toggleSelect}
+                onToggleAll={toggleAll}
+                onOpenDetail={setDetailId}
+                emptyMessage={joinRequestEmptyMessage(status)}
+              />
+            )}
           </div>
           {detailId !== null && (
             <div className="mt-4 lg:sticky lg:top-4 lg:mt-0">
@@ -215,6 +257,8 @@ function JoinRequestsView({ clubId }: { clubId: number }) {
                 key={detailId}
                 clubId={clubId}
                 joinRequestId={detailId}
+                userName={requests.find((each) => each.joinRequestId === detailId)?.userName}
+                onFocusList={focusList}
                 onClose={() => setDetailId(null)}
                 onDecided={(decidedId) => {
                   setDetailId(null);
@@ -230,10 +274,21 @@ function JoinRequestsView({ clubId }: { clubId: number }) {
         </div>
       )}
 
+      {bulkBarOpen && isBelowMd && (
+        <JoinRequestBulkBar
+          selectedCount={visibleSelectedIds.length}
+          pending={bulkApprove.isPending}
+          error={bulkError}
+          onApprove={approveSelected}
+          onClear={() => setSelectedIds(new Set())}
+        />
+      )}
+
       {bulkResult !== null && (
         <BulkApproveResultDialog
           result={bulkResult.result}
           names={bulkResult.names}
+          onFocusList={isBelowMd ? focusList : undefined}
           onClose={() => setBulkResult(null)}
         />
       )}

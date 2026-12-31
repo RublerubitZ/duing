@@ -12,16 +12,24 @@ import {
 import { ButtonSpinner } from '@/components/loading/Spinner';
 import { LoadingGate } from '@/components/loading/LoadingGate';
 import { X } from '@/components/duing/Icon';
+import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
+import { ConfirmDialog } from '@/app/_components/ConfirmDialog';
 import { useToast } from '@/app/_components/toast/ToastProvider';
+import { cn } from '@/app/_lib/cn';
 import { extractErrorMessage } from '@/app/_lib/extractErrorMessage';
+import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
 import { joinRequestStatusLabel } from '../_lib/joinRequestStatus';
 
 type JoinRequestDetailPanelProps = {
   clubId: number;
   joinRequestId: number;
+  // 목록이 아는 이름 — 모바일 시트가 상세를 불러오기 전에도 누구의 상세인지 보여준다.
+  userName?: string;
   onClose: () => void;
   // 처리가 끝나 목록에서 사라질 요청이면 패널도 닫는다(선택 상태 정리는 페이지 몫).
   onDecided: (joinRequestId: number) => void;
+  // 처리한 요청의 카드는 곧 사라진다 — 모바일 시트가 닫힌 뒤 초점을 둘 곳으로 옮긴다.
+  onFocusList: () => void;
 };
 
 const EMPTY = '—';
@@ -37,22 +45,34 @@ const DECISION_MESSAGE: Record<JoinRequestDecisionResult, string> = {
 export function JoinRequestDetailPanel({
   clubId,
   joinRequestId,
+  userName,
   onClose,
   onDecided,
+  onFocusList,
 }: JoinRequestDetailPanelProps) {
   const detailQuery = useJoinRequestDetailQuery(clubId, joinRequestId);
   const decideJoinRequest = useDecideJoinRequestMutation(clubId);
   const { addToast } = useToast();
   const [error, setError] = useState<string | null>(null);
+  const [confirmingReject, setConfirmingReject] = useState(false);
+  const isBelowMd = useIsBelowMd();
+  // 닫힘 처리는 마지막 렌더의 함수로 불린다 — 상태로 두면 닫기 직전의 변경이 반영되지 않는다.
+  const decidedRef = useRef(false);
 
   const joinRequest = detailQuery.data ?? null;
-  const title = joinRequest ? `${joinRequest.userName} 상세` : '가입 요청 상세';
+  const pending = decideJoinRequest.isPending;
+  const displayName = joinRequest?.userName ?? (isBelowMd ? userName : undefined);
+  // 거절 실패는 확인 창 안에 보인다 — 여기에도 그리면 창 뒤에 같은 문구가 겹친다.
+  const panelError = confirmingReject ? null : error;
+  const hasActions = joinRequest !== null && (panelError !== null || joinRequest.status === 'PENDING');
+  const title = displayName ? `${displayName} 상세` : '가입 요청 상세';
 
   async function decide(status: 'APPROVED' | 'REJECTED') {
     setError(null);
     try {
       const decision = await decideJoinRequest.mutateAsync({ joinRequestId, payload: { status } });
       addToast(DECISION_MESSAGE[decision.result]);
+      decidedRef.current = true;
       onDecided(joinRequestId);
     } catch (decideFailure) {
       // 잔여 인원 부족·이미 처리됨은 409 로 오며 문구가 상황마다 다르다 — 서버 메시지를 그대로 남긴다.
@@ -60,12 +80,36 @@ export function JoinRequestDetailPanel({
     }
   }
 
-  return (
-    <aside aria-label={title} className="card overflow-hidden">
-      <header className="flex items-start gap-3 border-b border-line px-5 py-4">
+  const approveButton = (
+    <button
+      type="button"
+      onClick={() => decide('APPROVED')}
+      disabled={pending}
+      className="btn btn-primary btn-sm flex-1 max-md:min-h-12 max-md:flex-[1.4] max-md:text-sm"
+    >
+      {pending && !confirmingReject && <ButtonSpinner />}승인
+    </button>
+  );
+  const rejectButton = (
+    <button
+      type="button"
+      onClick={() => {
+        setError(null);
+        setConfirmingReject(true);
+      }}
+      disabled={pending}
+      className="btn btn-sm flex-1 btn-danger-quiet max-md:min-h-12 max-md:border max-md:border-danger/30 max-md:text-sm"
+    >
+      거절
+    </button>
+  );
+
+  const body = (
+    <>
+      <div className="flex items-start gap-3 border-b border-line px-5 py-4 max-md:sticky max-md:top-0 max-md:z-10 max-md:border-b-0 max-md:bg-card max-md:pb-2">
         <div className="min-w-0 flex-1">
           <h3 className="truncate text-lg font-semibold text-ink-deep">
-            {joinRequest?.userName ?? '가입 요청'}
+            {displayName ?? '가입 요청'}
           </h3>
           {joinRequest && (
             <p className="flex items-center gap-1.5 text-sm text-charcoal-3">
@@ -82,12 +126,14 @@ export function JoinRequestDetailPanel({
         <button
           type="button"
           onClick={onClose}
+          // 데스크탑 패널은 전처럼 보내는 중에도 닫을 수 있다.
+          disabled={isBelowMd && pending}
           aria-label="닫기"
-          className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-charcoal-3 transition-colors hover:bg-graysoft hover:text-ink"
+          className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-charcoal-3 transition-colors hover:bg-graysoft hover:text-ink max-md:-mr-3 max-md:-mt-2 max-md:h-11 max-md:w-11 max-md:disabled:opacity-50"
         >
           <X size={18} />
         </button>
-      </header>
+      </div>
 
       {detailQuery.isLoading && <LoadingGate label="가입 요청 불러오는 중" className="min-h-0 py-10" />}
       {detailQuery.isError && (
@@ -97,8 +143,8 @@ export function JoinRequestDetailPanel({
       )}
 
       {joinRequest && (
-        <div className="space-y-5 px-5 py-5">
-          <dl className="divide-y divide-line/60">
+        <div className="px-5 py-5 max-md:pb-4 max-md:pt-1">
+          <dl className="divide-y divide-line/60 max-md:divide-y-0">
             <Field label="학번">{joinRequest.studentId || EMPTY}</Field>
             <Field label="학과">{joinRequest.major || EMPTY}</Field>
             {/* 상세 응답은 마스킹만 싣는다 — 원본은 열람 API 가 감사 행과 함께 내준다. */}
@@ -123,36 +169,87 @@ export function JoinRequestDetailPanel({
               <Field label="거절 사유">{joinRequest.rejectReason}</Field>
             )}
           </dl>
+        </div>
+      )}
 
-          {error && (
+      {hasActions && (
+        <div className="space-y-5 px-5 pb-5 max-md:sticky max-md:bottom-0 max-md:space-y-3 max-md:border-t max-md:border-line max-md:bg-card max-md:pb-[calc(0.75rem+env(safe-area-inset-bottom))] max-md:pt-3">
+          {panelError && (
             <p role="alert" className="rounded-md bg-coral/5 px-3 py-2 text-sm text-coral-deep">
-              {error}
+              {panelError}
             </p>
           )}
 
-          {joinRequest.status === 'PENDING' && (
+          {joinRequest?.status === 'PENDING' && (
             <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => decide('APPROVED')}
-                disabled={decideJoinRequest.isPending}
-                className="btn btn-primary btn-sm flex-1"
-              >
-                {decideJoinRequest.isPending && <ButtonSpinner />}승인
-              </button>
-              <button
-                type="button"
-                onClick={() => decide('REJECTED')}
-                disabled={decideJoinRequest.isPending}
-                className="btn btn-sm flex-1 btn-danger-quiet"
-              >
-                거절
-              </button>
+              {/* 엄지가 닿는 오른쪽에 승인을 둔다. CSS 순서로 바꾸면 초점 순서와 어긋나 그리는 순서를 바꾼다. */}
+              {isBelowMd ? (
+                <>
+                  {rejectButton}
+                  {approveButton}
+                </>
+              ) : (
+                <>
+                  {approveButton}
+                  {rejectButton}
+                </>
+              )}
             </div>
           )}
         </div>
       )}
-    </aside>
+
+      {joinRequest && (
+        <ConfirmDialog
+          open={confirmingReject}
+          title={`${joinRequest.userName} 님의 가입 요청을 거절할까요?`}
+          description="되돌릴 수 없으며, 다시 가입하려면 가입 링크로 새로 요청해야 합니다."
+          confirmLabel="거절"
+          busyLabel="가입 요청 거절 중"
+          isPending={pending}
+          errorMessage={error}
+          onConfirm={() => decide('REJECTED')}
+          onCancel={() => {
+            setConfirmingReject(false);
+            setError(null);
+          }}
+        />
+      )}
+    </>
+  );
+
+  if (!isBelowMd) {
+    return (
+      <aside aria-label={title} className="card overflow-hidden">
+        {body}
+      </aside>
+    );
+  }
+
+  return (
+    <Sheet
+      open
+      onOpenChange={(next) => {
+        if (!next && !pending) onClose();
+      }}
+    >
+      <SheetContent
+        side="bottom"
+        hideClose
+        busy={pending}
+        aria-describedby={undefined}
+        onCloseAutoFocus={(event) => {
+          if (!decidedRef.current) return;
+          event.preventDefault();
+          onFocusList();
+        }}
+        // 바닥에 붙는 동작 줄이 있으면 safe-area 여백은 그 줄이 갖는다 — 시트에도 두면 줄이 그만큼 떠서 본문이 아래로 비친다.
+        className={cn('duing bg-card', hasActions && 'pb-0')}
+      >
+        <SheetTitle className="sr-only">{title}</SheetTitle>
+        {body}
+      </SheetContent>
+    </Sheet>
   );
 }
 
@@ -213,8 +310,8 @@ function JoinRequestPhoneValue({
   if (!phoneMasked) return <span className="text-charcoal-3">{EMPTY}</span>;
 
   return (
-    <span className="inline-flex flex-col items-end gap-1">
-      <span className="inline-flex flex-wrap items-center justify-end gap-2">
+    <span className="inline-flex flex-col items-end gap-1 max-md:items-start">
+      <span className="inline-flex flex-wrap items-center justify-end gap-2 max-md:justify-start">
         <span className="tabular-nums">{revealed ?? phoneMasked}</span>
         {revealed === null && (
           // 44px 히트는 -my-2 로 되돌려 dl 행 높이 증가를 최소화한다(ApplicantPhoneValue 전례).
@@ -233,7 +330,7 @@ function JoinRequestPhoneValue({
             onClick={copy}
             // 보이는 라벨이 복사 ↔ 복사됨 으로 바뀌므로 접근가능 이름도 같이 바꾼다.
             aria-label={copied ? '연락처 복사됨' : '연락처 복사'}
-            className="-my-2 inline-flex min-h-11 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium text-charcoal-2 transition-colors hover:bg-sage-tint hover:text-ink"
+            className="-my-2 inline-flex min-h-11 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium text-charcoal-2 transition-colors hover:bg-sage-tint hover:text-ink max-md:min-w-11 max-md:justify-center"
           >
             {copied ? '복사됨' : '복사'}
           </button>
@@ -246,9 +343,9 @@ function JoinRequestPhoneValue({
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="flex items-start justify-between gap-4 py-1.5">
-      <dt className="shrink-0 text-sm text-charcoal-3">{label}</dt>
-      <dd className="min-w-0 text-right text-sm text-ink-deep">{children}</dd>
+    <div className="flex items-start justify-between gap-4 py-1.5 max-md:items-baseline max-md:justify-start">
+      <dt className="shrink-0 text-sm text-charcoal-3 max-md:w-16">{label}</dt>
+      <dd className="min-w-0 text-right text-sm text-ink-deep max-md:text-left">{children}</dd>
     </div>
   );
 }

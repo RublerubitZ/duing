@@ -6,6 +6,9 @@ const RECRUITMENT = `${CLUB}/recruitments/[recruitmentId]`;
 /** 뒤로에 목록 필터를 이어 붙이는 한 화면 — ManageMobileHeader 가 주소의 쿼리를 읽는다. */
 export const APPLICANT_DETAIL_PATH = `${RECRUITMENT}/applicants/[applicationId]`;
 
+/** 헤더에 대기 인원을 요약하는 한 화면 — ManageMobileHeader 가 채운다. */
+export const JOIN_REQUESTS_PATH = `${CLUB}/members/requests`;
+
 /** 운영진 콘솔 화면 표 — 화면을 더하면 여기에도 한 줄을 넣는다(빠지면 console-routes 테스트가 알려 준다). */
 export const MANAGE_ROUTES: readonly ConsoleRoute[] = [
   { path: CLUB, title: '대시보드' },
@@ -24,7 +27,7 @@ export const MANAGE_ROUTES: readonly ConsoleRoute[] = [
   { path: `${CLUB}/applicants`, title: '지원현황' },
 
   { path: `${CLUB}/members`, title: '부원 관리' },
-  { path: `${CLUB}/members/requests`, title: '가입 요청', back: `${CLUB}/members`, expanded: true },
+  { path: JOIN_REQUESTS_PATH, title: '가입 요청', back: `${CLUB}/members`, expanded: true },
   { path: `${CLUB}/fees`, title: '회비 관리' },
   { path: `${CLUB}/fees/[billId]/receipt`, title: '회비 납부 영수증', back: `${CLUB}/fees` },
   { path: `${CLUB}/facility-bookings`, title: '시설 예약 현황' },
