@@ -106,8 +106,10 @@ public class GeneralBankTransactionReviewService implements BankTransactionRevie
             // get(null)/미스로 matchedInfo 가 null 이라 이름·회차가 null 로 남는다.
             MatchedBillInfo matchedInfo = matchedInfoByBillId.get(transaction.getMatchedFeeBillId());
             String matchedMemberName = matchedInfo != null ? matchedInfo.memberName() : null;
+            String matchedFormerMemberName = matchedInfo != null ? matchedInfo.formerMemberName() : null;
             String matchedBillingPeriod = matchedInfo != null ? matchedInfo.billingPeriod() : null;
-            return BankTransactionView.matched(transaction, matchedMemberName, matchedBillingPeriod);
+            return BankTransactionView.matched(
+                    transaction, matchedMemberName, matchedFormerMemberName, matchedBillingPeriod);
         });
     }
 

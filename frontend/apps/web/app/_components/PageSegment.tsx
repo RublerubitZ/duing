@@ -24,7 +24,7 @@ export function PageSegment({ label, items }: { label: string; items: readonly I
                 href={toRoute(item.href)}
                 aria-current={on ? 'page' : undefined}
                 className={cn(
-                  'inline-flex min-h-[36px] items-center rounded-[9px] px-3.5 text-[13.5px] font-semibold transition-colors',
+                  'tap-44 inline-flex min-h-[36px] items-center rounded-[9px] px-3.5 text-[13.5px] font-semibold transition-colors',
                   on ? 'bg-ink text-paper' : 'text-charcoal-2 hover:bg-graysoft',
                 )}
               >

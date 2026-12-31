@@ -38,13 +38,13 @@ export function ClubEventCard({ clubId, event, canEdit, canDelete, onEdit, onDel
           <div className="flex gap-1">
             {canEdit && (
               <button type="button" onClick={onEdit}
-                className="rounded-md px-2 py-1 text-xs text-charcoal-3 hover:bg-graysoft">
+                className="tap-44 max-md:before:-inset-x-0.5 rounded-md px-2 py-1 text-xs text-charcoal-3 hover:bg-graysoft">
                 수정
               </button>
             )}
             {canDelete && (
               <button type="button" onClick={onDelete}
-                className="rounded-md px-2 py-1 text-xs text-danger hover:bg-danger/5">
+                className="tap-44 max-md:before:-inset-x-0.5 rounded-md px-2 py-1 text-xs text-danger hover:bg-danger/5">
                 삭제
               </button>
             )}
