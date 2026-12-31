@@ -15,7 +15,7 @@ import { FEE_TARGET_TYPE_LABEL, formatFeeAmount } from '../_lib/feeAuditLabels';
  * 정책 탭(스펙 §8.3) — 행동 버튼이 없다. 정책을 만들고 고치는 것은 동아리 운영진의 일이고
  * 총동연은 무엇이 걸려 있었는지만 본다.
  *
- * <p>발행 건수·납부율은 헤더 기간 안에서 발행된 청구 기준이라 정책의 전 이력이 아니다.
+ * <p>청구 건수·납부율은 헤더 기간 안에 시작한 청구 기준이라 정책의 전 이력이 아니다.
  */
 export function FeePoliciesTable({
   clubId,
@@ -68,7 +68,7 @@ export function FeePoliciesTable({
                 <Th align="right">금액</Th>
                 <Th>유형</Th>
                 <Th>상태</Th>
-                <Th align="right">발행 건수</Th>
+                <Th align="right">청구 건수</Th>
                 <Th align="right">납부율</Th>
               </tr>
             </thead>
@@ -129,7 +129,7 @@ function PolicyRows({ policies }: { policies: AdminFeePolicy[] }) {
             {formatFeeAmount(policy.amount)}원
           </p>
           <p className="mt-0.5 text-xs text-charcoal-3">
-            발행 {policy.billCount}건 · 납부율 {policy.paymentRate ?? 0}%
+            청구 {policy.billCount}건 · 납부율 {policy.paymentRate ?? 0}%
           </p>
         </li>
       ))}

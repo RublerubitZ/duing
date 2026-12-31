@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   AdminFeeAuditLogSearchParams,
   AdminFeeBillSearchParams,
@@ -15,13 +15,17 @@ import { adminQueryKeys } from './adminQueryKeys';
 
 // 목록성 조회는 검색어·필터·페이지가 바뀔 때마다 로딩으로 리셋되면 타이핑 중인 입력창까지 언마운트돼
 // 포커스를 잃는다. 이전 목록을 유지한 채 갱신하고, 갱신 중이라는 신호는 화면에서 딤으로 준다.
+// 기간이 바뀌면 이전 목록을 남기지 않는다 — 옛 기간의 금액이 새 기간 이름 아래 보인다.
+const isSamePeriod = (previous: AdminFeePeriodParams | undefined, next: AdminFeePeriodParams) =>
+  previous?.from === next.from && previous?.to === next.to;
 
 export function useAdminFeeClubsQuery(params: AdminFeeClubSearchParams) {
   const client = useApiClient();
   return useQuery({
     queryKey: adminQueryKeys.feesList(params),
     queryFn: () => client.admin.fees.list(params),
-    placeholderData: keepPreviousData,
+    placeholderData: (previousClubs, previousQuery) =>
+      isSamePeriod(previousQuery?.queryKey[3], params) ? previousClubs : undefined,
   });
 }
 
@@ -59,7 +63,8 @@ export function useAdminFeeBillsQuery(clubId: number, params: AdminFeeBillSearch
   return useQuery({
     queryKey: adminQueryKeys.feesBills(clubId, params),
     queryFn: () => client.admin.fees.bills(clubId, params),
-    placeholderData: keepPreviousData,
+    placeholderData: (previousBills, previousQuery) =>
+      isSamePeriod(previousQuery?.queryKey[4], params) ? previousBills : undefined,
   });
 }
 
@@ -68,7 +73,8 @@ export function useAdminFeePaymentsQuery(clubId: number, params: AdminFeePayment
   return useQuery({
     queryKey: adminQueryKeys.feesPayments(clubId, params),
     queryFn: () => client.admin.fees.payments(clubId, params),
-    placeholderData: keepPreviousData,
+    placeholderData: (previousPayments, previousQuery) =>
+      isSamePeriod(previousQuery?.queryKey[4], params) ? previousPayments : undefined,
   });
 }
 
@@ -85,7 +91,8 @@ export function useAdminFeeAuditLogsQuery(clubId: number, params: AdminFeeAuditL
   return useQuery({
     queryKey: adminQueryKeys.feesAuditLogs(clubId, params),
     queryFn: () => client.admin.fees.auditLogs(clubId, params),
-    placeholderData: keepPreviousData,
+    placeholderData: (previousLogs, previousQuery) =>
+      isSamePeriod(previousQuery?.queryKey[4], params) ? previousLogs : undefined,
   });
 }
 

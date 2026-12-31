@@ -67,8 +67,8 @@ import { AdminFeeClubDetailPage } from '@/app/admin/fees/[clubId]/_pages/AdminFe
 import { resolvePeriodParams } from '@/app/admin/fees/_lib/feePeriod';
 
 const CLUB_ID = 7;
-/** 상세의 기본 기간은 전체다 — 주소에 기간이 없으면 from/to 를 하나도 싣지 않고 묻는다. */
-const DEFAULT_PERIOD: AdminFeePeriodParams = {};
+/** 상세의 기본 기간은 이번 학기다 — 주소에 기간이 없으면 학기 시작일만 싣고 묻는다. */
+const DEFAULT_PERIOD: AdminFeePeriodParams = resolvePeriodParams({ preset: 'SEMESTER' });
 /** 절대 날짜를 박으면 그날이 오는 순간 테스트가 깨진다. */
 const LAST_30D_PERIOD = resolvePeriodParams({ preset: 'LAST_30D' });
 
@@ -213,6 +213,111 @@ describe('관리자 회비 감사 상세', () => {
     }
   });
 
+  it('상세를 열면 상세 요청이 1번이고 "전체 기간 ○○원"이 보인다', () => {
+    mockDetailQuery.mockReturnValue(success(makeDetail({ totalOutstandingAllTime: 410_000 })));
+    renderDetail();
+
+    expect(mockDetailQuery).toHaveBeenCalledTimes(1);
+    const outstanding = within(screen.getByRole('list', { name: '동아리 회비 현황' }))
+      .getByText('미수금')
+      .closest('li');
+    expect(outstanding).toHaveTextContent('330,000원');
+    expect(outstanding).toHaveTextContent('전체 기간 410,000원');
+  });
+
+  it.each([
+    ['전체를 고르면', 'period=ALL', 410_000],
+    ['날짜를 비운 직접 선택이면', 'period=CUSTOM', 410_000],
+    ['서버가 값을 주지 않으면', '', undefined],
+  ])('%s "전체 기간 ○○원"이 없다', (_label, search, totalOutstandingAllTime) => {
+    currentSearch = search;
+    mockDetailQuery.mockReturnValue(success(makeDetail({ totalOutstandingAllTime })));
+    renderDetail();
+
+    expect(screen.getByRole('list', { name: '동아리 회비 현황' })).toHaveTextContent('330,000원');
+    expect(screen.queryByText(/전체 기간/)).toBeNull();
+  });
+
+  it('이번 학기 청구가 0건이면 요약 아래에 까닭을 적는다', () => {
+    mockDetailQuery.mockReturnValue(success(makeDetail({ billCount: 0, totalBilled: 0, collectionRate: 0 })));
+    renderDetail();
+
+    expect(screen.getByText('이번 학기에 시작한 청구가 아직 없어요.')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['지난 학기가 0건이면', 'period=PREV_SEMESTER', 0],
+    // 취소만 있으면 청구액은 0 이지만 건수는 2 다 — "청구 건수 2건"과 부딪히지 않게 한다.
+    ['이번 학기에 취소된 청구만 있으면', '', 2],
+  ])('%s 이번 학기에 청구가 없다고 적지 않는다', (_label, search, billCount) => {
+    currentSearch = search;
+    mockDetailQuery.mockReturnValue(
+      success(makeDetail({ billCount, cancelledCount: billCount, totalBilled: 0, collectionRate: 0 })),
+    );
+    renderDetail();
+
+    expect(screen.getByRole('list', { name: '동아리 회비 현황' })).toHaveTextContent(`청구 건수${billCount}건`);
+    expect(screen.queryByText(/아직 없어요/)).toBeNull();
+  });
+
+  it.each([
+    ['청구', 'bills'],
+    ['납부', 'payments'],
+  ])('%s 탭 — formerMember 면 이름 옆에 "나간 부원", 이름이 null 이면 "탈퇴 회원"만', (_label, tab) => {
+    currentSearch = `tab=${tab}`;
+    mockBillsQuery.mockReturnValue(
+      pageSuccess([
+        makeBill({ billId: 1, userName: '문태윤', formerMember: true, generation: null }),
+        makeBill({ billId: 2, userName: null, formerMember: true, studentId: null, generation: null }),
+        makeBill({ billId: 3, userName: '정하늘', formerMember: false }),
+        makeBill({ billId: 4, userName: '오세린' }),
+      ]),
+    );
+    mockPaymentsQuery.mockReturnValue(
+      pageSuccess([
+        makePayment({ paymentId: 1, userName: '문태윤', formerMember: true }),
+        makePayment({ paymentId: 2, userName: null, formerMember: true }),
+        makePayment({ paymentId: 3, userName: '정하늘', formerMember: false }),
+        makePayment({ paymentId: 4, userName: '오세린' }),
+      ]),
+    );
+    renderDetail();
+
+    expect(screen.getByRole('cell', { name: '문태윤 나간 부원' })).toBeInTheDocument();
+    expect(screen.getByRole('cell', { name: '탈퇴 회원' })).toBeInTheDocument();
+    expect(screen.getByRole('cell', { name: '정하늘' })).toBeInTheDocument();
+    // 옛 서버는 값을 주지 않는다 — 모르면 붙이지 않는다.
+    expect(screen.getByRole('cell', { name: '오세린' })).toBeInTheDocument();
+    expect(screen.getAllByText('나간 부원')).toHaveLength(1);
+  });
+
+  it.each(['overview', 'policies', 'bills'])('%s 탭에는 "시작한 청구"의 구간이라고 적는다', (tab) => {
+    currentSearch = `period=LAST_30D&tab=${tab}`;
+    renderDetail();
+
+    expect(screen.getByText(/^\d{4}\.\d{2}\.\d{2} ~ \d{4}\.\d{2}\.\d{2}에 시작한 청구$/)).toBeInTheDocument();
+  });
+
+  it.each(['payments', 'audit-logs'])('납부·감사 로그 탭에는 "시작한 청구"라는 말이 없다 — %s', (tab) => {
+    currentSearch = `period=LAST_30D&tab=${tab}`;
+    renderDetail();
+
+    // 구간은 그대로 적는다 — 이 탭들은 같은 구간을 납부일·기록 시각에 쓴다.
+    expect(screen.getByText(/^\d{4}\.\d{2}\.\d{2} ~ \d{4}\.\d{2}\.\d{2}$/)).toBeInTheDocument();
+    expect(screen.queryByText(/시작한 청구/)).toBeNull();
+  });
+
+  it.each([
+    ['tab=bills', '/admin/fees'],
+    ['period=PREV_SEMESTER&tab=bills', '/admin/fees?period=PREV_SEMESTER'],
+    ['period=CUSTOM&from=2026-04-01&to=2026-04-30', '/admin/fees?period=CUSTOM&from=2026-04-01&to=2026-04-30'],
+  ])('"목록으로"는 고른 기간만 싣는다 — "%s"', (search, href) => {
+    currentSearch = search;
+    renderDetail();
+
+    expect(screen.getByRole('link', { name: '목록으로' })).toHaveAttribute('href', href);
+  });
+
   it('마감이 지난 미납 청구는 저장된 상태보다 연체를 앞세워 보여준다', () => {
     currentSearch = 'tab=bills';
     mockBillsQuery.mockReturnValue(
@@ -272,7 +377,7 @@ describe('관리자 회비 감사 상세', () => {
 
     // 검색어를 문 채 주소가 실제로 갱신되는 경로(기간 변경)까지 태운다 — replace 가 아예 안 일어나는 상태만
     // 단언하면 "회원명·학번이 주소에 실리지 않는다"는 약속을 사실상 검사하지 않는 셈이다.
-    await user.selectOptions(screen.getByLabelText('기간'), 'SEMESTER');
+    await user.selectOptions(screen.getByLabelText('기간'), 'PREV_SEMESTER');
 
     expect(mockReplace).toHaveBeenLastCalledWith(
       expect.not.stringContaining('김회원'),
@@ -374,17 +479,16 @@ describe('관리자 회비 감사 상세', () => {
     expect(refetch).toHaveBeenCalled();
   });
 
-  it('주소에 기간이 없으면 전체 기간으로 연다', () => {
+  it('주소에 기간이 없으면 이번 학기로 연다', () => {
     renderDetail();
 
-    // 전체 = from/to 없이 묻는다(undefined 키는 요청·쿼리키에서 어차피 빠지지만 모양을 고정해 둔다).
+    // 이번 학기 = from 만 묻는다(undefined 키는 요청·쿼리키에서 어차피 빠지지만 모양을 고정해 둔다).
     expect(mockDetailQuery.mock.lastCall).toStrictEqual([CLUB_ID, DEFAULT_PERIOD]);
-    expect(screen.getByLabelText('기간')).toHaveValue('ALL');
+    expect(screen.getByLabelText('기간')).toHaveValue('SEMESTER');
   });
 
   it('기간을 전체로 바꾸면 from/to 없이 다시 묻는다', async () => {
     const user = userEvent.setup();
-    // 기본값이 전체라 빈 주소에서 시작하면 이미 전체인 상태를 다시 고르는 셈이 된다.
     currentSearch = 'period=LAST_30D';
     const { rerender } = renderDetail();
 
@@ -395,11 +499,11 @@ describe('관리자 회비 감사 상세', () => {
     await user.selectOptions(screen.getByLabelText('기간'), 'ALL');
     rerender(<AdminFeeClubDetailPage clubId={CLUB_ID} />);
 
-    // 전체는 이 화면의 기본값이라 주소에서 빠진다 — 기간이 없는 주소는 그대로 전체로 복원된다.
-    expect(mockReplace).toHaveBeenLastCalledWith(`/admin/fees/${CLUB_ID}`, { scroll: false });
+    // 전체는 기본값이 아니라 주소에 적는다 — 빼면 다음 렌더가 이번 학기로 되돌린다.
+    expect(mockReplace).toHaveBeenLastCalledWith(`/admin/fees/${CLUB_ID}?period=ALL`, { scroll: false });
     expect(screen.getByLabelText('기간')).toHaveValue('ALL');
     // 조회 인자가 그대로면 쿼리키가 안 바뀌어 재요청 자체가 일어나지 않는다.
-    expect(mockDetailQuery.mock.lastCall).toStrictEqual([CLUB_ID, DEFAULT_PERIOD]);
+    expect(mockDetailQuery.mock.lastCall).toStrictEqual([CLUB_ID, {}]);
   });
 
   it('최근 30일을 고르면 주소에 실려 다시 렌더해도 30일로 남는다', async () => {
@@ -409,7 +513,7 @@ describe('관리자 회비 감사 상세', () => {
     await user.selectOptions(screen.getByLabelText('기간'), 'LAST_30D');
     rerender(<AdminFeeClubDetailPage clubId={CLUB_ID} />);
 
-    // 기본값이 아닌 기간을 주소에서 빼면 다음 렌더가 전체로 되돌린다(#1039 의 반대 방향).
+    // 기본값이 아닌 기간을 주소에서 빼면 다음 렌더가 이번 학기로 되돌린다(#1039 의 반대 방향).
     expect(mockReplace).toHaveBeenLastCalledWith(`/admin/fees/${CLUB_ID}?period=LAST_30D`, {
       scroll: false,
     });
@@ -419,7 +523,7 @@ describe('관리자 회비 감사 상세', () => {
 
   it('탭을 바꾸면 기간을 유지한 채 주소에 탭만 얹는다', async () => {
     const user = userEvent.setup();
-    // 기본값(전체)에서 시작하면 탭 클릭이 기간을 전체로 초기화해도 같은 결과라 회귀를 못 잡는다 — 30일에서 시작한다.
+    // 기본값에서 시작하면 탭 클릭이 기간을 초기화해도 같은 결과라 회귀를 못 잡는다 — 30일에서 시작한다.
     currentSearch = 'period=LAST_30D';
     renderDetail();
 

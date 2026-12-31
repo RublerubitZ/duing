@@ -18,6 +18,7 @@ import {
   num,
   pageHeading,
   recordApiRequests,
+  semesterStartDate,
   str,
   todayLabel,
   won,
@@ -305,7 +306,7 @@ test.describe('총동연 홈', () => {
   });
 
   test('오른쪽 카드가 각 API 값과 같다', async ({ page }) => {
-    const feeDashboard = await apiData(page, 'admin/fees/dashboard');
+    const feeDashboard = await apiData(page, `admin/fees/dashboard?from=${semesterStartDate()}`);
     // eventCounts·newOpinionCount 는 최상위가 아니라 recentActivity 안에 있다. 0건인 종류는 키가 없다.
     const recentActivity = field(feeDashboard, 'recentActivity');
     const eventCounts = field(recentActivity, 'eventCounts');
@@ -316,8 +317,15 @@ test.describe('총동연 홈', () => {
     const feeCard = card(page, '회비 감사 요약');
     await expect(feeCard.locator('dt:text-is("진행중 의견") + dd')).toHaveText(`${num(field(feeDashboard, 'openOpinionCount'))}건`);
     await expect(feeCard.locator('dt:text-is("오늘 회비 활동") + dd')).toHaveText(`${todayActivityCount}건`);
-    await expect(feeCard.locator('dt:text-is("수납률(금액)") + dd')).toHaveText(`${num(field(feeDashboard, 'collectionRate'))}%`);
-    await expect(feeCard.locator('dt:text-is("미수금") + dd')).toHaveText(won(num(field(feeDashboard, 'totalOutstanding'))));
+    await expect(feeCard.locator('dt:text-is("이번 학기 수납률") + dd')).toHaveText(
+      num(field(feeDashboard, 'totalBilled')) === 0 ? '청구 없음' : `${num(field(feeDashboard, 'collectionRate'))}%`,
+    );
+    // 옛 서버는 전체 기간 미수금을 주지 않는다 — 카드는 이번 학기 금액으로 메우지 않고 "—" 를 적는다.
+    const allTimeOutstanding = field(feeDashboard, 'totalOutstandingAllTime');
+    await expect(feeCard.locator('dt').filter({ hasText: '미수금' })).toHaveText('미수금 (전체 기간)');
+    await expect(feeCard.locator('dt:text-is("미수금") + dd')).toHaveText(
+      allTimeOutstanding === undefined ? '—' : won(num(allTimeOutstanding)),
+    );
     await expect(feeCard.locator('dt:text-is("회비 쓰는 동아리") + dd')).toHaveText(
       `${num(field(feeDashboard, 'feeUsingClubCount'))} / ${num(field(feeDashboard, 'clubCount'))}곳`,
     );

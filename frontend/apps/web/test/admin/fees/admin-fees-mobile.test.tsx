@@ -166,6 +166,81 @@ describe('회비 감사 목록 — 모바일', () => {
     expect(navigation.push).toHaveBeenCalledWith('/admin/fees/10');
   });
 
+  it('지난 학기를 고르고 줄을 누르면 상세도 지난 학기로 연다', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.selectOptions(screen.getByRole('combobox', { name: '기간' }), 'PREV_SEMESTER');
+
+    await waitFor(() => expect(listRequests.at(-1)).toContain('from=2026-03-01&to=2026-08-31'));
+    await user.click(await findRow('들꽃'));
+
+    expect(navigation.push).toHaveBeenCalledWith('/admin/fees/10?period=PREV_SEMESTER');
+  });
+
+  it('카드에 전체 기간 미수금이 있고, 전체를 고르거나 값이 없으면 없다', async () => {
+    dashboard = makeDashboard({ totalOutstandingAllTime: 141_200 });
+    const user = userEvent.setup();
+    renderPage();
+    expect(await findCard()).toHaveTextContent('전체 기간 미수금 141,200원');
+
+    await user.selectOptions(screen.getByRole('combobox', { name: '기간' }), 'ALL');
+    await waitFor(() => expect(dashboardRequests.at(-1)).toBe(''));
+    expect(await findCard()).not.toHaveTextContent('전체 기간');
+
+    dashboard = makeDashboard();
+    await user.selectOptions(screen.getByRole('combobox', { name: '기간' }), 'LAST_30D');
+    await waitFor(() => expect(dashboardRequests.at(-1)).toBe('?from=2026-11-29&to=2026-12-29'));
+    expect(await findCard()).not.toHaveTextContent('전체 기간');
+  });
+
+  it('이번 학기에 시작한 청구가 없으면 카드에 적는다', async () => {
+    dashboard = makeDashboard({ totalBilled: 0, totalPaid: 0, totalOutstanding: 0, collectionRate: 0 });
+    renderPage();
+
+    expect(await findCard()).toHaveTextContent('이번 학기에 시작한 청구가 아직 없어요.');
+  });
+
+  it('자정이 지나 요약만 다시 그려져도 목록과 같은 구간을 본다', async () => {
+    vi.setSystemTime(new Date('2026-12-29T23:59:00+09:00'));
+    navigation.search = 'period=LAST_30D';
+    let answerDashboard = () => {};
+    server.use(
+      http.get('*/admin/fees/dashboard', async ({ request }) => {
+        dashboardRequests.push(new URL(request.url).search);
+        await new Promise<void>((resolve) => (answerDashboard = resolve));
+        return json(dashboard);
+      }),
+    );
+    renderPage();
+    await findRow('들꽃');
+    await waitFor(() => expect(dashboardRequests).toHaveLength(1));
+
+    // 목록은 어제 그려졌고, 요약만 오늘 응답을 받아 다시 그려진다.
+    vi.setSystemTime(new Date('2026-12-30T00:01:00+09:00'));
+    answerDashboard();
+    await findCard();
+
+    expect(dashboardRequests).toEqual(['?from=2026-11-29&to=2026-12-29']);
+    expect(listRequests.at(-1)).toContain('from=2026-11-29&to=2026-12-29');
+  });
+
+  it('기간을 바꿔 새로 받는 동안 이전 기간의 금액을 보이지 않는다', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await findRow('들꽃');
+    await findCard();
+
+    server.use(
+      http.get('*/admin/fees', () => delay('infinite')),
+      http.get('*/admin/fees/dashboard', () => delay('infinite')),
+    );
+    await user.selectOptions(screen.getByRole('combobox', { name: '기간' }), 'PREV_SEMESTER');
+
+    expect(await screen.findByText('2026.03.01 ~ 2026.08.31에 시작한 청구')).toBeInTheDocument();
+    expect(screen.queryByText(/111,200/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^들꽃/ })).not.toBeInTheDocument();
+  });
+
   it('카드에 숫자 여섯과 오늘 변경이 있고, 경고색은 0 이 아닐 때만 쓴다', async () => {
     renderPage();
     const card = await findCard();

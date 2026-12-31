@@ -1,6 +1,6 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 
 import { todayKstDateString } from '@duing/hooks/datetime';
 import type { AdminFeeClubSummary, AdminFeeDashboard } from '@duing/types';
@@ -45,7 +45,8 @@ vi.mock('@/app/_lib/useDebouncedValue', () => ({
 
 /* ── 대상 ───────────────────────────────────────────────────── */
 import { AdminFeesPage } from '@/app/admin/fees/_pages/AdminFeesPage';
-import { addDaysKst, resolvePeriodParams } from '@/app/admin/fees/_lib/feePeriod';
+import { addDaysKst } from '@/app/_lib/semesterPeriod';
+import { resolvePeriodParams } from '@/app/admin/fees/_lib/feePeriod';
 
 /* ── 테스트 데이터 ───────────────────────────────────────────── */
 function makeClub(overrides: Partial<AdminFeeClubSummary> = {}): AdminFeeClubSummary {
@@ -170,6 +171,25 @@ describe('관리자 회비 감사 목록', () => {
     expect(mockReplace).toHaveBeenCalledWith('/admin/fees?period=LAST_30D', { scroll: false });
   });
 
+  it.each([
+    ['', '/admin/fees/10'],
+    ['period=PREV_SEMESTER', '/admin/fees/10?period=PREV_SEMESTER'],
+    ['period=ALL&sort=NAME&usage=USING', '/admin/fees/10?period=ALL'],
+    [
+      'period=CUSTOM&from=2026-03-01&to=2026-03-31',
+      '/admin/fees/10?period=CUSTOM&from=2026-03-01&to=2026-03-31',
+    ],
+  ])('주소가 "%s" 면 이름 링크도 줄 클릭도 %s 로 간다', async (search, detailPath) => {
+    currentSearch = search;
+    const user = userEvent.setup();
+    render(<AdminFeesPage />);
+
+    expect(screen.getByRole('link', { name: '두잉코드' })).toHaveAttribute('href', detailPath);
+
+    await user.click(within(rowByClub('두잉코드')).getByText('330,000'));
+    expect(mockPush).toHaveBeenCalledWith(detailPath);
+  });
+
   it('회비를 쓰지 않는 동아리 행은 흐리게 두고 집계를 해당 없음으로 적는다', () => {
     mockClubsQuery.mockReturnValue(
       listSuccess([
@@ -273,34 +293,123 @@ describe('관리자 회비 감사 목록', () => {
   });
 });
 
+describe('관리자 회비 감사 목록 — 어느 기간의 숫자인지', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-30T12:00:00+09:00') });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const dashboardReturns = (dashboard: AdminFeeDashboard | undefined) =>
+    mockDashboardQuery.mockReturnValue({ data: dashboard, isLoading: !dashboard, isSuccess: !!dashboard, isError: false, refetch: vi.fn() });
+  const kpi = (label: string) =>
+    within(screen.getByRole('list', { name: '회비 전체 현황' })).getByText(label).closest('li');
+  const EMPTY_SEMESTER = '이번 학기에 시작한 청구가 아직 없어요.';
+
+  it('처음 목록·대시보드 요청에 from 만 실린다', () => {
+    render(<AdminFeesPage />);
+
+    expect(screen.getByLabelText('기간')).toHaveValue('SEMESTER');
+    expect(mockDashboardQuery.mock.lastCall).toStrictEqual([{ from: '2026-09-01' }]);
+    expect(mockClubsQuery.mock.lastCall?.[0]).toMatchObject({ from: '2026-09-01' });
+    expect(mockClubsQuery.mock.lastCall?.[0]).not.toHaveProperty('to');
+  });
+
+  it.each([
+    ['', '2026.09.01부터 시작한 청구'],
+    ['period=PREV_SEMESTER', '2026.03.01 ~ 2026.08.31에 시작한 청구'],
+    ['period=CUSTOM&to=2026-08-31', '2026.08.31까지 시작한 청구'],
+  ])('주소가 "%s" 면 선택 아래에 "%s" 라고 적는다', (search, caption) => {
+    currentSearch = search;
+    render(<AdminFeesPage />);
+
+    expect(screen.getByText(caption)).toBeInTheDocument();
+  });
+
+  it('전체는 구간을 적지 않는다', () => {
+    currentSearch = 'period=ALL';
+    render(<AdminFeesPage />);
+
+    expect(screen.getByLabelText('기간')).toHaveValue('ALL');
+    expect(screen.queryByText(/시작한 청구/)).toBeNull();
+  });
+
+  it('미수금 아래에 전체 기간 금액을 적는다', () => {
+    dashboardReturns(makeDashboard({ totalOutstandingAllTime: 7_390_000 }));
+    render(<AdminFeesPage />);
+
+    expect(kpi('미수금')).toHaveTextContent('미수금6,850,000원전체 기간 7,390,000원');
+  });
+
+  it.each([
+    ['전체를 고르면', 'period=ALL', 7_390_000],
+    ['날짜를 비운 직접 선택이면', 'period=CUSTOM', 7_390_000],
+    ['값이 없으면(옛 서버)', '', undefined],
+  ])('"전체 기간 ○○원"은 %s 없다', (_label, search, totalOutstandingAllTime) => {
+    currentSearch = search;
+    dashboardReturns(makeDashboard({ totalOutstandingAllTime }));
+    render(<AdminFeesPage />);
+
+    expect(kpi('미수금')).toHaveTextContent('미수금6,850,000원');
+    expect(screen.queryByText(/전체 기간/)).toBeNull();
+  });
+
+  it('이번 학기 totalBilled 가 0이면 청구가 아직 없다고 적는다', () => {
+    dashboardReturns(makeDashboard({ totalBilled: 0 }));
+    render(<AdminFeesPage />);
+
+    expect(screen.getByText(EMPTY_SEMESTER)).toBeInTheDocument();
+  });
+
+  it.each([
+    ['이번 학기 청구가 있으면', '', makeDashboard()],
+    ['다른 기간이면', 'period=PREV_SEMESTER', makeDashboard({ totalBilled: 0 })],
+    ['아직 받는 중이면', '', undefined],
+  ])('%s 청구가 없다는 안내도 없다', (_label, search, dashboard) => {
+    currentSearch = search;
+    dashboardReturns(dashboard);
+    render(<AdminFeesPage />);
+
+    expect(screen.queryByText(EMPTY_SEMESTER)).toBeNull();
+  });
+});
+
 describe('기간 프리셋 환산', () => {
   // 학기 경계는 서버가 모르는 프론트 상수라, 경계일과 윤년을 직접 못 박아 둔다(스펙 §7.0).
-  it('3~8월은 1학기(3/1~8/31)로 환산한다', () => {
-    expect(resolvePeriodParams({ preset: 'SEMESTER' }, kstNoon('2026-03-01'))).toEqual({
+  it('3~8월은 1학기 시작일(3/1)부터로 환산한다 — 끝은 싣지 않는다', () => {
+    expect(resolvePeriodParams({ preset: 'SEMESTER' }, kstNoon('2026-03-01'))).toStrictEqual({
       from: '2026-03-01',
-      to: '2026-08-31',
     });
-    expect(resolvePeriodParams({ preset: 'SEMESTER' }, kstNoon('2026-08-31'))).toEqual({
+    expect(resolvePeriodParams({ preset: 'SEMESTER' }, kstNoon('2026-08-31'))).toStrictEqual({
       from: '2026-03-01',
-      to: '2026-08-31',
     });
   });
 
   it('9~12월은 2학기 시작 해를, 1~2월은 전년도를 시작 해로 본다', () => {
-    expect(resolvePeriodParams({ preset: 'SEMESTER' }, kstNoon('2026-09-01'))).toEqual({
+    expect(resolvePeriodParams({ preset: 'SEMESTER' }, kstNoon('2026-09-01'))).toStrictEqual({
       from: '2026-09-01',
-      to: '2027-02-28',
     });
-    expect(resolvePeriodParams({ preset: 'SEMESTER' }, kstNoon('2027-01-15'))).toEqual({
+    expect(resolvePeriodParams({ preset: 'SEMESTER' }, kstNoon('2027-01-15'))).toStrictEqual({
       from: '2026-09-01',
-      to: '2027-02-28',
     });
   });
 
-  it('윤년의 2학기 끝은 2월 29일이다', () => {
-    expect(resolvePeriodParams({ preset: 'SEMESTER' }, kstNoon('2027-09-20'))).toEqual({
+  it('지난 학기는 양 끝을 싣고, 윤년의 2학기 끝은 2월 29일이다', () => {
+    expect(resolvePeriodParams({ preset: 'PREV_SEMESTER' }, kstNoon('2026-12-30'))).toStrictEqual({
+      from: '2026-03-01',
+      to: '2026-08-31',
+    });
+    expect(resolvePeriodParams({ preset: 'PREV_SEMESTER' }, kstNoon('2028-03-01'))).toStrictEqual({
       from: '2027-09-01',
       to: '2028-02-29',
+    });
+  });
+
+  it('올해는 오늘이 아니라 12월 31일까지다', () => {
+    expect(resolvePeriodParams({ preset: 'YEAR' }, kstNoon('2026-05-10'))).toStrictEqual({
+      from: '2026-01-01',
+      to: '2026-12-31',
     });
   });
 

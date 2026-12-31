@@ -14,7 +14,7 @@ import {
 import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
 
 import { formatFeeAmount } from '../fees/_lib/feeAuditLabels';
-import { readFeesQuery, resolvePeriodParams } from '../fees/_lib/feePeriod';
+import { FEE_PERIOD_LABEL, periodCaption, readFeesQuery, resolvePeriodParams, type FeePeriodValue } from '../fees/_lib/feePeriod';
 import { AdminUserCountsSummary } from '../users/_components/AdminUserKpis';
 import { AdminHomeHeadlineText } from './home/AdminHomeHeadline';
 
@@ -45,7 +45,16 @@ function BannerCount() {
 function FeeOutstanding() {
   const { period } = readFeesQuery(useSearchParams());
   const { data } = useAdminFeeDashboardQuery(resolvePeriodParams(period));
-  return data ? `미수금 ${formatFeeAmount(data.totalOutstanding)}원 · 수납률 ${data.collectionRate ?? 0}%` : null;
+  if (!data) return null;
+  const outstanding = `${feePeriodName(period)} 미수금 ${formatFeeAmount(data.totalOutstanding)}원`;
+  // 서버는 청구가 없어도 0% 를 준다 — 하나도 못 걷은 것으로 읽히지 않게 뺀다.
+  return data.totalBilled === 0 ? outstanding : `${outstanding} · 수납률 ${data.collectionRate ?? 0}%`;
+}
+
+function feePeriodName(period: FeePeriodValue): string {
+  // 날짜를 둘 다 비운 직접 선택도 전체 금액이다.
+  if (periodCaption(period) === null) return FEE_PERIOD_LABEL.ALL;
+  return period.preset === 'CUSTOM' ? '고른 기간' : FEE_PERIOD_LABEL[period.preset];
 }
 
 function BankMatchingCount() {

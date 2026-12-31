@@ -23,6 +23,7 @@ import { FeePeriodSelect } from '../_components/FeePeriodSelect';
 import {
   DEFAULT_FEE_CLUB_SORT,
   buildFeesQuery,
+  buildPeriodQuery,
   readFeesQuery,
   resolvePeriodParams,
   type FeesQueryState,
@@ -84,8 +85,10 @@ export function AdminFeesPage() {
     if (query.page !== 0) syncQuery({});
   };
 
-  const openDetail = (club: AdminFeeClubSummary) =>
-    router.push(toRoute(`/admin/fees/${club.clubId}`));
+  // 상세도 지금 보는 기간으로 연다.
+  const detailQuery = buildPeriodQuery(query.period);
+  const detailRoute = (club: AdminFeeClubSummary) => toRoute(`/admin/fees/${club.clubId}${detailQuery}`);
+  const openDetail = (club: AdminFeeClubSummary) => router.push(detailRoute(club));
 
   // 목록이 줄어 지금 페이지가 사라지면 첫 페이지로 되돌린다 — 페이지가 주소에 남아 새로고침으로도 안 풀린다.
   useEffect(() => {
@@ -104,10 +107,14 @@ export function AdminFeesPage() {
             전 동아리의 회비 운영 현황을 조회합니다. 이 콘솔에서는 회비 데이터를 바꿀 수 없습니다.
           </p>
         </div>
-        <FeePeriodSelect value={query.period} onChange={(period) => syncQuery({ period })} />
+        <FeePeriodSelect
+          value={query.period}
+          onChange={(period) => syncQuery({ period })}
+          isBillPeriod
+        />
       </header>
 
-      <FeeDashboardStrip period={periodParams} />
+      <FeeDashboardStrip preset={query.period.preset} period={periodParams} />
 
       <div className="mb-5 flex flex-col gap-3 max-md:mb-3">
         <div className="flex flex-col gap-3 min-[360px]:flex-row sm:flex-row sm:items-center">
@@ -162,7 +169,7 @@ export function AdminFeesPage() {
 
         {clubsQuery.isSuccess && (
           <ConsoleCard className="max-md:rounded-lg">
-            {/* keepPreviousData 전환 중(정렬·필터·기간 변경)에는 이전 목록이 그대로 남는다 —
+            {/* 정렬·필터·쪽을 바꾸는 동안에는 이전 목록이 그대로 남는다(기간이 바뀌면 조회 훅이 비운다) —
                 딤으로 "지금 보이는 게 갱신 전 데이터"라는 신호를 준다. 감사 콘솔이라 이전 조건의
                 미수금·수납액을 새 조건의 결과로 읽으면 안 된다(#906). 툴바는 딤 밖이다. */}
             <div
@@ -172,7 +179,7 @@ export function AdminFeesPage() {
               {isBelowMd && clubs.length > 0 ? (
                 <FeeClubRows items={clubs} onOpenDetail={openDetail} />
               ) : (
-                <FeeClubsTable items={clubs} onOpenDetail={openDetail} />
+                <FeeClubsTable items={clubs} detailRoute={detailRoute} onOpenDetail={openDetail} />
               )}
               <Pagination
                 page={query.page}

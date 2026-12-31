@@ -3,6 +3,9 @@ import type { ConsoleRoute } from '@/app/_lib/consoleRoutes';
 /** 뒤로가 제출 상태에 따라 달라지는 한 화면 — AdminMobileBar 가 배치 상세를 읽어 정한다. */
 export const SUBMISSION_BATCH_PATH = '/admin/facility-bookings/submission/[batchId]';
 
+/** 뒤로가 고른 기간을 물고 가는 화면 — AdminMobileBar 가 주소를 읽어 정한다. */
+export const FEE_DETAIL_PATH = '/admin/fees/[clubId]';
+
 /** 헤더에 '새 동아리' 버튼을 두는 화면 — AdminMobileBar 가 채운다. */
 export const CLUBS_PATH = '/admin/clubs';
 
@@ -29,7 +32,7 @@ export const ADMIN_ROUTES: readonly ConsoleRoute[] = [
   { path: '/admin/recruitments', title: '모집 관리' },
   { path: '/admin/recruitments/[recruitmentId]', title: '모집 상세', back: '/admin/recruitments' },
   { path: '/admin/fees', title: '회비 감사' },
-  { path: '/admin/fees/[clubId]', title: '회비 감사 상세', back: '/admin/fees' },
+  { path: FEE_DETAIL_PATH, title: '회비 감사 상세', back: '/admin/fees' },
   { path: '/admin/leader-succession', title: '회장 승계 관리' },
   { path: '/admin/leader-succession/[requestId]', title: '승계 요청 상세', back: '/admin/leader-succession' },
   { path: '/admin/bank-matching', title: 'BANK 자동매칭 등록' },

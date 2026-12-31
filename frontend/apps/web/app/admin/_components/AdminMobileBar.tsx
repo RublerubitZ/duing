@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { usePathname } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { useAdminPendingCountsQuery, useSubmissionBatchDetailQuery } from '@duing/hooks';
 import { ConsoleMobileHeader, type ConsoleMobileHeaderProps } from '@/app/_components/ConsoleMobileHeader';
 import { skipNextOverlayReclaim } from '@/app/_lib/backDismiss';
@@ -9,8 +9,9 @@ import { consoleTabLabel, resolveConsoleRoute } from '@/app/_lib/consoleRoutes';
 import { parsePositiveIdParam } from '@/app/_lib/idParam';
 import { toRoute } from '@/app/_lib/route';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
-import { ADMIN_ROUTES, CLUBS_PATH, SUBMISSION_BATCH_PATH } from '../_lib/adminRoutes';
+import { ADMIN_ROUTES, CLUBS_PATH, FEE_DETAIL_PATH, SUBMISSION_BATCH_PATH } from '../_lib/adminRoutes';
 import { ADMIN_SECTIONS } from '../_lib/adminSections';
+import { buildPeriodQuery, readPeriodValue } from '../fees/_lib/feePeriod';
 import { submissionListRoute } from '../facility-bookings/submission/_lib/submissionBatches';
 import { AdminHeaderSummary, hasHeaderSummary } from './AdminHeaderSummary';
 import { AdminNavContent, badgeOf } from './AdminNavContent';
@@ -78,10 +79,12 @@ export function AdminMobileBar() {
 
   return (
     <>
-      {submissionBatchId === null ? (
-        <ConsoleMobileHeader {...header} />
-      ) : (
+      {submissionBatchId !== null ? (
         <SubmissionBatchMobileHeader {...header} batchId={submissionBatchId} />
+      ) : route?.path === FEE_DETAIL_PATH ? (
+        <FeeDetailMobileHeader {...header} />
+      ) : (
+        <ConsoleMobileHeader {...header} />
       )}
 
       <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
@@ -151,4 +154,10 @@ const pendingSummary = (label: string, count: number | undefined): string => {
 function SubmissionBatchMobileHeader({ batchId, ...header }: ConsoleMobileHeaderProps & { batchId: number }) {
   const { data: detail } = useSubmissionBatchDetailQuery(batchId);
   return <ConsoleMobileHeader {...header} backHref={submissionListRoute(detail?.batch)} />;
+}
+
+/** 회비 감사 상세의 뒤로는 고른 기간을 물고 간다 — 지난 학기로 여러 동아리를 차례로 볼 때 이번 학기로 풀리지 않게 한다. */
+function FeeDetailMobileHeader(header: ConsoleMobileHeaderProps) {
+  const period = readPeriodValue(useSearchParams());
+  return <ConsoleMobileHeader {...header} backHref={toRoute(`/admin/fees${buildPeriodQuery(period)}`)} />;
 }

@@ -1,6 +1,6 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 
 import type { AdminFeeAnomaly, AdminFeeAnomalyReport } from '@duing/types';
 
@@ -51,8 +51,10 @@ vi.mock('@/app/_lib/useDebouncedValue', () => ({
 /* ── 대상 ───────────────────────────────────────────────────── */
 import { AdminFeeClubDetailPage } from '@/app/admin/fees/[clubId]/_pages/AdminFeeClubDetailPage';
 import { formatEvidenceValue } from '@/app/admin/fees/_lib/feeAuditLabels';
+import { resolvePeriodParams } from '@/app/admin/fees/_lib/feePeriod';
 
 const CLUB_ID = 7;
+const DEFAULT_WINDOW_NOTE = '이번 학기·전체이거나 날짜를 비우면 이상징후는 최근 30일로 평가합니다.';
 
 /* ── 테스트 데이터 ───────────────────────────────────────────── */
 function makeAnomaly(overrides: Partial<AdminFeeAnomaly> = {}): AdminFeeAnomaly {
@@ -107,6 +109,8 @@ beforeEach(() => {
   mockAuditLogsQuery.mockReturnValue(pageSuccess([]));
   mockAnomaliesQuery.mockReturnValue(success(makeReport([makeAnomaly()])));
 });
+
+afterEach(() => vi.useRealTimers());
 
 describe('이상징후 근거 값 포매팅', () => {
   it('숫자·불리언·중첩 객체 어느 것이 와도 읽을 수 있는 문자열이 된다', () => {
@@ -163,7 +167,7 @@ describe('관리자 회비 이상징후 탭', () => {
     expect(within(evidence!).getByText('5')).toBeInTheDocument();
   });
 
-  it('근거로 데려가는 규칙만 로그 탭으로 잇고 기간을 그대로 물려준다', () => {
+  it('근거로 데려가는 규칙만 로그 탭으로 잇고, 고유 윈도우 규칙은 고른 기간과 무관하게 전체로 연다', () => {
     currentSearch = 'period=LAST_90D&tab=anomalies';
     mockAnomaliesQuery.mockReturnValue(
       success(
@@ -184,12 +188,12 @@ describe('관리자 회비 이상징후 탭', () => {
     // FA-08 은 계좌 이벤트가 소스라 유형그룹까지 걸어서 보낸다.
     expect(within(rows[0]!).getByRole('link', { name: /관련 감사 로그 보기/ })).toHaveAttribute(
       'href',
-      `/admin/fees/${CLUB_ID}?period=LAST_90D&tab=audit-logs&group=ACCOUNT`,
+      `/admin/fees/${CLUB_ID}?period=ALL&tab=audit-logs&group=ACCOUNT`,
     );
     // FA-06 은 회비 변이 전체가 대상이라 한 그룹으로 좁히지 않는다.
     expect(within(rows[1]!).getByRole('link', { name: /관련 감사 로그 보기/ })).toHaveAttribute(
       'href',
-      `/admin/fees/${CLUB_ID}?period=LAST_90D&tab=audit-logs`,
+      `/admin/fees/${CLUB_ID}?period=ALL&tab=audit-logs`,
     );
     // FA-02 는 납부 테이블 집계라 대응하는 감사 이벤트가 없다 — 링크를 걸면 엉뚱한 목록으로 보낸다.
     expect(within(rows[2]!).queryByRole('link')).toBeNull();
@@ -248,16 +252,113 @@ describe('관리자 회비 이상징후 탭', () => {
     expect(screen.queryByRole('list', { name: '이상징후 목록' })).toBeNull();
   });
 
-  it('기간을 정하지 않으면 이상징후는 최근 30일로 평가한다고 적고, 기간을 고르면 적지 않는다', () => {
-    const { unmount } = renderAnomalyTab();
-    expect(screen.getByText(/기간을 정하지 않으면 이상징후는 최근 30일로 평가합니다/)).toBeInTheDocument();
-    unmount();
-
-    currentSearch = 'tab=anomalies&period=LAST_30D';
+  it('기본으로 열면 이상징후 요청에 from·to 가 없고 최근 30일 안내가 보인다', () => {
     renderAnomalyTab();
+
+    expect(screen.getByLabelText('기간')).toHaveValue('SEMESTER');
+    expect(mockAnomaliesQuery.mock.lastCall).toStrictEqual([CLUB_ID, {}]);
+    expect(screen.getByText(DEFAULT_WINDOW_NOTE)).toBeInTheDocument();
+  });
+
+  it.each([
+    ['예전에 저장한 이번 학기 주소', 'period=SEMESTER'],
+    ['전체', 'period=ALL'],
+    ['날짜를 비운 직접 선택', 'period=CUSTOM'],
+  ])('%s에서도 날짜 없이 묻고 최근 30일 안내가 보인다', (_label, periodQuery) => {
+    currentSearch = `${periodQuery}&tab=anomalies`;
+    renderAnomalyTab();
+
+    expect(mockAnomaliesQuery.mock.lastCall).toEqual([CLUB_ID, {}]);
+    expect(screen.getByText(DEFAULT_WINDOW_NOTE)).toBeInTheDocument();
+  });
+
+  it('지난 학기를 고르면 그 구간이 실린다', () => {
+    currentSearch = 'period=PREV_SEMESTER&tab=anomalies';
+    renderAnomalyTab();
+
+    const prevSemester = resolvePeriodParams({ preset: 'PREV_SEMESTER' });
+    expect(prevSemester).toEqual({ from: expect.any(String), to: expect.any(String) });
+    expect(mockAnomaliesQuery.mock.lastCall).toStrictEqual([CLUB_ID, prevSemester]);
     // 탭이 아예 안 그려져도 부정 단언은 통과하므로 평가 안내가 그려졌는지 먼저 본다
     expect(screen.getByText(/평가 시각/)).toBeInTheDocument();
-    expect(screen.queryByText(/기간을 정하지 않으면 이상징후는 최근 30일로 평가합니다/)).toBeNull();
+    expect(screen.queryByText(DEFAULT_WINDOW_NOTE)).toBeNull();
+  });
+
+  it.each([
+    ['', 'period=ALL'],
+    ['period=SEMESTER', 'period=ALL'],
+    ['period=ALL', 'period=ALL'],
+    ['period=PREV_SEMESTER', 'period=PREV_SEMESTER'],
+    ['period=CUSTOM&from=2026-04-01&to=2026-04-30', 'period=CUSTOM&from=2026-04-01&to=2026-04-30'],
+    ['period=CUSTOM', 'period=CUSTOM'],
+  ])(
+    '이번 학기·전체에서 "관련 감사 로그 보기"는 period=ALL 로, 그 밖의 기간은 고른 기간 그대로 연다 — "%s"',
+    (periodQuery, expectedPeriodQuery) => {
+      currentSearch = `${periodQuery}&tab=anomalies`;
+      // 고른 기간을 따르면서 링크가 있는 규칙은 FA-07 뿐이다.
+      mockAnomaliesQuery.mockReturnValue(success(makeReport([makeAnomaly({ ruleId: 'FA-07' })])));
+      renderAnomalyTab();
+
+      const href = screen.getByRole('link', { name: '관련 감사 로그 보기' }).getAttribute('href') ?? '';
+      const query = new URLSearchParams(href.split('?')[1]);
+      query.sort();
+      const expected = new URLSearchParams(`${expectedPeriodQuery}&tab=audit-logs&group=POLICY`);
+      expected.sort();
+      expect(query.toString()).toBe(expected.toString());
+    },
+  );
+
+  it('지난 학기에서 FA-06 의 근거는 전체로, 기간을 따르는 규칙의 근거는 지난 학기로 연다', () => {
+    currentSearch = 'period=PREV_SEMESTER&tab=anomalies';
+    mockAnomaliesQuery.mockReturnValue(
+      success(makeReport([makeAnomaly({ ruleId: 'FA-06' }), makeAnomaly({ ruleId: 'FA-07' })])),
+    );
+    renderAnomalyTab();
+
+    const hrefs = screen
+      .getAllByRole('link', { name: '관련 감사 로그 보기' })
+      .map((link) => link.getAttribute('href'));
+    expect(hrefs).toEqual([
+      `/admin/fees/${CLUB_ID}?period=ALL&tab=audit-logs`,
+      `/admin/fees/${CLUB_ID}?period=PREV_SEMESTER&tab=audit-logs&group=POLICY`,
+    ]);
+  });
+
+  it('올해를 고르면 이상징후 요청의 끝만 오늘(서울)로 자르고 다른 조회는 12/31 그대로다', () => {
+    // UTC 로는 아직 2월 9일이다.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-02-10T00:30:00+09:00') });
+    const thisYear = { from: '2027-01-01', to: '2027-12-31' };
+
+    currentSearch = 'period=YEAR&tab=anomalies';
+    const { unmount } = renderAnomalyTab();
+    expect(mockAnomaliesQuery.mock.lastCall).toStrictEqual([CLUB_ID, { from: '2027-01-01', to: '2027-02-10' }]);
+    expect(mockDetailQuery.mock.lastCall).toStrictEqual([CLUB_ID, thisYear]);
+    unmount();
+
+    for (const [tab, tabQuery] of [
+      ['policies', mockPoliciesQuery],
+      ['bills', mockBillsQuery],
+      ['payments', mockPaymentsQuery],
+      ['audit-logs', mockAuditLogsQuery],
+    ] as const) {
+      currentSearch = `period=YEAR&tab=${tab}`;
+      const { unmount: unmountTab } = renderAnomalyTab();
+      expect(tabQuery).toHaveBeenLastCalledWith(CLUB_ID, expect.objectContaining(thisYear));
+      unmountTab();
+    }
+  });
+
+  it.each([
+    ['끝만 미래', 'from=2027-01-15&to=2027-03-31', { from: '2027-01-15', to: '2027-02-10' }],
+    ['둘 다 미래', 'from=2027-03-01&to=2027-03-31', { from: '2027-02-10', to: '2027-02-10' }],
+    ['미래 시작일만', 'from=2027-03-01', { from: '2027-02-10' }],
+    ['둘 다 지난 날', 'from=2026-04-01&to=2026-04-30', { from: '2026-04-01', to: '2026-04-30' }],
+  ])('직접 선택 — %s이면 미래 날짜는 오늘로 묻는다(시작이 끝보다 늦어지지 않는다)', (_label, dates, expected) => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-02-10T12:00:00+09:00') });
+    currentSearch = `period=CUSTOM&${dates}&tab=anomalies`;
+    renderAnomalyTab();
+
+    expect(mockAnomaliesQuery.mock.lastCall).toEqual([CLUB_ID, expected]);
   });
 
   it('평가에 실패하면 다시 시도할 수 있다', async () => {
