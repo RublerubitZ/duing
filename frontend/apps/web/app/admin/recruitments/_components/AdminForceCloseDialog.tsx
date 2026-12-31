@@ -5,6 +5,8 @@ import { useState } from 'react';
 import { formatDateTimeKst, parseKstInstant } from '@duing/hooks/datetime';
 import type { AdminRecruitmentDetail, ForceCloseRecruitmentPayload } from '@duing/types';
 
+import { cn } from '@/app/_lib/cn';
+import { useFormModalClose } from '@/app/_lib/useFormModalClose';
 import { ButtonSpinner } from '@/components/loading/Spinner';
 import {
   Dialog,
@@ -14,6 +16,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+
+import { CONFIRM_DIALOG_MOBILE_CLASS, useDoubleTapGuard } from '../../_lib/confirmDialogMobile';
 
 const REASON_MAX_LENGTH = 500;
 
@@ -61,17 +65,25 @@ export function AdminForceCloseDialog({
   onConfirm,
   onCancel,
 }: Props) {
+  const doubleTapGuard = useDoubleTapGuard();
   const [reason, setReason] = useState('');
+  const { requestClose, closeDialogs } = useFormModalClose({
+    isDirty: reason !== '',
+    isSaving: isPending,
+    onClose: onCancel,
+    isRadixDialog: true,
+  });
 
   return (
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open && !isPending) onCancel();
+        if (!open) requestClose();
       }}
     >
       <DialogContent
-        className="max-w-md"
+        {...doubleTapGuard}
+        className={cn('max-w-md', CONFIRM_DIALOG_MOBILE_CLASS)}
         busy={isPending}
       >
         <DialogHeader>
@@ -89,7 +101,7 @@ export function AdminForceCloseDialog({
         <div>
           <label
             htmlFor="force-close-reason"
-            className="mb-1.5 block text-[12.5px] font-semibold text-charcoal-2"
+            className="mb-1.5 block text-[12.5px] font-semibold max-md:text-[13px] text-charcoal-2"
           >
             마감 사유 (선택)
           </label>
@@ -105,7 +117,7 @@ export function AdminForceCloseDialog({
           />
           <div
             id="force-close-reason-hint"
-            className="mt-1 flex items-center justify-between gap-2 text-[11px] text-charcoal-3"
+            className="mt-1 flex items-center justify-between gap-2 text-[11px] text-charcoal-3 max-md:text-[13px]"
           >
             <span>입력한 사유는 감사 로그에 기록됩니다.</span>
             <span>
@@ -121,7 +133,7 @@ export function AdminForceCloseDialog({
         <DialogFooter>
           <button
             type="button"
-            onClick={onCancel}
+            onClick={requestClose}
             disabled={isPending}
             className="btn btn-ghost btn-sm"
           >
@@ -137,6 +149,7 @@ export function AdminForceCloseDialog({
             강제 마감
           </button>
         </DialogFooter>
+        {closeDialogs}
         <span role="status" className="sr-only">{isPending ? '모집 강제 마감 중' : null}</span>
       </DialogContent>
     </Dialog>

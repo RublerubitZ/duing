@@ -42,6 +42,8 @@ const leaveRequesters = new Set<(href: Route) => boolean>();
 // 지금 더러운 가드들의 로그아웃 확인 열기 — 답은 settle 로 돌려준다. 반환값과 묻는 순서는 위와 같다.
 const logoutAskers = new Set<(settle: SettleLogout, hasDraft: boolean) => boolean>();
 let skipsNextUnloadWarning = false;
+// 건너뛰기로 한 이벤트 — 한 화면에 더러운 가드가 여럿이면 모두 이 이벤트를 건너뛴다.
+let skippedUnloadEvent: BeforeUnloadEvent | null = null;
 
 // 방금 닫은 오버레이(시트·확인 창)의 엔트리 회수(back)가 끝난 뒤에 부른다. 닫힘 커밋과 회수 back() 은 이 타이머보다 먼저 끝난다.
 export function runAfterOverlayClose(run: () => void) {
@@ -232,8 +234,9 @@ export function useUnsavedChangesGuard(
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
       if (skipsNextUnloadWarning) {
         skipsNextUnloadWarning = false;
-        return;
+        skippedUnloadEvent = event;
       }
+      if (skippedUnloadEvent === event) return;
       event.preventDefault();
       event.returnValue = '';
     };

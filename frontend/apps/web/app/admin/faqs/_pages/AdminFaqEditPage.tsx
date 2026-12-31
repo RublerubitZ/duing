@@ -23,7 +23,7 @@ export function AdminFaqEditPage() {
 
   if (listQuery.isLoading) {
     return (
-      <main className="max-w-[760px] mx-auto px-6 py-10">
+      <main className="max-w-[760px] mx-auto px-4 sm:px-6 py-10">
         <LoadingGate label="FAQ 불러오는 중" />
       </main>
     );
@@ -31,7 +31,7 @@ export function AdminFaqEditPage() {
 
   if (listQuery.isError) {
     return (
-      <main className="max-w-[760px] mx-auto px-6 py-10">
+      <main className="max-w-[760px] mx-auto px-4 sm:px-6 py-10">
         <p className="text-coral-deep text-[13px]">FAQ를 불러오지 못했습니다.</p>
       </main>
     );
@@ -41,7 +41,7 @@ export function AdminFaqEditPage() {
 
   if (!faq) {
     return (
-      <main className="max-w-[760px] mx-auto px-6 py-10">
+      <main className="max-w-[760px] mx-auto px-4 sm:px-6 py-10">
         <p className="text-coral-deep text-[13px]">FAQ를 찾을 수 없습니다.</p>
       </main>
     );
@@ -56,11 +56,12 @@ export function AdminFaqEditPage() {
   };
 
   return (
-    <main className="max-w-[760px] mx-auto px-6 py-10">
-      <header className="mb-6">
+    <main className="max-w-[760px] mx-auto px-4 sm:px-6 py-10">
+      <header className="mb-6 max-md:sr-only">
         <h1 className="text-[20px] font-bold text-ink">FAQ 수정</h1>
       </header>
       <FaqForm
+        mode="edit"
         initialState={initialState}
         submitLabel="수정 저장"
         isSubmitting={updateMutation.isPending}

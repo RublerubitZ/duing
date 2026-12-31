@@ -5,15 +5,17 @@ import { useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 
 import { useAdminFeeClubsQuery } from '@duing/hooks';
-import type { AdminFeeClubSort, AdminFeeUsageFilter } from '@duing/types';
+import type { AdminFeeClubSort, AdminFeeClubSummary, AdminFeeUsageFilter } from '@duing/types';
 
 import { toRoute } from '@/app/_lib/route';
 import { useGuardedRouter } from '@/app/_lib/useGuardedRouter';
+import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
 import { Pagination } from '@/components/Pagination';
 import { ListRowsSkeleton } from '@/components/loading/Skeleton';
 import { ConsoleCard } from '../../_components/ConsoleCard';
 import { ErrorState } from '../../_components/ErrorState';
 import { useDebouncedValue } from '@/app/_lib/useDebouncedValue';
+import { FeeClubRows } from '../_components/FeeClubRows';
 import { FeeClubsTable } from '../_components/FeeClubsTable';
 import { FeeDashboardStrip } from '../_components/FeeDashboardStrip';
 import { FeeFilterChips } from '../_components/FeeFilterChips';
@@ -43,7 +45,7 @@ const SORT_OPTIONS: { label: string; value: AdminFeeClubSort }[] = [
 ];
 
 const inputCls =
-  'w-full rounded-md border border-field bg-paper px-3 py-2 text-sm text-charcoal transition-colors placeholder:text-charcoal-3 focus-visible:border-ink focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring';
+  'w-full rounded-md border border-field bg-paper px-3 py-2 text-sm text-charcoal transition-colors placeholder:text-charcoal-3 focus-visible:border-ink focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring max-md:min-h-11';
 
 export function AdminFeesPage() {
   // 검색어만 컴포넌트 상태다 — 동아리명이 주소에 실리면 방문 기록·referrer·페이지뷰 이벤트로 새어나간다.
@@ -53,6 +55,7 @@ export function AdminFeesPage() {
   const searchParams = useSearchParams();
   const query = readFeesQuery(searchParams);
   const periodParams = resolvePeriodParams(query.period);
+  const isBelowMd = useIsBelowMd();
 
   const debouncedQuery = useDebouncedValue(input.trim(), 300);
   const clubsQuery = useAdminFeeClubsQuery({
@@ -81,6 +84,9 @@ export function AdminFeesPage() {
     if (query.page !== 0) syncQuery({});
   };
 
+  const openDetail = (club: AdminFeeClubSummary) =>
+    router.push(toRoute(`/admin/fees/${club.clubId}`));
+
   // 목록이 줄어 지금 페이지가 사라지면 첫 페이지로 되돌린다 — 페이지가 주소에 남아 새로고침으로도 안 풀린다.
   useEffect(() => {
     if (!clubsQuery.isSuccess) return;
@@ -91,8 +97,8 @@ export function AdminFeesPage() {
 
   return (
     <main className="max-w-layout mx-auto px-4 py-10 sm:px-6 md:px-10">
-      <header className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div>
+      <header className="mb-6 flex flex-col gap-3 max-md:mb-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="max-md:sr-only">
           <h1 className="text-[22px] font-bold text-ink">회비 감사</h1>
           <p className="mt-1 text-[13.5px] text-charcoal-2">
             전 동아리의 회비 운영 현황을 조회합니다. 이 콘솔에서는 회비 데이터를 바꿀 수 없습니다.
@@ -103,8 +109,8 @@ export function AdminFeesPage() {
 
       <FeeDashboardStrip period={periodParams} />
 
-      <div className="mb-5 flex flex-col gap-3">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+      <div className="mb-5 flex flex-col gap-3 max-md:mb-3">
+        <div className="flex flex-col gap-3 min-[360px]:flex-row sm:flex-row sm:items-center">
           <input
             type="search"
             aria-label="동아리 검색"
@@ -114,12 +120,12 @@ export function AdminFeesPage() {
             className={inputCls}
           />
           <label className="flex shrink-0 items-center gap-2 text-[12.5px] text-charcoal-2">
-            <span>정렬</span>
+            <span className="max-md:hidden">정렬</span>
             <select
               aria-label="정렬"
               value={query.sort}
               onChange={(event) => syncQuery({ sort: toSort(event.target.value) })}
-              className="rounded-md border border-field bg-paper px-2.5 py-2 text-[12.5px] text-charcoal focus-visible:border-ink focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ink/15"
+              className="rounded-md border border-field bg-paper px-2.5 py-2 text-[12.5px] text-charcoal focus-visible:border-ink focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ink/15 max-md:min-h-11"
             >
               {SORT_OPTIONS.map((option) => (
                 <option key={option.value} value={option.value}>
@@ -155,7 +161,7 @@ export function AdminFeesPage() {
         )}
 
         {clubsQuery.isSuccess && (
-          <ConsoleCard>
+          <ConsoleCard className="max-md:rounded-lg">
             {/* keepPreviousData 전환 중(정렬·필터·기간 변경)에는 이전 목록이 그대로 남는다 —
                 딤으로 "지금 보이는 게 갱신 전 데이터"라는 신호를 준다. 감사 콘솔이라 이전 조건의
                 미수금·수납액을 새 조건의 결과로 읽으면 안 된다(#906). 툴바는 딤 밖이다. */}
@@ -163,10 +169,11 @@ export function AdminFeesPage() {
               aria-busy={clubsQuery.isPlaceholderData}
               className={clubsQuery.isPlaceholderData ? 'opacity-60 transition-opacity' : undefined}
             >
-              <FeeClubsTable
-                items={clubs}
-                onOpenDetail={(club) => router.push(toRoute(`/admin/fees/${club.clubId}`))}
-              />
+              {isBelowMd && clubs.length > 0 ? (
+                <FeeClubRows items={clubs} onOpenDetail={openDetail} />
+              ) : (
+                <FeeClubsTable items={clubs} onOpenDetail={openDetail} />
+              )}
               <Pagination
                 page={query.page}
                 totalPages={totalPages}
@@ -174,7 +181,7 @@ export function AdminFeesPage() {
                 ariaLabel="동아리 회비 목록 페이지"
                 totalElements={clubsQuery.data?.totalElements}
                 pageSize={PAGE_SIZE}
-                className="py-3"
+                className="py-3 max-md:flex-wrap max-md:px-4"
               />
             </div>
           </ConsoleCard>

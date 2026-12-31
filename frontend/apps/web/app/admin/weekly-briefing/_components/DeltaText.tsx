@@ -4,7 +4,7 @@ import type { Delta } from '../_lib/weeklyBriefingPresentation';
 export function DeltaText({ delta }: { delta: Delta }) {
   return (
     <>
-      <span aria-hidden className="block text-[11px] font-normal text-charcoal-3 sm:ml-1 sm:inline">
+      <span aria-hidden className="block text-[11px] font-normal text-charcoal-3 sm:ml-1 sm:inline max-md:[@media_screen]:text-xs">
         {delta.visible}
       </span>
       <span className="sr-only">{delta.spoken}</span>

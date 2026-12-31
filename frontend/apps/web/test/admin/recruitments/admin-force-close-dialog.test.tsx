@@ -5,6 +5,12 @@ import type { AdminJoinLinkStatus, AdminRecruitmentDetail } from '@duing/types';
 
 import { AdminForceCloseDialog } from '@/app/admin/recruitments/_components/AdminForceCloseDialog';
 
+import { describeUnsavedClose } from '../../shared/describeUnsavedClose';
+
+vi.mock('@/app/_lib/useGuardedRouter', () => ({
+  useGuardedRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+}));
+
 function makeJoinLink(overrides: Partial<AdminJoinLinkStatus> = {}): AdminJoinLinkStatus {
   return {
     linkStatus: 'ACTIVE',
@@ -257,5 +263,16 @@ describe('모집 강제 마감 다이얼로그', () => {
       within(screen.getByRole('dialog')).getByRole('button', { name: /강제 마감/ }),
     ).toBeDisabled();
     expect(screen.getByRole('button', { name: '취소' })).toBeDisabled();
+  });
+});
+
+describe('강제 마감 사유', () => {
+  describeUnsavedClose({
+    renderWindow: ({ isPending, onClose, onDone }) => (
+      <AdminForceCloseDialog {...props} isPending={isPending} onConfirm={onDone} onCancel={onClose} />
+    ),
+    inputName: '마감 사유 (선택)',
+    closeButtonName: '취소',
+    submit: (user) => user.click(screen.getByRole('button', { name: '강제 마감' })),
   });
 });

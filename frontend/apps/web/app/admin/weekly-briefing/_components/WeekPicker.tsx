@@ -28,8 +28,8 @@ export function WeekPicker({ weekStart, range, todayIso, onNavigate }: Props) {
   const previousReasonId = useId();
   const nextReasonId = useId();
   return (
-    <div className="no-print flex flex-col items-end gap-1">
-      <div className="flex gap-2">
+    <div className="no-print flex flex-col items-end gap-1 max-md:[@media_screen]:contents">
+      <div className="flex gap-2 max-md:[@media_screen]:contents">
         <WeekButton
           accessibleName={`이전 주 보기, ${screenWeekRange(previousWeek, todayIso, false)}`}
           isUnavailable={isOldest}
@@ -37,7 +37,7 @@ export function WeekPicker({ weekStart, range, todayIso, onNavigate }: Props) {
           onSelect={() => onNavigate(previousWeek)}
         >
           <ChevronLeft size={16} aria-hidden />
-          이전 주
+          <span className="max-md:[@media_screen]:hidden">이전 주</span>
         </WeekButton>
         <WeekButton
           accessibleName={`다음 주 보기, ${screenWeekRange(nextWeek, todayIso, false)}`}
@@ -45,17 +45,17 @@ export function WeekPicker({ weekStart, range, todayIso, onNavigate }: Props) {
           describedBy={isLatest ? nextReasonId : undefined}
           onSelect={() => onNavigate(nextWeek)}
         >
-          다음 주
+          <span className="max-md:[@media_screen]:hidden">다음 주</span>
           <ChevronRight size={16} aria-hidden />
         </WeekButton>
       </div>
       {isLatest ? (
-        <p id={nextReasonId} className="break-keep text-xs text-charcoal-3">
+        <p id={nextReasonId} className="break-keep text-xs text-charcoal-3 max-md:[@media_screen]:col-span-3 max-md:[@media_screen]:text-center">
           {nextWeekUnavailableText(range.currentMonday)}
         </p>
       ) : null}
       {isOldest ? (
-        <p id={previousReasonId} className="break-keep text-xs text-charcoal-3">
+        <p id={previousReasonId} className="break-keep text-xs text-charcoal-3 max-md:[@media_screen]:col-span-3 max-md:[@media_screen]:text-center">
           {OLDEST_WEEK_TEXT}
         </p>
       ) : null}
@@ -85,7 +85,12 @@ function WeekButton({
       onClick={() => {
         if (!isUnavailable) onSelect();
       }}
-      className={cn('btn btn-secondary btn-sm inline-flex min-h-11 items-center gap-1', isUnavailable && 'cursor-not-allowed opacity-50')}
+      className={cn(
+        'btn btn-secondary btn-sm inline-flex min-h-11 items-center gap-1',
+        // 기간이 든 줄(WeeklyReviewSection 격자의 2행 가운데) 양옆 빈 칸에 차례로 놓인다.
+        'max-md:[@media_screen]:row-start-2 max-md:[@media_screen]:w-11 max-md:[@media_screen]:px-0',
+        isUnavailable && 'cursor-not-allowed opacity-50',
+      )}
     >
       {children}
     </button>

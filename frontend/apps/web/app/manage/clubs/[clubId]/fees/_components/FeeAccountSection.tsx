@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState, type RefObject } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 
@@ -15,22 +15,25 @@ import { feeAccountSchema } from '@duing/schemas';
 import type { FeeAccountInput } from '@duing/schemas';
 import { BANKS } from '@duing/types';
 
-import { useBackDismiss } from '@/app/_lib/backDismiss';
 import { cn } from '@/app/_lib/cn';
+import { ConfirmDialog } from '@/app/_components/ConfirmDialog';
 import { useToast } from '@/app/_components/toast/ToastProvider';
 import { bankLabel } from '@/app/_lib/feeLabels';
 import { LoadingGate } from '@/components/loading/LoadingGate';
 import { ButtonSpinner } from '@/components/loading/Spinner';
+import { DialogDescription } from '@/components/ui/dialog';
 
 type FeeAccountSectionProps = {
   clubId: number;
+  /** 계좌 삭제를 보낸 뒤 포커스를 받을 화면 제목. */
+  headingRef?: RefObject<HTMLHeadingElement | null>;
 };
 
 const inputCls =
   'w-full rounded-md border px-4 py-3 text-sm outline-none transition-colors border-field placeholder:text-charcoal-3 focus-visible:border-ink focus-visible:ring-1 focus-visible:ring-ink';
 const errorInputCls = 'border-coral focus-visible:border-coral focus-visible:ring-coral';
 
-export function FeeAccountSection({ clubId }: FeeAccountSectionProps) {
+export function FeeAccountSection({ clubId, headingRef }: FeeAccountSectionProps) {
   const { data: account, isLoading, error } = useClubFeeAccountQuery(clubId);
   // 자동매칭 사용 가능 여부 — 삭제 모달에서 "삭제 시 자동매칭도 해제됨" 경고 노출 판단에 쓴다.
   const { data: matchingStatus } = useClubBankMatchingStatusQuery(clubId);
@@ -97,7 +100,7 @@ export function FeeAccountSection({ clubId }: FeeAccountSectionProps) {
   return (
     <div className="space-y-4">
       {account ? (
-        <div className="rounded-xl border border-line px-4 py-3">
+        <div className="rounded-xl border border-line px-4 py-3 max-md:rounded-lg max-md:border-transparent max-md:bg-card">
           <p className="text-xs font-semibold text-charcoal-3">현재 등록된 계좌</p>
           <p className="mt-1 text-sm font-semibold text-ink">
             {bankLabel(account.bank)} · {account.accountNumber}
@@ -206,6 +209,7 @@ export function FeeAccountSection({ clubId }: FeeAccountSectionProps) {
         <DeleteFeeAccountConfirm
           clubId={clubId}
           bankMatchingActive={bankMatchingActive}
+          headingRef={headingRef}
           onClose={() => setDeleteOpen(false)}
           onDeleted={() => reset({ bank: BANKS[0], accountNumber: '', accountHolder: '' })}
         />
@@ -217,6 +221,7 @@ export function FeeAccountSection({ clubId }: FeeAccountSectionProps) {
 type DeleteFeeAccountConfirmProps = {
   clubId: number;
   bankMatchingActive: boolean;
+  headingRef?: RefObject<HTMLHeadingElement | null>;
   onClose: () => void;
   onDeleted: () => void;
 };
@@ -224,14 +229,17 @@ type DeleteFeeAccountConfirmProps = {
 function DeleteFeeAccountConfirm({
   clubId,
   bankMatchingActive,
+  headingRef,
   onClose,
   onDeleted,
 }: DeleteFeeAccountConfirmProps) {
-  useBackDismiss(true, onClose);
   const deleteAccount = useDeleteFeeAccountMutation(clubId);
   const { addToast } = useToast();
+  // 보낸 뒤 닫히면 누른 버튼은 곧 없어지거나 잠긴다 — 초점을 화면 제목으로 보낸다.
+  const isRequestedRef = useRef(false);
 
   const confirmDelete = () => {
+    isRequestedRef.current = true;
     deleteAccount.mutate(undefined, {
       onSuccess: () => {
         addToast('회비 계좌를 삭제했습니다.');
@@ -248,47 +256,31 @@ function DeleteFeeAccountConfirm({
   };
 
   return (
-    <div className="fixed inset-0 z-[70] grid place-items-center bg-black/40 px-4" role="presentation">
-      <div
-        role="alertdialog"
-        aria-modal="true"
-        aria-label="회비 계좌 삭제 확인"
-        aria-describedby="delete-account-desc"
-        className="w-full max-w-sm rounded-xl bg-paper p-5 shadow-3"
-      >
-        <h2 className="text-base font-bold text-ink">회비 계좌 삭제</h2>
-        {bankMatchingActive ? (
-          <p
-            id="delete-account-desc"
-            className="mt-2 rounded-md border border-coral/30 bg-coral/5 px-3 py-2 text-sm text-coral-deep"
-          >
-            현재 자동매칭이 활성화된 계좌입니다. 삭제하면 자동매칭 계좌 및 동아리 연동이 끊기고 이후 입금 내역
-            자동 조회가 중단됩니다. 재등록을 원하실 경우 총동연(관리자) 문의가 필요합니다. 정말 삭제하시겠습니까?
-          </p>
-        ) : (
-          <p id="delete-account-desc" className="mt-2 text-sm text-charcoal-2">
-            등록된 회비 계좌를 삭제할까요? 동아리원이 더 이상 입금 계좌를 확인할 수 없습니다.
-          </p>
-        )}
-        <div className="mt-4 flex gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={deleteAccount.isPending}
-            className="flex-1 rounded-md border border-line py-2.5 text-sm font-semibold text-charcoal-2 transition-colors hover:bg-graysoft disabled:opacity-50"
-          >
-            취소
-          </button>
-          <button
-            type="button"
-            onClick={confirmDelete}
-            disabled={deleteAccount.isPending}
-            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-md bg-danger py-2.5 text-sm font-semibold text-paper transition-colors hover:bg-danger-hover disabled:opacity-50"
-          >
-            {deleteAccount.isPending && <ButtonSpinner />}삭제
-          </button>
-        </div>
-      </div>
-    </div>
+    <ConfirmDialog
+      open
+      title="회비 계좌 삭제"
+      description={
+        bankMatchingActive
+          ? undefined
+          : '등록된 회비 계좌를 삭제할까요? 동아리원이 더 이상 입금 계좌를 확인할 수 없습니다.'
+      }
+      isPending={deleteAccount.isPending}
+      busyLabel="회비 계좌 삭제 중"
+      onCloseAutoFocus={(event) => {
+        if (!isRequestedRef.current) return;
+        event.preventDefault();
+        headingRef?.current?.focus({ preventScroll: true });
+      }}
+      onConfirm={confirmDelete}
+      onCancel={onClose}
+    >
+      {/* DialogDescription 으로 그려야 창이 열릴 때 이 경고가 창의 설명으로 읽힌다. */}
+      {bankMatchingActive && (
+        <DialogDescription className="rounded-md border border-coral/30 bg-coral/5 px-3 py-2 text-sm text-coral-deep">
+          현재 자동매칭이 활성화된 계좌입니다. 삭제하면 자동매칭 계좌 및 동아리 연동이 끊기고 이후 입금 내역
+          자동 조회가 중단됩니다. 재등록을 원하실 경우 총동연(관리자) 문의가 필요합니다. 정말 삭제하시겠습니까?
+        </DialogDescription>
+      )}
+    </ConfirmDialog>
   );
 }

@@ -89,7 +89,7 @@ type PendingJump = {
 // 레일이 보이고 열기 버튼(lg:hidden)이 숨는 폭 — Tailwind lg.
 const DESKTOP_QUERY = '(min-width: 1024px)';
 
-// matchMedia 가 없는 환경(jsdom 등)은 폭 전환을 보지 않는다(useIsMobileExplore 전례).
+// matchMedia 가 없는 환경(jsdom 등)은 폭 전환을 보지 않는다(useIsBelowMd 전례).
 const isDesktopViewport = () => typeof window.matchMedia === 'function' && window.matchMedia(DESKTOP_QUERY).matches;
 
 function StatusMark({ status }: StatusMarkProps) {
@@ -155,7 +155,7 @@ function ItemNavList({ items, statusLabels, onSelect, className }: ItemNavListPr
             )}
           >
             <StatusMark status={item.status} />
-            <span className="min-w-0 flex-1 truncate">{item.label}</span>
+            <span className="line-clamp-2 min-w-0 flex-1 break-keep [overflow-wrap:anywhere]">{item.label}</span>
             <span className="sr-only">
               , {statusLabels[item.status]}
               {item.trailing ? ', ' : ''}

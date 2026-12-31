@@ -178,7 +178,7 @@ describe('FeeAccountSection', () => {
     render(<FeeAccountSection clubId={1} />);
 
     await user.click(screen.getByRole('button', { name: '삭제' }));
-    const dialog = await screen.findByRole('alertdialog', { name: '회비 계좌 삭제 확인' });
+    const dialog = await screen.findByRole('dialog', { name: '회비 계좌 삭제' });
     await user.click(within(dialog).getByRole('button', { name: '삭제' }));
 
     await waitFor(() => expect(mockDeleteMutate).toHaveBeenCalled());
@@ -191,7 +191,7 @@ describe('FeeAccountSection', () => {
     render(<FeeAccountSection clubId={1} />);
 
     await user.click(screen.getByRole('button', { name: '삭제' }));
-    const dialog = await screen.findByRole('alertdialog', { name: '회비 계좌 삭제 확인' });
+    const dialog = await screen.findByRole('dialog', { name: '회비 계좌 삭제' });
 
     expect(within(dialog).getByText(/자동매칭이 활성화된 계좌입니다/)).toBeInTheDocument();
     expect(within(dialog).getByText(/자동매칭 계좌 및 동아리 연동이 끊기고/)).toBeInTheDocument();
@@ -205,7 +205,7 @@ describe('FeeAccountSection', () => {
     render(<FeeAccountSection clubId={1} />);
 
     await user.click(screen.getByRole('button', { name: '삭제' }));
-    const dialog = await screen.findByRole('alertdialog', { name: '회비 계좌 삭제 확인' });
+    const dialog = await screen.findByRole('dialog', { name: '회비 계좌 삭제' });
 
     expect(within(dialog).queryByText(/자동매칭이 활성화된 계좌입니다/)).not.toBeInTheDocument();
     expect(within(dialog).getByText(/동아리원이 더 이상 입금 계좌를 확인할 수 없습니다/)).toBeInTheDocument();
@@ -218,7 +218,7 @@ describe('FeeAccountSection', () => {
     render(<FeeAccountSection clubId={1} />);
 
     await user.click(screen.getByRole('button', { name: '삭제' }));
-    const dialog = await screen.findByRole('alertdialog', { name: '회비 계좌 삭제 확인' });
+    const dialog = await screen.findByRole('dialog', { name: '회비 계좌 삭제' });
 
     expect(within(dialog).queryByText(/자동매칭이 활성화된 계좌입니다/)).not.toBeInTheDocument();
     expect(within(dialog).getByText(/동아리원이 더 이상 입금 계좌를 확인할 수 없습니다/)).toBeInTheDocument();
@@ -234,7 +234,7 @@ describe('FeeAccountSection', () => {
     render(<FeeAccountSection clubId={1} />);
 
     await user.click(screen.getByRole('button', { name: '삭제' }));
-    const dialog = await screen.findByRole('alertdialog', { name: '회비 계좌 삭제 확인' });
+    const dialog = await screen.findByRole('dialog', { name: '회비 계좌 삭제' });
 
     expect(within(dialog).queryByText(/자동매칭이 활성화된 계좌입니다/)).not.toBeInTheDocument();
     expect(within(dialog).getByText(/동아리원이 더 이상 입금 계좌를 확인할 수 없습니다/)).toBeInTheDocument();

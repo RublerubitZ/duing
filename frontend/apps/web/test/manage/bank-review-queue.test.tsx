@@ -221,7 +221,7 @@ describe('BankReviewQueue', () => {
     render(<BankReviewQueue clubId={1} />);
 
     await user.click(screen.getByRole('button', { name: '무시' }));
-    const dialog = await screen.findByRole('alertdialog', { name: '거래 무시 확인' });
+    const dialog = await screen.findByRole('dialog', { name: '거래 무시' });
     expect(dialog).toHaveAccessibleDescription(/되돌릴 수 없습니다/);
     await user.click(within(dialog).getByRole('button', { name: '무시' }));
 
@@ -337,7 +337,7 @@ describe('BankReviewQueue', () => {
     render(<BankReviewQueue clubId={1} />);
 
     await user.click(screen.getByRole('button', { name: '매칭취소' }));
-    const dialog = await screen.findByRole('alertdialog', { name: '매칭 취소 확인' });
+    const dialog = await screen.findByRole('dialog', { name: '매칭 취소' });
     await user.click(within(dialog).getByRole('button', { name: '매칭 취소' }));
 
     await waitFor(() => expect(mockUnmatchMutate).toHaveBeenCalled());
@@ -368,7 +368,7 @@ describe('BankReviewQueue', () => {
     expect(screen.getByText(/입금시각 2026\.06\.12 07:00/)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: '매칭취소' }));
-    const dialog = await screen.findByRole('alertdialog', { name: '매칭 취소 확인' });
+    const dialog = await screen.findByRole('dialog', { name: '매칭 취소' });
     await user.click(within(dialog).getByRole('button', { name: '매칭 취소' }));
 
     await waitFor(() => expect(mockUnmatchMutate).toHaveBeenCalled());
@@ -484,7 +484,7 @@ describe('BankReviewQueue', () => {
     render(<BankReviewQueue clubId={1} />);
 
     await user.click(screen.getByRole('button', { name: '무시' }));
-    const dialog = await screen.findByRole('alertdialog', { name: '거래 무시 확인' });
+    const dialog = await screen.findByRole('dialog', { name: '거래 무시' });
     await user.click(within(dialog).getByRole('button', { name: '무시' }));
 
     await waitFor(() =>

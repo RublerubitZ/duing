@@ -32,11 +32,19 @@ const WEEK_MS = 7 * 86_400_000;
 const BRIEFING_PATH = '/admin/weekly-briefing';
 const PRINTED_AT_FORMAT = kstDateTimeFormatter({ year: 'numeric', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
+type MobileSection = 'review' | 'this-week';
+const MOBILE_SECTIONS: ReadonlyArray<{ value: MobileSection; label: string }> = [
+  { value: 'review', label: '한 주 돌아보기' },
+  { value: 'this-week', label: '이번 주 챙길 것' },
+];
+// A4 폭도 768px 보다 좁아 max-md 는 인쇄에도 걸린다 — 이 화면의 모바일 모양은 모두 화면(screen)에만 건다.
+const HIDDEN_ON_MOBILE_SCREEN_CLASS = 'max-md:[@media_screen]:hidden';
+
 /** 총동연 주간 브리핑 — 지난주에 접수·처리한 일(주 단위로 넘겨 봄·인쇄). */
 export function AdminWeeklyBriefingPage() {
   const hydrated = useHydrated();
   return (
-    <main className="mx-auto max-w-5xl px-4 py-10 print:max-w-none print:px-0 print:py-0">
+    <main className="mx-auto max-w-5xl px-4 py-10 max-md:[@media_screen]:flex max-md:[@media_screen]:flex-col print:max-w-none print:px-0 print:py-0">
       {/* 기본 주·버튼 상태는 '오늘'에서 계산한다 — 서버 HTML 과 기기 시계가 서로 다른 주를 그리지 않게 하이드레이션 뒤에 그린다. */}
       {hydrated ? <WeeklyBriefingContent /> : <LoadingGate className="min-h-0 py-16" label="주간 브리핑 불러오는 중" />}
     </main>
@@ -90,6 +98,9 @@ function WeeklyBriefingContent() {
   useEffect(() => {
     if (isAwaitingStepBack) setClockSteppedBack(true);
   }, [isAwaitingStepBack]);
+
+  // 모바일에서 보는 구역 — 인쇄에는 두 구역이 모두 나가야 해 둘 다 그려 두고 화면에서만 하나를 감춘다. 주소 정리가 week 만 남기므로 주소에 싣지 않는다.
+  const [mobileSection, setMobileSection] = useState<MobileSection>('review');
 
   const [printedAt, setPrintedAt] = useState(() => new Date());
   const { currentMonday } = range;
@@ -158,12 +169,13 @@ function WeeklyBriefingContent() {
 
   return (
     <>
-      <header className="mb-6 flex flex-wrap items-start justify-between gap-3 print:hidden">
-        <div className="min-w-0">
+      {/* 모바일 화면에서는 제목이 상단바에 있고 인쇄 버튼만 맨 아래로 내린다. */}
+      <header className="mb-6 flex flex-wrap items-start justify-between gap-3 max-md:[@media_screen]:order-last max-md:[@media_screen]:mb-0 max-md:[@media_screen]:mt-4 print:hidden">
+        <div className="min-w-0 max-md:sr-only">
           <h1 className="text-2xl font-bold text-ink">주간 브리핑</h1>
           <p className="mt-1 break-keep text-sm text-charcoal-2">지난주에 접수·처리한 일과 이번 주 일정을 모았어요.</p>
         </div>
-        <div className="no-print flex flex-col items-end gap-1">
+        <div className="no-print flex flex-col items-end gap-1 max-md:[@media_screen]:w-full max-md:[@media_screen]:items-stretch">
           <button
             type="button"
             aria-disabled={isPrintPending || undefined}
@@ -174,7 +186,7 @@ function WeeklyBriefingContent() {
           >
             {isPrintPending ? '불러오는 중' : '인쇄'}
           </button>
-          <p className="text-xs text-charcoal-3">인쇄 창에서 PDF로 저장할 수 있어요</p>
+          <p className="text-xs text-charcoal-3 max-md:[@media_screen]:text-center">인쇄 창에서 PDF로 저장할 수 있어요</p>
         </div>
       </header>
       <div className="mb-4 hidden print:block">
@@ -187,36 +199,58 @@ function WeeklyBriefingContent() {
         // 인쇄에도 남긴다 — 열어 둔 탭을 새 주에 그대로 인쇄하면 보던 주가 지난주가 아니게 된 것을 종이에도 적는다.
         <p className="mb-4 break-keep rounded-md bg-graysoft px-3 py-2 text-sm text-charcoal-2">{newWeekStartedText(range.latestWeek, todayIso)}</p>
       ) : null}
-      <nav aria-label="바로가기" className="no-print mb-4 flex flex-wrap gap-2">
+      <nav aria-label="바로가기" className="no-print mb-4 flex flex-wrap gap-2 max-md:[@media_screen]:hidden">
         <a href="#weekly-review" className="btn btn-ghost btn-sm min-h-11">한 주 돌아보기</a>
         <a href="#this-week" className="btn btn-ghost btn-sm min-h-11">이번 주 챙길 것</a>
       </nav>
-      <WeeklyReviewSection
-        weekStart={weekStart}
-        range={range}
-        todayIso={todayIso}
-        notice={notice}
-        briefing={isAwaitingStepBack ? undefined : briefingQuery.data}
-        isLoading={isReviewLoading}
-        onRetry={() => void briefingQuery.refetch()}
-        previous={isPreviousEnabled ? (previousQuery.data ?? null) : null}
-        isPreviousSettled={isPreviousSettled}
-        // 받아 둔 전 주가 있으면 다시 받기에 실패해도 그 비교를 그대로 쓴다(끝난 주 숫자) — 알림은 비교를 정말 뺄 때만.
-        isPreviousFailed={isPreviousEnabled && previousQuery.isError && previousQuery.data === undefined}
-        onRetryPrevious={() => void previousQuery.refetch()}
-        onNavigate={goToWeek}
-      />
-      <ThisWeekSection
-        isLatestWeek={isLatestWeek}
-        latestWeek={range.latestWeek}
-        currentMonday={range.currentMonday}
-        todayIso={todayIso}
-        onBackToLatest={() => {
-          goToWeek(range.latestWeek);
-          // 누른 버튼이 둘째 구역과 함께 사라진다 — 화면을 다시 읽기 시작할 첫 구역 제목으로 포커스를 옮긴다.
-          document.getElementById('weekly-review-heading')?.focus();
-        }}
-      />
+      <div role="group" aria-label="볼 구역" className="no-print mb-4 hidden grid-cols-2 rounded-md bg-sage-mist p-1 max-md:[@media_screen]:grid">
+        {MOBILE_SECTIONS.map((section) => (
+          <button
+            key={section.value}
+            type="button"
+            aria-pressed={mobileSection === section.value}
+            onClick={() => setMobileSection(section.value)}
+            className={cn(
+              'min-h-11 rounded-[10px] px-2 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink',
+              mobileSection === section.value ? 'bg-paper text-ink forced-colors:border' : 'text-charcoal-2',
+            )}
+          >
+            {section.label}
+          </button>
+        ))}
+      </div>
+      <div className={cn(mobileSection !== 'review' && HIDDEN_ON_MOBILE_SCREEN_CLASS)}>
+        <WeeklyReviewSection
+          weekStart={weekStart}
+          range={range}
+          todayIso={todayIso}
+          notice={notice}
+          briefing={isAwaitingStepBack ? undefined : briefingQuery.data}
+          isLoading={isReviewLoading}
+          onRetry={() => void briefingQuery.refetch()}
+          previous={isPreviousEnabled ? (previousQuery.data ?? null) : null}
+          isPreviousSettled={isPreviousSettled}
+          // 받아 둔 전 주가 있으면 다시 받기에 실패해도 그 비교를 그대로 쓴다(끝난 주 숫자) — 알림은 비교를 정말 뺄 때만.
+          isPreviousFailed={isPreviousEnabled && previousQuery.isError && previousQuery.data === undefined}
+          onRetryPrevious={() => void previousQuery.refetch()}
+          onNavigate={goToWeek}
+        />
+      </div>
+      <div className={cn(mobileSection !== 'this-week' && HIDDEN_ON_MOBILE_SCREEN_CLASS)}>
+        <ThisWeekSection
+          isLatestWeek={isLatestWeek}
+          latestWeek={range.latestWeek}
+          currentMonday={range.currentMonday}
+          todayIso={todayIso}
+          onBackToLatest={() => {
+            goToWeek(range.latestWeek);
+            // 모바일에서 감춰 둔 첫 구역을 먼저 그린다 — 감춘 제목은 포커스를 받지 못한다.
+            flushSync(() => setMobileSection('review'));
+            // 누른 버튼이 둘째 구역과 함께 사라진다 — 화면을 다시 읽기 시작할 첫 구역 제목으로 포커스를 옮긴다.
+            document.getElementById('weekly-review-heading')?.focus();
+          }}
+        />
+      </div>
     </>
   );
 }

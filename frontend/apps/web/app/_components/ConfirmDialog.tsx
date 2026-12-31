@@ -44,6 +44,11 @@ type Props = {
   /** 추가 단계를 아직 통과하지 못한 상태 — 확인 버튼만 잠근다(취소는 열어둔다). */
   confirmDisabled?: boolean;
   /**
+   * 열릴 때 첫 포커스를 어디에 둘지 소비처가 정한다(DialogContent 로 그대로 넘긴다) — preventDefault 하면 기본(창 안 첫 입력칸·버튼)을 건너뛴다.
+   * children 에 입력칸이 있어 모바일에서 키보드가 곧바로 올라오는 소비처용. 넘기지 않으면 지금 동작 그대로다.
+   */
+  onOpenAutoFocus?: (event: Event) => void;
+  /**
    * 닫힐 때 포커스를 어디로 보낼지 소비처가 정한다(DialogContent 로 그대로 넘긴다) — preventDefault 하면 기본 복귀(열기 직전 자리)를 건너뛴다.
    * 복귀 자리가 닫히는 사이 비활성이 되는 소비처용. 넘기지 않으면 지금 동작 그대로다.
    */
@@ -68,6 +73,7 @@ export function ConfirmDialog({
   errorMessage = null,
   children,
   confirmDisabled = false,
+  onOpenAutoFocus,
   onCloseAutoFocus,
   onConfirm,
   onCancel,
@@ -80,8 +86,11 @@ export function ConfirmDialog({
       }}
     >
       <DialogContent
-        className="max-w-sm"
+        className="w-[calc(100%-2rem)] max-w-sm"
         busy={isPending}
+        // 토스트가 창 위로 비켜 뜬다 — 시트 위에 뜬 확인 창의 버튼을 덮지 않게(시트의 같은 표시와 짝이다).
+        data-bottom-bar=""
+        onOpenAutoFocus={onOpenAutoFocus}
         onCloseAutoFocus={onCloseAutoFocus}
       >
         <DialogHeader>
@@ -101,7 +110,7 @@ export function ConfirmDialog({
         {children}
 
         <DialogFooter>
-          <button type="button" onClick={onCancel} disabled={isPending} className="btn btn-ghost btn-sm">
+          <button type="button" onClick={onCancel} disabled={isPending} className="btn btn-ghost btn-sm max-md:min-h-11">
             {cancelLabel}
           </button>
           <button
@@ -110,8 +119,8 @@ export function ConfirmDialog({
             disabled={isPending || confirmDisabled}
             className={
               confirmVariant === 'primary'
-                ? 'btn btn-sm btn-primary disabled:opacity-50'
-                : 'btn btn-sm btn-danger disabled:opacity-50'
+                ? 'btn btn-sm btn-primary disabled:opacity-50 max-md:min-h-11'
+                : 'btn btn-sm btn-danger disabled:opacity-50 max-md:min-h-11'
             }
           >
             {isPending && <ButtonSpinner />}

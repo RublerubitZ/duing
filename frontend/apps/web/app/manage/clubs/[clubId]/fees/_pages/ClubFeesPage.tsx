@@ -32,21 +32,21 @@ export function ClubFeesPage({ clubId, initialTab = 'policy', initialBillStatus 
   const [activeTab, setActiveTab] = useState<FeeTab>(initialTab);
   const [isCreateOpen, setCreateOpen] = useState(false);
   const [isGenerateOpen, setGenerateOpen] = useState(false);
-  // 청구·장부 탭 안에는 제목이 없다 — 목록 다시 시도가 성공해 누른 버튼이 사라지면 가장 가까운 제목인 화면 제목으로 포커스를 옮긴다(#1776).
+  // 정책·청구·계좌·장부 탭 안에는 제목이 없다 — 목록 다시 시도가 성공하거나(#1776) 확인 창이 요청을 보내 누른 버튼이 사라지면 가장 가까운 제목인 화면 제목으로 포커스를 옮긴다.
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6 px-6 py-10">
+    <div className="mx-auto max-w-3xl space-y-6 px-6 py-10 max-md:space-y-4 max-md:px-4 max-md:pb-8 max-md:!pt-2">
       <header>
-        <h1 ref={headingRef} tabIndex={-1} className="text-xl font-bold outline-none">
+        <h1 ref={headingRef} tabIndex={-1} className="text-xl font-bold outline-none max-md:sr-only">
           회비 관리
         </h1>
-        <p className="mt-1 text-sm text-charcoal-2">
+        <p className="mt-1 text-sm text-charcoal-2 max-md:hidden">
           회비 정책을 만들고, 부원에게 청구서를 발행해요.
         </p>
       </header>
 
-      <div role="tablist" aria-label="회비 관리 탭" className="flex gap-1">
+      <div role="tablist" aria-label="회비 관리 탭" className="flex gap-1 max-md:!mt-0 max-md:gap-0 max-md:border-b max-md:border-line">
         {FEE_TABS.map((tab) => (
           <button
             key={tab.id}
@@ -57,7 +57,7 @@ export function ClubFeesPage({ clubId, initialTab = 'policy', initialBillStatus 
             aria-controls={`fee-panel-${tab.id}`}
             onClick={() => setActiveTab(tab.id)}
             className={cn(
-              'border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors',
+              'border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors max-md:-mb-px max-md:min-h-11 max-md:flex-1 max-md:px-0',
               activeTab === tab.id
                 ? 'border-ink text-ink'
                 : 'border-transparent text-charcoal-3 hover:text-charcoal-2',
@@ -79,13 +79,13 @@ export function ClubFeesPage({ clubId, initialTab = 'policy', initialBillStatus 
             <button
               type="button"
               onClick={() => setCreateOpen(true)}
-              className="rounded-md bg-ink px-4 py-2 text-sm font-semibold text-paper transition-colors hover:bg-ink-deep"
+              className="rounded-md bg-ink px-4 py-2 text-sm font-semibold text-paper transition-colors hover:bg-ink-deep max-md:min-h-11"
             >
               정책 추가
             </button>
           </div>
 
-          <PolicyList clubId={clubId} />
+          <PolicyList clubId={clubId} headingRef={headingRef} />
 
           {isCreateOpen && (
             <CreatePolicyDialog clubId={clubId} onClose={() => setCreateOpen(false)} />
@@ -106,7 +106,7 @@ export function ClubFeesPage({ clubId, initialTab = 'policy', initialBillStatus 
             <button
               type="button"
               onClick={() => setGenerateOpen(true)}
-              className="rounded-md bg-ink px-4 py-2 text-sm font-semibold text-paper transition-colors hover:bg-ink-deep"
+              className="rounded-md bg-ink px-4 py-2 text-sm font-semibold text-paper transition-colors hover:bg-ink-deep max-md:min-h-11"
             >
               청구 발행
             </button>
@@ -127,7 +127,7 @@ export function ClubFeesPage({ clubId, initialTab = 'policy', initialBillStatus 
           aria-labelledby="fee-tab-account"
           className="space-y-4"
         >
-          <FeeAccountSection clubId={clubId} />
+          <FeeAccountSection clubId={clubId} headingRef={headingRef} />
         </section>
       )}
 
@@ -225,7 +225,7 @@ function BankTabPanel({ clubId }: BankTabPanelProps) {
         <button
           type="button"
           onClick={() => setSyncOpen(true)}
-          className="rounded-md bg-ink px-4 py-2 text-sm font-semibold text-paper transition-colors hover:bg-ink-deep"
+          className="rounded-md bg-ink px-4 py-2 text-sm font-semibold text-paper transition-colors hover:bg-ink-deep max-md:min-h-11"
         >
           거래내역 동기화
         </button>

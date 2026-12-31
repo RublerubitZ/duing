@@ -89,6 +89,7 @@ public interface AdminUserApi {
                     + "자기 자신의 역할은 바꿀 수 없고(400 SELF_ROLE_CHANGE_NOT_ALLOWED), "
                     + "이용 정지된 계정은 관리자로 지정할 수 없다(400 SUSPENDED_ADMIN_GRANT_NOT_ALLOWED). "
                     + "역할이 바뀌면 대상의 token_version 을 올리고 모든 세션을 폐기해 재로그인시키며, 감사 로그를 남긴다. "
+                    + "관리자로 지정하면 대상의 카카오 로그인 연결을 해제한다. "
                     + "현재 역할과 같으면 아무 동작도 하지 않고 204 를 반환한다(감사 로그도 남기지 않는다).")
     @PatchMapping("/admin/users/{userId}/role")
     ResponseEntity<ApiResponse<Void>> changeUserRole(

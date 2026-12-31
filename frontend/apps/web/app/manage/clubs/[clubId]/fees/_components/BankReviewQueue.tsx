@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 
 import { ApiError } from '@duing/api';
 import {
@@ -12,15 +12,14 @@ import {
 } from '@duing/hooks';
 import type { BankTransaction, MatchCandidate, MatchStatus } from '@duing/types';
 
+import { ConfirmDialog } from '@/app/_components/ConfirmDialog';
 import { useToast } from '@/app/_components/toast/ToastProvider';
 
-import { useBackDismiss } from '@/app/_lib/backDismiss';
 import { cn } from '@/app/_lib/cn';
 import { formatWon } from '@/app/_lib/feeLabels';
 
 import { ManualMatchDialog } from './ManualMatchDialog';
 import { LoadingGate } from '@/components/loading/LoadingGate';
-import { ButtonSpinner } from '@/components/loading/Spinner';
 import { Pagination } from '@/components/Pagination';
 import { scrollToPaginatedListStart } from '@/app/_lib/paginationScroll';
 
@@ -69,8 +68,8 @@ export function BankReviewQueue({ clubId }: BankReviewQueueProps) {
             청구에 이미 &lsquo;납부 기록&rsquo;을 남긴 입금이면 승인·매칭하지 말고 &lsquo;무시&rsquo;를 눌러 주세요. 승인·매칭하면 다른 청구까지 납부 처리될 수 있어요.
           </p>
         }
-        renderTransaction={(transaction) => (
-          <PendingTransactionCard key={transaction.id} clubId={clubId} transaction={transaction} />
+        renderTransaction={(transaction, headingRef) => (
+          <PendingTransactionCard key={transaction.id} clubId={clubId} transaction={transaction} headingRef={headingRef} />
         )}
       />
       <TransactionSection
@@ -78,8 +77,8 @@ export function BankReviewQueue({ clubId }: BankReviewQueueProps) {
         status={MATCHED_STATUSES}
         title="매칭 내역"
         emptyMessage="매칭된 거래가 없습니다."
-        renderTransaction={(transaction) => (
-          <MatchedTransactionRow key={transaction.id} clubId={clubId} transaction={transaction} />
+        renderTransaction={(transaction, headingRef) => (
+          <MatchedTransactionRow key={transaction.id} clubId={clubId} transaction={transaction} headingRef={headingRef} />
         )}
       />
     </div>
@@ -92,11 +91,12 @@ type TransactionSectionProps = {
   title: string;
   emptyMessage: string;
   notice?: ReactNode;
-  renderTransaction: (transaction: BankTransaction) => ReactNode;
+  renderTransaction: (transaction: BankTransaction, headingRef: RefObject<HTMLHeadingElement | null>) => ReactNode;
 };
 
 function TransactionSection({ clubId, status, title, emptyMessage, notice, renderTransaction }: TransactionSectionProps) {
   const [page, setPage] = useState(0);
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const {
     data: transactionPage,
     isError,
@@ -116,7 +116,9 @@ function TransactionSection({ clubId, status, title, emptyMessage, notice, rende
 
   return (
     <section data-pagination-anchor="" className="space-y-3 scroll-mt-16 md:scroll-mt-6">
-      <h2 className="text-sm font-bold text-ink">{title}</h2>
+      <h2 ref={headingRef} tabIndex={-1} className="text-sm font-bold text-ink outline-none">
+        {title}
+      </h2>
       {/* 다시 받기만 실패했으면 받아 둔 목록을 둔다 — 열려 있던 확인 창이 함께 사라지지 않게. */}
       {isError && isEmpty ? (
         <>
@@ -130,7 +132,7 @@ function TransactionSection({ clubId, status, title, emptyMessage, notice, rende
                   setPage(0);
                   scrollToPaginatedListStart(event.currentTarget);
                 }}
-                className="rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:bg-graysoft"
+                className="rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:bg-graysoft max-md:min-h-11 max-md:px-4"
               >
                 첫 페이지로
               </button>
@@ -148,7 +150,7 @@ function TransactionSection({ clubId, status, title, emptyMessage, notice, rende
       ) : (
         <>
           {notice}
-          <ul className="space-y-3">{transactionPage.content.map(renderTransaction)}</ul>
+          <ul className="space-y-3">{transactionPage.content.map((transaction) => renderTransaction(transaction, headingRef))}</ul>
           <Pagination
             page={page}
             totalPages={transactionPage.totalPages}
@@ -156,7 +158,8 @@ function TransactionSection({ clubId, status, title, emptyMessage, notice, rende
             ariaLabel={`${title} 페이지`}
             totalElements={transactionPage.totalElements}
             pageSize={transactionPage.size}
-            className="flex-wrap"
+            // 모바일은 범위 표기를 한 줄로 올린다 — 한 줄에 두면 '다음'만 아랫줄로 내려간다.
+            className="flex-wrap max-md:[&>button]:min-h-11 max-md:[&>span]:mr-0 max-md:[&>span]:w-full max-md:[&>span]:text-center"
           />
         </>
       )}
@@ -178,9 +181,11 @@ function QueryErrorCard() {
 type PendingTransactionCardProps = {
   clubId: number;
   transaction: BankTransaction;
+  /** 요청을 보낸 뒤 포커스를 받을 구역 제목. */
+  headingRef: RefObject<HTMLHeadingElement | null>;
 };
 
-function PendingTransactionCard({ clubId, transaction }: PendingTransactionCardProps) {
+function PendingTransactionCard({ clubId, transaction, headingRef }: PendingTransactionCardProps) {
   const approveMatch = useApproveMatchMutation(clubId);
   const ignoreTransaction = useIgnoreTransactionMutation(clubId);
   const { addToast } = useToast();
@@ -202,10 +207,10 @@ function PendingTransactionCard({ clubId, transaction }: PendingTransactionCardP
   const isPending = approveMatch.isPending || ignoreTransaction.isPending;
 
   return (
-    <li className="rounded-xl border border-line px-4 py-3">
-      <div className="flex items-start justify-between gap-4">
+    <li className="rounded-xl border border-line px-4 py-3 max-md:rounded-lg max-md:border-transparent max-md:bg-card">
+      <div className="flex items-start justify-between gap-4 max-md:flex-col max-md:items-stretch max-md:gap-3">
         <div className="min-w-0">
-          <p className="text-sm font-bold text-ink">{formatWon(transaction.amount)}</p>
+          <p className="text-sm font-bold text-ink max-md:text-lg">{formatWon(transaction.amount)}</p>
           <p className="mt-0.5 text-xs text-charcoal-3">
             입금시각 {formatDateTimeKst(transaction.transactionAt)}
             {transaction.counterparty && ` · ${transaction.counterparty}`}
@@ -216,7 +221,7 @@ function PendingTransactionCard({ clubId, transaction }: PendingTransactionCardP
             type="button"
             onClick={() => setManualMatchOpen(true)}
             disabled={isPending}
-            className="rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:bg-graysoft disabled:opacity-50"
+            className="rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:bg-graysoft disabled:opacity-50 max-md:min-h-11 max-md:flex-1 max-md:text-sm"
           >
             부원 선택 후 매칭
           </button>
@@ -224,7 +229,7 @@ function PendingTransactionCard({ clubId, transaction }: PendingTransactionCardP
             type="button"
             onClick={() => setIgnoreOpen(true)}
             disabled={isPending}
-            className="rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-charcoal-2 transition-colors hover:bg-graysoft disabled:opacity-50"
+            className="rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-charcoal-2 transition-colors hover:bg-graysoft disabled:opacity-50 max-md:min-h-11 max-md:px-5 max-md:text-sm"
           >
             무시
           </button>
@@ -252,7 +257,7 @@ function PendingTransactionCard({ clubId, transaction }: PendingTransactionCardP
                 type="button"
                 onClick={() => approve(candidate)}
                 disabled={isPending}
-                className="shrink-0 rounded-md bg-ink px-3 py-1.5 text-xs font-semibold text-paper transition-colors hover:bg-ink-deep disabled:opacity-50"
+                className="shrink-0 rounded-md bg-ink px-3 py-1.5 text-xs font-semibold text-paper transition-colors hover:bg-ink-deep disabled:opacity-50 max-md:min-h-11 max-md:px-4 max-md:text-sm"
               >
                 승인
               </button>
@@ -269,6 +274,7 @@ function PendingTransactionCard({ clubId, transaction }: PendingTransactionCardP
         <IgnoreTransactionConfirm
           transaction={transaction}
           mutation={ignoreTransaction}
+          headingRef={headingRef}
           onClose={() => setIgnoreOpen(false)}
         />
       )}
@@ -289,19 +295,22 @@ function PendingTransactionCard({ clubId, transaction }: PendingTransactionCardP
 type IgnoreTransactionConfirmProps = {
   transaction: BankTransaction;
   mutation: ReturnType<typeof useIgnoreTransactionMutation>;
+  headingRef: RefObject<HTMLHeadingElement | null>;
   onClose: () => void;
 };
 
 function IgnoreTransactionConfirm({
   transaction,
   mutation,
+  headingRef,
   onClose,
 }: IgnoreTransactionConfirmProps) {
-  useBackDismiss(true, onClose);
   const { addToast } = useToast();
-  const descriptionId = useId();
+  // 보낸 뒤 닫히면 누른 버튼은 곧 없어지거나 잠긴다 — 초점을 구역 제목으로 보낸다.
+  const isRequestedRef = useRef(false);
 
   const confirmIgnore = () => {
+    isRequestedRef.current = true;
     mutation.mutate(transaction.id, {
       onSuccess: () => {
         addToast('거래를 무시 처리했습니다.');
@@ -315,52 +324,42 @@ function IgnoreTransactionConfirm({
   };
 
   return (
-    <div className="fixed inset-0 z-[70] grid place-items-center bg-black/40 px-4" role="presentation">
-      <div
-        role="alertdialog"
-        aria-modal="true"
-        aria-label="거래 무시 확인"
-        aria-describedby={descriptionId}
-        className="w-full max-w-sm rounded-xl bg-paper p-5 shadow-3"
-      >
-        <h2 className="text-base font-bold text-ink">거래 무시</h2>
-        <p id={descriptionId} className="mt-2 break-keep text-sm text-charcoal-2">
+    <ConfirmDialog
+      open
+      title="거래 무시"
+      description={
+        <>
           <span className="font-medium text-ink">{formatWon(transaction.amount)}</span> 입금 거래를
           무시할까요? 무시한 거래는 검토 대기에서 사라지고 되돌릴 수 없습니다.
-        </p>
-        <div className="mt-4 flex gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={mutation.isPending}
-            className="flex-1 rounded-md border border-line py-2.5 text-sm font-semibold text-charcoal-2 transition-colors hover:bg-graysoft disabled:opacity-50"
-          >
-            취소
-          </button>
-          <button
-            type="button"
-            onClick={confirmIgnore}
-            disabled={mutation.isPending}
-            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-md bg-danger py-2.5 text-sm font-semibold text-paper transition-colors hover:bg-danger-hover disabled:opacity-50"
-          >
-            {mutation.isPending && <ButtonSpinner />}무시
-          </button>
-        </div>
-      </div>
-    </div>
+        </>
+      }
+      confirmLabel="무시"
+      isPending={mutation.isPending}
+      busyLabel="거래 무시 중"
+      onCloseAutoFocus={(event) => {
+        if (!isRequestedRef.current) return;
+        event.preventDefault();
+        headingRef.current?.focus({ preventScroll: true });
+      }}
+      onConfirm={confirmIgnore}
+      onCancel={onClose}
+    />
   );
 }
 
 type MatchedTransactionRowProps = {
   clubId: number;
   transaction: BankTransaction;
+  /** 요청을 보낸 뒤 포커스를 받을 구역 제목. */
+  headingRef: RefObject<HTMLHeadingElement | null>;
 };
 
-function MatchedTransactionRow({ clubId, transaction }: MatchedTransactionRowProps) {
+function MatchedTransactionRow({ clubId, transaction, headingRef }: MatchedTransactionRowProps) {
   const unmatchTransaction = useUnmatchTransactionMutation(clubId);
   const { addToast } = useToast();
   const [isUnmatchOpen, setUnmatchOpen] = useState(false);
-  useBackDismiss(isUnmatchOpen, () => setUnmatchOpen(false));
+  // 보낸 뒤 닫히면 누른 버튼은 곧 없어지거나 잠긴다 — 초점을 구역 제목으로 보낸다.
+  const isRequestedRef = useRef(false);
 
   const hasCounterparty = Boolean(transaction.counterparty);
   const isMismatch = hasNameMismatch(transaction.counterparty, transaction.matchedMemberName);
@@ -368,8 +367,8 @@ function MatchedTransactionRow({ clubId, transaction }: MatchedTransactionRowPro
   return (
     <li
       className={cn(
-        'flex items-center justify-between gap-4 rounded-xl border px-4 py-3',
-        isMismatch ? 'border-coral/40 bg-coral/5' : 'border-line',
+        'flex items-center justify-between gap-4 rounded-xl border px-4 py-3 max-md:rounded-lg',
+        isMismatch ? 'border-coral/40 bg-coral/5' : 'border-line max-md:border-transparent max-md:bg-card',
       )}
     >
       <div className="min-w-0">
@@ -382,7 +381,7 @@ function MatchedTransactionRow({ clubId, transaction }: MatchedTransactionRowPro
             <span className="text-xs font-medium text-charcoal-3">자동</span>
           )}
         </p>
-        <p className="mt-0.5 truncate text-xs text-charcoal-2">
+        <p className="mt-0.5 truncate text-xs text-charcoal-2 max-md:whitespace-normal max-md:break-keep max-md:[overflow-wrap:anywhere]">
           {hasCounterparty
             ? `입금자 ${transaction.counterparty} → 매칭 ${transaction.matchedMemberName ?? '—'}`
             : `매칭 ${transaction.matchedMemberName ?? '—'}`}
@@ -401,60 +400,48 @@ function MatchedTransactionRow({ clubId, transaction }: MatchedTransactionRowPro
         type="button"
         onClick={() => setUnmatchOpen(true)}
         disabled={unmatchTransaction.isPending}
-        className="shrink-0 rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-danger transition-colors hover:bg-danger/5 disabled:opacity-50"
+        className="shrink-0 rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-danger transition-colors hover:bg-danger/5 disabled:opacity-50 max-md:min-h-11"
       >
         매칭취소
       </button>
 
       {isUnmatchOpen && (
-        <div
-          className="fixed inset-0 z-[70] grid place-items-center bg-black/40 px-4"
-          role="presentation"
-        >
-          <div
-            role="alertdialog"
-            aria-modal="true"
-            aria-label="매칭 취소 확인"
-            className="w-full max-w-sm rounded-xl bg-paper p-5 shadow-3"
-          >
-            <h2 className="text-base font-bold text-ink">매칭 취소</h2>
-            <p className="mt-2 text-sm text-charcoal-2">
+        <ConfirmDialog
+          open
+          title="매칭 취소"
+          description={
+            <>
               <span className="font-medium text-ink">{formatWon(transaction.amount)}</span> 거래의
               매칭을 취소할까요? 연결된 납부 기록이 무효화되고 청구 잔액이 다시 계산됩니다.
-            </p>
-            <div className="mt-4 flex gap-2">
-              <button
-                type="button"
-                onClick={() => setUnmatchOpen(false)}
-                disabled={unmatchTransaction.isPending}
-                className="flex-1 rounded-md border border-line py-2.5 text-sm font-semibold text-charcoal-2 transition-colors hover:bg-graysoft disabled:opacity-50"
-              >
-                닫기
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  unmatchTransaction.mutate(transaction.id, {
-                    onSuccess: () => {
-                      addToast('매칭을 취소했습니다.');
-                      setUnmatchOpen(false);
-                    },
-                    onError: (error) => {
-                      addToast(mutationErrorMessage(error, '매칭 취소에 실패했습니다.'), {
-                        variant: 'error',
-                      });
-                      setUnmatchOpen(false);
-                    },
-                  })
-                }
-                disabled={unmatchTransaction.isPending}
-                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-md bg-danger py-2.5 text-sm font-semibold text-paper transition-colors hover:bg-danger-hover disabled:opacity-50"
-              >
-                {unmatchTransaction.isPending && <ButtonSpinner />}매칭 취소
-              </button>
-            </div>
-          </div>
-        </div>
+            </>
+          }
+          confirmLabel="매칭 취소"
+          cancelLabel="닫기"
+          isPending={unmatchTransaction.isPending}
+          busyLabel="매칭 취소 중"
+          onCloseAutoFocus={(event) => {
+            if (!isRequestedRef.current) return;
+            isRequestedRef.current = false;
+            event.preventDefault();
+            headingRef.current?.focus({ preventScroll: true });
+          }}
+          onConfirm={() => {
+            isRequestedRef.current = true;
+            unmatchTransaction.mutate(transaction.id, {
+              onSuccess: () => {
+                addToast('매칭을 취소했습니다.');
+                setUnmatchOpen(false);
+              },
+              onError: (error) => {
+                addToast(mutationErrorMessage(error, '매칭 취소에 실패했습니다.'), {
+                  variant: 'error',
+                });
+                setUnmatchOpen(false);
+              },
+            });
+          }}
+          onCancel={() => setUnmatchOpen(false)}
+        />
       )}
     </li>
   );

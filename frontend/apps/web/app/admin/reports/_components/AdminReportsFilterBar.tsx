@@ -30,7 +30,7 @@ export function AdminReportsFilterBar({ status, targetType, onStatusChange, onTa
           const next = event.target.value;
           if (isStatusOption(next)) onStatusChange(next);
         }}
-        className="px-3 py-1.5 rounded-md border border-field bg-paper text-[13px]"
+        className="px-3 py-1.5 rounded-md border border-field bg-paper text-[13px] max-md:hidden"
       >
         {STATUS_OPTIONS.map((opt) => (
           <option key={opt} value={opt}>
@@ -40,12 +40,13 @@ export function AdminReportsFilterBar({ status, targetType, onStatusChange, onTa
       </select>
 
       <select
+        aria-label="신고 대상"
         value={targetType}
         onChange={(event) => {
           const next = event.target.value;
           if (isTargetTypeOption(next)) onTargetTypeChange(next);
         }}
-        className="px-3 py-1.5 rounded-md border border-field bg-paper text-[13px]"
+        className="px-3 py-1.5 rounded-md border border-field bg-paper text-[13px] max-md:min-h-11"
       >
         {TARGET_TYPE_OPTIONS.map((opt) => (
           <option key={opt} value={opt}>

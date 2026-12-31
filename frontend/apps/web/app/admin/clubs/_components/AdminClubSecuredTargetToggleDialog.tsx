@@ -1,6 +1,7 @@
 'use client';
 
 import { ButtonSpinner } from '@/components/loading/Spinner';
+import { cn } from '@/app/_lib/cn';
 import {
   Dialog,
   DialogContent,
@@ -9,6 +10,8 @@ import {
   DialogDescription,
   DialogFooter,
 } from '@/components/ui/dialog';
+
+import { CONFIRM_DIALOG_MOBILE_CLASS, useJustOpenedOnMobile } from '../../_lib/confirmDialogMobile';
 
 type Props = {
   clubName: string | null;
@@ -31,6 +34,7 @@ export function AdminClubSecuredTargetToggleDialog({
   onConfirm,
   onCancel,
 }: Props) {
+  const isJustOpened = useJustOpenedOnMobile();
   if (clubName === null) return null;
   const action = currentValue ? '해제' : '지정';
 
@@ -42,7 +46,7 @@ export function AdminClubSecuredTargetToggleDialog({
       }}
     >
       <DialogContent
-        className="max-w-sm"
+        className={cn('max-w-sm', CONFIRM_DIALOG_MOBILE_CLASS)}
         busy={isPending}
       >
         <DialogHeader>
@@ -66,7 +70,9 @@ export function AdminClubSecuredTargetToggleDialog({
           </button>
           <button
             type="button"
-            onClick={onConfirm}
+            onClick={() => {
+              if (!isJustOpened()) onConfirm();
+            }}
             disabled={isPending}
             className="btn btn-primary btn-sm disabled:opacity-50"
           >

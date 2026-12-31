@@ -78,11 +78,12 @@ export function useAdminClubSignalsQuery() {
   });
 }
 
-export function useAdminClubsQuery(params: AdminClubSearchParams = {}) {
+export function useAdminClubsQuery(params: AdminClubSearchParams = {}, options?: { enabled?: boolean }) {
   const client = useApiClient();
   return useQuery({
     queryKey: adminQueryKeys.clubsList(params),
     queryFn: () => client.admin.clubs.list(params),
+    enabled: options?.enabled ?? true,
   });
 }
 

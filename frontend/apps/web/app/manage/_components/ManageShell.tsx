@@ -7,6 +7,7 @@ import { usePathname } from 'next/navigation';
 import { CircleHelp, LogOut, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import type { ManagedClub } from '@duing/types';
 import { useLogout, useManagedClubsQuery, useMeQuery } from '@duing/hooks';
+import { NotificationBell } from '@/app/_components/NotificationBell';
 import { useToast } from '@/app/_components/toast/ToastProvider';
 import { logoutBlockedMessageOf } from '@/app/_lib/authBoot';
 import { skipNextOverlayReclaim } from '@/app/_lib/backDismiss';
@@ -20,6 +21,7 @@ import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { LAST_CLUB_STORAGE_KEY } from '../_lib/lastClubStorage';
 import { ClubSwitcher } from './ClubSwitcher';
 import { ManageGuard } from './ManageGuard';
+import { ManageMobileHeader } from './ManageMobileHeader';
 import { ManageNav } from './ManageNav';
 
 type ManageShellProps = {
@@ -34,7 +36,7 @@ const COLLAPSED_STORAGE_KEY = 'duing:manage:sidebar-collapsed';
 const SIDEBAR_SURFACE_CLASS = 'bg-gradient-to-b from-console to-console-deep';
 
 // 사이드바 내용(로고·클럽 전환·내비·푸터) — 데스크탑 aside 와 모바일 Sheet 드로어가 공유한다.
-// 접기 토글은 데스크탑 전용(onToggleCollapse 미전달 시 숨김), 드로어는 항상 펼침 구성.
+// 알림·접기 토글은 데스크탑 전용(onToggleCollapse 미전달 시 숨김 — 모바일은 헤더가 알림을 맡는다), 드로어는 항상 펼침 구성.
 function ManageSidebarContent({
   managedClubs,
   currentClubId,
@@ -50,7 +52,7 @@ function ManageSidebarContent({
 }) {
   return (
     <>
-      {/* 상단 행 — 로고(홈 링크)와 접기 토글. 아래 클럽 전환 블록과 클릭 영역을 분리한다. */}
+      {/* 상단 행 — 로고(홈 링크)와 알림·접기 토글. 아래 클럽 전환 블록과 클릭 영역을 분리한다. */}
       <div
         className={cn(
           'flex shrink-0 items-center pb-1.5 pt-4',
@@ -66,20 +68,24 @@ function ManageSidebarContent({
           <BrandMark size={collapsed ? 19 : 21} light />
         </Link>
         {onToggleCollapse && (
-          <button
-            type="button"
-            onClick={onToggleCollapse}
-            aria-label={collapsed ? '사이드바 펼치기' : '사이드바 접기'}
-            aria-pressed={collapsed}
-            title={collapsed ? '사이드바 펼치기' : '사이드바 접기'}
-            className={cn(
-              'grid h-8 w-8 shrink-0 place-items-center rounded-[10px] border border-white/15 bg-white/5 text-white/80',
-              'outline-none hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-sage',
-              'motion-safe:transition-colors',
-            )}
-          >
-            {collapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
-          </button>
+          // 알림(40px)이 접기 버튼(32px)보다 커서, 펼친 줄은 음수 여백으로 높이를 접기 버튼에 맞춘다.
+          <div className={cn('flex items-center', collapsed ? 'flex-col gap-2' : '-my-1 gap-1')}>
+            <NotificationBell onDark />
+            <button
+              type="button"
+              onClick={onToggleCollapse}
+              aria-label={collapsed ? '사이드바 펼치기' : '사이드바 접기'}
+              aria-pressed={collapsed}
+              title={collapsed ? '사이드바 펼치기' : '사이드바 접기'}
+              className={cn(
+                'grid h-8 w-8 shrink-0 place-items-center rounded-[10px] border border-white/15 bg-white/5 text-white/80',
+                'outline-none hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-sage',
+                'motion-safe:transition-colors',
+              )}
+            >
+              {collapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
+            </button>
+          </div>
         )}
       </div>
 
@@ -244,7 +250,7 @@ export function ManageShell({ currentClubId, children }: ManageShellProps) {
     }
   };
 
-  const currentClubName = managedClubs?.find((club) => club.clubId === currentClubId)?.clubName;
+  const currentClub = managedClubs?.find((club) => club.clubId === currentClubId);
 
   return (
     <ManageGuard
@@ -274,36 +280,12 @@ export function ManageShell({ currentClubId, children }: ManageShellProps) {
         </aside>
 
         {/* overflow-y-auto 금지 — min-h-dvh 윈도우 스크롤 레이아웃에서 스크롤 없는 컨테이너가
-            sticky 기준만 가로채 하위 sticky(미리보기·모바일 상단바)를 죽인다 */}
+            sticky 기준만 가로채 하위 sticky(미리보기·모바일 헤더)를 죽인다 */}
         <main className="min-w-0 flex-1 bg-cream">
-          {/* 모바일 상단바 — 햄버거로 드로어 열기 */}
-          <div className="sticky top-0 z-30 flex items-center gap-3 bg-console px-4 py-2.5 md:hidden">
-            <button
-              type="button"
-              onClick={() => setDrawerOpen(true)}
-              aria-label="메뉴 열기"
-              className="-ml-1 rounded-md p-1 text-cream"
-            >
-              <svg
-                width="22"
-                height="22"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                aria-hidden
-              >
-                <path d="M4 7h16M4 12h16M4 17h16" />
-              </svg>
-            </button>
-            <div className="min-w-0 leading-tight">
-              <div className="text-xs text-cream/65">운영진 콘솔</div>
-              <div className="truncate text-[14px] font-semibold text-cream">{currentClubName ?? 'Du·ing'}</div>
-            </div>
-          </div>
+          {currentClub && <ManageMobileHeader club={currentClub} onOpenMenu={() => setDrawerOpen(true)} />}
 
-          {children}
+          {/* 모바일에서만 각 화면의 위 여백을 헤더에 맞춰 줄인다. 인쇄에는 걸지 않는다(영수증). */}
+          <div className="max-md:[@media_screen]:[&>:first-child]:pt-5">{children}</div>
         </main>
       </div>
 
@@ -320,11 +302,11 @@ export function ManageShell({ currentClubId, children }: ManageShellProps) {
           <div
             className="contents"
             onClick={(event) => {
-              const anchor =
-                event.target instanceof HTMLElement ? event.target.closest('a') : null;
+              // 아이콘(svg)을 정확히 눌러도 닫히도록 Element 로 본다 — SVGElement 는 HTMLElement 가 아니다.
+              const anchor = event.target instanceof Element ? event.target.closest('a') : null;
               if (anchor) {
                 // 링크 이동과 겹치는 닫힘 — 뒤로가기 흡수 엔트리 회수를 건너뛰어 이동이 삼켜지지 않게 한다.
-                // 수정자 키 클릭·target=_blank(도움말)은 이 탭에 이동이 없으므로 평소처럼 회수한다.
+                // 수정자 키 클릭·target=_blank(도움말·공지·일정)은 이 탭에 이동이 없으므로 평소처럼 회수한다.
                 const opensNewTab =
                   event.metaKey || event.ctrlKey || event.shiftKey || event.altKey ||
                   (anchor.target !== '' && anchor.target !== '_self');

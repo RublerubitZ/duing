@@ -13,6 +13,7 @@ import { Step1Candidates, isUndecidedCandidate } from './Step1Candidates';
 import { Step2RoundForm } from './Step2RoundForm';
 import { Step3Slots } from './Step3Slots';
 import { Step4Review } from './Step4Review';
+import { DoubleTapGuard } from '@/app/_lib/doubleTapGuard';
 import { LoadingGate } from '@/components/loading/LoadingGate';
 
 // wizard 컨테이너 (클라이언트 상태: step, selectedMap, roundId).
@@ -21,6 +22,7 @@ import { LoadingGate } from '@/components/loading/LoadingGate';
 //   step 1~4 — useState<1|2|3|4>
 //   selectedMap — Map<applicationId, InterviewRoundCandidate> (RoundWizard 보유)
 //     토글 off 시에도 이미 선택된 미결정 후보가 맵에서 유지됨
+//     아직 아무것도 고르거나 빼지 않았으면 null — 1단계가 주소로 받은 사람을 지금 후보 목록에서 골라 보인다
 //   roundId — Step2 persist 성공 후 설정 (이어하기 경로도 동일)
 //   roundsQuery — DRAFT 감지 (status==='DRAFT')
 //
@@ -35,12 +37,14 @@ type WizardStep = 1 | 2 | 3 | 4;
 type Props = {
   clubId: number;
   recruitmentId: number;
+  /** 1단계에서 미리 고를 지원서 — 지금 후보인 사람만 고른다. */
+  preselectedApplicationIds?: number[];
 };
 
-export function RoundWizard({ clubId, recruitmentId }: Props) {
+export function RoundWizard({ clubId, recruitmentId, preselectedApplicationIds = [] }: Props) {
   const [step, setStep] = useState<WizardStep>(1);
   /** applicationId → 선택된 후보 레코드 (토글과 무관하게 선택 시점 레코드 보존) */
-  const [selectedMap, setSelectedMap] = useState<Map<number, InterviewRoundCandidate>>(new Map());
+  const [selectedMap, setSelectedMap] = useState<Map<number, InterviewRoundCandidate> | null>(null);
   const [roundId, setRoundId] = useState<number | null>(null);
   const [draftDismissed, setDraftDismissed] = useState(false);
   // 폐기 오류는 그 라운드에 묶는다 — 거절 뒤 다시 받은 목록에 다른 초안이 있으면 그 창에 옛 초안의 문구를 남기지 않는다.
@@ -102,12 +106,12 @@ export function RoundWizard({ clubId, recruitmentId }: Props) {
   };
 
   // 미결정(SUBMITTED·ON_HOLD) 선택 수 — 맵에서 직접 계산 (토글과 무관)
-  const undecidedSelectedCount = Array.from(selectedMap.values()).filter(
+  const undecidedSelectedCount = Array.from(selectedMap?.values() ?? []).filter(
     isUndecidedCandidate,
   ).length;
 
   // selectedApplicationIds — Step2 에 전달할 id 배열
-  const selectedApplicationIds = Array.from(selectedMap.keys());
+  const selectedApplicationIds = Array.from(selectedMap?.keys() ?? []);
 
   // 폐기가 거절된 뒤 다시 받은 목록에 초안이 없으면 창이 내려간다 — 설명 없이 1단계에 놓이지 않게 창 밖에 알린다.
   const draftGoneAfterFailedDiscard =
@@ -136,12 +140,14 @@ export function RoundWizard({ clubId, recruitmentId }: Props) {
   }
 
   return (
-    <div className="mx-auto max-w-3xl px-6 py-10">
-      <div className="mb-6">
+    <div className="mx-auto max-w-3xl px-6 py-10 max-md:px-4 max-md:pb-[calc(6rem+env(safe-area-inset-bottom))]">
+      {/* 모바일은 단계마다 같은 자리에 다음 단계의 버튼이 온다 — [다음]을 두 번 두드려 단계를 건너뛰지 않게 단계가 바뀐 직후의 누름을 삼킨다. */}
+      <DoubleTapGuard key={step} />
+      <div className="mb-6 max-md:sr-only">
         <h1 className="text-xl font-bold text-ink-deep">새 면접 라운드 만들기</h1>
       </div>
 
-      <div className="mb-6">
+      <div className="mb-6 max-md:mb-4">
         <WizardStepper currentStep={step} />
       </div>
 
@@ -172,11 +178,13 @@ export function RoundWizard({ clubId, recruitmentId }: Props) {
         </p>
       )}
 
-      <div className="rounded-lg bg-white p-6 forced-colors:border">
+      {/* 모바일은 흰 상자 하나를 풀고 단계 안의 묶음마다 카드로 둔다 */}
+      <div className="rounded-lg bg-white p-6 forced-colors:border max-md:bg-transparent max-md:p-0 max-md:forced-colors:border-0">
         {step === 1 && (
           <Step1Candidates
             recruitmentId={recruitmentId}
-            selectedMap={selectedMap}
+            chosenMap={selectedMap}
+            preselectedApplicationIds={preselectedApplicationIds}
             onSelectionMapChange={setSelectedMap}
             onNext={handleStep1Next}
           />

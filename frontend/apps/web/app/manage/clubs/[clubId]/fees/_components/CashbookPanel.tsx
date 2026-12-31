@@ -127,7 +127,8 @@ export function CashbookPanel({ clubId, headingRef }: CashbookPanelProps) {
 
   return (
     <div data-pagination-anchor="" className="space-y-4 scroll-mt-16 md:scroll-mt-6">
-      <div className="grid grid-cols-3 gap-3">
+      {/* 모바일은 세 칸이면 금액이 꺾인다 — 흰 상자 하나에 이름·금액 세 줄로 둔다. */}
+      <div className="grid grid-cols-3 gap-3 max-md:grid-cols-1 max-md:gap-0 max-md:rounded-lg max-md:bg-card max-md:px-4 max-md:py-2">
         <SummaryCard label="총수입" value={summary?.totalIncome} tone="income" />
         <SummaryCard label="총지출" value={summary?.totalExpense} tone="expense" />
         <SummaryCard label="장부 잔액" value={summary?.bookBalance} tone="balance" />
@@ -143,7 +144,7 @@ export function CashbookPanel({ clubId, headingRef }: CashbookPanelProps) {
               setPage(0);
             }}
             className={cn(
-              'rounded-md border px-3 py-1.5 text-xs font-semibold transition-colors',
+              'rounded-md border px-3 py-1.5 text-xs font-semibold transition-colors max-md:min-h-11',
               typeFilter === value ? 'border-ink bg-ink text-paper' : 'border-line text-charcoal-2 hover:bg-graysoft',
             )}
           >
@@ -157,7 +158,7 @@ export function CashbookPanel({ clubId, headingRef }: CashbookPanelProps) {
             setPage(0);
           }}
           className={cn(
-            'rounded-md border px-3 py-1.5 text-xs font-semibold transition-colors',
+            'rounded-md border px-3 py-1.5 text-xs font-semibold transition-colors max-md:min-h-11',
             hideExcluded ? 'border-ink bg-ink text-paper' : 'border-line text-charcoal-2 hover:bg-graysoft',
           )}
         >
@@ -170,33 +171,40 @@ export function CashbookPanel({ clubId, headingRef }: CashbookPanelProps) {
             setCategoryFilter(isCashbookCategory(event.target.value) ? event.target.value : 'ALL');
             setPage(0);
           }}
-          className="rounded-md border border-field px-3 py-1.5 text-sm outline-none focus-visible:border-ink focus-visible:ring-1 focus-visible:ring-ink"
+          className="rounded-md border border-field px-3 py-1.5 text-sm outline-none focus-visible:border-ink focus-visible:ring-1 focus-visible:ring-ink max-md:h-11 max-md:w-full"
         >
           <option value="ALL">전체 카테고리</option>
           {ALL_CATEGORIES.map((code) => (
             <option key={code} value={code}>{cashbookCategoryLabel(code)}</option>
           ))}
         </select>
-        <input
-          type="date"
-          aria-label="시작일"
-          value={fromDate}
-          onChange={(event) => {
-            setFromDate(event.target.value);
-            setPage(0);
-          }}
-          className="rounded-md border border-field px-3 py-1.5 text-sm outline-none focus-visible:border-ink focus-visible:ring-1 focus-visible:ring-ink"
-        />
-        <input
-          type="date"
-          aria-label="종료일"
-          value={toDate}
-          onChange={(event) => {
-            setToDate(event.target.value);
-            setPage(0);
-          }}
-          className="rounded-md border border-field px-3 py-1.5 text-sm outline-none focus-visible:border-ink focus-visible:ring-1 focus-visible:ring-ink"
-        />
+        {/* 아이폰은 빈 날짜 칸이 빈 상자로 보여 둘을 구분할 수 없다 — 모바일에만 이름을 보인다(접근 이름은 aria-label). */}
+        <div className="md:contents max-md:w-[calc(50%-0.25rem)] max-md:space-y-1">
+          <span aria-hidden className="block text-xs font-semibold text-charcoal-2 md:hidden">시작일</span>
+          <input
+            type="date"
+            aria-label="시작일"
+            value={fromDate}
+            onChange={(event) => {
+              setFromDate(event.target.value);
+              setPage(0);
+            }}
+            className="rounded-md border border-field px-3 py-1.5 text-sm outline-none focus-visible:border-ink focus-visible:ring-1 focus-visible:ring-ink max-md:min-h-11 max-md:w-full"
+          />
+        </div>
+        <div className="md:contents max-md:w-[calc(50%-0.25rem)] max-md:space-y-1">
+          <span aria-hidden className="block text-xs font-semibold text-charcoal-2 md:hidden">종료일</span>
+          <input
+            type="date"
+            aria-label="종료일"
+            value={toDate}
+            onChange={(event) => {
+              setToDate(event.target.value);
+              setPage(0);
+            }}
+            className="rounded-md border border-field px-3 py-1.5 text-sm outline-none focus-visible:border-ink focus-visible:ring-1 focus-visible:ring-ink max-md:min-h-11 max-md:w-full"
+          />
+        </div>
         <input
           type="text"
           aria-label="장부 검색"
@@ -206,13 +214,13 @@ export function CashbookPanel({ clubId, headingRef }: CashbookPanelProps) {
             setKeyword(event.target.value);
             setPage(0);
           }}
-          className="ml-auto rounded-md border border-field px-3 py-1.5 text-sm outline-none focus-visible:border-ink focus-visible:ring-1 focus-visible:ring-ink"
+          className="ml-auto rounded-md border border-field px-3 py-1.5 text-sm outline-none focus-visible:border-ink focus-visible:ring-1 focus-visible:ring-ink max-md:ml-0 max-md:min-h-11 max-md:w-full"
         />
       </div>
 
       <div className="flex justify-end gap-2">
-        <button type="button" onClick={() => setRegisterType('INCOME')} className="rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:bg-graysoft">수입 등록</button>
-        <button type="button" onClick={() => setRegisterType('EXPENSE')} className="rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:bg-graysoft">지출 등록</button>
+        <button type="button" onClick={() => setRegisterType('INCOME')} className="rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:bg-graysoft max-md:min-h-11 max-md:px-4 max-md:text-sm">수입 등록</button>
+        <button type="button" onClick={() => setRegisterType('EXPENSE')} className="rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:bg-graysoft max-md:min-h-11 max-md:px-4 max-md:text-sm">지출 등록</button>
       </div>
 
       {isListLoading ? (
@@ -233,7 +241,7 @@ export function CashbookPanel({ clubId, headingRef }: CashbookPanelProps) {
                 // 함께 실패한 합계도 다시 받는다 — 받은 합계는 그대로 둔다(쪽 이동처럼 다시 부르지 않는다).
                 if (isSummaryError) void refetchSummary({ cancelRefetch: false });
               }}
-              className="rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:bg-graysoft"
+              className="rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:bg-graysoft max-md:min-h-11 max-md:px-4"
             >
               {isRetrying ? '다시 불러오는 중' : '다시 시도'}
             </button>
@@ -241,7 +249,7 @@ export function CashbookPanel({ clubId, headingRef }: CashbookPanelProps) {
               <button
                 type="button"
                 onClick={() => setPage(0)}
-                className="rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:bg-graysoft"
+                className="rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:bg-graysoft max-md:min-h-11 max-md:px-4"
               >
                 첫 페이지로
               </button>
@@ -265,6 +273,7 @@ export function CashbookPanel({ clubId, headingRef }: CashbookPanelProps) {
                 className={cn(
                   // 모바일과 md(사이드바가 붙어 본문이 좁다)에서 한 줄이면 설명·분류가 잘린다 — lg 미만은 설명·분류 줄과 금액·버튼 줄로 나눈다(#1429).
                   'flex flex-col gap-2 rounded-xl border border-line px-4 py-3 lg:flex-row lg:items-center lg:justify-between lg:gap-4',
+                  'max-md:rounded-lg max-md:border-transparent max-md:bg-card',
                   entry.excluded && 'opacity-60',
                 )}
               >
@@ -283,10 +292,10 @@ export function CashbookPanel({ clubId, headingRef }: CashbookPanelProps) {
                   </p>
                   <p className="mt-0.5 text-xs text-charcoal-3">{entry.transactionDate}{entry.memo ? ` · ${entry.memo}` : ''}</p>
                 </div>
-                <div className="flex shrink-0 items-center gap-3 max-lg:justify-end">
+                <div className="flex shrink-0 items-center gap-3 max-lg:justify-end max-md:flex-wrap max-md:gap-2">
                   <span
                     className={cn(
-                      'text-sm font-bold',
+                      'text-sm font-bold max-md:mr-auto',
                       entry.entryType === 'INCOME' ? 'text-sage-deep' : 'text-coral-deep',
                       entry.excluded && 'line-through',
                     )}
@@ -297,13 +306,13 @@ export function CashbookPanel({ clubId, headingRef }: CashbookPanelProps) {
                     type="button"
                     onClick={() => onToggleExclusion(entry)}
                     disabled={toggleExclusion.isPending}
-                    className="rounded-md border border-line px-2.5 py-1 text-xs font-semibold text-charcoal-2 transition-colors hover:bg-graysoft disabled:opacity-50"
+                    className="rounded-md border border-line px-2.5 py-1 text-xs font-semibold text-charcoal-2 transition-colors hover:bg-graysoft disabled:opacity-50 max-md:min-h-11 max-md:min-w-11"
                   >
                     {entry.excluded ? '복원' : '제외'}
                   </button>
-                  <button type="button" onClick={() => setEditTarget(entry)} className="rounded-md border border-line px-2.5 py-1 text-xs font-semibold text-charcoal-2 transition-colors hover:bg-graysoft">수정</button>
+                  <button type="button" onClick={() => setEditTarget(entry)} className="rounded-md border border-line px-2.5 py-1 text-xs font-semibold text-charcoal-2 transition-colors hover:bg-graysoft max-md:min-h-11 max-md:min-w-11">수정</button>
                   {entry.source === 'MANUAL' && (
-                    <button type="button" onClick={() => setDeleteTarget(entry)} disabled={deleteEntry.isPending} className="rounded-md border border-line px-2.5 py-1 text-xs font-semibold text-danger transition-colors hover:bg-danger/5 disabled:opacity-50">삭제</button>
+                    <button type="button" onClick={() => setDeleteTarget(entry)} disabled={deleteEntry.isPending} className="rounded-md border border-line px-2.5 py-1 text-xs font-semibold text-danger transition-colors hover:bg-danger/5 disabled:opacity-50 max-md:min-h-11 max-md:min-w-11">삭제</button>
                   )}
                 </div>
               </li>
@@ -324,7 +333,7 @@ export function CashbookPanel({ clubId, headingRef }: CashbookPanelProps) {
                   setPage((current) => Math.max(0, current - 1));
                   scrollToPaginatedListStart(event.currentTarget);
                 }}
-                className={cn('rounded-md border border-line px-2 py-1', isFirstPage && 'cursor-not-allowed opacity-40')}
+                className={cn('rounded-md border border-line px-2 py-1 max-md:min-h-11 max-md:min-w-11 max-md:px-3', isFirstPage && 'cursor-not-allowed opacity-40')}
               >
                 이전
               </button>
@@ -339,7 +348,7 @@ export function CashbookPanel({ clubId, headingRef }: CashbookPanelProps) {
                   setPage((current) => current + 1);
                   scrollToPaginatedListStart(event.currentTarget);
                 }}
-                className={cn('rounded-md border border-line px-2 py-1', isLastPage && 'cursor-not-allowed opacity-40')}
+                className={cn('rounded-md border border-line px-2 py-1 max-md:min-h-11 max-md:min-w-11 max-md:px-3', isLastPage && 'cursor-not-allowed opacity-40')}
               >
                 다음
               </button>
@@ -388,9 +397,9 @@ type SummaryCardProps = {
 
 function SummaryCard({ label, value, tone }: SummaryCardProps) {
   return (
-    <div className="rounded-xl border border-line px-4 py-3">
-      <p className="text-xs text-charcoal-3">{label}</p>
-      <p className={cn('mt-1 text-sm font-bold', tone === 'income' ? 'text-sage-deep' : tone === 'expense' ? 'text-coral-deep' : 'text-ink')}>
+    <div className="rounded-xl border border-line px-4 py-3 max-md:flex max-md:items-baseline max-md:justify-between max-md:rounded-none max-md:border-0 max-md:px-0 max-md:py-1.5">
+      <p className="text-xs text-charcoal-3 max-md:text-[13px]">{label}</p>
+      <p className={cn('mt-1 text-sm font-bold max-md:mt-0 max-md:text-base', tone === 'income' ? 'text-sage-deep' : tone === 'expense' ? 'text-coral-deep' : 'text-ink')}>
         {value === undefined ? '—' : formatWon(value)}
       </p>
     </div>

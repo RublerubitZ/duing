@@ -16,6 +16,7 @@ vi.mock('@duing/hooks', async () => ({
   useMyApplicationsQuery: () => mockApplicationsQuery(),
   useMyApplicationDetailQuery: () => ({ data: undefined }),
   useMyInterviewQuery: () => ({ data: undefined }),
+  useMyInterviewsQueries: () => [],
   useWithdrawApplicationMutation: () => ({ mutate: vi.fn(), isPending: false }),
 }) satisfies Partial<Record<keyof typeof import('@duing/hooks'), unknown>>);
 vi.mock('@/app/_components/ExploreNav', () => ({ ExploreNav: () => null }));
