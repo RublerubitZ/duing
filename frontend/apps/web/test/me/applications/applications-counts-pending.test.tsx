@@ -19,6 +19,7 @@ vi.mock('@duing/hooks', async () => ({
   useMyApplicationsQuery: () => mockApplicationsQuery(),
   useMyApplicationDetailQuery: () => ({ data: undefined }),
   useMyInterviewQuery: () => ({ data: undefined }),
+  useMyInterviewsQueries: () => [],
   useWithdrawApplicationMutation: () => ({ mutate: vi.fn(), isPending: false }),
 }) satisfies Partial<Record<keyof typeof import('@duing/hooks'), unknown>>);
 vi.mock('@/app/_components/ExploreNav', () => ({ ExploreNav: () => null }));
@@ -45,7 +46,11 @@ const tree = () => (
 );
 
 const labels = FILTERS.map((filterItem) => filterItem.label);
-const tabTexts = (root: HTMLElement) => [...root.querySelectorAll('section button')].map((tab) => tab.textContent);
+// 모바일 알약도 같은 자리에 함께 그려진다(CSS 로 가른다) — 묶음 이름으로 갈라 본다.
+const PILL_GROUP = '[aria-label="지원 상태 묶음"]';
+const tabTexts = (root: HTMLElement) =>
+  [...root.querySelectorAll('section button')].filter((tab) => !tab.closest(PILL_GROUP)).map((tab) => tab.textContent);
+const pillTexts = (root: HTMLElement) => [...root.querySelectorAll(`${PILL_GROUP} button`)].map((pill) => pill.textContent);
 const filterTexts = (root: HTMLElement) => [...root.querySelectorAll('aside label')].map((row) => row.textContent);
 const summaryText = (root: HTMLElement) => root.querySelector('aside > div')?.textContent ?? '';
 
@@ -57,6 +62,7 @@ function serverContainer(): HTMLElement {
 
 function expectCountsHidden(root: HTMLElement) {
   expect(tabTexts(root)).toEqual(labels);
+  expect(pillTexts(root)).toEqual(['전체', '진행 중', '끝남']);
   expect(filterTexts(root)).toEqual(labels);
   expect(summaryText(root)).not.toMatch(/\d/);
   expect(summaryText(root)).not.toContain('건');
@@ -97,6 +103,7 @@ describe('지원 내역 — 불러오는 동안·첫 조회 실패 때 숫자 0 
     const { container } = render(tree());
 
     expect(tabTexts(container)).toEqual(labels.map((label) => `${label}0`));
+    expect(pillTexts(container)).toEqual(['전체 0', '진행 중 0', '끝남 0']);
     expect(summaryText(container)).toContain('0건');
   });
 

@@ -68,7 +68,7 @@ export function EventDetailModal({ event, open, onClose, isAdmin }: Props) {
               type="button"
               onClick={onClose}
               aria-label="닫기"
-              className="text-charcoal-3 text-[20px]"
+              className="tap-44 text-charcoal-3 text-[20px]"
             >
               ×
             </button>
@@ -104,14 +104,14 @@ export function EventDetailModal({ event, open, onClose, isAdmin }: Props) {
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-full border border-line text-[13px] text-charcoal-2"
+              className="tap-44 px-4 py-2 rounded-full border border-line text-[13px] text-charcoal-2"
             >
               닫기
             </button>
             {originPath && (
               <Link
                 href={originPath}
-                className="px-4 py-2 rounded-full bg-ink text-paper text-[13px] font-semibold"
+                className="tap-44 px-4 py-2 rounded-full bg-ink text-paper text-[13px] font-semibold"
               >
                 원본 보기
               </Link>
@@ -151,7 +151,7 @@ function GlobalDetailSection({ eventId }: { eventId: number }) {
           href={safeLink}
           target="_blank"
           rel="noreferrer noopener"
-          className="inline-flex items-center gap-1 text-[13px] text-ink font-semibold underline"
+          className="tap-44 inline-flex items-center gap-1 text-[13px] text-ink font-semibold underline"
         >
           자세히 보기
           <ArrowUpRight size={13} aria-hidden />

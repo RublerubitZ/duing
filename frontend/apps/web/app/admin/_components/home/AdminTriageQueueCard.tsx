@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
+import { ChevronRight } from 'lucide-react';
 import { ADMIN_TRIAGE_QUEUE_LIMIT, useAdminPendingCountsQuery, useAdminTriageQueue } from '@duing/hooks';
 import { cn } from '@/app/_lib/cn';
 import { toRoute } from '@/app/_lib/route';
@@ -17,8 +18,11 @@ import {
 } from './adminTriagePresentation';
 
 const ROW_LINK_CLASS =
-  'flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 rounded-md px-2 py-2 transition hover:bg-sage-tint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink';
-const ACTION_LABEL_CLASS = 'shrink-0 rounded-md border border-sage-soft bg-paper px-3 py-1.5 text-xs font-semibold text-ink';
+  'flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 rounded-md px-2 py-2 transition hover:bg-sage-tint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink max-md:flex-nowrap max-md:py-2.5';
+// 모바일은 줄 끝 화살표가 단추 모양을 대신한다 — 문구는 링크 이름에 남긴다.
+const ACTION_LABEL_CLASS = 'shrink-0 rounded-md border border-sage-soft bg-paper px-3 py-1.5 text-xs font-semibold text-ink max-md:sr-only';
+const ROW_END_CLASS = 'ml-auto flex flex-wrap items-center justify-end gap-2 max-md:shrink-0 max-md:flex-nowrap';
+const AREA_BADGE_CLASS = 'rounded border px-1.5 text-[11px] font-semibold max-md:text-xs';
 
 export function AdminTriageQueueCard() {
   const queue = useAdminTriageQueue();
@@ -58,7 +62,7 @@ export function AdminTriageQueueCard() {
       >
         {/* 요약은 카드 머리(줄바꿈 없는 justify-between) 대신 본문 첫 줄 — 좁은 폭·큰 글씨에서 넘치지 않게. */}
         {summary ? <p className="mb-2 px-2 text-xs text-charcoal-3">{summary}</p> : null}
-        <ul className="flex flex-col gap-1">
+        <ul className="flex flex-col gap-1 max-md:gap-0 max-md:divide-y max-md:divide-line">
           {pageItems.map((item) => {
             const row = presentTriageItem(item, now);
             return (
@@ -69,7 +73,7 @@ export function AdminTriageQueueCard() {
                     <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                       <span
                         className={cn(
-                          'rounded border px-1.5 text-[11px] font-semibold',
+                          AREA_BADGE_CLASS,
                           row.isDanger ? 'border-coral/40 text-coral-deep' : 'border-line text-charcoal-2',
                         )}
                       >
@@ -78,14 +82,15 @@ export function AdminTriageQueueCard() {
                       {/* flex 자식은 min-w-0 이 없으면 공백 없는 긴 토큰에서 줄어들지 못해 break-words 가 듣지 않는다. */}
                       <span className="min-w-0 break-words break-keep text-sm font-medium text-charcoal">{row.title}</span>
                     </span>
-                    {row.context ? <span className="block break-words break-keep text-xs text-charcoal-3">{row.context}</span> : null}
+                    {row.context ? <span className="block break-words break-keep text-xs text-charcoal-3 max-md:text-[13px]">{row.context}</span> : null}
                   </span>
                   {/* 칩과 처리 문구는 함께 줄을 바꾼다 — 따로 바꾸면 행마다 처리 문구 자리가 달라진다. */}
-                  <span className="ml-auto flex flex-wrap items-center justify-end gap-2">
+                  <span className={ROW_END_CLASS}>
                     <span className={cn('max-w-full break-keep rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums', DASHBOARD_CHIP_TONE_CLASS[row.chip.tone])}>
                       {row.chip.text}
                     </span>
                     <span className={ACTION_LABEL_CLASS}>{row.actionLabel}</span>
+                    <RowArrow />
                   </span>
                 </Link>
               </li>
@@ -97,13 +102,14 @@ export function AdminTriageQueueCard() {
               <Link href={toRoute('/admin/clubs')} className={ROW_LINK_CLASS}>
                 <span className="min-w-0 flex-1 basis-56">
                   <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                    <span className="rounded border border-line px-1.5 text-[11px] font-semibold text-charcoal-2">동아리 승인</span>
+                    <span className={cn(AREA_BADGE_CLASS, 'border-line text-charcoal-2')}>동아리 승인</span>
                     <span className="break-keep text-sm font-medium text-charcoal">승인 대기 {clubApprovalCount}건</span>
                   </span>
-                  <span className="block break-keep text-xs text-charcoal-3">신청 시각을 알 수 없어요</span>
+                  <span className="block break-keep text-xs text-charcoal-3 max-md:text-[13px]">신청 시각을 알 수 없어요</span>
                 </span>
-                <span className="ml-auto flex flex-wrap items-center justify-end gap-2">
+                <span className={ROW_END_CLASS}>
                   <span className={ACTION_LABEL_CLASS}>승인 검토</span>
+                  <RowArrow />
                 </span>
               </Link>
             </li>
@@ -114,15 +120,16 @@ export function AdminTriageQueueCard() {
               <Link href={toRoute(INACTIVE_CLUB_TRIAGE_HREF)} className={ROW_LINK_CLASS}>
                 <span className="min-w-0 flex-1 basis-56">
                   <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                    <span className="rounded border border-line px-1.5 text-[11px] font-semibold text-charcoal-2">
+                    <span className={cn(AREA_BADGE_CLASS, 'border-line text-charcoal-2')}>
                       {ADMIN_TRIAGE_AREA_LABEL.INACTIVE_CLUB}
                     </span>
                     <span className="break-keep text-sm font-medium text-charcoal">{inactiveClubCount}곳</span>
                   </span>
-                  <span className="block break-keep text-xs text-charcoal-3">동아리 목록에서 확인해 주세요</span>
+                  <span className="block break-keep text-xs text-charcoal-3 max-md:text-[13px]">동아리 목록에서 확인해 주세요</span>
                 </span>
-                <span className="ml-auto flex flex-wrap items-center justify-end gap-2">
+                <span className={ROW_END_CLASS}>
                   <span className={ACTION_LABEL_CLASS}>미결 정리</span>
+                  <RowArrow />
                 </span>
               </Link>
             </li>
@@ -132,4 +139,8 @@ export function AdminTriageQueueCard() {
       </DashboardCard>
     </div>
   );
+}
+
+function RowArrow() {
+  return <ChevronRight size={16} aria-hidden className="shrink-0 text-charcoal-3 md:hidden" />;
 }

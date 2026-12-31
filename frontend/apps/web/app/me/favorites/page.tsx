@@ -4,10 +4,10 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useFavoriteListQuery } from '@duing/hooks';
 import { HomeNav } from '@/app/_components/HomeNav';
+import { ListLoadError } from '@/app/_components/ListLoadError';
 import { cn } from '@/app/_lib/cn';
 import { useHydrated } from '@/app/_lib/useHydrated';
 import { useRetrySuccessFocus } from '@/app/_lib/useRetrySuccessFocus';
-import { ListLoadError } from '@/app/me/_components/ListLoadError';
 import { Pagination } from '@/components/Pagination';
 import { ListRowsSkeleton } from '@/components/loading/Skeleton';
 import { FavoriteClubCard } from './_components/FavoriteClubCard';
@@ -80,7 +80,7 @@ export default function MyFavoritesPage() {
           {/* 쪽을 옮긴 직후의 실패엔 페이지 버튼이 없다 — 돌아갈 길을 둔다. 다시 받는 중에도 누를 수 있다. */}
           {page > 0 && (
             <div className="mt-3 text-center">
-              <button type="button" onClick={() => setPage(0)} className="btn btn-ghost btn-sm">
+              <button type="button" onClick={() => setPage(0)} className="btn btn-ghost btn-sm tap-44">
                 첫 페이지로
               </button>
             </div>
@@ -104,7 +104,7 @@ export default function MyFavoritesPage() {
           </p>
           <Link
             href="/clubs"
-            className="btn btn-primary h-10 rounded-full py-0"
+            className="btn btn-primary tap-44 h-10 rounded-full py-0"
           >
             동아리 탐색
           </Link>

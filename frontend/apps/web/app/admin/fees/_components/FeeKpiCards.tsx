@@ -2,7 +2,11 @@
 
 import type { AdminFeeClubDetail } from '@duing/types';
 
+import { cn } from '@/app/_lib/cn';
+import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
+
 import { formatFeeAmount } from '../_lib/feeAuditLabels';
+import { FeeOutstandingFigure } from './FeeOverviewCard';
 
 /**
  * 동아리 회비 현황 KPI(스펙 §8.3). 헤더 기간 셀렉터가 고른 구간의 집계라 탭을 옮겨도 같은 숫자를 본다.
@@ -11,6 +15,9 @@ import { formatFeeAmount } from '../_lib/feeAuditLabels';
  * 완납+미납+연체+취소가 청구 건수와 맞아떨어지는지로 검산하지 않게 건수 카드끼리 붙여 둔다.
  */
 export function FeeKpiCards({ detail }: { detail: AdminFeeClubDetail }) {
+  const isBelowMd = useIsBelowMd();
+  if (isBelowMd) return <FeeKpiSummaryCard detail={detail} />;
+
   return (
     <ul
       aria-label="동아리 회비 현황"
@@ -38,6 +45,50 @@ export function FeeKpiCards({ detail }: { detail: AdminFeeClubDetail }) {
       />
       <Kpi label="수납률" value={`${detail.collectionRate ?? 0}%`} />
     </ul>
+  );
+}
+
+/** 모바일(768px 미만) — 숫자 열 칸을 카드 하나로 모은다. 건수끼리 붙여 두는 까닭은 위와 같다. */
+function FeeKpiSummaryCard({ detail }: { detail: AdminFeeClubDetail }) {
+  const collectionRate = detail.collectionRate ?? 0;
+  const billCounts = [
+    { label: '완납', value: detail.paidCount, warn: false },
+    { label: '미납', value: detail.unpaidCount, warn: detail.unpaidCount > 0 },
+    { label: '연체', value: detail.overdueCount, warn: detail.overdueCount > 0 },
+    { label: '취소', value: detail.cancelledCount, warn: false },
+  ];
+
+  return (
+    <section
+      aria-label="동아리 회비 현황"
+      className="card mb-3 p-4 text-[13px] tabular-nums text-charcoal-2"
+    >
+      <FeeOutstandingFigure outstanding={detail.outstanding ?? 0} collectionRate={collectionRate} />
+      <p className="mt-1.5 flex flex-wrap justify-between gap-x-3">
+        <span>
+          수납 {formatFeeAmount(detail.totalPaid ?? 0)}원 · 수납률 {collectionRate}%
+        </span>{' '}
+        <span>청구 {count(detail.billCount)}건</span>
+      </p>
+      <dl className="mt-3 grid grid-cols-4 gap-2">
+        {billCounts.map(({ label, value, warn }) => (
+          <div key={label}>
+            <dt className="text-xs text-charcoal-3">{label}</dt>
+            <dd
+              className={cn(
+                'text-[17px] font-bold leading-snug',
+                warn ? 'text-coral-deep' : 'text-ink-deep',
+              )}
+            >
+              {count(value)}건
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <p className="mt-3 break-keep text-xs text-charcoal-3">
+        연체는 마감일 기준 · 회원 {count(detail.memberCount)}명 · 활성 정책 {count(detail.activePolicyCount)}개
+      </p>
+    </section>
   );
 }
 
