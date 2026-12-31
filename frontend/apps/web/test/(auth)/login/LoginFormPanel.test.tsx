@@ -332,6 +332,22 @@ describe('LoginFormPanel', () => {
     expect(screen.queryByText(/지원서 작성으로 이어져요/)).not.toBeInTheDocument();
   });
 
+  // 학번 칸은 자동 포커스라 스크린리더가 위의 안내 문단을 지나친다.
+  it('지원서 작성으로 돌아갈 방문이면 학번 칸이 안내를 접근성 설명으로 가진다', () => {
+    mockSearchParams = new URLSearchParams({ next: '/apply/12' });
+    renderLoginForm();
+
+    expect(screen.getByLabelText('학번')).toHaveAccessibleDescription('로그인하면 지원서 작성으로 이어져요.');
+  });
+
+  it('next 가 없으면 학번 칸에 접근성 설명이 없다', () => {
+    renderLoginForm();
+
+    const studentIdInput = screen.getByLabelText('학번');
+    expect(studentIdInput).not.toHaveAttribute('aria-describedby');
+    expect(studentIdInput).toHaveAccessibleDescription('');
+  });
+
   it('서버 검증 오류는 필드명이 섞인 원문 대신 입력 확인 문구로 대체한다', async () => {
     server.use(
       http.post(`${BASE}/auth/web/login`, () =>

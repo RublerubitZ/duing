@@ -109,7 +109,7 @@ export function ReportModal({ targetType, targetId, targetLabel, onClose }: Prop
             type="button"
             onClick={onClose}
             aria-label="닫기"
-            className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-charcoal-3 hover:bg-graysoft hover:text-ink"
+            className="tap-44 grid h-8 w-8 shrink-0 place-items-center rounded-full text-charcoal-3 hover:bg-graysoft hover:text-ink"
           >
             <CloseIcon />
           </button>

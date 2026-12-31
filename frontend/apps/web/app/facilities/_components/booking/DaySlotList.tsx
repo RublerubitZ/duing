@@ -36,7 +36,7 @@ export function DaySlotList({ day, bookable, selection, onToggleSlot }: Props) {
         // 기본 확보 시간 안내(비차단 정보, 스펙 §3 복원) — 네이티브 아코디언(<details>).
         // 제목·단체·시간은 항상 노출, 긴 정책 설명만 기본 접힘(정보 밀도 §개선). 구응답(빈 배열)은 미렌더(fail-soft).
         <details className="group mb-2 rounded-lg border border-line bg-graysoft/40 px-3 py-2 text-xs">
-          <summary className="cursor-pointer select-none list-none [&::-webkit-details-marker]:hidden">
+          <summary className="tap-44 cursor-pointer select-none list-none [&::-webkit-details-marker]:hidden">
             <span className="flex items-center justify-between">
               <span className="font-bold text-ink">기본 확보 시간</span>
               <span className="flex items-center gap-1 text-charcoal-2">

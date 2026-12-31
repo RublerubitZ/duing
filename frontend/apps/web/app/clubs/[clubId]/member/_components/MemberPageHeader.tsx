@@ -21,7 +21,7 @@ export function MemberPageHeader({ clubId, clubName }: Props) {
         <h1 className="text-xl font-bold text-ink">{clubName} 회원 페이지</h1>
         <Link
           href={toRoute(`/clubs/${clubId}`)}
-          className="inline-flex items-center gap-1 text-sm text-charcoal-2 hover:text-ink"
+          className="tap-44 inline-flex items-center gap-1 text-sm text-charcoal-2 hover:text-ink"
         >
           <ArrowLeft size={14} aria-hidden />
           동아리 소개 보기
@@ -35,7 +35,7 @@ export function MemberPageHeader({ clubId, clubName }: Props) {
               key={tab.href}
               href={toRoute(tab.href as `/${string}`)}
               className={cn(
-                'px-4 py-2 text-sm font-medium',
+                'tap-44 px-4 py-2 text-sm font-medium',
                 active ? 'border-b-2 border-ink text-ink' : 'text-charcoal-3 hover:text-ink',
               )}
             >
