@@ -386,7 +386,7 @@ S3_PUBLIC_BASE_URL=
 # Phase 3 — 알림 스케줄러
 # prod 프로파일을 활성화하면 application-prod.yml 에서 자동으로 true 가 주입되므로 별도 셋업 불필요.
 # 로컬에서 잡 동작을 확인하려면 .env 에 아래를 추가하거나 IntelliJ Run config 에 등록.
-DUING_NOTIFICATION_JOBS_ENABLED=false  # 로컬 default. true 로 두면 매일 06:00 KST DeadlineNotificationJob + 매시 정각 InterviewReminderJob + 매일 09:30 KST ApplicationPendingReminderJob·ExternalRecruitmentCheckJob 활성
+DUING_NOTIFICATION_JOBS_ENABLED=false  # 로컬 default. true 로 두면 매일 06:00 KST DeadlineNotificationJob + 매시 정각 InterviewReminderJob·InterviewResponseDeadlineReminderJob + 매일 09:30 KST ApplicationPendingReminderJob·ExternalRecruitmentCheckJob 활성
 ```
 
 모든 값은 환경변수 또는 팀 공유 `.env` 파일로 주입한다. 코드/yml 직접 기재 금지.
@@ -398,14 +398,15 @@ DUING_NOTIFICATION_JOBS_ENABLED=false  # 로컬 default. true 로 두면 매일 
 
 - `DeadlineNotificationJob` — 매일 06:00 KST. 찜한 동아리의 진행 중 모집을 스캔해 D-3 / D-1 / D-0 + 오늘 시작(`RECRUITMENT_OPENED`) 알림을 멱등 INSERT.
 - `InterviewReminderJob` — 매시 정각. `interview_at` 이 지금부터 23~25시간 사이인 `INTERVIEW_PENDING` 지원에 D-1 리마인더를 멱등 INSERT.
+- `InterviewResponseDeadlineReminderJob` — 매시 정각. 응답 받는 중인 면접 라운드의 마감이 지금부터 23~25시간 사이면 아직 답하지 않은 `INTERVIEW_PENDING` 지원자에게 `INTERVIEW_AVAILABILITY_REQUESTED` 를 마감당 1건 멱등 INSERT. 같은 라운드의 요청·다시 알림을 12시간 안에 받은 사람은 건너뛴다.
 - `ApplicationPendingReminderJob` — 매일 09:30 KST. 제출 뒤 7일 넘게 `SUBMITTED` 로 남은 지원서가 있는 모집마다 운영진(회장·임원)에게 `APPLICATION_PENDING_REMINDER` 를 하루 1건 멱등 INSERT.
 - `ExternalRecruitmentCheckJob` — 매일 09:30 KST. 시작 후 30일이 지난 외부 폼 상시모집(종료일 없음·OPEN)마다 운영진에게 `EXTERNAL_RECRUITMENT_STILL_OPEN` 을 30일 주기당 1건 멱등 INSERT.
 
 부팅 직후 `NotificationJobStatusLogger` 가 항상 다음 두 라인 중 하나를 INFO 로그로 남기므로, 시작 로그에서 잡 활성 여부를 즉시 확인할 수 있다:
 
 ```
-[알림 스케줄러] 활성. DeadlineNotificationJob(매일 06:00 KST) + InterviewReminderJob(매시 정각) + ApplicationPendingReminderJob·ExternalRecruitmentCheckJob(매일 09:30 KST) 등록됨.
-[알림 스케줄러] 비활성. 마감 임박 / 면접 하루 전 / 미처리 지원서 / 외부 폼 유지 확인 알림이 발송되지 않습니다. 운영 환경이라면 prod 프로파일 활성화(spring.profiles.active=prod) 또는 DUING_NOTIFICATION_JOBS_ENABLED=true 환경변수 주입 필요.
+[알림 스케줄러] 활성. DeadlineNotificationJob(매일 06:00 KST) + InterviewReminderJob·InterviewResponseDeadlineReminderJob(매시 정각) + ApplicationPendingReminderJob·ExternalRecruitmentCheckJob(매일 09:30 KST) 등록됨.
+[알림 스케줄러] 비활성. 마감 임박 / 면접 하루 전 / 면접 응답 마감 하루 전 / 미처리 지원서 / 외부 폼 유지 확인 알림이 발송되지 않습니다. 운영 환경이라면 prod 프로파일 활성화(spring.profiles.active=prod) 또는 DUING_NOTIFICATION_JOBS_ENABLED=true 환경변수 주입 필요.
 ```
 
 활성화 직후 첫 06:00 KST 실행에서 다음 로그가 찍히는지 확인한다:

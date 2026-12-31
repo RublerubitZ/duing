@@ -161,7 +161,8 @@ describe('동아리 상세 page 랜딩 조립', () => {
     seed();
     renderPage();
 
-    const heroHeading = await screen.findByRole('heading', { name: '대표 활동' });
+    // 첫 테스트라 전체 묶음을 병렬로 돌리면 기본 1초를 넘길 수 있다.
+    const heroHeading = await screen.findByRole('heading', { name: '대표 활동' }, { timeout: 4000 });
     const introHeading = screen.getByRole('heading', { name: '이런 활동을 해요' });
     const tabpanel = screen.getByRole('tabpanel');
 

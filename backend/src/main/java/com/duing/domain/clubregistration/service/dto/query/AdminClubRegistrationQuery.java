@@ -23,6 +23,7 @@ public record AdminClubRegistrationQuery(
         boolean bylawsCoversMembership,
         boolean bylawsCoversOfficers,
         boolean bylawsCoversFinance,
+        boolean sensitiveConsent,
         List<ClubRegistrationRequirementCheck> requirementChecks,
         LocalDateTime consentedAt,
         LocalDateTime reviewedAt,

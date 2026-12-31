@@ -3,12 +3,14 @@ package com.duing.domain.user.service;
 import com.duing.domain.user.entity.AdminUserAction;
 import com.duing.domain.user.entity.AdminUserActionLog;
 import com.duing.domain.user.entity.SessionRevokeReason;
+import com.duing.domain.user.entity.SocialProvider;
 import com.duing.domain.user.entity.User;
 import com.duing.domain.user.entity.UserRole;
 import com.duing.domain.user.entity.UserStatus;
 import com.duing.domain.user.exception.UserException;
 import com.duing.domain.user.repository.AdminUserActionLogRepository;
 import com.duing.domain.user.repository.UserRepository;
+import com.duing.domain.user.repository.UserSocialAccountRepository;
 import com.duing.domain.user.service.dto.command.ChangeUserRoleCommand;
 import com.duing.domain.user.service.dto.command.ChangeUserStatusCommand;
 import com.duing.domain.user.service.dto.command.UpdateAdminNoteCommand;
@@ -29,6 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class GeneralAdminUserCommandService implements AdminUserCommandService {
 
     private final UserRepository userRepository;
+    private final UserSocialAccountRepository userSocialAccountRepository;
     private final AdminUserActionLogRepository adminUserActionLogRepository;
     private final AuthSessionService authSessionService;
     private final ApplicationEventPublisher eventPublisher;
@@ -102,6 +105,12 @@ public class GeneralAdminUserCommandService implements AdminUserCommandService {
         // /admin 진입은 로그인·갱신 때만 재발급되는 auth_hint 쿠키의 role 로 갈린다 — 재로그인시켜 화면에도 즉시 맞게 한다.
         target.bumpTokenVersion();
         authSessionService.revokeAll(target.getId(), SessionRevokeReason.ADMIN_FORCE);
+        // 관리자는 카카오로 로그인할 수 없어 연결을 남기면 쓰이지 않는 카카오 회원번호만 DB 에 남는다.
+        // 위 행 잠금 뒤에 둔다 — 진행 중인 카카오 로그인이 이 해제를 기다렸다가 연결 없음으로 끝난다.
+        if (changeRoleCommand.role() == UserRole.ADMIN
+                && userSocialAccountRepository.unlink(target.getId(), SocialProvider.KAKAO)) {
+            log.info("[카카오 로그인] 해제 userId={} 사유=관리자 지정", target.getId());
+        }
 
         AdminUserAction action = changeRoleCommand.role() == UserRole.ADMIN
                 ? AdminUserAction.ADMIN_ROLE_GRANTED

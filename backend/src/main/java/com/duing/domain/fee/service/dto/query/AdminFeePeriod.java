@@ -21,6 +21,9 @@ public record AdminFeePeriod(
 
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
 
+    /** 기간 조건이 없는 전체 이력. from·to 를 모두 생략한 요청과 값이 같다. */
+    public static final AdminFeePeriod ALL_TIME = of(null, null);
+
     public static AdminFeePeriod of(LocalDate from, LocalDate to) {
         return new AdminFeePeriod(
                 from, to,
