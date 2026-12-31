@@ -124,6 +124,10 @@ const tap = (element: HTMLElement) => {
   element.focus();
   fireEvent.click(element);
 };
+const widenToDesktop = () => {
+  isDesktop = true;
+  act(() => widthListeners.forEach((listener) => listener()));
+};
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
 const sheetItems = () =>
   within(screen.getByRole('dialog')).getAllByRole('button').map((item) => item.textContent).filter(Boolean);
@@ -133,8 +137,8 @@ const actionPaths = () => requests.map((request) => request.path);
 describe('라운드 상세 모바일 — 단계마다 할 수 있는 일', () => {
   it.each([
     ['DRAFT', ['이어서 작성'], ['라운드 취소']],
-    ['COLLECTING', ['자동배정 실행'], ['재알림', '마감 연장', '라운드 취소']],
-    ['ASSIGNING', ['자동배정 실행', '확정'], ['라운드 취소']],
+    ['COLLECTING', ['1명에게 다시 알리기'], ['마감 연장', '응답 그만 받고 시간 정하기', '라운드 취소']],
+    ['ASSIGNING', ['자동배정 다시', '확정'], ['라운드 취소']],
   ] as const)('%s — 아래 바와 라운드 관리 시트', async (status, barActions, manageItems) => {
     await renderRound(status);
     const actions = [...within(bar()!).queryAllByRole('link'), ...within(bar()!).getAllByRole('button')];
@@ -156,6 +160,7 @@ describe('라운드 상세 모바일 — 단계마다 할 수 있는 일', () =>
     ['CANCELLED', { 정하늘: [], 이준호: [], 김서연: [], 오지훈: [] }],
   ] satisfies [InterviewRoundStatus, Record<string, string[]>][])('%s — 지원자마다 할 수 있는 일만 시트에 두고, 없으면 ⋯ 도 없다', async (status, expected) => {
     await renderRound(status);
+    if (status === 'ASSIGNING') tap(button('전체 4'));
     for (const [name, labels] of Object.entries(expected)) {
       const row = screen.getByRole('group', { name: new RegExp(`^${name} `) });
       const more = within(row).queryByRole('button', { name: new RegExp(`^${name} \\d+ 관리$`) });
@@ -183,6 +188,8 @@ describe('라운드 상세 모바일 — 단계마다 할 수 있는 일', () =>
     expect(sheetItems()).toHaveLength(1);
     expect(sheetItems()[0]).toMatch(/^제외/);
     tap(button('창 닫기'));
+    tap(button('전체 1'));
+    tap(button('빠진 사람 1명'));
     const excluded = screen.getByRole('group', { name: /^이준호/ });
     expect(within(excluded).getByText('불합격')).toBeInTheDocument();
     expect(within(excluded).queryByRole('button')).not.toBeInTheDocument();
@@ -191,12 +198,12 @@ describe('라운드 상세 모바일 — 단계마다 할 수 있는 일', () =>
 
 describe('라운드 상세 모바일 — 한눈에 보는 글', () => {
   it('요약 카드에 마감·장소와 숫자 넷을, 지원자 줄에 배지 하나와 배정 시간·고른 수를 적는다', async () => {
-    await renderRound('ASSIGNING');
-    const summary = screen.getByRole('group', { name: '배정 검토 중 1차 면접' });
+    await renderRound('SCHEDULED');
+    const summary = screen.getByRole('group', { name: '확정 1차 면접' });
     expect(within(summary).getByText('마감 2027.01.03 18:00 · 공학관 2201호')).toBeInTheDocument();
     expect(within(summary).getAllByRole('term').map((term) => term.textContent)).toEqual(['응답 완료', '응답 대기', '가능없음', '배정됨']);
     const text = (name: string) => screen.getByRole('group', { name: new RegExp(`^${name}`) }).textContent;
-    expect(text('정하늘')).toBe('정하늘 202691011월 5일 18:00 ~ 18:30응답 완료');
+    expect(text('정하늘')).toBe('정하늘 202691011월 5일 18:00 ~ 18:30배정됨');
     expect(text('이준호')).toBe('이준호 20269102배정 없음 · 선택 1개응답 완료');
     expect(text('김서연')).toBe('김서연 20269103배정 없음 · 선택 0개미응답');
     expect(text('오지훈')).toBe('오지훈 20269104평일 저녁 7시 이후만 가능합니다.');
@@ -205,6 +212,7 @@ describe('라운드 상세 모바일 — 한눈에 보는 글', () => {
 
   it('배정하기 전 단계에서는 배정 없음이라 하지 않고, 확정 라운드는 점 세 개로 안내한다', async () => {
     await renderRound('COLLECTING', { members: [MEMBERS[1]] });
+    tap(button('답한 사람 1명'));
     expect(screen.getByRole('group', { name: /^이준호/ })).toHaveTextContent('이준호 20269102선택 1개응답 완료');
     cleanup();
     await renderRound('SCHEDULED');
@@ -213,69 +221,13 @@ describe('라운드 상세 모바일 — 한눈에 보는 글', () => {
 });
 
 describe('라운드 상세 모바일 — 라운드 관리', () => {
-  it('재알림은 시트를 닫고 한 번 보내며, 결과를 토스트로 알린다', async () => {
-    await renderRound('COLLECTING');
-    tap(button('라운드 관리'));
-    expect(button(/^재알림/)).toHaveTextContent('아직 응답하지 않은 1명에게 다시 알립니다');
-    tap(button(/^재알림/));
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(await screen.findByText('재알림 발송 완료 — 1명')).toBeInTheDocument();
-    expect(actionPaths()).toEqual(['POST /leader/interview-rounds/30/remind']);
-  });
-
-  it('보내는 동안 다시 연 시트에서는 재알림을 누를 수 없고, 실패는 토스트로 알린다', async () => {
-    let release: () => void = () => {};
-    const gate = new Promise<void>((resolve) => { release = resolve; });
-    let remindCount = 0;
-    server.use(
-      http.post('*/leader/interview-rounds/30/remind', async () => {
-        remindCount += 1;
-        await gate;
-        return fail('알림을 보낼 대상이 없습니다.');
-      }),
-    );
-    await renderRound('COLLECTING');
-    tap(button('라운드 관리'));
-    tap(button(/^재알림/));
-    tap(button('라운드 관리'));
-    await waitFor(() => expect(button(/^재알림/)).toBeDisabled());
-    tap(button(/^재알림/));
-    release();
-    expect(await screen.findByText('알림을 보낼 대상이 없습니다.')).toBeInTheDocument();
-    expect(remindCount).toBe(1);
-  });
-
-  it('막 열린 시트는 두 번 두드린 누름을 재알림으로 받지 않는다', async () => {
-    await renderRound('COLLECTING');
-    tap(button('라운드 관리'));
-    fireEvent.click(button(/^재알림/));
-    await settle();
-    expect(requests).toEqual([]);
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
-  });
-
-  it('작성 중에 연 시트에 수집이 시작돼 재알림이 끼어들면 직후의 누름을 삼킨다', async () => {
-    const queryClient = await renderRound('DRAFT');
-    tap(button('라운드 관리'));
-    passDoubleTapWindow();
-    round = { ...round, status: 'COLLECTING' };
-    await act(() => queryClient.invalidateQueries());
-    fireEvent.click(await screen.findByRole('button', { name: /^재알림/ }));
-    await settle();
-    expect(requests).toEqual([]);
-  });
-
-  it('모두 응답했으면 재알림을 누를 수 없다', async () => {
-    await renderRound('COLLECTING', { counts: { ...COUNTS, respondedCount: 4, noAvailableSlotCount: 0, assignedCount: 0, invitedCount: 0 } });
-    tap(button('라운드 관리'));
-    expect(button(/^재알림/)).toBeDisabled();
-    expect(button(/^재알림/)).toHaveTextContent('모두 응답해 알릴 사람이 없습니다');
-  });
-
   it.each([
-    ['마감 연장', '저장', 'PATCH /leader/interview-rounds/30', '마감 일시가 연장되었습니다.'],
-    ['라운드 취소', '라운드 취소하기', 'POST /leader/interview-rounds/30/cancel', '라운드가 취소되었습니다.'],
-  ])('%s 은 취소하면 시트로 돌아오고, 성공하면 창과 시트가 함께 닫힌다', async (item, confirmLabel, path, toast) => {
+    [
+      '마감 연장', '연장하고 알리기', ['PATCH /leader/interview-rounds/30', 'POST /leader/interview-rounds/30/remind'],
+      '마감 일시가 연장되었습니다. 재알림 발송 완료 — 1명',
+    ],
+    ['라운드 취소', '라운드 취소하기', ['POST /leader/interview-rounds/30/cancel'], '라운드가 취소되었습니다.'],
+  ])('%s 은 취소하면 시트로 돌아오고, 성공하면 창과 시트가 함께 닫힌다', async (item, confirmLabel, paths, toast) => {
     await renderRound('COLLECTING');
     tap(button('라운드 관리'));
     tap(button(new RegExp(`^${item}`)));
@@ -285,7 +237,7 @@ describe('라운드 상세 모바일 — 라운드 관리', () => {
     tap(button(confirmLabel));
     expect(await screen.findByText(toast)).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(actionPaths()).toEqual([path]);
+    expect(actionPaths()).toEqual(paths);
   });
 
   it('라운드 취소에 성공해 바가 사라지면 포커스는 맨 위 카드로 간다', async () => {
@@ -315,10 +267,16 @@ describe('라운드 상세 모바일 — 라운드 관리', () => {
 });
 
 describe('라운드 상세 모바일 — 지원자', () => {
+  /** 배정 검토에서 모두를 보는 화면. */
+  const renderAssigning = async () => {
+    const queryClient = await renderRound('ASSIGNING');
+    tap(button('전체 4'));
+    return queryClient;
+  };
   const openMember = (name: string) => tap(button(new RegExp(`^${name} \\d+ 관리$`)));
 
-  it('제외에 성공하면 둘 다 닫히고, ⋯ 가 사라진 뒤 포커스는 그 지원자 줄로 간다', async () => {
-    await renderRound('ASSIGNING');
+  it('제외에 성공하면 둘 다 닫히고, 줄이 접힌 빠진 사람으로 옮겨 간 뒤 포커스는 맨 위 카드로 간다', async () => {
+    await renderAssigning();
     onSuccess = () => {
       round = { ...round, members: round.members.map((each) => (each.memberId === 2 ? { ...each, status: 'EXCLUDED' } : each)) };
     };
@@ -328,12 +286,24 @@ describe('라운드 상세 모바일 — 지원자', () => {
     tap(button('제외하기'));
     expect(await screen.findByText('이준호 님이 제외되었습니다.')).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    await waitFor(() => expect(screen.getByRole('group', { name: /^이준호/ })).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole('group', { name: '배정 검토 중 1차 면접' })).toHaveFocus());
     expect(actionPaths()).toEqual(['POST /leader/interview-rounds/30/members/2/exclude']);
   });
 
+  it('데스크탑에서는 돌아갈 줄이 없어져도 포커스를 맨 위로 옮기지 않는다', async () => {
+    await renderAssigning();
+    onSuccess = () => { round = { ...round, members: round.members.filter((each) => each.memberId !== 2) }; };
+    openMember('이준호');
+    tap(button(/^제외/));
+    widenToDesktop();
+    tap(button('제외하기'));
+    await waitFor(() => expect(screen.queryByText('이준호')).not.toBeInTheDocument());
+    await settle();
+    expect(document.body).toHaveFocus();
+  });
+
   it('제외를 취소하면 시트로 돌아오고, 막 열린 확인 창은 누름을 받지 않는다', async () => {
-    await renderRound('ASSIGNING');
+    await renderAssigning();
     openMember('이준호');
     tap(button(/^제외/));
     fireEvent.click(button('제외하기'));
@@ -343,8 +313,18 @@ describe('라운드 상세 모바일 — 지원자', () => {
     expect(screen.getByRole('dialog', { name: '이준호' })).toBeInTheDocument();
   });
 
-  it('제외가 거절되면 창 안에 까닭이 남고, 다시 받은 상세에서 이미 빠진 사람이면 창을 닫을 때 그 줄로 포커스가 간다', async () => {
-    const queryClient = await renderRound('ASSIGNING');
+  it('제외해도 알림이 가지 않는다는 안내는 모바일에만 있고, 데스크탑 문구는 그대로다', async () => {
+    await renderAssigning();
+    openMember('이준호');
+    tap(button(/^제외/));
+    const dialog = screen.getByRole('dialog', { name: '이준호 제외' });
+    expect(dialog).toHaveAccessibleDescription('제외된 지원자는 대기열로 복귀합니다. 지원자에게 알림은 가지 않습니다. 계속하시겠습니까?');
+    widenToDesktop();
+    expect(dialog).toHaveAccessibleDescription('제외된 지원자는 대기열로 복귀합니다. 계속하시겠습니까?');
+  });
+
+  it('제외가 거절되면 창 안에 까닭이 남고, 다시 받은 상세에서 이미 빠진 사람이면 창을 닫을 때 맨 위 카드로 포커스가 간다', async () => {
+    const queryClient = await renderAssigning();
     openMember('이준호');
     tap(button(/^제외/));
     failure = '이미 제외된 지원자입니다.';
@@ -356,11 +336,11 @@ describe('라운드 상세 모바일 — 지원자', () => {
     tap(within(dialog).getByRole('button', { name: '취소' }));
     // 아래 있던 시트는 할 일이 없어져 함께 닫혔다.
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    await waitFor(() => expect(screen.getByRole('group', { name: /^이준호/ })).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole('group', { name: '배정 검토 중 1차 면접' })).toHaveFocus());
   });
 
   it('수동 배정은 고른 슬롯과 지금 단계를 보내고, 성공하면 둘 다 닫힌다', async () => {
-    await renderRound('ASSIGNING');
+    await renderAssigning();
     openMember('이준호');
     tap(button(/^수동 배정/));
     tap(within(screen.getByRole('dialog', { name: '이준호 수동 배정' })).getByRole('radio', { name: /^1월 5일 19:00/ }));
@@ -384,7 +364,7 @@ describe('라운드 상세 모바일 — 지원자', () => {
   });
 
   it('시트를 연 사이 확정되면 항목도 일정 변경으로 바뀌고, 할 일이 없어진 사람의 시트는 내려간다', async () => {
-    const queryClient = await renderRound('ASSIGNING');
+    const queryClient = await renderAssigning();
     openMember('정하늘');
     round = { ...round, status: 'SCHEDULED', members: MEMBERS, counts: COUNTS };
     await act(() => queryClient.invalidateQueries());
@@ -433,14 +413,14 @@ describe('라운드 상세 모바일 — 면접 슬롯', () => {
     expect(screen.queryByText(failure)).not.toBeInTheDocument();
   });
 
-  it('삭제에 성공하면 둘 다 닫히고, 줄이 사라진 뒤 포커스는 면접 슬롯 제목으로 간다', async () => {
+  it('삭제에 성공하면 둘 다 닫히고, 줄이 사라진 뒤 포커스는 면접 시간 제목으로 간다', async () => {
     await renderRound('COLLECTING');
     onSuccess = () => { round = { ...round, slots: round.slots.slice(0, 1) }; };
     openSlot();
     tap(button(/^슬롯 삭제/));
     tap(within(screen.getByRole('dialog', { name: '이 시간대를 삭제할까요?' })).getByRole('button', { name: '삭제' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    await waitFor(() => expect(screen.getByRole('heading', { name: '면접 슬롯' })).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole('heading', { name: '어느 시간이 몰리나요' })).toHaveFocus());
     expect(actionPaths()).toEqual(['DELETE /leader/interview-slots/2']);
   });
 
@@ -469,13 +449,13 @@ describe('라운드 상세 모바일 — 면접 슬롯', () => {
   it('배정 검토 중에는 슬롯을 고칠 수 없다', async () => {
     await renderRound('ASSIGNING');
     expect(screen.queryByRole('button', { name: /~ .* 관리$/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '슬롯 추가' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^(슬롯|시간) 추가$/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '추가 슬롯 생성' })).not.toBeInTheDocument();
   });
 
   it('슬롯 추가 시트를 연 사이 배정이 시작되면 시트를 닫고, 확정된 뒤에도 저절로 다시 뜨지 않는다', async () => {
     const queryClient = await renderRound('COLLECTING');
-    tap(button('슬롯 추가'));
+    tap(button('시간 추가'));
     for (const status of ['ASSIGNING', 'SCHEDULED'] as const) {
       round = { ...round, status };
       await act(() => queryClient.invalidateQueries());
@@ -489,7 +469,7 @@ describe('라운드 상세 모바일 — 면접 슬롯', () => {
     await renderRound('COLLECTING');
     failure = '겹치는 슬롯이 있습니다.';
     tap(button('추가 슬롯 생성'));
-    const sheet = screen.getByRole('dialog', { name: '슬롯 추가' });
+    const sheet = screen.getByRole('dialog', { name: '시간 추가' });
     const fill = (label: string, value: string) => fireEvent.change(within(sheet).getByLabelText(label), { target: { value } });
     fill('시작 날짜', '2027-01-06');
     fill('시작 시각', '18:00');
@@ -498,20 +478,21 @@ describe('라운드 상세 모바일 — 면접 슬롯', () => {
     expect(await within(sheet).findByRole('alert')).toHaveTextContent(failure);
 
     failure = null;
-    // 다시 초대되면 가능없음 카드가 통째로 사라진다 — 연 버튼이 없어져 포커스는 면접 슬롯 제목이 받는다.
+    // 다시 초대되면 가능없음 카드가 통째로 사라진다 — 연 버튼이 없어져 포커스는 면접 시간 제목이 받는다.
     onSuccess = () => {
       round = { ...round, counts: { ...round.counts, noAvailableSlotCount: 0 }, slots: [...round.slots, slot(3, 20)] };
     };
     tap(within(sheet).getByRole('button', { name: '슬롯 생성' }));
     expect(await screen.findByText('슬롯이 생성되었습니다. 1명에게 재초대가 발송되었습니다.')).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    await waitFor(() => expect(screen.getByRole('heading', { name: '면접 슬롯' })).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole('heading', { name: '어느 시간이 몰리나요' })).toHaveFocus());
   });
 });
 
 describe('라운드 상세 모바일 — 아래 바', () => {
   it('시트와 창은 토스트가 비켜 뜨는 자리로 표시한다 — 앞사람을 처리한 토스트가 다음 사람의 항목을 덮지 않게', async () => {
     await renderRound('ASSIGNING');
+    tap(button('전체 4'));
     tap(button('이준호 20269102 관리'));
     expect(screen.getByRole('dialog', { name: '이준호' })).toHaveAttribute('data-bottom-bar');
     tap(button(/^수동 배정/));
@@ -521,28 +502,37 @@ describe('라운드 상세 모바일 — 아래 바', () => {
     expect(screen.getByRole('dialog', { name: '이준호 제외' })).toHaveAttribute('data-bottom-bar');
   });
 
-  it('확정은 확인 창을 거치고, 막 열린 창은 두 번 두드린 누름을 확정으로 받지 않는다', async () => {
+  it('확정은 확정 시트를 거치고, 막 열린 시트는 두 번 두드린 누름을 확정으로 받지 않는다', async () => {
     await renderRound('ASSIGNING');
     server.use(http.post('*/leader/interview-rounds/30/confirm', recorded({ assignedMemberCount: 1 })));
     tap(button('확정'));
-    expect(screen.getByRole('dialog', { name: '라운드 확정' })).toHaveTextContent('배정된 1명에게 면접 일정 알림이 갑니다.');
-    fireEvent.click(button('확정하기'));
+    fireEvent.click(button('1명에게 알리기'));
     await settle();
     expect(requests).toEqual([]);
-    tap(button('확정하기'));
+    tap(button('1명에게 알리기'));
     expect(await screen.findByText('확정 완료 — 1명 알림')).toBeInTheDocument();
     expect(actionPaths()).toEqual(['POST /leader/interview-rounds/30/confirm']);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('확인 창을 연 사이 다른 운영진이 먼저 확정했으면 창 안에 까닭이 남고, 닫으면 맨 위 카드로 간다', async () => {
+  it('확정 시트는 열 때 상세를 다시 받아 인원을 맞추고, 정해진 사람이 없어졌으면 까닭을 적고 잠근다', async () => {
+    await renderRound('ASSIGNING');
+    round = { ...round, members: ASSIGNING_ROUND.members.map((each) => ({ ...each, assignedSlotId: null })) };
+    tap(button('확정'));
+    const sheet = screen.getByRole('dialog', { name: '면접 일정을 확정할까요?' });
+    expect(sheet).not.toHaveTextContent('확정할 수 없습니다');
+    await waitFor(() => expect(sheet).toHaveTextContent('시간이 정해진 사람이 없어 확정할 수 없습니다.'));
+    expect(button('0명에게 알리기')).toBeDisabled();
+  });
+
+  it('확정 시트를 연 사이 다른 운영진이 먼저 확정했으면 시트 안에 까닭이 남고, 닫으면 맨 위 카드로 간다', async () => {
     const queryClient = await renderRound('ASSIGNING');
     server.use(http.post('*/leader/interview-rounds/30/confirm', recorded()));
     tap(button('확정'));
     round = { ...round, status: 'SCHEDULED' };
     await act(() => queryClient.invalidateQueries());
     failure = '현재 단계에서 허용되지 않는 라운드 상태 변경입니다.';
-    tap(button('확정하기'));
+    tap(button('1명에게 알리기'));
     expect(await within(screen.getByRole('dialog')).findByRole('alert')).toHaveTextContent(failure);
     tap(button('취소'));
     await waitFor(() => expect(screen.getByRole('group', { name: '확정 1차 면접' })).toHaveFocus());
@@ -569,7 +559,7 @@ describe('라운드 상세 모바일 — 아래 바', () => {
       }),
     );
     tap(button('확정'));
-    tap(button('확정하기'));
+    tap(button('1명에게 알리기'));
     const force = await screen.findByRole('button', { name: '강제 확정 (미처리 1명 제외)' });
     fireEvent.click(force);
     await settle();
@@ -581,7 +571,7 @@ describe('라운드 상세 모바일 — 아래 바', () => {
 
   it('자동배정은 확인 창을 거쳐 한 번 보낸다', async () => {
     await renderRound('ASSIGNING');
-    tap(button('자동배정 실행'));
+    tap(button('자동배정 다시'));
     tap(button('재실행'));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(actionPaths()).toEqual(['POST /leader/interview-rounds/30/auto-assign']);
@@ -591,21 +581,29 @@ describe('라운드 상세 모바일 — 아래 바', () => {
     await renderRound('COLLECTING');
     tap(button('1월 5일 19:00 ~ 19:30 관리'));
     fireEvent.change(screen.getByLabelText('정원 (명)'), { target: { value: '7' } });
-    isDesktop = true;
-    act(() => widthListeners.forEach((listener) => listener()));
+    widenToDesktop();
     expect(screen.getByLabelText('정원 (명)')).toHaveValue(7);
     expect(bar()).not.toBeInTheDocument();
+    cleanup();
+
+    isDesktop = false;
+    await renderRound('ASSIGNING');
+    tap(button('확정'));
+    tap(button('장소 고치기'));
+    fireEvent.change(screen.getByLabelText('장소'), { target: { value: '학생회관 301호' } });
+    widenToDesktop();
+    expect(screen.getByLabelText('장소')).toHaveValue('학생회관 301호');
   });
 });
 
 describe('라운드 상세 모바일 — 사실대로 알리기', () => {
-  it('배정 검토 중의 배정됨은 자리를 가진 사람 수다', async () => {
+  it('배정 검토 중의 시간 정해짐은 자리를 가진 사람 수다', async () => {
     await renderRound('ASSIGNING', {
       counts: { ...COUNTS, assignedCount: 0 },
       members: [1, 2, 3].map((id) => member(id, `배정${id}`, 'RESPONDED', { assignedSlotId: 1 })).concat(member(4, '빠진이', 'EXCLUDED', { assignedSlotId: 1 })),
     });
-    const term = within(screen.getByRole('group', { name: '배정 검토 중 1차 면접' })).getByText('배정됨', { selector: 'dt' });
-    expect(term.nextElementSibling).toHaveTextContent(/^3$/);
+    const figures = within(screen.getByRole('group', { name: '배정 검토 중 1차 면접' })).getAllByRole('listitem');
+    expect(figures.map((figure) => figure.textContent)).toEqual(['3명 시간 정해짐', '0명 남음']);
   });
 
   const STOPS = '응답 받기가 끝나고 다시 열 수 없습니다 지원자는 시간을 고르거나 바꿀 수 없고, 확정하기 전까지 면접 시간도 더 만들 수 없습니다';
@@ -613,40 +611,40 @@ describe('라운드 상세 모바일 — 사실대로 알리기', () => {
   const WAIT = '기다리면 더 많은 사람을 배정할 수 있습니다';
   it.each([
     {
-      why: '마감 전 — 답하지 않은 사람이 있음', now: '2027-01-01T12:00:00+09:00', counts: { invitedCount: 5, noAvailableSlotCount: 0 },
+      why: '마감 전 — 답하지 않은 사람이 있음', open: ['라운드 관리', /^응답 그만 받고 시간 정하기/], now: '2027-01-01T12:00:00+09:00', counts: { invitedCount: 5, noAvailableSlotCount: 0 },
       title: '응답을 그만 받고 시간을 정할까요?', wait: '더 기다리기',
       notices: [STOPS, `아직 답하지 않은 5명은 빠집니다 ${MANUAL}`, `마감까지 2일 남았습니다 ${WAIT}`],
     },
     {
-      why: '마감 당일 — 되는 시간 없는 사람도 있음', now: '2027-01-03T09:00:00+09:00', counts: { invitedCount: 5, noAvailableSlotCount: 3 },
+      why: '마감 당일 — 되는 시간 없는 사람도 있음', open: ['라운드 관리', /^응답 그만 받고 시간 정하기/], now: '2027-01-03T09:00:00+09:00', counts: { invitedCount: 5, noAvailableSlotCount: 3 },
       title: '응답을 그만 받고 시간을 정할까요?', wait: '더 기다리기',
       notices: [STOPS, `답하지 않은 5명과 되는 시간이 없는 3명은 빠집니다 ${MANUAL}`, `오늘 18:00 마감입니다 ${WAIT}`],
     },
     {
-      why: '모두 답함 — 되는 시간 없는 사람만', now: '2027-01-01T12:00:00+09:00', counts: { invitedCount: 0, noAvailableSlotCount: 3 },
+      why: '모두 답함 — 되는 시간 없는 사람만', open: ['시간 정하기'], now: '2027-01-01T12:00:00+09:00', counts: { invitedCount: 0, noAvailableSlotCount: 3 },
       title: '응답을 그만 받고 시간을 정할까요?', wait: '취소',
       notices: [STOPS, `되는 시간이 없는 3명은 빠집니다 ${MANUAL}`],
     },
     {
-      why: '모두 답함 — 빠질 사람 없음', now: '2027-01-01T12:00:00+09:00', counts: { invitedCount: 0, noAvailableSlotCount: 0 },
+      why: '모두 답함 — 빠질 사람 없음', open: ['시간 정하기'], now: '2027-01-01T12:00:00+09:00', counts: { invitedCount: 0, noAvailableSlotCount: 0 },
       title: '응답을 그만 받고 시간을 정할까요?', wait: '취소', notices: [STOPS],
     },
     {
-      why: '마감 뒤', now: '2027-01-04T12:00:00+09:00', deadlinePassed: true, counts: { invitedCount: 5, unrespondedCount: 5, noAvailableSlotCount: 0 },
+      why: '마감 뒤', open: ['시간 정하기'], now: '2027-01-04T12:00:00+09:00', deadlinePassed: true, counts: { invitedCount: 5, unrespondedCount: 5, noAvailableSlotCount: 0 },
       title: '시간을 정할까요?', wait: '취소', notices: [STOPS, `아직 답하지 않은 5명은 빠집니다 ${MANUAL}`],
     },
     {
-      why: '당일 마감 전에 받은 상세 — 기기 시각은 마감을 넘김', now: '2027-01-03T19:00:00+09:00', counts: { invitedCount: 5, noAvailableSlotCount: 0 },
+      why: '당일 마감 전에 받은 상세 — 기기 시각은 마감을 넘김', open: ['라운드 관리', /^응답 그만 받고 시간 정하기/], now: '2027-01-03T19:00:00+09:00', counts: { invitedCount: 5, noAvailableSlotCount: 0 },
       title: '응답을 그만 받고 시간을 정할까요?', wait: '취소', notices: [STOPS, `아직 답하지 않은 5명은 빠집니다 ${MANUAL}`],
     },
     {
-      why: '어제 받은 상세라 서버의 마감 지남이 아직 없음', now: '2027-01-04T12:00:00+09:00', counts: { invitedCount: 5, noAvailableSlotCount: 0 },
+      why: '어제 받은 상세라 서버의 마감 지남이 아직 없음', open: ['라운드 관리', /^응답 그만 받고 시간 정하기/], now: '2027-01-04T12:00:00+09:00', counts: { invitedCount: 5, noAvailableSlotCount: 0 },
       title: '응답을 그만 받고 시간을 정할까요?', wait: '취소', notices: [STOPS, `아직 답하지 않은 5명은 빠집니다 ${MANUAL}`],
     },
-  ])('자동배정 창 — $why', async ({ now, deadlinePassed = false, counts, title, wait, notices }) => {
+  ])('자동배정 창 — $why', async ({ open, now, deadlinePassed = false, counts, title, wait, notices }) => {
     vi.setSystemTime(new Date(now));
     await renderRound('COLLECTING', { deadlinePassed, counts: { ...COUNTS, ...counts } });
-    tap(button('자동배정 실행'));
+    for (const name of open) tap(button(name));
     const dialog = screen.getByRole('dialog', { name: title });
     expect(dialog).toHaveAttribute('data-bottom-bar');
     expect(within(dialog).getAllByRole('listitem').map((notice) => notice.textContent)).toEqual(notices);
@@ -657,7 +655,7 @@ describe('라운드 상세 모바일 — 사실대로 알리기', () => {
 
   it('배정 검토 중의 재실행 창은 문구가 그대로다', async () => {
     await renderRound('ASSIGNING');
-    tap(button('자동배정 실행'));
+    tap(button('자동배정 다시'));
     expect(screen.getByRole('dialog', { name: '자동배정 재실행' })).toHaveAccessibleDescription(
       '기존 배정이 다시 계산됩니다. 수동으로 지정한 배정도 갈아엎을 수 있습니다.',
     );

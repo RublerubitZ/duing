@@ -9,6 +9,7 @@ import {
   ROUND_STATUS_BADGE_CLASS,
 } from '@/components/interview/interviewRoundStatusLabels';
 import { ButtonSpinner } from '@/components/loading/Spinner';
+import { freeSeatCount } from '../_lib/roundProgress';
 import { isDecidedApplicationResult } from './memberStatusLabels';
 
 // 상태 배너 — 상태 뱃지 + 단일 next action (DRAFT→이어서 작성(인원 0 이면 정리하기) / COLLECTING·ASSIGNING→자동배정 /
@@ -134,12 +135,9 @@ export function RoundStatusNotices({ detail, rescheduleHint }: RoundStatusNotice
       member.assignedSlotId === null &&
       !isDecidedApplicationResult(member.applicationResult),
   ).length;
-  const freeSeatCount = detail.slots.reduce(
-    (seatSum, slot) => seatSum + Math.max(0, slot.capacity - slot.assignedCount),
-    0,
-  );
+  const freeSeats = freeSeatCount(detail.slots);
   const showFreedSeatNotice =
-    status === 'ASSIGNING' && unassignedRespondedCount > 0 && freeSeatCount > 0;
+    status === 'ASSIGNING' && unassignedRespondedCount > 0 && freeSeats > 0;
 
   return (
     <>
@@ -164,7 +162,7 @@ export function RoundStatusNotices({ detail, rescheduleHint }: RoundStatusNotice
       {/* ASSIGNING — 응답했으나 배정이 없는 사람과 남은 자리가 함께 있으면 알린다(고른 시간인지는 확정 창이 본다) */}
       {showFreedSeatNotice && (
         <p className="mt-3 break-keep rounded-md border border-warm/60 bg-warm/10 px-4 py-2 text-sm text-warm-deep">
-          {`응답했으나 배정받지 못한 지원자 ${unassignedRespondedCount}명 · 남은 자리 ${freeSeatCount}개 — 고른 시간이 아닐 수 있습니다`}
+          {`응답했으나 배정받지 못한 지원자 ${unassignedRespondedCount}명 · 남은 자리 ${freeSeats}개 — 고른 시간이 아닐 수 있습니다`}
         </p>
       )}
 
