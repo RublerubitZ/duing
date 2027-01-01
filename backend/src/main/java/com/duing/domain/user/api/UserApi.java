@@ -46,7 +46,7 @@ public interface UserApi {
     );
 
     @Operation(summary = "비밀번호 변경",
-            description = "현재 비밀번호 확인 후 새 비밀번호로 변경한다. 변경 후 token_version 을 올려 발급된 "
+            description = "현재 비밀번호 확인 후 새 비밀번호로 변경하고 비밀번호 오입력 잠금을 푼다. 변경 후 token_version 을 올려 발급된 "
                     + "모든 토큰을 무효화하므로 재로그인이 필요하다. 현재 비밀번호 불일치·기존과 동일 시 400.")
     @SecurityRequirement(name = "BearerAuth")
     @PatchMapping("/users/me/password")
@@ -60,6 +60,7 @@ public interface UserApi {
     @Operation(summary = "카카오 연결",
             description = "카카오 로그인에서 받은 연결 증표의 카카오 계정을 내 계정에 연결한다. 현재 비밀번호 확인이 필요하다. "
                     + "증표 만료·변조 400(KAKAO_LINK_TICKET_INVALID), 비밀번호 불일치 400(INVALID_CURRENT_PASSWORD), "
+                    + "총동연 관리자 계정 403(KAKAO_ADMIN_NOT_ALLOWED), "
                     + "다른 회원에게 연결된 카카오 계정 409(KAKAO_ACCOUNT_ALREADY_LINKED), "
                     + "내 계정에 다른 카카오 계정이 연결됨 409(KAKAO_LINK_EXISTS), 비밀번호 시도 과다 429.")
     @SecurityRequirement(name = "BearerAuth")

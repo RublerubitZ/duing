@@ -48,7 +48,7 @@ public interface AdminUserApi {
     );
 
     @Operation(summary = "회원 상세 조회 (ADMIN)",
-            description = "기본 정보·가입 정보·휴대폰 인증 여부·가입 동아리·관리자 메모·최근 조치 이력을 한 번에 반환한다. "
+            description = "기본 정보·가입 정보·휴대폰 인증 여부·카카오 로그인 연결 여부·가입 동아리·관리자 메모·최근 조치 이력을 한 번에 반환한다. "
                     + "휴대폰은 마스킹된 값만 담기며 원본은 별도 엔드포인트에서 감사 로그와 함께 조회한다. "
                     + "roleChangeAllowed 는 요청자가 역할 관리자이고 대상이 자기 자신이 아닐 때만 true 다. "
                     + "탈퇴한 회원은 404.")
@@ -89,6 +89,7 @@ public interface AdminUserApi {
                     + "자기 자신의 역할은 바꿀 수 없고(400 SELF_ROLE_CHANGE_NOT_ALLOWED), "
                     + "이용 정지된 계정은 관리자로 지정할 수 없다(400 SUSPENDED_ADMIN_GRANT_NOT_ALLOWED). "
                     + "역할이 바뀌면 대상의 token_version 을 올리고 모든 세션을 폐기해 재로그인시키며, 감사 로그를 남긴다. "
+                    + "관리자로 지정하면 대상의 카카오 로그인 연결을 해제한다. "
                     + "현재 역할과 같으면 아무 동작도 하지 않고 204 를 반환한다(감사 로그도 남기지 않는다).")
     @PatchMapping("/admin/users/{userId}/role")
     ResponseEntity<ApiResponse<Void>> changeUserRole(

@@ -36,9 +36,11 @@ public interface ApplicationRepository extends JpaRepository<Application, Long>,
             + "WHERE a.recruitment.id = :recruitmentId AND a.deletedAt IS NULL AND u.deletedAt IS NULL")
     long countByRecruitmentIdExcludingWithdrawnApplicants(@Param("recruitmentId") Long recruitmentId);
 
+    // 모집을 함께 읽는 목록 조회는 r.form 도 함께 읽는다 — mappedBy @OneToOne 은 LAZY 가 듣지 않아 모집마다 양식 SELECT 가 하나씩 나간다.
     @Query("SELECT a FROM Application a "
             + "JOIN FETCH a.recruitment r "
             + "JOIN FETCH r.club "
+            + "LEFT JOIN FETCH r.form "
             + "WHERE a.user.id = :userId "
             + "  AND a.status IN :statuses "
             + "ORDER BY a.createdAt DESC")
@@ -122,7 +124,7 @@ public interface ApplicationRepository extends JpaRepository<Application, Long>,
     @Query("SELECT a FROM Application a WHERE a.id IN :ids ORDER BY a.id ASC")
     List<Application> findAllByIdInForUpdate(@Param("ids") Collection<Long> ids);
 
-    @Query("SELECT a FROM Application a JOIN FETCH a.recruitment r "
+    @Query("SELECT a FROM Application a JOIN FETCH a.recruitment r LEFT JOIN FETCH r.form "
             + "WHERE r.id IN :recruitmentIds AND a.status IN :statuses")
     List<Application> findByRecruitmentIdInAndStatusIn(
             @Param("recruitmentIds") Collection<Long> recruitmentIds,
@@ -136,7 +138,7 @@ public interface ApplicationRepository extends JpaRepository<Application, Long>,
      * (모집 삭제 제외는 조인이라 명시).
      * 지원자(users)는 조인하지 않는다 — 탈퇴한 사람의 지원서도 정리 대상이다.
      */
-    @Query("SELECT a FROM Application a JOIN FETCH a.recruitment r "
+    @Query("SELECT a FROM Application a JOIN FETCH a.recruitment r LEFT JOIN FETCH r.form "
             + "WHERE r.club.id = :clubId AND r.deletedAt IS NULL AND a.status IN :statuses")
     List<Application> findByClubIdAndStatusIn(
             @Param("clubId") Long clubId,

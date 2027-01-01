@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi, beforeAll, afterAll } from 'vitest';
 import { ApiError, NETWORK_ERROR_MESSAGE } from '@duing/api';
@@ -20,6 +20,7 @@ vi.mock('@/app/_lib/useGuardedRouter', () => ({
 const nav = vi.hoisted(() => ({ pathname: '/manage/clubs/1' }));
 vi.mock('next/navigation', () => ({
   usePathname: () => nav.pathname,
+  useSearchParams: () => new URLSearchParams(),
 }));
 
 vi.mock('@/components/duing/BrandMark', () => ({
@@ -44,6 +45,9 @@ const ME: User = {
   role: 'STUDENT',
 };
 
+// 알림 패널은 데스크탑 벨을 눌러야 열린다 — 셸 테스트는 벨의 자리만 본다.
+vi.mock('@/app/_components/NotificationSheet', () => ({ NotificationSheet: () => null }));
+
 const logoutSpy = vi.fn(async () => {});
 vi.mock('@duing/hooks', () => ({
   useManagedClubsQuery: () => ({ data: CLUBS, isLoading: false }),
@@ -55,15 +59,24 @@ vi.mock('@duing/hooks', () => ({
   useClubRecruitmentsQuery: () => ({ data: undefined }),
   // ManageNav 의 시설 예약 메뉴 판정(비중앙일 때만 예약 기록 조회) — 셸 테스트의 동아리는 중앙동아리라 조회하지 않는다.
   useClubFacilityBookingsQuery: () => ({ data: undefined }),
+  useUnreadCountQuery: () => ({ data: { count: 2 } }),
 }) satisfies Partial<Record<keyof typeof import('@duing/hooks'), unknown>>);
 
+import { useAuthStore } from '@duing/stores';
+
 import { SESSION_USER_KEY } from '@/app/_lib/authBoot';
+import { useUnsavedChangesGuard } from '@/app/_lib/useUnsavedChangesGuard';
 import { ManageShell } from '@/app/manage/_components/ManageShell';
 
 // 로그아웃 후 이동은 window.location.replace(하드 이동)다 — jsdom 은 Location 을 재정의할 수 없어 전역을 스텁한다.
 const hardReplaceSpy = vi.fn();
 beforeAll(() => vi.stubGlobal('location', { ...window.location, replace: hardReplaceSpy }));
 afterAll(() => vi.unstubAllGlobals());
+
+// 저장하지 않은 입력이 있는 화면을 흉내 낸다.
+function DirtyForm() {
+  return useUnsavedChangesGuard(true).leaveDialog;
+}
 
 describe('ManageShell — 접기·푸터', () => {
   beforeEach(() => {
@@ -117,6 +130,8 @@ describe('ManageShell — 접기·푸터', () => {
   });
 
   it('로그아웃 클릭 시 logout 후 홈으로 replace 한다', async () => {
+    vi.stubEnv('NEXT_PUBLIC_KAKAO_REST_API_KEY', 'test-rest-api-key');
+    window.localStorage.setItem('duing.kakao.used', '1');
     const user = userEvent.setup();
     render(<ManageShell currentClubId={1}>본문</ManageShell>);
 
@@ -124,6 +139,44 @@ describe('ManageShell — 접기·푸터', () => {
 
     expect(logoutSpy).toHaveBeenCalledTimes(1);
     expect(hardReplaceSpy).toHaveBeenCalledWith('/');
+    // 문서를 새로 열므로 카카오 안내는 다음 문서로 넘긴다.
+    expect(window.sessionStorage.getItem('duing.kakao.logout-notice')).toBe('1');
+    window.sessionStorage.clear();
+    vi.unstubAllEnvs();
+  });
+
+  it('작성 중인 글이 있으면 로그아웃을 요청하기 전에 묻고, 계속 쓰기를 고르면 로그아웃하지 않는다', async () => {
+    const user = userEvent.setup();
+    render(<ManageShell currentClubId={1}><DirtyForm /></ManageShell>);
+
+    await user.click(screen.getByRole('button', { name: '로그아웃' }));
+    await user.click(await screen.findByRole('button', { name: '계속 쓰기' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(logoutSpy).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: '로그아웃' }));
+    const dialog = await screen.findByRole('dialog', { name: '저장하지 않은 변경이 있어요' });
+    expect(logoutSpy).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole('button', { name: '로그아웃' }));
+    await waitFor(() => expect(hardReplaceSpy).toHaveBeenCalledWith('/'));
+    expect(logoutSpy).toHaveBeenCalledTimes(1);
+    // 이미 물었으니 문서를 떠날 때 브라우저가 다시 묻지 않는다.
+    const unloadEvent = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(unloadEvent);
+    expect(unloadEvent.defaultPrevented).toBe(false);
+  });
+
+  it('임시저장한 모집 글이 있으면 로그아웃하기 전에 묻는다', async () => {
+    window.localStorage.setItem('duing:recruitment-draft:7:1', '1');
+    const user = userEvent.setup();
+    render(<ManageShell currentClubId={1}>본문</ManageShell>);
+
+    await user.click(screen.getByRole('button', { name: '로그아웃' }));
+    const dialog = await screen.findByRole('dialog', { name: '작성 중이던 모집 글이 있어요' });
+    expect(logoutSpy).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole('button', { name: '로그아웃' }));
+    await waitFor(() => expect(hardReplaceSpy).toHaveBeenCalledWith('/'));
+    expect(window.localStorage.getItem('duing:recruitment-draft:7:1')).toBeNull();
   });
 
   // 다른 탭 때문에 막혔으면 누를 때의 표지로 고른 문구(비면 로그아웃됨, 사용자가 있으면 못 함), 진짜 오프라인이면 지금 문구 그대로.
@@ -162,6 +215,35 @@ describe('ManageShell — 접기·푸터', () => {
     nav.pathname = '/manage/clubs/1/info';
     rerender(<ManageShell currentClubId={1}>본문</ManageShell>);
 
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: '운영진 콘솔 메뉴' })).not.toBeInTheDocument(),
+    );
+  });
+
+  it('알림은 데스크탑 사이드바와 모바일 헤더에 있고, 드로어에는 겹쳐 두지 않는다', async () => {
+    useAuthStore.setState({ status: 'authenticated', isVerified: true, user: null });
+    const user = userEvent.setup();
+    render(<ManageShell currentClubId={1}>본문</ManageShell>);
+
+    const sidebar = screen.getByRole('complementary', { name: '운영진 콘솔 사이드바' });
+    expect(within(sidebar).getByRole('button', { name: '알림 2개' })).toBeInTheDocument();
+    const menuButton = screen.getByRole('button', { name: '메뉴 열기' });
+    expect(within(screen.getByRole('main')).getByRole('link', { name: '알림 2개' })).toHaveAttribute('href', '/notifications');
+
+    await user.click(menuButton);
+    const drawer = within(await screen.findByRole('dialog', { name: '운영진 콘솔 메뉴' }));
+    expect(drawer.queryByRole('button', { name: /알림/ })).not.toBeInTheDocument();
+    useAuthStore.setState(useAuthStore.getInitialState(), true);
+  });
+
+  it('드로어에서 메뉴 아이콘을 정확히 눌러도 드로어가 닫힌다', async () => {
+    const user = userEvent.setup();
+    render(<ManageShell currentClubId={1}>본문</ManageShell>);
+    await user.click(screen.getByRole('button', { name: '메뉴 열기' }));
+    const drawer = within(await screen.findByRole('dialog', { name: '운영진 콘솔 메뉴' }));
+    const icon = drawer.getByRole('link', { name: '활동 피드' }).querySelector('svg');
+    if (!icon) throw new Error('메뉴 아이콘이 없다');
+    await user.click(icon);
     await waitFor(() =>
       expect(screen.queryByRole('dialog', { name: '운영진 콘솔 메뉴' })).not.toBeInTheDocument(),
     );

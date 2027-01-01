@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Applicant, DashboardTaskGroup, RecruitmentDetail, RecruitmentSummary } from '@duing/types';
 
@@ -19,6 +19,7 @@ vi.mock('@duing/hooks', async (importOriginal) => {
 
 import { RecruitmentTodoCard } from '@/app/manage/clubs/[clubId]/recruitments/[recruitmentId]/_components/RecruitmentTodoCard';
 import { presentDashboardTask } from '@/app/manage/_components/dashboard/dashboardTaskPresentation';
+import { renderWithQueryClient } from '../../shared/renderWithQueryClient';
 
 const NOW = new Date('2026-11-02T03:00:00Z'); // 11/2 KST 12:00
 const DAY_MS = 86_400_000;
@@ -73,7 +74,7 @@ afterEach(() => vi.useRealTimers());
 describe('RecruitmentTodoCard — 진행 중 모집 상태표', () => {
   it('로딩 — 카드와 스켈레톤, 묶음·오류 문구 없음', () => {
     todo({ isLoading: true });
-    render(<RecruitmentTodoCard clubId={10} recruitment={detail()} />);
+    renderWithQueryClient(<RecruitmentTodoCard clubId={10} recruitment={detail()} />);
     expect(region()).toBeInTheDocument();
     expect(screen.queryAllByRole('heading', { level: 3 })).toHaveLength(0);
     expect(screen.queryByText(/불러오지 못했어요/)).not.toBeInTheDocument();
@@ -82,34 +83,34 @@ describe('RecruitmentTodoCard — 진행 중 모집 상태표', () => {
 
   it('실패·항목 0 — "할 일을 불러오지 못했어요."', () => {
     todo({ isError: true });
-    render(<RecruitmentTodoCard clubId={10} recruitment={detail()} />);
+    renderWithQueryClient(<RecruitmentTodoCard clubId={10} recruitment={detail()} />);
     expect(within(region()!).getByText('할 일을 불러오지 못했어요.')).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('일부 실패 — 묶음은 그리되 건수를 숨기고 한 줄 안내', () => {
     todo({ groups: OPEN_GROUPS, isError: true });
-    render(<RecruitmentTodoCard clubId={10} recruitment={detail()} />);
+    renderWithQueryClient(<RecruitmentTodoCard clubId={10} recruitment={detail()} />);
     expect(groupHeadings()).toEqual(['지금 처리', '처리 대기']);
     expect(screen.getByText('일부 할 일을 불러오지 못했어요.')).toBeInTheDocument();
   });
 
   it('성공·항목 0 — 빈 문구 한 줄', () => {
     todo({ submittedCount: 0 });
-    render(<RecruitmentTodoCard clubId={10} recruitment={detail()} />);
+    renderWithQueryClient(<RecruitmentTodoCard clubId={10} recruitment={detail()} />);
     expect(within(region()!).getByText('지금 처리할 일이 없어요.')).toBeInTheDocument();
   });
 
   it('기간이 지난 접수 중이어도 빈 문구는 한 줄 — 마감 권고는 위 배너가 말한다', () => {
     todo({ submittedCount: 0 });
-    render(<RecruitmentTodoCard clubId={10} recruitment={detail({ displayStatus: 'CLOSED', effectivelyOpen: false, endDate: '2026-10-31' })} />);
+    renderWithQueryClient(<RecruitmentTodoCard clubId={10} recruitment={detail({ displayStatus: 'CLOSED', effectivelyOpen: false, endDate: '2026-10-31' })} />);
     expect(screen.getByText('지금 처리할 일이 없어요.')).toBeInTheDocument();
     expect(screen.queryByText(/마감해 주세요/)).not.toBeInTheDocument();
   });
 
   it('성공·항목 있음 — 묶음 건수, 줄 문구·목적지는 홈 표현(variant recruitment)과 같다', () => {
     todo({ groups: OPEN_GROUPS, submittedCount: 9 });
-    render(<RecruitmentTodoCard clubId={10} recruitment={detail()} />);
+    renderWithQueryClient(<RecruitmentTodoCard clubId={10} recruitment={detail()} />);
     expect(groupHeadings()).toContain('지금 처리 2');
     expect(groupHeadings()).toContain('처리 대기 1');
     const expectedHrefs = OPEN_GROUPS.flatMap((group) => group.tasks).map((task) => presentDashboardTask(10, task, NOW, { variant: 'recruitment' }).href);
@@ -127,7 +128,7 @@ describe('RecruitmentTodoCard — 진행 중 모집 상태표', () => {
       ] }],
       submittedCount: 0,
     });
-    render(<RecruitmentTodoCard clubId={10} recruitment={detail()} />);
+    renderWithQueryClient(<RecruitmentTodoCard clubId={10} recruitment={detail()} />);
     const label = screen.getByText('면접 라운드 생성 필요 2명');
     const labelBlock = label.parentElement!;
     expect(label.closest('a')!.querySelector('span')).toBe(labelBlock);
@@ -138,25 +139,25 @@ describe('RecruitmentTodoCard — 진행 중 모집 상태표', () => {
 describe('RecruitmentTodoCard — 마감 모집 상태표', () => {
   it('로딩 — 아무것도 그리지 않는다', () => {
     todo({ isLoading: true });
-    const { container } = render(<RecruitmentTodoCard clubId={10} recruitment={detail(CLOSED)} />);
+    const { container } = renderWithQueryClient(<RecruitmentTodoCard clubId={10} recruitment={detail(CLOSED)} />);
     expect(container).toBeEmptyDOMElement();
   });
 
   it('실패·항목 0 — 카드와 오류 문구', () => {
     todo({ isError: true });
-    render(<RecruitmentTodoCard clubId={10} recruitment={detail(CLOSED)} />);
+    renderWithQueryClient(<RecruitmentTodoCard clubId={10} recruitment={detail(CLOSED)} />);
     expect(within(region()!).getByText('할 일을 불러오지 못했어요.')).toBeInTheDocument();
   });
 
   it('성공·항목 0 — 카드 없음', () => {
     todo({ submittedCount: 0 });
-    const { container } = render(<RecruitmentTodoCard clubId={10} recruitment={detail(CLOSED)} />);
+    const { container } = renderWithQueryClient(<RecruitmentTodoCard clubId={10} recruitment={detail(CLOSED)} />);
     expect(container).toBeEmptyDOMElement();
   });
 
   it('성공·항목 있음 — 결과 미확정 줄, 미리보기는 지원 완료가 있어도 없다', () => {
     todo({ groups: CLOSED_GROUPS, submittedCount: 2 });
-    render(<RecruitmentTodoCard clubId={10} recruitment={detail(CLOSED)} />);
+    renderWithQueryClient(<RecruitmentTodoCard clubId={10} recruitment={detail(CLOSED)} />);
     expect(screen.getByText('마감 모집 결과 미확정 6명')).toBeInTheDocument();
     expect(screen.getByText('마감 뒤에도 최종 결과를 확정할 수 있어요')).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: '먼저 볼 지원서' })).not.toBeInTheDocument();
@@ -170,20 +171,20 @@ describe('RecruitmentTodoCard — 먼저 볼 지원서 마운트', () => {
     ['지원 완료 0(보류만)', 0],
   ])('%s — 미리보기를 마운트하지 않는다', (_name, submittedCount) => {
     todo({ groups: OPEN_GROUPS, submittedCount });
-    render(<RecruitmentTodoCard clubId={10} recruitment={detail()} />);
+    renderWithQueryClient(<RecruitmentTodoCard clubId={10} recruitment={detail()} />);
     expect(mockApplicants).not.toHaveBeenCalled();
   });
 
   it('기간이 지난 접수 중도 진행 중 규칙 — 지원 완료가 있으면 미리보기를 붙인다', () => {
     todo({ groups: OPEN_GROUPS, submittedCount: 9 });
-    render(<RecruitmentTodoCard clubId={10} recruitment={detail({ displayStatus: 'CLOSED', effectivelyOpen: false, endDate: '2026-10-31' })} />);
+    renderWithQueryClient(<RecruitmentTodoCard clubId={10} recruitment={detail({ displayStatus: 'CLOSED', effectivelyOpen: false, endDate: '2026-10-31' })} />);
     expect(mockApplicants).toHaveBeenCalledWith(5, { status: 'SUBMITTED' });
   });
 
   it('진행 중 + 지원 완료 > 0 — 맨 위 지원서 칩 일수 = 검토 대기 줄 "미처리 N일"', () => {
     todo({ groups: OPEN_GROUPS, submittedCount: 9 });
     mockApplicants.mockReturnValue({ data: [applicant(12, 4), applicant(11, 9)], isError: false, isPlaceholderData: false });
-    render(<RecruitmentTodoCard clubId={10} recruitment={detail()} />);
+    renderWithQueryClient(<RecruitmentTodoCard clubId={10} recruitment={detail()} />);
     const preview = screen.getByRole('region', { name: '먼저 볼 지원서' });
     const firstRowChip = within(within(preview).getAllByRole('listitem')[0]!).getByText(/^미처리/);
     const awaitingRow = screen.getByText('검토 대기 지원자 12명').closest('a')!;

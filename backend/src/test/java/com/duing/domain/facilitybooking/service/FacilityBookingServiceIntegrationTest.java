@@ -430,6 +430,25 @@ class FacilityBookingServiceIntegrationTest extends IntegrationTestBase {
     }
 
     @Test
+    @DisplayName("예약일이 지난 신청은 처리되지 않은 채 10건 남아 있어도 새 신청을 막지 않는다")
+    void pastBookingsDoNotCountTowardActiveCap() throws Exception {
+        Fixture fixture = fixture();
+        LocalDate pastDate = LocalDate.now().minusDays(2);
+        for (int index = 0; index < 10; index++) {
+            bookingRepository.save(FacilityBooking.request(
+                    fixture.facility().getId(), fixture.club().getId(), fixture.leader().getId(),
+                    pastDate, LocalTime.of(9 + index, 0), LocalTime.of(10 + index, 0),
+                    "지난 연습 " + index, null, FacilityBookingFixture.VALID_CONTACT_PHONE));
+        }
+
+        FacilityBookingService.CreateResult created =
+                bookingService.create(command(fixture, bookableDate(), 9, 10));
+
+        assertThat(bookingRepository.findById(created.bookingId()).orElseThrow().getStatus())
+                .isEqualTo(BookingStatus.PENDING);
+    }
+
+    @Test
     @DisplayName("PENDING 취소는 CANCELLED + 이력, PENDING 이 아니면 409 다")
     void cancelPendingOnly() throws Exception {
         Fixture fixture = fixture();

@@ -17,6 +17,7 @@ const STATIC_URLS = [
   `${SITE_URL}/`,
   `${SITE_URL}/clubs`,
   `${SITE_URL}/notices`,
+  `${SITE_URL}/assembly`,
   `${SITE_URL}/faq`,
   `${SITE_URL}/introduce`,
   `${SITE_URL}/terms`,

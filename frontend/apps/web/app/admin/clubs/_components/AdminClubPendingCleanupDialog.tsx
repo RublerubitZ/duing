@@ -10,6 +10,7 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog';
 
+import { CONFIRM_DIALOG_MOBILE_CLASS, useJustOpenedOnMobile } from '../../_lib/confirmDialogMobile';
 import { pendingCleanupDialogLines, type PendingCleanupCounts } from '../_lib/pendingCleanup';
 
 type Props = {
@@ -22,6 +23,7 @@ type Props = {
 };
 
 export function AdminClubPendingCleanupDialog({ clubName, counts, isPending, errorMessage, onConfirm, onCancel }: Props) {
+  const isJustOpened = useJustOpenedOnMobile();
   return (
     <Dialog
       open
@@ -29,7 +31,7 @@ export function AdminClubPendingCleanupDialog({ clubName, counts, isPending, err
         if (!open && !isPending) onCancel();
       }}
     >
-      <DialogContent busy={isPending}>
+      <DialogContent className={CONFIRM_DIALOG_MOBILE_CLASS} busy={isPending}>
         <DialogHeader>
           <DialogTitle className="break-keep">{clubName}의 남은 미결을 정리할까요?</DialogTitle>
           {/* Description 은 p 라 목록을 담지 못한다 — asChild 로 ul 이 창 설명이 된다. */}
@@ -55,7 +57,9 @@ export function AdminClubPendingCleanupDialog({ clubName, counts, isPending, err
           </button>
           <button
             type="button"
-            onClick={onConfirm}
+            onClick={() => {
+              if (!isJustOpened()) onConfirm();
+            }}
             disabled={isPending}
             className="btn btn-sm btn-danger disabled:opacity-50"
           >

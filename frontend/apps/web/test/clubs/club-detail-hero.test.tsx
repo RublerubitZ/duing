@@ -26,8 +26,9 @@ vi.mock('next/image', () => ({
 }));
 // 찜 버튼은 useSeededAuthStatus 로 스토어를 직접 구독한다(useSyncExternalStore) — 셀렉터 호출만
 // 흉내 내면 subscribe/getState 가 없어 렌더가 터진다.
+const authState = vi.hoisted(() => ({ status: 'unauthenticated' }));
 vi.mock('@duing/stores', () => {
-  const state = { status: 'unauthenticated' };
+  const state = authState;
   return {
     useAuthStore: Object.assign((selector: (s: typeof state) => unknown) => selector(state), {
       subscribe: () => () => {},
@@ -180,6 +181,21 @@ describe('ClubDetailHero — 이름 아래 해시태그', () => {
       />,
     );
     expect(screen.queryByText(/글로벌경영대학/)).toBeNull();
+  });
+});
+
+describe('ClubDetailHero — 신고하기 누르는 영역', () => {
+  afterEach(() => {
+    authState.status = 'unauthenticated';
+  });
+
+  it('모바일 신고하기는 글자 크기를 유지한 채 누르는 영역만 세로로 넓히고, 데스크탑은 그대로 둔다', () => {
+    authState.status = 'authenticated';
+    render(<ClubDetailHero club={baseClub} />);
+    // 데스크탑·모바일 블록이 함께 렌더된다(반응형은 CSS 로만 갈린다) — 문서 순서가 데스크탑, 모바일이다.
+    const [desktopReport, mobileReport] = screen.getAllByRole('button', { name: '신고하기' });
+    expect(mobileReport).toHaveClass('text-[11px]', 'relative', 'before:absolute', 'before:inset-x-0', 'before:-inset-y-3.5', "before:content-['']");
+    expect(desktopReport?.className).not.toContain('before:');
   });
 });
 

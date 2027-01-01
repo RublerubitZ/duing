@@ -12,16 +12,21 @@ import {
 import type { AdminUserDetail, AdminUserSearchResult, UserRole, UserStatus } from '@duing/types';
 
 import { useSearchParams } from 'next/navigation';
+import { Search } from 'lucide-react';
 
 import { useToast } from '@/app/_components/toast/ToastProvider';
+import { cn } from '@/app/_lib/cn';
 import { toRoute } from '@/app/_lib/route';
 import { useGuardedRouter } from '@/app/_lib/useGuardedRouter';
+import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
 import { Pagination } from '@/components/Pagination';
 import { ListRowsSkeleton } from '@/components/loading/Skeleton';
+import { MOBILE_PILL_ROW_CLASS } from '../../_components/AdminStatusPills';
 import { ConsoleCard } from '../../_components/ConsoleCard';
 import { ErrorState } from '../../_components/ErrorState';
 import { useDebouncedValue } from '@/app/_lib/useDebouncedValue';
-import { AdminUserKpis } from '../_components/AdminUserKpis';
+import { AdminUserKpis, useAdminUserCounts } from '../_components/AdminUserKpis';
+import { AdminUserList } from '../_components/AdminUserList';
 import {
   buildUsersQuery,
   parsePageParam,
@@ -64,12 +69,13 @@ function roleErrorMessage(error: unknown): string {
 }
 
 const inputCls =
-  'w-full rounded-md border border-field bg-paper px-3 py-2 text-sm text-charcoal transition-colors placeholder:text-charcoal-3 focus-visible:border-ink focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring';
+  'w-full rounded-md border border-field bg-paper px-3 py-2 text-sm text-charcoal transition-colors placeholder:text-charcoal-3 focus-visible:border-ink focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring max-md:min-h-11 max-md:pl-10';
 
 export function AdminUsersPage() {
   // 검색어만 컴포넌트 상태다 — 이름·학번이 주소에 실리면 방문 기록·referrer·페이지뷰 이벤트로 새어나간다.
   const [input, setInput] = useState('');
   const router = useGuardedRouter();
+  const isBelowMd = useIsBelowMd();
   const searchParams = useSearchParams();
   const statusFilter = parseStatusParam(searchParams.get('status'));
   const roleFilter = parseRoleParam(searchParams.get('role'));
@@ -94,6 +100,10 @@ export function AdminUsersPage() {
 
   const items = searchQuery.data?.content ?? [];
   const totalPages = searchQuery.data?.totalPages ?? 0;
+  const showsCards = isBelowMd && items.length > 0;
+  const { totalQuery, suspendedQuery } = useAdminUserCounts();
+  // 알약의 건수는 검색어·'관리자만' 과 무관한 전체 수다 — 둘 중 하나라도 걸리면 아래 목록과 어긋나 떼어 둔다.
+  const showsPillCounts = isBelowMd && debouncedQuery === '' && roleFilter === undefined;
 
   /** 필터·페이지만 주소에 반영한다. replace 라 필터를 바꿀 때마다 뒤로가기 기록이 쌓이지 않는다. */
   const syncQuery = (
@@ -172,9 +182,23 @@ export function AdminUsersPage() {
     );
   };
 
+  const pagination = (
+    <Pagination
+      page={page}
+      totalPages={totalPages}
+      onChange={(nextPage) => syncQuery(statusFilter, nextPage, roleFilter)}
+      ariaLabel="회원 목록 페이지"
+      // "1–20 / 42건" 범위 표기 — 목업의 페이지 표시와 같은 정보다.
+      totalElements={searchQuery.data?.totalElements}
+      pageSize={PAGE_SIZE}
+      // 모바일은 감싸는 카드가 없다 — 크림 바탕에서는 범위 글자의 대비가 모자라 흰 면을 직접 깐다.
+      className={showsCards ? 'mt-3 flex-wrap rounded-lg bg-paper px-2 py-3' : 'py-3'}
+    />
+  );
+
   return (
     <main className="max-w-layout mx-auto px-4 sm:px-6 md:px-10 py-10">
-      <header className="mb-6">
+      <header className="mb-6 max-md:sr-only">
         <h1 className="text-[22px] font-bold text-ink">회원 관리</h1>
         <p className="mt-1 text-[13.5px] text-charcoal-2">
           학번 또는 이름으로 회원을 찾고, 계정 상태 변경·강제 로그아웃 등 운영 조치를 처리합니다.
@@ -183,7 +207,14 @@ export function AdminUsersPage() {
 
       <AdminUserKpis />
 
-      <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center">
+      <div className="mb-5 flex flex-col gap-3 max-md:relative md:flex-row md:items-center">
+        {isBelowMd && (
+          <Search
+            size={18}
+            aria-hidden
+            className="pointer-events-none absolute left-3 top-[13px] text-charcoal-3"
+          />
+        )}
         <input
           type="search"
           aria-label="회원 검색"
@@ -192,10 +223,12 @@ export function AdminUsersPage() {
           placeholder="학번 또는 이름으로 검색"
           className={inputCls}
         />
-        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+        <div className={cn('flex shrink-0 flex-wrap items-center gap-1.5', MOBILE_PILL_ROW_CLASS)}>
           <AdminUserStatusFilter
             value={statusFilter}
             onChange={(next) => syncQuery(next, 0, roleFilter)}
+            totalCount={showsPillCounts && totalQuery.isSuccess ? totalQuery.data.totalElements : undefined}
+            suspendedCount={showsPillCounts && suspendedQuery.isSuccess ? suspendedQuery.data.totalElements : undefined}
           />
           <button
             type="button"
@@ -224,21 +257,19 @@ export function AdminUsersPage() {
           </ConsoleCard>
         )}
 
-        {searchQuery.isSuccess && (
+        {searchQuery.isSuccess && showsCards && (
+          <>
+            <AdminUserList items={items} onOpenDetail={(user) => setDetailUserId(user.id)} />
+            {pagination}
+          </>
+        )}
+
+        {searchQuery.isSuccess && !showsCards && (
           // 목업처럼 표와 페이지 이동을 한 카드가 감싼다 — 페이지 이동은 이 목록에 딸린 것이지
           // 화면 전체에 딸린 것이 아니다.
           <ConsoleCard>
             <AdminUsersTable items={items} onOpenDetail={(user) => setDetailUserId(user.id)} />
-            <Pagination
-              page={page}
-              totalPages={totalPages}
-              onChange={(nextPage) => syncQuery(statusFilter, nextPage, roleFilter)}
-              ariaLabel="회원 목록 페이지"
-              // "1–20 / 42건" 범위 표기 — 목업의 페이지 표시와 같은 정보다.
-              totalElements={searchQuery.data?.totalElements}
-              pageSize={PAGE_SIZE}
-              className="py-3"
-            />
+            {pagination}
           </ConsoleCard>
         )}
       </div>

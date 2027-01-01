@@ -15,7 +15,9 @@ import { ConfirmDialog } from '@/app/_components/ConfirmDialog';
 import { useToast } from '@/app/_components/toast/ToastProvider';
 import { LOGOUT_BLOCKED_MESSAGE, sessionChangeMessageOf } from '@/app/_lib/authBoot';
 import { skipNextOverlayReclaim } from '@/app/_lib/backDismiss';
+import { deferKakaoLogoutNotice } from '@/app/_lib/kakaoLogoutNotice';
 import { clearOperatorLocalState } from '@/app/_lib/operatorLocalState';
+import { hasRecruitmentDraft } from '@/app/manage/clubs/[clubId]/recruitments/_lib/recruitmentDraft';
 import { ListRowsSkeleton } from '@/components/loading/Skeleton';
 
 /**
@@ -77,7 +79,7 @@ function SessionRow({
           type="button"
           onClick={() => onRevoke(session.sessionId)}
           disabled={revoking}
-          className="btn btn-ghost btn-sm shrink-0"
+          className="btn btn-ghost btn-sm tap-44 shrink-0"
         >
           로그아웃
         </button>
@@ -86,7 +88,12 @@ function SessionRow({
   );
 }
 
-export function SessionListCard() {
+type SessionListCardProps = {
+  /** 모든 기기 로그아웃이 함께 지울 임시저장이 있는지 볼 회원. 회원 정보를 받기 전이면 undefined. */
+  userId: number | undefined;
+};
+
+export function SessionListCard({ userId }: SessionListCardProps) {
   const sessionsQuery = useMySessionsQuery();
   const revokeMutation = useRevokeSessionMutation();
   const logoutAllMutation = useLogoutAllMutation();
@@ -110,24 +117,26 @@ export function SessionListCard() {
     });
   };
 
-  const handleLogoutAll = () => {
-    logoutAllMutation.mutate(undefined, {
-      onSuccess: () => {
-        clearOperatorLocalState();
-        // 문서 하드 이동 — 라우터 캐시에 남은 인증 트리(/me·/manage, staleTimes.dynamic 180초)를 버리고
-        // 메모리 상태를 통째로 비운다(공용 단말). router.replace 는 캐시를 남겨 로그아웃 직후 MY 탭이
-        // 미들웨어 대신 옛 셸을 재생했다(#1225 의 반대 방향).
-        // 하드 이동은 응답이 커밋될 때까지 문서가 살아 있다 — 그 사이 확인 모달·드로어가 닫히며 내보내는 회수
-        // back() 이 진행 중인 이동을 취소할 수 있으므로(#855 실측 경합), 다음 닫힘 1회의 회수를 건너뛴다.
-        skipNextOverlayReclaim();
-        window.location.replace('/');
-      },
-      onError: (logoutError) =>
-        addToast(
-          sessionErrorMessage(logoutError, '로그아웃하지 못했어요.'),
-          sessionErrorToastOptions(logoutError),
-        ),
-    });
+  const handleLogoutAll = async () => {
+    try {
+      // mutate 의 콜백으로 받지 않는다 — 세션이 정리되면 /me 가드가 이 화면을 먼저 내려 콜백이 불리지 않는다.
+      await logoutAllMutation.mutateAsync();
+    } catch (logoutError) {
+      addToast(
+        sessionErrorMessage(logoutError, '로그아웃하지 못했어요.'),
+        sessionErrorToastOptions(logoutError),
+      );
+      return;
+    }
+    clearOperatorLocalState();
+    deferKakaoLogoutNotice();
+    // 문서 하드 이동 — 라우터 캐시에 남은 인증 트리(/me·/manage, staleTimes.dynamic 180초)를 버리고
+    // 메모리 상태를 통째로 비운다(공용 단말). router.replace 는 캐시를 남겨 로그아웃 직후 MY 탭이
+    // 미들웨어 대신 옛 셸을 재생했다(#1225 의 반대 방향).
+    // 하드 이동은 응답이 커밋될 때까지 문서가 살아 있다 — 그 사이 확인 모달·드로어가 닫히며 내보내는 회수
+    // back() 이 진행 중인 이동을 취소할 수 있으므로(#855 실측 경합), 다음 닫힘 1회의 회수를 건너뛴다.
+    skipNextOverlayReclaim();
+    window.location.replace('/');
   };
 
   return (
@@ -170,7 +179,7 @@ export function SessionListCard() {
                 type="button"
                 onClick={() => setConfirmTarget('all')}
                 disabled={logoutAllMutation.isPending}
-                className="btn btn-sm btn-danger-quiet"
+                className="btn btn-sm tap-44 btn-danger-quiet"
               >
                 모든 기기에서 로그아웃
               </button>
@@ -186,7 +195,7 @@ export function SessionListCard() {
         }
         description={
           confirmTarget === 'all'
-            ? '이 기기를 포함한 모든 기기에서 로그아웃돼요. 다시 로그인해야 해요.'
+            ? `이 기기를 포함한 모든 기기에서 로그아웃돼요. 다시 로그인해야 해요.${hasRecruitmentDraft(userId) ? ' 임시저장한 모집 글도 지워져요.' : ''}`
             : confirmTarget
               ? `${confirmTarget.label}에서 로그아웃돼요.`
               : undefined
@@ -197,7 +206,7 @@ export function SessionListCard() {
         onCancel={() => setConfirmTarget(null)}
         onConfirm={() => {
           if (confirmTarget === 'all') {
-            handleLogoutAll();
+            void handleLogoutAll();
           } else if (confirmTarget) {
             handleRevoke(confirmTarget.sessionId);
           }

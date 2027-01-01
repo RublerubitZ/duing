@@ -1,8 +1,8 @@
 // 라운드 멤버 상태 뱃지 라벨·스타일 — RoundMemberTable(roundMemberBadge)·ConfirmRoundDialog 공용.
-// 결과 판정(isDecidedApplicationResult)은 표의 결과 배지, 표·가능없음 섹션의 배정 동작 숨김, 확정 409 창의 빈 자리 표시 숨김, 상태 배너의 미배정 응답자 수가 함께 쓴다.
+// 결과 판정(isDecidedApplicationResult)은 표의 결과 배지, 배정 동작 숨김(roundMemberActions), 확정 409 창의 빈 자리 표시 숨김, 상태 배너의 미배정 응답자 수가 함께 쓴다.
 // 알 수 없는 상태값은 원문을 그대로 보인다 — 표는 roundMemberBadge 안에서, 확정 409 창은 호출부의 `?? fallback` 으로.
 
-import type { InterviewRoundDetailMember } from '@duing/types';
+import type { InterviewRoundDetailMember, InterviewRoundStatus } from '@duing/types';
 import {
   APPLICATION_STATUS_OPERATOR_LABEL,
   isTerminalApplicationStatus,
@@ -35,8 +35,8 @@ const DECIDED_RESULT_CLASS: Record<TerminalApplicationStatus, string> = {
 };
 
 /** 결과를 정한 멤버의 배정 동작 자리에 적는 이유 — 숨긴 버튼 이름을 받아 단계마다 무엇이 막혔는지 말한다(표·가능없음 섹션 공용) */
-export const RESULT_DECIDED_MANUAL_ASSIGN_NOTE = '결과 확정 — 수동 배정 불가';
-export const RESULT_DECIDED_RESCHEDULE_NOTE = '결과 확정 — 일정 변경 불가';
+const RESULT_DECIDED_MANUAL_ASSIGN_NOTE = '결과 확정 — 수동 배정 불가';
+const RESULT_DECIDED_RESCHEDULE_NOTE = '결과 확정 — 일정 변경 불가';
 
 /**
  * 지원 결과가 알려진 결과(합격·불합격)인가. 필드가 없는 옛 백엔드(undefined)·null·모르는 값은 아니다(fail-open — 지금 표시·버튼 그대로).
@@ -45,6 +45,15 @@ export function isDecidedApplicationResult(
   applicationResult: InterviewRoundDetailMember['applicationResult'],
 ): applicationResult is TerminalApplicationStatus {
   return applicationResult != null && isTerminalApplicationStatus(applicationResult);
+}
+
+/** 결과(합격·불합격)를 정한 지원의 배지 — 아니면 null. */
+export function decidedResultBadge(
+  applicationResult: InterviewRoundDetailMember['applicationResult'],
+): { label: string; className: string } | null {
+  return isDecidedApplicationResult(applicationResult)
+    ? { label: APPLICATION_STATUS_OPERATOR_LABEL[applicationResult], className: DECIDED_RESULT_CLASS[applicationResult] }
+    : null;
 }
 
 /**
@@ -56,12 +65,35 @@ export function roundMemberBadge(member: Pick<InterviewRoundDetailMember, 'statu
   label: string;
   className: string;
 } {
-  const { applicationResult } = member;
-  if (member.status === 'EXCLUDED' && isDecidedApplicationResult(applicationResult)) {
-    return { label: APPLICATION_STATUS_OPERATOR_LABEL[applicationResult], className: DECIDED_RESULT_CLASS[applicationResult] };
-  }
-  return {
+  const resultBadge = member.status === 'EXCLUDED' ? decidedResultBadge(member.applicationResult) : null;
+  return resultBadge ?? {
     label: MEMBER_STATUS_LABEL[member.status] ?? member.status,
     className: MEMBER_STATUS_CLASS[member.status] ?? 'bg-graysoft text-charcoal-2',
+  };
+}
+
+/**
+ * 이 단계에서 그 멤버에게 할 수 있는 일 — 표·가능없음 섹션의 버튼과 모바일 시트의 항목이 함께 쓴다.
+ * 결과(합격·불합격)가 정해진 지원은 서버가 배정·일정 변경을 거절한다(#1702, 409) — 동작 대신 이유(blockedNote)를 돌려준다.
+ * 제외는 결과를 정해 남은 진행 중 멤버를 운영진이 치울 길이라 결과와 무관하게 둔다.
+ */
+export function roundMemberActions(
+  roundStatus: InterviewRoundStatus,
+  member: Pick<InterviewRoundDetailMember, 'status' | 'applicationResult'>,
+): { assignLabel: '수동 배정' | '일정 변경' | null; blockedNote: string | null; canExclude: boolean } {
+  const isExcluded = member.status === 'EXCLUDED';
+  const isReschedule = roundStatus === 'SCHEDULED' && member.status === 'ASSIGNED';
+  const canAssign = isReschedule || (roundStatus === 'ASSIGNING' && !isExcluded);
+  const isResultDecided = isDecidedApplicationResult(member.applicationResult);
+  return {
+    assignLabel: canAssign && !isResultDecided ? (isReschedule ? '일정 변경' : '수동 배정') : null,
+    blockedNote:
+      canAssign && isResultDecided
+        ? isReschedule
+          ? RESULT_DECIDED_RESCHEDULE_NOTE
+          : RESULT_DECIDED_MANUAL_ASSIGN_NOTE
+        : null,
+    canExclude:
+      (roundStatus === 'DRAFT' || roundStatus === 'COLLECTING' || roundStatus === 'ASSIGNING') && !isExcluded,
   };
 }

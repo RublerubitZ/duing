@@ -1,6 +1,6 @@
 'use client';
 
-import { use, useMemo, useState } from 'react';
+import { use, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useGuardedRouter } from '@/app/_lib/useGuardedRouter';
 import { requestGuardedNavigation } from '@/app/_lib/useUnsavedChangesGuard';
@@ -10,11 +10,14 @@ import {
   useMeQuery,
   useRecruitmentDetailQuery,
 } from '@duing/hooks';
+import { cn } from '@/app/_lib/cn';
 import { toRoute } from '@/app/_lib/route';
 import { isRecruitmentExpiredOpen } from '@/app/_lib/recruitmentDisplay';
 import { captureEvent } from '@/app/_lib/analytics';
+import { useFailedQueriesRetry } from '@/components/dashboard/useFailedQueriesRetry';
 import { LoadingGate } from '@/components/loading/LoadingGate';
 import { ConfirmDialog } from '@/app/_components/ConfirmDialog';
+import { ListLoadError } from '@/app/_components/ListLoadError';
 import {
   clearRecruitmentDraft,
   invalidatePendingRecruitmentDraftSaves,
@@ -45,9 +48,8 @@ export default function NewRecruitmentPage({
   // 추후 백엔드 Clone API 가 생기면 이 fetch 만 바꾸면 된다 — RecruitmentForm 은 cloneSeed(RecruitmentDetail)만 받는다.
   const cloneFromId = cloneFromParam !== undefined ? Number(cloneFromParam) : undefined;
   const isValidCloneFromId = cloneFromId !== undefined && !isNaN(cloneFromId);
-  const { data: cloneSourceCandidate, isLoading: isCloneSourceLoading } = useRecruitmentDetailQuery(
-    isValidCloneFromId ? cloneFromId : undefined,
-  );
+  const cloneSourceQuery = useRecruitmentDetailQuery(isValidCloneFromId ? cloneFromId : undefined);
+  const cloneSourceCandidate = cloneSourceQuery.data;
   // 모집 상세는 공개 API 라 ?cloneFrom= 에 남의 동아리 모집 id 를 넣어도 조회된다. 이 동아리 소속이
   // 아니면 복제 씨앗으로 쓰지 않는다(복제 진입이 아닌 일반 신규 작성으로 떨어진다).
   const cloneSource =
@@ -60,9 +62,11 @@ export default function NewRecruitmentPage({
   // 계산해 내려준 displayStatus 를 쓰므로 FE 날짜 연산이 필요 없다.
   // 활성 모집은 동아리당 1건뿐이라(V38 부분 유니크 인덱스) 자동 마감 대상도 최대 1건이다.
   // 목록을 못 받았으면(실패) undefined — 확인 없이 기존 제출 그대로 진행한다(fail-open).
-  const { data: clubRecruitments, isLoading: isClubRecruitmentsLoading } = useClubRecruitmentsQuery(
-    isNaN(clubId) ? undefined : clubId,
-  );
+  const {
+    data: clubRecruitments,
+    isLoading: isClubRecruitmentsLoading,
+    isFetchedAfterMount: isClubRecruitmentsFetched,
+  } = useClubRecruitmentsQuery(isNaN(clubId) ? undefined : clubId);
   const activeRecruitment = clubRecruitments?.find((recruitment) => recruitment.status !== 'CLOSED');
   const closingRecruitment =
     activeRecruitment !== undefined && isRecruitmentExpiredOpen(activeRecruitment)
@@ -79,12 +83,19 @@ export default function NewRecruitmentPage({
   // 임시저장은 사용자·동아리 쌍으로 보관한다 — 기기를 공유한 다른 운영진의 초안이 복원되지 않게.
   // 복제 진입은 원본이 곧 초안이라 임시저장을 쓰지 않는다 — 폼과 취소 경로가 같은 판정을 본다.
   // 폼의 자동 저장 useEffect 가 이 값을 의존값으로 쓰므로 참조를 고정한다.
-  const { data: me, isLoading: isMeLoading } = useMeQuery();
+  const meQuery = useMeQuery();
+  const me = meQuery.data;
   const draftOwner = useMemo(
     () => (cloneSource !== undefined || me === undefined ? undefined : { userId: me.id, clubId }),
     [cloneSource, me, clubId],
   );
   const recruitmentsHref = toRoute(`/manage/clubs/${clubId}/recruitments`);
+
+  // 내 정보나 복제 원본을 한 번도 못 받았다 — 끝없는 로딩이나 빈 새 폼 대신 알린다. 다시 시도는 실패한 조회(모집 목록 포함)를 함께 부른다.
+  const isRequiredQueryFailed =
+    (me === undefined && meQuery.isError) || (cloneSourceCandidate === undefined && cloneSourceQuery.isError);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const { errorBranch, isRetrying, retry } = useFailedQueriesRetry(isRequiredQueryFailed ? 'failedEmpty' : null, headingRef);
 
   /**
    * 취소는 임시저장까지 정리해야 한다 — 그냥 나가면 자동 저장본이 남아, 취소했는데도 다음 진입에서
@@ -128,28 +139,38 @@ export default function NewRecruitmentPage({
     router.push(toRoute(`/manage/clubs/${clubId}/recruitments/${newRecruitmentId}`));
   }
 
-  if (isValidCloneFromId && isCloneSourceLoading) {
+  if (errorBranch !== null) {
+    return (
+      <div className="mx-auto max-w-[1240px] px-6 py-9">
+        <h1 className="sr-only">{isValidCloneFromId ? '모집 양식 복제' : '신규 모집 작성'}</h1>
+        <ListLoadError message="모집 작성에 필요한 정보를 불러오지 못했어요." onRetry={retry} isRetrying={isRetrying} />
+      </div>
+    );
+  }
+
+  if (isValidCloneFromId && cloneSourceCandidate === undefined) {
     return <LoadingGate label="복제할 모집 정보 불러오는 중" />;
   }
 
   // 폼을 먼저 보여줬다가 차단 안내로 바꾸면 작성 중이던 입력이 사라진다 — 목록 판정이 끝날 때까지 기다린다.
-  if (isClubRecruitmentsLoading) {
+  // 첫 조회만 기다린다 — 목록이 실패해 폼을 연 뒤 다시 받을 때 로딩으로 폼을 내리면 쓰던 글이 사라진다.
+  if (isClubRecruitmentsLoading && !isClubRecruitmentsFetched) {
     return <LoadingGate label="모집 정보 불러오는 중" />;
   }
 
   // 폼은 마운트 때 한 번만 임시저장을 읽으므로, 작성자 id 가 없는 채로 마운트하면 하드 리로드에서
   // 복원 배너가 영영 뜨지 않는다 — me 가 올 때까지 폼을 띄우지 않는다.
-  if (isMeLoading || me === undefined) {
+  if (me === undefined) {
     return <LoadingGate label="작성자 정보 불러오는 중" />;
   }
 
   if (blockingRecruitment !== undefined) {
     return (
       <div className="mx-auto max-w-2xl px-6 py-10">
-        <h1 className="text-xl font-bold text-ink-deep">신규 모집 작성</h1>
+        <h1 ref={headingRef} tabIndex={-1} className="text-xl font-bold text-ink-deep outline-none max-md:sr-only">신규 모집 작성</h1>
         <div
           role="status"
-          className="mt-5 rounded-[13px] border border-line bg-sage-tint px-5 py-4 text-sm leading-relaxed text-charcoal-2"
+          className="mt-5 rounded-[13px] border border-line bg-sage-tint px-5 py-4 text-sm leading-relaxed text-charcoal-2 max-md:mt-0"
         >
           <p className="font-bold text-ink-deep">진행 중인 모집이 있어요</p>
           <p className="mt-1">
@@ -176,8 +197,9 @@ export default function NewRecruitmentPage({
 
   return (
     <div className="mx-auto max-w-[1240px] px-6 py-9">
-      <header className="mb-6 flex items-center justify-between gap-4">
-        <h1 className="text-xl font-bold text-ink-deep">
+      {/* 모바일 헤더의 이름은 '신규 모집 작성' — 복제일 때만 본문 제목이 따로 필요하다. */}
+      <header className={cn('mb-6 flex items-center justify-between gap-4', !cloneSource && 'max-md:justify-end')}>
+        <h1 ref={headingRef} tabIndex={-1} className={cn('text-xl font-bold text-ink-deep outline-none', !cloneSource && 'max-md:sr-only')}>
           {cloneSource ? '모집 양식 복제' : '신규 모집 작성'}
         </h1>
         <div className="flex items-center gap-2">

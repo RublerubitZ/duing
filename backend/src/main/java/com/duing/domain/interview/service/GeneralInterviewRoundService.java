@@ -13,6 +13,7 @@ import com.duing.domain.interview.entity.InterviewScheduleStatus;
 import com.duing.domain.interview.entity.RoundMemberStatus;
 import com.duing.domain.interview.entity.RoundStatus;
 import com.duing.domain.interview.event.InterviewAvailabilityRequestedEvent;
+import com.duing.domain.interview.event.InterviewCancelledEvent;
 import com.duing.domain.interview.exception.InterviewException;
 import com.duing.domain.interview.repository.InterviewAvailabilityRepository;
 import com.duing.domain.interview.repository.InterviewRoundMemberRepository;
@@ -268,7 +269,8 @@ public class GeneralInterviewRoundService implements InterviewRoundService {
         // 라운드를 아무도 치울 수 없어, 이 정책이 지원서에서 없앤 교착을 라운드 계층에 그대로 재생산한다.
         // 특히 자동 마감으로 COLLECTING 라운드가 남으면 학생 화면에는 눌러도 409 만 나는 "가능 시간 응답"
         // 폼이 영구히 남는다 — 취소가 그 죽은 폼을 걷어내는 유일한 수단이다.
-        // (취소는 학생 알림을 발행하지 않고, 일정이 통보된 SCHEDULED 라운드는 도메인이 취소를 거부한다.)
+        // 요청받은 지원자에게 가는 취소 알림은 마감된 모집에서도 보낸다 — 답하라고 부른 요청이 사라졌다는 사실은 마감 뒤에도
+        // 알려야 하고, 문구가 다음 안내를 약속하지 않는다. (일정이 통보된 SCHEDULED 라운드는 도메인이 취소를 거부한다.)
         // 그래서 인가는 쓰기 가드가 아닌 조회용(requireManagerByRoundId)이며, 잠금 앞에서 끝낸다(#839).
         interviewRoundAccessor.requireManagerByRoundId(roundId, currentUserId);
         InterviewRound round = interviewRoundRepository.findByIdForUpdate(roundId)
@@ -278,10 +280,19 @@ public class GeneralInterviewRoundService implements InterviewRoundService {
             throw new InterviewException.RoundStatusChanged();
         }
 
+        // 초안(DRAFT)은 아무도 요청을 받지 않았으므로 폐기를 알리지 않는다 — 단계는 cancel() 이 바꾸기 전에 읽는다.
+        boolean availabilityRequested = round.getStatus() != RoundStatus.DRAFT;
         round.cancel();
         // §16-2 — 누락 시 취소된 라운드의 draft 배정이 새 라운드 배정과 병존해
         // findByApplicationId 류 Optional reader 가 NonUniqueResult 로 깨진다.
         interviewScheduleRepository.softDeleteByRoundId(roundId);
+
+        if (availabilityRequested) {
+            for (InterviewRoundMember member : interviewRoundMemberRepository
+                    .findByRoundIdAndStatusNot(roundId, RoundMemberStatus.EXCLUDED)) {
+                eventPublisher.publishEvent(new InterviewCancelledEvent(roundId, member.getApplicationId()));
+            }
+        }
     }
 
     @Override

@@ -132,7 +132,7 @@ export function FeeAuditLogList({
         </ConsoleCard>
       )}
 
-      {/* keepPreviousData 전환 중(정렬·필터·기간 변경)에는 이전 목록이 그대로 남는다 —
+      {/* 필터·쪽을 바꾸는 동안에는 이전 목록이 그대로 남는다(기간이 바뀌면 조회 훅이 비운다) —
           딤으로 "지금 보이는 게 갱신 전 데이터"라는 신호를 준다. 감사 콘솔이라 이전 조건의
           미수금·수납액을 새 조건의 결과로 읽으면 안 된다(#906). 툴바는 딤 밖이다. */}
       {auditLogsQuery.isSuccess && (
@@ -150,7 +150,7 @@ export function FeeAuditLogList({
               />
             </ConsoleCard>
           ) : (
-            <ConsoleCard>
+            <ConsoleCard className="max-md:rounded-lg">
               <ul aria-label="회비 감사 로그">
                 {logs.map((log) => {
                   // 요약과 사유는 둘 다 없을 수 있다 — 없으면 줄 자체를 그리지 않아 빈 여백이 남지 않게 한다.
@@ -166,13 +166,13 @@ export function FeeAuditLogList({
                         >
                           {formatDateTimeKst(log.createdAt)}
                         </time>
-                        <span className="pill-outline inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-[11.5px] font-semibold">
+                        <span className="pill-outline inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-[11.5px] font-semibold max-md:text-xs">
                           {feeEventTypeLabel(log.eventType)}
                         </span>
                         <span className="text-charcoal">{actorLabel(log)}</span>
                       </div>
                       {note !== '' && (
-                        <p className="mt-1 text-[12.5px] leading-snug text-charcoal-2">{note}</p>
+                        <p className="mt-1 text-[12.5px] leading-snug text-charcoal-2 max-md:[overflow-wrap:anywhere]">{note}</p>
                       )}
                     </li>
                   );
@@ -185,7 +185,7 @@ export function FeeAuditLogList({
                 ariaLabel="감사 로그 페이지"
                 totalElements={auditLogsQuery.data?.totalElements}
                 pageSize={PAGE_SIZE}
-                className="py-3"
+                className="py-3 max-md:flex-wrap max-md:px-4"
               />
             </ConsoleCard>
           )}

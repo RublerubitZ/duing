@@ -102,6 +102,15 @@ describe('ClubInfoForm', () => {
     expect(nameInput).toHaveValue('새 이름');
   });
 
+  it('모바일에서 제목을 감추는 것은 헤더에 같은 이름이 있는 운영진 콘솔뿐이다', () => {
+    const { unmount } = render(<ClubInfoForm detail={makeDetail()} mode="leader" mutation={makeMutation()} />);
+    expect(screen.getByRole('heading', { level: 1, name: '동아리 정보' }).parentElement).toHaveClass('max-md:sr-only');
+    unmount();
+
+    render(<ClubInfoForm detail={makeDetail()} mode="admin" mutation={makeMutation()} />);
+    expect(screen.getByRole('heading', { level: 1, name: '동아리 정보' }).parentElement).not.toHaveClass('max-md:sr-only');
+  });
+
   it('한줄 소개 입력 시 프리뷰에 즉시 반영된다', () => {
     render(<ClubInfoForm detail={makeDetail()} mode="leader" mutation={makeMutation()} />);
     fireEvent.change(screen.getByLabelText('한줄 소개'), { target: { value: '즐거운 코딩' } });

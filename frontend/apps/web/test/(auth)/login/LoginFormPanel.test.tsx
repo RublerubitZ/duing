@@ -296,6 +296,58 @@ describe('LoginFormPanel', () => {
     expect(screen.getByRole('link', { name: '회원가입' })).toHaveAttribute('href', '/signup');
   });
 
+  // 지원하려다 로그인 화면으로 온 사용자가 왜 이 화면이 나왔는지 알 수 있어야 한다.
+  it.each([
+    ['지원서 주소', '/apply/12'],
+    ['쿼리가 붙은 주소', '/apply/12?x=1'],
+    ['해시가 붙은 주소', '/apply/12#frag'],
+    ['가드가 전송 접미를 떼면 지원서 주소', '/apply/12.rsc'],
+  ])('지원서 작성으로 돌아갈 방문이면 로그인 뒤 이어진다고 안내한다 — %s', (_label, nextParam) => {
+    mockSearchParams = new URLSearchParams({ next: nextParam });
+    renderLoginForm();
+
+    expect(screen.getByText('로그인하면 지원서 작성으로 이어져요.')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['next 없음', null],
+    ['다른 내부 경로', '/me'],
+    ['이름만 비슷한 경로', '/applyfoo/12'],
+    ['외부 주소', 'https://evil.com/apply/1'],
+    ['프로토콜 상대경로', '//evil.com/apply/1'],
+    // 원본은 지원서 주소 모양이지만 가드가 버린다 — 원본 값으로 판단하면 안내가 떠 버린다.
+    ['가드가 버리는 지원서 주소', '/apply/12?x=\t1'],
+    ['id 없음', '/apply'],
+    ['id 자리가 빔', '/apply/'],
+    ['숫자가 아닌 id', '/apply/abc'],
+    ['지원서 아래 다른 경로', '/apply/12/extra'],
+    ['상위로 빠지는 경로', '/apply/../me'],
+    ['쿼리에 지원서 주소가 든 다른 경로', '/me?from=/apply/12'],
+    ['0 으로 시작하는 id', '/apply/012'],
+  ])('지원서 작성으로 돌아가지 않으면 안내하지 않는다 — %s', (_label, nextParam) => {
+    mockSearchParams = new URLSearchParams(nextParam === null ? {} : { next: nextParam });
+    renderLoginForm();
+
+    expect(screen.getByText('학번과 비밀번호로 로그인할 수 있어요.')).toBeInTheDocument();
+    expect(screen.queryByText(/지원서 작성으로 이어져요/)).not.toBeInTheDocument();
+  });
+
+  // 학번 칸은 자동 포커스라 스크린리더가 위의 안내 문단을 지나친다.
+  it('지원서 작성으로 돌아갈 방문이면 학번 칸이 안내를 접근성 설명으로 가진다', () => {
+    mockSearchParams = new URLSearchParams({ next: '/apply/12' });
+    renderLoginForm();
+
+    expect(screen.getByLabelText('학번')).toHaveAccessibleDescription('로그인하면 지원서 작성으로 이어져요.');
+  });
+
+  it('next 가 없으면 학번 칸에 접근성 설명이 없다', () => {
+    renderLoginForm();
+
+    const studentIdInput = screen.getByLabelText('학번');
+    expect(studentIdInput).not.toHaveAttribute('aria-describedby');
+    expect(studentIdInput).toHaveAccessibleDescription('');
+  });
+
   it('서버 검증 오류는 필드명이 섞인 원문 대신 입력 확인 문구로 대체한다', async () => {
     server.use(
       http.post(`${BASE}/auth/web/login`, () =>

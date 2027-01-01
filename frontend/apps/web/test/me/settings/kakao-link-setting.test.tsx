@@ -89,13 +89,15 @@ function serveKakaoLink(initiallyLinked: boolean) {
   return serverState;
 }
 
-function renderSetting() {
+function renderSetting(
+  { isAdmin, isMemberError = false }: { isAdmin?: boolean; isMemberError?: boolean } = { isAdmin: false },
+) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={queryClient}>
       <ApiClientProvider client={apiClient}>
         <ToastProvider>
-          <KakaoLinkSetting Row={TestRow} />
+          <KakaoLinkSetting Row={TestRow} isAdmin={isAdmin} isMemberError={isMemberError} />
         </ToastProvider>
       </ApiClientProvider>
     </QueryClientProvider>,
@@ -131,6 +133,51 @@ describe('설정의 카카오 로그인 행', () => {
     expect(screen.getByRole('button', { name: '연결하기' })).toBeInTheDocument();
   });
 
+  it('관리자에게는 연결하기 대신 사용할 수 없다고 알린다', async () => {
+    serveKakaoLink(false);
+    renderSetting({ isAdmin: true });
+    expect(await screen.findByText('관리자 계정은 사용할 수 없습니다')).toBeInTheDocument();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('연결한 뒤 관리자가 된 회원에게는 사용할 수 없다고 알리고 해제만 남기며, 해제해도 포커스를 잃지 않는다', async () => {
+    serveKakaoLink(true);
+    const user = userEvent.setup();
+    renderSetting({ isAdmin: true });
+
+    expect(await screen.findByText('연결됨 · 관리자 계정은 사용할 수 없습니다')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '연결 해제' }));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '해제' }));
+
+    const blockedNotice = await screen.findByText('관리자 계정은 사용할 수 없습니다');
+    expect(screen.queryByRole('button', { name: '연결하기' })).not.toBeInTheDocument();
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+    expect(blockedNotice.parentElement).toContainElement(document.activeElement as HTMLElement);
+  });
+
+  it('회원 정보를 받기 전에는 연결하기를 보이지 않는다', async () => {
+    const serverState = serveKakaoLink(false);
+    renderSetting({});
+    await waitFor(() => expect(serverState.statusRequestCount).toBe(1));
+    // 연결 상태가 화면에 반영될 시간을 준 뒤에 본다 — 반영 전에는 누구에게도 버튼이 없다.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(screen.queryByRole('button', { name: '연결하기' })).not.toBeInTheDocument();
+  });
+
+  it('회원 정보를 받지 못했으면 확인하지 못했다고 알린다 — 이미 연결한 회원은 그대로 해제할 수 있다', async () => {
+    serveKakaoLink(false);
+    const { unmount } = renderSetting({ isMemberError: true });
+    expect(await screen.findByText('확인하지 못했습니다')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '연결하기' })).not.toBeInTheDocument();
+    unmount();
+
+    serveKakaoLink(true);
+    renderSetting({ isMemberError: true });
+    expect(await screen.findByRole('button', { name: '연결 해제' })).toBeInTheDocument();
+  });
+
   it('연결하기를 누르면 설정에서 시작한 연결로 적어 두고 카카오로 이동한다', async () => {
     serveKakaoLink(false);
     vi.stubGlobal('location', { ...window.location, assign: assignSpy });
@@ -156,6 +203,7 @@ describe('설정의 카카오 로그인 행', () => {
   });
 
   it('연결 해제는 한 번 확인한 뒤 해제하고 연결 안 됨으로 바뀐다', async () => {
+    window.localStorage.setItem('duing.kakao.used', '1');
     const serverState = serveKakaoLink(true);
     const user = userEvent.setup();
     renderSetting();
@@ -167,6 +215,7 @@ describe('설정의 카카오 로그인 행', () => {
 
     expect(await screen.findByText('연결 안 됨')).toBeInTheDocument();
     expect(serverState.unlinkCount).toBe(1);
+    expect(window.localStorage.getItem('duing.kakao.used')).toBeNull();
     // 확인 창을 연 버튼이 사라져도 포커스는 행의 동작 칸에 남는다.
     await waitFor(() =>
       expect(screen.getByRole('button', { name: '연결하기' }).parentElement).toHaveFocus(),
@@ -249,6 +298,7 @@ describe('카카오를 다녀온 뒤의 비밀번호 확인', () => {
     expect(serverState.linkRequests).toEqual([{ linkTicket: 'ticket-2', currentPassword: 'Abcd1234!' }]);
     expect(readKakaoLinkTicket()).toBeNull();
     expect(captureSpy).toHaveBeenCalledWith('kakao_linked', { source: 'settings' });
+    expect(window.localStorage.getItem('duing.kakao.used')).toBe('1');
     expect(await screen.findByText('연결됨 · 2026.12.18')).toBeInTheDocument();
     // 여는 버튼 없이 열린 창이라, 닫히면 포커스를 행의 동작 칸으로 보낸다.
     await waitFor(() =>
@@ -346,6 +396,7 @@ describe('카카오를 다녀온 뒤의 비밀번호 확인', () => {
     await user.click(within(passwordDialog).getByRole('button', { name: '연결하기' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(LINK_OUTCOME_UNKNOWN_MESSAGE);
+    expect(window.localStorage.getItem('duing.kakao.used')).toBe('1');
     await waitFor(() => expect(serverState.statusRequestCount).toBeGreaterThan(statusRequestsBeforeLink));
     expect(readKakaoLinkTicket()).not.toBeNull();
     expect(within(passwordDialog).getByLabelText('현재 비밀번호')).toHaveValue('');

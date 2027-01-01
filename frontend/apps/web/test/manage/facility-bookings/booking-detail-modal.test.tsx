@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FacilityBookingDetail } from '@duing/types';
 
 const { MockApiError } = vi.hoisted(() => {
@@ -48,6 +48,7 @@ beforeEach(() => {
   mockCancelMutate.mockReset();
   mockCancelPending.current = false;
 });
+afterEach(() => vi.useRealTimers());
 
 describe('BookingDetailModal', () => {
   it('PENDING 상세: 스텝퍼 1단계 활성 + 취소 버튼 + 이력', () => {
@@ -77,6 +78,18 @@ describe('BookingDetailModal', () => {
     expect(mockCancelMutate).toHaveBeenCalledWith(
       { clubId: 7, bookingId: 31 },
       expect.objectContaining({ onSuccess: expect.any(Function), onError: expect.any(Function) }),
+    );
+  });
+
+  it('올해가 아닌 예약은 상세와 취소 확인 창에 연도를 붙인다', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-30T12:00:00+09:00') });
+    mockDetailQuery.current.data = makeDetail({ date: '2027-01-05' });
+    render(<BookingDetailModal clubId={7} bookingId={31} onClose={vi.fn()} />);
+    expect(screen.getByText('커뮤니티룸(1) · 2027년 1월 5일 (화) 18:00~20:00')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '신청 취소' }));
+    expect(screen.getByRole('dialog', { name: '예약 신청을 취소할까요?' })).toHaveTextContent(
+      '커뮤니티룸(1) · 2027년 1월 5일 (화) 18:00~20:00',
     );
   });
 

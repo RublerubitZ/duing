@@ -40,9 +40,9 @@ export default function ClubPhotosPage({
   }
 
   const pageHeader = (
-    <header className="mb-6">
-      <h1 className="text-xl font-bold text-ink">활동 피드</h1>
-      <p className="mt-1 text-[13px] text-charcoal-2">
+    <header className="mb-6 max-md:mb-0">
+      <h1 className="text-xl font-bold text-ink max-md:sr-only">활동 피드</h1>
+      <p className="mt-1 text-[13px] text-charcoal-2 max-md:hidden">
         대표 활동 6개와 전체 활동 사진을 관리하고, 학생에게 보일 모습을 미리 확인하세요.
       </p>
     </header>
@@ -56,7 +56,7 @@ export default function ClubPhotosPage({
   const photosLoadFailed = photosQuery.isError && photosQuery.data === undefined;
   if (heroLoadFailed || photosLoadFailed) {
     return (
-      <div className="mx-auto max-w-[1240px] px-6 py-9">
+      <div className="mx-auto max-w-[1240px] px-6 py-9 max-md:px-4 max-md:py-4">
         {pageHeader}
         <div role="alert" className="text-sm text-charcoal-2">
           <p>활동 피드를 불러오지 못했어요. 잠시 후 다시 시도해주세요.</p>
@@ -87,7 +87,7 @@ export default function ClubPhotosPage({
     managedClubsQuery.data?.find((club) => club.clubId === currentClubId)?.clubName ?? '';
 
   return (
-    <div className="mx-auto max-w-[1240px] px-6 py-9">
+    <div className="mx-auto max-w-[1240px] px-6 py-9 max-md:px-4 max-md:py-4">
       {pageHeader}
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_380px] xl:items-start">
@@ -99,7 +99,7 @@ export default function ClubPhotosPage({
             photos={photoList}
             onPendingPhotoIdsChange={setPendingPhotoIds}
           />
-          <SectionCard number={2} title="전체 활동 사진" description="드래그로 순서를 바꿀 수 있어요(1초 후 자동 저장).">
+          <SectionCard number={2} title="전체 활동 사진" description="드래그로 순서를 바꿀 수 있어요(1초 후 자동 저장)." mobile="compact">
             <ActivityPhotoGrid
               clubId={currentClubId}
               photos={photoList}

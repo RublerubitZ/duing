@@ -12,18 +12,23 @@ type Options = {
   /** 저장 요청이 진행 중인가 — 닫으면 실패를 알 수 없고 글도 사라지므로 그동안은 닫지 않는다. */
   isSaving: boolean;
   onClose: () => void;
+  /**
+   * 공용 Dialog·Sheet(Radix) 창인가 — Esc·바깥 클릭·뒤로가기를 창이 onOpenChange(false) 로 모아 주므로 여기서 또 받지 않는다.
+   * 소비처는 그 콜백과 취소 버튼에 requestClose 를 걸고, overlayProps 는 쓰지 않는다.
+   */
+  isRadixDialog?: boolean;
 };
 
 const currentPath = () => window.location.pathname + window.location.search;
 
 /**
- * 글을 쓰는 창(직접 그린 모달)의 닫기 — 취소 버튼·바깥 클릭·Esc·뒤로가기를 requestClose 하나로 모은다. 새로고침은
+ * 글을 쓰는 창의 닫기 — 취소 버튼·바깥 클릭·Esc·뒤로가기를 requestClose 하나로 모은다. 새로고침은
  * useUnsavedChangesGuard 가 묻는다. 저장에 성공해 닫을 때는 onClose 를 직접 부른다.
  * 한계 — 뒤로가기로 연 확인 창의 엔트리는 조작 없이 쌓인다. 화면을 만지지 않고 곧바로 또 뒤로 가면 iOS·안드로이드 브라우저가 그 엔트리를
  * 건너뛰어 묻지 않고 이전 페이지로 갈 수 있다(useUnsavedChangesGuard 머리 주석과 같은 브라우저 정책).
  * 소비처는 overlayProps 를 바깥 요소에 펼치고, closeDialogs 를 트리 어딘가에 렌더한다(확인 창은 포털이라 안쪽에 두어도 바깥 클릭으로 읽히지 않는다).
  */
-export function useFormModalClose({ isDirty, isSaving, onClose }: Options): {
+export function useFormModalClose({ isDirty, isSaving, onClose, isRadixDialog = false }: Options): {
   requestClose: () => void;
   overlayProps: {
     onPointerDown: (event: PointerEvent<HTMLElement>) => void;
@@ -32,8 +37,9 @@ export function useFormModalClose({ isDirty, isSaving, onClose }: Options): {
   closeDialogs: ReactNode;
 } {
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
-  const [refusedBackCount, setRefusedBackCount] = useState(0);
+  const [askCount, setAskCount] = useState(0);
   const [openedPath] = useState(currentPath);
+  const [openedPathname] = useState(() => window.location.pathname);
   const pressedOverlayRef = useRef(false);
   const focusBeforeConfirmRef = useRef<Element | null>(null);
   const { leaveDialog } = useUnsavedChangesGuard(isDirty);
@@ -45,23 +51,24 @@ export function useFormModalClose({ isDirty, isSaving, onClose }: Options): {
 
   const requestClose = () => {
     if (isSaving) return;
-    if (isDirty) openConfirm();
-    else onClose();
+    // Radix 창의 뒤로가기는 여기로 온다 — 이미 다른 페이지면 아래와 같은 까닭으로 묻지 않는다. 창을 연 채 쿼리가 바뀌는 화면(회원 목록)이 있어 경로만 본다.
+    if (!isDirty || window.location.pathname !== openedPathname) onClose();
+    else setAskCount((count) => count + 1);
   };
 
   // 뒤로가기를 거부하면 훅이 창의 히스토리 엔트리를 다시 쌓는다.
-  useBackDismiss(true, () => {
+  useBackDismiss(!isRadixDialog, () => {
     // 여러 칸을 한 번에 돌아가 이미 다른 페이지면 막을 수 없다 — 그 위에 엔트리를 쌓지 않고 닫는다(useUnsavedChangesGuard 와 같은 판정).
     if (currentPath() !== openedPath) onClose();
-    else if (!isSaving && isDirty) setRefusedBackCount((count) => count + 1);
     else requestClose();
   });
   // 확인 창은 그다음 커밋에서 연다 — 같은 커밋이면 자식인 확인 창의 엔트리가 먼저 쌓여, 다음 뒤로가기가 확인 창 대신 이 창을 집는다.
   useEffect(() => {
-    if (refusedBackCount > 0) openConfirm();
-  }, [refusedBackCount]);
+    if (askCount > 0) openConfirm();
+  }, [askCount]);
 
   useEffect(() => {
+    if (isRadixDialog) return;
     const onKeyDown = (event: KeyboardEvent) => {
       // 한글 조합을 끝내는 Esc 는 닫기가 아니다.
       if (event.key !== 'Escape' || event.isComposing || event.keyCode === 229) return;

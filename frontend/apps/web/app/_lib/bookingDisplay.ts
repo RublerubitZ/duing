@@ -1,4 +1,5 @@
 // 동아리 예약 관리 화면 전용 표기 유틸. 날짜는 로컬 필드 파싱만 사용한다(UTC 함정).
+import { todayKstDateString } from '@duing/hooks/datetime';
 import type { BookingStatus } from '@duing/types';
 
 const WEEKDAY_LABELS = ['일', '월', '화', '수', '목', '금', '토'];
@@ -12,6 +13,13 @@ export function bookingDateLabel(dateIso: string): string {
   const [, month, day] = dateIso.split('-').map(Number);
   const weekday = WEEKDAY_LABELS[parseIsoDate(dateIso).getDay()];
   return `${month}월 ${day}일 (${weekday})`;
+}
+
+/** 지난 예약이 쌓이는 예약 목록·상세 전용 — 서울 기준 올해가 아니면 연도를 붙여 지난해 같은 날짜와 구분한다. */
+export function bookingDateWithYearLabel(dateIso: string, now: Date = new Date()): string {
+  const year = dateIso.slice(0, 4);
+  const label = bookingDateLabel(dateIso);
+  return year === todayKstDateString(now).slice(0, 4) ? label : `${year}년 ${label}`;
 }
 
 /** BE LocalTime 직렬화(HH:mm:ss)를 표시용 HH:mm 로 정규화한다. 이미 HH:mm 이면 그대로. */

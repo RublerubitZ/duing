@@ -36,7 +36,12 @@ const { MockApiError } = vi.hoisted(() => {
 });
 vi.mock('@duing/api', () => ({ ApiError: MockApiError }));
 
+vi.mock('@/app/_lib/useGuardedRouter', () => ({
+  useGuardedRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+}));
+
 import { GenerateBillsDialog } from '@/app/manage/clubs/[clubId]/fees/_components/GenerateBillsDialog';
+import { issuedOn } from '@/app/manage/clubs/[clubId]/fees/_lib/billView';
 
 const monthlyPolicy = {
   id: 1,
@@ -140,6 +145,23 @@ describe('GenerateBillsDialog', () => {
     expect(screen.getByLabelText(/^마감일/)).toBeInTheDocument();
   });
 
+  it('학기 회비일 때만 시작일 아래에 어느 학기 청구로 잡히는지 알린다', async () => {
+    const user = userEvent.setup();
+    const oneTimePolicy = { ...semesterPolicy, id: 5, name: 'MT 참가비', billingType: 'ONE_TIME' as const };
+    mockUseClubFeePoliciesQuery.mockReturnValue({ data: [monthlyPolicy, semesterPolicy, oneTimePolicy], isLoading: false });
+    render(<GenerateBillsDialog clubId={1} onClose={() => {}} />);
+    const policySelect = screen.getByRole('combobox', { name: '회비 정책 선택' });
+    const semesterHint = '3월 1일·9월 1일보다 이르면 지난 학기 청구로 잡혀요.';
+
+    await user.selectOptions(policySelect, '2');
+    expect(screen.getByText(semesterHint).parentElement).toContainElement(screen.getByLabelText(/시작일/));
+
+    for (const otherPolicyId of ['1', '5']) {
+      await user.selectOptions(policySelect, otherPolicyId);
+      expect(screen.queryByText(semesterHint)).not.toBeInTheDocument();
+    }
+  });
+
   it('MONTHLY 회차가 비면 검증 에러를 띄우고 제출하지 않는다', async () => {
     const user = userEvent.setup();
     mockUseClubFeePoliciesQuery.mockReturnValue({ data: [monthlyPolicy], isLoading: false });
@@ -185,7 +207,8 @@ describe('GenerateBillsDialog', () => {
       ) => options.onSuccess({ created: 3, skipped: 2, skippedUserIds: [] }),
     );
     mockUseClubFeePoliciesQuery.mockReturnValue({ data: [monthlyPolicy], isLoading: false });
-    render(<GenerateBillsDialog clubId={1} onClose={onClose} />);
+    const onIssued = vi.fn();
+    render(<GenerateBillsDialog clubId={1} onClose={onClose} onIssued={onIssued} />);
 
     await user.selectOptions(screen.getByRole('combobox', { name: '회비 정책 선택' }), '1');
     await user.type(screen.getByLabelText(/청구 회차/), '2026-07');
@@ -193,6 +216,7 @@ describe('GenerateBillsDialog', () => {
 
     await waitFor(() => expect(mockAddToast).toHaveBeenCalled());
     expect(mockAddToast).toHaveBeenCalledWith('발행 완료 (신규 3 · 기존 2)');
+    expect(onIssued).toHaveBeenCalledWith('2026-07-01');
     expect(onClose).toHaveBeenCalled();
   });
 
@@ -315,5 +339,17 @@ describe('GenerateBillsDialog', () => {
 
     await user.selectOptions(screen.getByRole('combobox', { name: '회비 정책 선택' }), '1');
     expect(screen.getByRole('status')).toHaveTextContent('청구 발행 중');
+  });
+});
+
+describe('issuedOn — 방금 발행한 청구의 귀속일', () => {
+  it.each([
+    ['월 회비는 그달 1일', 'MONTHLY', { billingPeriod: '2026-12' }, '2026-12-01'],
+    ['월이 한 자리여도 날짜로 비교할 수 있게 두 자리로 맞춘다', 'MONTHLY', { billingPeriod: '2026-9' }, '2026-09-01'],
+    ['연 회비는 그해 3월 1일', 'YEARLY', { billingPeriod: '2026' }, '2026-03-01'],
+    ['학기 회비는 입력한 시작일', 'SEMESTER', { billingPeriod: '2026-2학기', billingStartDate: '2026-09-01', billingEndDate: '2027-02-28' }, '2026-09-01'],
+    ['행사비는 행사일', 'ONE_TIME', { billingPeriod: 'MT', billingStartDate: '2026-08-20' }, '2026-08-20'],
+  ] as const)('%s', (_label, billingType, payload, expected) => {
+    expect(issuedOn(billingType, payload)).toBe(expected);
   });
 });

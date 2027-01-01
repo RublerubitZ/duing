@@ -8,6 +8,7 @@ import type { BankMatchingClub } from '@duing/types';
 
 import { useToast } from '@/app/_components/toast/ToastProvider';
 import { bankLabel } from '@/app/_lib/feeLabels';
+import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
 import { LoadingGate } from '@/components/loading/LoadingGate';
 
 function mutationErrorMessage(error: unknown, fallback: string): string {
@@ -68,9 +69,10 @@ export function BankMatchingClubs() {
   const showError = isError && !data;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 max-md:flex max-md:flex-col max-md:gap-3 max-md:space-y-0">
       {!isLoading && registeredCount !== null && (
-        <div className="rounded-xl border border-line bg-graysoft/40 px-4 py-3">
+        // 모바일은 상단 바가 등록 수를 적는다.
+        <div className="rounded-xl border border-line bg-graysoft/40 px-4 py-3 max-md:hidden">
           <p className="text-sm font-semibold text-ink">자동매칭 등록 {registeredCount}개 동아리</p>
         </div>
       )}
@@ -81,7 +83,7 @@ export function BankMatchingClubs() {
         onChange={(event) => setSearch(event.target.value)}
         placeholder="동아리 이름으로 검색"
         aria-label="동아리 이름 검색"
-        className="w-full rounded-lg border border-field bg-paper px-3.5 py-2.5 text-sm text-ink placeholder:text-charcoal-3 focus:border-ink focus:outline-none focus:ring-[3px] focus:ring-ink/15"
+        className="w-full rounded-lg border border-field bg-paper px-3.5 py-2.5 text-sm text-ink placeholder:text-charcoal-3 focus:border-ink focus:outline-none focus:ring-[3px] focus:ring-ink/15 max-md:min-h-11"
       />
 
       {isLoading ? (
@@ -95,7 +97,7 @@ export function BankMatchingClubs() {
           <button
             type="button"
             onClick={() => refetch()}
-            className="mt-3 rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:bg-graysoft/60"
+            className="mt-3 rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:bg-graysoft/60 max-md:min-h-11"
           >
             다시 시도
           </button>
@@ -125,6 +127,7 @@ type BankMatchingClubRowProps = {
 
 function BankMatchingClubRow({ club }: BankMatchingClubRowProps) {
   const setBankMatching = useSetBankMatchingMutation();
+  const isBelowMd = useIsBelowMd();
   const { addToast } = useToast();
 
   // 등록 버튼은 적격하지 않을 때만 비활성. 해제는 항상 허용한다.
@@ -152,10 +155,12 @@ function BankMatchingClubRow({ club }: BankMatchingClubRowProps) {
   };
 
   return (
-    <li className="flex items-center justify-between gap-4 rounded-xl border border-line px-4 py-3">
-      <div className="min-w-0">
-        <p className="truncate text-sm font-semibold text-ink">{club.clubName}</p>
-        <p className="mt-0.5 truncate text-xs text-charcoal-2">
+    <li className="flex items-center justify-between gap-4 rounded-xl border border-line px-4 py-3 max-md:rounded-lg max-md:border-transparent max-md:bg-paper max-md:p-4">
+      <div className="min-w-0 max-md:break-keep max-md:[overflow-wrap:anywhere]">
+        <p className="truncate text-sm font-semibold text-ink max-md:whitespace-normal max-md:text-[15px]">
+          {club.clubName}
+        </p>
+        <p className="mt-0.5 truncate text-xs text-charcoal-2 max-md:whitespace-normal max-md:text-[13px]">
           {bankLabel(club.bank)} · {club.accountHolder} · {club.maskedAccountNumber ?? '계좌 확인 불가'}
         </p>
         <p className="mt-0.5 text-xs text-charcoal-3">
@@ -163,6 +168,8 @@ function BankMatchingClubRow({ club }: BankMatchingClubRowProps) {
           {!club.eligible && club.ineligibleReason && (
             <span className="text-charcoal-3"> · {club.ineligibleReason}</span>
           )}
+          {/* 까닭이 비면 버튼의 title 로만 알리는데, 휴대폰에는 title 이 뜨지 않는다. */}
+          {isBelowMd && registerDisabled && !club.registered && !club.ineligibleReason && ` · ${disabledHint}`}
         </p>
       </div>
 
@@ -171,7 +178,7 @@ function BankMatchingClubRow({ club }: BankMatchingClubRowProps) {
           type="button"
           onClick={() => setActive(false)}
           disabled={setBankMatching.isPending}
-          className="shrink-0 rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-danger transition-colors hover:bg-danger/5 disabled:opacity-50"
+          className="shrink-0 rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-danger transition-colors hover:bg-danger/5 disabled:opacity-50 max-md:min-h-11 max-md:px-4"
         >
           해제
         </button>
@@ -181,7 +188,7 @@ function BankMatchingClubRow({ club }: BankMatchingClubRowProps) {
           onClick={() => setActive(true)}
           disabled={registerDisabled || setBankMatching.isPending}
           title={disabledHint}
-          className="shrink-0 rounded-md bg-ink px-3 py-1.5 text-xs font-semibold text-paper transition-colors hover:bg-ink-deep disabled:opacity-50"
+          className="shrink-0 rounded-md bg-ink px-3 py-1.5 text-xs font-semibold text-paper transition-colors hover:bg-ink-deep disabled:opacity-50 max-md:min-h-11 max-md:px-4"
         >
           등록
         </button>

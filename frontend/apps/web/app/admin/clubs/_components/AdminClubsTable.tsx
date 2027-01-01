@@ -12,6 +12,9 @@ import {
   STATUS_ACTIONS,
   STATUS_BADGE_CLASS,
   STATUS_LABEL,
+  isDeletableClub,
+  needsRegistrationReview,
+  shownRegistration,
   type StatusAction,
 } from '../_lib/clubStatus';
 import { signalWatchPoints } from '../_lib/clubSignals';
@@ -76,14 +79,7 @@ export function AdminClubsTable({
                 : '—';
             const isRejected = club.status === 'REJECTED' && club.rejectionReason;
             const cleanupCounts = pendingCleanupCounts(club);
-            // 학생 등록 신청 표시는 심사 중·반려 행에만 — 승인 뒤에는 일반 동아리와 같다(스펙 §8-3).
-            // registration 키가 없는 옛 백엔드·총동연이 직접 만든 동아리(null)는 지금처럼 그린다.
-            const studentRegistration =
-              club.registration && (club.status === 'PENDING_APPROVAL' || club.status === 'REJECTED')
-                ? club.registration
-                : null;
-            // 심사 중 학생 신청은 상세에서 신청 자료를 본 뒤에만 승인·거절한다 — 목록의 바로 승인 길을 없앤다.
-            const opensRegistrationReview = studentRegistration !== null && club.status === 'PENDING_APPROVAL';
+            const studentRegistration = shownRegistration(club);
             return (
               <React.Fragment key={club.id}>
                 <tr className="border-line border-b last:border-b-0">
@@ -183,7 +179,7 @@ export function AdminClubsTable({
                               {PENDING_CLEANUP_ACTION_LABEL}
                             </button>
                           )}
-                          {opensRegistrationReview ? (
+                          {needsRegistrationReview(club) ? (
                             <Link
                               href={`/admin/clubs/${club.id}`}
                               // 줄마다 같은 글자라 접근 이름에 동아리 이름을 붙인다(보이는 글자는 그대로).
@@ -209,7 +205,7 @@ export function AdminClubsTable({
                               </button>
                             ))
                           )}
-                          {(club.status === 'INACTIVE' || club.status === 'REJECTED') && (
+                          {isDeletableClub(club) && (
                             <button
                               type="button"
                               onClick={() => onCloseClick(club)}
@@ -241,7 +237,7 @@ export function AdminClubsTable({
 }
 
 /** 이름 칸 '살펴볼 점' — 경고색을 쓰지 않는다. 모집 제목은 말줄임하고 전체 제목은 접근 이름·title 에 둔다(스펙 §8-3). */
-function SignalWatchPoints({
+export function SignalWatchPoints({
   clubName,
   signal,
   signalDetail,

@@ -11,10 +11,13 @@ import com.duing.domain.user.entity.AdminUserAction;
 import com.duing.domain.user.entity.AdminUserActionLog;
 import com.duing.domain.user.entity.College;
 import com.duing.domain.user.entity.Grade;
+import com.duing.domain.user.entity.SocialProvider;
 import com.duing.domain.user.entity.User;
 import com.duing.domain.user.entity.UserRole;
+import com.duing.domain.user.entity.UserSocialAccount;
 import com.duing.domain.user.repository.AdminUserActionLogRepository;
 import com.duing.domain.user.repository.UserRepository;
+import com.duing.domain.user.repository.UserSocialAccountRepository;
 import com.duing.global.auth.JwtTokenProvider;
 import io.restassured.RestAssured;
 import java.time.LocalDateTime;
@@ -34,12 +37,16 @@ import org.springframework.http.HttpStatus;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class AdminUserDetailControllerTest extends IntegrationTestBase {
 
+    // 본문에 없음을 문자열로 확인하므로 학번·전화번호·시각과 우연히 겹치지 않는 긴 값을 쓴다.
+    private static final String KAKAO_USER_ID = "9173640528417";
+
     @LocalServerPort int port;
 
     @Autowired UserRepository userRepository;
     @Autowired ClubRepository clubRepository;
     @Autowired ClubMemberRepository clubMemberRepository;
     @Autowired AdminUserActionLogRepository actionLogRepository;
+    @Autowired UserSocialAccountRepository userSocialAccountRepository;
     @Autowired JwtTokenProvider jwtTokenProvider;
 
     private final AtomicLong sequence = new AtomicLong(System.nanoTime());
@@ -229,6 +236,51 @@ class AdminUserDetailControllerTest extends IntegrationTestBase {
     }
 
     @Test
+    @DisplayName("카카오 로그인을 연결한 회원은 kakaoLinked 가 true 이고 카카오 회원번호는 담기지 않는다")
+    void linkedMemberIsShownAsKakaoLinkedWithoutKakaoUserId() {
+        User target = saveUser("카카오연결", UserRole.STUDENT);
+        linkKakao(target);
+
+        RestAssured.given()
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                .when().get("/api/v1/admin/users/{userId}", target.getId())
+                .then()
+                .statusCode(HttpStatus.OK.value())
+                .body("data.kakaoLinked", Matchers.equalTo(true))
+                .body(Matchers.not(Matchers.containsString(KAKAO_USER_ID)));
+    }
+
+    @Test
+    @DisplayName("카카오 로그인을 연결한 적 없는 회원은 kakaoLinked 가 false 다")
+    void neverLinkedMemberIsNotKakaoLinked() {
+        // 다른 회원의 연결이 이 회원의 값으로 새지 않는지도 함께 본다.
+        linkKakao(adminUser);
+        User target = saveUser("카카오미연결", UserRole.STUDENT);
+
+        RestAssured.given()
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                .when().get("/api/v1/admin/users/{userId}", target.getId())
+                .then()
+                .statusCode(HttpStatus.OK.value())
+                .body("data.kakaoLinked", Matchers.equalTo(false));
+    }
+
+    @Test
+    @DisplayName("카카오 로그인을 연결했다가 해제한 회원은 kakaoLinked 가 false 다")
+    void unlinkedMemberIsNotKakaoLinked() {
+        User target = saveUser("카카오해제", UserRole.STUDENT);
+        linkKakao(target);
+        userSocialAccountRepository.unlink(target.getId(), SocialProvider.KAKAO);
+
+        RestAssured.given()
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                .when().get("/api/v1/admin/users/{userId}", target.getId())
+                .then()
+                .statusCode(HttpStatus.OK.value())
+                .body("data.kakaoLinked", Matchers.equalTo(false));
+    }
+
+    @Test
     @DisplayName("STUDENT 가 회원 상세를 조회하면 403 을 반환한다")
     void studentGetsForbidden() {
         RestAssured.given()
@@ -248,6 +300,11 @@ class AdminUserDetailControllerTest extends IntegrationTestBase {
 
     private String tokenFor(User user) {
         return jwtTokenProvider.createToken(user.getId(), user.getRole().name(), user.getTokenVersion());
+    }
+
+    private void linkKakao(User member) {
+        userSocialAccountRepository.saveAndFlush(
+                UserSocialAccount.link(member.getId(), SocialProvider.KAKAO, KAKAO_USER_ID));
     }
 
     private User saveUser(String name, UserRole role) {

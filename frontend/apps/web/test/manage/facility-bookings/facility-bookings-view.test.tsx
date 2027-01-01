@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FacilityBookingSummary } from '@duing/types';
 
 const mockBookingsQuery = vi.hoisted(() => ({
@@ -144,6 +144,21 @@ describe('FacilityBookingsView', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('예약 내역을 불러오지 못했어요');
     fireEvent.click(screen.getByRole('button', { name: '다시 시도' }));
     expect(mockBookingsQuery.current.refetch).toHaveBeenCalled();
+  });
+});
+
+describe('FacilityBookingsView 예약 날짜', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('올해가 아닌 예약에만 연도를 붙인다', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-01-02T12:00:00+09:00') });
+    mockBookingsQuery.current.data = [
+      makeBooking({ bookingId: 1, status: 'CONFIRMED', date: '2026-03-14' }),
+      makeBooking({ bookingId: 2, status: 'CONFIRMED', date: '2027-01-01' }),
+    ];
+    render(<FacilityBookingsView clubId={7} initialTab="PAST" />);
+    expect(screen.getByText('2026년 3월 14일 (토) · 18:00~20:00')).toBeInTheDocument();
+    expect(screen.getByText('1월 1일 (금) · 18:00~20:00')).toBeInTheDocument();
   });
 });
 

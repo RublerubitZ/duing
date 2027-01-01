@@ -1,20 +1,22 @@
 'use client';
 
+import type { Route } from 'next';
 import Link from 'next/link';
 
 import { formatDateKst } from '@duing/hooks/datetime';
 import type { AdminFeeClubSummary } from '@duing/types';
 
-import { toRoute } from '@/app/_lib/route';
 import { EmptyState } from '../../_components/EmptyState';
 import { formatFeeAmount } from '../_lib/feeAuditLabels';
 
 type Props = {
   items: AdminFeeClubSummary[];
+  /** 이름 링크의 주소 — 줄을 눌렀을 때(onOpenDetail)와 같은 곳이어야 한다. */
+  detailRoute: (club: AdminFeeClubSummary) => Route;
   onOpenDetail: (club: AdminFeeClubSummary) => void;
 };
 
-export function FeeClubsTable({ items, onOpenDetail }: Props) {
+export function FeeClubsTable({ items, detailRoute, onOpenDetail }: Props) {
   if (items.length === 0) {
     return (
       <EmptyState
@@ -55,6 +57,7 @@ export function FeeClubsTable({ items, onOpenDetail }: Props) {
           {items.map((club) => {
             // 회비를 쓰지 않는 동아리는 0 이 아니라 "해당 없음"이다 — 0 으로 적으면 미수금 0 원과 구분되지 않는다.
             const unused = !club.feeUsing;
+            const allTimeOutstanding = club.totalOutstandingAllTime ?? 0;
             return (
               <tr
                 key={club.clubId}
@@ -68,7 +71,7 @@ export function FeeClubsTable({ items, onOpenDetail }: Props) {
                     {/* 행 전체가 클릭 대상이지만 키보드·새 탭으로도 들어갈 수 있어야 해서 이름은 링크로 둔다.
                         링크 자체가 이동을 처리하므로 행 핸들러까지 타지 않게 전파를 끊는다. */}
                     <Link
-                      href={toRoute(`/admin/fees/${club.clubId}`)}
+                      href={detailRoute(club)}
                       onClick={(event) => event.stopPropagation()}
                       className="truncate text-[13.5px] font-semibold text-charcoal hover:underline"
                     >
@@ -93,6 +96,11 @@ export function FeeClubsTable({ items, onOpenDetail }: Props) {
                   ) : (
                     <span className={club.outstanding > 0 ? 'font-semibold text-danger' : undefined}>
                       {formatFeeAmount(club.outstanding)}
+                    </span>
+                  )}
+                  {allTimeOutstanding > club.outstanding && (
+                    <span className="block whitespace-nowrap text-xs text-charcoal-3">
+                      전체 기간 {formatFeeAmount(allTimeOutstanding)}원
                     </span>
                   )}
                 </Td>

@@ -13,6 +13,8 @@ import { skipNextOverlayReclaim } from '@/app/_lib/backDismiss';
 import { cn } from '@/app/_lib/cn';
 import { clearOperatorLocalState } from '@/app/_lib/operatorLocalState';
 import { useHydrated } from '@/app/_lib/useHydrated';
+import { useLogoutConfirm } from '@/app/_lib/useLogoutConfirm';
+import { skipNextUnloadWarning } from '@/app/_lib/useUnsavedChangesGuard';
 import { BrandMark } from '@/components/duing/BrandMark';
 import { AdminNavContent } from './AdminNavContent';
 
@@ -110,8 +112,10 @@ export function AdminSidebarActions({ collapsed = false }: { collapsed?: boolean
   const myName = hydrated ? me?.name : undefined;
   const { addToast } = useToast();
   const [loggingOut, setLoggingOut] = useState(false);
+  const { confirmBeforeLogout, logoutDialog } = useLogoutConfirm(me?.id);
 
   const handleLogout = async () => {
+    if (!(await confirmBeforeLogout())) return;
     setLoggingOut(true);
     try {
       await logout();
@@ -122,6 +126,7 @@ export function AdminSidebarActions({ collapsed = false }: { collapsed?: boolean
       // 하드 이동은 응답이 커밋될 때까지 문서가 살아 있다 — 그 사이 확인 모달·드로어가 닫히며 내보내는 회수
       // back() 이 진행 중인 이동을 취소할 수 있으므로(#855 실측 경합), 다음 닫힘 1회의 회수를 건너뛴다.
       skipNextOverlayReclaim();
+      skipNextUnloadWarning();
       window.location.replace('/');
     } catch (logoutError) {
       // 다른 탭의 로그인 상태 바뀜으로 막혔으면 네트워크가 아니라 누를 때의 상태(로그아웃됨·못 함)를 보인다(오프라인·타임아웃은 아래 문구 그대로).
@@ -190,6 +195,7 @@ export function AdminSidebarActions({ collapsed = false }: { collapsed?: boolean
       >
         <LogOut size={19} />
       </button>
+      {logoutDialog}
     </div>
   );
 }

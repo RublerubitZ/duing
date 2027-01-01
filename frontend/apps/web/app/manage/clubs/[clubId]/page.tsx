@@ -7,6 +7,7 @@ import { cn } from '@/app/_lib/cn';
 import { toRoute } from '../../../_lib/route';
 import { PromotionRequestModal } from './_components/PromotionRequestModal';
 import { promotionRequestBadgeText, promotionRequestStatusChip } from './_lib/promotionRequestStatus';
+import { ClubSetupCard } from '../../_components/dashboard/ClubSetupCard';
 import { DashboardCardGrid } from '../../_components/dashboard/DashboardCardGrid';
 import { DashboardHeadline } from '../../_components/dashboard/DashboardHeadline';
 
@@ -40,7 +41,7 @@ export default function ClubManagePage({
       <header className="mb-8 flex flex-wrap items-center gap-2">
         {/* 제목과 보조 줄은 한 블록. sm 미만에서는 한 줄을 다 써 긴 이름이 버튼 곁에서 몇 줄로 꺾이지 않게 하고, 버튼 묶음은 다음 줄로. */}
         <div className="flex-1 max-sm:basis-full">
-          <h1 className="text-xl font-bold break-keep [overflow-wrap:anywhere]">
+          <h1 className="text-xl font-bold break-keep [overflow-wrap:anywhere] max-md:sr-only">
             {currentManagedClub?.clubName ?? '동아리'}
           </h1>
           <DashboardHeadline clubId={currentClubId} />
@@ -85,6 +86,7 @@ export default function ClubManagePage({
         </div>
       </header>
 
+      <ClubSetupCard clubId={currentClubId} />
       <DashboardCardGrid clubId={currentClubId} />
 
       {promotionOpen && currentManagedClub && (

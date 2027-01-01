@@ -7,6 +7,7 @@ import { ApiError } from '@duing/api';
 import { useLinkKakaoMutation, useLoginMutation } from '@duing/hooks';
 import { loginSchema } from '@duing/schemas';
 import { cn } from '@/app/_lib/cn';
+import { parsePositiveIdParam } from '@/app/_lib/idParam';
 import { toReturnRoute, toRoute } from '@/app/_lib/route';
 import { ButtonSpinner } from '@/components/loading/Spinner';
 import { captureEvent } from '@/app/_lib/analytics';
@@ -19,6 +20,7 @@ import {
   startKakaoAuthorization,
   type StoredKakaoLinkTicket,
 } from '@/app/_lib/kakaoLogin';
+import { recordKakaoUse } from '@/app/_lib/kakaoLogoutNotice';
 import { recordLoginSuccess } from '@/app/_lib/loginSuccess';
 
 const CREDENTIAL_ERROR_MESSAGE = '학번 또는 비밀번호가 올바르지 않습니다.';
@@ -130,6 +132,9 @@ function LoginForm() {
   const signupHref = validatedNext
     ? toRoute(`/signup?next=${encodeURIComponent(validatedNext)}`)
     : toRoute('/signup');
+  // 로그인 뒤 돌아갈 곳이 지원서 작성 화면일 때 — 왜 로그인 화면이 나왔는지 알려 준다.
+  const applyIdParam = validatedNext?.match(/^\/apply\/([^/?#]+)(?:[?#]|$)/)?.[1];
+  const returnsToApply = applyIdParam !== undefined && parsePositiveIdParam(applyIdParam) !== null;
 
   const [studentId, setStudentId] = useState('');
   const [password, setPassword] = useState('');
@@ -167,6 +172,12 @@ function LoginForm() {
   const kakaoLinkNoticeId = useId();
   const kakaoLinkFailureId = useId();
   const showKakaoLinkNotice = pendingKakaoLink !== null && kakaoLinkFailure === null;
+  const applyNoticeId = useId();
+  // 연결만 실패한 화면은 이미 로그인된 상태라 "로그인하면 …" 안내가 맞지 않는다.
+  const showApplyNotice = returnsToApply && kakaoLinkFailure === null;
+  // 학번 칸은 자동 포커스라 스크린리더가 위의 안내를 지나친다 — 보이는 안내를 화면 순서대로 설명에 잇는다.
+  const studentIdDescribedBy =
+    [showApplyNotice && applyNoticeId, showKakaoLinkNotice && kakaoLinkNoticeId].filter(Boolean).join(' ') || undefined;
 
   const isStudentIdValid = /^\d{8}$/.test(studentId);
   const isSubmitting = login.isPending || linkKakao.isPending;
@@ -211,6 +222,7 @@ function LoginForm() {
           currentPassword: parsed.data.password,
         });
         captureEvent('kakao_linked', { source: 'login' });
+        recordKakaoUse(true);
         clearKakaoLinkTicket();
       } catch (linkError) {
         // 증표는 버린다 — 이 화면에서 다시 보낼 길이 없다. 다시 연결하려면 카카오 버튼이나 설정에서 시작한다.
@@ -219,6 +231,7 @@ function LoginForm() {
         const linkOutcomeUnknown =
           linkError instanceof ApiError &&
           (linkError.code === 'TIMEOUT' || linkError.code === 'NETWORK' || linkError.status >= 500);
+        if (linkOutcomeUnknown) recordKakaoUse(true);
         setKakaoLinkFailure(
           linkOutcomeUnknown
             ? '로그인했지만 카카오 연결 결과를 확인하지 못했습니다. 내 정보 설정에서 연결 상태를 확인해 주세요.'
@@ -241,7 +254,7 @@ function LoginForm() {
       <nav className="flex items-center justify-between px-8 pt-6">
         <Link
           href="/"
-          className="flex items-center gap-1 text-sm text-charcoal-2 transition-colors hover:text-charcoal"
+          className="tap-44 flex items-center gap-1 text-sm text-charcoal-2 transition-colors hover:text-charcoal"
         >
           <IconChevronLeft />
           홈으로
@@ -268,6 +281,11 @@ function LoginForm() {
           </h1>
           <p className="mb-8 text-sm text-charcoal-2">
             학번과 비밀번호로 로그인할 수 있어요.
+            {showApplyNotice && (
+              <span id={applyNoticeId} className="mt-1 block font-medium text-charcoal">
+                로그인하면 지원서 작성으로 이어져요.
+              </span>
+            )}
           </p>
 
           {/* Error message */}
@@ -336,7 +354,8 @@ function LoginForm() {
                 // 제출 중 취소는 막는다 — 진행 중인 제출은 이미 쥔 증표로 연결 요청을 보낸다.
                 // 로그인이 끝난 뒤에도 막는다 — 연결을 마치고 새 문서가 뜨기 전까지 이 안내가 남는다.
                 disabled={isSubmitting || login.isSuccess}
-                className="mt-2 text-xs text-charcoal-2 underline underline-offset-2 transition-colors enabled:hover:text-charcoal disabled:opacity-50"
+                // 바로 위 문장의 회원가입 링크를 덮지 않게 위로는 글 사이 간격(8px)까지만 넓힌다.
+                className="tap-44 max-md:before:-top-2 mt-2 text-xs text-charcoal-2 underline underline-offset-2 transition-colors enabled:hover:text-charcoal disabled:opacity-50"
               >
                 카카오 연결 취소
               </button>
@@ -363,7 +382,7 @@ function LoginForm() {
                   pattern="\d{8}"
                   autoComplete="username"
                   autoFocus={!linkRequested}
-                  aria-describedby={showKakaoLinkNotice ? kakaoLinkNoticeId : undefined}
+                  aria-describedby={studentIdDescribedBy}
                   value={studentId}
                   onChange={(changeEvent) =>
                     setStudentId(changeEvent.target.value.replace(/\D/g, '').slice(0, 8))
@@ -391,7 +410,8 @@ function LoginForm() {
                 </label>
                 <Link
                   href="/forgot-password"
-                  className="text-xs text-charcoal-2 underline underline-offset-2 transition-colors hover:text-charcoal"
+                  // 위아래 입력 칸 사이의 빈 자리(위 18px·아래 8px)만 쓴다 — 입력 칸을 덮지 않게.
+                  className="tap-44 max-md:before:-bottom-2 max-md:before:-top-[18px] text-xs text-charcoal-2 underline underline-offset-2 transition-colors hover:text-charcoal"
                 >
                   비밀번호를 잊으셨나요?
                 </Link>
@@ -416,7 +436,7 @@ function LoginForm() {
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
                   aria-label={showPassword ? '비밀번호 숨기기' : '비밀번호 표시'}
-                  className="absolute inset-y-0 right-3 flex items-center px-1 text-charcoal-3 transition-colors hover:text-charcoal"
+                  className="tap-44 absolute inset-y-0 right-3 flex items-center px-1 text-charcoal-3 transition-colors hover:text-charcoal"
                 >
                   <IconEye crossed={showPassword} />
                 </button>

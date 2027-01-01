@@ -397,6 +397,9 @@ describe('마이페이지 — 받은 목록이 없으면 숫자를 모른다', (
     expect(retryButton).toHaveFocus();
     expect(myClubsRequests).toBe(2);
     expect(within(section('joined')).getByText('가입한 동아리를 불러오지 못했어요.')).toBeInTheDocument();
+    // 누른 섹션만 스크린리더에 알린다 — 함께 그려진 다른 실패 안내는 조용하다.
+    expect(screen.getByText('다시 불러오지 못했어요.')).toHaveAttribute('aria-live', 'polite');
+    expect(section('joined')).toContainElement(screen.getByText('다시 불러오지 못했어요.'));
     expect(within(section('joined')).queryByRole('status')).not.toBeInTheDocument();
   });
 
@@ -638,6 +641,14 @@ describe('마이페이지·설정 — 찜은 전체 수로 센다(#1580)', () =>
     // 문의 섹션의 '전체 보기'와 보이는 글자는 같아도 접근 이름이 다르다 — 화면 전체에서 각각 하나로 찾힌다.
     expect(screen.getByRole('link', { name: '찜한 동아리 전체 보기' })).toHaveAttribute('href', '/me/favorites');
     expect(screen.getByRole('link', { name: '내 문의 전체 보기' })).toHaveAttribute('href', '/me/inquiries');
+  });
+
+  it('마이페이지: 전체 보기 링크의 숨김 글자는 스크롤 상자 안에 갇힌다 — 벗어나면 문서가 길어져 끝에서 빈 화면이 나온다', async () => {
+    renderWithClient(<MyPage />);
+    const inquiriesLink = await screen.findByRole('link', { name: '내 문의 전체 보기' });
+
+    // sr-only 는 position:absolute 라 기준 상자(relative)가 없으면 overflow 상자 밖에 놓인다.
+    expect(within(inquiriesLink).getByText('내 문의').closest('.overflow-y-auto')).toHaveClass('relative');
   });
 
   // 회귀 가드 — 지금도 링크가 없다.

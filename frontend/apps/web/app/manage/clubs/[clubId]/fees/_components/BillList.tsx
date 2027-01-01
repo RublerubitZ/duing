@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useMemo, useState, type RefObject } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react';
 import Link from 'next/link';
 
 import {
@@ -8,45 +8,71 @@ import {
   useClubFeeBillsQuery,
   useClubMembersQuery,
 } from '@duing/hooks';
+import { todayKstDateString } from '@duing/hooks/datetime';
 import type { BillSearchParams, ClubMember, FeeBill, FeeStatus } from '@duing/types';
 
-import { useBackDismiss } from '@/app/_lib/backDismiss';
 import { cn } from '@/app/_lib/cn';
+import { ConfirmDialog } from '@/app/_components/ConfirmDialog';
 import { useToast } from '@/app/_components/toast/ToastProvider';
 
 import { feeStatusChip, feeStatusLabel, formatWon } from '@/app/_lib/feeLabels';
 import { scrollToPaginatedListStart } from '@/app/_lib/paginationScroll';
 import { toRoute } from '@/app/_lib/route';
+import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
+import { useRetryFailedStatus } from '@/app/_lib/useRetryFailedStatus';
 import { useRetrySuccessFocus } from '@/app/_lib/useRetrySuccessFocus';
 
+import { billActions, billProgressPercent } from '../_lib/billActions';
+import { billMemberName } from '../_lib/billMemberName';
+import { billViewParams, type BillView } from '../_lib/billView';
 import { FEE_STATUSES } from '../_lib/feeTabs';
+import { BillCard, type BillItemProps } from './BillCard';
 import { RecordPaymentDialog } from './RecordPaymentDialog';
 import { PaymentHistory } from './PaymentHistory';
 import { LoadingGate } from '@/components/loading/LoadingGate';
-import { ButtonSpinner } from '@/components/loading/Spinner';
 
 type BillListProps = {
   clubId: number;
   /** 처음 상태 필터 — 운영진 홈 회비 연체 행은 OVERDUE 로 연다. 없으면 전체. */
   initialStatusFilter?: FeeStatus | '';
-  /** 다시 시도가 성공해 누른 버튼이 사라지면 포커스를 받을 화면 제목(#1776). */
+  /** 없으면 전체 기간. */
+  view?: BillView;
+  onViewChange?: (view: BillView) => void;
+  /** KST yyyy-MM-dd — 요약 카드와 같은 값을 받는다. */
+  today?: string;
+  /** 다시 시도가 성공해 누른 버튼이 사라지거나(#1776) 청구 취소를 보내거나 납부를 기록한 뒤 포커스를 받을 화면 제목. */
   headingRef?: RefObject<HTMLHeadingElement | null>;
 };
 
 const PAGE_SIZE = 20;
 
+// h-11: 아이폰의 기본 선택 칸은 min-height 를 무시한다.
 const inputCls =
-  'rounded-md border border-field px-3 py-2 text-sm outline-none transition-colors focus-visible:border-ink focus-visible:ring-1 focus-visible:ring-ink';
+  'rounded-md border border-field px-3 py-2 text-sm outline-none transition-colors focus-visible:border-ink focus-visible:ring-1 focus-visible:ring-ink max-md:h-11 max-md:w-full';
 
 // 부원 검색 드롭다운에 한 번에 보여줄 최대 결과 수.
 const MEMBER_SEARCH_LIMIT = 8;
 
-export function BillList({ clubId, initialStatusFilter = '', headingRef }: BillListProps) {
+export function BillList({
+  clubId,
+  initialStatusFilter = '',
+  view = 'ALL',
+  onViewChange,
+  today = todayKstDateString(new Date()),
+  headingRef,
+}: BillListProps) {
   const [page, setPage] = useState(0);
+  // 보기가 바뀌면 1쪽으로. 보기는 부모가 바꾸므로 그리는 중에 맞춘다 — effect 로 하면 옛 쪽 번호로 요청이 한 번 더 나간다.
+  const [pagedView, setPagedView] = useState(view);
+  if (view !== pagedView) {
+    setPagedView(view);
+    setPage(0);
+  }
   const [statusFilter, setStatusFilter] = useState<FeeStatus | ''>(initialStatusFilter);
   const [periodFilter, setPeriodFilter] = useState('');
   const [selectedMember, setSelectedMember] = useState<ClubMember | null>(null);
   const [memberQuery, setMemberQuery] = useState('');
+  const BillItem = useIsBelowMd() ? BillCard : BillRow;
 
   const { data: members } = useClubMembersQuery(clubId);
 
@@ -60,8 +86,10 @@ export function BillList({ clubId, initialStatusFilter = '', headingRef }: BillL
   }, [members]);
 
   const memberOf = (userId: number): ClubMember | undefined => memberByUserId.get(userId);
-  // 표시용 라벨 — 부원을 못 찾으면(탈퇴 등) `부원 #id` 로 폴백한다.
-  const memberLabel = (userId: number): string => memberOf(userId)?.name ?? `부원 #${userId}`;
+  const memberLabel = (bill: FeeBill): string => {
+    const { name, isFormer } = billMemberName(bill, memberOf(bill.userId));
+    return isFormer ? `${name}(나간 부원)` : name;
+  };
 
   // 이름·학번 부분 일치(대소문자 무시) 검색 결과. 비어 있는 질의는 빈 배열.
   const memberSearchResults = useMemo(() => {
@@ -84,7 +112,9 @@ export function BillList({ clubId, initialStatusFilter = '', headingRef }: BillL
     ...(statusFilter ? { status: statusFilter } : {}),
     ...(periodFilter.trim() ? { billingPeriod: periodFilter.trim() } : {}),
     ...(selectedMember ? { userId: selectedMember.userId } : {}),
+    ...billViewParams(view, today),
   };
+  const isFiltered = statusFilter !== '' || periodFilter.trim() !== '' || selectedMember !== null;
 
   // 쪽·조건을 바꾸는 동안 이전 목록을 남긴다 — 행마다 부원 이름이 보이고 행 동작은 그 청구 id 로만 가서,
   // 수동 매칭(옵션 없이 부원별 조회)처럼 엉뚱한 대상에 붙일 위험이 없다.
@@ -139,97 +169,102 @@ export function BillList({ clubId, initialStatusFilter = '', headingRef }: BillL
   // 처음 가는 쪽·새 조건을 받는 동안 푸터는 이전 쪽 번호를 보인다 — 또 누르면 한 쪽을 건너뛰므로 잠근다(겉모습은 그대로).
   const isPreviousLocked = page0Based === 0 || isPlaceholderData;
   const isNextLocked = !hasNext || isPlaceholderData;
-  const markRetry = useRetrySuccessFocus(headingRef, !isListLoading && (isRetrying || !bills), isRetrying);
+  const isRetryShown = !isListLoading && (isRetrying || !bills);
+  const markRetry = useRetrySuccessFocus(headingRef, isRetryShown, isRetrying);
+  const { status: retryFailedStatus, markRetryPressed } = useRetryFailedStatus(isRetrying, isRetryShown);
 
   return (
     <div data-pagination-anchor="" className="space-y-4 scroll-mt-16 md:scroll-mt-6">
-      <div className="flex flex-wrap items-end gap-3">
-        <div className="flex flex-col gap-1">
-          <label htmlFor="bill-filter-period" className="text-xs font-semibold text-charcoal-2">
-            회차
-          </label>
-          <input
-            id="bill-filter-period"
-            type="text"
-            placeholder="2026-07"
-            value={periodFilter}
-            onChange={(event) => {
-              setPeriodFilter(event.target.value);
-              setPage(0);
-            }}
-            className={inputCls}
-          />
+      {/* 이전 학기 미납은 위쪽의 건수·금액과 목록이 늘 같아야 한다 — 거르는 칸을 두지 않는다. */}
+      {view !== 'PAST_UNPAID' && (
+        <div className="flex flex-wrap items-end gap-3 max-md:grid max-md:grid-cols-2">
+          <div className="flex flex-col gap-1 max-md:min-w-0">
+            <label htmlFor="bill-filter-period" className="text-xs font-semibold text-charcoal-2">
+              회차
+            </label>
+            <input
+              id="bill-filter-period"
+              type="text"
+              placeholder="2026-07"
+              value={periodFilter}
+              onChange={(event) => {
+                setPeriodFilter(event.target.value);
+                setPage(0);
+              }}
+              className={inputCls}
+            />
+          </div>
+          <div className="flex flex-col gap-1 max-md:min-w-0">
+            <label htmlFor="bill-filter-status" className="text-xs font-semibold text-charcoal-2">
+              상태
+            </label>
+            <select
+              id="bill-filter-status"
+              aria-label="청구 상태 필터"
+              value={statusFilter}
+              onChange={(event) => {
+                const nextStatus = event.target.value;
+                setStatusFilter(isFeeStatus(nextStatus) ? nextStatus : '');
+                setPage(0);
+              }}
+              className={inputCls}
+            >
+              <option value="">전체</option>
+              {FEE_STATUSES.map((status) => (
+                <option key={status} value={status}>
+                  {feeStatusLabel(status)}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="relative flex flex-col gap-1 max-md:col-span-2">
+            <span className="text-xs font-semibold text-charcoal-2">부원</span>
+            {selectedMember ? (
+              <span className="inline-flex items-center gap-1.5 rounded-md border border-line bg-graysoft px-3 py-2 text-sm text-ink max-md:min-h-11 max-md:justify-between">
+                {selectedMember.name} · {selectedMember.studentId}
+                <button
+                  type="button"
+                  aria-label="부원 필터 해제"
+                  onClick={clearMember}
+                  className="text-charcoal-3 transition-colors hover:text-danger max-md:relative max-md:before:absolute max-md:before:-inset-4 max-md:before:content-['']"
+                >
+                  ×
+                </button>
+              </span>
+            ) : (
+              <>
+                <input
+                  type="text"
+                  aria-label="부원 검색"
+                  placeholder="부원 이름·학번 검색"
+                  value={memberQuery}
+                  onChange={(event) => setMemberQuery(event.target.value)}
+                  className={inputCls}
+                />
+                {memberQuery.trim() && (
+                  <ul className="absolute left-0 top-full z-10 mt-1 max-h-64 w-full overflow-auto rounded-md border border-line bg-paper py-1 shadow-2">
+                    {memberSearchResults.length === 0 ? (
+                      <li className="px-3 py-2 text-sm text-charcoal-3">검색 결과 없음</li>
+                    ) : (
+                      memberSearchResults.map((member) => (
+                        <li key={member.userId}>
+                          <button
+                            type="button"
+                            onClick={() => selectMember(member)}
+                            className="flex w-full items-center px-3 py-2 text-left text-sm text-ink transition-colors hover:bg-graysoft max-md:min-h-11"
+                          >
+                            {member.name} · {member.studentId}
+                          </button>
+                        </li>
+                      ))
+                    )}
+                  </ul>
+                )}
+              </>
+            )}
+          </div>
         </div>
-        <div className="flex flex-col gap-1">
-          <label htmlFor="bill-filter-status" className="text-xs font-semibold text-charcoal-2">
-            상태
-          </label>
-          <select
-            id="bill-filter-status"
-            aria-label="청구 상태 필터"
-            value={statusFilter}
-            onChange={(event) => {
-              const nextStatus = event.target.value;
-              setStatusFilter(isFeeStatus(nextStatus) ? nextStatus : '');
-              setPage(0);
-            }}
-            className={inputCls}
-          >
-            <option value="">전체</option>
-            {FEE_STATUSES.map((status) => (
-              <option key={status} value={status}>
-                {feeStatusLabel(status)}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="relative flex flex-col gap-1">
-          <span className="text-xs font-semibold text-charcoal-2">부원</span>
-          {selectedMember ? (
-            <span className="inline-flex items-center gap-1.5 rounded-md border border-line bg-graysoft px-3 py-2 text-sm text-ink">
-              {selectedMember.name} · {selectedMember.studentId}
-              <button
-                type="button"
-                aria-label="부원 필터 해제"
-                onClick={clearMember}
-                className="text-charcoal-3 transition-colors hover:text-danger"
-              >
-                ×
-              </button>
-            </span>
-          ) : (
-            <>
-              <input
-                type="text"
-                aria-label="부원 검색"
-                placeholder="부원 이름·학번 검색"
-                value={memberQuery}
-                onChange={(event) => setMemberQuery(event.target.value)}
-                className={inputCls}
-              />
-              {memberQuery.trim() && (
-                <ul className="absolute left-0 top-full z-10 mt-1 max-h-64 w-full overflow-auto rounded-md border border-line bg-paper py-1 shadow-2">
-                  {memberSearchResults.length === 0 ? (
-                    <li className="px-3 py-2 text-sm text-charcoal-3">검색 결과 없음</li>
-                  ) : (
-                    memberSearchResults.map((member) => (
-                      <li key={member.userId}>
-                        <button
-                          type="button"
-                          onClick={() => selectMember(member)}
-                          className="flex w-full items-center px-3 py-2 text-left text-sm text-ink transition-colors hover:bg-graysoft"
-                        >
-                          {member.name} · {member.studentId}
-                        </button>
-                      </li>
-                    ))
-                  )}
-                </ul>
-              )}
-            </>
-          )}
-        </div>
-      </div>
+      )}
 
       {isListLoading ? (
         <LoadingGate label="청구 목록 불러오는 중" className="min-h-0 py-8" />
@@ -245,9 +280,10 @@ export function BillList({ clubId, initialStatusFilter = '', headingRef }: BillL
               onClick={() => {
                 if (isRetrying) return;
                 markRetry();
+                markRetryPressed();
                 void refetchBills();
               }}
-              className="rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:bg-graysoft"
+              className="rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:bg-graysoft max-md:min-h-11 max-md:px-4"
             >
               {isRetrying ? '다시 불러오는 중' : '다시 시도'}
             </button>
@@ -255,28 +291,24 @@ export function BillList({ clubId, initialStatusFilter = '', headingRef }: BillL
               <button
                 type="button"
                 onClick={() => setPage(0)}
-                className="rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:bg-graysoft"
+                className="rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:bg-graysoft max-md:min-h-11 max-md:px-4"
               >
                 첫 페이지로
               </button>
             )}
           </div>
+          {retryFailedStatus}
         </div>
       ) : bills.content.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-line px-6 py-12 text-center">
-          <p className="text-sm text-charcoal-2">발행된 청구가 없습니다.</p>
-          <p className="mt-1 text-xs text-charcoal-3">
-            {'"청구 발행"'} 버튼으로 활성 부원에게 청구서를 발행하세요.
-          </p>
-        </div>
+        <EmptyBills view={view} isFiltered={isFiltered} onSearchAll={() => onViewChange?.('ALL')} />
       ) : (
         // 처음 가는 쪽·새 조건을 받는 동안(자리 채움) 목록·푸터를 흐린다 — 이전 조건의 건수를 새 결과로 읽지 않게(#906).
         // aria-busy 는 목록에만 — 쪽 표시 라이브 영역이 busy 영역 안에 들면 보조기기가 알림을 미룰 수 있다.
         // 행 버튼은 잠그지 않는다 — 행 동작은 그 청구 id 로만 가고, 취소는 확인 창에 부원·회차를 보인다.
         <div className={cn('space-y-4', isPlaceholderData && 'opacity-60 transition-opacity')}>
-          <ul aria-busy={isPlaceholderData || undefined} className="space-y-2">
+          <ul aria-busy={isPlaceholderData || undefined} className="space-y-2 max-md:space-y-3">
             {bills.content.map((bill) => (
-              <BillRow
+              <BillItem
                 key={bill.id}
                 clubId={clubId}
                 bill={bill}
@@ -301,7 +333,7 @@ export function BillList({ clubId, initialStatusFilter = '', headingRef }: BillL
                   setPage((current) => Math.max(0, current - 1));
                   scrollToPaginatedListStart(event.currentTarget);
                 }}
-                className={cn('rounded-md border border-line px-2 py-1', page0Based === 0 && 'cursor-not-allowed opacity-40')}
+                className={cn('rounded-md border border-line px-2 py-1 max-md:min-h-11 max-md:min-w-11 max-md:px-3', page0Based === 0 && 'cursor-not-allowed opacity-40')}
               >
                 이전
               </button>
@@ -316,7 +348,7 @@ export function BillList({ clubId, initialStatusFilter = '', headingRef }: BillL
                   setPage((current) => current + 1);
                   scrollToPaginatedListStart(event.currentTarget);
                 }}
-                className={cn('rounded-md border border-line px-2 py-1', !hasNext && 'cursor-not-allowed opacity-40')}
+                className={cn('rounded-md border border-line px-2 py-1 max-md:min-h-11 max-md:min-w-11 max-md:px-3', !hasNext && 'cursor-not-allowed opacity-40')}
               >
                 다음
               </button>
@@ -329,7 +361,8 @@ export function BillList({ clubId, initialStatusFilter = '', headingRef }: BillL
         <CancelBillConfirm
           clubId={clubId}
           bill={cancelTarget}
-          memberName={memberLabel(cancelTarget.userId)}
+          memberName={memberLabel(cancelTarget)}
+          headingRef={headingRef}
           onClose={() => setCancelTarget(null)}
         />
       )}
@@ -338,7 +371,8 @@ export function BillList({ clubId, initialStatusFilter = '', headingRef }: BillL
         <RecordPaymentDialog
           clubId={clubId}
           bill={recordTarget}
-          memberName={memberLabel(recordTarget.userId)}
+          memberName={memberLabel(recordTarget)}
+          headingRef={headingRef}
           onClose={() => setRecordTarget(null)}
         />
       )}
@@ -347,7 +381,7 @@ export function BillList({ clubId, initialStatusFilter = '', headingRef }: BillL
         <PaymentHistory
           clubId={clubId}
           bill={historyTarget}
-          memberName={memberLabel(historyTarget.userId)}
+          memberName={memberLabel(historyTarget)}
           onClose={() => setHistoryTarget(null)}
         />
       )}
@@ -355,40 +389,60 @@ export function BillList({ clubId, initialStatusFilter = '', headingRef }: BillL
   );
 }
 
-type BillRowProps = {
-  clubId: number;
-  bill: FeeBill;
-  member: ClubMember | undefined;
-  onCancel: () => void;
-  onRecord: () => void;
-  onHistory: () => void;
-};
+type EmptyBillsProps = { view: BillView; isFiltered: boolean; onSearchAll: () => void };
 
-function BillRow({ clubId, bill, member, onCancel, onRecord, onHistory }: BillRowProps) {
-  // 액션 게이트(취소·납부 기록·영수증)는 저장 status 를 본다 — 표기 축은 배지에만 쓴다.
-  const isCancelled = bill.status === 'CANCELLED';
-  // 이미 완납(remainingAmount<=0)이거나 취소된 청구는 추가 납부 기록 불가(백엔드 400) — 버튼 비활성화.
-  const isFullyPaid = bill.remainingAmount <= 0;
-  const recordDisabled = isCancelled || isFullyPaid;
-  // 활성 납부가 있는 청구는 취소 불가(백엔드 409) — 납부를 먼저 정정해야 한다.
-  const hasPayments = bill.paidAmount > 0;
-  const cancelDisabled = isCancelled || hasPayments;
+function EmptyBills({ view, isFiltered, onSearchAll }: EmptyBillsProps) {
+  // 이번 학기 0건은 수납 현황 자리가 이미 말한다.
+  if (view === 'SEMESTER' && !isFiltered) return null;
+  return (
+    <div className="rounded-xl border border-dashed border-line px-6 py-12 text-center">
+      {view === 'SEMESTER' ? (
+        <>
+          <p className="text-sm text-charcoal-2">이번 학기에는 조건에 맞는 청구가 없어요.</p>
+          <button
+            type="button"
+            onClick={onSearchAll}
+            className="mt-3 rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:bg-graysoft max-md:min-h-11 max-md:px-4"
+          >
+            전체 기간에서 찾기
+          </button>
+        </>
+      ) : view === 'PAST_UNPAID' ? (
+        <p className="text-sm text-charcoal-2">이전 학기 미납이 없어요.</p>
+      ) : isFiltered ? (
+        <p className="text-sm text-charcoal-2">조건에 맞는 청구가 없어요.</p>
+      ) : (
+        <>
+          <p className="text-sm text-charcoal-2">발행된 청구가 없습니다.</p>
+          <p className="mt-1 text-xs text-charcoal-3">
+            {'"청구 발행"'} 버튼으로 활성 부원에게 청구서를 발행하세요.
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
 
-  // 진행률 = paidAmount / amount(0 나눔 방지), 0~100% 로 클램프.
-  const progressPercent =
-    bill.amount > 0 ? Math.min(100, Math.max(0, (bill.paidAmount / bill.amount) * 100)) : 0;
+function BillRow({ clubId, bill, member, onCancel, onRecord, onHistory }: BillItemProps) {
+  const { isCancelled, hasPayments, canRecord, canCancel, hasReceipt } = billActions(bill);
   const statusChip = feeStatusChip(bill.displayStatus);
+  const { name, studentId, isFormer } = billMemberName(bill, member);
 
   return (
     <li className="flex items-center justify-between gap-4 rounded-xl border border-line px-4 py-3">
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
           <p className="truncate text-sm font-semibold text-ink">
-            {member ? member.name : `부원 #${bill.userId}`}
-            {member && (
-              <span className="ml-1.5 text-xs font-normal text-charcoal-3">{member.studentId}</span>
+            {name}
+            {studentId && (
+              <span className="ml-1.5 text-xs font-normal text-charcoal-3">{studentId}</span>
             )}
           </p>
+          {isFormer && (
+            <span className="shrink-0 rounded-full bg-graysoft px-2 py-0.5 text-[11px] font-medium text-charcoal-2">
+              나간 부원
+            </span>
+          )}
           <span
             className={cn(
               'shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium',
@@ -412,14 +466,14 @@ function BillRow({ clubId, bill, member, onCancel, onRecord, onHistory }: BillRo
           <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-graysoft">
             <div
               className="h-full rounded-full bg-sage"
-              style={{ width: `${progressPercent}%` }}
+              style={{ width: `${billProgressPercent(bill)}%` }}
             />
           </div>
         </div>
       </div>
 
       <div className="flex shrink-0 items-center gap-1.5">
-        {bill.paidAmount > 0 && bill.status !== 'CANCELLED' && (
+        {hasReceipt && (
           <Link
             href={toRoute(`/manage/clubs/${clubId}/fees/${bill.id}/receipt`)}
             className="rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-charcoal-2 transition-colors hover:bg-graysoft"
@@ -430,12 +484,12 @@ function BillRow({ clubId, bill, member, onCancel, onRecord, onHistory }: BillRo
         <button
           type="button"
           onClick={onRecord}
-          disabled={recordDisabled}
+          disabled={!canRecord}
           className={cn(
             'rounded-md border px-3 py-1.5 text-xs font-semibold transition-colors',
-            recordDisabled
-              ? 'cursor-not-allowed border-line text-charcoal-3 opacity-50'
-              : 'border-line text-ink hover:bg-graysoft',
+            canRecord
+              ? 'border-line text-ink hover:bg-graysoft'
+              : 'cursor-not-allowed border-line text-charcoal-3 opacity-50',
           )}
         >
           납부 기록
@@ -450,13 +504,13 @@ function BillRow({ clubId, bill, member, onCancel, onRecord, onHistory }: BillRo
         <button
           type="button"
           onClick={onCancel}
-          disabled={cancelDisabled}
+          disabled={!canCancel}
           title={!isCancelled && hasPayments ? '납부 기록이 있으면 취소할 수 없어요' : undefined}
           className={cn(
             'rounded-md border px-3 py-1.5 text-xs font-semibold transition-colors',
-            cancelDisabled
-              ? 'cursor-not-allowed border-line text-charcoal-3 opacity-50'
-              : 'border-line text-danger hover:bg-danger/5',
+            canCancel
+              ? 'border-line text-danger hover:bg-danger/5'
+              : 'cursor-not-allowed border-line text-charcoal-3 opacity-50',
           )}
         >
           {isCancelled ? '취소됨' : '취소'}
@@ -470,15 +524,18 @@ type CancelBillConfirmProps = {
   clubId: number;
   bill: FeeBill;
   memberName: string;
+  headingRef?: RefObject<HTMLHeadingElement | null>;
   onClose: () => void;
 };
 
-function CancelBillConfirm({ clubId, bill, memberName, onClose }: CancelBillConfirmProps) {
-  useBackDismiss(true, onClose);
+function CancelBillConfirm({ clubId, bill, memberName, headingRef, onClose }: CancelBillConfirmProps) {
   const cancelBill = useCancelBillMutation(clubId);
   const { addToast } = useToast();
+  // 보낸 뒤 닫히면 누른 버튼은 곧 없어지거나 잠긴다 — 초점을 화면 제목으로 보낸다.
+  const isRequestedRef = useRef(false);
 
   const confirmCancel = () => {
+    isRequestedRef.current = true;
     cancelBill.mutate(bill.id, {
       onSuccess: () => {
         addToast('청구를 취소했습니다.');
@@ -494,42 +551,28 @@ function CancelBillConfirm({ clubId, bill, memberName, onClose }: CancelBillConf
   };
 
   return (
-    <div
-      className="fixed inset-0 z-[70] grid place-items-center bg-black/40 px-4"
-      role="presentation"
-    >
-      <div
-        role="alertdialog"
-        aria-modal="true"
-        aria-label="청구 취소 확인"
-        className="w-full max-w-sm rounded-xl bg-paper p-5 shadow-3"
-      >
-        <h2 className="text-base font-bold text-ink">청구 취소</h2>
-        <p className="mt-2 text-sm text-charcoal-2">
+    <ConfirmDialog
+      open
+      title="청구 취소"
+      description={
+        <>
           <span className="font-medium text-ink">{memberName}</span> 의{' '}
           <span className="font-medium text-ink">{bill.billingPeriod}</span> 청구를 취소할까요?
           취소된 청구는 목록에 남으며 같은 회차로 다시 발행할 수 있습니다.
-        </p>
-        <div className="mt-4 flex gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={cancelBill.isPending}
-            className="flex-1 rounded-md border border-line py-2.5 text-sm font-semibold text-charcoal-2 transition-colors hover:bg-graysoft disabled:opacity-50"
-          >
-            닫기
-          </button>
-          <button
-            type="button"
-            onClick={confirmCancel}
-            disabled={cancelBill.isPending}
-            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-md bg-danger py-2.5 text-sm font-semibold text-paper transition-colors hover:bg-danger-hover disabled:opacity-50"
-          >
-            {cancelBill.isPending && <ButtonSpinner />}청구 취소
-          </button>
-        </div>
-      </div>
-    </div>
+        </>
+      }
+      confirmLabel="청구 취소"
+      cancelLabel="닫기"
+      isPending={cancelBill.isPending}
+      busyLabel="청구 취소 중"
+      onCloseAutoFocus={(event) => {
+        if (!isRequestedRef.current) return;
+        event.preventDefault();
+        headingRef?.current?.focus({ preventScroll: true });
+      }}
+      onConfirm={confirmCancel}
+      onCancel={onClose}
+    />
   );
 }
 
