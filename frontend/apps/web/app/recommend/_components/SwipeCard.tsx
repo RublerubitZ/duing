@@ -1,6 +1,6 @@
 'use client';
 
-import { motion, useMotionValue, useTransform, type PanInfo } from 'framer-motion';
+import { motion, useMotionValue, useReducedMotion, useTransform, type PanInfo } from 'framer-motion';
 import { useRef, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 
 import { cn } from '@/app/_lib/cn';
@@ -39,6 +39,7 @@ export function SwipeCard({ depth, leavingTo, leftLabel, rightLabel, isQuestion,
   const rotate = useTransform(x, [-FLY_DISTANCE, 0, FLY_DISTANCE], [-FLY_ROTATION, 0, FLY_ROTATION]);
   const leftMarkOpacity = useTransform(x, [-SWIPE_DISTANCE, 0], [1, 0]);
   const rightMarkOpacity = useTransform(x, [0, SWIPE_DISTANCE], [0, 1]);
+  const reduceMotion = useReducedMotion();
   const dragDistanceRef = useRef(0);
   const isTop = depth === 0;
 
@@ -91,7 +92,10 @@ export function SwipeCard({ depth, leavingTo, leftLabel, rightLabel, isQuestion,
         }}
         onDragEnd={handleDragEnd}
         onClickCapture={ignoreClickAfterDrag}
-        animate={leavingTo === null ? { x: 0, y: 0 } : LEAVE_TARGET[leavingTo]}
+        // 동작 줄이기에서는 옮기기가 순간 이동이 되어 넓은 화면 옆에 카드가 걸쳐 보인다 — 제자리에서 흐려지게 한다.
+        animate={
+          leavingTo === null ? { x: 0, y: 0 } : reduceMotion ? { x: 0, y: 0, opacity: 0 } : LEAVE_TARGET[leavingTo]
+        }
         transition={{ duration: 0.38, ease: LIFT_EASE }}
       >
         <motion.span

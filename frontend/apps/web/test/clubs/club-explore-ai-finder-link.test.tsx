@@ -45,14 +45,16 @@ function HandedOver() {
 
 function renderExplore(search = '') {
   mockSearchParams.value = search;
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={queryClient}>
       <ApiClientProvider client={apiClient}>
         <ClubExplorePage />
         <HandedOver />
       </ApiClientProvider>
     </QueryClientProvider>,
   );
+  return { queryClient };
 }
 
 // 데스크탑과 모바일이 같은 트리에 함께 렌더된다(CSS 로만 감춘다) — 링크도 2개다.
@@ -75,6 +77,20 @@ describe('ClubExplorePage — AI 추천 링크', () => {
 
     expect(await screen.findByText(JSON.stringify(['가'.repeat(50), true]))).toBeInTheDocument();
   });
+
+  it.each(['metaKey', 'ctrlKey', 'shiftKey', 'altKey'])(
+    '새 탭·새 창으로 여는 누름(%s)은 이 탭의 직접 적기 칸을 채우지 않는다',
+    async (modifierKey) => {
+      const { queryClient } = renderExplore('q=없는동아리');
+      const [link] = await screen.findAllByRole('link', { name: 'AI로 찾아보기' });
+      if (link === undefined) throw new Error('링크가 없다');
+      link.addEventListener('click', (event) => event.preventDefault());
+      fireEvent.click(link, { [modifierKey]: true });
+
+      // 화면에는 한 박자 늦게 오지만 캐시에는 누르는 즉시 쓰인다 — 기다리지 않고 캐시를 본다.
+      expect(queryClient.getQueryData(['club-recommendation'])).toMatchObject({ wish: '', isWishOpen: false });
+    },
+  );
 
   it('찜한 것 중에 없는 검색에는 AI 링크를 띄우지 않는다', async () => {
     act(() => useAuthStore.setState({ status: 'authenticated' }));

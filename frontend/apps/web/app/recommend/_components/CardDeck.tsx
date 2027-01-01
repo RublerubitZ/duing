@@ -3,6 +3,7 @@
 import { motion } from 'framer-motion';
 import { PenLine, Undo2 } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import type { ClubRecommendationChoices } from '@duing/types';
 
 import { useToast } from '@/app/_components/toast/ToastProvider';
@@ -90,7 +91,8 @@ export function CardDeck({ takesFocus, isWishOpen, onWriteWish, onComplete }: Pr
       leaveTimerRef.current = null;
       // 마지막 장은 날아간 채로 둔다 — 기다리는 화면으로 바뀌기 전에 되돌아와 보이지 않게.
       if (next.position === DECK_SIZE) onComplete(toChoices(next));
-      else moveTo(next);
+      // 바로 그린다 — 다시 그리기 전에 온 누름이 앞 카드의 답으로 들어가지 않게.
+      else flushSync(() => moveTo(next));
     }, LEAVE_MS);
   }
 
