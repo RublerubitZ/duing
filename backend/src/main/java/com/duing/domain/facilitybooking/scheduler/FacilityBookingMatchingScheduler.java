@@ -1,8 +1,10 @@
 package com.duing.domain.facilitybooking.scheduler;
 
 import com.duing.domain.club.repository.ClubRepository;
+import com.duing.domain.facility.entity.FacilityReservation;
 import com.duing.domain.facility.entity.FetchStatus;
 import com.duing.domain.facility.repository.FacilityMonthSnapshotRepository;
+import com.duing.domain.facility.repository.FacilityReservationRepository;
 import com.duing.domain.facilitybooking.entity.BookingStatus;
 import com.duing.domain.facilitybooking.entity.FacilityBooking;
 import com.duing.domain.facilitybooking.repository.FacilityBookingRepository;
@@ -43,6 +45,7 @@ public class FacilityBookingMatchingScheduler {
 
     private final FacilityBookingRepository facilityBookingRepository;
     private final FacilityMonthSnapshotRepository facilityMonthSnapshotRepository;
+    private final FacilityReservationRepository facilityReservationRepository;
     private final FacilityBookingMatchingService matchingService;
     private final FacilityAvailabilityPolicy availabilityPolicy;
     private final ClubRepository clubRepository;
@@ -125,6 +128,12 @@ public class FacilityBookingMatchingScheduler {
                         approvedBookings.stream().map(FacilityBooking::getClubId).distinct().toList()).stream()
                 .collect(Collectors.toMap(ClubRepository.ClubNameProjection::getId,
                         ClubRepository.ClubNameProjection::getName, (first, second) -> first));
+        // verifyAndConfirm 은 예약마다 시설 행을 잠그고 그 달 크롤 행을 다시 읽는다 — 행을 한 번에 읽어 같은 판정(decide)에서
+        // 떨어질 예약을 먼저 거른다. 확정 여부는 여전히 verifyAndConfirm 이 정하고, 이 조회 뒤에 들어온 행은 다음 사이클이 잡는다.
+        Map<Long, List<FacilityReservation>> rowsByFacilityId = facilityReservationRepository
+                .findByFacilityIdInAndYearMonth(
+                        approvedBookings.stream().map(FacilityBooking::getFacilityId).distinct().toList(), month).stream()
+                .collect(Collectors.groupingBy(FacilityReservation::getFacilityId));
 
         int confirmedCount = 0;
         int failedCount = 0;
@@ -133,6 +142,13 @@ public class FacilityBookingMatchingScheduler {
             // 검증·아카이브 재확인·세대 결박·확정은 모두 verifyAndConfirm 의 단일 트랜잭션 안에서 이뤄진다.
             try {
                 String clubName = clubNames.getOrDefault(booking.getClubId(), "");
+                List<FacilityReservation> dayRows = rowsByFacilityId
+                        .getOrDefault(booking.getFacilityId(), List.of()).stream()
+                        .filter(row -> row.getReservationDate().equals(booking.getReservationDate()))
+                        .toList();
+                if (!matchingService.decide(booking, clubName, dayRows).confirmed()) {
+                    continue;
+                }
                 if (matchingService.verifyAndConfirm(booking.getId(), clubName, collidingClubKeys,
                         securedOrganizationKeys)) {
                     confirmedCount++;

@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 
 import com.duing.domain.club.repository.ClubRepository;
 import com.duing.domain.facility.repository.FacilityMonthSnapshotRepository;
+import com.duing.domain.facility.repository.FacilityReservationRepository;
 import com.duing.domain.facilitybooking.repository.FacilityBookingRepository;
 import com.duing.domain.facilitybooking.service.FacilityAvailabilityPolicy;
 import com.duing.domain.facilitybooking.service.FacilityBookingMatchingService;
@@ -28,7 +29,8 @@ class FacilityBookingMatchingSchedulerRecordTest {
     private final JobRunRecorder jobRunRecorder = mock(JobRunRecorder.class);
     private final FacilityBookingMatchingScheduler scheduler = new FacilityBookingMatchingScheduler(
             mock(FacilityBookingRepository.class), mock(FacilityMonthSnapshotRepository.class),
-            mock(FacilityBookingMatchingService.class), availabilityPolicy, mock(ClubRepository.class),
+            mock(FacilityReservationRepository.class), mock(FacilityBookingMatchingService.class),
+            availabilityPolicy, mock(ClubRepository.class),
             Clock.fixed(NOW, ZoneId.of("Asia/Seoul")), jobRunRecorder);
 
     @Test
