@@ -100,7 +100,7 @@ class LeaderBankTransactionReviewTest extends IntegrationTestBase {
 
     private final AtomicInteger hashCounter = new AtomicInteger();
 
-    // 시한폭탄 금지 — 절대 회차 대신 상대 월을 쓴다. 두 회차 사이의 마감일 순서(이른 달 → 늦은 달)만 의미가 있다.
+    // 시한폭탄 금지 — 절대 회차 대신 상대 월을 쓴다. 두 회차 사이의 마감일 순서(이른 달 → 늦은 달)와, 둘 다 마감일이 아직 미래라는 것만 의미가 있다.
     private final String earlierPeriod = YearMonth.now().plusMonths(1).toString();
     private final String laterPeriod = YearMonth.now().plusMonths(2).toString();
 
