@@ -61,7 +61,7 @@ public class GeneralFacilityUsageService implements FacilityUsageService {
     public FacilityUsageResult getUsage(YearMonth requestedMonth) {
         YearMonth yearMonth = (requestedMonth == null) ? YearMonth.now(clock) : requestedMonth;
         assertWithinWindow(yearMonth);
-        DataSource source = crawlService.ensureFresh(yearMonth);
+        DataSource source = crawlService.serveStaleWhileRefreshing(yearMonth);
         List<FacilityUsageItem> items = assemble(yearMonth, facilityRepository.findByArchivedAtIsNullOrderBySortOrderAsc());
         return buildResult(yearMonth, source, items);
     }
@@ -75,7 +75,7 @@ public class GeneralFacilityUsageService implements FacilityUsageService {
                 .filter(candidate -> candidate.getId().equals(facilityId))
                 .findFirst()
                 .orElseThrow(FacilityException.FacilityNotFoundException::new);
-        DataSource source = crawlService.ensureFresh(yearMonth);
+        DataSource source = crawlService.serveStaleWhileRefreshing(yearMonth);
         List<FacilityUsageItem> items = assemble(yearMonth, List.of(facility));
         return buildResult(yearMonth, source, items);
     }

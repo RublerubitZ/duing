@@ -25,8 +25,10 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executor;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.locks.ReentrantLock;
 import lombok.RequiredArgsConstructor;
@@ -51,9 +53,11 @@ public class FacilityCrawlService {
     private final FacilitySnapshotWriter snapshotWriter;
     private final FacilityCrawlerProperties properties;
     private final Clock clock;
+    // 빈 이름과 같은 필드 이름으로 고른다(FacilityRefreshAsyncConfig) — 실행기 빈이 여럿이다.
+    private final Executor facilityRefreshTaskExecutor;
 
     private static final int ON_DEMAND_COOLDOWN_SECONDS = 30;
-    private static final int ON_DEMAND_MAX_CONCURRENT = 3;
+    public static final int ON_DEMAND_MAX_CONCURRENT = 3;
 
     // 월별 single-flight 락. 키는 Task 17 의 ±12개월 조회 범위로 제한되므로 사실상 소수(최대 ~25)로 유지된다.
     private final ConcurrentHashMap<YearMonth, ReentrantLock> monthLocks = new ConcurrentHashMap<>();
@@ -73,6 +77,38 @@ public class FacilityCrawlService {
             lastAttemptAt.put(yearMonth, LocalDateTime.now(clock)); // 완료 시점 스탬프(쿨다운 기준)
             lock.unlock();
         }
+    }
+
+    /**
+     * 공개 조회용 — 저장본이 있으면 학교 응답을 기다리지 않고 바로 주게 한다. 낡았거나 마지막 수집이 실패·부분 실패면
+     * STALE_CACHE 로 알리고 {@link #ensureFresh} 를 뒤에서 돌린다(월별 락·쿨다운·동시 상한은 그쪽이 그대로 지킨다).
+     * 저장본이 아예 없으면 보여 줄 것이 없으므로 기다린다. 최신 값을 보고 판단하는 화면(관리자 예약 상세)은 ensureFresh 를 쓴다.
+     */
+    public DataSource serveStaleWhileRefreshing(YearMonth yearMonth) {
+        Optional<FacilityMonthSnapshot> stored = snapshotRepository.findByYearMonth(yearMonth);
+        if (stored.isEmpty()) {
+            return ensureFresh(yearMonth);
+        }
+        if (isFresh(stored.get())) {
+            return DataSource.CACHE;
+        }
+        if (!isCrawling(yearMonth) && !withinCooldown(yearMonth)) {
+            facilityRefreshTaskExecutor.execute(() -> refreshInBackground(yearMonth));
+        }
+        return DataSource.STALE_CACHE;
+    }
+
+    private void refreshInBackground(YearMonth yearMonth) {
+        try {
+            ensureFresh(yearMonth);
+        } catch (RuntimeException refreshFailure) {
+            log.warn("시설 뒤 갱신 실패(저장본 유지, 다음 조회가 다시 시도): yearMonth={}", yearMonth, refreshFailure);
+        }
+    }
+
+    private boolean isCrawling(YearMonth yearMonth) {
+        ReentrantLock lock = monthLocks.get(yearMonth);
+        return lock != null && lock.isLocked();
     }
 
     /**
@@ -122,11 +158,13 @@ public class FacilityCrawlService {
     }
 
     private boolean isFresh(YearMonth yearMonth) {
-        return snapshotRepository.findByYearMonth(yearMonth)
-                .map(snapshot -> snapshot.getFetchStatus() == FetchStatus.SUCCESS
-                        && Duration.between(snapshot.getCrawledAt(), LocalDateTime.now(clock))
-                                .compareTo(ttl(yearMonth)) < 0)
-                .orElse(false);
+        return snapshotRepository.findByYearMonth(yearMonth).filter(this::isFresh).isPresent();
+    }
+
+    private boolean isFresh(FacilityMonthSnapshot snapshot) {
+        return snapshot.getFetchStatus() == FetchStatus.SUCCESS
+                && Duration.between(snapshot.getCrawledAt(), LocalDateTime.now(clock))
+                        .compareTo(ttl(snapshot.getYearMonth())) < 0;
     }
 
     /**

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.then;
 
 import com.duing.common.IntegrationTestBase;
 import com.duing.common.TestcontainersConfiguration;
@@ -532,6 +533,8 @@ class FacilityBookingAdminQueryIntegrationTest extends IntegrationTestBase {
 
         assertThat(detail.status()).isEqualTo(BookingStatus.PENDING);
         assertThat(detail.stale()).isTrue(); // ensureFresh 목이 STALE_CACHE
+        // 승인 판단 화면이라 공개 조회와 달리 수집을 기다리는 쪽을 쓴다
+        then(facilityCrawlService).should().ensureFresh(YearMonth.from(date));
         assertThat(detail.overlappingPendingCount()).isEqualTo(1); // 제3동아리 PENDING(자기 제외)
         assertThat(detail.overlaps()).hasSize(2); // SCHOOL 1 + INTERNAL 1
         assertThat(detail.overlaps()).anySatisfy(context -> {

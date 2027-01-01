@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
-import static org.mockito.Mockito.never;
 
 import com.duing.domain.club.repository.ClubRepository;
 import com.duing.domain.facility.entity.CrawlSource;
@@ -90,7 +89,7 @@ class GeneralFacilityAvailabilityServiceTest {
     void kstSlotStartBoundaryDrivesTodaySlotStatus() {
         YearMonth january = YearMonth.of(2026, 1);
         LocalDate today = LocalDate.of(2026, 1, 15);
-        given(facilityCrawlService.ensureFresh(january)).willReturn(DataSource.CACHE);
+        given(facilityCrawlService.serveStaleWhileRefreshing(january)).willReturn(DataSource.CACHE);
         stubFacility();
 
         FacilityAvailabilityResponse beforeStart =
@@ -123,7 +122,7 @@ class GeneralFacilityAvailabilityServiceTest {
         FacilityAvailabilityResponse response =
                 serviceAt("2026-02-10T03:00:00Z").getAvailability(FACILITY_ID, january);
 
-        then(facilityCrawlService).should(never()).ensureFresh(any());
+        then(facilityCrawlService).shouldHaveNoInteractions();
         assertThat(response.yearMonth()).isEqualTo("2026-01");
         assertThat(response.days()).hasSize(31);
         assertThat(response.stale()).isFalse();
@@ -157,11 +156,11 @@ class GeneralFacilityAvailabilityServiceTest {
                 serviceAt("2026-02-10T03:00:00Z").getAvailability(FACILITY_ID, january);
         assertThat(partial.stale()).isTrue();
 
-        then(facilityCrawlService).should(never()).ensureFresh(any());
+        then(facilityCrawlService).shouldHaveNoInteractions();
     }
 
     @Test
-    @DisplayName("열람 범위는 직전 월·당월·익월 — 두 달 전·두 달 뒤는 400 예외이고, 당월·익월은 기존대로 ensureFresh 를 탄다")
+    @DisplayName("열람 범위는 직전 월·당월·익월 — 두 달 전·두 달 뒤는 400 예외이고, 당월·익월은 저장본을 먼저 주고 뒤에서 갱신하는 경로를 탄다")
     void viewableRangeIsPreviousCurrentAndNextMonth() {
         GeneralFacilityAvailabilityService service = serviceAt("2026-02-10T03:00:00Z");
 
@@ -171,18 +170,18 @@ class GeneralFacilityAvailabilityServiceTest {
                 .isInstanceOf(FacilityBookingException.MonthOutOfBookingRangeException.class);
 
         stubFacility();
-        given(facilityCrawlService.ensureFresh(any())).willReturn(DataSource.CACHE);
+        given(facilityCrawlService.serveStaleWhileRefreshing(any())).willReturn(DataSource.CACHE);
         service.getAvailability(FACILITY_ID, YearMonth.of(2026, 2));
         service.getAvailability(FACILITY_ID, YearMonth.of(2026, 3));
-        then(facilityCrawlService).should().ensureFresh(YearMonth.of(2026, 2));
-        then(facilityCrawlService).should().ensureFresh(YearMonth.of(2026, 3));
+        then(facilityCrawlService).should().serveStaleWhileRefreshing(YearMonth.of(2026, 2));
+        then(facilityCrawlService).should().serveStaleWhileRefreshing(YearMonth.of(2026, 3));
     }
 
     @Test
     @DisplayName("신청 창은 시설 오픈일에서 나온다 — 미래 오픈일이 bookableFrom 이고 상한은 익월 말일이다")
     void bookableRangeFollowsFacilityOpenDate() {
         YearMonth january = YearMonth.of(2026, 1);
-        given(facilityCrawlService.ensureFresh(january)).willReturn(DataSource.CACHE);
+        given(facilityCrawlService.serveStaleWhileRefreshing(january)).willReturn(DataSource.CACHE);
         stubFacility(LocalDate.of(2026, 1, 20)); // 오늘(1/15) + 5일
 
         FacilityAvailabilityResponse response =
@@ -198,7 +197,7 @@ class GeneralFacilityAvailabilityServiceTest {
     @DisplayName("오픈일이 없는 시설은 빈 창(시작 = 익월 말일 + 1)으로 내려가고 슬롯은 그대로 AVAILABLE 이다")
     void facilityWithoutOpenDateReturnsEmptyWindow() {
         YearMonth january = YearMonth.of(2026, 1);
-        given(facilityCrawlService.ensureFresh(january)).willReturn(DataSource.CACHE);
+        given(facilityCrawlService.serveStaleWhileRefreshing(january)).willReturn(DataSource.CACHE);
         stubFacility(null);
 
         FacilityAvailabilityResponse response =
@@ -214,7 +213,7 @@ class GeneralFacilityAvailabilityServiceTest {
     @DisplayName("크롤 스냅샷이 stale 이어도 신청 창은 시설 오픈일로만 결정된다")
     void staleCrawlDoesNotChangeWindow() {
         YearMonth january = YearMonth.of(2026, 1);
-        given(facilityCrawlService.ensureFresh(january)).willReturn(DataSource.STALE_CACHE);
+        given(facilityCrawlService.serveStaleWhileRefreshing(january)).willReturn(DataSource.STALE_CACHE);
         stubFacility();
 
         FacilityAvailabilityResponse response =

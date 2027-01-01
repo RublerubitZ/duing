@@ -1,14 +1,19 @@
 package com.duing.domain.facility;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.equalTo;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.duing.common.IntegrationTestBase;
 import com.duing.common.TestcontainersConfiguration;
 import com.duing.domain.facility.crawler.SchoolFacilityClient;
+import com.duing.domain.facility.entity.CrawlSource;
 import com.duing.domain.facility.entity.Facility;
 import com.duing.domain.facility.entity.FacilityMonthSnapshot;
 import com.duing.domain.facility.entity.FacilityReservation;
@@ -18,10 +23,14 @@ import com.duing.domain.facility.repository.FacilityRepository;
 import com.duing.domain.facility.repository.FacilityReservationRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.restassured.RestAssured;
+import java.time.Duration;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -85,5 +94,49 @@ class FacilityOnDemandCrawlIntegrationTest extends IntegrationTestBase {
 
         FacilityMonthSnapshot monthMeta = snapshotRepository.findByYearMonth(pastMonth).orElseThrow();
         assertThat(monthMeta.getFetchStatus()).isEqualTo(FetchStatus.SUCCESS);
+    }
+
+    @Test
+    @DisplayName("낡은 저장본이 있는 달의 공개 GET 은 학교가 응답하기 전에 저장본을 STALE_CACHE 로 돌려주고, 뒤에서 수집한 예약은 다음 조회에 CACHE 로 보인다")
+    void staleSnapshotIsServedBeforeSchoolAnswers() {
+        RestAssured.port = port;
+        // 위 테스트와 다른 달 — 월별 쿨다운(30초)이 in-memory 라 같은 달이면 이 수집이 생략된다.
+        YearMonth staleMonth = YearMonth.now(KST).minusMonths(2);
+        LocalDateTime crawledAt = LocalDateTime.now(KST).minusDays(2);
+        Facility savedFacility = facilityRepository.save(Facility.create(4, "공동연습실(1)", "2105", 0));
+        snapshotRepository.save(FacilityMonthSnapshot.create(
+                staleMonth, crawledAt, CrawlSource.SCHEDULER, FetchStatus.SUCCESS, null));
+        reservationRepository.save(FacilityReservation.create(savedFacility.getId(), 18000L, staleMonth,
+                staleMonth.atDay(1), LocalTime.of(9, 0), LocalTime.of(10, 0), "옛예약", false, crawledAt));
+        CountDownLatch schoolAnswers = new CountDownLatch(1);
+        when(schoolFacilityClient.fetchReservationsOnDemand(anyInt(), any())).thenAnswer(invocation -> {
+            schoolAnswers.await(10, TimeUnit.SECONDS);
+            return new ObjectMapper().readTree(
+                    """
+                    [{"schedule_seq":"18134","schedule_dept":"새예약",
+                      "schedule_date":"01","schedule_time":"19:00~20:00"}]
+                    """);
+        });
+
+        try {
+            RestAssured.given()
+                    .when().get("/api/v1/facilities/usage?yearMonth=" + staleMonth)
+                    .then()
+                    .statusCode(HttpStatus.OK.value())
+                    .body("data.source", equalTo("STALE_CACHE"))
+                    .body("data.stale", equalTo(true))
+                    .body("data.facilities[0].reservations.organization", contains("옛예약"));
+        } finally {
+            schoolAnswers.countDown();
+        }
+
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> RestAssured.given()
+                .when().get("/api/v1/facilities/usage?yearMonth=" + staleMonth)
+                .then()
+                .statusCode(HttpStatus.OK.value())
+                .body("data.source", equalTo("CACHE"))
+                .body("data.stale", equalTo(false))
+                .body("data.facilities[0].reservations.organization", contains("새예약")));
+        verify(schoolFacilityClient, times(1)).fetchReservationsOnDemand(anyInt(), any());
     }
 }

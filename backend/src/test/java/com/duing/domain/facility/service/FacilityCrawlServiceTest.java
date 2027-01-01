@@ -1,6 +1,7 @@
 package com.duing.domain.facility.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
@@ -35,6 +36,7 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.YearMonth;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -51,6 +53,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -66,6 +70,8 @@ class FacilityCrawlServiceTest {
 
     FacilityCrawlService service;
     final Clock clock = Clock.fixed(Instant.parse("2026-07-01T00:00:00Z"), ZoneId.of("Asia/Seoul"));
+    /** 뒤로 미뤄진 갱신을 모아만 둔다 — 테스트가 직접 실행해 "응답이 먼저, 수집은 나중"을 순서로 확인한다. */
+    final List<Runnable> backgroundRefreshes = new ArrayList<>();
     final ObjectMapper objectMapper = new ObjectMapper();
     final YearMonth july = YearMonth.of(2026, 7);
     final YearMonth august = YearMonth.of(2026, 8);
@@ -84,7 +90,7 @@ class FacilityCrawlServiceTest {
     @BeforeEach
     void setUp() {
         service = new FacilityCrawlService(facilityRepository, snapshotRepository, client,
-                reservationParser, snapshotWriter, props(), clock);
+                reservationParser, snapshotWriter, props(), clock, backgroundRefreshes::add);
     }
 
     @Test
@@ -353,6 +359,105 @@ class FacilityCrawlServiceTest {
         verify(client, times(1)).fetchReservationsOnDemand(anyInt(), eq(current)); // 쿨다운 내 재요청 — 추가 fetch 없음
     }
 
+    private void givenStoredSnapshot(FetchStatus fetchStatus, LocalDateTime crawledAt) {
+        when(snapshotRepository.findByYearMonth(july)).thenReturn(Optional.of(
+                FacilityMonthSnapshot.create(july, crawledAt, CrawlSource.SCHEDULER, fetchStatus, null)));
+    }
+
+    private void givenOneRoomAnswersEmptyArray() {
+        when(facilityRepository.findByArchivedAtIsNullOrderBySortOrderAsc())
+                .thenReturn(List.of(Facility.create(4, "공동연습실(1)", "2105", 0)));
+        when(client.fetchReservationsOnDemand(anyInt(), eq(july))).thenReturn(objectMapper.createArrayNode());
+        when(reservationParser.parse(any(), eq(july))).thenReturn(EMPTY_PARSE);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"SUCCESS, 11", "FAILED, 1", "PARTIAL, 1"})
+    @DisplayName("공개 조회는 저장본이 낡았거나 마지막 수집이 실패·부분 실패여도 학교 응답을 기다리지 않고 STALE_CACHE 를 바로 주고, 수집은 뒤에서 한 번 한다")
+    void publicReadServesStoredSnapshotBeforeCrawling(FetchStatus fetchStatus, int minutesSinceCrawl) {
+        givenStoredSnapshot(fetchStatus, LocalDateTime.now(clock).minusMinutes(minutesSinceCrawl));
+        givenOneRoomAnswersEmptyArray();
+
+        assertThat(service.serveStaleWhileRefreshing(july)).isEqualTo(DataSource.STALE_CACHE);
+        verify(client, never()).fetchReservationsOnDemand(anyInt(), any()); // 응답 시점에는 학교에 나간 요청이 없다
+
+        assertThat(backgroundRefreshes).hasSize(1);
+        backgroundRefreshes.getFirst().run();
+        verify(client, times(1)).fetchReservationsOnDemand(anyInt(), eq(july));
+        verify(snapshotWriter).recordSuccessfulMeta(eq(july), eq(FetchStatus.SUCCESS), any(), eq(CrawlSource.ON_DEMAND), any(), any());
+    }
+
+    @Test
+    @DisplayName("공개 조회는 신선한 저장본이면 CACHE 를 주고 뒤에서 수집하지 않는다")
+    void publicReadOfFreshSnapshotDoesNotRefresh() {
+        givenStoredSnapshot(FetchStatus.SUCCESS, LocalDateTime.now(clock));
+
+        assertThat(service.serveStaleWhileRefreshing(july)).isEqualTo(DataSource.CACHE);
+
+        assertThat(backgroundRefreshes).isEmpty();
+    }
+
+    @Test
+    @DisplayName("공개 조회라도 저장본이 아예 없으면 보여 줄 것이 없으므로 기존처럼 수집이 끝날 때까지 기다려 LIVE_FETCH 를 준다")
+    void publicReadWithoutSnapshotWaitsForCrawl() {
+        when(snapshotRepository.findByYearMonth(july)).thenReturn(Optional.empty());
+        givenOneRoomAnswersEmptyArray();
+
+        assertThat(service.serveStaleWhileRefreshing(july)).isEqualTo(DataSource.LIVE_FETCH);
+
+        verify(client, times(1)).fetchReservationsOnDemand(anyInt(), eq(july));
+        assertThat(backgroundRefreshes).isEmpty();
+    }
+
+    @Test
+    @DisplayName("공개 조회가 겹쳐 뒤 갱신이 여러 번 맡겨져도 학교 수집은 한 번이고, 쿨다운 안의 다음 조회는 갱신을 맡기지 않는다")
+    void overlappingPublicReadsCrawlOnce() {
+        givenStoredSnapshot(FetchStatus.FAILED, LocalDateTime.now(clock).minusMinutes(20));
+        givenOneRoomAnswersEmptyArray();
+
+        service.serveStaleWhileRefreshing(july);
+        service.serveStaleWhileRefreshing(july);
+        List.copyOf(backgroundRefreshes).forEach(Runnable::run);
+        backgroundRefreshes.clear();
+        assertThat(service.serveStaleWhileRefreshing(july)).isEqualTo(DataSource.STALE_CACHE);
+
+        verify(client, times(1)).fetchReservationsOnDemand(anyInt(), eq(july));
+        assertThat(backgroundRefreshes).isEmpty();
+    }
+
+    @Test
+    @DisplayName("같은 달을 이미 수집 중이면 공개 조회는 갱신을 또 맡기지 않는다")
+    void publicReadDuringCrawlDoesNotQueueAnotherRefresh() {
+        givenStoredSnapshot(FetchStatus.FAILED, LocalDateTime.now(clock).minusMinutes(20));
+        when(facilityRepository.findByArchivedAtIsNullOrderBySortOrderAsc())
+                .thenReturn(List.of(Facility.create(4, "공동연습실(1)", "2105", 0)));
+        when(reservationParser.parse(any(), eq(july))).thenReturn(EMPTY_PARSE);
+        AtomicReference<DataSource> readDuringCrawl = new AtomicReference<>();
+        when(client.fetchReservationsOnDemand(anyInt(), eq(july))).thenAnswer(invocation -> {
+            backgroundRefreshes.clear();
+            readDuringCrawl.set(service.serveStaleWhileRefreshing(july));
+            return objectMapper.createArrayNode();
+        });
+
+        service.serveStaleWhileRefreshing(july);
+        backgroundRefreshes.getFirst().run();
+
+        assertThat(readDuringCrawl.get()).isEqualTo(DataSource.STALE_CACHE);
+        assertThat(backgroundRefreshes).isEmpty();
+    }
+
+    @Test
+    @DisplayName("뒤에서 도는 수집이 DB 오류로 실패해도 예외가 실행기 스레드 밖으로 새지 않는다")
+    void backgroundRefreshFailureDoesNotEscape() {
+        givenStoredSnapshot(FetchStatus.FAILED, LocalDateTime.now(clock).minusMinutes(20));
+        when(facilityRepository.findByArchivedAtIsNullOrderBySortOrderAsc())
+                .thenThrow(new IllegalStateException("커넥션 풀 종료"));
+
+        service.serveStaleWhileRefreshing(july);
+
+        assertThatCode(backgroundRefreshes.getFirst()::run).doesNotThrowAnyException();
+    }
+
     @Test
     @DisplayName("온디맨드 수집은 축소 재시도 예산의 fetchReservationsOnDemand 만 호출하고 스케줄러 예산 메서드는 호출하지 않는다")
     void onDemandCrawlUsesOnDemandBudget() {
@@ -385,7 +490,7 @@ class FacilityCrawlServiceTest {
     @DisplayName("온디맨드 데드라인을 초과하면 남은 룸은 시도하지 않고 중단하며, 스킵이 있는 수집은 SUCCESS 로 기록되지 않는다")
     void onDemandDeadlineSkipsRemainingRoomsAndNeverRecordsSuccess() {
         FacilityCrawlService deadlineService = new FacilityCrawlService(facilityRepository, snapshotRepository,
-                client, reservationParser, snapshotWriter, propsWithOnDemandDeadline(1), clock);
+                client, reservationParser, snapshotWriter, propsWithOnDemandDeadline(1), clock, backgroundRefreshes::add);
         Facility slow = Facility.create(4, "공동연습실(1)", "2105", 0);
         Facility skipped = Facility.create(6, "공동연습실(2)", "2106", 1);
         when(facilityRepository.findByArchivedAtIsNullOrderBySortOrderAsc()).thenReturn(List.of(slow, skipped));

@@ -83,7 +83,7 @@ class AdminWeeklyFacilityHeatmapAcceptanceTest extends IntegrationTestBase {
     @BeforeEach
     void setUp() {
         RestAssured.port = port;
-        given(facilityCrawlService.ensureFresh(any())).willReturn(DataSource.STALE_CACHE);
+        given(facilityCrawlService.serveStaleWhileRefreshing(any())).willReturn(DataSource.STALE_CACHE);
         User adminUser = userRepository.save(UserFixture.admin());
         User studentUser = userRepository.save(UserFixture.unique());
         adminUserId = adminUser.getId();
