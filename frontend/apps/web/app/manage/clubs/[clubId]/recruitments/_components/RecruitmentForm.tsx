@@ -283,8 +283,10 @@ export function RecruitmentForm(props: RecruitmentFormProps) {
     interviewStartDate, interviewEndDate, showApplicantCount, targetRole, questionItems,
   });
   const [formBaseline] = useState(formSnapshot);
-  const { leaveDialog } = useUnsavedChangesGuard(formSnapshot !== formBaseline || draft !== null, {
-    logoutOnly: !isEditMode && cloneSeed === null,
+  // AI 메모와 적용하지 않은 제안은 임시저장에 남지 않는다 — 일반 새 작성이어도 모든 이탈을 묻는다.
+  const [hasUnsavedAiWork, setHasUnsavedAiWork] = useState(false);
+  const { leaveDialog } = useUnsavedChangesGuard(formSnapshot !== formBaseline || draft !== null || hasUnsavedAiWork, {
+    logoutOnly: !isEditMode && cloneSeed === null && !hasUnsavedAiWork,
   });
 
   const isSelfForm = isEditMode ? initialData?.applicationMode === 'SELF' : applicationMode === 'SELF';
@@ -1030,6 +1032,7 @@ export function RecruitmentForm(props: RecruitmentFormProps) {
             // 적용한 초안이 남아 있으면 다시 요청해도 '적용함'이다.
             onRequest={() => setAiDraftUsage((usage) => (usage === 'applied' ? usage : 'requested'))}
             onReplace={replaceDraftTarget}
+            onUnsavedWorkChange={setHasUnsavedAiWork}
           />
         )}
 

@@ -34,6 +34,8 @@ type AiDraftPanelProps = {
   onRequest: () => void;
   /** 적용과 되돌리기 — 폼의 값을 통째로 바꾼다. */
   onReplace: (next: DraftTarget) => void;
+  /** 떠나면 사라질 메모·제안이 있는지 — 임시저장에 남지 않아 폼이 떠나기 전에 묻는다. 참조가 고정된 함수를 넘긴다. */
+  onUnsavedWorkChange: (hasUnsavedWork: boolean) => void;
 };
 
 const isSameTarget = (left: DraftTarget, right: DraftTarget) =>
@@ -53,6 +55,7 @@ export function AiDraftPanel({
   toBuilderQuestions,
   onRequest,
   onReplace,
+  onUnsavedWorkChange,
 }: AiDraftPanelProps) {
   const fieldId = useId();
   const [memo, setMemo] = useState('');
@@ -110,6 +113,15 @@ export function AiDraftPanel({
   const isProposalOutdated =
     proposal !== null &&
     (proposal.targetRole !== targetRole || proposal.useInterview !== useInterview);
+
+  // 제안을 받은 메모는 할 일을 마쳤다 — 그 제안을 적용하거나 버린 뒤에는 남아 있어도 묻지 않는다.
+  const isMemoUsed = createAiDraft.isSuccess && createAiDraft.variables.memo === memo.trim();
+  const hasUnsavedWork = proposal !== null || (memo.trim() !== '' && !isMemoUsed);
+  useEffect(() => {
+    onUnsavedWorkChange(hasUnsavedWork);
+    // 외부 폼으로 바꿔 이 영역이 사라지면 메모와 제안도 이미 버려졌다.
+    return () => onUnsavedWorkChange(false);
+  }, [hasUnsavedWork, onUnsavedWorkChange]);
 
   function handleRequest() {
     if (isRequestBlocked || isRequestingRef.current) return;
