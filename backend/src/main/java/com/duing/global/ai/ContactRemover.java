@@ -26,8 +26,11 @@ public final class ContactRemover {
     private static final Pattern FULL_WIDTH = Pattern.compile("[\\uFF01-\\uFF5E]");
 
     /** {@link #removeFromLongText} 가 훑는 길이. 지우면 짧아지므로 부르는 쪽이 쓰는 길이(3,000자 안쪽)보다 넉넉히 둔다. */
-    static final int MAX_SCANNED_CHARS = 10_000;
-    /** 먼저 자른 자리에서 반 토막 난 연락처가 차지할 수 있는 길이 — 잘리면 조각이 남는 가장 긴 갈래인 이메일이 384자다. */
+    public static final int MAX_SCANNED_CHARS = 10_000;
+    /**
+     * 먼저 자른 자리에 남을 수 있는 연락처 조각보다 넉넉한 길이. 가장 긴 조각은 끝말이 잘린 주소다 —
+     * 63자 라벨과 점 4묶음(256자)에 "onlin" 까지 261자. 더 긴 이메일·주소는 앞부분만으로도 맞아 지워진다.
+     */
     private static final int MAX_SPLIT_CONTACT_CHARS = 400;
 
     private ContactRemover() {

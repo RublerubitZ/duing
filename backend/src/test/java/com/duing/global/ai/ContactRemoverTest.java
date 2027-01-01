@@ -82,13 +82,16 @@ class ContactRemoverTest {
     @ParameterizedTest
     @ValueSource(strings = {
             "010-1234-5678", "+82 (0) 10-1234-5678", "duing.club+1@daegu.ac.kr", "https://open.kakao.com/o/abc",
-            "instagram.com/duet", "LONGEST_EMAIL",
+            "instagram.com/duet", "LONGEST_EMAIL", "LONGEST_DOMAIN",
     })
     @DisplayName("긴 글을 자른 자리에 연락처가 걸쳐도 반 토막 난 조각이 남지 않는다")
     void contactSplitByCutIsNotLeft(String contactCase) {
-        // 지우는 규칙이 이메일로 맞추는 가장 긴 글(384자)
-        String contact = contactCase.equals("LONGEST_EMAIL")
-                ? "a".repeat(64) + "@" + "b".repeat(63) + ("." + "c".repeat(63)).repeat(4) : contactCase;
+        String contact = switch (contactCase) {
+            case "LONGEST_EMAIL" -> "a".repeat(64) + "@" + "b".repeat(63) + ("." + "c".repeat(63)).repeat(4);
+            // 잘린 조각이 가장 길게(261자) 남는다.
+            case "LONGEST_DOMAIN" -> ("a".repeat(63) + ".").repeat(4) + "online";
+            default -> contactCase;
+        };
         for (int keptLength = 1; keptLength < contact.length(); keptLength++) {
             String intro = "가".repeat(ContactRemover.MAX_SCANNED_CHARS - 1 - keptLength);
 

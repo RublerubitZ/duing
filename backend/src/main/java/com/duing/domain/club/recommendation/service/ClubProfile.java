@@ -28,7 +28,7 @@ record ClubProfile(Long clubId, String name, ClubCategory category, College coll
         String document = clean(join(Stream.of(heading, club.getTagline(), String.join(" ", club.getTags()),
                 String.join(" ", club.getHighlights()),
                 // 소개글은 에디터가 만든 HTML 이다. 나머지는 평문이라 태그 제거를 거치지 않는다.
-                club.getDescription() == null ? null : Jsoup.parse(club.getDescription()).text())));
+                club.getDescription() == null ? null : shorten(Jsoup.parse(club.getDescription()).text()))));
         String limitedDocument = cut(document, MAX_DOCUMENT_LENGTH);
         return new ClubProfile(club.getId(), club.getName(), club.getCategory(), club.getCollege(), club.getDepartment(),
                 !club.isCentralClub() && ClubEligibility.isRestrictedToDepartment(limitedDocument),
@@ -55,9 +55,14 @@ record ClubProfile(Long clubId, String name, ClubCategory category, College coll
         return parts.filter(Objects::nonNull).filter(part -> !part.isBlank()).collect(Collectors.joining(". "));
     }
 
+    /** 아주 긴 소개글만 잇기 전에 줄인다 — 이은 글에서 줄이면 이름·한 줄 소개까지 잘려 나갈 수 있다. */
+    private static String shorten(String description) {
+        return description.length() <= ContactRemover.MAX_SCANNED_CHARS
+                ? description : ContactRemover.removeFromLongText(description);
+    }
+
     private static String clean(String text) {
-        return ACCOUNT_HANDLE.matcher(ContactRemover.removeFromLongText(text)).replaceAll("")
-                .replaceAll("[\\s\\u00a0]+", " ").strip();
+        return ACCOUNT_HANDLE.matcher(ContactRemover.remove(text)).replaceAll("").replaceAll("[\\s\\u00a0]+", " ").strip();
     }
 
     private static String labelOf(ClubCategory category) {
