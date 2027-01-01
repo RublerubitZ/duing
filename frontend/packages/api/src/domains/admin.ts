@@ -117,6 +117,7 @@ import type {
   AdminClubRegistration,
 } from '@duing/types';
 import { REQUEST_TIMEOUT_MS, cleanParams } from '../http';
+import { createAdminAssemblyApi, type AdminAssemblyApi } from './adminAssembly';
 
 /** 총동연 콘솔 API. `DuingApiClient['admin']` 의 정의 원본 — client.ts 가 이 타입을 import 한다. */
 export type AdminApi = {
@@ -369,9 +370,11 @@ export type AdminApi = {
   profileCheck: {
     // GET /admin/profile-check — 설정 + 확인 현황(설정 행이 없으면 서버가 기본 문구·OFF 로 채운다).
     get(): Promise<AdminProfileCheck>;
-    // PUT /admin/profile-check — 제목·문구·노출 여부 저장(204). 켜면 오늘의 학기가 대상이 된다. 화면이 본 학기와 서버의 오늘 학기가 다르면 켜는 저장은 409.
+    // PUT /admin/profile-check — 제목·문구·노출 여부 저장(204). 켜면 점검 학기가 대상이 된다. 화면이 본 학기와 서버의 점검 학기가 다르면 켜는 저장은 409.
     update(payload: UpdateAdminProfileCheckPayload): Promise<void>;
   };
+  // === 학생총회 관리 — domains/adminAssembly.ts ===
+  assembly: AdminAssemblyApi;
 };
 
 /**
@@ -743,5 +746,6 @@ export function createAdminApi(deps: {
       get: () => jsonOk<AdminProfileCheck>(http.get('admin/profile-check')),
       update: (payload) => jsonVoid(http.put('admin/profile-check', { json: payload })),
     },
+    assembly: createAdminAssemblyApi(deps),
   };
 }

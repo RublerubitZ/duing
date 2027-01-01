@@ -11,6 +11,7 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type SyntheticEvent,
 } from 'react';
 import { createPortal } from 'react-dom';
 
@@ -58,6 +59,13 @@ export function useOptionalToast(): ToastContextValue['addToast'] | null {
   const context = useContext(ToastContext);
   return context ? context.addToast : null;
 }
+
+// 토스트 누름이 document 까지 올라가면 열린 창·시트(Radix)가 바깥 누름으로 보고 닫혀 적던 내용이 사라진다.
+// 터치는 앞선 바깥 누름의 판정이 다음 click 까지 남아 있을 수 있어 click 도 함께 멈춘다.
+const keepInsideToast = (event: SyntheticEvent) => event.stopPropagation();
+
+// 누르는 순간 초점이 토스트의 버튼으로 가면, 열린 창이 초점을 되찾으며 적던 칸의 글을 모두 선택한다 — 이어 쓰면 덮어써진다.
+const keepFocusInPlace = (event: SyntheticEvent) => event.preventDefault();
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -151,8 +159,9 @@ export function measureBottomInset(): number {
   const viewportHeight = window.innerHeight;
 
   // 화면에 실제로 그려진 것만 — 반응형으로 꺼진 바(md:hidden 등)는 rect 가 전부 0 이라 걸러진다.
+  // 닫히는 창·시트(Radix data-state)는 닫힘 애니메이션 동안만 남아 있어 비킬 자리가 아니다.
   let topmost = viewportHeight;
-  document.querySelectorAll('[data-bottom-bar]').forEach((bar) => {
+  document.querySelectorAll('[data-bottom-bar]:not([data-state="closed"])').forEach((bar) => {
     const { top, height } = bar.getBoundingClientRect();
     if (height > 0) topmost = Math.min(topmost, top);
   });
@@ -217,7 +226,8 @@ function Toaster({ toasts, onDismiss }: { toasts: Toast[]; onDismiss: (id: numbe
     <div
       className={cn(
         'duing pointer-events-none fixed inset-x-0 z-[80] flex flex-col items-center gap-2 bg-transparent px-4',
-        'bottom-0 pb-3',
+        // 가운데 뜬 창이 화면만큼 크면 그 위에 자리가 없다 — 화면을 넘는 만큼 아래 스페이서를 줄여 안내가 위로 밀려 나가지 않게 한다.
+        'bottom-0 pb-3 max-md:max-h-dvh max-md:justify-end max-md:pt-[max(0.5rem,env(safe-area-inset-top))]',
         'md:bottom-auto md:top-0 md:pb-0 md:pt-[calc(0.75rem+env(safe-area-inset-top))]',
       )}
     >
@@ -227,12 +237,16 @@ function Toaster({ toasts, onDismiss }: { toasts: Toast[]; onDismiss: (id: numbe
           // role 이 암묵적 live region 을 부여한다(alert=assertive, status=polite). 별도 aria-live 중복 선언은 피한다.
           role={toast.variant === 'error' ? 'alert' : 'status'}
           data-exiting={toast.exiting || undefined}
+          onPointerDown={keepInsideToast}
+          onClick={keepInsideToast}
+          // 닫기를 연달아 누르면 둘째 누름은 퇴장 중인 카드가 받는다 — 입력 칸의 초점(키보드)을 놓치지 않는다.
+          onMouseDown={toast.exiting ? keepFocusInPlace : undefined}
           className={cn(
-            'pointer-events-auto flex w-full max-w-sm items-center gap-3 rounded-[14px] px-4 py-3 shadow-3',
+            'pointer-events-auto flex w-full max-w-sm shrink-0 items-center gap-3 rounded-[14px] px-4 py-3 shadow-3',
             'bg-ink-deep text-cream',
             // 진입·퇴장 전이는 globals.css 의 클래스가 갖는다(@starting-style 은 순수 CSS 여야 한다).
-            // 퇴장 중인 카드는 클릭을 받지 않는다 — 사라지는 중에 닫기·액션이 눌리는 걸 막는다.
-            toast.exiting ? 'toast-exit pointer-events-none' : 'toast-enter',
+            // 퇴장 중인 카드의 닫기·액션은 눌리지 않는다. 카드 자체는 누름을 받아, 연달아 누른 두 번째 탭이 뒤의 창 바깥으로 새지 않게 한다.
+            toast.exiting ? 'toast-exit [&_button]:pointer-events-none' : 'toast-enter',
           )}
         >
           <span
@@ -247,6 +261,7 @@ function Toaster({ toasts, onDismiss }: { toasts: Toast[]; onDismiss: (id: numbe
           {toast.action && (
             <button
               type="button"
+              onMouseDown={keepFocusInPlace}
               onClick={() => {
                 onDismiss(toast.id);
                 toast.action?.onClick();
@@ -258,6 +273,7 @@ function Toaster({ toasts, onDismiss }: { toasts: Toast[]; onDismiss: (id: numbe
           )}
           <button
             type="button"
+            onMouseDown={keepFocusInPlace}
             onClick={() => onDismiss(toast.id)}
             aria-label="알림 닫기"
             className="grid h-6 w-6 shrink-0 place-items-center rounded-full text-cream/70 transition hover:bg-white/10 hover:text-cream"
@@ -272,7 +288,7 @@ function Toaster({ toasts, onDismiss }: { toasts: Toast[]; onDismiss: (id: numbe
       <div
         aria-hidden
         style={{ height: bottomInset }}
-        className="min-h-[env(safe-area-inset-bottom)] w-full shrink-0 md:hidden"
+        className="min-h-[env(safe-area-inset-bottom)] w-full md:hidden"
       />
     </div>,
     document.body,

@@ -107,6 +107,10 @@ describe('ManageGuard — clubId 권한 게이트', () => {
     await user.click(retryButton);
     await user.keyboard('{Enter}');
     expect(onRetry).toHaveBeenCalledTimes(1);
+
+    expect(screen.queryByText('다시 불러오지 못했어요.')).not.toBeInTheDocument();
+    rerender(guardElement(false));
+    expect(screen.getByText('다시 불러오지 못했어요.')).toHaveAttribute('aria-live', 'polite');
   });
 
   it('권한 확인 중에는 본문을 미리 렌더하지 않는다', () => {

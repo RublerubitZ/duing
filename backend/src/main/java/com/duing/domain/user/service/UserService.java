@@ -50,7 +50,7 @@ public interface UserService {
 
     /**
      * 비로그인 비밀번호 재설정 완료 — PASSWORD_RESET 세션(인증 후 10분 내)의 대상 계정 비밀번호를
-     * 교체하고 token_version 을 올려 전 기기에서 로그아웃시킨다. 세션은 소비된다 (spec §10.2).
+     * 교체하고 오입력 잠금을 풀며, token_version 을 올려 전 기기에서 로그아웃시킨다. 세션은 소비된다 (spec §10.2).
      */
     void resetPassword(ResetPasswordCommand resetPasswordCommand, String clientIp, String userAgent);
 

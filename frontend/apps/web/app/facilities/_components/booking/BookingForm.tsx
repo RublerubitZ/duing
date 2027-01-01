@@ -253,7 +253,8 @@ export function BookingForm({
                 type="button"
                 aria-pressed={active}
                 onClick={() => setPurpose(preset.label)}
-                className={`rounded-full border px-3 py-1.5 text-xs motion-safe:transition-colors ${
+                // 두 줄로 꺾여 위아래는 줄 간격(6px)의 절반까지만 넓힌다(테두리 1px 을 더한 값).
+                className={`tap-44 max-md:before:-inset-y-1 rounded-full border px-3 py-1.5 text-xs motion-safe:transition-colors ${
                   active ? 'border-ink bg-ink text-cream' : 'border-line bg-paper text-charcoal-2 hover:border-sage'
                 }`}
               >
@@ -267,7 +268,7 @@ export function BookingForm({
               setPurpose('');
               purposeInputRef.current?.focus();
             }}
-            className="rounded-full border border-dashed border-line bg-paper px-3 py-1.5 text-xs text-charcoal-3 hover:border-sage"
+            className="tap-44 max-md:before:-inset-y-1 rounded-full border border-dashed border-line bg-paper px-3 py-1.5 text-xs text-charcoal-3 hover:border-sage"
           >
             기타(직접 입력)
           </button>

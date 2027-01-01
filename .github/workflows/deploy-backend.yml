@@ -7,6 +7,7 @@
 #   - 서버(Lightsail)에는 배포 디렉터리와 운영값이 채워진 .env 가 준비되어 있어야 한다(deploy/README.md).
 #     .env 의 필수값(DB_*, JWT_SECRET, EMAIL_VERIFICATION_SECRET, CORS_ALLOWED_ORIGINS, S3_*, RESEND_*,
 #     SENTRY_DSN 등)이 비면 백엔드가 부팅에 실패하고 → 헬스 게이트가 배포를 실패 처리한다.
+#     암호 키 두 개(FEE_ACCOUNT_ENC_KEY·CLUB_REGISTRATION_ENC_KEY)는 설정을 교체하기 전에 검사해, 잘못됐으면 운영을 내리지 않고 멈춘다.
 # main 은 CI 를 통과한 develop 에서 머지되므로 이 워크플로는 별도 테스트 게이트 없이 배포에 집중한다.
 #
 # 다운타임: 단일 인스턴스 recreate 방식이라 배포 중 수십 초 다운타임이 발생한다(무중단 아님).
@@ -202,7 +203,18 @@ jobs:
               echo "::error::새 docker-compose.yml 검증 실패 — 기존 설정 유지·배포 중단"
               exit 1
             fi
+            # 암호 키 검증: 비었거나 32바이트가 아니면 새 백엔드가 기동하지 못하는데(FeeAccountCipher·ClubRegistrationCipher), 그때는 이미
+            # 옛 컨테이너를 내린 뒤다. 값은 compose 가 컨테이너에 넘길 그대로(따옴표·중복 줄까지 푼 결과) 읽고 어디에도 찍지 않는다.
+            # base64 32바이트는 글자 43개다(끝의 = 는 없어도 앱이 읽는다). 뒤에 다른 말이 붙은 값(# 를 빠뜨린 메모)은 앱이 거부하므로 없는 것으로 본다.
+            resolved_compose="$(docker compose -f incoming/docker-compose.yml config || true)"
             rm -f incoming/.env
+            for key_name in FEE_ACCOUNT_ENC_KEY CLUB_REGISTRATION_ENC_KEY; do
+              key_value="$(printf '%s\n' "$resolved_compose" | awk -v key="${key_name}:" '$1 == key { value = (NF == 2 ? $2 : "") } END { print value }' | tr -d "\"'")"
+              if [[ ! "$key_value" =~ ^[A-Za-z0-9+/]{43}=?$ ]]; then
+                echo "::error::.env 의 ${key_name} 가 비었거나 base64 32바이트 키가 아닙니다 — 기존 설정 유지·배포 중단"
+                exit 1
+              fi
+            done
             # caddy 이미지는 새 docker-compose.yml 에서 읽는다 — 이 워크플로에 태그를 따로 적지 않아, 검증과 배포 뒤 확인이 언제나
             # 서버에서 실제로 뜰 태그를 본다(태그를 올릴 때 이 파일은 고치지 않는다).
             CADDY_IMAGE="$(grep -oE 'image: caddy:[^[:space:]]+' incoming/docker-compose.yml | head -n 1 | cut -d' ' -f2 || true)"

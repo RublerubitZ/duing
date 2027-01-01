@@ -160,7 +160,7 @@ export function AdminRecruitmentsTable({ items, onOpenDetail }: Props) {
  */
 
 /** `N건 · X일째` — 외부 폼은 지원자 수처럼 해당 없음(—), 처리할 것이 없으면 `0건`. */
-const PendingApplicationsCell = ({
+export const PendingApplicationsCell = ({
   pendingApplicationCount,
   oldestPendingSubmittedAt,
   now,
@@ -182,7 +182,7 @@ const PendingApplicationsCell = ({
 };
 
 /** `N일 전`·`오늘` — 기록이 없으면 가장 오래 방치된 경우라 함께 강조한다. */
-const OperatorsLastActiveCell = ({
+export const OperatorsLastActiveCell = ({
   lastActiveAt,
   now,
 }: {

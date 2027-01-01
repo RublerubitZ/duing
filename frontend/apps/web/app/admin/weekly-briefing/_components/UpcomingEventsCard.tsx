@@ -10,7 +10,7 @@ import { DashboardCard } from '@/components/dashboard/DashboardCard';
 import { EVENTS_EMPTY_TEXT, eventPeriodText, shortRangeText, upcomingEventsRange } from '../_lib/thisWeekPresentation';
 
 const LINK_CLASS =
-  'inline-flex min-h-11 items-center rounded text-xs font-medium text-ink hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink';
+  'inline-flex min-h-11 items-center rounded text-xs font-medium text-ink hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink max-md:[@media_screen]:min-w-11';
 
 /** 다가오는 행사 — 오늘 ~ 다음 주 일요일, 기간이 겹치는(진행 중) 행사 포함(공개 행사 API 그대로). */
 export function UpcomingEventsCard({ currentMonday, todayIso }: { currentMonday: string; todayIso: string }) {

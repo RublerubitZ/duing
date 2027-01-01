@@ -100,7 +100,7 @@ class LeaderBankTransactionReviewTest extends IntegrationTestBase {
 
     private final AtomicInteger hashCounter = new AtomicInteger();
 
-    // 시한폭탄 금지 — 절대 회차 대신 상대 월을 쓴다. 두 회차 사이의 마감일 순서(이른 달 → 늦은 달)만 의미가 있다.
+    // 시한폭탄 금지 — 절대 회차 대신 상대 월을 쓴다. 두 회차 사이의 마감일 순서(이른 달 → 늦은 달)와, 둘 다 마감일이 아직 미래라는 것만 의미가 있다.
     private final String earlierPeriod = YearMonth.now().plusMonths(1).toString();
     private final String laterPeriod = YearMonth.now().plusMonths(2).toString();
 
@@ -135,6 +135,10 @@ class LeaderBankTransactionReviewTest extends IntegrationTestBase {
         User member = userRepository.save(UserFixture.withName(name));
         clubMemberRepository.save(ClubMember.of(targetClub, member, ClubMemberRole.MEMBER));
         return member;
+    }
+
+    private void leaveClub(User member) {
+        clubMemberRepository.delete(clubMemberRepository.findByClubIdAndUserId(clubId, member.getId()).orElseThrow());
     }
 
     private FeeBill saveBill(Long ownerClubId, Long ownerPolicyId, Long userId, long amount, String period) {
@@ -484,6 +488,53 @@ class LeaderBankTransactionReviewTest extends IntegrationTestBase {
     }
 
     @Test
+    @DisplayName("검토 큐 조회: 후보가 나간 부원이면 이름을 formerMemberName 에만, 현재 부원이면 memberName 에만 담고, 계정을 탈퇴한 사람은 둘 다 비운다")
+    void listAttachesFormerMemberNameToCandidates() {
+        User current = joinMemberWithName(club, "김현재");
+        User left = joinMemberWithName(club, "이나감");
+        leaveClub(left);
+        User withdrawn = joinMemberWithName(club, "박탈퇴");
+        leaveClub(withdrawn);
+        userRepository.delete(withdrawn);
+        User rejoined = joinMemberWithName(club, "최복귀");
+        leaveClub(rejoined);
+        clubMemberRepository.save(ClubMember.of(club, rejoined, ClubMemberRole.MEMBER));
+        // 후보는 마감일 순이라 회차를 달리해 순서를 고정한다.
+        saveBill(clubId, policyId, current.getId(), DEPOSIT_AMOUNT, "2026-07");
+        saveBill(clubId, policyId, left.getId(), DEPOSIT_AMOUNT, "2026-08");
+        saveBill(clubId, policyId, withdrawn.getId(), DEPOSIT_AMOUNT, "2026-09");
+        saveBill(clubId, policyId, rejoined.getId(), DEPOSIT_AMOUNT, "2026-10");
+        savePendingDeposit(clubId, DEPOSIT_AMOUNT, "이나감");
+
+        authed(leaderToken)
+                .when().get("/api/v1/leader/clubs/" + clubId + "/bank-transactions")
+                .then().statusCode(HttpStatus.OK.value())
+                .body("data.content[0].candidates.memberName", contains("김현재", null, null, "최복귀"))
+                .body("data.content[0].candidates.formerMemberName", contains(null, "이나감", null, null));
+    }
+
+    @Test
+    @DisplayName("매칭 내역 조회: 매칭된 청구의 주인이 나간 부원이면 이름을 matchedFormerMemberName 에만, 현재 부원이면 matchedMemberName 에만 담는다")
+    void listMatchedAttachesFormerMemberName() {
+        User current = joinMemberWithName(club, "김현재");
+        User left = joinMemberWithName(club, "이나감");
+        User withdrawn = joinMemberWithName(club, "박탈퇴");
+        saveMatchedDeposit(saveBill(clubId, policyId, current.getId(), DEPOSIT_AMOUNT, "2026-07"), MatchStatus.AUTO_MATCHED);
+        saveMatchedDeposit(saveBill(clubId, policyId, left.getId(), DEPOSIT_AMOUNT, "2026-07"), MatchStatus.AUTO_MATCHED);
+        saveMatchedDeposit(saveBill(clubId, policyId, withdrawn.getId(), DEPOSIT_AMOUNT, "2026-07"), MatchStatus.AUTO_MATCHED);
+        leaveClub(left);
+        leaveClub(withdrawn);
+        userRepository.delete(withdrawn);
+
+        // 거래 시각이 모두 같아 나중에 넣은 거래가 먼저 온다(탈퇴 → 나감 → 현재).
+        authed(leaderToken)
+                .when().get("/api/v1/leader/clubs/" + clubId + "/bank-transactions?status=AUTO_MATCHED")
+                .then().statusCode(HttpStatus.OK.value())
+                .body("data.content.matchedMemberName", contains(null, null, "김현재"))
+                .body("data.content.matchedFormerMemberName", contains(null, "이나감", null));
+    }
+
+    @Test
     @DisplayName("타 동아리 청구 승인 → 400(동아리 격리)")
     void approveRejectsOtherClubBill() {
         BankTransaction deposit = savePendingDeposit(clubId, DEPOSIT_AMOUNT, "홍길동");
@@ -534,8 +585,8 @@ class LeaderBankTransactionReviewTest extends IntegrationTestBase {
     @DisplayName("매칭취소 → 연결 payment VOID + 청구 상태 복귀(PENDING/OVERDUE) + 거래 PENDING 복귀")
     void unmatchVoidsPaymentAndResetsTransaction() {
         User member = joinMember(club);
-        // 마감일이 미래(2026-12)라 매칭취소 후 청구는 PENDING 으로 복귀해야 한다.
-        FeeBill bill = saveBill(clubId, policyId, member.getId(), DEPOSIT_AMOUNT, "2026-12");
+        // 마감일이 미래(다음 달)라 매칭취소 후 청구는 PENDING 으로 복귀해야 한다 — 고정 연월은 그 달이 지나면 OVERDUE 가 된다.
+        FeeBill bill = saveBill(clubId, policyId, member.getId(), DEPOSIT_AMOUNT, earlierPeriod);
         BankTransaction matched = saveMatchedDeposit(bill, MatchStatus.MANUAL_MATCHED);
 
         authed(leaderToken)

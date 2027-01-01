@@ -194,3 +194,32 @@ describe('ApplicationStepper — 운영 중단으로 끝난 지원', () => {
     expect(activeDot()?.style.background).toContain('var(--danger)');
   });
 });
+
+describe('ApplicationStepper — 면접 요청이 오는 곳 안내', () => {
+  const HINT = '면접 요청은 두잉 알림과 이 화면에 표시돼요. 두잉은 문자나 메일로 알리지 않으니 자주 확인해 주세요.';
+
+  it.each([
+    ['접수', { status: 'SUBMITTED' }, 'NOT_APPLICABLE'],
+    ['보류(접수와 같게 보인다)', { status: 'ON_HOLD' }, 'NOT_APPLICABLE'],
+    ['접수 — 면접 조회 전', { status: 'SUBMITTED' }, null],
+    ['회차 대기', { status: 'INTERVIEW_PENDING' }, 'WAITING_ROUND'],
+    ['다음 회차 대기', { status: 'INTERVIEW_PENDING' }, 'WAITING_NEXT_ROUND'],
+  ] as const)('%s 상태에서는 안내를 보인다', (_label, overrides, phase) => {
+    render(<ApplicationStepper detail={makeDetail(overrides)} phase={phase} />);
+    expect(screen.getByText(HINT)).toBeInTheDocument();
+  });
+
+  it.each([
+    ['면접을 쓰지 않는 모집', { status: 'SUBMITTED', useInterview: false }, 'NOT_APPLICABLE'],
+    ['끝난 모집', { status: 'SUBMITTED', recruitmentStatus: 'CLOSED' }, 'NOT_APPLICABLE'],
+    ['이미 요청을 받음', { status: 'INTERVIEW_PENDING' }, 'AVAILABILITY_REQUESTED'],
+    ['이미 요청을 받았는데 상세가 옛 값(접수)', { status: 'SUBMITTED' }, 'AVAILABILITY_REQUESTED'],
+    ['일정 확정', { status: 'INTERVIEW_PENDING' }, 'SCHEDULED'],
+    ['면접 대상 — 면접 조회 전', { status: 'INTERVIEW_PENDING' }, null],
+    ['결과가 나옴', { status: 'REJECTED' }, 'NOT_APPLICABLE'],
+    ['결과가 나왔는데 면접 단계가 옛 값', { status: 'REJECTED' }, 'WAITING_ROUND'],
+  ] as const)('%s 에서는 보이지 않는다', (_label, overrides, phase) => {
+    render(<ApplicationStepper detail={makeDetail(overrides)} phase={phase} />);
+    expect(screen.queryByText(HINT)).toBeNull();
+  });
+});

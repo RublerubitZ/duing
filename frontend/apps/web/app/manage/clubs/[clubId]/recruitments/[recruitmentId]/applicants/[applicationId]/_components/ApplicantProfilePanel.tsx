@@ -1,9 +1,15 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { formatDateTimeKst, useApplicantPhoneMutation } from '@duing/hooks';
 import type { ApplicantDetail } from '@duing/types';
 import { COLLEGE_DISPLAY_NAME, GRADE_DISPLAY_NAME } from '@duing/types';
+import {
+  APPLICATION_STATUS_BADGE_CLASS,
+  APPLICATION_STATUS_LABEL,
+} from '@/app/_constants/application-status';
+import { cn } from '@/app/_lib/cn';
+import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
 import { ButtonSpinner } from '@/components/loading/Spinner';
 
 /**
@@ -69,7 +75,7 @@ function ApplicantPhoneValue({
             onClick={reveal}
             disabled={revealPhone.isPending}
             aria-label="휴대폰 번호 보기"
-            className="-my-2 inline-flex min-h-11 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium text-charcoal-2 transition-colors hover:bg-sage-tint hover:text-ink disabled:opacity-60"
+            className="-my-2 inline-flex min-h-11 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium text-charcoal-2 transition-colors hover:bg-sage-tint hover:text-ink disabled:opacity-60 max-md:text-[13px]"
           >
             {revealPhone.isPending && <ButtonSpinner />}번호 보기
           </button>
@@ -80,26 +86,47 @@ function ApplicantPhoneValue({
             onClick={copy}
             // 보이는 라벨이 복사 ↔ 복사됨 으로 바뀌므로 접근가능 이름도 같이 바꾼다.
             aria-label={copied ? '연락처 복사됨' : '연락처 복사'}
-            className="-my-2 inline-flex min-h-11 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium text-charcoal-2 transition-colors hover:bg-sage-tint hover:text-ink"
+            className="-my-2 inline-flex min-h-11 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium text-charcoal-2 transition-colors hover:bg-sage-tint hover:text-ink max-md:min-w-11 max-md:justify-center max-md:text-[13px]"
           >
             {copied ? '복사됨' : '복사'}
           </button>
         )}
       </span>
-      {error && <span className="text-xs text-coral-deep">{error}</span>}
+      {error && <span className="text-xs text-coral-deep max-md:text-[13px]">{error}</span>}
     </span>
   );
 }
 
-export function ApplicantProfilePanel({ detail }: { detail: ApplicantDetail }) {
+type ApplicantProfilePanelProps = {
+  detail: ApplicantDetail;
+  /** 지원서 다시 시도가 성공하면 포커스를 받을 제목. */
+  headingRef?: RefObject<HTMLHeadingElement | null>;
+};
+
+export function ApplicantProfilePanel({ detail, headingRef }: ApplicantProfilePanelProps) {
+  const isBelowMd = useIsBelowMd();
   return (
     <section className="card p-4">
-      <h2 className="mb-3 text-base font-semibold text-ink">지원자 정보</h2>
+      {isBelowMd ? (
+        // 모바일은 위쪽 탐색 카드가 없어 이름과 상태를 여기서 보인다.
+        <div className="mb-3 flex items-start justify-between gap-2">
+          <h2 ref={headingRef} tabIndex={-1} className="min-w-0 break-words text-base font-semibold text-ink outline-none">{detail.applicant.name}</h2>
+          <span className={cn(APPLICATION_STATUS_BADGE_CLASS[detail.status], 'shrink-0 px-2 py-0.5 text-xs')}>
+            {APPLICATION_STATUS_LABEL[detail.status]}
+          </span>
+        </div>
+      ) : (
+        <h2 ref={headingRef} tabIndex={-1} className="mb-3 text-base font-semibold text-ink outline-none">지원자 정보</h2>
+      )}
       {/* 고정 2열(50%)은 320px 에서 값 컬럼이 144px 로 좁아져 '단과대 · 전공' 이 넘친다.
           라벨은 내용폭, 값은 나머지 전부 + minmax(0)으로 그리드 블로우아웃 차단. */}
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
-        <dt className="text-charcoal-3">이름</dt>
-        <dd className="break-words text-charcoal-2">{detail.applicant.name}</dd>
+        {!isBelowMd && (
+          <>
+            <dt className="text-charcoal-3">이름</dt>
+            <dd className="break-words text-charcoal-2">{detail.applicant.name}</dd>
+          </>
+        )}
 
         <dt className="text-charcoal-3">학번</dt>
         <dd className="break-words text-charcoal-2">{detail.applicant.studentId}</dd>

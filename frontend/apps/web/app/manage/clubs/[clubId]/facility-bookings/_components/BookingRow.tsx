@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import type { FacilityBookingSummary } from '@duing/types';
 import { facilityIcon } from '@/app/_lib/facilityIcon';
-import { bookingDateLabel, bookingTimeLabel } from '@/app/_lib/bookingDisplay';
+import { bookingDateWithYearLabel, bookingTimeLabel } from '@/app/_lib/bookingDisplay';
 import { toRoute } from '@/app/_lib/route';
 import { BookingStatusBadge } from '@/app/_components/BookingStatusBadge';
 
@@ -43,7 +43,7 @@ export function BookingRow({ booking, onSelect }: Props) {
               <BookingStatusBadge status={booking.status} />
             </span>
             <span className="mt-0.5 block tabular-nums text-[13px] text-charcoal-2">
-              {bookingDateLabel(booking.date)} · {bookingTimeLabel(booking.startTime, booking.endTime)}
+              {bookingDateWithYearLabel(booking.date)} · {bookingTimeLabel(booking.startTime, booking.endTime)}
             </span>
             <span className="mt-0.5 block truncate text-xs text-charcoal-3">
               {booking.purpose}

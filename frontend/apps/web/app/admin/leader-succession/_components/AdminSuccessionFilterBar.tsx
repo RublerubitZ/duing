@@ -32,7 +32,7 @@ export function AdminSuccessionFilterBar({ status, clubIdInput, onStatusChange, 
       <select
         value={status}
         onChange={handleStatusChange}
-        className="px-3 py-1.5 rounded-md border border-field bg-paper text-[13px]"
+        className="px-3 py-1.5 rounded-md border border-field bg-paper text-[13px] max-md:hidden"
       >
         {STATUS_OPTIONS.map((opt) => (
           <option key={opt} value={opt}>
@@ -43,11 +43,12 @@ export function AdminSuccessionFilterBar({ status, clubIdInput, onStatusChange, 
 
       <input
         type="number"
+        aria-label="동아리 ID"
         min="1"
         value={clubIdInput}
         onChange={handleClubIdChange}
         placeholder="동아리 ID (선택)"
-        className="px-3 py-1.5 rounded-md border border-field bg-paper text-[13px] w-40"
+        className="px-3 py-1.5 rounded-md border border-field bg-paper text-[13px] w-40 max-md:min-h-11"
       />
     </div>
   );

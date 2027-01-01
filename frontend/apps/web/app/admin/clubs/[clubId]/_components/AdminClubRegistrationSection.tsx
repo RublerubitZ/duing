@@ -5,6 +5,7 @@ import { useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 
 import { ApiError } from '@duing/api';
 import { adminQueryKeys, formatDateTimeKst, useUpdateClubStatusMutation } from '@duing/hooks';
+import { isReligionRegistration } from '@duing/schemas';
 import type { AdminClubRegistration, ClubDetail } from '@duing/types';
 
 import { CopyButton } from '@/app/_components/CopyButton';
@@ -35,7 +36,8 @@ type Props = {
   registrationQuery: UseQueryResult<AdminClubRegistration | null, unknown>;
 };
 
-const HEADING_ID = 'admin-club-registration-heading';
+/** 구역 제목 — 운영 상태 카드가 재심사 뒤 여기로 초점을 보낸다. */
+export const REGISTRATION_HEADING_ID = 'admin-club-registration-heading';
 
 // 학생 신청용 창 설명 — STATUS_ACTIONS 의 기본 설명(거절: '동아리장은 정보를 보완해 재심사…')은 총동연이 만든 동아리 기준이라 덮는다.
 // 버튼 순서는 시안대로 거절 → 승인이다 — 공용 STATUS_ACTIONS(승인 → 거절, 목록 화면이 쓴다)는 그대로 두고
@@ -180,11 +182,11 @@ export function AdminClubRegistrationSection({ club, registrationQuery }: Props)
     // 조회 중에도 자리를 잡지 않는다(대부분의 동아리는 학생 신청이 아니라 빈 자리가 깜빡인다).
     if (!registrationQuery.isError) return null;
     return (
-      <section aria-labelledby={HEADING_ID} className="rounded-lg bg-white p-5 forced-colors:border">
-        <h2 id={HEADING_ID} className="text-[15px] font-semibold text-ink">신청 자료</h2>
+      <section aria-labelledby={REGISTRATION_HEADING_ID} className="rounded-lg bg-white p-5 forced-colors:border">
+        <h2 id={REGISTRATION_HEADING_ID} className="text-[15px] font-semibold text-ink">신청 자료</h2>
         <div role="alert" className="mt-2 text-[13px] text-coral-deep">
           <p>신청 자료를 불러오지 못했습니다.</p>
-          <button type="button" onClick={() => void registrationQuery.refetch()} className="btn btn-ghost btn-sm mt-1.5">
+          <button type="button" onClick={() => void registrationQuery.refetch()} className="btn btn-ghost btn-sm mt-1.5 max-md:min-h-11">
             다시 시도
           </button>
         </div>
@@ -194,10 +196,10 @@ export function AdminClubRegistrationSection({ club, registrationQuery }: Props)
 
   const isUnderReview = club.status === 'PENDING_APPROVAL';
   return (
-    <section aria-labelledby={HEADING_ID} className="space-y-4 rounded-lg bg-white p-5 forced-colors:border">
+    <section aria-labelledby={REGISTRATION_HEADING_ID} className="space-y-4 rounded-lg bg-white p-5 forced-colors:border">
       <div className="flex flex-wrap items-center gap-2">
         {/* 승인·거절 뒤 포커스가 오는 자리 — 선례 WeeklyReviewSection 제목(tabIndex -1 + outline-none). */}
-        <h2 ref={headingRef} id={HEADING_ID} tabIndex={-1} className="text-[15px] font-semibold text-ink outline-none">
+        <h2 ref={headingRef} id={REGISTRATION_HEADING_ID} tabIndex={-1} className="text-[15px] font-semibold text-ink outline-none">
           신청 자료
         </h2>
         {/* 구분 · 신청 일시 · 신청자 한 줄(시안). PC 에서는 제목 줄 오른쪽 끝, 좁은 화면에서는 제목 아래로 내려간다. */}
@@ -228,7 +230,7 @@ export function AdminClubRegistrationSection({ club, registrationQuery }: Props)
                 registration.requester ? `${registration.requester.name} 님이` : '신청자가'
               } 운영진 콘솔을 쓸 수 있어요.`}
             </p>
-            <div className="ml-auto flex gap-2">
+            <div className="ml-auto flex gap-2 max-md:w-full max-md:[&>button]:min-h-12 max-md:[&>button]:flex-1">
               {REGISTRATION_REVIEW_ACTIONS.map((statusAction) => (
                 <button
                   key={statusAction.nextStatus}
@@ -264,7 +266,7 @@ export function AdminClubRegistrationSection({ club, registrationQuery }: Props)
       ) : (
         // 승인·반려 뒤에는 접어 둔다 — 요약 줄에 처리일·결과와 파기 예정일(파기 뒤에는 파기 사실)을 보인다.
         <details>
-          <summary className="cursor-pointer text-[13px] text-charcoal-2 hover:text-ink">
+          <summary className="cursor-pointer text-[13px] text-charcoal-2 hover:text-ink max-md:py-3.5">
             {registrationSummaryText(registration, club.status)}
           </summary>
           <div className="mt-4">
@@ -287,11 +289,21 @@ const PREVIEW_LABEL: Record<ClubDetail['status'], string> = {
   INACTIVE: '재활성하면 탐색 화면에 이렇게 보여요',
 };
 
+const REGISTRATION_ALERT_CLASS = 'rounded-md bg-coral/10 px-3 py-2 text-[13px] text-coral-deep';
+
 function RegistrationBody({ club, registration }: { club: ClubDetail; registration: AdminClubRegistration }) {
   const advisor = advisorCell(registration);
+  const isUnderReview = club.status === 'PENDING_APPROVAL';
+  // 총동연이 접수 뒤 분과·카테고리를 바꿀 수 있어 지금 동아리 값으로 본다. 중앙 여부만 신청 값이다 — 명단을 받았는지를 가른다.
+  const isReligionNow = isReligionRegistration({
+    centralClub: registration.centralClub,
+    category: club.category,
+    division: club.division ?? '',
+  });
   return (
     <div className="space-y-5">
-      <div className="grid gap-5 md:grid-cols-[minmax(0,1fr)_300px]">
+      {/* grid-cols-1 = minmax(0,1fr) — 없으면 줄바꿈하지 않는 미리보기 카드의 이름이 모바일에서 칸을 상자 밖까지 넓힌다. */}
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-[minmax(0,1fr)_300px]">
         <div className="space-y-4">
           <div className="space-y-2">
             <h3 id={REQUIREMENT_CHECKS_TITLE_ID} className="text-[13px] font-semibold text-ink">요건 점검</h3>
@@ -342,7 +354,17 @@ function RegistrationBody({ club, registration }: { club: ClubDetail; registrati
               label="처리 시각"
               value={registration.reviewedAt ? formatDateTimeKst(registration.reviewedAt) : '심사 전'}
             />
+            {registration.centralClub && registration.sensitiveConsent === true ? (
+              <InfoItem label="종교 명단 별도 동의" value="받음" />
+            ) : null}
           </dl>
+          {/* 파기 뒤에는 확인할 명단이 없다. 심사가 끝난 뒤에는 사실만 남기고, 끼어들어 읽히는 alert 도 아니다. */}
+          {isReligionNow && registration.sensitiveConsent === false && !registration.purged ? (
+            <p role={isUnderReview ? 'alert' : undefined} className={REGISTRATION_ALERT_CLASS}>
+              지금 분과·카테고리는 종교인데, 신청할 때 명단의 종교 정보 별도 동의를 받지 않았습니다.
+              {isUnderReview ? ' 승인하기 전에 신청자가 명단의 모든 분에게 따로 동의를 받았는지 확인해 주세요.' : null}
+            </p>
+          ) : null}
         </div>
         {/* 장식 미리보기 — 같은 내용을 위 항목과 기본 정보가 글로 준다. 승인 시점의 현재 동아리 정보로 그린다(가정 A6). */}
         {/* 라벨도 함께 숨긴다 — 라벨만 읽히면 스크린리더에는 뒤따르는 내용이 없는 제목이 된다. */}
@@ -354,7 +376,7 @@ function RegistrationBody({ club, registration }: { club: ClubDetail; registrati
 
       <RegistrationBylaws registration={registration} />
       {/* 명단 오류 안내는 심사 중일 때만 승인·거절 버튼을 말한다 — 심사가 끝난 뒤(접힌 본문)에는 버튼이 없다. */}
-      <RegistrationRoster registration={registration} isUnderReview={club.status === 'PENDING_APPROVAL'} />
+      <RegistrationRoster registration={registration} isUnderReview={isUnderReview} />
     </div>
   );
 }
@@ -391,7 +413,7 @@ function RegistrationBylaws({ registration }: { registration: AdminClubRegistrat
             // 보이는 글자는 시안대로 '전체 보기' — 접근 이름에는 무엇을 펴는지 붙인다(보이는 글자를 포함한다).
             aria-label={isExpanded ? '회칙 접기' : '회칙 전체 보기'}
             onClick={() => setIsExpanded((wasExpanded) => !wasExpanded)}
-            className="btn btn-ghost btn-sm ml-auto"
+            className="btn btn-ghost btn-sm ml-auto max-md:min-h-11"
           >
             {isExpanded ? '접기' : '전체 보기'}
           </button>
@@ -429,7 +451,6 @@ function RegistrationBylaws({ registration }: { registration: AdminClubRegistrat
   );
 }
 
-const DETAILS_UNAVAILABLE_ALERT_CLASS = 'rounded-md bg-coral/10 px-3 py-2 text-[13px] text-coral-deep';
 // 명단 스크롤 상자의 이름(aria-labelledby)이 가리키는 제목.
 const ROSTER_HEADING_ID = 'admin-club-registration-roster-heading';
 
@@ -445,7 +466,7 @@ function RegistrationRoster({
     return (
       <div className="space-y-2">
         {registration.detailsUnavailable ? (
-          <p role="alert" className={DETAILS_UNAVAILABLE_ALERT_CLASS}>
+          <p role="alert" className={REGISTRATION_ALERT_CLASS}>
             지도교수 정보를 불러오지 못했습니다. 운영팀에 알려 주세요.
           </p>
         ) : null}
@@ -459,7 +480,7 @@ function RegistrationRoster({
   if (registration.detailsUnavailable) {
     // 키 불일치·변조로 복호화하지 못했다(서버가 ERROR 로그를 남긴다). 승인·거절은 그대로 할 수 있다(스펙 §6-2).
     return (
-      <p role="alert" className={DETAILS_UNAVAILABLE_ALERT_CLASS}>
+      <p role="alert" className={REGISTRATION_ALERT_CLASS}>
         {isUnderReview
           ? '명단을 불러오지 못했습니다. 요건 점검·회칙과 승인·거절 버튼은 그대로 씁니다. 운영팀에 알려 주세요.'
           : '명단을 불러오지 못했습니다. 요건 점검·회칙은 그대로 볼 수 있습니다. 운영팀에 알려 주세요.'}
@@ -473,7 +494,7 @@ function RegistrationRoster({
   const members = registration.members ?? [];
   return (
     <div className="space-y-2">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex items-center justify-between gap-2 max-md:[&>button]:min-h-11 max-md:[&>button]:shrink-0">
         <div className="flex flex-wrap items-baseline gap-x-1.5">
           {/* 제목은 시안대로 '회원 명단'이다 — 아래 실제 가입 회원 섹션의 제목은 '회원 n명'이다. */}
           <h3 id={ROSTER_HEADING_ID} className="text-[13px] font-semibold text-ink">{`회원 명단 ${members.length}명`}</h3>

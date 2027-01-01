@@ -3,13 +3,22 @@
 import { useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import type { ReportStatus, ReportTargetType } from '@duing/types';
-import { useAdminReportListQuery } from '@duing/hooks';
+import { formatDateTimeKst, useAdminReportListQuery } from '@duing/hooks';
+import { toRoute } from '@/app/_lib/route';
+import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
 import { Pagination } from '@/components/Pagination';
 import { LoadingGate } from '@/components/loading/LoadingGate';
+import { AdminRequestList } from '../../_components/AdminRequestList';
+import { AdminStatusPills } from '../../_components/AdminStatusPills';
 import { pickSearchParam } from '../../_lib/searchParamChoice';
 import { AdminReportsFilterBar } from '../_components/AdminReportsFilterBar';
 import { AdminReportsTable } from '../_components/AdminReportsTable';
-import { REPORT_STATUS_LABEL } from '../_lib/reportLabels';
+import {
+  REPORT_REASON_LABEL,
+  REPORT_STATUS_BADGE_CLASS,
+  REPORT_STATUS_LABEL,
+  REPORT_TARGET_TYPE_LABEL,
+} from '../_lib/reportLabels';
 
 const PAGE_SIZE = 20;
 
@@ -26,6 +35,7 @@ function AdminReportsList({ initialStatus }: { initialStatus: ReportStatus | 'AL
   const [statusFilter, setStatusFilter] = useState<ReportStatus | 'ALL'>(initialStatus);
   const [targetTypeFilter, setTargetTypeFilter] = useState<ReportTargetType | 'ALL'>('ALL');
   const [page, setPage] = useState(0);
+  const isBelowMd = useIsBelowMd();
 
   const listQuery = useAdminReportListQuery({
     status: statusFilter === 'ALL' ? undefined : statusFilter,
@@ -49,29 +59,23 @@ function AdminReportsList({ initialStatus }: { initialStatus: ReportStatus | 'AL
 
   return (
     <main className="max-w-layout mx-auto px-4 sm:px-6 md:px-10 py-10">
-      <header className="mb-6">
+      <header className="mb-6 max-md:sr-only">
         <h1 className="text-[22px] font-bold text-ink">신고 관리</h1>
         <p className="mt-1 text-[13.5px] text-charcoal-2">접수된 신고를 확인하고 처리합니다.</p>
       </header>
 
-      <div className="mb-4 flex gap-1">
-        {STATUS_TABS.map((tab) => (
-          <button
-            key={tab}
-            type="button"
-            onClick={() => handleStatusTabChange(tab)}
-            className={`px-3 py-1.5 rounded-full text-[13px] font-semibold transition-colors ${
-              statusFilter === tab
-                ? 'bg-ink text-paper'
-                : 'text-charcoal-2 hover:bg-graysoft'
-            }`}
-          >
-            {tab === 'ALL' ? '전체' : REPORT_STATUS_LABEL[tab]}
-          </button>
-        ))}
-      </div>
+      <AdminStatusPills
+        options={STATUS_TABS.map((tab) => ({ value: tab, label: tab === 'ALL' ? '전체' : REPORT_STATUS_LABEL[tab] }))}
+        value={statusFilter}
+        onChange={handleStatusTabChange}
+      />
 
-      <div className="mb-5">
+      <div className="mb-5 max-md:mb-3 max-md:flex max-md:min-h-11 max-md:items-center max-md:justify-between max-md:gap-3">
+        {isBelowMd && (
+          <p className="text-[13px] text-charcoal-2">
+            {listQuery.isSuccess && `${listQuery.data.totalElements.toLocaleString('ko-KR')}건`}
+          </p>
+        )}
         <AdminReportsFilterBar
           status={statusFilter}
           targetType={targetTypeFilter}
@@ -84,9 +88,22 @@ function AdminReportsList({ initialStatus }: { initialStatus: ReportStatus | 'AL
       {listQuery.isError && (
         <p className="py-12 text-center text-coral-deep text-[13px]">목록을 불러오지 못했습니다.</p>
       )}
-      {listQuery.isSuccess && (
-        <AdminReportsTable items={items} />
-      )}
+      {listQuery.isSuccess &&
+        (isBelowMd ? (
+          <AdminRequestList
+            items={items.map((report) => ({
+              id: report.id,
+              href: toRoute(`/admin/reports/${report.id}`),
+              title: report.targetLabel,
+              badge: { label: REPORT_STATUS_LABEL[report.status], className: REPORT_STATUS_BADGE_CLASS[report.status] },
+              detail: `${REPORT_TARGET_TYPE_LABEL[report.targetType]} · ${REPORT_REASON_LABEL[report.reasonCode]}`,
+              timestamp: `${formatDateTimeKst(report.createdAt)} 신고`,
+            }))}
+            emptyText="조건에 맞는 신고가 없습니다."
+          />
+        ) : (
+          <AdminReportsTable items={items} />
+        ))}
 
       <Pagination page={page} totalPages={totalPages} onChange={setPage} />
     </main>

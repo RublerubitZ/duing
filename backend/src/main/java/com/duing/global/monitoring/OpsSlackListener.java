@@ -8,6 +8,7 @@ import com.duing.domain.notification.event.FacilityBookingRejectedEvent;
 import com.duing.domain.notification.event.FacilityBookingSubmittedEvent;
 import com.duing.domain.notification.event.RecruitmentOpenedEvent;
 import com.duing.global.monitoring.event.AdminUserActionEvent;
+import com.duing.global.monitoring.event.AssemblyVerificationRequestedEvent;
 import com.duing.global.monitoring.event.ClubClosedEvent;
 import com.duing.global.monitoring.event.ClubCreatedEvent;
 import com.duing.global.monitoring.event.ClubInviteAutoApproveIssuedEvent;
@@ -45,6 +46,12 @@ public class OpsSlackListener {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onUserRegistered(UserRegisteredEvent event) {
         notify("USER_REGISTERED", () -> formatter.userRegistered(event));
+    }
+
+    @Async(MonitoringAsyncConfig.EXECUTOR_BEAN_NAME)
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void onAssemblyVerificationRequested(AssemblyVerificationRequestedEvent event) {
+        notify("ASSEMBLY_VERIFICATION_REQUESTED", () -> formatter.assemblyVerificationRequested(event));
     }
 
     @Async(MonitoringAsyncConfig.EXECUTOR_BEAN_NAME)

@@ -14,11 +14,13 @@ export type MatchStatus = 'PENDING' | 'AUTO_MATCHED' | 'MANUAL_MATCHED' | 'IGNOR
 export type TransactionType = 'DEPOSIT' | 'WITHDRAWAL';
 
 // MatchCandidateResponse 미러. PENDING 입금에 동봉되는 매칭 후보 청구 1건.
-// dueDate 는 LocalDate(YYYY-MM-DD). remaining 은 후보 청구의 잔액(원, long). memberName 은 동아리를 떠난 부원이면 null 이다.
+// dueDate 는 LocalDate(YYYY-MM-DD). remaining 은 후보 청구의 잔액(원, long). memberName 은 동아리를 떠난 부원이면 null 이고,
+// 이때 계정이 살아 있으면 formerMemberName 에 이름이 온다(표시용 — 옛 서버는 보내지 않는다).
 export type MatchCandidate = {
   feeBillId: number;
   userId: number;
   memberName: string | null;
+  formerMemberName?: string | null;
   billingPeriod: string;
   dueDate: string;
   remaining: number;
@@ -28,7 +30,8 @@ export type MatchCandidate = {
 // transactionAt 은 LocalDateTime(ISO 일시 문자열). counterparty/matchedFeeBillId 는 null 가능.
 // candidates 는 PENDING 입금이면 매칭 후보 청구가 채워지고, 그 외엔 빈 배열이다.
 // matchedMemberName/matchedBillingPeriod 는 이미 매칭된 거래에서만 채워지고(총무가 입금자명과 대조해
-// 오매칭을 잡도록), PENDING/무시 거래에서는 null 이다. 탈퇴 회원이면 이름이 null 일 수 있다.
+// 오매칭을 잡도록), PENDING/무시 거래에서는 null 이다. 동아리를 떠난 부원이면 이름은 null 이고,
+// 이때 계정이 살아 있으면 matchedFormerMemberName 에 온다(표시용 — 옛 서버는 보내지 않는다).
 export type BankTransaction = {
   id: number;
   transactionAt: string;
@@ -39,6 +42,7 @@ export type BankTransaction = {
   matchedFeeBillId: number | null;
   candidates: MatchCandidate[];
   matchedMemberName: string | null;
+  matchedFormerMemberName?: string | null;
   matchedBillingPeriod: string | null;
 };
 

@@ -39,6 +39,26 @@ describe('HomeFooter — 모바일 간소 푸터', () => {
     ).toHaveAttribute('href', '/terms');
   });
 
+  it('모바일 푸터 링크 7개는 누르는 높이 44px(min-h-11)를 갖고, 순서는 소개 → 가이드 → 약관 → FAQ → 문의 → 카카오 → 메일이다', () => {
+    render(<HomeFooter />);
+    const mobileFooter = screen
+      .getAllByRole('contentinfo')
+      .find((footer) => footer.classList.contains('md:hidden'));
+    if (!mobileFooter) throw new Error('모바일 푸터가 없다');
+
+    const links = within(mobileFooter).getAllByRole('link');
+    expect(links.map((link) => link.textContent)).toEqual([
+      '서비스 소개',
+      '이용 가이드',
+      '이용약관 및 개인정보 처리방침',
+      '자주 묻는 질문',
+      '1:1 문의',
+      '두잉팀 카카오 문의',
+      'duing.official@gmail.com',
+    ]);
+    links.forEach((link) => expect(link).toHaveClass('min-h-11'));
+  });
+
   it('모바일 푸터에도 FAQ·1:1 문의·카카오 문의 링크가 있다', () => {
     render(<HomeFooter />);
 

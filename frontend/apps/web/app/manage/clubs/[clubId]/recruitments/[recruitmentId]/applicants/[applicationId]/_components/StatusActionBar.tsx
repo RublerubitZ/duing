@@ -3,21 +3,29 @@
 import { useState } from 'react';
 
 import { useUpdateApplicationStatusMutation } from '@duing/hooks';
-import type { ApplicationStatus, UpdateApplicationStatusPayload } from '@duing/types';
+import type {
+  ApplicantsFilters,
+  ApplicationStatus,
+  UpdateApplicationStatusPayload,
+} from '@duing/types';
 import {
   allowedTransitionsFrom,
   closedRecruitmentTransitionsFrom,
+  type NextStatus,
 } from '../../_components/applicationStatusTransitions';
 import { APPLICATION_STATUS_LABEL } from '../../../../../../../../_constants/application-status';
 import { useToast } from '@/app/_components/toast/ToastProvider';
 import { cn } from '@/app/_lib/cn';
+import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
 import { ButtonSpinner } from '@/components/loading/Spinner';
+import { ApplicantMobileBar } from './ApplicantMobileBar';
 import {
   CLOSED_ALREADY_DECIDED_NOTICE,
   CLOSED_STATUS_CHANGE_NOTICE,
   toWriteFailureMessage,
 } from './closedRecruitment';
-import { StatusConfirmDialog } from './StatusConfirmDialog';
+import { StatusChangeSheet } from './StatusChangeSheet';
+import { StatusConfirmDialog, type ConfirmedStatus } from './StatusConfirmDialog';
 
 type Props = {
   applicationId: number;
@@ -30,13 +38,13 @@ type Props = {
    * 이름이 readOnly 가 아닌 이유 — 이 값이 true 여도 쓰기 버튼은 남는다.
    */
   finalizeOnly?: boolean;
+  /** 모바일(768px 미만) 고정 바에 필요한 값 — 이전·다음 이동과 시트 제목. */
+  mobileBar?: { clubId: number; applicantName: string; filters: ApplicantsFilters };
 };
 
-type FinalStatus = 'ACCEPTED' | 'REJECTED';
-
-// 최종 상태만 확인 모달을 거친다 — ON_HOLD / INTERVIEW_PENDING 은 가역이라 즉시 처리 (스펙 §5-3).
-function isFinalStatus(status: ApplicationStatus): status is FinalStatus {
-  return status === 'ACCEPTED' || status === 'REJECTED';
+// 보류만 다음에 고를 수 있는 상태를 줄이지 않고 지원자에게 보이지 않아 즉시 처리한다 — 나머지는 확인 모달을 거친다 (스펙 §5-3).
+function needsConfirm(status: NextStatus): status is ConfirmedStatus {
+  return status !== 'ON_HOLD';
 }
 
 /* 목록 툴바(#942)와 같은 위계 — 합격만 솔리드, 불합격은 danger-quiet(AA), 나머지는 secondary.
@@ -79,10 +87,13 @@ export function StatusActionBar({
   currentStatus,
   useInterview,
   finalizeOnly = false,
+  mobileBar,
 }: Props) {
+  const isBelowMd = useIsBelowMd();
   const updateStatus = useUpdateApplicationStatusMutation(recruitmentId);
   const { addToast } = useToast();
-  const [pendingFinalStatus, setPendingFinalStatus] = useState<FinalStatus | null>(null);
+  const [isSheetOpen, setIsSheetOpen] = useState(false);
+  const [pendingStatus, setPendingStatus] = useState<ConfirmedStatus | null>(null);
   // 어느 버튼이 요청 중인지 — isPending 만으로는 전 버튼에 스피너가 걸려 무엇을 눌렀는지 알 수 없다.
   const [inFlightTarget, setInFlightTarget] = useState<ApplicationStatus | null>(null);
 
@@ -110,9 +121,22 @@ export function StatusActionBar({
     );
   }
 
-  function confirmFinalStatus() {
-    if (pendingFinalStatus === null) return;
-    requestStatusChange(pendingFinalStatus, () => setPendingFinalStatus(null));
+  function confirmPendingStatus() {
+    if (pendingStatus === null) return;
+    requestStatusChange(pendingStatus, () => {
+      setPendingStatus(null);
+      setIsSheetOpen(false);
+    });
+  }
+
+  // 면접 대상·합격·불합격은 시트를 둔 채 확인 창을 위에 연다 — 취소하면 고르던 자리로 돌아온다.
+  function handleSheetSelect(targetStatus: NextStatus) {
+    if (needsConfirm(targetStatus)) {
+      setPendingStatus(targetStatus);
+      return;
+    }
+    setIsSheetOpen(false);
+    requestStatusChange(targetStatus);
   }
 
   // 데스크탑 카드와 모바일 하단 바가 같은 버튼 집합을 쓴다 — 핸들러가 갈라지지 않게 한 곳에서 만든다.
@@ -122,7 +146,7 @@ export function StatusActionBar({
         key={target}
         type="button"
         onClick={() =>
-          isFinalStatus(target) ? setPendingFinalStatus(target) : requestStatusChange(target)
+          needsConfirm(target) ? setPendingStatus(target) : requestStatusChange(target)
         }
         disabled={updateStatus.isPending}
         className={TRANSITION_BUTTON_CLASS[target] ?? DEFAULT_TRANSITION_BUTTON_CLASS}
@@ -149,7 +173,19 @@ export function StatusActionBar({
         )}
       </section>
 
-      {transitions.length > 0 && (
+      {isBelowMd && mobileBar && (
+        <ApplicantMobileBar
+          clubId={mobileBar.clubId}
+          recruitmentId={recruitmentId}
+          applicationId={applicationId}
+          filters={mobileBar.filters}
+          canChangeStatus={transitions.length > 0}
+          isPending={updateStatus.isPending}
+          onStatusChangeClick={() => setIsSheetOpen(true)}
+        />
+      )}
+
+      {!(isBelowMd && mobileBar) && transitions.length > 0 && (
         /* 모바일에선 액션이 페이지 최하단에 매몰돼 전체를 스크롤해야 했다 — 목록 BulkActionBar 와
            같은 고정 바 패턴. data-bottom-bar 는 ToastProvider 가 토스트 위치 계산에 읽는 규약. */
         <div
@@ -166,12 +202,24 @@ export function StatusActionBar({
         </div>
       )}
 
-      {pendingFinalStatus !== null && (
-        <StatusConfirmDialog
-          targetStatus={pendingFinalStatus}
+      {/* 다른 운영진이 먼저 결과를 정해 고를 것이 없어지면 빈 시트를 남기지 않는다. */}
+      {isSheetOpen && mobileBar && transitions.length > 0 && (
+        <StatusChangeSheet
+          applicantName={mobileBar.applicantName}
+          transitions={transitions}
+          notice={finalizeOnly ? CLOSED_STATUS_CHANGE_NOTICE : null}
           isPending={updateStatus.isPending}
-          onConfirm={confirmFinalStatus}
-          onCancel={() => setPendingFinalStatus(null)}
+          onSelect={handleSheetSelect}
+          onClose={() => setIsSheetOpen(false)}
+        />
+      )}
+
+      {pendingStatus !== null && (
+        <StatusConfirmDialog
+          targetStatus={pendingStatus}
+          isPending={updateStatus.isPending}
+          onConfirm={confirmPendingStatus}
+          onCancel={() => setPendingStatus(null)}
         />
       )}
     </>

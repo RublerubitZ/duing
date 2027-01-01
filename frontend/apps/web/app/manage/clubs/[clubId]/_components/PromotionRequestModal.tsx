@@ -1,5 +1,7 @@
 'use client';
 
+import { useState } from 'react';
+import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { useForm, useController } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 
@@ -10,9 +12,9 @@ import type { SubmitPromotionRequestInput } from '@duing/schemas';
 import type { LatestPromotionRequest } from '@duing/types';
 
 import { cn } from '@/app/_lib/cn';
+import { useFormModalClose } from '@/app/_lib/useFormModalClose';
 import { ImageUploader } from '@/app/_components/ImageUploader';
 import {
-  Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
@@ -37,6 +39,8 @@ const inputCls =
 export function PromotionRequestModal({ clubId, clubName, latestRequest, onClose }: PromotionRequestModalProps) {
   const { addToast } = useToast();
   const submitPromotion = useSubmitPromotionRequestMutation(clubId);
+  // 접수한 요청은 고칠 수 없다 — 배너가 올라가는 중에 보내 배너 없이 접수되지 않게 막는다.
+  const [isBannerUploading, setIsBannerUploading] = useState(false);
 
   const {
     register,
@@ -57,6 +61,15 @@ export function PromotionRequestModal({ clubId, clubName, latestRequest, onClose
   const titleValue = watch('title') ?? '';
   const descriptionValue = watch('description') ?? '';
 
+  // 빈 폼으로 여니 값이 하나라도 있으면 쓴 글이다. 배너는 다 올라가야 값이 되므로 올리는 중도 센다.
+  const { requestClose, closeDialogs } = useFormModalClose({
+    isDirty:
+      isBannerUploading ||
+      watch(['title', 'description', 'suggestedBannerImageUrl', 'suggestedLinkUrl']).some(Boolean),
+    isSaving: submitPromotion.isPending,
+    onClose,
+  });
+
   const onSubmit = (formData: SubmitPromotionRequestInput) => {
     submitPromotion.mutate(
       {
@@ -75,10 +88,11 @@ export function PromotionRequestModal({ clubId, clubName, latestRequest, onClose
   };
 
   return (
-    <Dialog
+    // 뒤로가기는 useFormModalClose 가 받는다 — 공용 Dialog 로 감싸면 히스토리 엔트리가 두 겹으로 쌓인다.
+    <DialogPrimitive.Root
       open
       onOpenChange={(open) => {
-        if (!open && !submitPromotion.isPending) onClose();
+        if (!open) requestClose();
       }}
     >
       {/* 폼이 길어(최근 요청 카드까지) 좁은 화면에서 뷰포트를 넘는다 — 위쪽이 화면 밖으로 잘리지 않게 창 안에서 스크롤한다. */}
@@ -94,7 +108,7 @@ export function PromotionRequestModal({ clubId, clubName, latestRequest, onClose
           </DialogHeader>
           <button
             type="button"
-            onClick={onClose}
+            onClick={requestClose}
             disabled={isSubmitting || submitPromotion.isPending}
             aria-label="닫기"
             className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-charcoal-3 transition-colors hover:bg-graysoft hover:text-ink disabled:opacity-50"
@@ -166,6 +180,7 @@ export function PromotionRequestModal({ clubId, clubName, latestRequest, onClose
               aspectRatio="16/9"
               placeholder="희망 배너 이미지를 업로드하세요 (선택)"
               altText="희망 배너"
+              onUploadingChange={setIsBannerUploading}
             />
             {errors.suggestedBannerImageUrl && (
               <p className="mt-1 text-xs text-coral-deep">{errors.suggestedBannerImageUrl.message}</p>
@@ -200,7 +215,7 @@ export function PromotionRequestModal({ clubId, clubName, latestRequest, onClose
           <div className="flex gap-2 pt-1">
             <button
               type="button"
-              onClick={onClose}
+              onClick={requestClose}
               disabled={isSubmitting || submitPromotion.isPending}
               className="flex-1 rounded-md border border-line py-3 text-sm font-semibold text-charcoal-2 transition-colors hover:bg-graysoft disabled:opacity-50"
             >
@@ -208,11 +223,11 @@ export function PromotionRequestModal({ clubId, clubName, latestRequest, onClose
             </button>
             <button
               type="submit"
-              disabled={isSubmitting || submitPromotion.isPending}
+              disabled={isSubmitting || submitPromotion.isPending || isBannerUploading}
               className={cn(
                 'inline-flex flex-1 items-center justify-center gap-1.5 rounded-md py-3 text-sm font-semibold text-paper transition-colors',
                 'bg-ink hover:bg-ink-deep',
-                (isSubmitting || submitPromotion.isPending) && 'cursor-not-allowed opacity-60',
+                (isSubmitting || submitPromotion.isPending || isBannerUploading) && 'cursor-not-allowed opacity-60',
               )}
             >
               {submitPromotion.isPending && <ButtonSpinner />}홍보 요청 제출
@@ -221,7 +236,8 @@ export function PromotionRequestModal({ clubId, clubName, latestRequest, onClose
           <span role="status" className="sr-only">{submitPromotion.isPending ? '홍보 요청 보내는 중' : null}</span>
         </form>
       </DialogContent>
-    </Dialog>
+      {closeDialogs}
+    </DialogPrimitive.Root>
   );
 }
 

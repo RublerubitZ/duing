@@ -7,9 +7,13 @@ import {
   BarChart3,
   CalendarCheck,
   ClipboardList,
+  ExternalLink,
   Image as ImageIcon,
   Info,
   LayoutDashboard,
+  Megaphone,
+  MessagesSquare,
+  UserPlus,
   Users,
   UsersRound,
   Wallet,
@@ -34,11 +38,13 @@ type NavItem = {
   key: string;
   label: string;
   icon: LucideIcon;
-  /** null 이면 비활성 안내 항목 (지원자/통계 — 모집 미선택·외부 폼). typedRoutes 이므로 Route 타입. */
+  /** null 이면 비활성 안내 항목 (지원자/면접/통계 — 모집 미선택·외부 폼·면접 미사용). typedRoutes 이므로 Route 타입. */
   href: Route | null;
   active: boolean;
   /** 비활성 사유 문구. href 가 null 일 때만 쓴다. */
   disabledHint?: string;
+  /** 콘솔 밖 화면 — 새 창으로 열고 모바일 헤더의 이동 탭에는 넣지 않는다. */
+  opensNewWindow?: boolean;
 };
 
 type NavGroup = {
@@ -49,17 +55,22 @@ type NavGroup = {
 
 const NO_RECRUITMENT_HINT = '모집을 먼저 선택하세요';
 const EXTERNAL_MODE_HINT = '외부 폼 모집은 사용하지 않아요';
+const NO_INTERVIEW_HINT = '면접을 쓰지 않는 모집이에요';
 
-export function ManageNav({ currentClubId, collapsed = false }: ManageNavProps) {
+/** 운영진 콘솔의 메뉴 — 사이드바·드로어와 모바일 헤더의 이동 탭이 같은 묶음·링크·켜짐 판정을 쓴다. */
+export function useManageNavGroups(currentClubId: number): NavGroup[] {
   const pathname = usePathname();
 
   const dashboardPath = toRoute(`/manage/clubs/${currentClubId}`);
   const recruitmentsPath = toRoute(`/manage/clubs/${currentClubId}/recruitments`);
   const photosPath = toRoute(`/manage/clubs/${currentClubId}/photos`);
   const membersPath = toRoute(`/manage/clubs/${currentClubId}/members`);
+  const joinRequestsPath = toRoute(`/manage/clubs/${currentClubId}/members/requests`);
   const feesPath = toRoute(`/manage/clubs/${currentClubId}/fees`);
   const infoPath = toRoute(`/manage/clubs/${currentClubId}/info`);
   const facilityBookingsPath = toRoute(`/manage/clubs/${currentClubId}/facility-bookings`);
+  // 공지·일정을 올리는 화면은 콘솔이 아니라 부원 화면에 있다.
+  const memberNoticesPath = toRoute(`/clubs/${currentClubId}/member/notices`);
 
   // 시설 예약은 중앙동아리만 신청할 수 있다(백엔드 ClubEligibilityPolicy) — 중앙동아리가 아니면 메뉴를 숨긴다.
   // 다만 중앙에서 해제돼도 예약은 남으므로(해제가 예약을 취소하지 않는다) 기록이 하나라도 있으면 메뉴를 남긴다.
@@ -73,14 +84,14 @@ export function ManageNav({ currentClubId, collapsed = false }: ManageNavProps) 
   const showFacilityBookings = !isKnownNonCentral || isBookingsError || (nonCentralBookings?.length ?? 0) > 0;
 
   // 모집 하위 페이지(상세/지원자/통계/면접 등)를 보는 중이면 해당 모집 컨텍스트로
-  // 지원자·통계 진입을 활성화한다. 모집을 선택하지 않은 목록·신규 작성 화면에서는 비활성 안내를 유지한다.
+  // 지원자·면접·통계 진입을 활성화한다. 모집을 선택하지 않은 목록·신규 작성 화면에서는 비활성 안내를 유지한다.
   const recruitmentSubPath = pathname.startsWith(`${recruitmentsPath}/`)
     ? pathname.slice(recruitmentsPath.length + 1).split('/')[0]
     : undefined;
   const activeRecruitmentId =
     recruitmentSubPath && /^\d+$/.test(recruitmentSubPath) ? recruitmentSubPath : undefined;
 
-  // 외부 폼 모집은 지원서·통계를 쓰지 않으므로 두 진입점을 비활성 안내로 바꾼다(스펙 §5.1).
+  // 외부 폼 모집은 지원서·면접·통계를 쓰지 않으므로 세 진입점을 비활성 안내로 바꾼다(스펙 §5.1).
   // fail-open — 모드를 아직 모르는 로딩·조회 실패 상태는 링크를 그대로 둔다("알려진 EXTERNAL 만 숨김").
   const { data: activeRecruitment } = useRecruitmentDetailQuery(
     activeRecruitmentId === undefined ? undefined : Number(activeRecruitmentId),
@@ -95,29 +106,37 @@ export function ManageNav({ currentClubId, collapsed = false }: ManageNavProps) 
     : activeRecruitmentId
       ? toRoute(`/manage/clubs/${currentClubId}/recruitments/${activeRecruitmentId}/applicants`)
       : toRoute(`/manage/clubs/${currentClubId}/applicants`);
-  // 통계는 클럽 단위 진입 라우트가 없다 — 모집 컨텍스트가 없으면 진행 중(raw OPEN) 자체 폼 모집의
-  // 통계로 바로 보낸다(지원자 진입 라우트와 같은 판정). OPEN 은 클럽당 최대 1건(V38)이라 정렬 없이
+  // 면접·통계는 클럽 단위 진입 라우트가 없다 — 모집 컨텍스트가 없으면 진행 중(raw OPEN) 자체 폼 모집의
+  // 화면으로 바로 보낸다(지원자 진입 라우트와 같은 판정). OPEN 은 클럽당 최대 1건(V38)이라 정렬 없이
   // find 로 충분하다. 목록은 대시보드·모집 관리와 같은 쿼리키라 대부분 캐시 재사용이고, 진행 중
   // 모집이 없거나 아직 못 받았으면 비활성 안내를 유지한다.
   const { data: clubRecruitments } = useClubRecruitmentsQuery(currentClubId);
-  const fallbackStatsRecruitmentId = clubRecruitments?.find(
+  const openRecruitment = clubRecruitments?.find(
     (recruitment) => recruitment.status === 'OPEN' && recruitment.applicationMode === 'SELF',
-  )?.id;
-  const statsRecruitmentId =
-    activeRecruitmentId !== undefined ? activeRecruitmentId : fallbackStatsRecruitmentId;
+  );
+  const targetRecruitmentId = activeRecruitmentId ?? openRecruitment?.id;
   const statsPath =
-    statsRecruitmentId !== undefined && !isExternalRecruitment
-      ? toRoute(`/manage/clubs/${currentClubId}/recruitments/${statsRecruitmentId}/stats`)
+    targetRecruitmentId !== undefined && !isExternalRecruitment
+      ? toRoute(`/manage/clubs/${currentClubId}/recruitments/${targetRecruitmentId}/stats`)
+      : null;
+  // 면접은 모집마다 쓸지 정한다 — 위와 같이 아직 모르면 링크를 둔다("알려진 미사용만 숨김").
+  const targetRecruitment = activeRecruitmentId !== undefined ? activeRecruitment : openRecruitment;
+  const isInterviewUnused = targetRecruitment?.useInterview === false;
+  const interviewPath =
+    targetRecruitmentId !== undefined && !isExternalRecruitment && !isInterviewUnused
+      ? toRoute(`/manage/clubs/${currentClubId}/recruitments/${targetRecruitmentId}/interview`)
       : null;
   const recruitmentActionHint = isExternalRecruitment ? EXTERNAL_MODE_HINT : NO_RECRUITMENT_HINT;
 
   const isApplicantsActive = applicantsPath !== null && pathname.startsWith(applicantsPath);
+  const isInterviewActive = interviewPath !== null && pathname.startsWith(interviewPath);
   const isStatsActive = statsPath !== null && pathname.startsWith(statsPath);
-  // 지원자/통계 하위 페이지에서는 그 항목이 활성이므로 "모집 관리" 중복 강조를 끈다.
+  // 지원자/면접/통계 하위 페이지에서는 그 항목이 활성이므로 "모집 관리" 중복 강조를 끈다.
   const isRecruitmentsActive =
-    pathname.startsWith(recruitmentsPath) && !isApplicantsActive && !isStatsActive;
+    pathname.startsWith(recruitmentsPath) && !isApplicantsActive && !isInterviewActive && !isStatsActive;
+  const isJoinRequestsActive = pathname.startsWith(joinRequestsPath);
 
-  const groups: NavGroup[] = [
+  return [
     {
       label: null,
       items: [
@@ -149,6 +168,14 @@ export function ManageNav({ currentClubId, collapsed = false }: ManageNavProps) 
           disabledHint: recruitmentActionHint,
         },
         {
+          key: 'interview',
+          label: '면접',
+          icon: MessagesSquare,
+          href: interviewPath,
+          active: isInterviewActive,
+          disabledHint: isInterviewUnused && !isExternalRecruitment ? NO_INTERVIEW_HINT : recruitmentActionHint,
+        },
+        {
           key: 'stats',
           label: '통계',
           icon: BarChart3,
@@ -166,8 +193,9 @@ export function ManageNav({ currentClubId, collapsed = false }: ManageNavProps) 
           label: '부원 관리',
           icon: UsersRound,
           href: membersPath,
-          active: pathname.startsWith(membersPath),
+          active: pathname.startsWith(membersPath) && !isJoinRequestsActive,
         },
+        { key: 'join-requests', label: '가입 요청', icon: UserPlus, href: joinRequestsPath, active: isJoinRequestsActive },
         { key: 'fees', label: '회비 관리', icon: Wallet, href: feesPath, active: pathname.startsWith(feesPath) },
         ...(showFacilityBookings
           ? [
@@ -181,6 +209,14 @@ export function ManageNav({ currentClubId, collapsed = false }: ManageNavProps) 
             ]
           : []),
         { key: 'photos', label: '활동 피드', icon: ImageIcon, href: photosPath, active: pathname.startsWith(photosPath) },
+        {
+          key: 'member-notices',
+          label: '공지·일정',
+          icon: Megaphone,
+          href: memberNoticesPath,
+          active: false,
+          opensNewWindow: true,
+        },
       ],
     },
     {
@@ -190,6 +226,10 @@ export function ManageNav({ currentClubId, collapsed = false }: ManageNavProps) 
       ],
     },
   ];
+}
+
+export function ManageNav({ currentClubId, collapsed = false }: ManageNavProps) {
+  const groups = useManageNavGroups(currentClubId);
 
   return (
     <nav
@@ -219,7 +259,7 @@ function ManageNavItem({ item, collapsed }: { item: NavItem; collapsed: boolean 
   const Icon = item.icon;
 
   if (item.href === null) {
-    // 지원자/통계 — 모집 컨텍스트가 없거나 외부 폼 모집일 때의 비활성 안내
+    // 지원자/면접/통계 — 모집 컨텍스트가 없거나 외부 폼 모집·면접 미사용일 때의 비활성 안내
     const hint = item.disabledHint ?? NO_RECRUITMENT_HINT;
     if (collapsed) {
       return (
@@ -247,8 +287,10 @@ function ManageNavItem({ item, collapsed }: { item: NavItem; collapsed: boolean 
   return (
     <Link
       href={item.href}
+      target={item.opensNewWindow ? '_blank' : undefined}
+      rel={item.opensNewWindow ? 'noopener noreferrer' : undefined}
       aria-current={item.active ? 'page' : undefined}
-      title={collapsed ? item.label : undefined}
+      title={collapsed ? `${item.label}${item.opensNewWindow ? ' (새 창)' : ''}` : undefined}
       className={cn(
         'relative my-0.5 flex items-center gap-3 rounded-md py-2.5 text-[13.5px] font-semibold outline-none',
         'focus-visible:ring-2 focus-visible:ring-sage motion-safe:transition-colors motion-safe:duration-200',
@@ -270,6 +312,12 @@ function ManageNavItem({ item, collapsed }: { item: NavItem; collapsed: boolean 
         <span className="sr-only">{item.label}</span>
       ) : (
         <span className="min-w-0 flex-1 truncate">{item.label}</span>
+      )}
+      {item.opensNewWindow && (
+        <>
+          <span className="sr-only"> (새 창)</span>
+          {!collapsed && <ExternalLink size={14} aria-hidden className="shrink-0 text-white/55" />}
+        </>
       )}
     </Link>
   );

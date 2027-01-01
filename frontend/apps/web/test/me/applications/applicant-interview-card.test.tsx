@@ -1,14 +1,20 @@
-import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, afterAll, afterEach, vi } from 'vitest';
 import type { ReactNode } from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { setupServer } from 'msw/node';
 import { http, HttpResponse } from 'msw';
 import { createApiClient } from '@duing/api';
-import { ApiClientProvider } from '@duing/hooks';
+import { ApiClientProvider, interviewRoundKeys } from '@duing/hooks';
 import type { ApplicantInterviewView } from '@duing/types';
 import { ApplicantInterviewCard } from '@/app/me/applications/[applicationId]/_components/ApplicantInterviewCard';
+import { formModalClosers, settleHistory, unsavedConfirm } from '../../shared/formModalClose';
+
+// 이탈 가드(useUnsavedChangesGuard)가 useRouter 컨텍스트를 요구한다 — 단독 렌더라 스텁한다.
+vi.mock('@/app/_lib/useGuardedRouter', () => ({
+  useGuardedRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+}));
 
 const APPLICATION_ID = 42;
 
@@ -68,11 +74,14 @@ function renderCard() {
     );
   }
 
-  return render(
-    <Wrapper>
-      <ApplicantInterviewCard applicationId={APPLICATION_ID} />
-    </Wrapper>,
-  );
+  return {
+    ...render(
+      <Wrapper>
+        <ApplicantInterviewCard applicationId={APPLICATION_ID} clubName="코드브루" />
+      </Wrapper>,
+    ),
+    queryClient,
+  };
 }
 
 describe('ApplicantInterviewCard', () => {
@@ -417,5 +426,166 @@ describe('ApplicantInterviewCard', () => {
     ).toBeInTheDocument();
     // dialog still in DOM
     expect(screen.getByRole('dialog', { hidden: true })).toBeInTheDocument();
+  });
+
+  // 거절되면 조회를 새로 받는다 — 카드 단계가 바뀌거나 카드가 아예 사라져도 창의 문구와 쓰던 글은 남아야 한다.
+  it.each<ApplicantInterviewView['phase']>(['SCHEDULING', 'NOT_APPLICABLE'])(
+    '거절된 뒤 단계가 %s 로 바뀌어도 창에 서버 문구와 쓰던 글이 남는다',
+    async (nextPhase) => {
+      const user = userEvent.setup();
+      mockView({
+        phase: 'NO_SLOT_REPORTED',
+        availabilityDeadline: FUTURE_DEADLINE,
+        slots: BASE_SLOTS,
+        myAlternativeText: '주말은 모두 불가합니다.',
+        scheduledInterview: null,
+      });
+      mockRespond(409);
+      const { queryClient } = renderCard();
+      await user.click(await screen.findByRole('button', { name: '변경하기' }));
+      await user.type(screen.getByRole('textbox'), ' 평일은 돼요.');
+
+      const nextView: ApplicantInterviewView = {
+        phase: nextPhase,
+        availabilityDeadline: null,
+        slots: null,
+        myAlternativeText: null,
+        scheduledInterview: null,
+      };
+      mockView(nextView);
+      await user.click(screen.getByRole('button', { name: '저장' }));
+
+      await waitFor(() => expect(queryClient.getQueryData(interviewRoundKeys.myInterview(APPLICATION_ID))).toEqual(nextView));
+      await waitFor(() => expect(screen.queryByRole('button', { name: '변경하기' })).not.toBeInTheDocument());
+      expect(screen.getByRole('alert')).toHaveTextContent('응답 기간이 종료되었습니다.');
+      expect(screen.getByRole('textbox')).toHaveValue('주말은 모두 불가합니다. 평일은 돼요.');
+    },
+  );
+});
+
+describe('면접 시간 응답 창 닫기 — 쓰던 응답 보호', () => {
+  // 확인 창이 떠 있는 동안 아래 창은 aria-hidden 이라 hidden 까지 찾는다.
+  const respondDialog = () => screen.queryByRole('dialog', { name: '면접 가능 시간 선택', hidden: true });
+  const alternativeInput = () => screen.getByRole('textbox', { hidden: true });
+  const closers = formModalClosers('모달 닫기', () => {
+    const backdrop = respondDialog()?.parentElement;
+    if (!backdrop) throw new Error('면접 시간 응답 창이 없다');
+    return backdrop;
+  });
+
+  // 이미 '가능한 시간 없음 + 사유'로 응답해 둔 상태 — 창이 토글과 사유를 채워 연다.
+  async function openSeededModal(user: ReturnType<typeof userEvent.setup>) {
+    mockView({
+      phase: 'NO_SLOT_REPORTED',
+      availabilityDeadline: FUTURE_DEADLINE,
+      slots: BASE_SLOTS,
+      myAlternativeText: '주말은 모두 불가합니다.',
+      scheduledInterview: null,
+    });
+    renderCard();
+    await user.click(await screen.findByRole('button', { name: '변경하기' }));
+  }
+
+  beforeEach(() => {
+    window.history.replaceState({ marker: 'prev' }, '', '/test-page');
+    window.history.pushState({ marker: 'page' }, '', '/test-page');
+  });
+  afterEach(async () => {
+    cleanup();
+    await settleHistory();
+  });
+
+  it.each(closers)('%s — 채워 둔 값 그대로면(바꿨다 되돌려도) 바로 닫는다', async (_name, close) => {
+    const user = userEvent.setup();
+    await openSeededModal(user);
+    await user.type(alternativeInput(), '!');
+    await user.type(alternativeInput(), '{Backspace}');
+
+    await close(user);
+    expect(unsavedConfirm()).not.toBeInTheDocument();
+    expect(respondDialog()).not.toBeInTheDocument();
+  });
+
+  it.each(closers)('%s — 사유를 고쳤으면 묻고, 계속 쓰기면 글이 남고 닫기면 닫는다', async (_name, close) => {
+    const user = userEvent.setup();
+    await openSeededModal(user);
+    await user.type(alternativeInput(), ' 평일 저녁은 돼요.');
+
+    await close(user);
+    expect(unsavedConfirm()).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '계속 쓰기' }));
+    await settleHistory();
+    expect(unsavedConfirm()).not.toBeInTheDocument();
+    expect(alternativeInput()).toHaveValue('주말은 모두 불가합니다. 평일 저녁은 돼요.');
+
+    await close(user);
+    await user.click(screen.getByRole('button', { name: '닫기' }));
+    expect(respondDialog()).not.toBeInTheDocument();
+  });
+
+  it('슬롯이나 "가능한 시간이 없어요"를 바꿔도 묻고, 되돌리면 순서가 달라도 묻지 않는다', async () => {
+    const user = userEvent.setup();
+    const slots = BASE_SLOTS.map((slot) => ({ ...slot, selected: slot.slotId !== 3 }));
+    mockView({
+      phase: 'RESPONDED',
+      availabilityDeadline: FUTURE_DEADLINE,
+      slots,
+      myAlternativeText: null,
+      scheduledInterview: null,
+    });
+    renderCard();
+    await user.click(await screen.findByRole('button', { name: '변경하기' }));
+    const expectAsked = async () => {
+      await user.click(screen.getByRole('button', { name: '취소' }));
+      expect(unsavedConfirm()).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: '계속 쓰기' }));
+      await settleHistory();
+    };
+
+    const [firstChip] = screen.getAllByRole('button', { name: /10:00 ~ 10:30/ });
+    if (firstChip === undefined) throw new Error('슬롯이 없다');
+    await user.click(firstChip);
+    await expectAsked();
+    // 껐다 다시 켜면 선택 목록의 맨 뒤로 간다.
+    await user.click(firstChip);
+
+    const noSlotToggle = screen.getByRole('checkbox', { name: '가능한 시간이 없어요' });
+    await user.click(noSlotToggle);
+    await expectAsked();
+    await user.click(noSlotToggle);
+
+    await user.click(screen.getByRole('button', { name: '취소' }));
+    expect(unsavedConfirm()).not.toBeInTheDocument();
+    expect(respondDialog()).not.toBeInTheDocument();
+  });
+
+  it.each(closers)('%s — 저장 중에는 닫지도 묻지도 않고, 실패하면 글이 남고, 성공하면 묻지 않고 닫는다', async (_name, close) => {
+    let releaseSave: () => void = () => {};
+    const saveGate = new Promise<void>((resolve) => {
+      releaseSave = resolve;
+    });
+    server.use(
+      http.put(`*/applications/${APPLICATION_ID}/interview-availability`, async () => {
+        await saveGate;
+        return HttpResponse.json({ ok: false, data: null, message: '응답 기간이 종료되었습니다.' }, { status: 409 });
+      }),
+    );
+    const user = userEvent.setup();
+    await openSeededModal(user);
+    await user.type(alternativeInput(), ' 평일 저녁은 돼요.');
+    await user.click(screen.getByRole('button', { name: '저장' }));
+
+    await close(user);
+    expect(unsavedConfirm()).not.toBeInTheDocument();
+    expect(respondDialog()).toBeInTheDocument();
+
+    releaseSave();
+    expect(await screen.findByRole('alert')).toHaveTextContent('응답 기간이 종료되었습니다.');
+    expect(alternativeInput()).toHaveValue('주말은 모두 불가합니다. 평일 저녁은 돼요.');
+
+    mockRespond();
+    await user.click(screen.getByRole('button', { name: '저장' }));
+    await waitFor(() => expect(respondDialog()).not.toBeInTheDocument());
+    expect(unsavedConfirm()).not.toBeInTheDocument();
   });
 });

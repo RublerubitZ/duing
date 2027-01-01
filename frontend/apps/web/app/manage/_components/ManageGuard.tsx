@@ -5,6 +5,7 @@ import type { Route } from 'next';
 import Link from 'next/link';
 import type { ManagedClub } from '@duing/types';
 import { toRoute } from '@/app/_lib/route';
+import { useRetryFailedStatus } from '@/app/_lib/useRetryFailedStatus';
 import { LoadingGate } from '@/components/loading/LoadingGate';
 
 type ManageGuardProps = {
@@ -90,6 +91,8 @@ export function ManageGuardNotice({
   /** 조회 실패 화면만 — 나가는 링크 앞에 '다시 시도'를 둔다. */
   retry?: { isRetrying: boolean; onRetry: () => void };
 }) {
+  const { status: retryFailedStatus, markRetryPressed } = useRetryFailedStatus(retry?.isRetrying ?? false, retry !== undefined);
+
   return (
     <main className="duing bg-cream grid min-h-dvh place-items-center px-6">
       <div className="max-w-md text-center">
@@ -103,6 +106,7 @@ export function ManageGuardNotice({
               type="button"
               aria-disabled={retry.isRetrying || undefined}
               onClick={() => {
+                markRetryPressed();
                 if (!retry.isRetrying) retry.onRetry();
               }}
               className="btn btn-primary"
@@ -114,6 +118,7 @@ export function ManageGuardNotice({
             {actionLabel}
           </Link>
         </div>
+        {retry && retryFailedStatus}
       </div>
     </main>
   );

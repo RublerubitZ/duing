@@ -17,7 +17,6 @@ import com.duing.domain.user.entity.UserStatus;
 import com.duing.domain.user.entity.VerificationPurpose;
 import com.duing.domain.user.exception.PhoneVerificationException;
 import com.duing.domain.user.exception.UserException;
-import com.duing.domain.user.profilecheck.entity.Semester;
 import com.duing.domain.user.profilecheck.service.ProfileCheckConfirmationRecorder;
 import com.duing.domain.user.repository.AdminUserActionLogRepository;
 import com.duing.domain.user.repository.UserRepository;
@@ -46,6 +45,7 @@ import com.duing.global.web.SortWhitelist;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Objects;
 import java.util.Optional;
@@ -159,8 +159,8 @@ public class GeneralUserService implements UserService {
             throw new UserException.DuplicateAccountException();
         }
         // 학기 중 가입은 그 학기 정보 확인으로 기록한다 — 막 입력한 정보에 확인 팝업을 띄우지 않는다.
-        // 학기는 이 가입의 단일 now(서울 벽시계) 날짜로 정한다.
-        profileCheckConfirmationRecorder.record(userId, Semester.of(now.toLocalDate()));
+        // 학기는 이 가입의 단일 now(서울 벽시계) 날짜로 정하고, 학기 시작 앞 2주의 예외는 recordOnSave 가 판정한다.
+        profileCheckConfirmationRecorder.recordOnSave(userId, now.toLocalDate());
         phoneVerificationSessionManager.consume(verifiedSession, userId, clientIp, userAgent);
         // 운영 모니터링 — 커밋 후 Slack 으로 간다. 이름·학번·UserId 만 싣는다(전화번호·비밀번호 제외).
         eventPublisher.publishEvent(new UserRegisteredEvent(userId, user.getStudentId(), user.getName(), now));
@@ -255,6 +255,11 @@ public class GeneralUserService implements UserService {
             throw new UserException.AccountLockedException();
         }
         assertActive(user);
+        // 공용 PC 에서는 두잉을 로그아웃해도 브라우저의 카카오 로그인이 남아, 다음 사람이 비밀번호 없이 들어올 수 있다.
+        // 회원 개인정보를 다루는 관리자 계정은 막는다 — 지정할 때 연결을 해제하지만, 그 처리가 생기기 전에 지정됐거나 DB 로 역할이 바뀐 계정에는 남아 있을 수 있다.
+        if (user.getRole() == UserRole.ADMIN) {
+            throw new UserException.KakaoAdminNotAllowedException();
+        }
 
         user.recordSocialLogin(now);
         return Optional.of(issueLoginSession(user, loginContext));
@@ -377,9 +382,10 @@ public class GeneralUserService implements UserService {
         String previousName = user.getName();
         user.updateProfile(updateProfileCommand.name(), updateProfileCommand.grade(),
                 updateProfileCommand.college(), updateProfileCommand.major(), clock.instant());
-        // 학기 중 프로필 저장은 ON/OFF 와 무관하게 그 학기 정보 확인으로 기록한다 — 이미 새 학년으로 고친 사람에게
-        // 확인 팝업이 +1 을 다시 제안해 학년이 두 번 오르는 경로를 막는다. 같은 트랜잭션이라 저장이 실패하면 기록도 없다.
-        profileCheckConfirmationRecorder.record(user.getId(), Semester.current(clock));
+        // 학기 시작 앞 2주를 빼면 프로필 저장은 ON/OFF 와 무관하게 그 학기 정보 확인으로 기록한다 — 이미 새 학년으로 고친
+        // 사람에게 확인 팝업이 +1 을 다시 제안해 학년이 두 번 오르는 경로를 막는다. 앞 2주에는 새 학기 팝업이 켜져 있으면
+        // 새 학기, 꺼져 있으면 지난 학기로 남긴다. 같은 트랜잭션이라 저장이 실패하면 기록도 없다.
+        profileCheckConfirmationRecorder.recordOnSave(user.getId(), LocalDate.now(clock));
         // 회장 이름은 동아리 상세 정보 탭("동아리 회장")의 서버 HTML 에 실린다 — 이름이 실제로 바뀌었을 때만, 이 회원이
         // 이끄는 동아리마다 커밋 뒤 상세 재생성을 요청한다(#1388). 학년·전공만 바꾼 저장은 상세에 보이지 않는다.
         if (!Objects.equals(previousName, user.getName())) {
@@ -406,6 +412,8 @@ public class GeneralUserService implements UserService {
             throw new UserException.SamePasswordException();
         }
         user.changePassword(encodePassword(changePasswordCommand.newPassword()));
+        // 아래에서 재로그인을 요구하므로, 그 사이 남이 틀려 걸린 잠금이 새 비밀번호의 로그인까지 막지 않게 푼다(#1440).
+        user.clearLoginLock();
         // 변경 후 재로그인 강제 — 발급된 모든 토큰을 무효화한다(탈취된 세션 차단).
         user.bumpTokenVersion();
         authSessionService.revokeAll(user.getId(), SessionRevokeReason.CREDENTIAL_CHANGE);
@@ -498,6 +506,8 @@ public class GeneralUserService implements UserService {
         }
 
         user.changePassword(encodePassword(resetPasswordCommand.newPassword()));
+        // 비밀번호를 잊어(또는 남이 일부러 틀려) 잠긴 사람이 재설정을 마치고도 남은 시간 동안 못 들어가지 않게 잠금을 푼다(#1440).
+        user.clearLoginLock();
         // 재설정 = 계정 탈취 대응 경로일 수 있다 — 발급된 모든 토큰을 무효화한다(전 기기 로그아웃).
         user.bumpTokenVersion();
         authSessionService.revokeAll(user.getId(), SessionRevokeReason.CREDENTIAL_CHANGE);

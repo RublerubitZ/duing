@@ -539,12 +539,53 @@ describe('RoundWizard — 면접 라운드 생성 wizard', () => {
     await waitFor(() => {
       expect(screen.getByRole('button', { name: /발송/ })).not.toBeDisabled();
     });
-    await userEvent.click(screen.getByRole('button', { name: /발송/ }));
+    await userEvent.click(screen.getByRole('button', { name: '발송' }));
+    await userEvent.click(screen.getByRole('button', { name: '발송하기' }));
 
     // 완료 화면
     await waitFor(() => {
       expect(screen.getByText(/3명에게 알림/)).toBeInTheDocument();
     });
+  });
+
+  it('자리가 부른 사람보다 적을 때만 3단계 목록 아래와 4단계에 경고하고, 발송을 막지는 않는다', async () => {
+    const SHORT_WARNING = '이대로 보내면 3명은 시간을 정할 수 없습니다. 날이나 시간을 늘려 주세요.';
+    const roundDetail = (totalMemberCount: number) => ({
+      ...ROUND_DETAIL_WITH_SLOTS,
+      counts: { ...ROUND_DETAIL_WITH_SLOTS.counts, totalMemberCount },
+    });
+    let servedDetail = roundDetail(5);
+    server.use(
+      http.get(`*/recruitments/${RECRUITMENT_ID}/interview-rounds`, () =>
+        HttpResponse.json({ ok: true, data: [DRAFT_ROUND_SUMMARY], message: null }),
+      ),
+      http.get(`*/recruitments/${RECRUITMENT_ID}/interview-round-candidates`, handleCandidatesRequest),
+      http.get(`*/interview-rounds/${ROUND_ID}`, () =>
+        HttpResponse.json({ ok: true, data: servedDetail, message: null }),
+      ),
+    );
+    const queryClient = createWizardQueryClient();
+    renderWizard(queryClient);
+    await userEvent.click(await screen.findByRole('button', { name: '이어하기' }));
+    await waitFor(() => expect(screen.getByLabelText('라운드 제목')).toHaveValue('1차 면접'));
+    await userEvent.click(screen.getByRole('button', { name: '저장하고 다음' }));
+
+    // 3단계 — 폼은 지금 그대로, 목록 아래에 경고
+    expect(await screen.findByLabelText('시작 날짜')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '슬롯 생성' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '다음 주' })).not.toBeInTheDocument();
+    const slotList = screen.getByRole('heading', { name: '등록된 슬롯 (1개)' });
+    expect(slotList.compareDocumentPosition(screen.getByText(SHORT_WARNING))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+
+    await userEvent.click(screen.getByRole('button', { name: '다음' }));
+    expect(await screen.findByText(SHORT_WARNING)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '발송' })).toBeEnabled();
+
+    // 부른 사람이 자리 수와 같아지면 사라진다.
+    servedDetail = roundDetail(2);
+    await queryClient.invalidateQueries({ queryKey: interviewRoundKeys.detail(ROUND_ID) });
+    await waitFor(() => expect(screen.queryByText(/시간을 정할 수 없습니다/)).not.toBeInTheDocument());
+    expect(screen.queryByText('자리가 충분합니다')).not.toBeInTheDocument();
   });
 
   it('8. 기존 DRAFT 라운드가 있으면 이어하기와 폐기를 선택할 수 있다', async () => {
@@ -946,7 +987,8 @@ describe('RoundWizard — 면접 라운드 생성 wizard', () => {
     await userEvent.click(screen.getByRole('button', { name: /다음/ }));
     await waitFor(() => expect(screen.getByRole('button', { name: /발송/ })).not.toBeDisabled());
 
-    await userEvent.click(screen.getByRole('button', { name: /발송/ }));
+    await userEvent.click(screen.getByRole('button', { name: '발송' }));
+    await userEvent.click(screen.getByRole('button', { name: '발송하기' }));
     // 중간 상태로 통과하지 않게: 발송 무효화로 목록을 다시 받고, 다 받은 뒤에 본다.
     await waitFor(() => expect(roundListRequests.count).toBe(2));
     await waitFor(() => expect(queryClient.isFetching({ queryKey: roundListKey })).toBe(0));

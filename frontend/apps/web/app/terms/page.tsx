@@ -51,13 +51,13 @@ export default function TermsPage() {
         <nav className="mt-6 flex flex-wrap gap-2 text-[13px]">
           <a
             href="#terms"
-            className="rounded-full border border-line bg-paper px-3.5 py-1.5 font-medium text-charcoal-2 hover:border-ink hover:text-ink"
+            className="tap-44 max-md:before:-inset-y-[5px] rounded-full border border-line bg-paper px-3.5 py-1.5 font-medium text-charcoal-2 hover:border-ink hover:text-ink"
           >
             제1부 · 이용약관
           </a>
           <a
             href="#privacy"
-            className="rounded-full border border-line bg-paper px-3.5 py-1.5 font-medium text-charcoal-2 hover:border-ink hover:text-ink"
+            className="tap-44 max-md:before:-inset-y-[5px] rounded-full border border-line bg-paper px-3.5 py-1.5 font-medium text-charcoal-2 hover:border-ink hover:text-ink"
           >
             제2부 · 개인정보 처리방침
           </a>
@@ -183,6 +183,8 @@ export default function TermsPage() {
                 '종교 동아리 등록 신청: 회원 명단이 종교를 나타낼 수 있어 민감정보로 다루며, 다른 동의와 구분해 동의를 받습니다.',
                 '시설 예약 신청: 신청자 이름, 예약 동아리, 사용 시설·일시·목적·인원, 대표 연락처',
                 '서비스 이용 과정에서 자동 생성: 접속 일시, 접속 IP 주소, 기기·브라우저 정보, 서비스 이용 기록 등',
+                '비회원 재학생 인증 — 학생총회 택시팟을 이용하는 경우에만(2026-12-28 추가): 이름, 학번, 학생증 사진(이름·학교·학과·학번·재학 상태), 이용한 교통수단과 방향, 영수증 사진, 총회 현장 사진(학교로 가는 길만), 이용 구간·시각·교통비·메모, 카카오톡 오픈채팅 링크',
+                '비회원 졸업생 후원 — 학생총회 택시팟을 후원하는 경우에만(2026-12-28 추가): 이름, 연락처',
               ]}
             />
           </Article>
@@ -198,6 +200,8 @@ export default function TermsPage() {
                 '회비 청구·납부 현황 확인 및 입금 매칭 보조',
                 '공지·알림 등 서비스 운영에 필요한 안내',
                 '서비스 개선, 부정이용 방지 및 문의 응대',
+                '비회원 재학생 인증(2026-12-28 추가): 학생총회 택시팟 이용을 위한 재학생 확인과 교통비 이용 내역 확인',
+                '비회원 졸업생 후원(2026-12-28 추가): 택시팟 후원 매칭과 문제 발생 시 연락. 매칭된 재학생에게는 이름만 보입니다.',
               ]}
             />
             <p className="mt-3">
@@ -215,6 +219,8 @@ export default function TermsPage() {
                 `모집 지원서의 자유서술형 답변은 해당 ${APPLICATION_ANSWER_RETENTION_PERIOD}간 보관한 뒤 파기합니다. 지원 상태·지원일 등 운영에 필요한 최소 정보는 지원 내역으로 계속 보관합니다.`,
                 // 백업 꼬리는 위 백업 문장(30일)과 같은 표현 — 명단은 DB 에 암호문으로만 있어 백업에도 암호문으로 남는다(스펙 §9).
                 `동아리 등록 신청의 회원 명단·임원·지도교수 정보는 심사가 끝난 뒤(승인·반려·취소) ${CLUB_REGISTRATION_RETENTION_PERIOD} 동안 보관하고 파기합니다. 동아리 정보·회칙·처리 결과·반려 사유·회원 수와 신청 기록(신청자의 회원 식별번호, 신청 일시, 종교 동아리의 별도 동의 여부)은 동아리 기록으로 계속 보관합니다. 신청자의 이름·학번은 회원 탈퇴 시 첫 항목의 기간에 따라 파기합니다. 파기 전에 만들어진 데이터베이스 백업에는 백업 생성 후 30일 동안 암호화된 상태로 남을 수 있습니다.`,
+                '비회원 재학생 인증(2026-12-28 추가): 학생증·영수증·총회 현장 사진은 승인·거절 즉시 삭제하고, 처리되지 않은 사진과 이름·학번, 인증·택시팟 이용 기록은 신청 7일 뒤 자동 삭제합니다.',
+                '비회원 졸업생 후원(2026-12-28 추가): 이름·연락처와 후원 기록은 후원 신청 7일 뒤 자동 삭제합니다.',
               ]}
             />
           </Article>

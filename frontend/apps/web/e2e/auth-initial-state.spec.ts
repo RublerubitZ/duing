@@ -625,7 +625,13 @@ test.describe('PR-3 인증 초기 상태', () => {
     const api = await routeApi(context, 'valid');
     const page = await context.newPage();
 
+    // 서버가 미리 그린 목록(실주소 빌드)의 찜 버튼은 화면이 살아나기 전에도 켜져 있다 — 그때 만료시키면 누르기 전에
+    // 찜 목록 조회의 401 이 먼저 /login 으로 옮긴다.
+    const favoriteIdsLoaded = page.waitForResponse(
+      (response) => response.url().endsWith('/me/favorites/ids') && response.request().method() === 'GET' && response.ok(),
+    );
     await page.goto('/clubs');
+    await favoriteIdsLoaded;
     // 프로필이 실린 메뉴 = 서버로 확인된 세션(isVerified) — 여기서부터 만료가 부수효과를 연다.
     await expect(page.getByRole('button', { name: /홍길동님/ })).toBeVisible();
     const hearts = page.locator('button[aria-label="찜 추가"], button[aria-label="찜 해제"]');

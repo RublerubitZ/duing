@@ -29,6 +29,8 @@ public record AdminUserDetailResponse(
         @Schema(description = "MO 휴대폰 인증 완료 여부")
         boolean phoneVerified,
         Instant phoneVerifiedAt,
+        @Schema(description = "카카오 로그인 연결 여부")
+        boolean kakaoLinked,
         UserStatus status,
         @Schema(description = "가입일") Instant createdAt,
         @Schema(description = "마지막 로그인. null 이면 기록 없음(백필하지 않았다).") Instant lastLoginAt,
@@ -72,6 +74,7 @@ public record AdminUserDetailResponse(
                 detail.maskedPhone(),
                 detail.phoneVerified(),
                 TimeMapper.seoulWallClockToInstant(detail.phoneVerifiedAt()),
+                detail.kakaoLinked(),
                 detail.status(),
                 TimeMapper.systemWallClockToInstant(detail.createdAt()),
                 TimeMapper.systemWallClockToInstant(detail.lastLoginAt()),

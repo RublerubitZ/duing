@@ -1,6 +1,6 @@
 'use client';
 
-import { useKakaoLinkQuery } from '@duing/hooks';
+import { useKakaoLinkQuery, useMeQuery } from '@duing/hooks';
 
 import { isKakaoLoginEnabled } from '@/app/_lib/kakaoLogin';
 
@@ -28,10 +28,13 @@ export function KakaoUnlinkNotice({ audience }: Props) {
 // 조회 훅을 이 컴포넌트 안에 둔다 — 꺼져 있으면 마운트되지 않아 요청이 나가지 않는다.
 function LinkedMemberNotice() {
   const kakaoLinkQuery = useKakaoLinkQuery();
+  const { data: me } = useMeQuery();
   if (kakaoLinkQuery.data?.linked !== true) return null;
   return (
     <p className={NOTICE_CLASS_NAME}>
-      비밀번호를 바꾸면 카카오 연결이 해제됩니다. 다시 로그인할 때 카카오 버튼을 누르면 다시 연결할 수 있습니다.
+      비밀번호를 바꾸면 카카오 연결이 해제됩니다.
+      {/* 관리자 계정은 서버가 다시 연결하는 것을 막는다. */}
+      {me && me.role !== 'ADMIN' && ' 다시 로그인할 때 카카오 버튼을 누르면 다시 연결할 수 있습니다.'}
     </p>
   );
 }

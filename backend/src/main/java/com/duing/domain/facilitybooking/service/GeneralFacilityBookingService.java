@@ -20,6 +20,8 @@ import com.duing.domain.facilitybooking.repository.FacilityBookingRepository;
 import com.duing.domain.facilitybooking.repository.FacilityBookingStatusHistoryRepository;
 import com.duing.domain.facilitybooking.service.dto.command.CreateFacilityBookingCommand;
 import com.duing.domain.notification.event.FacilityBookingSubmittedEvent;
+import java.time.Clock;
+import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
 import java.util.Map;
@@ -45,6 +47,7 @@ public class GeneralFacilityBookingService implements FacilityBookingService {
     private final ClubAuthService clubAuthService;
     private final ClubRepository clubRepository;
     private final ApplicationEventPublisher eventPublisher;
+    private final Clock clock;
 
     @Override
     @Transactional
@@ -72,8 +75,9 @@ public class GeneralFacilityBookingService implements FacilityBookingService {
         bookingApplicationPolicy.validateApplication(facility, club, applicant, command.date());
 
         bookingPolicyValidator.validateSlotRange(command.date(), command.startTime(), command.endTime());
-        bookingPolicyValidator.validateActiveCap(facilityBookingRepository.countByClubIdAndStatusIn(
-                command.clubId(), BookingStatus.activeCapStatuses()));
+        bookingPolicyValidator.validateActiveCap(
+                facilityBookingRepository.countByClubIdAndStatusInAndReservationDateGreaterThanEqual(
+                        command.clubId(), BookingStatus.activeCapStatuses(), LocalDate.now(clock)));
 
         rejectIfBlockedBySchool(command);
         rejectIfBlockedInternally(command);

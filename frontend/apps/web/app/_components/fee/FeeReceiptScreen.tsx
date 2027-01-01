@@ -4,6 +4,7 @@ import Link from 'next/link';
 
 import type { Receipt } from '@duing/types';
 
+import { cn } from '@/app/_lib/cn';
 import { toRoute } from '@/app/_lib/route';
 import { TextLinesSkeleton } from '@/components/loading/Skeleton';
 
@@ -14,9 +15,17 @@ type FeeReceiptScreenProps = {
   isLoading: boolean;
   isError: boolean;
   backHref: `/${string}`;
+  /** 콘솔은 모바일 헤더에 뒤로가 있어 위쪽 링크를 겹쳐 두지 않는다. */
+  hideBackOnMobile?: boolean;
 };
 
-export function FeeReceiptScreen({ receipt, isLoading, isError, backHref }: FeeReceiptScreenProps) {
+export function FeeReceiptScreen({
+  receipt,
+  isLoading,
+  isError,
+  backHref,
+  hideBackOnMobile = false,
+}: FeeReceiptScreenProps) {
   if (isLoading) {
     return (
       <div className="mx-auto max-w-2xl p-6">
@@ -45,13 +54,16 @@ export function FeeReceiptScreen({ receipt, isLoading, isError, backHref }: FeeR
   return (
     <div className="mx-auto max-w-2xl p-6">
       <div className="no-print mb-4 flex items-center justify-between">
-        <Link href={toRoute(backHref)} className="text-sm font-semibold text-charcoal-2 hover:text-ink">
+        <Link
+          href={toRoute(backHref)}
+          className={cn('text-sm font-semibold text-charcoal-2 hover:text-ink', hideBackOnMobile && 'max-md:hidden')}
+        >
           ← 돌아가기
         </Link>
         <button
           type="button"
           onClick={() => window.print()}
-          className="rounded-md bg-ink px-4 py-2 text-sm font-semibold text-paper transition-colors hover:bg-ink-deep"
+          className="ml-auto rounded-md bg-ink px-4 py-2 text-sm font-semibold text-paper transition-colors hover:bg-ink-deep"
         >
           인쇄 / PDF 저장
         </button>

@@ -2,18 +2,23 @@
 
 import { useState } from 'react';
 import { useSearchParams } from 'next/navigation';
+import { Search } from 'lucide-react';
 
 import { useAdminRecruitmentsQuery } from '@duing/hooks';
 import type { AdminRecruitmentSort, ApplicationMode, RecruitmentStatus } from '@duing/types';
 
 import { APPLICATION_STATUS_OPERATOR_LABEL } from '@/app/_constants/application-status';
+import { cn } from '@/app/_lib/cn';
 import { toRoute } from '@/app/_lib/route';
 import { useGuardedRouter } from '@/app/_lib/useGuardedRouter';
+import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
 import { ListRowsSkeleton } from '@/components/loading/Skeleton';
+import { MOBILE_PILL_CLASS, MOBILE_PILL_ROW_CLASS } from '../../_components/AdminStatusPills';
 import { ConsoleCard } from '../../_components/ConsoleCard';
 import { ErrorState } from '../../_components/ErrorState';
 import { useDebouncedValue } from '@/app/_lib/useDebouncedValue';
 import { pickSearchParam } from '../../_lib/searchParamChoice';
+import { AdminRecruitmentList } from '../_components/AdminRecruitmentList';
 import {
   AdminRecruitmentsTable,
   PENDING_ATTENTION_DAYS,
@@ -42,7 +47,9 @@ const STATUS_VALUES = STATUS_OPTIONS.flatMap((option) => (option.value ? [option
 const SORT_VALUES = SORT_OPTIONS.map((option) => option.value);
 
 const inputCls =
-  'w-full rounded-md border border-field bg-paper px-3 py-2 text-sm text-charcoal transition-colors placeholder:text-charcoal-3 focus-visible:border-ink focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring';
+  'w-full rounded-md border border-field bg-paper px-3 py-2 text-sm text-charcoal transition-colors placeholder:text-charcoal-3 focus-visible:border-ink focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring max-md:min-h-11 max-md:pl-10';
+const selectCls =
+  'rounded-md border border-field bg-paper px-2.5 py-2 text-[12.5px] text-charcoal focus-visible:border-ink focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ink/15 max-md:min-h-11 max-md:min-w-0';
 
 export function AdminRecruitmentsPage() {
   const searchParams = useSearchParams();
@@ -71,6 +78,7 @@ function AdminRecruitmentsList({
   const [modeFilter, setModeFilter] = useState<ApplicationMode | undefined>(undefined);
   const [sort, setSort] = useState<AdminRecruitmentSort>(initialSort);
   const router = useGuardedRouter();
+  const isBelowMd = useIsBelowMd();
 
   const debouncedQuery = useDebouncedValue(input.trim(), 300);
   const recruitmentsQuery = useAdminRecruitmentsQuery({
@@ -81,24 +89,51 @@ function AdminRecruitmentsList({
   });
 
   const recruitments = recruitmentsQuery.data ?? [];
+  const showsCards = isBelowMd && recruitments.length > 0;
+
+  const sortSelect = (
+    <select
+      aria-label="정렬"
+      value={sort}
+      onChange={(event) => setSort(toSort(event.target.value))}
+      className={selectCls}
+    >
+      {SORT_OPTIONS.map((option) => (
+        <option key={option.value} value={option.value}>
+          {option.label}
+        </option>
+      ))}
+    </select>
+  );
+  // 툴팁은 터치 기기에서 열 수 없어 보이는 한 줄로 둔다 — 운영진 대시보드 "검토 대기"(보류 포함)와 정의가 다르다.
+  // 모바일에서는 세 줄을 차지해 목록 아래에 둔다.
+  const pendingDefinition = (
+    <p className={isBelowMd ? 'mt-4 text-[13px] text-charcoal-2' : 'mt-1 text-[12.5px] text-charcoal-3'}>
+      미처리는 아직 &apos;{APPLICATION_STATUS_OPERATOR_LABEL.SUBMITTED}&apos; 그대로인 지원서
+      수입니다. &apos;{APPLICATION_STATUS_OPERATOR_LABEL.ON_HOLD}&apos;로 옮긴 지원서는 처리한
+      것으로 보며, 가장 오래 기다린 지원서가 {PENDING_ATTENTION_DAYS}일째가 되면 강조합니다.
+    </p>
+  );
 
   return (
     <main className="max-w-layout mx-auto px-4 py-10 sm:px-6 md:px-10">
-      <header className="mb-6">
+      <header className="mb-6 max-md:sr-only">
         <h1 className="text-[22px] font-bold text-ink">모집 관리</h1>
         <p className="mt-1 text-[13.5px] text-charcoal-2">
           전 동아리의 모집 현황을 한 자리에서 보고, 방치된 모집을 강제로 마감합니다.
         </p>
-        {/* 툴팁은 터치 기기에서 열 수 없어 보이는 한 줄로 둔다 — 운영진 대시보드 "검토 대기"(보류 포함)와 정의가 다르다. */}
-        <p className="mt-1 text-[12.5px] text-charcoal-3">
-          미처리는 아직 &apos;{APPLICATION_STATUS_OPERATOR_LABEL.SUBMITTED}&apos; 그대로인 지원서
-          수입니다. &apos;{APPLICATION_STATUS_OPERATOR_LABEL.ON_HOLD}&apos;로 옮긴 지원서는 처리한
-          것으로 보며, 가장 오래 기다린 지원서가 {PENDING_ATTENTION_DAYS}일째가 되면 강조합니다.
-        </p>
+        {!isBelowMd && pendingDefinition}
       </header>
 
       <div className="mb-5 flex flex-col gap-3">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div className="flex flex-col gap-3 max-md:relative md:flex-row md:items-center">
+          {isBelowMd && (
+            <Search
+              size={18}
+              aria-hidden
+              className="pointer-events-none absolute left-3 top-[13px] text-charcoal-3"
+            />
+          )}
           <input
             type="search"
             aria-label="모집 검색"
@@ -107,21 +142,12 @@ function AdminRecruitmentsList({
             placeholder="동아리명 또는 모집 제목으로 검색"
             className={inputCls}
           />
-          <label className="flex shrink-0 items-center gap-2 text-[12.5px] text-charcoal-2">
-            <span>정렬</span>
-            <select
-              aria-label="정렬"
-              value={sort}
-              onChange={(event) => setSort(toSort(event.target.value))}
-              className="rounded-md border border-field bg-paper px-2.5 py-2 text-[12.5px] text-charcoal focus-visible:border-ink focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ink/15"
-            >
-              {SORT_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </label>
+          {!isBelowMd && (
+            <label className="flex shrink-0 items-center gap-2 text-[12.5px] text-charcoal-2">
+              <span>정렬</span>
+              {sortSelect}
+            </label>
+          )}
         </div>
 
         <div className="flex flex-wrap gap-3">
@@ -131,13 +157,35 @@ function AdminRecruitmentsList({
             value={statusFilter}
             onChange={setStatusFilter}
           />
-          <FilterChips
-            ariaLabel="지원 방식 필터"
-            options={MODE_OPTIONS}
-            value={modeFilter}
-            onChange={setModeFilter}
-          />
+          {!isBelowMd && (
+            <FilterChips
+              ariaLabel="지원 방식 필터"
+              options={MODE_OPTIONS}
+              value={modeFilter}
+              onChange={setModeFilter}
+            />
+          )}
         </div>
+
+        {isBelowMd && (
+          <div className="flex justify-between gap-3">
+            <select
+              aria-label="지원 방식 필터"
+              value={modeFilter ?? ''}
+              onChange={(event) =>
+                setModeFilter(MODE_OPTIONS.find((option) => option.value === event.target.value)?.value)
+              }
+              className={selectCls}
+            >
+              {MODE_OPTIONS.map((option) => (
+                <option key={option.label} value={option.value ?? ''}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+            {sortSelect}
+          </div>
+        )}
       </div>
 
       {recruitmentsQuery.isLoading && (
@@ -153,7 +201,14 @@ function AdminRecruitmentsList({
         </ConsoleCard>
       )}
 
-      {recruitmentsQuery.isSuccess && (
+      {recruitmentsQuery.isSuccess && showsCards && (
+        <>
+          <AdminRecruitmentList items={recruitments} />
+          {pendingDefinition}
+        </>
+      )}
+
+      {recruitmentsQuery.isSuccess && !showsCards && (
         <ConsoleCard>
           <AdminRecruitmentsTable
             items={recruitments}
@@ -185,7 +240,11 @@ function FilterChips<T extends string>({
   onChange: (next?: T) => void;
 }) {
   return (
-    <div className="flex shrink-0 flex-wrap gap-1.5" role="group" aria-label={ariaLabel}>
+    <div
+      className={cn('flex shrink-0 flex-wrap gap-1.5', MOBILE_PILL_ROW_CLASS, 'max-md:shrink')}
+      role="group"
+      aria-label={ariaLabel}
+    >
       {options.map((option) => {
         const selected = option.value === value;
         return (
@@ -194,11 +253,13 @@ function FilterChips<T extends string>({
             type="button"
             aria-pressed={selected}
             onClick={() => onChange(option.value)}
-            className={`rounded-full border px-3 py-1 text-[12.5px] font-semibold transition-colors ${
+            className={cn(
+              'rounded-full border px-3 py-1 text-[12.5px] font-semibold transition-colors',
+              MOBILE_PILL_CLASS,
               selected
                 ? 'border-ink bg-ink text-paper'
-                : 'border-line bg-paper text-charcoal-2 hover:bg-graysoft'
-            }`}
+                : 'border-line bg-paper text-charcoal-2 hover:bg-graysoft',
+            )}
           >
             {option.label}
           </button>

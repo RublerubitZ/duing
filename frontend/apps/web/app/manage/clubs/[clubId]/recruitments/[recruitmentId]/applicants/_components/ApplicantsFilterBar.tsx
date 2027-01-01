@@ -20,7 +20,8 @@ type Props = {
   filters: ApplicantsFilters;
   onChange: (next: ApplicantsFilters) => void;
   useInterview: boolean;
-  counts: StatusCounts;
+  /** 목록을 받지 못했으면 null — 상태 칩의 숫자를 그리지 않는다. */
+  counts: StatusCounts | null;
 };
 
 export function ApplicantsFilterBar({ filters, onChange, useInterview, counts }: Props) {
