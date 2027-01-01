@@ -65,7 +65,7 @@ public class AdminFeeAuditQueryRepository {
                 .fetch();
     }
 
-    /** 동아리별 청구 집계(CANCELLED 제외) — 건수와 청구액 합계. */
+    /** 동아리별 청구 집계(CANCELLED 제외) — 건수와 청구액 합계. 기간은 귀속일({@link FeeBillAttribution}) 기준이다. */
     public Map<Long, AdminFeeBillAggregate> aggregateBills(AdminFeePeriod period, Long clubId) {
         NumberExpression<Long> billCount = feeBill.count();
         NumberExpression<Long> totalBilled = feeBill.amount.sumAggregate().coalesce(0L);
@@ -73,7 +73,7 @@ public class AdminFeeAuditQueryRepository {
                 .select(feeBill.clubId, billCount, totalBilled)
                 .from(feeBill)
                 .where(feeBill.status.ne(FeeStatus.CANCELLED), billClubIdEq(clubId),
-                        createdGoe(period), createdLt(period))
+                        attributedGoe(period), attributedLoe(period))
                 .groupBy(feeBill.clubId)
                 .fetch().stream()
                 .collect(Collectors.toMap(row -> row.get(feeBill.clubId),
@@ -81,7 +81,8 @@ public class AdminFeeAuditQueryRepository {
     }
 
     /**
-     * 주간 브리핑 — 기간에 청구서를 발행한 동아리 수(CANCELLED 제외). aggregateBills 와 같은 청구 정의이고 동아리 상태는 가리지 않는다.
+     * 주간 브리핑 — 기간에 청구서를 발행한 동아리 수(CANCELLED 제외). 동아리 상태는 가리지 않는다.
+     * "그 주에 발행했는가"를 묻는 값이라 귀속일로 세는 aggregateBills 와 달리 발행 시각으로 센다.
      * 경계는 created_at 과 같은 JVM 존 벽시계, from 포함·to 미만.
      */
     public long countBilledClubs(LocalDateTime createdFrom, LocalDateTime createdTo) {
@@ -96,7 +97,7 @@ public class AdminFeeAuditQueryRepository {
     }
 
     /**
-     * 동아리별 수납 집계 — 기간 내 발행 청구의 ACTIVE 납부 합계와 최근 납부 시각.
+     * 동아리별 수납 집계 — 귀속일이 기간에 든 청구의 ACTIVE 납부 합계와 최근 납부 시각.
      * 납부 시점이 기간을 벗어나도 포함한다(스펙 §7.0) — 기간 경계에서 수납률·미수금이 자기모순 나지 않게 하기 위해서다.
      */
     public Map<Long, AdminFeePaymentAggregate> aggregatePayments(AdminFeePeriod period, Long clubId) {
@@ -107,7 +108,7 @@ public class AdminFeeAuditQueryRepository {
                 .from(payment)
                 .join(feeBill).on(feeBill.id.eq(payment.feeBillId))
                 .where(payment.status.eq(PaymentStatus.ACTIVE), feeBill.status.ne(FeeStatus.CANCELLED),
-                        billClubIdEq(clubId), createdGoe(period), createdLt(period))
+                        billClubIdEq(clubId), attributedGoe(period), attributedLoe(period))
                 .groupBy(feeBill.clubId)
                 .fetch().stream()
                 .collect(Collectors.toMap(row -> row.get(feeBill.clubId),
@@ -120,7 +121,7 @@ public class AdminFeeAuditQueryRepository {
         return queryFactory
                 .select(feeBill.clubId, unpaidMembers)
                 .from(feeBill)
-                .where(unpaidRemainder(), createdGoe(period), createdLt(period))
+                .where(unpaidRemainder(), attributedGoe(period), attributedLoe(period))
                 .groupBy(feeBill.clubId)
                 .fetch().stream()
                 .collect(Collectors.toMap(row -> row.get(feeBill.clubId), row -> row.get(unpaidMembers)));
@@ -178,7 +179,7 @@ public class AdminFeeAuditQueryRepository {
                         remainderCount(feeBill.dueDate.lt(today)),
                         statusCount(FeeStatus.CANCELLED)))
                 .from(feeBill)
-                .where(feeBill.clubId.eq(clubId), createdGoe(period), createdLt(period))
+                .where(feeBill.clubId.eq(clubId), attributedGoe(period), attributedLoe(period))
                 .fetchOne();
         // 청구가 0건이면 집계 함수가 null 행을 반환할 수 있어 0 으로 정규화한다.
         return projection != null ? projection : new AdminFeeKpiProjection(0L, 0L, 0L, 0L, 0L);
@@ -188,26 +189,27 @@ public class AdminFeeAuditQueryRepository {
      * 콘솔 청구 검색(스펙 §7.5). {@code today} 는 KST 오늘이며 서비스가 넘긴다 —
      * 필터의 연체 판정과 행의 {@code overdue} 플래그가 같은 식·같은 기준일을 쓰게 하기 위한 것이다.
      *
-     * <p>회원 이름·학번은 club_member(club_id + user_id) → user 로 LEFT JOIN 해 얻고, 정책명도 LEFT JOIN 이다
-     * — 탈퇴 회원·삭제 정책의 청구도 이름만 null 인 채로 행은 남긴다(감사 대상에서 사라지면 안 된다).
+     * <p>이름·학번은 부원 행을 거치지 않고 청구의 userId 로 바로 붙인다 — 동아리를 나간 부원도 이름이 나오고 검색에 걸린다.
+     * 부원 행·계정·정책은 모두 LEFT JOIN 이라, 탈퇴한 계정·삭제 정책의 청구도 이름만 null 인 채로 행은 남긴다
+     * (감사 대상에서 사라지면 안 된다).
      */
     public Page<AdminFeeBillRow> searchBillsForAdmin(Long clubId, AdminFeeBillFilter filter, String q,
                                                      AdminFeePeriod period, LocalDate today,
                                                      AdminFeeBillSort sort, Pageable pageable) {
         BooleanExpression[] conditions = {
                 feeBill.clubId.eq(clubId), filterCondition(filter, today), billSearchCondition(q),
-                createdGoe(period), createdLt(period)};
+                attributedGoe(period), attributedLoe(period)};
         List<AdminFeeBillRow> content = queryFactory
                 .select(Projections.constructor(AdminFeeBillRow.class,
                         feeBill.id, feeBill.userId, user.name, user.studentId,
                         clubMember.generation, feePolicy.name, feeBill.billingPeriod,
                         feeBill.amount, payment.amount.sumAggregate().coalesce(0L), feeBill.status,
                         overdueFlag(today),
-                        feeBill.createdAt, feeBill.dueDate, payment.paidAt.max()))
+                        feeBill.createdAt, feeBill.dueDate, payment.paidAt.max(), formerMemberFlag()))
                 .from(feeBill)
                 .leftJoin(clubMember).on(clubMember.club.id.eq(feeBill.clubId),
                         clubMember.user.id.eq(feeBill.userId), clubMember.deletedAt.isNull())
-                .leftJoin(clubMember.user, user)
+                .leftJoin(user).on(user.id.eq(feeBill.userId), user.deletedAt.isNull())
                 .leftJoin(feePolicy).on(feePolicy.id.eq(feeBill.feePolicyId))
                 // 활성 납부만 붙여 청구 그레인으로 접는다 — 조인 뒤 GROUP BY 로 합치므로 납부가 여러 건이어도
                 // 청구 행이 늘지 않는다. GROUP BY 는 조인한 테이블의 PK 만 나열하면 된다(Postgres 함수 종속성).
@@ -223,9 +225,7 @@ public class AdminFeeAuditQueryRepository {
         Long total = queryFactory
                 .select(feeBill.count())
                 .from(feeBill)
-                .leftJoin(clubMember).on(clubMember.club.id.eq(feeBill.clubId),
-                        clubMember.user.id.eq(feeBill.userId), clubMember.deletedAt.isNull())
-                .leftJoin(clubMember.user, user)
+                .leftJoin(user).on(user.id.eq(feeBill.userId), user.deletedAt.isNull())
                 .where(conditions)
                 .fetchOne();
 
@@ -247,12 +247,12 @@ public class AdminFeeAuditQueryRepository {
                         payment.amount, payment.method, payment.paidAt,
                         payment.bankTransactionId, bankTransaction.matchStatus,
                         bankTransaction.counterparty, recordedByUser.name, payment.status,
-                        voidedByUser.name, payment.voidedAt, payment.voidReason))
+                        voidedByUser.name, payment.voidedAt, payment.voidReason, formerMemberFlag()))
                 .from(payment)
                 .join(feeBill).on(feeBill.id.eq(payment.feeBillId), feeBill.clubId.eq(clubId))
                 .leftJoin(clubMember).on(clubMember.club.id.eq(feeBill.clubId),
                         clubMember.user.id.eq(feeBill.userId), clubMember.deletedAt.isNull())
-                .leftJoin(clubMember.user, user)
+                .leftJoin(user).on(user.id.eq(feeBill.userId), user.deletedAt.isNull())
                 .leftJoin(bankTransaction).on(bankTransaction.id.eq(payment.bankTransactionId))
                 .leftJoin(recordedByUser).on(recordedByUser.id.eq(payment.recordedBy))
                 .leftJoin(voidedByUser).on(voidedByUser.id.eq(payment.voidedBy))
@@ -291,8 +291,8 @@ public class AdminFeeAuditQueryRepository {
                 // ON 절은 where 와 달리 null 술어를 받지 않으므로 and 로 잇는다(기간 미지정이면 null 이 무시된다).
                 .leftJoin(feeBill).on(feeBill.feePolicyId.eq(feePolicy.id)
                         .and(feeBill.status.ne(FeeStatus.CANCELLED))
-                        .and(createdGoe(period))
-                        .and(createdLt(period)))
+                        .and(attributedGoe(period))
+                        .and(attributedLoe(period)))
                 .where(feePolicy.clubId.eq(clubId))
                 .groupBy(feePolicy.id)
                 .orderBy(feePolicy.id.desc())
@@ -396,6 +396,14 @@ public class AdminFeeAuditQueryRepository {
         return new CaseBuilder().when(overdueCondition(today)).then(true).otherwise(false);
     }
 
+    /**
+     * 지금 이 동아리 부원이 아니면 true. 옛 탈퇴자는 계정만 지워지고 부원 행이 남아 있을 수 있어,
+     * 계정이 없으면 부원 행과 무관하게 나간 부원으로 본다(운영진 청구 목록과 같은 뜻).
+     */
+    private BooleanExpression formerMemberFlag() {
+        return new CaseBuilder().when(clubMember.id.isNull().or(user.id.isNull())).then(true).otherwise(false);
+    }
+
     private BooleanExpression overdueCondition(LocalDate today) {
         return unpaidRemainder().and(feeBill.dueDate.lt(today));
     }
@@ -447,6 +455,16 @@ public class AdminFeeAuditQueryRepository {
         return clubId == null ? null : clubMember.club.id.eq(clubId);
     }
 
+    /** 청구를 세는 화면(목록·현황·상세·정책·청구 탭)은 모두 이 귀속일 조건을 쓴다 — 하나라도 다르면 같은 기간의 숫자가 갈라진다. */
+    private BooleanExpression attributedGoe(AdminFeePeriod period) {
+        return FeeBillAttribution.onOrAfter(feeBill, period.dateFrom());
+    }
+
+    private BooleanExpression attributedLoe(AdminFeePeriod period) {
+        return FeeBillAttribution.onOrBefore(feeBill, period.dateTo());
+    }
+
+    /** 발행 시각 조건 — "그 기간에 발행했는가"를 묻는 이상징후 전용이다. */
     private BooleanExpression createdGoe(AdminFeePeriod period) {
         return period.createdFrom() == null ? null : feeBill.createdAt.goe(period.createdFrom());
     }
@@ -486,7 +504,7 @@ public class AdminFeeAuditQueryRepository {
         return status == null ? null : payment.status.eq(status);
     }
 
-    /** 납부 기간 경계는 절대시각으로 적재된 paid_at 기준이다(발행일 기준인 청구와 컬럼이 다르다). */
+    /** 납부 기간 경계는 절대시각으로 적재된 paid_at 기준이다(청구 기간 시작일로 세는 청구와 기준이 다르다). */
     private BooleanExpression paidGoe(AdminFeePeriod period) {
         return period.paidFrom() == null ? null : payment.paidAt.goe(period.paidFrom());
     }

@@ -18,12 +18,12 @@ export function AdminClubJoinCodesPage({ clubId, highlightJoinCodeId }: Props) {
         <div className="flex flex-wrap items-center gap-3">
           <Link
             href={`/admin/clubs/${clubId}`}
-            className="inline-flex items-center gap-1 text-[13px] text-charcoal-2 hover:text-ink"
+            className="inline-flex items-center gap-1 text-[13px] text-charcoal-2 hover:text-ink max-md:hidden"
           >
             <ArrowLeft size={14} aria-hidden />
             동아리 상세
           </Link>
-          <h1 className="text-[22px] font-bold text-ink">가입 링크</h1>
+          <h1 className="text-[22px] font-bold text-ink max-md:sr-only">가입 링크</h1>
           <span className="text-[13px] text-charcoal-3">(동아리 ID: {clubId})</span>
         </div>
         <p className="mt-2 text-[13px] text-charcoal-2">

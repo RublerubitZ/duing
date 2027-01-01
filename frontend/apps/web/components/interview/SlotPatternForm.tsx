@@ -58,45 +58,45 @@ export function SlotPatternForm({ onGenerate, isPending = false }: Props) {
 
   return (
     <form onSubmit={handleSubmit} className="space-y-3">
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        <label className="block text-sm">
-          <span className="block text-xs text-charcoal-3">시작 날짜</span>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+        <label className="block text-sm max-md:col-span-2">
+          <span className="block text-xs text-charcoal-3 max-md:text-[13px] max-md:text-charcoal-2">시작 날짜</span>
           <input
             type="date"
             value={date}
             onChange={(event) => setDate(event.target.value)}
             required
             aria-label="시작 날짜"
-            className="mt-1 w-full rounded-md border border-field px-2 py-1 text-sm focus:border-ink focus:outline-none focus:ring-[3px] focus:ring-ink/15"
+            className="mt-1 w-full rounded-md border border-field px-2 py-1 text-sm max-md:min-h-11 max-md:px-3 focus:border-ink focus:outline-none focus:ring-[3px] focus:ring-ink/15"
           />
         </label>
 
         <label className="block text-sm">
-          <span className="block text-xs text-charcoal-3">시작 시각</span>
+          <span className="block text-xs text-charcoal-3 max-md:text-[13px] max-md:text-charcoal-2">시작 시각</span>
           <input
             type="time"
             value={startTime}
             onChange={(event) => setStartTime(event.target.value)}
             required
             aria-label="시작 시각"
-            className="mt-1 w-full rounded-md border border-field px-2 py-1 text-sm focus:border-ink focus:outline-none focus:ring-[3px] focus:ring-ink/15"
+            className="mt-1 w-full rounded-md border border-field px-2 py-1 text-sm max-md:min-h-11 max-md:px-3 focus:border-ink focus:outline-none focus:ring-[3px] focus:ring-ink/15"
           />
         </label>
 
         <label className="block text-sm">
-          <span className="block text-xs text-charcoal-3">종료 시각</span>
+          <span className="block text-xs text-charcoal-3 max-md:text-[13px] max-md:text-charcoal-2">종료 시각</span>
           <input
             type="time"
             value={endTime}
             onChange={(event) => setEndTime(event.target.value)}
             required
             aria-label="종료 시각"
-            className="mt-1 w-full rounded-md border border-field px-2 py-1 text-sm focus:border-ink focus:outline-none focus:ring-[3px] focus:ring-ink/15"
+            className="mt-1 w-full rounded-md border border-field px-2 py-1 text-sm max-md:min-h-11 max-md:px-3 focus:border-ink focus:outline-none focus:ring-[3px] focus:ring-ink/15"
           />
         </label>
 
         <label className="block text-sm">
-          <span className="block text-xs text-charcoal-3">면접 시간 (분)</span>
+          <span className="block text-xs text-charcoal-3 max-md:text-[13px] max-md:text-charcoal-2">면접 시간 (분)</span>
           <input
             type="number"
             min={5}
@@ -104,12 +104,12 @@ export function SlotPatternForm({ onGenerate, isPending = false }: Props) {
             value={durationMinutes}
             onChange={(event) => setDurationMinutes(readNumberInput(event, 30))}
             aria-label="면접 시간 (분)"
-            className="mt-1 w-full rounded-md border border-field px-2 py-1 text-sm focus:border-ink focus:outline-none focus:ring-[3px] focus:ring-ink/15"
+            className="mt-1 w-full rounded-md border border-field px-2 py-1 text-sm max-md:min-h-11 max-md:px-3 focus:border-ink focus:outline-none focus:ring-[3px] focus:ring-ink/15"
           />
         </label>
 
         <label className="block text-sm">
-          <span className="block text-xs text-charcoal-3">슬롯당 정원</span>
+          <span className="block text-xs text-charcoal-3 max-md:text-[13px] max-md:text-charcoal-2">슬롯당 정원</span>
           <input
             type="number"
             min={1}
@@ -118,7 +118,7 @@ export function SlotPatternForm({ onGenerate, isPending = false }: Props) {
             onChange={(event) => setCapacity(readNumberInput(event, 1))}
             required
             aria-label="정원"
-            className="mt-1 w-full rounded-md border border-field px-2 py-1 text-sm focus:border-ink focus:outline-none focus:ring-[3px] focus:ring-ink/15"
+            className="mt-1 w-full rounded-md border border-field px-2 py-1 text-sm max-md:min-h-11 max-md:px-3 focus:border-ink focus:outline-none focus:ring-[3px] focus:ring-ink/15"
           />
         </label>
       </div>
@@ -135,7 +135,7 @@ export function SlotPatternForm({ onGenerate, isPending = false }: Props) {
       <button
         type="submit"
         disabled={isPending}
-        className="inline-flex items-center gap-1.5 rounded-md bg-ink px-4 py-2 text-sm font-medium text-white hover:bg-ink-deep disabled:cursor-not-allowed disabled:opacity-50"
+        className="inline-flex items-center gap-1.5 rounded-md bg-ink px-4 py-2 text-sm font-medium text-white hover:bg-ink-deep disabled:cursor-not-allowed disabled:opacity-50 max-md:min-h-11 max-md:w-full max-md:justify-center"
       >
         {isPending && <ButtonSpinner />}슬롯 생성
       </button>

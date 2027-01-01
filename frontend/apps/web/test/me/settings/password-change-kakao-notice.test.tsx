@@ -48,6 +48,7 @@ afterEach(() => {
 function serveKakaoLink(linked: boolean) {
   const statusRequests = { count: 0 };
   server.use(
+    http.get(`${BASE}/users/me`, () => HttpResponse.json({ ok: true, data: MEMBER, message: null })),
     http.get(`${BASE}/users/me/kakao-link`, () => {
       statusRequests.count += 1;
       return HttpResponse.json({

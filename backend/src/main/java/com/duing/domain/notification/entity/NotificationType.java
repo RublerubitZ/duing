@@ -33,5 +33,10 @@ public enum NotificationType {
      */
     CLUB_REGISTRATION_RECEIVED,
     CLUB_REGISTRATION_APPROVED,
-    CLUB_REGISTRATION_REJECTED
+    CLUB_REGISTRATION_REJECTED,
+    /**
+     * 지원 결과가 정해짐(지원자) — 합격·불합격은 알림에 적지 않는다.
+     * 위와 같은 이유로 두 릴리스로 나눈다: 이 릴리스는 상수만 더하고(쓰는 코드 없음), 이 릴리스가 운영에 나간 뒤에 쓰기 시작한다.
+     */
+    APPLICATION_RESULT
 }

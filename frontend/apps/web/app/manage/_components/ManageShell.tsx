@@ -7,16 +7,21 @@ import { usePathname } from 'next/navigation';
 import { CircleHelp, LogOut, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import type { ManagedClub } from '@duing/types';
 import { useLogout, useManagedClubsQuery, useMeQuery } from '@duing/hooks';
+import { NotificationBell } from '@/app/_components/NotificationBell';
 import { useToast } from '@/app/_components/toast/ToastProvider';
 import { logoutBlockedMessageOf } from '@/app/_lib/authBoot';
 import { skipNextOverlayReclaim } from '@/app/_lib/backDismiss';
 import { cn } from '@/app/_lib/cn';
+import { deferKakaoLogoutNotice } from '@/app/_lib/kakaoLogoutNotice';
 import { clearOperatorLocalState } from '@/app/_lib/operatorLocalState';
+import { useLogoutConfirm } from '@/app/_lib/useLogoutConfirm';
+import { skipNextUnloadWarning } from '@/app/_lib/useUnsavedChangesGuard';
 import { BrandMark } from '@/components/duing/BrandMark';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { LAST_CLUB_STORAGE_KEY } from '../_lib/lastClubStorage';
 import { ClubSwitcher } from './ClubSwitcher';
 import { ManageGuard } from './ManageGuard';
+import { ManageMobileHeader } from './ManageMobileHeader';
 import { ManageNav } from './ManageNav';
 
 type ManageShellProps = {
@@ -31,7 +36,7 @@ const COLLAPSED_STORAGE_KEY = 'duing:manage:sidebar-collapsed';
 const SIDEBAR_SURFACE_CLASS = 'bg-gradient-to-b from-console to-console-deep';
 
 // 사이드바 내용(로고·클럽 전환·내비·푸터) — 데스크탑 aside 와 모바일 Sheet 드로어가 공유한다.
-// 접기 토글은 데스크탑 전용(onToggleCollapse 미전달 시 숨김), 드로어는 항상 펼침 구성.
+// 알림·접기 토글은 데스크탑 전용(onToggleCollapse 미전달 시 숨김 — 모바일은 헤더가 알림을 맡는다), 드로어는 항상 펼침 구성.
 function ManageSidebarContent({
   managedClubs,
   currentClubId,
@@ -47,7 +52,7 @@ function ManageSidebarContent({
 }) {
   return (
     <>
-      {/* 상단 행 — 로고(홈 링크)와 접기 토글. 아래 클럽 전환 블록과 클릭 영역을 분리한다. */}
+      {/* 상단 행 — 로고(홈 링크)와 알림·접기 토글. 아래 클럽 전환 블록과 클릭 영역을 분리한다. */}
       <div
         className={cn(
           'flex shrink-0 items-center pb-1.5 pt-4',
@@ -63,20 +68,24 @@ function ManageSidebarContent({
           <BrandMark size={collapsed ? 19 : 21} light />
         </Link>
         {onToggleCollapse && (
-          <button
-            type="button"
-            onClick={onToggleCollapse}
-            aria-label={collapsed ? '사이드바 펼치기' : '사이드바 접기'}
-            aria-pressed={collapsed}
-            title={collapsed ? '사이드바 펼치기' : '사이드바 접기'}
-            className={cn(
-              'grid h-8 w-8 shrink-0 place-items-center rounded-[10px] border border-white/15 bg-white/5 text-white/80',
-              'outline-none hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-sage',
-              'motion-safe:transition-colors',
-            )}
-          >
-            {collapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
-          </button>
+          // 알림(40px)이 접기 버튼(32px)보다 커서, 펼친 줄은 음수 여백으로 높이를 접기 버튼에 맞춘다.
+          <div className={cn('flex items-center', collapsed ? 'flex-col gap-2' : '-my-1 gap-1')}>
+            <NotificationBell onDark />
+            <button
+              type="button"
+              onClick={onToggleCollapse}
+              aria-label={collapsed ? '사이드바 펼치기' : '사이드바 접기'}
+              aria-pressed={collapsed}
+              title={collapsed ? '사이드바 펼치기' : '사이드바 접기'}
+              className={cn(
+                'grid h-8 w-8 shrink-0 place-items-center rounded-[10px] border border-white/15 bg-white/5 text-white/80',
+                'outline-none hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-sage',
+                'motion-safe:transition-colors',
+              )}
+            >
+              {collapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
+            </button>
+          </div>
         )}
       </div>
 
@@ -104,18 +113,22 @@ function ManageSidebarFooter({ collapsed }: { collapsed: boolean }) {
   const logout = useLogout();
   const { addToast } = useToast();
   const [loggingOut, setLoggingOut] = useState(false);
+  const { confirmBeforeLogout, logoutDialog } = useLogoutConfirm(me?.id);
 
   const handleLogout = async () => {
+    if (!(await confirmBeforeLogout())) return;
     setLoggingOut(true);
     try {
       await logout();
       clearOperatorLocalState();
+      deferKakaoLogoutNotice();
       // 문서 하드 이동 — 라우터 캐시에 남은 인증 트리(/me·/manage, staleTimes.dynamic 180초)를 버리고
       // 메모리 상태를 통째로 비운다(공용 단말). router.replace 는 캐시를 남겨 로그아웃 직후 MY 탭이
       // 미들웨어 대신 옛 셸을 재생했다(#1225 의 반대 방향).
       // 하드 이동은 응답이 커밋될 때까지 문서가 살아 있다 — 그 사이 확인 모달·드로어가 닫히며 내보내는 회수
       // back() 이 진행 중인 이동을 취소할 수 있으므로(#855 실측 경합), 다음 닫힘 1회의 회수를 건너뛴다.
       skipNextOverlayReclaim();
+      skipNextUnloadWarning();
       window.location.replace('/');
     } catch (logoutError) {
       // 다른 탭의 로그인 상태 바뀜으로 막혔으면 네트워크가 아니라 누를 때의 상태(로그아웃됨·못 함)를 보인다(오프라인·타임아웃은 아래 문구 그대로).
@@ -185,6 +198,7 @@ function ManageSidebarFooter({ collapsed }: { collapsed: boolean }) {
       >
         <LogOut size={17} />
       </button>
+      {logoutDialog}
     </div>
   );
 }
@@ -236,7 +250,7 @@ export function ManageShell({ currentClubId, children }: ManageShellProps) {
     }
   };
 
-  const currentClubName = managedClubs?.find((club) => club.clubId === currentClubId)?.clubName;
+  const currentClub = managedClubs?.find((club) => club.clubId === currentClubId);
 
   return (
     <ManageGuard
@@ -266,36 +280,12 @@ export function ManageShell({ currentClubId, children }: ManageShellProps) {
         </aside>
 
         {/* overflow-y-auto 금지 — min-h-dvh 윈도우 스크롤 레이아웃에서 스크롤 없는 컨테이너가
-            sticky 기준만 가로채 하위 sticky(미리보기·모바일 상단바)를 죽인다 */}
+            sticky 기준만 가로채 하위 sticky(미리보기·모바일 헤더)를 죽인다 */}
         <main className="min-w-0 flex-1 bg-cream">
-          {/* 모바일 상단바 — 햄버거로 드로어 열기 */}
-          <div className="sticky top-0 z-30 flex items-center gap-3 bg-console px-4 py-2.5 md:hidden">
-            <button
-              type="button"
-              onClick={() => setDrawerOpen(true)}
-              aria-label="메뉴 열기"
-              className="-ml-1 rounded-md p-1 text-cream"
-            >
-              <svg
-                width="22"
-                height="22"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                aria-hidden
-              >
-                <path d="M4 7h16M4 12h16M4 17h16" />
-              </svg>
-            </button>
-            <div className="min-w-0 leading-tight">
-              <div className="text-xs text-cream/65">운영진 콘솔</div>
-              <div className="truncate text-[14px] font-semibold text-cream">{currentClubName ?? 'Du·ing'}</div>
-            </div>
-          </div>
+          {currentClub && <ManageMobileHeader club={currentClub} onOpenMenu={() => setDrawerOpen(true)} />}
 
-          {children}
+          {/* 모바일에서만 각 화면의 위 여백을 헤더에 맞춰 줄인다. 인쇄에는 걸지 않는다(영수증). */}
+          <div className="max-md:[@media_screen]:[&>:first-child]:pt-5">{children}</div>
         </main>
       </div>
 
@@ -312,11 +302,11 @@ export function ManageShell({ currentClubId, children }: ManageShellProps) {
           <div
             className="contents"
             onClick={(event) => {
-              const anchor =
-                event.target instanceof HTMLElement ? event.target.closest('a') : null;
+              // 아이콘(svg)을 정확히 눌러도 닫히도록 Element 로 본다 — SVGElement 는 HTMLElement 가 아니다.
+              const anchor = event.target instanceof Element ? event.target.closest('a') : null;
               if (anchor) {
                 // 링크 이동과 겹치는 닫힘 — 뒤로가기 흡수 엔트리 회수를 건너뛰어 이동이 삼켜지지 않게 한다.
-                // 수정자 키 클릭·target=_blank(도움말)은 이 탭에 이동이 없으므로 평소처럼 회수한다.
+                // 수정자 키 클릭·target=_blank(도움말·공지·일정)은 이 탭에 이동이 없으므로 평소처럼 회수한다.
                 const opensNewTab =
                   event.metaKey || event.ctrlKey || event.shiftKey || event.altKey ||
                   (anchor.target !== '' && anchor.target !== '_self');

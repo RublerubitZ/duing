@@ -67,10 +67,10 @@ describe('ManageNav — 지원자/통계 컨텍스트 활성화', () => {
     render(<ManageNav currentClubId={CLUB_ID} />);
 
     expect(screen.queryByRole('link', { name: '통계' })).not.toBeInTheDocument();
-    expect(screen.getAllByText('모집을 먼저 선택하세요')).toHaveLength(1);
+    expect(screen.getAllByText('모집을 먼저 선택하세요')).toHaveLength(2);
   });
 
-  it('모집 목록 화면에서는 지원자가 클럽 진입 라우트로, 통계만 비활성 안내로 표시된다', () => {
+  it('모집 목록 화면에서는 지원자가 클럽 진입 라우트로, 면접·통계만 비활성 안내로 표시된다', () => {
     mockUsePathname.mockReturnValue(`/manage/clubs/${CLUB_ID}/recruitments`);
     render(<ManageNav currentClubId={CLUB_ID} />);
 
@@ -78,8 +78,9 @@ describe('ManageNav — 지원자/통계 컨텍스트 활성화', () => {
       'href',
       `/manage/clubs/${CLUB_ID}/applicants`,
     );
+    expect(screen.queryByRole('link', { name: '면접' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: '통계' })).not.toBeInTheDocument();
-    expect(screen.getAllByText('모집을 먼저 선택하세요')).toHaveLength(1);
+    expect(screen.getAllByText('모집을 먼저 선택하세요')).toHaveLength(2);
   });
 
   it('신규 작성(/recruitments/new)은 모집 컨텍스트로 보지 않는다', () => {
@@ -138,13 +139,14 @@ describe('ManageNav — 외부 폼 모집 동선 차단', () => {
     mockUsePathname.mockReturnValue(`/manage/clubs/${CLUB_ID}/recruitments/${RECRUITMENT_ID}`);
   });
 
-  it('외부 폼 모집이면 지원자·통계를 링크 대신 사용하지 않는다는 안내로 바꾼다', () => {
+  it('외부 폼 모집이면 지원자·면접·통계를 링크 대신 사용하지 않는다는 안내로 바꾼다', () => {
     mockRecruitmentDetail.mockReturnValue({ data: { applicationMode: 'EXTERNAL' } });
     render(<ManageNav currentClubId={CLUB_ID} />);
 
     expect(screen.queryByRole('link', { name: '지원자' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: '통계' })).not.toBeInTheDocument();
-    expect(screen.getAllByText('외부 폼 모집은 사용하지 않아요')).toHaveLength(2);
+    expect(screen.queryByRole('link', { name: '면접' })).not.toBeInTheDocument();
+    expect(screen.getAllByText('외부 폼 모집은 사용하지 않아요')).toHaveLength(3);
   });
 
   it('자체 폼 모집이면 지원자·통계 링크를 그대로 둔다', () => {
@@ -163,6 +165,72 @@ describe('ManageNav — 외부 폼 모집 동선 차단', () => {
     expect(screen.getByRole('link', { name: '지원자' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '통계' })).toBeInTheDocument();
     expect(screen.queryByText('외부 폼 모집은 사용하지 않아요')).not.toBeInTheDocument();
+  });
+});
+
+describe('ManageNav — 면접', () => {
+  const RECRUITMENT_PATH = `/manage/clubs/${CLUB_ID}/recruitments/${RECRUITMENT_ID}`;
+
+  it.each([
+    ['면접을 쓰는 모집', { applicationMode: 'SELF', useInterview: true }],
+    ['아직 모르는 모집(fail-open)', undefined],
+  ])('보고 있는 모집이 %s이면 그 모집의 면접으로 간다', (_label, recruitment) => {
+    mockUsePathname.mockReturnValue(RECRUITMENT_PATH);
+    mockRecruitmentDetail.mockReturnValue({ data: recruitment });
+    render(<ManageNav currentClubId={CLUB_ID} />);
+    expect(screen.getByRole('link', { name: '면접' })).toHaveAttribute('href', `${RECRUITMENT_PATH}/interview`);
+  });
+
+  it('보고 있는 모집이 면접을 쓰지 않으면 이유를 알리고, 통계는 그대로 연다', () => {
+    mockUsePathname.mockReturnValue(RECRUITMENT_PATH);
+    mockRecruitmentDetail.mockReturnValue({ data: { applicationMode: 'SELF', useInterview: false } });
+    // 진행 중인 다른 모집이 면접을 써도 보고 있는 모집이 먼저다.
+    mockClubRecruitments.mockReturnValue({
+      data: [{ id: 99, status: 'OPEN', applicationMode: 'SELF', useInterview: true }],
+    });
+    render(<ManageNav currentClubId={CLUB_ID} />);
+    expect(screen.queryByRole('link', { name: '면접' })).not.toBeInTheDocument();
+    expect(screen.getByText('면접을 쓰지 않는 모집이에요')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '통계' })).toBeInTheDocument();
+  });
+
+  it.each([
+    [true, `${RECRUITMENT_PATH}/interview`],
+    [false, null],
+  ])('모집을 보고 있지 않으면 진행 중 모집을 따른다 — 면접 사용 %s', (useInterview, href) => {
+    mockUsePathname.mockReturnValue(`/manage/clubs/${CLUB_ID}`);
+    mockClubRecruitments.mockReturnValue({
+      data: [{ id: RECRUITMENT_ID, status: 'OPEN', applicationMode: 'SELF', useInterview }],
+    });
+    render(<ManageNav currentClubId={CLUB_ID} />);
+    const interviewLink = screen.queryByRole('link', { name: '면접' });
+    if (href === null) expect(interviewLink).not.toBeInTheDocument();
+    else expect(interviewLink).toHaveAttribute('href', href);
+  });
+
+  it('면접 화면에서는 모집 관리 대신 면접이 켜진다', () => {
+    mockUsePathname.mockReturnValue(`${RECRUITMENT_PATH}/interview/rounds/3`);
+    render(<ManageNav currentClubId={CLUB_ID} />);
+    expect(screen.getByRole('link', { name: '면접' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('link', { name: '모집 관리' })).not.toHaveAttribute('aria-current');
+  });
+});
+
+describe('ManageNav — 가입 요청·공지·일정', () => {
+  it('가입 요청 화면에서는 부원 관리 대신 가입 요청이 켜진다', () => {
+    mockUsePathname.mockReturnValue(`/manage/clubs/${CLUB_ID}/members/requests`);
+    render(<ManageNav currentClubId={CLUB_ID} />);
+    expect(screen.getByRole('link', { name: '가입 요청' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('link', { name: '부원 관리' })).not.toHaveAttribute('aria-current');
+  });
+
+  it.each([false, true])('공지·일정은 콘솔 밖 화면이라 새 창으로 열고 이름에도 알린다(접힘 %s)', (collapsed) => {
+    mockUsePathname.mockReturnValue(`/manage/clubs/${CLUB_ID}`);
+    render(<ManageNav currentClubId={CLUB_ID} collapsed={collapsed} />);
+    const notices = screen.getByRole('link', { name: /^공지·일정\s*\(새 창\)$/ });
+    expect(notices).toHaveAttribute('href', `/clubs/${CLUB_ID}/member/notices`);
+    expect(notices).toHaveAttribute('target', '_blank');
+    expect(notices).toHaveAttribute('rel', 'noopener noreferrer');
   });
 });
 

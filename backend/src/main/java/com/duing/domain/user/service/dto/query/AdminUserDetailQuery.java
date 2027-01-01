@@ -25,6 +25,7 @@ public record AdminUserDetailQuery(
         String maskedPhone,
         boolean phoneVerified,
         LocalDateTime phoneVerifiedAt,
+        boolean kakaoLinked,
         UserStatus status,
         LocalDateTime createdAt,
         LocalDateTime lastLoginAt,

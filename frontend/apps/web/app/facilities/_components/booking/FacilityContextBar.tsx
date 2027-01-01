@@ -45,7 +45,7 @@ export function FacilityContextBar({ facilities, selectedId, onSelect, onGoHome 
           <button
             type="button"
             aria-label={`시설 선택 — 현재 ${selected?.roomName ?? '시설'}`}
-            className="flex min-w-0 items-center gap-2 rounded-xl border-[1.5px] border-ink bg-paper px-3 py-2 text-left motion-safe:transition-colors hover:bg-cream/60"
+            className="tap-44 flex min-w-0 items-center gap-2 rounded-xl border-[1.5px] border-ink bg-paper px-3 py-2 text-left motion-safe:transition-colors hover:bg-cream/60"
           >
             <SelectedIcon aria-hidden className="h-4 w-4 shrink-0 text-ink" />
             <span className="min-w-0">
@@ -88,7 +88,7 @@ export function FacilityContextBar({ facilities, selectedId, onSelect, onGoHome 
       <button
         type="button"
         onClick={onGoHome}
-        className="inline-flex shrink-0 items-center rounded-full border border-dashed border-line bg-paper px-3 py-1.5 text-xs text-charcoal-3 hover:border-sage"
+        className="tap-44 inline-flex shrink-0 items-center rounded-full border border-dashed border-line bg-paper px-3 py-1.5 text-xs text-charcoal-3 hover:border-sage"
       >
         전체 보기
       </button>

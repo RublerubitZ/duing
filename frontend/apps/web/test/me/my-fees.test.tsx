@@ -2,7 +2,6 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-import { ApiError } from '@duing/api';
 import type { FeeAccount, MyFee } from '@duing/types';
 
 const mockUseMyFeesQuery = vi.fn();
@@ -57,11 +56,7 @@ const buildAccount = (over: Partial<FeeAccount> = {}): FeeAccount => ({
 });
 
 // 미등록(404) 기본 상태 — 대부분의 기존 테스트는 계좌 안내를 검증하지 않으므로 빈 상태로 둔다.
-const notFoundAccount = {
-  data: undefined,
-  isLoading: false,
-  error: new ApiError(404, '회비 계좌가 없습니다.'),
-};
+const notFoundAccount = { data: null, isLoading: false, error: null };
 
 describe('MyFeeList', () => {
   beforeEach(() => {
@@ -262,7 +257,17 @@ describe('MyFeeList', () => {
     expect(screen.getByRole('button', { name: '계좌번호 복사' })).toBeInTheDocument();
   });
 
-  it('계좌가 미등록(404)이면 에러 없이 옅은 안내만 표시한다', () => {
+  it('계좌를 불러오지 못했으면(탈퇴한 동아리 등) 없다고 단정하지 않는다', () => {
+    mockUseMyFeesQuery.mockReturnValue({ data: [buildFee({ clubId: 10 })], isLoading: false });
+    mockUseMyClubsQuery.mockReturnValue({ data: [buildClub(10, '두잉 코딩')] });
+    mockUseMemberFeeAccountQuery.mockReturnValue({ data: undefined, isLoading: false, error: new Error('권한이 없습니다.') });
+    render(<MyFeeList />);
+
+    expect(screen.getByText('납부 계좌를 불러오지 못했어요. 동아리 운영진에게 확인해 주세요.')).toBeInTheDocument();
+    expect(screen.queryByText(/아직 납부 계좌가 없어요/)).not.toBeInTheDocument();
+  });
+
+  it('계좌가 미등록(null)이면 에러 없이 옅은 안내만 표시한다', () => {
     mockUseMyFeesQuery.mockReturnValue({ data: [buildFee({ clubId: 10 })], isLoading: false });
     mockUseMyClubsQuery.mockReturnValue({ data: [buildClub(10, '두잉 코딩')] });
     mockUseMemberFeeAccountQuery.mockReturnValue(notFoundAccount);

@@ -18,7 +18,12 @@ public record FeeBillResponse(
         // 표기 축 — 조회 시점 기준 파생. status 는 저장 원본(레코드 보존용).
         FeeStatus displayStatus,
         Long paidAmount,
-        Long remainingAmount
+        Long remainingAmount,
+        // 계정을 탈퇴한 사람이면 이름·학번 둘 다 null.
+        String memberName,
+        String memberStudentId,
+        // 지금 이 동아리 부원이 아니면 true.
+        boolean formerMember
 ) {
     public static FeeBillResponse from(FeeBillQuery query) {
         return new FeeBillResponse(
@@ -34,6 +39,9 @@ public record FeeBillResponse(
                 query.status(),
                 query.displayStatus(),
                 query.paidAmount(),
-                query.remainingAmount());
+                query.remainingAmount(),
+                query.memberName(),
+                query.memberStudentId(),
+                query.formerMember());
     }
 }

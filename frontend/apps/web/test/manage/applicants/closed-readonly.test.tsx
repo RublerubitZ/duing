@@ -11,7 +11,7 @@ import type { ApplicationStatus, RecruitmentStatus } from '@duing/types';
 
 // 스펙 §6 — 마감(raw CLOSED) 모집은 최종 결과 확정만 허용되는 아카이브다.
 // 게이트는 raw status 단일식이라 "마감일은 지났지만 수동 마감 전(OPEN)" 모집은 심사 중이므로 전 기능을 유지하고,
-// status 를 아직 못 받은 창(로딩·조회 실패)에서는 fail-open — 진짜 방어선은 BE 409(RECRUITMENT_CLOSED).
+// 모집을 아직 못 받은 창(로딩·조회 실패)에서는 상태를 바꾸는 화면을 그리지 않는다 — 면접을 쓰는 모집인지도 몰라 틀린 버튼이 나온다.
 
 vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(),
@@ -61,7 +61,7 @@ function recruitmentHandler(status: RecruitmentStatus, useInterview = false) {
   );
 }
 
-/** 모집 상세 조회가 실패해 status 를 확인하지 못하는 창 — fail-open 이 유지되어야 한다. */
+/** 모집 상세 조회가 실패해 면접 사용 여부와 status 를 확인하지 못하는 창. */
 const recruitmentErrorHandler = http.get(`*/recruitments/${RECRUITMENT_ID}`, () =>
   HttpResponse.json({ ok: false, message: '일시적인 오류', data: null }, { status: 500 }),
 );
@@ -246,7 +246,8 @@ describe('지원자 상세 — 마감 모집 — 최종 결과 확정만', () =>
     expect(screen.getByText('열심히 하겠습니다')).toBeInTheDocument();
   });
 
-  it('모집 status 를 확인하기 전에는 액션을 유지한다 (fail-open)', async () => {
+  // 예전에는 액션을 유지했다(fail-open) — 면접을 쓰는 모집이 쓰지 않는 모집처럼 그려진 채 되돌릴 수 없는 불합격이 통과했다.
+  it('모집을 받지 못하면 상태 변경·평가 액션 대신 실패를 알린다 — 면접을 쓰는지, 마감됐는지 모른다', async () => {
     server.use(recruitmentErrorHandler, applicantDetailHandler(true), neighborsHandler);
 
     renderWithProviders(
@@ -257,12 +258,9 @@ describe('지원자 상세 — 마감 모집 — 최종 결과 확정만', () =>
       />,
     );
 
-    const statusBar = await screen.findByRole('region', { name: '상태 변경 액션' });
-    expect(within(statusBar).getByRole('button', { name: '보류로' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '삭제' })).toBeInTheDocument();
-    expect(
-      screen.queryByText(/최종 결과만 확정할 수 있습니다/),
-    ).not.toBeInTheDocument();
+    const retryButton = await screen.findByRole('button', { name: '다시 시도', description: '모집 정보를 불러오지 못했어요.' });
+    expect(screen.getAllByRole('button')).toEqual([retryButton]);
+    expect(screen.queryByRole('region', { name: '상태 변경 액션' })).not.toBeInTheDocument();
   });
 
   // 면접 관리로 가는 링크는 조회 성격이라 마감 후에도 남는다 (스펙 §6).

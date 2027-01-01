@@ -14,9 +14,11 @@ import com.duing.global.auth.UserPrincipal;
 import com.duing.global.response.ApiResponse;
 import com.duing.global.response.PageResponse;
 import jakarta.validation.Valid;
+import java.time.LocalDate;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -55,11 +57,15 @@ public class LeaderFeeBillController implements LeaderFeeBillApi {
             @RequestParam(required = false) String billingPeriod,
             @RequestParam(required = false) FeeStatus status,
             @RequestParam(required = false) Long userId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(defaultValue = "false") boolean unpaidOnly,
             Pageable pageable,
             @AuthenticationPrincipal UserPrincipal currentUser
     ) {
         Page<FeeBillResponse> bills = feeBillService.getBills(
-                clubId, currentUser.id(), new BillSearchQuery(billingPeriod, status, userId), pageable);
+                clubId, currentUser.id(),
+                new BillSearchQuery(billingPeriod, status, userId, from, to, unpaidOnly), pageable);
         return ResponseEntity.ok(ApiResponse.success(PageResponse.from(bills)));
     }
 

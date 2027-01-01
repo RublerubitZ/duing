@@ -1,6 +1,6 @@
 'use client';
 
-import { use, useState } from 'react';
+import { use, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   useRecruitmentDetailQuery,
@@ -11,7 +11,9 @@ import {
   useStopRecruitmentIntakeMutation,
 } from '@duing/hooks';
 import { ConfirmDialog } from '@/app/_components/ConfirmDialog';
+import { ListLoadError } from '@/app/_components/ListLoadError';
 import { useGuardedRouter } from '@/app/_lib/useGuardedRouter';
+import { useLoadFailure } from '@/app/_lib/useLoadFailure';
 import { toRoute } from '../../../../../_lib/route';
 import {
   displayStatusLabel,
@@ -52,9 +54,10 @@ export default function RecruitmentDetailPage({
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
 
-  const { data: recruitment, isLoading } = useRecruitmentDetailQuery(
-    isNaN(recruitmentId) ? undefined : recruitmentId,
-  );
+  const recruitmentQuery = useRecruitmentDetailQuery(isNaN(recruitmentId) ? undefined : recruitmentId);
+  const recruitment = recruitmentQuery.data;
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const loadFailure = useLoadFailure(recruitmentQuery, headingRef);
   // 마감 경로(#1583)는 운영진 전용 목록에서 찾는다 — 마감된 모집일 때만 묻는다. 실패(운영 중단 403 등)면 문구만 뺀다.
   const closedViaQuery = useClubRecruitmentClosedViaQuery(
     recruitment?.status === 'CLOSED' && !isNaN(clubId) ? clubId : undefined,
@@ -67,7 +70,16 @@ export default function RecruitmentDetailPage({
   const statsSummaryQuery = useRecruitmentStatsSummaryQuery(isNaN(recruitmentId) ? undefined : recruitmentId);
   const { data: statsSummary, isPending: isStatsSummaryPending } = statsSummaryQuery;
 
-  if (isLoading || !recruitment) {
+  if (loadFailure.isShown) {
+    return (
+      <div className="mx-auto max-w-2xl px-6 py-10">
+        <h1 className="sr-only">모집 상세</h1>
+        <ListLoadError message="모집 정보를 불러오지 못했어요." onRetry={loadFailure.retry} isRetrying={loadFailure.isRetrying} />
+      </div>
+    );
+  }
+
+  if (!recruitment) {
     return <LoadingGate label="모집 정보 불러오는 중" />;
   }
 
@@ -165,7 +177,7 @@ export default function RecruitmentDetailPage({
       {/* 헤더 */}
       <div className="mb-6 flex items-start justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold text-ink-deep">{recruitment.title}</h1>
+          <h1 ref={headingRef} tabIndex={-1} className="text-xl font-bold text-ink-deep outline-none">{recruitment.title}</h1>
           {/* 외부 폼 모집은 지원서·면접 없이 코드로 회원을 등록한다 — 화면 첫 줄에서 모드를 알린다(§5). */}
           {isExternal && (
             <div className="mt-1.5 flex flex-wrap items-center gap-1.5">

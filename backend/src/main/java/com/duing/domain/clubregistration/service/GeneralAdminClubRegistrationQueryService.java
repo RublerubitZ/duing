@@ -87,6 +87,7 @@ public class GeneralAdminClubRegistrationQueryService implements AdminClubRegist
                 registration.isBylawsCoversMembership(),
                 registration.isBylawsCoversOfficers(),
                 registration.isBylawsCoversFinance(),
+                registration.isSensitiveConsent(),
                 ClubRegistrationRequirementPolicy.evaluate(registration, details),
                 registration.getConsentedAt(),
                 registration.getReviewedAt(),

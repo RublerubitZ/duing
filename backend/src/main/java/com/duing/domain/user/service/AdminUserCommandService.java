@@ -11,7 +11,8 @@ public interface AdminUserCommandService {
 
     /**
      * 회원의 전역 역할(ADMIN·STUDENT)을 바꾼다. 역할 관리자만 호출할 수 있고(아니면 AccessDeniedException),
-     * 바뀌면 대상의 토큰·세션을 모두 무효화해 재로그인시킨다. 현재 역할과 같으면 아무것도 하지 않는다.
+     * 바뀌면 대상의 토큰·세션을 모두 무효화해 재로그인시킨다. 관리자로 지정하면 카카오 로그인 연결도 해제한다.
+     * 현재 역할과 같으면 아무것도 하지 않는다.
      */
     void changeRole(ChangeUserRoleCommand changeRoleCommand);
 

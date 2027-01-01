@@ -17,6 +17,8 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { cn } from '@/app/_lib/cn';
+import { DoubleTapGuard } from '@/app/_lib/doubleTapGuard';
+import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
 
 const CAPTION_MAX = 200;
 
@@ -47,6 +49,7 @@ export function ActivityPhotoCard({
   promoteDisabled = false,
   alreadyFeatured = false,
 }: Props) {
+  const isBelowMd = useIsBelowMd();
   const promoteButtonDisabled = promoteDisabled || alreadyFeatured;
   const promoteTitle = alreadyFeatured
     ? '이미 대표 활동으로 사용 중인 사진이에요.'
@@ -107,76 +110,91 @@ export function ActivityPhotoCard({
     }
   }
 
-  return (
-    <div ref={setNodeRef} style={style} className="group relative">
-      <ImageWithFallback
-        src={photo.storageKey}
-        alt={photo.caption ?? ''}
-        className="aspect-square w-full rounded-[12px] border border-line"
-        emptyMessage="사진 없음"
-        errorMessage="불러올 수 없습니다"
-        draggable={false}
-      />
-
+  const promoteButton = (
+    <>
       <button
         type="button"
-        {...attributes}
-        {...listeners}
-        aria-label="드래그하여 순서 변경"
-        className={cn(
-          'absolute right-2 top-2 grid h-7 w-7 cursor-grab touch-none place-items-center rounded-md bg-ink/60 text-white active:cursor-grabbing',
-          OVERLAY_VISIBILITY,
-        )}
+        onClick={() => onPromote(photo)}
+        disabled={promoteButtonDisabled}
+        title={promoteTitle}
+        aria-describedby={promoteButtonDisabled ? promoteReasonId : undefined}
+        className={
+          isBelowMd
+            ? 'btn btn-secondary btn-sm mt-2 min-h-11 w-full'
+            : 'flex flex-1 items-center justify-center gap-1 rounded-md px-1.5 py-1 text-[11.5px] font-semibold text-white hover:bg-white/15 disabled:opacity-40'
+        }
       >
-        <GripVertical size={15} />
+        <Star size={13} aria-hidden />
+        대표로 지정
       </button>
+      {promoteButtonDisabled && (
+        <span id={promoteReasonId} className="sr-only">
+          {promoteTitle}
+        </span>
+      )}
+    </>
+  );
 
-      <div
-        className={cn(
-          'absolute inset-x-2 bottom-2 flex items-center gap-1 rounded-lg bg-ink/60 p-1',
-          OVERLAY_VISIBILITY,
-        )}
-      >
+  return (
+    <div ref={setNodeRef} style={style}>
+      <div className="group relative">
+        <ImageWithFallback
+          src={photo.storageKey}
+          alt={photo.caption ?? ''}
+          className="aspect-square w-full rounded-[12px] border border-line"
+          emptyMessage="사진 없음"
+          errorMessage="불러올 수 없습니다"
+          draggable={false}
+        />
+
         <button
           type="button"
-          onClick={() => onPromote(photo)}
-          disabled={promoteButtonDisabled}
-          title={promoteTitle}
-          aria-describedby={promoteButtonDisabled ? promoteReasonId : undefined}
-          className="flex flex-1 items-center justify-center gap-1 rounded-md px-1.5 py-1 text-[11.5px] font-semibold text-white hover:bg-white/15 disabled:opacity-40"
+          {...attributes}
+          {...listeners}
+          aria-label="드래그하여 순서 변경"
+          className={cn(
+            'absolute right-2 top-2 grid h-7 w-7 cursor-grab touch-none place-items-center rounded-md bg-ink/60 text-white active:cursor-grabbing max-md:h-11 max-md:w-11',
+            OVERLAY_VISIBILITY,
+          )}
         >
-          <Star size={13} aria-hidden />
-          대표로 지정
+          <GripVertical className="h-[15px] w-[15px] max-md:h-5 max-md:w-5" />
         </button>
-        {promoteButtonDisabled && (
-          <span id={promoteReasonId} className="sr-only">
-            {promoteTitle}
-          </span>
-        )}
-        <button
-          type="button"
-          onClick={() => {
-            setCaptionDraft(photo.caption ?? '');
-            setCaptionError(null);
-            setCaptionOpen(true);
-          }}
-          aria-label="캡션 편집"
-          className="grid h-7 w-7 place-items-center rounded-md text-white hover:bg-white/15"
+
+        <div
+          className={cn(
+            'absolute inset-x-2 bottom-2 flex items-center gap-1 rounded-lg bg-ink/60 p-1 max-md:left-auto max-md:p-0',
+            OVERLAY_VISIBILITY,
+          )}
         >
-          <Pencil size={13} aria-hidden />
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            setDeleteError(null);
-            setConfirmOpen(true);
-          }}
-          aria-label="사진 삭제"
-          className="grid h-7 w-7 place-items-center rounded-md text-white hover:bg-danger"
-        >
-          <Trash2 size={13} aria-hidden />
-        </button>
+          {!isBelowMd && promoteButton}
+          <button
+            type="button"
+            onClick={() => {
+              setCaptionDraft(photo.caption ?? '');
+              setCaptionError(null);
+              setCaptionOpen(true);
+            }}
+            aria-label="캡션 편집"
+            className="grid h-7 w-7 place-items-center rounded-md text-white hover:bg-white/15 max-md:h-11 max-md:w-11"
+          >
+            <Pencil className="h-[13px] w-[13px] max-md:h-[18px] max-md:w-[18px]" aria-hidden />
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setDeleteError(null);
+              setConfirmOpen(true);
+            }}
+            aria-label="사진 삭제"
+            className="grid h-7 w-7 place-items-center rounded-md text-white hover:bg-danger max-md:h-11 max-md:w-11"
+          >
+            <Trash2 className="h-[13px] w-[13px] max-md:h-[18px] max-md:w-[18px]" aria-hidden />
+          </button>
+        </div>
       </div>
+
+      {/* 좁은 두 칸에서는 사진 위에 세 버튼이 들어가지 않는다 — 글자가 있는 버튼만 사진 아래로 내린다. */}
+      {isBelowMd && promoteButton}
 
       <Dialog
         open={captionOpen}
@@ -184,10 +202,11 @@ export function ActivityPhotoCard({
           if (!next && !updatePhoto.isPending) closeCaption();
         }}
       >
-        <DialogContent busy={updatePhoto.isPending} className="max-w-sm">
+        <DialogContent busy={updatePhoto.isPending} className="max-w-sm max-md:w-[calc(100%-2rem)]">
+          <DoubleTapGuard />
           <DialogHeader>
             <DialogTitle>캡션 편집</DialogTitle>
-            <DialogDescription>사진 설명을 입력해요. 비워서 저장하면 캡션이 지워져요.</DialogDescription>
+            <DialogDescription className="max-md:text-[13px]">사진 설명을 입력해요. 비워서 저장하면 캡션이 지워져요.</DialogDescription>
           </DialogHeader>
           <input
             aria-label="캡션"
@@ -195,18 +214,18 @@ export function ActivityPhotoCard({
             maxLength={CAPTION_MAX}
             onChange={(event) => setCaptionDraft(event.target.value)}
             placeholder="사진 설명(선택)"
-            className="w-full rounded-md border border-field px-2.5 py-1.5 text-[13px] focus:border-ink focus:ring-[3px] focus:ring-ink/15 focus:outline-none"
+            className="w-full rounded-md border border-field px-2.5 py-1.5 text-[13px] max-md:min-h-11 focus:border-ink focus:ring-[3px] focus:ring-ink/15 focus:outline-none"
           />
-          <p className="text-right text-[11px] text-charcoal-3">
+          <p className="text-right text-[11px] text-charcoal-3 max-md:text-[13px]">
             {captionDraft.length}/{CAPTION_MAX}
           </p>
-          {captionError && <p role="alert" className="text-[12px] text-coral-deep">{captionError}</p>}
+          {captionError && <p role="alert" className="text-[12px] text-coral-deep max-md:text-[13px]">{captionError}</p>}
           <DialogFooter>
             <button
               type="button"
               onClick={closeCaption}
               disabled={updatePhoto.isPending}
-              className="btn btn-ghost btn-sm"
+              className="btn btn-ghost btn-sm max-md:min-h-11"
             >
               취소
             </button>
@@ -214,7 +233,7 @@ export function ActivityPhotoCard({
               type="button"
               onClick={saveCaption}
               disabled={updatePhoto.isPending}
-              className="btn btn-primary btn-sm disabled:opacity-50"
+              className="btn btn-primary btn-sm disabled:opacity-50 max-md:min-h-11"
             >
               저장
             </button>
@@ -235,7 +254,9 @@ export function ActivityPhotoCard({
           setConfirmOpen(false);
           setDeleteError(null);
         }}
-      />
+      >
+        <DoubleTapGuard />
+      </ConfirmDialog>
     </div>
   );
 }

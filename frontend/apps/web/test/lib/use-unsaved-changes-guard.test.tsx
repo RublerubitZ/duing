@@ -9,12 +9,22 @@ vi.mock('@/app/_lib/useGuardedRouter', () => ({
 
 import { OfflineNavigationGuard } from '@/app/_components/OfflineNavigationGuard';
 import { ToastProvider } from '@/app/_components/toast/ToastProvider';
-import { clearNavigationPending, isNavigationPending, markNavigationPending } from '@/app/_lib/backDismiss';
+import {
+  clearNavigationPending,
+  hasPendingSelfTraversal,
+  isNavigationPending,
+  markNavigationPending,
+} from '@/app/_lib/backDismiss';
 import { toRoute } from '@/app/_lib/route';
-import { requestGuardedNavigation, useUnsavedChangesGuard } from '@/app/_lib/useUnsavedChangesGuard';
+import {
+  confirmUnsavedBeforeLogout,
+  requestGuardedNavigation,
+  skipNextUnloadWarning,
+  useUnsavedChangesGuard,
+} from '@/app/_lib/useUnsavedChangesGuard';
 
-function Probe({ dirty, guardBack = false }: { dirty: boolean; guardBack?: boolean }) {
-  const { leaveDialog } = useUnsavedChangesGuard(dirty, { guardBack });
+function Probe({ dirty, guardBack = false, logoutOnly = false }: { dirty: boolean; guardBack?: boolean; logoutOnly?: boolean }) {
+  const { leaveDialog } = useUnsavedChangesGuard(dirty, { guardBack, logoutOnly });
   return (
     <div>
       <a href="/manage/clubs/1">대시보드</a>
@@ -114,6 +124,107 @@ describe('useUnsavedChangesGuard', () => {
     act(() => clearNavigationPending());
     await user.click(screen.getByRole('link', { name: '대시보드' }));
     expect(screen.getByRole('dialog', { name: '저장하지 않은 변경이 있어요' })).toBeInTheDocument();
+  });
+
+  it('로그아웃 전 확인 — 저장하지 않은 입력이 없으면 묻지 않고 바로 진행한다', async () => {
+    render(<Probe dirty={false} />);
+    await expect(confirmUnsavedBeforeLogout()).resolves.toBe(true);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['로그아웃', true],
+    ['계속 쓰기', false],
+  ])('로그아웃 전 확인 — 입력이 있으면 창을 열고 [%s]의 답을 돌려준다', async (buttonName, confirmed) => {
+    const user = userEvent.setup();
+    render(<Probe dirty />);
+    const answer = confirmUnsavedBeforeLogout();
+    const dialog = await screen.findByRole('dialog', { name: '저장하지 않은 변경이 있어요' });
+    expect(dialog).toHaveTextContent('지금 로그아웃하면 입력한 내용이 사라져요.');
+    await user.click(screen.getByRole('button', { name: buttonName }));
+    await expect(answer).resolves.toBe(confirmed);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it('로그아웃 답은 확인 창의 히스토리 엔트리를 다 거둔 뒤에 온다 — 먼저 오면 뒤늦은 back() 이 홈 이동을 되돌린다', async () => {
+    const user = userEvent.setup();
+    render(<Probe dirty />);
+    const answer = confirmUnsavedBeforeLogout().then(() => ({
+      entryLeft: hasOverlayMarker(),
+      reclaiming: hasPendingSelfTraversal(),
+    }));
+    await screen.findByRole('dialog', { name: '저장하지 않은 변경이 있어요' });
+    expect(hasOverlayMarker()).toBe(true);
+    await user.click(screen.getByRole('button', { name: '로그아웃' }));
+    await expect(answer).resolves.toEqual({ entryLeft: false, reclaiming: false });
+  });
+
+  it('나가기로 보낸 이동이 로딩 중이면 로그아웃을 다시 묻지 않는다 — 이미 버리기로 한 입력이다', async () => {
+    onTestFinished(() => clearNavigationPending());
+    push.mockImplementation(() => markNavigationPending());
+    const user = userEvent.setup();
+    render(<Probe dirty />);
+    await user.click(screen.getByRole('link', { name: '대시보드' }));
+    await user.click(screen.getByRole('button', { name: '나가기' }));
+    await expect(confirmUnsavedBeforeLogout()).resolves.toBe(true);
+    // 다른 화면의 임시저장은 버리기로 한 적이 없다 — 그것은 묻는다.
+    await expect(confirmUnsavedBeforeLogout((settle) => settle(false))).resolves.toBe(false);
+  });
+
+  it.each([
+    ['일반 폼', false],
+    ['새 모집 작성(logoutOnly) — 다른 동아리의 임시저장일 수 있다', true],
+  ])('쓰던 입력과 임시저장이 함께 있으면 창 하나로 둘 다 사라진다고 묻는다 — %s', async (_label, logoutOnly) => {
+    const askDraft = vi.fn();
+    const user = userEvent.setup();
+    render(<Probe dirty logoutOnly={logoutOnly} />);
+    const answer = confirmUnsavedBeforeLogout(askDraft);
+    expect(await screen.findByRole('dialog')).toHaveTextContent('지금 로그아웃하면 입력한 내용과 임시저장한 모집 글이 사라져요.');
+    await user.click(screen.getByRole('button', { name: '로그아웃' }));
+    await expect(answer).resolves.toBe(true);
+    expect(askDraft).not.toHaveBeenCalled();
+  });
+
+  it('logoutOnly 는 새로고침·링크는 그대로 보내고 로그아웃만 묻는다', async () => {
+    const user = userEvent.setup();
+    render(<Probe dirty logoutOnly />);
+    const unloadEvent = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(unloadEvent);
+    expect(unloadEvent.defaultPrevented).toBe(false);
+    expect(requestGuardedNavigation(toRoute('/manage/clubs/2'))).toBe(false);
+
+    const answer = confirmUnsavedBeforeLogout();
+    await user.click(await screen.findByRole('button', { name: '계속 쓰기' }));
+    await expect(answer).resolves.toBe(false);
+  });
+
+  it('로그아웃을 마치고 떠날 때는 브라우저가 다시 묻지 않는다 — 한 번만 건너뛴다', () => {
+    render(<Probe dirty />);
+    const dispatchUnload = () => {
+      const unloadEvent = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(unloadEvent);
+      return unloadEvent.defaultPrevented;
+    };
+    skipNextUnloadWarning();
+    expect(dispatchUnload()).toBe(false);
+    expect(dispatchUnload()).toBe(true);
+  });
+
+  it('한 화면에 더러운 가드가 둘이어도 로그아웃을 마치고 떠날 때 다시 묻지 않는다', () => {
+    render(
+      <>
+        <Probe dirty />
+        <Probe dirty />
+      </>,
+    );
+    skipNextUnloadWarning();
+    const leaving = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(leaving);
+    expect(leaving.defaultPrevented).toBe(false);
+    const next = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(next);
+    expect(next.defaultPrevented).toBe(true);
   });
 
   it('dirty 면 beforeunload 를 막는다', () => {

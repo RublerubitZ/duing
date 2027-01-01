@@ -171,7 +171,8 @@ export function useCancelInterviewRoundMutation(recruitmentId: number, roundId: 
 
 /**
  * 슬롯 일괄 생성 (BE#4)
- * 성공 → detail(roundId) invalidate + 재초대가 있으면(reinvitedMemberCount > 0) 모든 모집의 list
+ * 성공·실패 → detail(roundId) invalidate(이미 있는 시간이라 거절됐거나 응답만 잃었으면 목록이 낡았다)
+ * 성공 → 재초대가 있으면(reinvitedMemberCount > 0) 모든 모집의 list
  * (슬롯 목록 + 멤버 reinvitedMemberCount 반영)
  */
 export function useCreateRoundSlotsMutation(roundId: number) {
@@ -180,10 +181,10 @@ export function useCreateRoundSlotsMutation(roundId: number) {
   return useMutation({
     mutationFn: (payload: CreateRoundSlotsPayload) =>
       client.interviewRounds.createSlots(roundId, payload),
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: interviewRoundKeys.detail(roundId) });
+    },
     onSuccess: (slotsResult) => {
-      queryClient.invalidateQueries({
-        queryKey: interviewRoundKeys.detail(roundId),
-      });
       // 목록의 응답 수는 재초대로만 바뀐다(늘 걸면 목록을 보는 마법사 3단계가 헛되이 다시 받는다) — 모집 id 를 몰라 접두로 건다.
       if (slotsResult.reinvitedMemberCount > 0) {
         queryClient.invalidateQueries({ queryKey: interviewRoundKeys.listAll() });

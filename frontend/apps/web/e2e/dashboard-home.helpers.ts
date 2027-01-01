@@ -171,6 +171,13 @@ export function todayLabel(): string {
   );
 }
 
+/** 이번 학기 시작일(KST, yyyy-MM-dd) — 1학기 3/1, 2학기 9/1. 앱의 학기 도우미를 부르지 않는 까닭은 todayLabel 과 같다. */
+export function semesterStartDate(): string {
+  const [year = 0, month = 0] = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(new Date()).split('-').map(Number);
+  if (month >= 3 && month <= 8) return `${year}-03-01`;
+  return `${month >= 9 ? year : year - 1}-09-01`;
+}
+
 export const won = (amount: number): string => `${amount.toLocaleString('ko-KR')}원`;
 
 /** 실서버 API 요청만 쌓는다 — 앱 서버로 가는 RSC 요청은 화면 주소의 쿼리를 그대로 달고 가서 세지 않는다. */

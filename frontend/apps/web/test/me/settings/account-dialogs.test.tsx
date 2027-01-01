@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeAll, afterAll, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeAll, beforeEach, afterAll, afterEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -13,6 +13,8 @@ import { ToastProvider } from '@/app/_components/toast/ToastProvider';
 import { ProfileEditDialog } from '@/app/_components/ProfileEditDialog';
 import { PasswordChangeDialog } from '@/app/me/settings/_components/PasswordChangeDialog';
 import { WithdrawAccountDialog } from '@/app/me/settings/_components/WithdrawAccountDialog';
+
+import { describeUnsavedClose, discardConfirm, settleHistory } from '../../shared/describeUnsavedClose';
 
 const replaceSpy = vi.fn();
 vi.mock('next/navigation', () => ({
@@ -382,7 +384,17 @@ describe('PasswordChangeDialog', () => {
 });
 
 describe('WithdrawAccountDialog', () => {
-  it('탈퇴에 성공하면 세션을 정리하고 홈으로 보낸다', async () => {
+  const operatorKeys = ['duing:manage:last-club', 'duing:recruitment-draft:7:1'];
+  const remainingOperatorKeys = () =>
+    operatorKeys.filter((operatorKey) => window.localStorage.getItem(operatorKey) !== null);
+  beforeEach(() => {
+    for (const operatorKey of operatorKeys) window.localStorage.setItem(operatorKey, '1');
+  });
+  afterEach(() => {
+    for (const operatorKey of operatorKeys) window.localStorage.removeItem(operatorKey);
+  });
+
+  it('탈퇴에 성공하면 세션과 운영진의 모집 임시저장·마지막 동아리를 정리하고 홈으로 보낸다', async () => {
     server.use(http.delete(`${BASE}/users/me`, ok204));
     useAuthStore.setState({ status: 'authenticated' });
     const user = userEvent.setup();
@@ -392,6 +404,7 @@ describe('WithdrawAccountDialog', () => {
 
     await waitFor(() => expect(replaceSpy).toHaveBeenCalledWith('/'));
     expect(useAuthStore.getState().status).toBe('unauthenticated');
+    expect(remainingOperatorKeys()).toEqual([]);
   });
 
   it('저장소 정리가 실패해도 안내 토스트를 띄우고 홈으로 보낸다', async () => {
@@ -408,7 +421,7 @@ describe('WithdrawAccountDialog', () => {
     expect(useAuthStore.getState().status).toBe('unauthenticated');
   });
 
-  it('회장이라 탈퇴할 수 없으면(409) 사유를 보여주고 이동하지 않는다', async () => {
+  it('회장이라 탈퇴할 수 없으면(409) 사유를 보여주고 이동하지 않으며 모집 임시저장도 남긴다', async () => {
     server.use(
       http.delete(`${BASE}/users/me`, () =>
         HttpResponse.json(
@@ -425,6 +438,7 @@ describe('WithdrawAccountDialog', () => {
     expect(await screen.findByText(/회장직을 인계/)).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent(/회장직을 인계/);
     expect(replaceSpy).not.toHaveBeenCalled();
+    expect(remainingOperatorKeys()).toEqual(operatorKeys);
   });
 
   it('탈퇴 요청이 진행 중이면 보조기술에 "회원 탈퇴 중" 상태를 알린다', async () => {
@@ -500,5 +514,103 @@ describe('ProfileEditDialog 저장 콜백', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('전공 학과는 50자 이하여야 합니다.');
     expect(onSaved).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
+  });
+});
+
+describe('프로필 수정 창 — 고친 내용이 있을 때의 닫기', () => {
+  const profile = {
+    currentName: '홍길동',
+    currentGrade: 'JUNIOR',
+    currentCollege: 'IT_ENGINEERING',
+    currentMajor: '컴퓨터정보공학부',
+  } as const;
+  const inApp = (ui: React.ReactElement) => (
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <ApiClientProvider client={apiClient}>
+        <ToastProvider>{ui}</ToastProvider>
+      </ApiClientProvider>
+    </QueryClientProvider>
+  );
+
+  describeUnsavedClose({
+    renderWindow: ({ onClose }) => inApp(<ProfileEditDialog open onClose={onClose} {...profile} />),
+    inputName: '전공',
+    closeButtonName: '취소',
+    seed: '컴퓨터정보공학부',
+    submit: async (user) => {
+      server.use(http.patch(`${BASE}/users/me`, ok204));
+      await user.click(screen.getByRole('button', { name: '저장' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    },
+    startSaving: async (user) => {
+      server.use(http.patch(`${BASE}/users/me`, () => delay('infinite')));
+      await user.click(screen.getByRole('button', { name: '저장' }));
+      await waitFor(() => expect(screen.getByRole('button', { name: '취소' })).toBeDisabled());
+    },
+  });
+
+  it('이름·학년·단과대학도 바꾸면 묻고, 되돌리면 묻지 않는다', async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    renderWithProviders(<ProfileEditDialog open onClose={onClose} {...profile} />);
+    const steps: [() => Promise<unknown>, () => Promise<unknown>][] = [
+      [
+        () => user.type(screen.getByLabelText('이름'), '님'),
+        () => user.type(screen.getByLabelText('이름'), '{Backspace}'),
+      ],
+      [
+        () => user.selectOptions(screen.getByLabelText('학년'), '4학년'),
+        () => user.selectOptions(screen.getByLabelText('학년'), '3학년'),
+      ],
+      [
+        () => user.selectOptions(screen.getByLabelText('단과대학'), 'NURSING'),
+        () => user.selectOptions(screen.getByLabelText('단과대학'), 'IT_ENGINEERING'),
+      ],
+    ];
+    for (const [edit, revert] of steps) {
+      await edit();
+      await user.keyboard('{Escape}');
+      expect(discardConfirm()).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: '계속 쓰기' }));
+      await revert();
+    }
+    await user.keyboard('{Escape}');
+    expect(discardConfirm()).not.toBeInTheDocument();
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  // 설정 화면·정보 확인 팝업은 이 창을 닫힌 채로 늘 그려 둔다. 화면이 그려진 뒤에야 주소가 바뀌는 이동(Next 라우터)도 있다.
+  it('닫힌 채 다른 주소에서 처음 그려졌어도 열어서 고치면 묻고, 닫은 뒤에는 경고도 기록도 남지 않는다', async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    const unloadWarned = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+    const view = (open: boolean) => inApp(<ProfileEditDialog open={open} onClose={onClose} {...profile} />);
+    window.history.replaceState({}, '', '/me');
+    // 로그인 정보가 늦게 와 닫힌 동안 값이 바뀐다 — 고친 것이 아니다.
+    const { rerender } = render(
+      inApp(<ProfileEditDialog open={false} onClose={onClose} currentName="" currentGrade="FRESHMAN" />),
+    );
+    rerender(view(false));
+    expect(unloadWarned()).toBe(false);
+    window.history.replaceState({}, '', '/me/settings');
+
+    rerender(view(true));
+    await user.type(screen.getByLabelText('전공'), ' 야간');
+    expect(unloadWarned()).toBe(true);
+    await user.keyboard('{Escape}');
+    expect(discardConfirm()).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '닫기' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    rerender(view(false));
+    await settleHistory();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(unloadWarned()).toBe(false);
+    expect(window.history.state?.__overlayId).toBeUndefined();
+
+    rerender(view(true));
+    expect(screen.getByLabelText('전공')).toHaveValue('컴퓨터정보공학부');
+    await user.keyboard('{Escape}');
+    expect(discardConfirm()).not.toBeInTheDocument();
+    expect(onClose).toHaveBeenCalledTimes(2);
   });
 });

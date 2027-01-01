@@ -5,7 +5,7 @@ import type { JoinRequestSummary } from '@duing/types';
 import { formatDateKst } from '@duing/hooks';
 import { cn } from '@/app/_lib/cn';
 
-type JoinRequestTableProps = {
+export type JoinRequestTableProps = {
   requests: JoinRequestSummary[];
   // 선택·일괄 승인은 대기 중일 때만 의미가 있다 — 처리된 요청은 읽기 전용 목록으로 렌더한다.
   selectable: boolean;

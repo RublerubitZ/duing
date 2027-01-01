@@ -28,7 +28,7 @@ export function AdminPromotionEditPage() {
 
   if (detailQuery.isLoading) {
     return (
-      <main className="max-w-[760px] mx-auto px-6 py-10">
+      <main className="max-w-[760px] mx-auto px-4 sm:px-6 py-10">
         <LoadingGate label="배너 불러오는 중" />
       </main>
     );
@@ -36,7 +36,7 @@ export function AdminPromotionEditPage() {
 
   if (detailQuery.isError) {
     return (
-      <main className="max-w-[760px] mx-auto px-6 py-10">
+      <main className="max-w-[760px] mx-auto px-4 sm:px-6 py-10">
         <p className="text-coral-deep text-[13px]">배너를 불러오지 못했습니다.</p>
       </main>
     );
@@ -44,7 +44,7 @@ export function AdminPromotionEditPage() {
 
   if (!promotion) {
     return (
-      <main className="max-w-[760px] mx-auto px-6 py-10">
+      <main className="max-w-[760px] mx-auto px-4 sm:px-6 py-10">
         <p className="text-coral-deep text-[13px]">배너를 찾을 수 없습니다.</p>
         <a href="/admin/promotions" className="mt-3 inline-block text-[13px] text-charcoal-2 underline">
           배너 목록으로
@@ -54,8 +54,8 @@ export function AdminPromotionEditPage() {
   }
 
   return (
-    <main className="max-w-[760px] mx-auto px-6 py-10">
-      <header className="mb-6">
+    <main className="max-w-[760px] mx-auto px-4 sm:px-6 py-10">
+      <header className="mb-6 max-md:sr-only">
         <h1 className="text-[20px] font-bold text-ink">배너 수정</h1>
       </header>
       <AdminPromotionForm

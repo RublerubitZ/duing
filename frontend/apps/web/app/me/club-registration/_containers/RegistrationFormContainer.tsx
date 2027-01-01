@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useDeferredValue, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 
 import { ApiError, httpFallbackMessage } from '@duing/api';
@@ -11,7 +11,8 @@ import { useDebouncedValue } from '@/app/_lib/useDebouncedValue';
 import { useHydrated } from '@/app/_lib/useHydrated';
 import { useUnsavedChangesGuard } from '@/app/_lib/useUnsavedChangesGuard';
 import { ArrowLeft } from '@/components/duing/Icon';
-import { ProgressRail } from '@/components/progress/ProgressRail';
+import { ProgressRail, type ProgressRailGuidance } from '@/components/progress/ProgressRail';
+import { ApplicantInfoNotice } from '../_components/ApplicantInfoNotice';
 import { BasicInfoSection } from '../_components/BasicInfoSection';
 import { IntroSection } from '../_components/IntroSection';
 import { RegistrationPreviewCard } from '../_components/RegistrationPreviewCard';
@@ -26,6 +27,7 @@ import {
   isNameTaken,
   lockedApplicantFieldsOf,
   registrationSectionHeadingId,
+  syncApplicantRow,
   toSubmitPayload,
 } from '../_lib/registrationForm';
 import { detailToRegistrationValues, prefillNotice } from '../_lib/registrationPrefill';
@@ -53,6 +55,11 @@ type RegistrationFormProps = {
 
 const NAME_CHECK_DEBOUNCE_MS = 400;
 const SUBMIT_FAILED_MESSAGE = '신청서를 보내지 못했어요. 잠시 후 다시 시도해 주세요.';
+const LOGO_UPLOADING_GUIDANCE: ProgressRailGuidance = {
+  long: '로고를 올리는 중이에요. 다 올라가면 보낼 수 있어요.',
+  short: '로고 올리는 중',
+  tone: 'pending',
+};
 
 function withNameTakenIssue(issues: RegistrationIssues, nameTaken: boolean): RegistrationIssues {
   return nameTaken ? { ...issues, name: issues.name ?? NAME_TAKEN_MESSAGE } : issues;
@@ -74,7 +81,8 @@ function focusSection(sectionId: string) {
 export function RegistrationFormContainer({ onSubmitted, prefill = null, onBack }: Props) {
   // 명단 1행·④ 대표자는 me 로 그린다 — 서버 HTML 은 me 없이 그려지므로 하이드레이션 뒤에만 분기한다(AGENTS.md 하이드레이션).
   const hydrated = useHydrated();
-  const meQuery = useMeQuery();
+  // 새 탭의 설정에서 내 정보를 고치고 돌아오면 다시 받는다.
+  const meQuery = useMeQuery({ refetchOnWindowFocus: 'always' });
   // 데이터가 없을 때만 오류·스켈레톤으로 바꾼다 — 재조회가 실패해도(isError 인데 data 는 남는다) 적던 신청서를 내리지 않는다.
   if (!hydrated || meQuery.data === undefined) {
     if (hydrated && meQuery.isError) {
@@ -104,11 +112,18 @@ function RegistrationForm({ applicant, onSubmitted, prefill, onBack }: Registrat
   );
   // 붙여넣기는 행을 더한 같은 이벤트에서 새 행을 건드림으로 적는다 — 다시 그리기 전이라 지금 값을 ref 로 따라간다.
   const valuesRef = useRef(values);
-  const [lockedApplicantFields] = useState(() => lockedApplicantFieldsOf(applicant));
+  const lockedApplicantFields = useMemo(() => lockedApplicantFieldsOf(applicant), [applicant]);
+  // 설정에서 고친 내 정보를 명단 1행에 옮긴다 — 사용자가 이 화면에서 적은 것이 아니라 이탈 경고(isDirty)는 켜지 않는다.
+  useEffect(() => {
+    valuesRef.current = syncApplicantRow(valuesRef.current, applicant, lockedApplicantFields);
+    setValues(valuesRef.current);
+  }, [applicant, lockedApplicantFields]);
   // 명단 칸은 touchKeyOf 로 행 키 기준으로 적는다.
   const [touchedKeys, setTouchedKeys] = useState<ReadonlySet<string>>(new Set());
   const [submitAttempted, setSubmitAttempted] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
+  // 로고는 다 올라가야 값에 담긴다 — 그 전에 보내면 로고 없이 접수되고, 보낸 뒤에는 고칠 수 없다.
+  const [isLogoUploading, setIsLogoUploading] = useState(false);
   // 확인 창이 열려 있는 동안 보낼 값 — 지금 값으로 검사를 통과한 그 값만 담는다(열림 여부도 이것으로 본다).
   const [confirmedValues, setConfirmedValues] = useState<ClubRegistrationFormValues | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -143,6 +158,8 @@ function RegistrationForm({ applicant, onSubmitted, prefill, onBack }: Registrat
 
   const issues = withNameTakenIssue(schemaIssues, nameTaken);
   const progress = computeRegistrationProgress(issues, submitAttempted, deferredValues.centralClub !== null);
+
+  const isOnlyLogoLeft = isLogoUploading && progress.firstIncompleteSectionId === null;
 
   function errorOf(fieldKey: string): string | undefined {
     // 이름 중복은 입력을 멈춘 뒤 바로 알린다 — 칸을 떠나기 전이라도 다른 이름을 고를 수 있게.
@@ -189,6 +206,10 @@ function RegistrationForm({ applicant, onSubmitted, prefill, onBack }: Registrat
       focusSection(currentProgress.firstIncompleteSectionId);
       return;
     }
+    if (isLogoUploading) {
+      focusSection('intro');
+      return;
+    }
     // 여기까지 왔으면 지금 값의 스키마 검사(safeParse)에 이슈가 없다 — 모든 이슈는 어느 섹션에 속해 미완료로 잡힌다.
     setSubmitError(null);
     setConfirmedValues(values);
@@ -199,7 +220,8 @@ function RegistrationForm({ applicant, onSubmitted, prefill, onBack }: Registrat
     submittingRef.current = true;
     setSubmitError(null);
     try {
-      await submit.mutateAsync(toSubmitPayload(confirmedValues));
+      // 확인 창을 연 뒤 설정에서 내 정보를 고치고 돌아왔을 수 있다 — 보내는 순간의 계정 값으로 1행을 맞춘다.
+      await submit.mutateAsync(toSubmitPayload(syncApplicantRow(confirmedValues, applicant, lockedApplicantFields)));
       setConfirmedValues(null);
       onSubmitted(confirmedValues.name.trim());
     } catch (submitFailure) {
@@ -247,8 +269,9 @@ function RegistrationForm({ applicant, onSubmitted, prefill, onBack }: Registrat
           noValidate
           className="flex min-w-0 flex-col gap-5"
         >
+          <ApplicantInfoNotice applicant={applicant} />
           <BasicInfoSection {...sectionProps} nameCheckState={nameCheckState} />
-          <IntroSection {...sectionProps} />
+          <IntroSection {...sectionProps} onLogoUploadingChange={setIsLogoUploading} />
           <ReviewMaterialsSection
             {...sectionProps}
             issues={issues}
@@ -268,12 +291,12 @@ function RegistrationForm({ applicant, onSubmitted, prefill, onBack }: Registrat
             countSuffix="완료"
             progressLabel="완료한 섹션"
             progressSpeech={progress.speech}
-            guidance={progress.guidance}
+            guidance={isOnlyLogoLeft ? LOGO_UPLOADING_GUIDANCE : progress.guidance}
             blockedMessage={null}
             formId={formId}
             submitLabel="신청서 제출"
             submitDisabled={submit.isPending}
-            submitAriaDisabled={progress.firstIncompleteSectionId !== null}
+            submitAriaDisabled={progress.firstIncompleteSectionId !== null || isLogoUploading}
             isSubmitting={submit.isPending}
             onJumpToItem={focusSection}
           />
@@ -283,7 +306,8 @@ function RegistrationForm({ applicant, onSubmitted, prefill, onBack }: Registrat
       <ConfirmDialog
         open={confirmedValues !== null}
         title="총동연에 신청서를 보낼까요?"
-        description="보낸 뒤에는 심사가 끝날 때까지 내용을 고칠 수 없어요. 결과가 나오기 전에는 언제든 신청을 취소할 수 있어요."
+        // 올리기에 실패한 로고를 모르고 빠뜨리지 않게, 로고가 없으면 먼저 알린다.
+        description={`${values.logoUrl === '' ? '로고 없이 보내요. ' : ''}보낸 뒤에는 심사가 끝날 때까지 내용을 고칠 수 없어요. 결과가 나오기 전에는 언제든 신청을 취소할 수 있어요.`}
         confirmLabel="보내기"
         cancelLabel="더 볼게요"
         confirmVariant="primary"

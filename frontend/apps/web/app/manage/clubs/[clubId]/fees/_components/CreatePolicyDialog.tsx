@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 
@@ -16,17 +16,14 @@ import type {
 } from '@duing/types';
 
 import { cn } from '@/app/_lib/cn';
+import { useFormModalClose } from '@/app/_lib/useFormModalClose';
 import { Field } from '@/app/_components/Field';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from '@/components/ui/dialog';
+import { Dialog } from '@/components/ui/dialog';
 
 import { billingTypeLabel } from '@/app/_lib/feeLabels';
 import { ButtonSpinner } from '@/components/loading/Spinner';
+
+import { FeeDialogContent, FeeDialogFooter } from './FeeDialog';
 
 type CreatePolicyDialogProps = {
   clubId: number;
@@ -85,6 +82,20 @@ export function CreatePolicyDialog({ clubId, policy, onClose }: CreatePolicyDial
   const effectiveTargetType = isEditMode ? policy.targetType : watchedTargetType;
   const showAutoIssue = effectiveBillingType === 'MONTHLY' && effectiveTargetType === 'ALL_MEMBERS';
 
+  // 숫자 칸은 만지면 글자로 바뀐다 — 글자로 맞춰 견줘야 되돌린 값이 처음 값과 같아진다.
+  const fieldsSnapshot = JSON.stringify(
+    watch(['name', 'amount', 'billingType', 'targetType', 'autoIssue', 'issueDay', 'dueDay']).map((value) =>
+      String(value ?? ''),
+    ),
+  );
+  const [initialFieldsSnapshot] = useState(fieldsSnapshot);
+  const { requestClose, closeDialogs } = useFormModalClose({
+    isDirty: fieldsSnapshot !== initialFieldsSnapshot,
+    isSaving: isSubmitting || activeMutation.isPending,
+    onClose,
+    isRadixDialog: true,
+  });
+
   // 제출 동기 가드 — isSubmitting·isPending 은 렌더 값이라 같은 순간 들어온 두 번째 제출(버튼을 거치지 않는 submit)을 못 막는다(#1608).
   const isSubmittingRef = useRef(false);
   const releaseSubmit = () => {
@@ -135,18 +146,14 @@ export function CreatePolicyDialog({ clubId, policy, onClose }: CreatePolicyDial
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open && !isSubmitting && !activeMutation.isPending) onClose();
+        if (!open) requestClose();
       }}
     >
-      <DialogContent busy={isSubmitting || activeMutation.isPending} className="max-w-md">
-        <DialogHeader>
-          <DialogTitle>{isEditMode ? '회비 정책 수정' : '회비 정책 추가'}</DialogTitle>
-          <DialogDescription className="text-sm text-charcoal-2">
-            {isEditMode
-              ? '정책 이름과 금액을 수정할 수 있습니다.'
-              : '회비 정책의 이름·금액·유형을 입력하세요.'}
-          </DialogDescription>
-        </DialogHeader>
+      <FeeDialogContent
+        title={isEditMode ? '회비 정책 수정' : '회비 정책 추가'}
+        description={isEditMode ? '정책 이름과 금액을 수정할 수 있습니다.' : '회비 정책의 이름·금액·유형을 입력하세요.'}
+        busy={isSubmitting || activeMutation.isPending}
+      >
 
         <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
           <Field id="policy-name" label="정책 이름" required error={errors.name?.message}>
@@ -173,6 +180,7 @@ export function CreatePolicyDialog({ clubId, policy, onClose }: CreatePolicyDial
             <input
               id="policy-amount"
               type="number"
+              inputMode="numeric"
               min={1}
               step={1}
               placeholder="10000"
@@ -278,7 +286,7 @@ export function CreatePolicyDialog({ clubId, policy, onClose }: CreatePolicyDial
 
           {showAutoIssue && (
             <div className="rounded-md border border-line p-3">
-              <label className="flex items-center gap-2 text-sm font-semibold text-ink">
+              <label className="flex items-center gap-2 text-sm font-semibold text-ink max-md:-my-2 max-md:min-h-11">
                 <input
                   type="checkbox"
                   {...register('autoIssue')}
@@ -302,6 +310,7 @@ export function CreatePolicyDialog({ clubId, policy, onClose }: CreatePolicyDial
                     <input
                       id="policy-issue-day"
                       type="number"
+                      inputMode="numeric"
                       min={1}
                       max={28}
                       placeholder="5"
@@ -318,6 +327,7 @@ export function CreatePolicyDialog({ clubId, policy, onClose }: CreatePolicyDial
                     <input
                       id="policy-due-day"
                       type="number"
+                      inputMode="numeric"
                       min={1}
                       max={28}
                       placeholder="20"
@@ -339,10 +349,10 @@ export function CreatePolicyDialog({ clubId, policy, onClose }: CreatePolicyDial
             <p role="alert" className="rounded-md bg-coral/5 px-4 py-3 text-sm text-coral-deep">{submitErrorMessage}</p>
           )}
 
-          <div className="flex gap-2 pt-1">
+          <FeeDialogFooter status={activeMutation.isPending ? '회비 정책 저장 중' : null}>
             <button
               type="button"
-              onClick={onClose}
+              onClick={requestClose}
               disabled={isSubmitting || activeMutation.isPending}
               className="flex-1 rounded-md border border-line py-3 text-sm font-semibold text-charcoal-2 transition-colors hover:bg-graysoft disabled:opacity-50"
             >
@@ -360,10 +370,10 @@ export function CreatePolicyDialog({ clubId, policy, onClose }: CreatePolicyDial
               {activeMutation.isPending && <ButtonSpinner />}
               {isEditMode ? '수정' : '추가'}
             </button>
-          </div>
-          <span role="status" className="sr-only">{activeMutation.isPending ? '회비 정책 저장 중' : null}</span>
+          </FeeDialogFooter>
         </form>
-      </DialogContent>
+        {closeDialogs}
+      </FeeDialogContent>
     </Dialog>
   );
 }

@@ -110,6 +110,8 @@ describe('카카오 콜백 페이지', () => {
     expect(useAuthStore.getState().user?.id).toBe(7);
     expect(identifySpy).toHaveBeenCalledWith('7');
     expect(captureSpy).toHaveBeenCalledWith('user_logged_in', { remember_me: true, method: 'kakao' });
+    // 로그아웃할 때 카카오에서도 로그아웃하라고 알리기 위한 표시.
+    expect(window.localStorage.getItem('duing.kakao.used')).toBe('1');
   });
 
   it('갈 곳이 없으면 마이페이지로 이동한다', async () => {

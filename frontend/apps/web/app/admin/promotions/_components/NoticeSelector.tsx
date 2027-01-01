@@ -29,36 +29,40 @@ export function NoticeSelector({ selectedNoticeId, selectedNoticeTitle, onSelect
 
   if (selectedNoticeId !== null) {
     return (
-      <ComboboxSelectedValue
-        primary={selectedNoticeTitle ?? `#${selectedNoticeId}`}
-        secondary={`ID ${selectedNoticeId}`}
-        onClear={onClear}
-      />
+      <div className="max-md:[&_button]:min-h-11 max-md:[&_button]:min-w-11">
+        <ComboboxSelectedValue
+          primary={selectedNoticeTitle ?? `#${selectedNoticeId}`}
+          secondary={`ID ${selectedNoticeId}`}
+          onClear={onClear}
+        />
+      </div>
     );
   }
 
   return (
-    <SearchCombobox
-      query={query}
-      onQueryChange={setQuery}
-      hasQuery={debouncedQuery.length > 0}
-      isLoading={searchQuery.isLoading}
-      isFetching={searchQuery.isFetching}
-      results={searchQuery.data?.content ?? []}
-      getKey={(notice) => notice.id}
-      onSelect={(notice) => {
-        onSelect(notice.id, notice.title);
-        setQuery('');
-      }}
-      renderItem={(notice) => (
-        <>
-          <div className="text-sm font-medium text-charcoal">{notice.title}</div>
-          <div className="text-xs text-charcoal-3">
-            {notice.category} · ID {notice.id}
-          </div>
-        </>
-      )}
-      placeholder="공지 제목으로 검색 (PUBLIC 공지만)"
-    />
+    <div className="max-md:[&_input]:min-h-11">
+      <SearchCombobox
+        query={query}
+        onQueryChange={setQuery}
+        hasQuery={debouncedQuery.length > 0}
+        isLoading={searchQuery.isLoading}
+        isFetching={searchQuery.isFetching}
+        results={searchQuery.data?.content ?? []}
+        getKey={(notice) => notice.id}
+        onSelect={(notice) => {
+          onSelect(notice.id, notice.title);
+          setQuery('');
+        }}
+        renderItem={(notice) => (
+          <>
+            <div className="text-sm font-medium text-charcoal">{notice.title}</div>
+            <div className="text-xs text-charcoal-3">
+              {notice.category} · ID {notice.id}
+            </div>
+          </>
+        )}
+        placeholder="공지 제목으로 검색 (PUBLIC 공지만)"
+      />
+    </div>
   );
 }

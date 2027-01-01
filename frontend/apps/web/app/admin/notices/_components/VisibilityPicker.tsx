@@ -46,7 +46,7 @@ export function VisibilityPicker({
                   onClubScopeRoleChange('OFFICERS_ONLY');
                 }
               }}
-              className={`px-3.5 py-1.5 rounded-full text-[13px] font-semibold ${
+              className={`px-3.5 py-1.5 rounded-full text-[13px] font-semibold max-md:min-h-11 ${
                 active ? 'bg-ink text-paper' : 'bg-paper border border-line text-charcoal-2'
               }`}
             >{VISIBILITY_LABEL[opt]}</button>
@@ -56,7 +56,7 @@ export function VisibilityPicker({
 
       {visibility === 'CLUB_SCOPED' && (
         <div className="space-y-3 pl-2 border-l-2 border-line">
-          <div role="radiogroup" className="flex gap-2">
+          <div role="radiogroup" className="flex gap-2 max-md:flex-wrap">
             {ROLE_OPTIONS.map((role) => {
               const active = role === clubScopeRole;
               return (
@@ -64,7 +64,7 @@ export function VisibilityPicker({
                   key={role}
                   type="button"
                   onClick={() => onClubScopeRoleChange(role)}
-                  className={`px-3 py-1.5 rounded-full text-[12.5px] font-semibold ${
+                  className={`px-3 py-1.5 rounded-full text-[12.5px] font-semibold max-md:min-h-11 ${
                     active ? 'bg-ink text-paper' : 'bg-paper border border-line text-charcoal-2'
                   }`}
                 >{CLUB_SCOPE_ROLE_LABEL[role]}</button>
@@ -81,7 +81,7 @@ export function VisibilityPicker({
               return (
                 <label
                   key={club.id}
-                  className="flex items-center gap-2 px-3 py-1.5 text-[13px] hover:bg-graysoft cursor-pointer"
+                  className="flex items-center gap-2 px-3 py-1.5 text-[13px] hover:bg-graysoft cursor-pointer max-md:min-h-11"
                 >
                   <input
                     type="checkbox"
@@ -112,7 +112,7 @@ export function VisibilityPicker({
               <button
                 type="button"
                 onClick={() => onTargetClubIdsChange(targetClubIds.filter((clubId) => listedClubIds.has(clubId)))}
-                className="font-semibold text-charcoal-2 underline underline-offset-2"
+                className="font-semibold text-charcoal-2 underline underline-offset-2 max-md:min-h-11"
               >목록에 없는 선택 빼기</button>
             </div>
           )}

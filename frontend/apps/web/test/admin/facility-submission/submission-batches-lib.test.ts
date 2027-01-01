@@ -9,6 +9,7 @@ import {
   defaultBatchMemo,
   deriveBatchStatus,
   submissionCsvFileName,
+  submissionListRoute,
 } from '../../../app/admin/facility-bookings/submission/_lib/submissionBatches';
 
 function makeBatch(overrides: Partial<SubmissionBatchSummary> = {}): SubmissionBatchSummary {
@@ -53,6 +54,15 @@ describe('deriveBatchStatus', () => {
         }),
       ),
     ).toBe('CANCELLED');
+  });
+});
+
+describe('submissionListRoute', () => {
+  it('진행 중이면 제출 대기, 완료·취소·아직 모르면 제출 이력으로 돌아간다', () => {
+    expect(submissionListRoute(makeBatch())).toBe('/admin/facility-bookings?tab=ready');
+    for (const batch of [makeBatch({ completed: true }), makeBatch({ cancelled: true }), undefined]) {
+      expect(submissionListRoute(batch)).toBe('/admin/facility-bookings?tab=archive');
+    }
   });
 });
 

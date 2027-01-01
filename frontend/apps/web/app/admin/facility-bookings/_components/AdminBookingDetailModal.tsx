@@ -12,19 +12,23 @@ import {
   useRejectFacilityBookingMutation,
 } from '@duing/hooks';
 import type { AdminBookingOverlapItem, BookingStatus, FacilityBookingConflictPayload } from '@duing/types';
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { LoadingGate } from '@/components/loading/LoadingGate';
 import { useToast } from '@/app/_components/toast/ToastProvider';
 import { BookingStatusBadge } from '@/app/_components/BookingStatusBadge';
+import { SHEET_DIALOG_CLASS } from '@/app/_components/SheetDialog';
 import {
-  bookingDateLabel,
+  bookingDateWithYearLabel,
   bookingTimeLabel,
   BOOKING_STATUS_META,
 } from '@/app/_lib/bookingDisplay';
+import { cn } from '@/app/_lib/cn';
+import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
+import { useJustOpenedOnMobile } from '../../_lib/confirmDialogMobile';
 import { crawlFreshnessLabel, isFacilityBookingConflictPayload } from '../_lib/adminBookingDisplay';
 import { AdminSlotStrip } from './AdminSlotStrip';
 import { BookingActionDialog } from './BookingActionDialog';
-import { Satellite, TriangleAlert } from 'lucide-react';
+import { Satellite, TriangleAlert, X } from 'lucide-react';
 import { ArrowLeft, ArrowRight } from '@/components/duing/Icon';
 
 type ActionKind = 'approve' | 'reject' | 'confirm' | 'markConflict' | 'cancel';
@@ -86,17 +90,17 @@ function ValidationCards({
   return (
     <div>
       {/* 목업 FC2 checks — 종이 카드 3장, 이상 시 코럴 카드로 전환. */}
-      <div className="grid grid-cols-3 gap-2.5">
+      <div className="grid grid-cols-3 gap-2.5 max-md:grid-cols-1 max-md:gap-0 max-md:overflow-hidden max-md:rounded-[14px] max-md:border max-md:border-line">
         {checks.map((check) => (
           <div
             key={check.label}
-            className={`rounded-[12px] border px-3.5 py-3 ${
+            className={`rounded-[12px] border px-3.5 py-3 max-md:flex max-md:items-center max-md:justify-between max-md:gap-3 max-md:rounded-none max-md:border-x-0 max-md:border-t-0 max-md:border-line max-md:last:border-b-0 ${
               check.count > 0 ? 'border-coral/50 bg-coral/10' : 'border-line bg-paper'
             }`}
           >
-            <p className="text-[11.5px] text-charcoal-3">{check.label}</p>
+            <p className="text-[11.5px] text-charcoal-3 max-md:text-[13px] max-md:text-charcoal-2">{check.label}</p>
             <p
-              className={`mt-1 flex items-center gap-1.5 text-[13.5px] font-bold ${
+              className={`mt-1 flex items-center gap-1.5 text-[13.5px] font-bold max-md:mt-0 max-md:shrink-0 ${
                 check.count > 0 ? 'text-coral-deep' : 'text-ink'
               }`}
             >
@@ -146,6 +150,12 @@ function conflictRejectReason(payload: FacilityBookingConflictPayload): string {
   return `${prefix}${conflictSummary.slice(0, summaryBudget)}${suffix}`;
 }
 
+/** 충돌 안내는 본문 끝에 생긴다 — 모바일 시트에서는 화면 밖이라 아무 일도 없던 것처럼 보이므로 끌어올린다. */
+function scrollConflictIntoView(panel: HTMLDivElement | null) {
+  // jsdom 에는 scrollIntoView 가 없어 있을 때만 부른다(AdminClubJoinCodesTable 전례).
+  panel?.scrollIntoView?.({ block: 'nearest' });
+}
+
 type NeighborIds = { previous: number | null; next: number | null };
 
 type Props = {
@@ -164,6 +174,9 @@ export function AdminBookingDetailModal({ bookingId, onClose, neighborIds, onNav
   const markConflictMutation = useMarkConflictFacilityBookingMutation();
   const cancelMutation = useCancelFacilityBookingAdminMutation();
   const { addToast } = useToast();
+  const isBelowMd = useIsBelowMd();
+  // 목록의 카드를 두 번 두드렸을 때 두 번째 누름이 방금 뜬 창의 닫기나 바깥에 떨어질 수 있다.
+  const justOpened = useJustOpenedOnMobile();
 
   const [activeAction, setActiveAction] = useState<ActionKind | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -241,6 +254,11 @@ export function AdminBookingDetailModal({ bookingId, onClose, neighborIds, onNav
       ? availableActions.filter((kind) => kind === 'cancel' || kind === 'markConflict')
       : [];
   const footerRightActions = availableActions.filter((kind) => !footerLeftActions.includes(kind));
+  // 모바일은 위험한 처리를 왼쪽, 진행을 오른쪽 끝에 둔다(콘솔 고정 버튼 공통 순서).
+  const mobileActions = [
+    ...availableActions.filter((kind) => ACTION_META[kind].destructive),
+    ...availableActions.filter((kind) => !ACTION_META[kind].destructive),
+  ];
 
   return (
     <>
@@ -251,56 +269,85 @@ export function AdminBookingDetailModal({ bookingId, onClose, neighborIds, onNav
         }}
       >
         <DialogContent
-          className="flex max-h-[94dvh] w-[calc(100%-2rem)] max-w-[720px] flex-col gap-0 overflow-hidden rounded-[22px] p-0"
+          className={cn(
+            'flex max-h-[94dvh] w-[calc(100%-2rem)] max-w-[720px] flex-col gap-0 overflow-hidden rounded-[22px] p-0',
+            SHEET_DIALOG_CLASS,
+            // 높이를 고정해 불러오는 동안과 상태에 따라 시트가 오르내리지 않게 한다.
+            'max-md:h-[90dvh] max-md:max-h-none max-md:w-full',
+          )}
           aria-describedby={undefined}
+          onPointerDownOutside={(event) => {
+            if (justOpened()) event.preventDefault();
+          }}
         >
           <DialogTitle className="sr-only">예약 신청 검토</DialogTitle>
 
           {/* 목업 FC2 헤더 — 아바타 타일 + 동아리·번호·배지 + 한 줄 메타. 이전/다음은 헤더 우측(연속 검토). */}
-          <div className="flex items-center gap-3.5 border-b border-line px-6 py-5">
+          <div className="flex items-center gap-3.5 border-b border-line px-6 py-5 max-md:gap-2 max-md:py-3 max-md:pl-5 max-md:pr-2">
             <span
               aria-hidden
-              className="flex h-[46px] w-[46px] shrink-0 items-center justify-center rounded-[12px] bg-gradient-to-br from-ink to-ink-deep text-lg font-bold text-cream"
+              className="flex h-[46px] w-[46px] shrink-0 items-center justify-center rounded-[12px] bg-gradient-to-br from-ink to-ink-deep text-lg font-bold text-cream max-md:hidden"
             >
               {detail?.clubName?.charAt(0) ?? '두'}
             </span>
             <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2.5">
-                <span className="text-lg font-extrabold text-ink-deep">{detail?.clubName ?? '예약 신청 검토'}</span>
+              <div className="flex flex-wrap items-center gap-2.5 max-md:gap-x-2 max-md:gap-y-1">
+                <span className="text-lg font-extrabold text-ink-deep max-md:min-w-0 max-md:break-words">{detail?.clubName ?? '예약 신청 검토'}</span>
                 {detail && <span className="tabular-nums text-xs text-charcoal-3">#{detail.bookingId}</span>}
                 {detail && <BookingStatusBadge status={detail.status} />}
               </div>
             </div>
             {/* 대기 건 연속 검토(개편 스펙 §3) — 모달을 닫지 않고 현재 큐의 이웃 예약으로 이동한다. */}
             {neighborIds !== undefined && onNavigate !== undefined && (
-              <div className="flex shrink-0 gap-1">
+              <div className="flex shrink-0 gap-1 max-md:gap-0">
                 <button
                   type="button"
-                  className="btn btn-ghost btn-sm"
+                  className="btn btn-ghost btn-sm max-md:relative max-md:h-11 max-md:w-11 max-md:px-0"
                   disabled={neighborIds.previous === null || isActionPending}
                   onClick={() => {
+                    // 목록 카드를 두 번 두드리면 두 번째 누름이 이 자리에 떨어져 다른 신청이 열린다.
+                    if (justOpened()) return;
                     if (neighborIds.previous !== null) onNavigate(neighborIds.previous);
                   }}
                 >
-                  <ArrowLeft size={14} aria-hidden />
-                  이전
+                  <ArrowLeft size={14} aria-hidden className="max-md:h-[18px] max-md:w-[18px]" />
+                  <span className="max-md:sr-only">이전</span>
                 </button>
                 <button
                   type="button"
-                  className="btn btn-ghost btn-sm"
+                  className="btn btn-ghost btn-sm max-md:relative max-md:h-11 max-md:w-11 max-md:px-0"
                   disabled={neighborIds.next === null || isActionPending}
                   onClick={() => {
+                    if (justOpened()) return;
                     if (neighborIds.next !== null) onNavigate(neighborIds.next);
                   }}
                 >
-                  다음
-                  <ArrowRight size={14} aria-hidden />
+                  <span className="max-md:sr-only">다음</span>
+                  <ArrowRight size={14} aria-hidden className="max-md:h-[18px] max-md:w-[18px]" />
                 </button>
               </div>
             )}
+            {isBelowMd && (
+              <DialogClose
+                disabled={isActionPending}
+                aria-label="닫기"
+                onClick={(event) => {
+                  if (justOpened()) event.preventDefault();
+                }}
+                className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-charcoal-3 transition-colors hover:bg-graysoft hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink disabled:opacity-50"
+              >
+                <X size={18} aria-hidden />
+              </DialogClose>
+            )}
           </div>
 
-          <div className="flex-1 space-y-[18px] overflow-y-auto px-6 py-5">
+          <div
+            className={cn(
+              'flex-1 space-y-[18px] overflow-y-auto px-6 py-5 max-md:overscroll-contain max-md:px-5',
+              // 아래 버튼 줄이 없으면(불러오는 중·실패·거절·취소됨) 본문이 바닥 안전 영역을 맡는다.
+              mobileActions.length === 0 && 'max-md:pb-[calc(1.25rem+env(safe-area-inset-bottom))]',
+            )}
+          >
             {detailQuery.isLoading && <LoadingGate className="min-h-0 py-8" label="예약 상세 불러오는 중" />}
             {detailQuery.isError && (
               <p role="alert" className="text-sm text-charcoal-2">
@@ -318,9 +365,10 @@ export function AdminBookingDetailModal({ bookingId, onClose, neighborIds, onNav
                   <section className="overflow-hidden rounded-[14px] border border-line">
                     <div className="border-l-[3px] border-b border-l-ink border-b-line bg-sage-mist/50 px-[18px] py-3.5">
                       <p className="text-[11.5px] font-bold text-charcoal-3">사용 목적</p>
-                      <p className="mt-1 text-[16px] font-extrabold leading-snug text-ink-deep">{detail.purpose}</p>
+                      <p className="mt-1 text-[16px] font-extrabold leading-snug text-ink-deep max-md:break-words">{detail.purpose}</p>
                     </div>
-                    <dl className="grid grid-cols-2 bg-paper">
+                    {/* 모바일은 두 칸 표를 '이름표 — 값' 줄로 편다. 언제 쓰는지가 맨 위다. */}
+                    <dl className="grid grid-cols-2 bg-paper max-md:grid-cols-1 max-md:[&>div]:flex max-md:[&>div]:items-baseline max-md:[&>div]:justify-between max-md:[&>div]:gap-4 max-md:[&>div]:border-r-0 max-md:[&_dd]:mt-0 max-md:[&_dd]:min-w-0 max-md:[&_dd]:break-words max-md:[&_dd]:text-right max-md:[&_dd]:text-sm max-md:[&_dt]:shrink-0 max-md:[&_dt]:text-[13px]">
                       <div className="border-b border-r border-line px-[18px] py-3">
                         <dt className="text-[11.5px] font-semibold text-charcoal-3">시설</dt>
                         <dd className="mt-0.5 text-[13.5px] font-bold text-ink-deep">{detail.roomName}</dd>
@@ -331,10 +379,10 @@ export function AdminBookingDetailModal({ bookingId, onClose, neighborIds, onNav
                           {detail.attendeeCount !== undefined ? `${detail.attendeeCount}명` : '—'}
                         </dd>
                       </div>
-                      <div className="border-r border-line px-[18px] py-3">
+                      <div className="border-r border-line px-[18px] py-3 max-md:order-first max-md:border-b">
                         <dt className="text-[11.5px] font-semibold text-charcoal-3">사용 시간</dt>
                         <dd className="mt-0.5 tabular-nums text-[13px] font-semibold text-ink-deep">
-                          {bookingDateLabel(detail.date)} {bookingTimeLabel(detail.startTime, detail.endTime)}
+                          {bookingDateWithYearLabel(detail.date)} {bookingTimeLabel(detail.startTime, detail.endTime)}
                         </dd>
                       </div>
                       <div className="px-[18px] py-3">
@@ -348,12 +396,12 @@ export function AdminBookingDetailModal({ bookingId, onClose, neighborIds, onNav
                 </div>
 
                 {detail.rejectReason && (
-                  <p className="rounded-[12px] bg-graysoft px-3.5 py-2.5 text-xs text-charcoal-2">
+                  <p className="rounded-[12px] bg-graysoft px-3.5 py-2.5 text-xs text-charcoal-2 max-md:break-words">
                     거절 사유 — {detail.rejectReason}
                   </p>
                 )}
                 {detail.conflictDetail && (
-                  <p className="rounded-[12px] bg-coral/10 px-3.5 py-2.5 text-xs text-coral-deep">
+                  <p className="rounded-[12px] bg-coral/10 px-3.5 py-2.5 text-xs text-coral-deep max-md:break-words">
                     충돌 상세 — {detail.conflictDetail}
                   </p>
                 )}
@@ -399,6 +447,7 @@ export function AdminBookingDetailModal({ bookingId, onClose, neighborIds, onNav
                 {/* 승인 409 충돌 패널(목업 FC3) — 409 모노 칩 + 코럴 카드 + 거절 바로가기. */}
                 {conflictPayload && (
                   <div
+                    ref={isBelowMd ? scrollConflictIntoView : undefined}
                     role="alert"
                     className="rounded-[14px] border-[1.5px] border-coral/50 bg-coral/10 px-[18px] py-4"
                   >
@@ -427,7 +476,7 @@ export function AdminBookingDetailModal({ bookingId, onClose, neighborIds, onNav
                     {availableActions.includes('reject') && (
                       <button
                         type="button"
-                        className="btn btn-sm mt-3 rounded-[10px] btn-danger"
+                        className="btn btn-sm mt-3 rounded-[10px] btn-danger max-md:min-h-11"
                         disabled={isActionPending}
                         onClick={() => {
                           setRejectPrefill(conflictRejectReason(conflictPayload));
@@ -461,11 +510,11 @@ export function AdminBookingDetailModal({ bookingId, onClose, neighborIds, onNav
                             {index < detail.history.length - 1 && <span className="w-0.5 flex-1 bg-line" />}
                           </span>
                           <span
-                            className={`flex flex-1 items-baseline justify-between gap-2 ${
+                            className={`flex flex-1 items-baseline justify-between gap-2 max-md:min-w-0 ${
                               index < detail.history.length - 1 ? 'pb-3.5' : ''
                             }`}
                           >
-                            <span className="text-[13px] font-semibold text-ink-deep">
+                            <span className="text-[13px] font-semibold text-ink-deep max-md:min-w-0 max-md:break-words">
                               {BOOKING_STATUS_META[item.newStatus].label}
                               {item.reason && (
                                 <span className="font-normal text-charcoal-3"> — {item.reason}</span>
@@ -486,7 +535,7 @@ export function AdminBookingDetailModal({ bookingId, onClose, neighborIds, onNav
 
           {/* 푸터 액션(목업 FC2) — 파괴적 보조 액션은 좌측 btn-danger-quiet, 주 액션은 우측.
               단독 액션(CONFIRMED 취소)은 그 상태의 주 액션이므로 우측에 남긴다. */}
-          {detail && (
+          {detail && !isBelowMd && (
             <div className="flex flex-wrap items-center gap-2 border-t border-line px-6 py-4">
               {footerLeftActions.map((kind) => (
                 <button
@@ -525,6 +574,36 @@ export function AdminBookingDetailModal({ bookingId, onClose, neighborIds, onNav
                   </button>
                 ))}
               </div>
+            </div>
+          )}
+          {isBelowMd && mobileActions.length > 0 && (
+            <div
+              role="group"
+              aria-label="예약 처리"
+              data-bottom-bar
+              className="flex gap-2 border-t border-line px-5 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3"
+            >
+              {mobileActions.map((kind) => (
+                <button
+                  key={kind}
+                  type="button"
+                  className={cn(
+                    'btn min-h-12 flex-1 whitespace-nowrap px-2 py-0 last:flex-[1.4]',
+                    ACTION_META[kind].destructive
+                      ? 'btn-danger-quiet border border-danger/30'
+                      : 'btn-primary bg-ink-deep hover:bg-ink',
+                  )}
+                  disabled={isActionPending}
+                  onClick={() => {
+                    // 한 번 본 신청은 버튼이 바로 그려져, 카드를 두 번 두드린 누름이 여기에 떨어질 수 있다.
+                    if (justOpened()) return;
+                    setActionError(null);
+                    setActiveAction(kind);
+                  }}
+                >
+                  {actionLabel(kind)}
+                </button>
+              ))}
             </div>
           )}
         </DialogContent>
