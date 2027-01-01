@@ -45,6 +45,16 @@ export function isDeploySkewError(candidate: unknown): boolean {
   );
 }
 
+/**
+ * 오류 화면의 "다시 시도". 못 받은 조각은 경계를 되돌려도 다시 요청되지 않는다 — 실패가 React.lazy 에 굳어 같은 오류를 다시 던진다.
+ * router.refresh 는 화면 조각만 되살리고 next/dynamic 으로 받는 조각(모듈에 굳는다)은 못 살려, 문서를 통째로 다시 받는다.
+ * 오프라인이면 브라우저 오류 페이지로 떨어지므로 새로고침하지 않는다. 누를 때만 돌아 위 자동 복구의 횟수 제한을 쓰지 않는다.
+ */
+export function retryAfterError(error: unknown, reset: () => void): void {
+  if (isDeploySkewError(error) && navigator.onLine) window.location.reload();
+  else reset();
+}
+
 let reloadScheduled = false;
 
 /** `${count}:${lastAt}` 형태의 복구 이력을 읽는다. 값이 깨져 있으면 초기 상태로 취급. */
