@@ -166,10 +166,11 @@ export function AiDraftPanel({
   const blockedNoticeId = `${fieldId}-blocked`;
 
   return (
+    // ph-no-capture — 메모와 초안 본문이 화면 자동 수집에 실리지 않게 한다.
     <section
       ref={sectionRef}
       aria-labelledby={`${fieldId}-title`}
-      className="mb-4 rounded-[18px] border border-line bg-sage-tint p-[22px]"
+      className="ph-no-capture mb-4 rounded-[18px] border border-line bg-sage-tint p-[22px]"
     >
       <h3 id={`${fieldId}-title`} className="text-[16px] font-bold text-ink-deep">
         AI로 초안 만들기
@@ -204,7 +205,7 @@ export function AiDraftPanel({
           onClick={handleRequest}
           aria-disabled={isRequestBlocked}
           aria-describedby={isBlockedByDraftBanner ? blockedNoticeId : undefined}
-          className="btn btn-secondary btn-sm aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+          className="btn btn-secondary btn-sm tap-44 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
         >
           {createAiDraft.isPending && <ButtonSpinner />}
           초안 만들기
@@ -233,7 +234,7 @@ export function AiDraftPanel({
       {canRevert && (
         <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-line pt-4">
           <p className="text-sm text-charcoal-2">안내문과 질문에 적용했어요.</p>
-          <button ref={revertButtonRef} type="button" onClick={handleRevert} className="btn btn-secondary btn-sm">
+          <button ref={revertButtonRef} type="button" onClick={handleRevert} className="btn btn-secondary btn-sm tap-44">
             되돌리기
           </button>
         </div>
@@ -273,10 +274,10 @@ export function AiDraftPanel({
             <p className="mt-3 text-xs text-charcoal-2">적용하면 지금 쓴 안내문과 질문이 바뀌어요.</p>
           )}
           <div className="mt-3 flex flex-wrap gap-2">
-            <button type="button" onClick={handleApply} className="btn btn-primary btn-sm">
+            <button type="button" onClick={handleApply} className="btn btn-primary btn-sm tap-44">
               적용하기
             </button>
-            <button type="button" onClick={handleDiscard} className="btn btn-secondary btn-sm">
+            <button type="button" onClick={handleDiscard} className="btn btn-secondary btn-sm tap-44">
               버리기
             </button>
           </div>
