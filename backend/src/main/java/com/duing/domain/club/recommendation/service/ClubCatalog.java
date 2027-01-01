@@ -23,7 +23,9 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.TransactionException;
 
 /**
  * 추천할 동아리의 글과 벡터 — 메모리에만 두고 한 시간마다 글이 바뀐 곳만 다시 만든다(164곳이면 1MB 가 안 된다).
@@ -105,6 +107,25 @@ public class ClubCatalog {
     }
 
     private Snapshot refresh(CallDeadline deadline) {
+        try {
+            return rebuild(deadline);
+        } catch (AiCallException callFailure) {
+            return oldSnapshotOrThrow(callFailure, callFailure.getReason().name());
+        } catch (DataAccessException | TransactionException databaseFailure) {
+            return oldSnapshotOrThrow(databaseFailure, databaseFailure.getClass().getSimpleName());
+        }
+    }
+
+    private Snapshot oldSnapshotOrThrow(RuntimeException refreshFailure, String failureName) {
+        if (snapshot == null) {
+            throw refreshFailure;
+        }
+        log.warn("[AI 추천] 동아리 목록 갱신 실패({}) — 옛 목록을 쓴다.", failureName);
+        refreshAt = clock.instant().plus(RETRY_INTERVAL);
+        return snapshot;
+    }
+
+    private Snapshot rebuild(CallDeadline deadline) {
         List<ClubProfile> clubs = clubRepository.findAllByStatus(ClubStatus.ACTIVE).stream().map(ClubProfile::of).toList();
         Set<String> texts = new LinkedHashSet<>();
         for (ClubInterest interest : ClubInterest.values()) {
@@ -113,16 +134,7 @@ public class ClubCatalog {
         clubs.forEach(club -> texts.add(club.document()));
         vectorByText.keySet().retainAll(texts);
         List<String> newTexts = texts.stream().filter(text -> !vectorByText.containsKey(text)).toList();
-        try {
-            embedAll(newTexts, deadline);
-        } catch (AiCallException callFailure) {
-            if (snapshot == null) {
-                throw callFailure;
-            }
-            log.warn("[AI 추천] 동아리 목록 갱신 실패({}) — 옛 목록을 쓴다.", callFailure.getReason());
-            refreshAt = clock.instant().plus(RETRY_INTERVAL);
-            return snapshot;
-        }
+        embedAll(newTexts, deadline);
         snapshot = snapshotOf(clubs);
         refreshAt = clock.instant().plus(REFRESH_INTERVAL);
         log.info("[AI 추천] 동아리 목록 갱신 — {}곳, 새로 만든 벡터 {}건", clubs.size(), newTexts.size());
