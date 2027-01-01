@@ -10,8 +10,9 @@ vi.mock('@/app/_lib/analytics', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/app/_lib/analytics')>()),
   captureEvent,
 }));
+const push = vi.hoisted(() => vi.fn());
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn(), refresh: vi.fn() }),
+  useRouter: () => ({ push, replace: vi.fn(), back: vi.fn(), refresh: vi.fn() }),
 }));
 
 import NewRecruitmentPage from '@/app/manage/clubs/[clubId]/recruitments/new/page';
@@ -89,5 +90,30 @@ describe('NewRecruitmentPage — AI 모집 초안', () => {
     expect(eventName).toBe('recruitment_created');
     expect(properties).toMatchObject({ ai_draft: 'applied' });
     expect(JSON.stringify(properties)).not.toContain('AI 안내문');
+  });
+
+  it('적용하지 않은 제안이 있으면 취소할 때 묻고, 공개에 성공해 떠날 때는 묻지 않는다', async () => {
+    vi.stubEnv('NEXT_PUBLIC_AI_DRAFT_ENABLED', 'true');
+    createAiDraft.mockResolvedValueOnce({
+      content: 'AI 안내문',
+      questionItems: [{ text: 'AI 질문', type: 'TEXT', required: true, choices: [] }],
+    });
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: '초안 만들기' }));
+    await screen.findByRole('button', { name: '적용하기' });
+
+    fireEvent.click(screen.getByRole('button', { name: '취소' }));
+    const leaveDialog = await screen.findByRole('dialog', { name: '저장하지 않은 변경이 있어요' });
+    expect(push).not.toHaveBeenCalled();
+    fireEvent.click(within(leaveDialog).getByRole('button', { name: '취소' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    fireEvent.click(screen.getByLabelText(/^상시모집/));
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(new Date());
+    fireEvent.change(screen.getByLabelText(/^시작일/), { target: { value: today } });
+    fireEvent.submit(document.getElementById('recruitment-form')!);
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '공개' }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith(`/manage/clubs/${CLUB_ID}/recruitments/77`));
+    expect(screen.queryByRole('dialog', { name: '저장하지 않은 변경이 있어요' })).not.toBeInTheDocument();
   });
 });
