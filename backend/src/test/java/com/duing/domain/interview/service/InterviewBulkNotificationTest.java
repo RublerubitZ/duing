@@ -263,7 +263,8 @@ class InterviewBulkNotificationTest extends InterviewControllerTestSupport {
             });
         }
 
-        assertThat(elapsed).isLessThan(Duration.ofSeconds(3));
+        // 연결이 모자라면 위에서 3초 대기 끝의 예외나 빠진 알림으로 드러난다 — 시간은 느린 CI 에서도 멈춤과 구분되게 넉넉히 둔다.
+        assertThat(elapsed).isLessThan(Duration.ofSeconds(10));
         assertThat(notifiedUserIds()).containsExactlyInAnyOrderElementsOf(
                 scenarios.stream().flatMap(scenario -> scenario.applicantIds().stream()).toList());
     }

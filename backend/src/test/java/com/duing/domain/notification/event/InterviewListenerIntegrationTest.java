@@ -145,7 +145,7 @@ class InterviewListenerIntegrationTest extends IntegrationTestBase {
      * 리스너가 {@code @TransactionalEventListener(BEFORE_COMMIT)} 이므로
      * 커밋되는 트랜잭션 안에서 발행해야 핸들러가 동작한다.
      */
-    private void publishAfterCommit(Object event) {
+    private void publishInTransaction(Object event) {
         transactionTemplate.executeWithoutResult(transactionStatus -> eventPublisher.publishEvent(event));
     }
 
@@ -177,7 +177,7 @@ class InterviewListenerIntegrationTest extends IntegrationTestBase {
         roundMemberRepository.save(InterviewRoundMember.invite(round.getId(), application.getId()));
         InterviewSchedule movedSchedule = saveAssignedSchedule(application.getId(), slotB.getId(), round.getId());
 
-        publishAfterCommit(new InterviewUpdatedEvent(
+        publishInTransaction(new InterviewUpdatedEvent(
                 application.getId(), slotB.getId(), recruitment.getId(), movedSchedule.getId()));
 
         List<Notification> updatedNotifications = notificationRepository.findAll().stream()
@@ -204,7 +204,7 @@ class InterviewListenerIntegrationTest extends IntegrationTestBase {
         Application application = saveInterviewPendingApplication(recruitment, applicant);
         roundMemberRepository.save(InterviewRoundMember.invite(round.getId(), application.getId()));
 
-        publishAfterCommit(new InterviewCancelledEvent(round.getId(), List.of(application.getId())));
+        publishInTransaction(new InterviewCancelledEvent(round.getId(), List.of(application.getId())));
 
         List<Notification> cancelledNotifications = notificationRepository.findAll().stream()
                 .filter(notification -> notification.getType() == NotificationType.INTERVIEW_CANCELLED)
@@ -231,8 +231,8 @@ class InterviewListenerIntegrationTest extends IntegrationTestBase {
         Application application = saveInterviewPendingApplication(recruitment, applicant);
 
         InterviewCancelledEvent sameRoundEvent = new InterviewCancelledEvent(round.getId(), List.of(application.getId()));
-        publishAfterCommit(sameRoundEvent);
-        publishAfterCommit(sameRoundEvent);
+        publishInTransaction(sameRoundEvent);
+        publishInTransaction(sameRoundEvent);
 
         assertThat(countNotifications(applicant, NotificationType.INTERVIEW_CANCELLED)).isEqualTo(1);
     }
@@ -254,8 +254,8 @@ class InterviewListenerIntegrationTest extends IntegrationTestBase {
 
         InterviewUpdatedEvent sameSlotEvent = new InterviewUpdatedEvent(
                 application.getId(), slot.getId(), recruitment.getId(), schedule.getId());
-        publishAfterCommit(sameSlotEvent);
-        publishAfterCommit(sameSlotEvent);
+        publishInTransaction(sameSlotEvent);
+        publishInTransaction(sameSlotEvent);
 
         List<Notification> updatedNotifications = notificationRepository.findAll().stream()
                 .filter(notification -> notification.getType() == NotificationType.INTERVIEW_UPDATED)
@@ -266,9 +266,9 @@ class InterviewListenerIntegrationTest extends IntegrationTestBase {
 
     @Test
     @DisplayName("리스너 내부에서 application 을 찾지 못해도 이벤트 발행 트랜잭션은 실패하지 않는다")
-    void 리스너_예외가_발행_트랜잭션에_영향을_주지_않는다() {
-        // 존재하지 않는 applicationId — 리스너는 경고 로그 후 알림 생성을 생략해야 한다.
-        assertThatCode(() -> publishAfterCommit(
+    void 지원을_찾지_못해도_발행_트랜잭션은_커밋된다() {
+        // 존재하지 않는 applicationId — 리스너는 알림 생성을 생략해야 한다.
+        assertThatCode(() -> publishInTransaction(
                 new InterviewCancelledEvent(1L, List.of(999_999L))))
                 .doesNotThrowAnyException();
 
@@ -295,7 +295,7 @@ class InterviewListenerIntegrationTest extends IntegrationTestBase {
             roundMemberRepository.save(InterviewRoundMember.invite(round.getId(), application.getId()));
             saveAssignedSchedule(application.getId(), slot.getId(), round.getId());
         }
-        publishAfterCommit(new InterviewScheduledEvent(round.getId(), Map.of(
+        publishInTransaction(new InterviewScheduledEvent(round.getId(), Map.of(
                 pendingApplication.getId(), slot.getId(), acceptedApplication.getId(), slot.getId())));
 
         assertThat(countNotifications(pendingApplicant, NotificationType.INTERVIEW_SCHEDULED)).isEqualTo(1);
@@ -318,7 +318,7 @@ class InterviewListenerIntegrationTest extends IntegrationTestBase {
         for (Application application : List.of(pendingApplication, rejectedApplication)) {
             roundMemberRepository.save(InterviewRoundMember.invite(round.getId(), application.getId()));
             InterviewSchedule movedSchedule = saveAssignedSchedule(application.getId(), slotB.getId(), round.getId());
-            publishAfterCommit(new InterviewUpdatedEvent(
+            publishInTransaction(new InterviewUpdatedEvent(
                     application.getId(), slotB.getId(), recruitment.getId(), movedSchedule.getId()));
         }
 
@@ -341,7 +341,7 @@ class InterviewListenerIntegrationTest extends IntegrationTestBase {
         for (Application application : List.of(pendingApplication, acceptedApplication)) {
             roundMemberRepository.save(InterviewRoundMember.invite(round.getId(), application.getId()));
         }
-        publishAfterCommit(new InterviewAvailabilityRequestedEvent(
+        publishInTransaction(new InterviewAvailabilityRequestedEvent(
                 round.getId(), List.of(pendingApplication.getId(), acceptedApplication.getId()), 1));
 
         assertThat(countNotifications(pendingApplicant, NotificationType.INTERVIEW_AVAILABILITY_REQUESTED))
@@ -361,7 +361,7 @@ class InterviewListenerIntegrationTest extends IntegrationTestBase {
         Application application = saveInterviewPendingApplication(recruitment, applicant);
         roundMemberRepository.save(InterviewRoundMember.invite(round.getId(), application.getId()));
 
-        publishAfterCommit(new InterviewAvailabilityRequestedEvent(round.getId(), List.of(application.getId()), 1));
+        publishInTransaction(new InterviewAvailabilityRequestedEvent(round.getId(), List.of(application.getId()), 1));
 
         assertThat(countNotifications(applicant, NotificationType.INTERVIEW_AVAILABILITY_REQUESTED))
                 .isEqualTo(statusWhenHandled == RoundStatus.CANCELLED ? 0 : 1);
@@ -382,7 +382,7 @@ class InterviewListenerIntegrationTest extends IntegrationTestBase {
         for (Application application : List.of(pendingApplication, rejectedApplication)) {
             roundMemberRepository.save(InterviewRoundMember.invite(round.getId(), application.getId()));
         }
-        publishAfterCommit(new InterviewCancelledEvent(
+        publishInTransaction(new InterviewCancelledEvent(
                 round.getId(), List.of(pendingApplication.getId(), rejectedApplication.getId())));
 
         assertThat(countNotifications(pendingApplicant, NotificationType.INTERVIEW_CANCELLED)).isEqualTo(1);
@@ -416,7 +416,7 @@ class InterviewListenerIntegrationTest extends IntegrationTestBase {
         softDelete("recruitment", deletedRecruitment.getId());
         softDelete("club", deletedClub.getId());
 
-        publishAfterCommit(switch (type) {
+        publishInTransaction(switch (type) {
             case INTERVIEW_AVAILABILITY_REQUESTED ->
                     new InterviewAvailabilityRequestedEvent(round.getId(), applicationIds, 1);
             case INTERVIEW_SCHEDULED -> new InterviewScheduledEvent(round.getId(), applicationIds.stream()
@@ -444,7 +444,7 @@ class InterviewListenerIntegrationTest extends IntegrationTestBase {
         Application second = saveInterviewPendingApplication(recruitment, saveUser("둘째"));
         Application withoutSlot = saveInterviewPendingApplication(recruitment, saveUser("슬롯없음"));
 
-        publishAfterCommit(new InterviewScheduledEvent(round.getId(), Map.of(
+        publishInTransaction(new InterviewScheduledEvent(round.getId(), Map.of(
                 first.getId(), firstSlot.getId(), second.getId(), secondSlot.getId(),
                 withoutSlot.getId(), deletedSlot.getId())));
 
