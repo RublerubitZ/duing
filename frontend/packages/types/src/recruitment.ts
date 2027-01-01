@@ -118,6 +118,19 @@ export type StudentRecruitmentProjection = {
   applicantCount: number | null;
 };
 
+/** AI 모집 초안 요청 — 저장되는 값이 없다. */
+export type CreateRecruitmentAiDraftPayload = {
+  targetRole: TargetRole;
+  useInterview: boolean;
+  memo?: string;
+};
+
+/** AI 모집 초안 — 질문은 모집 생성 요청과 같은 모양이다. */
+export type RecruitmentAiDraft = {
+  content: string;
+  questionItems: QuestionItemPayload[];
+};
+
 export type CreateRecruitmentPayload = {
   title: string;
   content?: string;

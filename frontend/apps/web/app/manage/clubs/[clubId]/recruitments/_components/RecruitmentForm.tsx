@@ -8,6 +8,7 @@ import { createRecruitmentSchema, updateRecruitmentSchema } from '@duing/schemas
 import { cn } from '../../../../../_lib/cn';
 import { QuestionBuilder, toBuilderQuestions, toQuestionItemsPayload } from './QuestionBuilder';
 import type { BuilderQuestion } from './QuestionBuilder';
+import { AiDraftPanel, type DraftTarget } from './AiDraftPanel';
 import { ButtonSpinner } from '@/components/loading/Spinner';
 import { SectionCard } from '@/app/manage/_components/SectionCard';
 import { FormSegment, SettingRow } from './form-controls';
@@ -28,6 +29,7 @@ import {
   saveRecruitmentDraft,
 } from '@/app/manage/clubs/[clubId]/recruitments/_lib/recruitmentDraft';
 import type {
+  AiDraftUsage,
   DraftOwner,
   RecruitmentDraftValues,
 } from '@/app/manage/clubs/[clubId]/recruitments/_lib/recruitmentDraft';
@@ -134,6 +136,8 @@ type CreateMode = {
    * 아래 자동 저장 useEffect 의 의존값이라 페이지가 참조 안정성을 지켜 넘겨야 한다(useMemo).
    */
   draftOwner?: DraftOwner;
+  /** 값이 있으면 자체 폼일 때 AI 초안 영역을 그린다. 꺼져 있으면 페이지가 undefined 를 넘긴다. */
+  aiDraftClubId?: number;
   onSubmit: (values: CreateFormValues) => Promise<void>;
   isPending: boolean;
 };
@@ -161,6 +165,7 @@ export type CreateFormValues = {
   interviewStartDate: string | null;
   interviewEndDate: string | null;
   showApplicantCount: boolean;
+  aiDraftUsage: AiDraftUsage;
 };
 
 export type EditFormValues = {
@@ -194,6 +199,7 @@ export function RecruitmentForm(props: RecruitmentFormProps) {
   // 복제 시드가 있으면 임시저장을 쓰지 않는다 — 시드된 값이 곧 초안이라 배너가 오히려 방해가 된다.
   const draftOwner =
     props.mode === 'create' && props.cloneSeed === undefined ? props.draftOwner : undefined;
+  const aiDraftClubId = props.mode === 'create' ? props.aiDraftClubId : undefined;
   // 기간 필드를 제외한 값들의 단일 시드 소스 — edit 모드면 상세, create+복제 모드면 원본 모집.
   const seed = initialData ?? cloneSeed;
 
@@ -252,6 +258,7 @@ export function RecruitmentForm(props: RecruitmentFormProps) {
     }
     return [];
   });
+  const [aiDraftUsage, setAiDraftUsage] = useState<AiDraftUsage>('none');
   // 필드 경로별 첫 오류 메시지(zod 문구 그대로) — 입력 아래·요약 카드가 같은 값을 읽는다.
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   // 특정 입력에 붙일 수 없는 오류(교차 검증 등)만 일반 오류(폼 맨 위 카드·하단 줄)로 남긴다.
@@ -305,6 +312,7 @@ export function RecruitmentForm(props: RecruitmentFormProps) {
     setInterviewStartDate('');
     setInterviewEndDate('');
     setShowApplicantCount(false);
+    setAiDraftUsage('none');
     setIsExternalConfirmOpen(false);
   }
 
@@ -436,6 +444,7 @@ export function RecruitmentForm(props: RecruitmentFormProps) {
       interviewStartDate: parsed.data.interviewStartDate ?? null,
       interviewEndDate: parsed.data.interviewEndDate ?? null,
       showApplicantCount: parsed.data.showApplicantCount ?? false,
+      aiDraftUsage,
     };
     // 이 등록이 기존 모집을 마감시키면(페이지 판정) 되돌릴 수 없으므로 제출 전에 한 번 묻는다.
     if (closingRecruitmentTitle !== undefined) {
@@ -522,7 +531,8 @@ export function RecruitmentForm(props: RecruitmentFormProps) {
     const generationAtSchedule = recruitmentDraftClearGeneration();
     const timer = setTimeout(() => {
       if (recruitmentDraftClearGeneration() !== generationAtSchedule) return;
-      saveRecruitmentDraft(draftOwner, values);
+      // 측정값은 스냅숏에 넣지 않는다 — 요청만 해도 '작성 중이던 내용' 배너가 생긴다.
+      saveRecruitmentDraft(draftOwner, { ...values, aiDraftUsage });
       hasSavedDraftRef.current = true;
     }, DRAFT_SAVE_DEBOUNCE_MS);
     return () => clearTimeout(timer);
@@ -543,6 +553,7 @@ export function RecruitmentForm(props: RecruitmentFormProps) {
     showApplicantCount,
     targetRole,
     questionItems,
+    aiDraftUsage,
   ]);
 
   /** 임시저장 값 복원 — localStorage 는 사용자가 고칠 수 있으니 타입이 맞는 값만 되돌린다. */
@@ -573,6 +584,17 @@ export function RecruitmentForm(props: RecruitmentFormProps) {
     if (Array.isArray(values.questionItems)) {
       setQuestionItems(toRestoredQuestions(values.questionItems, nextKey));
     }
+    if (values.aiDraftUsage === 'requested' || values.aiDraftUsage === 'applied') {
+      setAiDraftUsage(values.aiDraftUsage);
+    }
+  }
+
+  /** AI 초안을 넣거나 되돌린다. 질문이 통째로 바뀌므로 질문에 걸린 오류도 지운다. */
+  function replaceDraftTarget(next: DraftTarget) {
+    setContent(next.content);
+    setQuestionItems(next.questionItems);
+    setAiDraftUsage(next.aiDraftUsage);
+    clearFieldError('questionItems');
   }
 
   async function confirmCloseAndCreate() {
@@ -994,6 +1016,21 @@ export function RecruitmentForm(props: RecruitmentFormProps) {
           >
             <MemberEnrollmentStepsCard />
           </SectionCard>
+        )}
+
+        {/* AI 초안 — 자체 폼일 때만 그린다. 외부 폼으로 바꾸면 사라지면서 제안과 늦은 응답도 버려진다. */}
+        {aiDraftClubId !== undefined && isSelfForm && (
+          <AiDraftPanel
+            clubId={aiDraftClubId}
+            targetRole={targetRole}
+            useInterview={useInterview}
+            current={{ content, questionItems, aiDraftUsage }}
+            isBlockedByDraftBanner={draft !== null && draftOwner !== undefined}
+            toBuilderQuestions={(items) => toRestoredQuestions(items, nextKey)}
+            // 적용한 초안이 남아 있으면 다시 요청해도 '적용함'이다.
+            onRequest={() => setAiDraftUsage((usage) => (usage === 'applied' ? usage : 'requested'))}
+            onReplace={replaceDraftTarget}
+          />
         )}
 
         {/* ③ 안내문 */}
