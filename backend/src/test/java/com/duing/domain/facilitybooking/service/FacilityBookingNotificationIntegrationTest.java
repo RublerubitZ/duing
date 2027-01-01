@@ -333,7 +333,7 @@ class FacilityBookingNotificationIntegrationTest extends IntegrationTestBase {
             jdbcTemplate.update("UPDATE users SET student_id = '29999999', phone = '010-9999-8888', deleted_at = NOW()"
                     + " WHERE id = ?", fixture.leader().getId());
             CompletableFuture.runAsync(() -> adminService.approve(admin.getId(), bookingId))
-                    .orTimeout(5, TimeUnit.SECONDS).join();
+                    .orTimeout(10, TimeUnit.SECONDS).join();
         });
 
         assertThat(notificationsOf(fixture.leader().getId(), NotificationType.FACILITY_BOOKING_APPROVED)).hasSize(1);

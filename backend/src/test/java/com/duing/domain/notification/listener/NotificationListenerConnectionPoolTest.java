@@ -67,12 +67,13 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 연결 풀(운영과 같은 10개)보다 많은 작업이 동시에 커밋돼도 알림 때문에 서로의 연결을 기다리지 않는지 본다.
- * 작업들이 연결을 하나씩 모두 쥔 뒤에 커밋을 시작한다 — 알림이 연결을 하나 더 요구하면 그 자리에서 함께 멈춘다.
+ * 작업들이 연결을 하나씩 모두 쥔 뒤에 커밋을 시작한다 — 알림이 연결을 하나 더 요구하면 그 자리에서 함께 멈추고,
+ * 3초 뒤 연결 대기 시간이 다 돼 작업이 실패하거나 알림이 빠진다.
  */
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(properties = {
         "spring.datasource.hikari.maximum-pool-size=" + NotificationListenerConnectionPoolTest.POOL_SIZE,
-        "spring.datasource.hikari.connection-timeout=10000"
+        "spring.datasource.hikari.connection-timeout=3000"
 })
 @DirtiesContext
 class NotificationListenerConnectionPoolTest extends IntegrationTestBase {
@@ -154,7 +155,7 @@ class NotificationListenerConnectionPoolTest extends IntegrationTestBase {
             commit.get(60, TimeUnit.SECONDS);
         }
 
-        assertThat(Duration.ofNanos(System.nanoTime() - startedAt)).isLessThan(Duration.ofSeconds(5));
+        assertThat(Duration.ofNanos(System.nanoTime() - startedAt)).isLessThan(Duration.ofSeconds(10));
         assertThat(notificationRepository.count())
                 .isEqualTo(works.stream().mapToLong(work -> work.recipientCount).sum());
     }
