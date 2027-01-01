@@ -286,6 +286,54 @@ describe('ClubMembersPage — 상세 패널 최신화', () => {
   });
 });
 
+describe('ClubMembersPage — 일괄 처리의 응답만 끊긴 경우', () => {
+  async function promoteYoungWithLostResponse() {
+    await userEvent.click((await screen.findAllByRole('checkbox', { name: '이영희 선택' }))[0]!);
+    await userEvent.click(screen.getByRole('button', { name: /임원 승급/ }));
+  }
+
+  it('서버가 처리했으면 명단을 한 번만 다시 받아 처리된 것으로 알리고, 표도 새 명단으로 바뀐다', async () => {
+    let youngRole: ClubMemberRole = 'MEMBER';
+    let membersRequestCount = 0;
+    setupHandlers({ useGeneration: false });
+    server.use(
+      http.get(`*/clubs/${CLUB_ID}/members`, () => {
+        membersRequestCount += 1;
+        return json(membersFixture.map((each) => (each.memberId === 3 ? { ...each, role: youngRole } : each)));
+      }),
+      http.patch(`*/clubs/${CLUB_ID}/members/bulk`, () => {
+        youngRole = 'OFFICER';
+        return HttpResponse.error();
+      }),
+    );
+    renderPage();
+
+    await promoteYoungWithLostResponse();
+
+    expect(await screen.findByText('임원 승급 — 1명 처리')).toBeInTheDocument();
+    expect(membersRequestCount).toBe(2);
+    expect(within(screen.getAllByText('이영희')[0]!.closest('tr')!).getByText('임원')).toBeInTheDocument();
+  });
+
+  it('명단도 다시 받지 못하면 실패로 알리고 보던 명단을 그대로 둔다', async () => {
+    let isConnected = true;
+    setupHandlers({ useGeneration: false });
+    server.use(
+      http.get(`*/clubs/${CLUB_ID}/members`, () => (isConnected ? json(membersFixture) : HttpResponse.error())),
+      http.patch(`*/clubs/${CLUB_ID}/members/bulk`, () => {
+        isConnected = false;
+        return HttpResponse.error();
+      }),
+    );
+    renderPage();
+
+    await promoteYoungWithLostResponse();
+
+    expect(await screen.findByText('이영희: 인터넷 연결을 확인해주세요.')).toBeInTheDocument();
+    expect(screen.getByText('결과 3명')).toBeInTheDocument();
+  });
+});
+
 describe('ClubMembersPage — 선택 정리', () => {
   it('필터를 바꾸면 화면에서 사라진 부원 선택이 해제된다', async () => {
     setupHandlers({ useGeneration: true, myRole: 'LEADER' });

@@ -2,7 +2,12 @@
 
 import { useState } from 'react';
 import type { ClubMember, ClubMemberRole } from '@duing/types';
-import { useBulkUpdateClubMembersMutation } from '@duing/hooks';
+import {
+  useBulkUpdateClubMembersMutation,
+  useRemoveMemberMutation,
+  useUpdateMemberGenerationMutation,
+  useUpdateMemberRoleMutation,
+} from '@duing/hooks';
 import {
   Dialog,
   DialogContent,
@@ -39,6 +44,8 @@ type MemberBulkToolbarProps = {
   useGeneration: boolean;
   // 어떤 액션이 열리는지는 memberPermissions 가 정의한다 — 이 툴바는 그 플래그만 소비한다.
   viewerRole: ClubMemberRole;
+  // 응답이 끊긴 요청이 실제로 처리됐는지 가릴 새 명단. 받지 못하면 undefined.
+  refetchMembers: () => Promise<ClubMember[] | undefined>;
   // 작업 1건이 끝날 때마다 부모가 목록을 갱신(invalidate)하도록 알린다.
   onDone: () => void;
 };
@@ -49,10 +56,15 @@ export function MemberBulkToolbar({
   members,
   useGeneration,
   viewerRole,
+  refetchMembers,
   onDone,
 }: MemberBulkToolbarProps) {
   const permissions = memberPermissions(viewerRole, { useGeneration });
   const { mutateAsync: bulkUpdate } = useBulkUpdateClubMembersMutation(clubId);
+  // 일괄 API 가 없는 서버에서만 쓰는 단건 경로(bulkMemberUpdate).
+  const { mutateAsync: updateRole } = useUpdateMemberRoleMutation(clubId);
+  const { mutateAsync: updateGeneration } = useUpdateMemberGenerationMutation(clubId);
+  const { mutateAsync: removeMember } = useRemoveMemberMutation(clubId);
 
   const [running, setRunning] = useState<ActionKey | null>(null);
   const [summary, setSummary] = useState<BulkSummary | null>(null);
@@ -80,9 +92,12 @@ export function MemberBulkToolbar({
     const targets = actionable.filter((member) => member.role !== nextRole);
     const skippedSameRole = actionable.filter((member) => member.role === nextRole);
     setRunning(action);
-    const result = await bulkMemberUpdate(targets, (memberIds) =>
-      bulkUpdate({ action: action === 'promote' ? 'PROMOTE' : 'DEMOTE', memberIds }),
-    );
+    const result = await bulkMemberUpdate(targets, {
+      send: (memberIds) => bulkUpdate({ action: action === 'promote' ? 'PROMOTE' : 'DEMOTE', memberIds }),
+      sendOne: (memberId) => updateRole({ memberId, payload: { role: nextRole } }),
+      isApplied: (freshMember) => freshMember?.role === nextRole,
+      refetchMembers,
+    });
     setRunning(null);
     setSummary({
       label,
@@ -107,9 +122,12 @@ export function MemberBulkToolbar({
   async function confirmRemove() {
     const { actionable, skippedLeaders } = partitionByLeader();
     setRunning('remove');
-    const result = await bulkMemberUpdate(actionable, (memberIds) =>
-      bulkUpdate({ action: 'REMOVE', memberIds }),
-    );
+    const result = await bulkMemberUpdate(actionable, {
+      send: (memberIds) => bulkUpdate({ action: 'REMOVE', memberIds }),
+      sendOne: (memberId) => removeMember(memberId),
+      isApplied: (freshMember) => freshMember === undefined,
+      refetchMembers,
+    });
     setRunning(null);
     setShowRemoveConfirm(false);
     setSummary({ label: '탈퇴 처리', ...result, skippedLeaders });
@@ -132,9 +150,12 @@ export function MemberBulkToolbar({
     const nextGeneration = Number(trimmed);
     setRunning('generation');
     // 기수 변경은 회장을 제외하지 않는다 — 선택된 전원에게 적용.
-    const result = await bulkMemberUpdate(selectedMembers, (memberIds) =>
-      bulkUpdate({ action: 'CHANGE_GENERATION', memberIds, generation: nextGeneration }),
-    );
+    const result = await bulkMemberUpdate(selectedMembers, {
+      send: (memberIds) => bulkUpdate({ action: 'CHANGE_GENERATION', memberIds, generation: nextGeneration }),
+      sendOne: (memberId) => updateGeneration({ memberId, payload: { generation: nextGeneration } }),
+      isApplied: (freshMember) => freshMember?.generation === nextGeneration,
+      refetchMembers,
+    });
     setRunning(null);
     setShowGenerationDialog(false);
     setSummary({ label: `기수 ${nextGeneration}기로 변경`, ...result, skippedLeaders: [] });
