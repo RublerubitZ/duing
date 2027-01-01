@@ -4,9 +4,11 @@ import com.duing.domain.application.repository.ApplicationRepository;
 import com.duing.domain.application.repository.PendingApplicationRow;
 import com.duing.domain.application.service.PendingApplicationPolicy;
 import com.duing.domain.clubmember.repository.ClubMemberRepository;
+import com.duing.domain.clubmember.repository.ClubOfficerRow;
 import com.duing.domain.notification.entity.NotificationType;
 import com.duing.domain.notification.service.NotificationService;
 import com.duing.domain.notification.service.dto.command.CreateNotificationCommand;
+import com.duing.domain.notification.service.dto.query.CreateNotificationsResult;
 import com.duing.domain.notification.support.OperatorNotificationSupport;
 import com.duing.global.jobrun.JobRunOutcome;
 import com.duing.global.jobrun.JobRunRecorder;
@@ -17,6 +19,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -55,25 +58,18 @@ public class ApplicationPendingReminderJob {
             List<PendingApplicationRow> candidates = applicationRepository.findPendingReminderCandidates(submittedBefore);
             log.info("ApplicationPendingReminderJob start: candidates={}", candidates.size());
 
-            int created = 0;
-            int failedCount = 0;
-            for (PendingApplicationRow row : candidates) {
-                List<Long> officerUserIds = clubMemberRepository.findOfficerUserIdsByClubIdIn(List.of(row.getClubId()));
-                for (Long officerUserId : officerUserIds) {
-                    try {
-                        if (notificationService.createIfAbsent(buildReminderCommand(officerUserId, row, today))) {
-                            created++;
-                        }
-                    } catch (Exception failure) {
-                        failedCount++;
-                        log.warn("APPLICATION_PENDING_REMINDER 알림 실패: userId={}, recruitmentId={}",
-                                officerUserId, row.getRecruitmentId(), failure);
-                    }
-                }
-            }
-            log.info("ApplicationPendingReminderJob done: created={}, failed={}", created, failedCount);
+            Map<Long, List<Long>> officerUserIdsByClub = clubMemberRepository
+                    .findOfficersByClubIdIn(candidates.stream().map(PendingApplicationRow::getClubId).toList()).stream()
+                    .collect(Collectors.groupingBy(ClubOfficerRow::clubId,
+                            Collectors.mapping(ClubOfficerRow::userId, Collectors.toList())));
+            List<CreateNotificationCommand> commands = candidates.stream()
+                    .flatMap(row -> officerUserIdsByClub.getOrDefault(row.getClubId(), List.of()).stream()
+                            .map(officerUserId -> buildReminderCommand(officerUserId, row, today)))
+                    .toList();
+            CreateNotificationsResult result = notificationService.createAllIfAbsent(commands);
+            log.info("ApplicationPendingReminderJob done: created={}, failed={}", result.created(), result.failed());
             jobRunRecorder.record(MonitoredJob.APPLICATION_PENDING_REMINDER, startedAt,
-                    JobRunOutcome.of(failedCount), created, failedCount);
+                    JobRunOutcome.of(result.failed()), result.created(), result.failed());
         } catch (RuntimeException jobFailure) {
             jobRunRecorder.record(MonitoredJob.APPLICATION_PENDING_REMINDER, startedAt, JobRunOutcome.FAILED, 0, 0);
             throw jobFailure;

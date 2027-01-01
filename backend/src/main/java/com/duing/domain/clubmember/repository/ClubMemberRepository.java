@@ -171,6 +171,21 @@ public interface ClubMemberRepository extends JpaRepository<ClubMember, Long>, C
     List<Long> findOfficerUserIdsByClubIdIn(@Param("clubIds") Collection<Long> clubIds,
                                             @Param("managerRoles") Collection<ClubMemberRole> managerRoles);
 
+    /** {@link #findOfficerUserIdsByClubIdIn(Collection)} 와 같은 수신자를 동아리별로 나눠 돌려준다 — 여러 동아리의 운영진을 한 번에 읽는다. */
+    default List<ClubOfficerRow> findOfficersByClubIdIn(Collection<Long> clubIds) {
+        return findOfficersByClubIdIn(clubIds, ClubMemberRole.MANAGER_ROLES);
+    }
+
+    /** {@link #findOfficersByClubIdIn(Collection)} 전용 바인딩 대상 — 직접 호출하지 말 것. */
+    @Query("""
+            SELECT DISTINCT new com.duing.domain.clubmember.repository.ClubOfficerRow(cm.club.id, cm.user.id)
+            FROM ClubMember cm
+            WHERE cm.club.id IN :clubIds AND cm.role IN :managerRoles
+              AND cm.club.status = com.duing.domain.club.entity.ClubStatus.ACTIVE
+            """)
+    List<ClubOfficerRow> findOfficersByClubIdIn(@Param("clubIds") Collection<Long> clubIds,
+                                                @Param("managerRoles") Collection<ClubMemberRole> managerRoles);
+
     /** 알림 수신자 스코프 — 비 ACTIVE 동아리 제외 규약은 findUserIdsByClubIdIn 참조. */
     default List<Long> findAllOfficerUserIds() {
         return findAllOfficerUserIds(ClubMemberRole.MANAGER_ROLES);

@@ -42,17 +42,10 @@ public class FeeBillDueSoonReminderJob {
         List<FeeBillDueSoonRow> targets = feeBillRepository.findDueSoonUnpaidBills(dueDates);
         log.info("FeeBillDueSoonReminderJob start: candidates={}", targets.size());
 
-        int created = 0;
-        for (FeeBillDueSoonRow target : targets) {
-            try {
-                if (notificationService.createIfAbsent(buildCommand(today, target))) {
-                    created++;
-                }
-            } catch (Exception failure) {
-                log.warn("회비 마감 임박 리마인더 실패: billId={}, userId={}",
-                        target.billId(), target.userId(), failure);
-            }
-        }
+        List<CreateNotificationCommand> commands = targets.stream()
+                .map(target -> buildCommand(today, target))
+                .toList();
+        int created = notificationService.createAllIfAbsent(commands).created();
         log.info("FeeBillDueSoonReminderJob done: created={}", created);
     }
 

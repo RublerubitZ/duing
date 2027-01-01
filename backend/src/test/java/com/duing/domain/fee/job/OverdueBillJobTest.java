@@ -1,6 +1,7 @@
 package com.duing.domain.fee.job;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 
 import com.duing.common.IntegrationTestBase;
 import com.duing.common.TestcontainersConfiguration;
@@ -19,12 +20,18 @@ import com.duing.domain.fee.repository.FeeBillRepository;
 import com.duing.domain.fee.repository.FeePolicyRepository;
 import com.duing.domain.notification.entity.Notification;
 import com.duing.domain.notification.entity.NotificationType;
+import com.duing.domain.notification.event.FeeBillsOverdueEvent;
+import com.duing.domain.notification.event.FeeBillsOverdueEvent.OverdueBill;
+import com.duing.domain.notification.listener.FeeBillOverdueListener;
 import com.duing.domain.notification.repository.NotificationRepository;
 import com.duing.domain.user.entity.User;
 import com.duing.domain.user.repository.UserRepository;
+import jakarta.persistence.EntityManagerFactory;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -59,6 +66,12 @@ class OverdueBillJobTest extends IntegrationTestBase {
 
     @Autowired
     private Clock clock;
+
+    @Autowired
+    private FeeBillOverdueListener feeBillOverdueListener;
+
+    @Autowired
+    private EntityManagerFactory entityManagerFactory;
 
     private Long clubId;
     private Long policyId;
@@ -168,6 +181,40 @@ class OverdueBillJobTest extends IntegrationTestBase {
                 .containsExactlyInAnyOrder(
                         "FEE_BILL_OVERDUE:b=" + overduePending.getId(),
                         "FEE_BILL_OVERDUE:b=" + overduePartial.getId());
+    }
+
+    @Test
+    @DisplayName("연체 청구가 여러 건이어도 알림은 한 문장으로 저장한다 — 청구 수만큼 DB 를 오가지 않는다")
+    void savesOverdueNotificationsInOneStatement() {
+        LocalDate pastDue = LocalDate.now(clock).minusDays(1);
+        for (int index = 0; index < 5; index++) {
+            saveBill(saveActiveMember(), "2026-01", pastDue, FeeStatus.PENDING);
+        }
+        Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+        statistics.setStatisticsEnabled(true);
+        statistics.clear();
+
+        job.run();
+        long statementCount = statistics.getPrepareStatementCount();
+        statistics.setStatisticsEnabled(false);
+
+        assertThat(overdueNotificationCount()).isEqualTo(5);
+        // 대상 잠금 조회 1 + 상태 전이 1 + 묶음 INSERT 1.
+        assertThat(statementCount).isEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("연체 알림 한 건을 저장하지 못해도 예외가 밖으로 나오지 않고 나머지 회원은 알림을 받는다")
+    void oneRejectedOverdueNotificationDoesNotBlockOthers() {
+        Long rejectedMember = saveActiveMember();
+        Long otherMember = saveActiveMember();
+        // body VARCHAR(300) 을 넘기는 회차 이름 — 이 한 건만 DB 가 거부한다.
+        FeeBillsOverdueEvent event = new FeeBillsOverdueEvent(List.of(
+                new OverdueBill(1L, rejectedMember, "긴".repeat(300)), new OverdueBill(2L, otherMember, "2026-01")));
+
+        assertThatCode(() -> feeBillOverdueListener.handle(event)).doesNotThrowAnyException();
+
+        assertThat(notificationRepository.findAll()).extracting(Notification::getUserId).containsExactly(otherMember);
     }
 
     @Test

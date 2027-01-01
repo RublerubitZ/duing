@@ -10,6 +10,7 @@ import com.duing.domain.recruitment.repository.DeadlineRow;
 import com.duing.domain.recruitment.repository.RecruitmentRepository;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
@@ -45,7 +46,7 @@ public class DeadlineNotificationJob {
         List<DeadlineRow> candidates = recruitmentRepository.findDeadlineNotificationCandidates(today);
         log.info("DeadlineNotificationJob start: candidates={}", candidates.size());
 
-        int created = 0;
+        List<CreateNotificationCommand> commands = new ArrayList<>();
         for (DeadlineRow row : candidates) {
             List<Long> favoringUserIds = favoriteRepository.findUserIdsByClubId(row.getClubId());
             // OPENED 는 리스너와 같은 조립 지점(RecruitmentOpenedNotification)을 쓴다.
@@ -56,20 +57,12 @@ public class DeadlineNotificationJob {
                             row.getClubName(), row.getTitle(), row.getEndDate())
                     : null;
             for (Long userId : favoringUserIds) {
-                try {
-                    boolean inserted = openedRecruitment != null
-                            ? notificationService.createIfAbsent(
-                                    RecruitmentOpenedNotification.commandFor(userId, openedRecruitment))
-                            : notificationService.createIfAbsent(buildDeadlineCommand(userId, row));
-                    if (inserted) {
-                        created++;
-                    }
-                } catch (Exception failure) {
-                    log.warn("Deadline 알림 실패: userId={}, recruitmentId={}",
-                            userId, row.getRecruitmentId(), failure);
-                }
+                commands.add(openedRecruitment != null
+                        ? RecruitmentOpenedNotification.commandFor(userId, openedRecruitment)
+                        : buildDeadlineCommand(userId, row));
             }
         }
+        int created = notificationService.createAllIfAbsent(commands).created();
         log.info("DeadlineNotificationJob done: created={}", created);
     }
 
