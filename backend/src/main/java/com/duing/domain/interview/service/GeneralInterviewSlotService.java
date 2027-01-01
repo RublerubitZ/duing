@@ -16,6 +16,7 @@ import com.duing.domain.interview.repository.InterviewSlotRepository;
 import com.duing.domain.interview.service.dto.command.CreateInterviewSlotsCommand;
 import com.duing.domain.interview.service.dto.command.UpdateInterviewSlotCommand;
 import com.duing.domain.interview.service.dto.query.SlotsCreationResult;
+import jakarta.persistence.EntityManager;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.Comparator;
@@ -24,6 +25,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 import lombok.RequiredArgsConstructor;
+import org.hibernate.Session;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,12 +35,15 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class GeneralInterviewSlotService implements InterviewSlotService {
 
+    private static final int MEMBER_UPDATE_BATCH_SIZE = 500;
+
     private final InterviewRoundRepository interviewRoundRepository;
     private final InterviewSlotRepository interviewSlotRepository;
     private final InterviewAvailabilityRepository interviewAvailabilityRepository;
     private final InterviewRoundMemberRepository interviewRoundMemberRepository;
     private final InterviewScheduleRepository interviewScheduleRepository;
     private final ApplicationEventPublisher eventPublisher;
+    private final EntityManager entityManager;
     private final Clock clock;
     private final InterviewRoundAccessor interviewRoundAccessor;
 
@@ -114,12 +119,14 @@ public class GeneralInterviewSlotService implements InterviewSlotService {
             return 0;
         }
 
+        // 멤버마다 나가는 UPDATE 를 묶어 보내 DB 왕복이 인원수만큼 늘지 않게 한다 — 이 트랜잭션의 세션에만 적용된다.
+        entityManager.unwrap(Session.class).setJdbcBatchSize(MEMBER_UPDATE_BATCH_SIZE);
         round.increaseRequestSequence();
-        for (InterviewRoundMember stuckMember : stuckMembers) {
-            stuckMember.reinviteAfterSlotAdded();
-            eventPublisher.publishEvent(new InterviewAvailabilityRequestedEvent(
-                    round.getId(), stuckMember.getApplicationId(), round.getRequestSequence()));
-        }
+        stuckMembers.forEach(InterviewRoundMember::reinviteAfterSlotAdded);
+        eventPublisher.publishEvent(new InterviewAvailabilityRequestedEvent(
+                round.getId(),
+                stuckMembers.stream().map(InterviewRoundMember::getApplicationId).toList(),
+                round.getRequestSequence()));
         return stuckMembers.size();
     }
 

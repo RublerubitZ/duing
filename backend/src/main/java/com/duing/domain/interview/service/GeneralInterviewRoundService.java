@@ -225,15 +225,13 @@ public class GeneralInterviewRoundService implements InterviewRoundService {
     }
 
     /**
-     * 요청 회차를 1 올리고 대상 멤버별로 Availability 요청 이벤트를 발행한다 (스펙 §8).
-     * 알림 생성은 AFTER_COMMIT 리스너(InterviewAvailabilityRequestedListener)가 담당한다.
+     * 요청 회차를 1 올리고 대상 멤버를 모두 담은 Availability 요청 이벤트 하나를 발행한다 (스펙 §8).
+     * 알림 생성은 BEFORE_COMMIT 리스너(InterviewAvailabilityRequestedListener)가 담당한다.
      */
     private void notifyAvailabilityRequest(InterviewRound round, List<InterviewRoundMember> targets) {
         round.increaseRequestSequence();
-        for (InterviewRoundMember target : targets) {
-            eventPublisher.publishEvent(new InterviewAvailabilityRequestedEvent(
-                    round.getId(), target.getApplicationId(), round.getRequestSequence()));
-        }
+        eventPublisher.publishEvent(new InterviewAvailabilityRequestedEvent(
+                round.getId(), applicationIdsOf(targets), round.getRequestSequence()));
     }
 
     @Override
@@ -288,11 +286,13 @@ public class GeneralInterviewRoundService implements InterviewRoundService {
         interviewScheduleRepository.softDeleteByRoundId(roundId);
 
         if (availabilityRequested) {
-            for (InterviewRoundMember member : interviewRoundMemberRepository
-                    .findByRoundIdAndStatusNot(roundId, RoundMemberStatus.EXCLUDED)) {
-                eventPublisher.publishEvent(new InterviewCancelledEvent(roundId, member.getApplicationId()));
-            }
+            eventPublisher.publishEvent(new InterviewCancelledEvent(roundId, applicationIdsOf(
+                    interviewRoundMemberRepository.findByRoundIdAndStatusNot(roundId, RoundMemberStatus.EXCLUDED))));
         }
+    }
+
+    private static List<Long> applicationIdsOf(List<InterviewRoundMember> members) {
+        return members.stream().map(InterviewRoundMember::getApplicationId).toList();
     }
 
     @Override

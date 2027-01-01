@@ -370,7 +370,8 @@ class InterviewResponseDeadlineReminderJobTest extends IntegrationTestBase {
 
     private void requestAvailability(Target target) {
         transactionTemplate.executeWithoutResult(transactionStatus -> eventPublisher.publishEvent(
-                new InterviewAvailabilityRequestedEvent(target.round().getId(), target.application().getId(), 1)));
+                new InterviewAvailabilityRequestedEvent(
+                        target.round().getId(), List.of(target.application().getId()), 1)));
     }
 
     /** 창(23~25시간) 안에서 마감만 30분 늦춘다. */

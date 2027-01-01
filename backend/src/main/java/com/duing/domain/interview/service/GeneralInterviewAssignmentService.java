@@ -24,6 +24,7 @@ import com.duing.domain.interview.service.dto.query.AutoAssignResult;
 import com.duing.domain.interview.service.dto.query.ConfirmResult;
 import com.duing.domain.interview.service.dto.query.RoundMemberLine;
 import com.duing.domain.interview.service.dto.query.UnresolvedMembersPayload;
+import jakarta.persistence.EntityManager;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -34,6 +35,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.hibernate.Session;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -51,6 +53,8 @@ public class GeneralInterviewAssignmentService implements InterviewAssignmentSer
     private static final Set<RoundStatus> ASSIGNABLE_ROUND_STATUSES =
             Set.of(RoundStatus.ASSIGNING, RoundStatus.SCHEDULED);
 
+    private static final int MEMBER_UPDATE_BATCH_SIZE = 500;
+
     private final InterviewRoundRepository interviewRoundRepository;
     private final InterviewRoundMemberRepository interviewRoundMemberRepository;
     private final InterviewAvailabilityRepository interviewAvailabilityRepository;
@@ -60,6 +64,7 @@ public class GeneralInterviewAssignmentService implements InterviewAssignmentSer
     private final InterviewRoundAccessor interviewRoundAccessor;
     private final InterviewMatchingService interviewMatchingService;
     private final ApplicationEventPublisher eventPublisher;
+    private final EntityManager entityManager;
     private final Clock clock;
 
     @Override
@@ -149,7 +154,7 @@ public class GeneralInterviewAssignmentService implements InterviewAssignmentSer
         // 결과를 정한 지원은 일정을 바꾸지 않는다 — 확정 라운드는 결과 확정 정리 대상이 아니라 ASSIGNED 로 남는다(#1659).
         // 지원서는 잠그지 않는다: 결과 확정(지원서 → 멤버)·응답 API(지원서 → 슬롯)가 지원서를 먼저 잠가, 슬롯·멤버를 쥔 채 잠그면 교착이다.
         // 잠그지 않아 남는 경합 — 배정 검토는 결과 확정이 멤버 잠금을 기다렸다가 정리해 남는 것이 없다. 확정 단계는 직렬화 지점이 없어 일정이 옮겨질 수 있고,
-        // 알림은 리스너가 커밋 뒤 다시 읽은 상태로 갈린다(결과가 먼저 커밋됐으면 빠지고, 아니면 나간다 — 일정 변경 → 결과 순서와 같다).
+        // 알림은 리스너가 커밋 직전 다시 읽은 상태로 갈린다(결과가 먼저 커밋됐으면 빠지고, 아니면 나간다 — 일정 변경 → 결과 순서와 같다).
         if (applicationRepository.findStatusById(member.getApplicationId())
                 .filter(ApplicationStatus::isTerminal)
                 .isPresent()) {
@@ -178,7 +183,7 @@ public class GeneralInterviewAssignmentService implements InterviewAssignmentSer
 
         // SCHEDULED 재배정 — 확정 완료된 지원자에게 변경 알림 발행 (§6.4·§8).
         // ASSIGNING 의 수동 배정은 draft 단계이므로 알림을 보내지 않는다.
-        // AFTER_COMMIT 리스너가 처리하므로 롤백 시 알림은 발송되지 않는다 (BE#11 전례).
+        // BEFORE_COMMIT 리스너가 이 트랜잭션 안에서 저장하므로 롤백되면 알림도 남지 않는다 (BE#11 전례).
         if (round.getStatus() == RoundStatus.SCHEDULED) {
             eventPublisher.publishEvent(new InterviewUpdatedEvent(
                     member.getApplicationId(), slotId, round.getRecruitmentId(), newSchedule.getId()));
@@ -300,16 +305,17 @@ public class GeneralInterviewAssignmentService implements InterviewAssignmentSer
                     buildUnresolvedPayload(roundId, unresolvedMembers));
         }
 
+        // 멤버마다 나가는 UPDATE 를 묶어 보내 DB 왕복이 인원수만큼 늘지 않게 한다 — 이 트랜잭션의 세션에만 적용된다.
+        entityManager.unwrap(Session.class).setJdbcBatchSize(MEMBER_UPDATE_BATCH_SIZE);
         // force — 잔존 미처리 자동 EXCLUDED (§6.3). 미처리 = 활성 배정 미보유라 §16-3 정리 대상이 없다.
         unresolvedMembers.forEach(InterviewRoundMember::exclude);
         confirmTargets.forEach(InterviewRoundMember::confirmAssigned);
         round.confirm(Instant.now(clock));
 
-        // 알림은 AFTER_COMMIT 리스너가 처리 — 롤백 시 발송되지 않는다 (기존 인프라 재사용).
-        confirmTargets.forEach(member -> eventPublisher.publishEvent(new InterviewScheduledEvent(
-                member.getApplicationId(),
-                scheduleByApplicationId.get(member.getApplicationId()).getSlotId(),
-                round.getRecruitmentId())));
+        // 알림은 BEFORE_COMMIT 리스너가 이 트랜잭션 안에서 저장한다 — 롤백되면 알림도 남지 않는다.
+        eventPublisher.publishEvent(new InterviewScheduledEvent(roundId, confirmTargets.stream()
+                .collect(Collectors.toMap(InterviewRoundMember::getApplicationId,
+                        member -> scheduleByApplicationId.get(member.getApplicationId()).getSlotId()))));
 
         return new ConfirmResult(confirmTargets.size(), unresolvedMembers.size());
     }
