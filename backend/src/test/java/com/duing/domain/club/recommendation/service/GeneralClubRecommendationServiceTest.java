@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -31,6 +32,8 @@ import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
 class GeneralClubRecommendationServiceTest {
@@ -53,16 +56,17 @@ class GeneralClubRecommendationServiceTest {
         verifyNoInteractions(userRepository);
     }
 
-    @Test
-    @DisplayName("고르기 전에 25초 가까이 지났으면 고르기를 부르지 않고 횟수를 돌려준다")
-    void stopsBeforePickWhenTimeIsUp() {
+    @ParameterizedTest
+    @ValueSource(longs = {11_000, 8_501})
+    @DisplayName("고르기 직전에 남은 시간이 8초가 안 되면 고르기를 부르지 않고 횟수를 돌려준다")
+    void stopsBeforePickWhenTimeIsUp(long embedMillis) {
         User student = UserFixture.unique();
         ReflectionTestUtils.setField(student, "id", 1L);
         given(aiTextClient.isEnabled()).willReturn(true);
         given(userRepository.findById(1L)).willReturn(Optional.of(student));
         given(clubRepository.findAllByStatus(ClubStatus.ACTIVE)).willReturn(List.of(ClubProfiles.club(7L, "별무리", "별")));
         given(aiTextClient.embed(any(), anyList(), any())).willAnswer(invocation -> {
-            clock.advance(Duration.ofSeconds(11));
+            clock.advance(Duration.ofMillis(embedMillis));
             return invocation.<List<String>>getArgument(1).stream().map(text -> new float[] {text.length(), 1}).toList();
         });
 
@@ -71,6 +75,25 @@ class GeneralClubRecommendationServiceTest {
 
         verify(aiTextClient, never()).complete(any(), anyString(), anyString(), any());
         assertThat(aiDailyQuota.reserve(AiFeature.CLUB_RECOMMENDATION, 1L).remaining()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("고르기 직전에 8초가 남았으면 남은 시간만큼 기다리며 고른다")
+    void picksWhenJustEnoughTimeIsLeft() {
+        User student = UserFixture.unique();
+        ReflectionTestUtils.setField(student, "id", 1L);
+        given(aiTextClient.isEnabled()).willReturn(true);
+        given(userRepository.findById(1L)).willReturn(Optional.of(student));
+        given(clubRepository.findAllByStatus(ClubStatus.ACTIVE)).willReturn(List.of(ClubProfiles.club(7L, "별무리", "별")));
+        given(aiTextClient.embed(any(), anyList(), any())).willAnswer(invocation -> {
+            clock.advance(Duration.ofMillis(8_500));
+            return invocation.<List<String>>getArgument(1).stream().map(text -> new float[] {text.length(), 1}).toList();
+        });
+        given(aiTextClient.complete(any(), anyString(), anyString(), any())).willReturn("{\"open\":[],\"closed\":[]}");
+
+        serviceWithSwitch("true").recommend(WISH);
+
+        verify(aiTextClient).complete(any(), anyString(), anyString(), eq(Duration.ofSeconds(8)));
     }
 
     @Test

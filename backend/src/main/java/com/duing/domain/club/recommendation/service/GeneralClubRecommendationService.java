@@ -49,6 +49,8 @@ public class GeneralClubRecommendationService implements ClubRecommendationServi
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(25);
     // 연결 몫 3초를 빼면 답을 7초 기다린다. 실제 모델은 보통 1~2초, 30번 중 3번은 2초를 넘겼다(2026-12-24 실측).
     private static final Duration WISH_VECTOR_TIMEOUT = Duration.ofSeconds(10);
+    // 고르기는 보통 2~6초 걸린다. 연결 몫 3초를 뺀 대기가 5초도 안 되면, 시간 초과로 하루 횟수만 쓰기 전에 그만둔다.
+    private static final Duration SHORTEST_PICK = Duration.ofSeconds(8);
     private static final Set<RecruitmentDisplayStatus> OPEN_STATUSES =
             Set.of(RecruitmentDisplayStatus.OPEN, RecruitmentDisplayStatus.ALWAYS_OPEN);
 
@@ -91,7 +93,7 @@ public class GeneralClubRecommendationService implements ClubRecommendationServi
         Duration pickTimeout;
         try {
             candidates = findCandidates(student, choices, sentence, deadline);
-            pickTimeout = deadline.remainingUpTo(REQUEST_TIMEOUT);
+            pickTimeout = deadline.remainingUpTo(REQUEST_TIMEOUT, SHORTEST_PICK);
         } catch (RuntimeException failureBeforePick) {
             aiDailyQuota.release(reservation);
             throw failureBeforePick;
