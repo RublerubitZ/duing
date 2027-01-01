@@ -1,5 +1,6 @@
 package com.duing.domain.notice;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.greaterThan;
@@ -220,6 +221,24 @@ class LeaderClubNoticeControllerTest extends IntegrationTestBase {
 
         assertMemberNoticeNotificationCount(noticeId, 1);
         assertMemberUnreadCount(1);
+    }
+
+    @Test
+    @DisplayName("회원 한 명의 알림 저장이 실패하면 공지와 나머지 회원의 알림도 함께 되돌려진다")
+    void failedNotificationRollsBackNotice() {
+        // 테스트마다 공지 id 가 1부터라, 첫 공지가 쓸 중복 키를 미리 넣어 알림 저장을 실패시킨다.
+        jdbcTemplate.update("INSERT INTO notification (user_id, type, title, body, dedup_key)"
+                + " SELECT user_id, 'NOTICE_TARGETED', '먼저 있던 알림', '본문', 'notice:1' FROM club_member WHERE role = 'MEMBER'");
+
+        RestAssured.given()
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + leaderToken)
+                .contentType(ContentType.JSON)
+                .body(Map.of("title", "되돌려질 공지", "summary", "요약", "content", "본문"))
+                .when().post("/api/v1/clubs/" + clubId + "/notices")
+                .then().statusCode(HttpStatus.CONFLICT.value());
+
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM notice", Long.class)).isZero();
+        assertThat(jdbcTemplate.queryForList("SELECT title FROM notification", String.class)).containsExactly("먼저 있던 알림");
     }
 
     private void assertMemberNoticeNotificationCount(Long noticeId, int expectedCount) {

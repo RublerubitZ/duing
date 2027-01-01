@@ -75,8 +75,8 @@ class NotificationNoRedundantUpdateTest extends IntegrationTestBase {
     }
 
     @Test
-    @DisplayName("임원 전체 공지 팬아웃은 수신자마다 INSERT 만 하고 같은 행 UPDATE 는 내지 않는다")
-    void officersAllFanOutDoesNotUpdateInsertedNotifications() {
+    @DisplayName("임원 전체 공지 팬아웃은 수신자가 몇 명이든 조회 한 번과 저장 한 번으로 끝나고 같은 행 UPDATE 는 내지 않는다")
+    void officersAllFanOutSavesAllNotificationsWithOneStatement() {
         Long authorId = userRepository.save(UserFixture.admin()).getId();
         Club club = clubRepository.save(ClubStaffFixture.activeClub());
         clubMemberRepository.save(ClubMember.of(club, userRepository.save(UserFixture.unique()), ClubMemberRole.LEADER));
@@ -87,9 +87,8 @@ class NotificationNoRedundantUpdateTest extends IntegrationTestBase {
 
         broadcaster.publish(notice, List.of());
 
-        EntityStatistics notificationStatistics = notificationStatistics();
-        assertThat(notificationStatistics.getInsertCount()).isEqualTo(3);
-        assertThat(notificationStatistics.getUpdateCount()).isZero();
+        assertThat(statistics.getPrepareStatementCount()).isEqualTo(2);
+        assertThat(notificationRepository.count()).isEqualTo(3);
     }
 
     @Test

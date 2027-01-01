@@ -2,6 +2,7 @@ package com.duing.domain.notice.broadcast.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.within;
 
 import com.duing.common.IntegrationTestBase;
 import com.duing.common.TestcontainersConfiguration;
@@ -32,13 +33,16 @@ import com.duing.domain.user.repository.UserRepository;
 import jakarta.persistence.EntityManager;
 import java.lang.reflect.Field;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
 @Import(TestcontainersConfiguration.class)
@@ -54,6 +58,7 @@ class NoticeBroadcasterTest extends IntegrationTestBase {
     @Autowired ClubRepository clubRepository;
     @Autowired ClubMemberRepository clubMemberRepository;
     @Autowired EntityManager entityManager;
+    @Autowired JdbcTemplate jdbcTemplate;
 
     private final AtomicLong sequence = new AtomicLong(System.nanoTime());
 
@@ -144,11 +149,7 @@ class NoticeBroadcasterTest extends IntegrationTestBase {
         User memberOfInactive = saveUser(UserRole.STUDENT);
         clubMemberRepository.save(ClubMember.of(inactiveClub, memberOfInactive, ClubMemberRole.MEMBER));
 
-        Notice notice = noticeRepository.save(Notice.create(
-                "공지", "요약", "본문", "https://example.com/cover.png", null,
-                NoticeCategory.GENERAL, List.of(),
-                NoticeVisibility.CLUB_SCOPED, NoticeClubScopeRole.ALL_MEMBERS, false, null, true,
-                null, null, null, null, null, NoticeContentFormat.MARKDOWN, authorId));
+        Notice notice = persistClubNotice(authorId, "공지", "요약");
         broadcaster.publish(notice, List.of(inactiveClub.getId()));
 
         List<Long> targetedUserIds = notificationRepository.findAll().stream()
@@ -176,6 +177,59 @@ class NoticeBroadcasterTest extends IntegrationTestBase {
 
         long afterCount = notificationRepository.count();
         assertThat(afterCount).isEqualTo(beforeCount);
+    }
+
+    @Test
+    @DisplayName("수신자가 상한인 2000명이면 모두에게 하나씩 저장된다")
+    void deliversToEveryRecipientAtTheLimit() {
+        Long authorId = saveUser(UserRole.ADMIN).getId();
+        Club club = saveClub();
+        jdbcTemplate.update("""
+                WITH officer AS (
+                    INSERT INTO users (student_id, name, password_hash, role, grade, college, major, phone, terms_agreed_at)
+                    SELECT 'limit' || n, '임원' || n, 'h', 'STUDENT', 'FRESHMAN', 'IT_ENGINEERING', '미설정', '010-0000-0000', NOW()
+                    FROM generate_series(1, 2000) n
+                    RETURNING id)
+                INSERT INTO club_member (club_id, user_id, role) SELECT ?, id, 'OFFICER' FROM officer
+                """, club.getId());
+        Notice notice = persistNotice(authorId, NoticeVisibility.OFFICERS_ALL, true);
+
+        broadcaster.publish(notice, List.of());
+
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(DISTINCT user_id) FROM notification WHERE dedup_key = ?",
+                Long.class, "notice:" + notice.getId())).isEqualTo(2000);
+    }
+
+    @Test
+    @DisplayName("받을 부원이 없는 동아리 공지는 알림 없이 발행된다")
+    void publishesWithoutNotificationWhenNobodyReceives() {
+        Long authorId = saveUser(UserRole.ADMIN).getId();
+        Notice notice = persistClubNotice(authorId, "공지", "요약");
+
+        broadcaster.publish(notice, List.of(saveClub().getId()));
+
+        assertThat(notificationRepository.count()).isZero();
+    }
+
+    @Test
+    @DisplayName("공지 알림은 한 건씩 저장한 알림과 종류·제목·본문·링크·payload·중복 키·읽음 상태가 같고 만든 시각도 같은 시계를 쓴다")
+    void targetedNotificationEqualsSingleRow() {
+        Long authorId = saveUser(UserRole.ADMIN).getId();
+        Club club = saveClub();
+        Long memberId = saveUser(UserRole.STUDENT).getId();
+        clubMemberRepository.save(ClubMember.of(club, userRepository.getReferenceById(memberId), ClubMemberRole.MEMBER));
+        Long singleRowUserId = saveUser(UserRole.STUDENT).getId();
+        Notice notice = persistClubNotice(authorId, "\"제목\" 'x' \\ ? :title <b> 🎉", "본".repeat(300));
+        notificationRepository.saveAndFlush(Notification.create(singleRowUserId, NotificationType.NOTICE_TARGETED,
+                notice.getTitle(), notice.getSummary(), "/notices/" + notice.getId(),
+                Map.of("noticeId", notice.getId(), "visibility", "CLUB_SCOPED"), "notice:" + notice.getId()));
+
+        broadcaster.publish(notice, List.of(club.getId()));
+
+        assertThat(storedNotification(memberId)).isEqualTo(storedNotification(singleRowUserId));
+        assertThat(jdbcTemplate.queryForObject("SELECT created_at FROM notification WHERE user_id = ?",
+                LocalDateTime.class, memberId)).isCloseTo(LocalDateTime.now(), within(1, ChronoUnit.MINUTES));
     }
 
     @Test
@@ -240,6 +294,19 @@ class NoticeBroadcasterTest extends IntegrationTestBase {
                 NoticeCategory.GENERAL, List.of(),
                 visibility, null, false, null, notifyOnPublish,
                 null, null, null, null, null, NoticeContentFormat.MARKDOWN, authorId));
+    }
+
+    private Notice persistClubNotice(Long authorId, String title, String summary) {
+        return noticeRepository.save(Notice.create(
+                title, summary, "본문", "https://example.com/cover.png", null,
+                NoticeCategory.GENERAL, List.of(),
+                NoticeVisibility.CLUB_SCOPED, NoticeClubScopeRole.ALL_MEMBERS, false, null, true,
+                null, null, null, null, null, NoticeContentFormat.MARKDOWN, authorId));
+    }
+
+    private Map<String, Object> storedNotification(Long userId) {
+        return jdbcTemplate.queryForMap("SELECT type, title, body, link_url, payload::text AS payload, dedup_key, read_at"
+                + " FROM notification WHERE user_id = ?", userId);
     }
 
     private long countNotifications(NotificationType type, String dedupKey) {

@@ -132,6 +132,7 @@ JdbcTemplate batch 로의 전환은 **반드시 측정 데이터를 근거로** 
 
 | 위치 | 패턴 | 비고 |
 |---|---|---|
+| `NotificationRepository.bulkInsertNoticeTargeted` (공지 알림, 최대 2000건 fanout) | `@Modifying` 네이티브 `INSERT … SELECT unnest` 한 문장 | 2027-01-02 전환. `ON CONFLICT` 없음 — 저장이 실패하면 공지 발행도 함께 되돌린다 |
 | `ApplicationDraftRepository.deleteByUserIdAndRecruitmentId` | `@Modifying` JPQL DELETE + `clearAutomatically=true` | 2026-06-08 전환 |
 | `ApplicationDraftRepository.deleteAllByRecruitmentId` | `@Modifying` JPQL DELETE + `clearAutomatically=true` | 2026-06-08 전환 |
 | `NoticeTargetClubRepository.deleteAllByNoticeId` | `@Modifying` JPQL DELETE | 기존부터 적용 |
@@ -145,9 +146,7 @@ JdbcTemplate batch 로의 전환은 **반드시 측정 데이터를 근거로** 
 
 ### 5.3 백로그 (즉시 진행 안 함, 사전 조건 충족 시 별도 PR)
 
-| 위치 | 잠정 결정 | 진행 조건 |
-|---|---|---|
-| `GeneralNoticeBroadcaster.bulkInsertNotifications` (최대 2000건 fanout) | `JdbcTemplate.batchUpdate` 로 전환 타당성 인정 | (1) 운영 도입 직전 또는 실제 대량 발송 기능 활성화 시점 (2) 전환 PR 에 **전/후 SQL 수와 실행 시간 측정 결과 포함 필수** (3) `dedup_key` UNIQUE 충돌 흡수 전략 (`ON CONFLICT DO NOTHING`) 명시 |
+현재 없음.
 
 ### 5.4 변환하지 않는 케이스 / 일반 원칙
 
