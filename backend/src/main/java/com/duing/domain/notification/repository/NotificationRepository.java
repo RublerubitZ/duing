@@ -106,7 +106,7 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
     @Query(value = """
             INSERT INTO notification (user_id, type, title, body, link_url, payload, dedup_key, created_at)
             SELECT command."userId", command.type, command.title, command.body, command."linkUrl",
-                   command.payload, command."dedupKey", clock_timestamp()
+                   COALESCE(command.payload, CAST('{}' AS jsonb)), command."dedupKey", clock_timestamp()
             FROM jsonb_to_recordset(CAST(:commands AS jsonb)) AS command(
                 "userId" bigint, type text, title text, body text, "linkUrl" text, payload jsonb, "dedupKey" text)
             ON CONFLICT (user_id, dedup_key) DO NOTHING

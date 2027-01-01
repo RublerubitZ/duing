@@ -81,7 +81,8 @@ public class GeneralNotificationService implements NotificationService {
     @Override
     @Transactional(propagation = Propagation.SUPPORTS)
     public CreateNotificationsResult createAllIfAbsent(List<CreateNotificationCommand> commands) {
-        // 사용자 순으로 맞춰 같은 알림을 동시에 넣는 두 묶음이 서로를 기다리며 멈추지 않게 한다. 안정 정렬이라 한 사람의 알림 순서는 그대로다.
+        // 사용자 순으로 맞춰 같은 알림을 동시에 넣는 두 묶음이 서로를 기다리는 일을 줄인다(교착으로 끊긴 묶음은 아래에서 한 건씩 다시
+        // 넣는다). 안정 정렬이라 한 사람의 알림 순서는 그대로다.
         List<CreateNotificationCommand> ordered = commands.stream()
                 .sorted(Comparator.comparing(CreateNotificationCommand::userId, Comparator.nullsLast(Comparator.naturalOrder())))
                 .toList();

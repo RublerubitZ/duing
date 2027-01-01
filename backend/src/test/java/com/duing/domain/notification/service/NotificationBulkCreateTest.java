@@ -87,7 +87,9 @@ class NotificationBulkCreateTest extends IntegrationTestBase {
                 new CreateNotificationCommand(userId, NotificationType.INTERVIEW_REMINDER, "제".repeat(120),
                         "본".repeat(300), "/me/applications/1", Map.of("startTime", "2027-01-02T10:00"), "same:2"),
                 new CreateNotificationCommand(userId, NotificationType.FEE_BILL_DUE_SOON, "제목", "본문", "/me/fees",
-                        Map.of(), "same:3"));
+                        Map.of(), "same:3"),
+                new CreateNotificationCommand(userId, NotificationType.FEE_BILL_OVERDUE, "제목", "본문", "/me/fees",
+                        null, "same:4"));
     }
 
     private List<Map<String, Object>> storedRows(Long userId) {

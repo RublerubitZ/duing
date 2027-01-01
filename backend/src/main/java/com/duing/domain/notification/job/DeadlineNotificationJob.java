@@ -5,6 +5,7 @@ import com.duing.domain.notification.entity.NotificationType;
 import com.duing.domain.notification.event.RecruitmentOpenedEvent;
 import com.duing.domain.notification.service.NotificationService;
 import com.duing.domain.notification.service.dto.command.CreateNotificationCommand;
+import com.duing.domain.notification.service.dto.query.CreateNotificationsResult;
 import com.duing.domain.notification.support.RecruitmentOpenedNotification;
 import com.duing.domain.recruitment.repository.DeadlineRow;
 import com.duing.domain.recruitment.repository.RecruitmentRepository;
@@ -62,8 +63,8 @@ public class DeadlineNotificationJob {
                         : buildDeadlineCommand(userId, row));
             }
         }
-        int created = notificationService.createAllIfAbsent(commands).created();
-        log.info("DeadlineNotificationJob done: created={}", created);
+        CreateNotificationsResult result = notificationService.createAllIfAbsent(commands);
+        log.info("DeadlineNotificationJob done: created={}, failed={}", result.created(), result.failed());
     }
 
     private CreateNotificationCommand buildDeadlineCommand(Long userId, DeadlineRow row) {

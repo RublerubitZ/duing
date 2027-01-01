@@ -5,6 +5,7 @@ import com.duing.domain.fee.repository.FeeBillRepository;
 import com.duing.domain.notification.entity.NotificationType;
 import com.duing.domain.notification.service.NotificationService;
 import com.duing.domain.notification.service.dto.command.CreateNotificationCommand;
+import com.duing.domain.notification.service.dto.query.CreateNotificationsResult;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
@@ -45,8 +46,8 @@ public class FeeBillDueSoonReminderJob {
         List<CreateNotificationCommand> commands = targets.stream()
                 .map(target -> buildCommand(today, target))
                 .toList();
-        int created = notificationService.createAllIfAbsent(commands).created();
-        log.info("FeeBillDueSoonReminderJob done: created={}", created);
+        CreateNotificationsResult result = notificationService.createAllIfAbsent(commands);
+        log.info("FeeBillDueSoonReminderJob done: created={}, failed={}", result.created(), result.failed());
     }
 
     private CreateNotificationCommand buildCommand(LocalDate today, FeeBillDueSoonRow target) {
