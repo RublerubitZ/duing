@@ -89,6 +89,15 @@ class RecruitmentAiDraftPromptTest {
                 .isLessThanOrEqualTo(RecruitmentAiDraftPrompt.MAX_INPUT_CHARS);
     }
 
+    @Test
+    @DisplayName("아주 긴 소개글은 앞부분만 훑는다 — 긴 주소가 지워져도 그 뒤의 글이 당겨져 실리지 않는다")
+    void hugeDescriptionIsScannedOnlyAtTheFront() throws JsonProcessingException {
+        String description = "별을 봐요 ".repeat(100) + "https://" + "x".repeat(10_000) + " 뒤쪽 글";
+
+        assertThat(messageOf(clubWith(description, null), commandOf(TargetRole.MEMBER, null)).at("/club/description").asText())
+                .startsWith("별을 봐요").doesNotContain("뒤쪽 글");
+    }
+
     private static List<String> tagsOf(int count) {
         return IntStream.range(0, count).mapToObj(number -> number + "가".repeat(18)).toList();
     }

@@ -25,6 +25,11 @@ public final class ContactRemover {
     // 전각으로 적은 번호·주소도 맞추려고 반각으로 바꾼다. 글 전체를 NFKC 로 바꾸면 'ㅋㅋ'·'①' 까지 달라진다.
     private static final Pattern FULL_WIDTH = Pattern.compile("[\\uFF01-\\uFF5E]");
 
+    /** {@link #removeFromLongText} 가 훑는 길이. 지우면 짧아지므로 부르는 쪽이 쓰는 길이(3,000자 안쪽)보다 넉넉히 둔다. */
+    static final int MAX_SCANNED_CHARS = 10_000;
+    /** 먼저 자른 자리에서 반 토막 난 연락처가 차지할 수 있는 길이 — 잘리면 조각이 남는 가장 긴 갈래인 이메일이 384자다. */
+    private static final int MAX_SPLIT_CONTACT_CHARS = 400;
+
     private ContactRemover() {
     }
 
@@ -32,5 +37,21 @@ public final class ContactRemover {
         String halfWidthText = FULL_WIDTH.matcher(text).replaceAll(fullWidth ->
                 Matcher.quoteReplacement(Normalizer.normalize(fullWidth.group(), Normalizer.Form.NFKC)));
         return CONTACT.matcher(halfWidthText).replaceAll("").strip();
+    }
+
+    /**
+     * 길이 상한이 없는 글(동아리 소개글)에서 앞부분만 쓸 때 부른다 — 2MB 글 전체를 훑으면 수 초가 걸린다.
+     * 10,000자까지는 {@link #remove} 와 같다. 넘으면 앞 10,000자에서만 지우고, 잘린 자리에 남은 연락처 조각이
+     * 나가지 않게 끝 400자를 버린다.
+     */
+    public static String removeFromLongText(String text) {
+        if (text.length() <= MAX_SCANNED_CHARS) {
+            return remove(text);
+        }
+        String cleaned = remove(text.substring(0, MAX_SCANNED_CHARS));
+        int end = Math.max(0, cleaned.length() - MAX_SPLIT_CONTACT_CHARS);
+        // 그림 문자의 한가운데에서 자르지 않는다.
+        boolean isSplitPair = end > 0 && Character.isHighSurrogate(cleaned.charAt(end - 1));
+        return cleaned.substring(0, isSplitPair ? end - 1 : end);
     }
 }

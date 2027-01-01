@@ -39,6 +39,15 @@ class ClubProfileTest {
     }
 
     @Test
+    @DisplayName("아주 긴 소개글은 앞부분만 훑는다 — 긴 주소가 지워져도 그 뒤의 글이 당겨져 실리지 않는다")
+    void hugeDescriptionIsScannedOnlyAtTheFront() {
+        String description = "별을 봐요 ".repeat(100) + "https://" + "x".repeat(10_000) + " 뒤쪽 글";
+
+        assertThat(ClubProfiles.profile(1L, "별무리", description).document())
+                .startsWith("별무리. 취미. 별을 봐요").doesNotContain("뒤쪽 글");
+    }
+
+    @Test
     @DisplayName("그림 문자를 반으로 자르지 않는다")
     void doesNotSplitSurrogatePair() {
         assertThat(ClubProfile.cut("가나😀", 3)).isEqualTo("가나");

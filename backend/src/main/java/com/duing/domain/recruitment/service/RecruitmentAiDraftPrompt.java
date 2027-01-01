@@ -107,7 +107,7 @@ class RecruitmentAiDraftPrompt {
     private static void putIfPresent(Map<String, Object> target, String key, Object fieldValue) {
         Object cleaned = switch (fieldValue) {
             case null -> null;
-            case String text -> ContactRemover.remove(text);
+            case String text -> ContactRemover.removeFromLongText(text);
             case Collection<?> items -> items.stream()
                     .map(item -> ContactRemover.remove(String.valueOf(item)))
                     .filter(item -> !item.isEmpty())

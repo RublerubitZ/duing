@@ -56,7 +56,8 @@ record ClubProfile(Long clubId, String name, ClubCategory category, College coll
     }
 
     private static String clean(String text) {
-        return ACCOUNT_HANDLE.matcher(ContactRemover.remove(text)).replaceAll("").replaceAll("[\\s\\u00a0]+", " ").strip();
+        return ACCOUNT_HANDLE.matcher(ContactRemover.removeFromLongText(text)).replaceAll("")
+                .replaceAll("[\\s\\u00a0]+", " ").strip();
     }
 
     private static String labelOf(ClubCategory category) {
