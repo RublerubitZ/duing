@@ -110,17 +110,20 @@ public class ClubCatalog {
         try {
             return rebuild(deadline);
         } catch (AiCallException callFailure) {
-            return oldSnapshotOrThrow(callFailure, callFailure.getReason().name());
+            Snapshot oldSnapshot = oldSnapshotOrThrow(callFailure);
+            log.warn("[AI 추천] 동아리 목록 갱신 실패({}) — 옛 목록을 쓴다.", callFailure.getReason());
+            return oldSnapshot;
         } catch (DataAccessException | TransactionException databaseFailure) {
-            return oldSnapshotOrThrow(databaseFailure, databaseFailure.getClass().getSimpleName());
+            Snapshot oldSnapshot = oldSnapshotOrThrow(databaseFailure);
+            log.warn("[AI 추천] 동아리 목록 갱신 실패(DB 오류) — 옛 목록을 쓴다.", databaseFailure);
+            return oldSnapshot;
         }
     }
 
-    private Snapshot oldSnapshotOrThrow(RuntimeException refreshFailure, String failureName) {
+    private Snapshot oldSnapshotOrThrow(RuntimeException refreshFailure) {
         if (snapshot == null) {
             throw refreshFailure;
         }
-        log.warn("[AI 추천] 동아리 목록 갱신 실패({}) — 옛 목록을 쓴다.", failureName);
         refreshAt = clock.instant().plus(RETRY_INTERVAL);
         return snapshot;
     }

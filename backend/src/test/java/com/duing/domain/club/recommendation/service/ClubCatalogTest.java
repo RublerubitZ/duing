@@ -29,12 +29,16 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.dao.QueryTimeoutException;
 import org.springframework.transaction.CannotCreateTransactionException;
 
 @Timeout(30)
+@ExtendWith(OutputCaptureExtension.class)
 class ClubCatalogTest {
 
     private final MutableClock clock = new MutableClock();
@@ -111,14 +115,15 @@ class ClubCatalogTest {
 
     @ParameterizedTest
     @MethodSource("databaseFailures")
-    @DisplayName("갱신하다 DB 조회가 실패해도 옛 목록을 쓰고 5분 뒤에 다시 시도한다")
-    void keepsOldListWhenDatabaseFails(RuntimeException databaseFailure) {
+    @DisplayName("갱신하다 DB 조회가 실패해도 원인을 로그에 남기고 옛 목록을 쓰며, 5분 뒤에 다시 시도한다")
+    void keepsOldListWhenDatabaseFails(RuntimeException databaseFailure, CapturedOutput output) {
         givenClubs(clubs(3));
         ClubCatalog.Snapshot oldSnapshot = clubCatalog.get(deadline());
         given(clubRepository.findAllByStatus(ClubStatus.ACTIVE)).willThrow(databaseFailure);
 
         clock.advance(Duration.ofHours(1));
         assertThat(clubCatalog.get(deadline())).isSameAs(oldSnapshot);
+        assertThat(output).contains("동아리 목록 갱신 실패", databaseFailure.getMessage(), "\tat ");
 
         reset(clubRepository);
         givenClubs(clubs(4));
