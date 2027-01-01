@@ -173,9 +173,12 @@ const nextConfig = {
     // 2만+ 고유 변환). 렌더 경로는 기본 q=75 만 쓰므로 잠가도 무손실이고, Next 16 기본값([75])
     // 을 선취하는 것이기도 하다.
     qualities: [75],
+    // 같은 까닭으로 작은 폭은 동아리 로고가 쓰는 256 만 남긴다. 나머지 화면(배너·커버·활동 사진)은 기본 deviceSizes(640 이상)만 쓴다.
+    imageSizes: [256],
     remotePatterns: [
       // 운영 R2 공개 호스트(S3_PUBLIC_BASE_URL). CSP img-src 와 같은 호스트다.
-      { protocol: 'https', hostname: 'files.duings.com' },
+      // search: '' — 주소 뒤 쿼리를 거절한다. 막지 않으면 ?n=1,2,3… 이 저마다 새 변환이 돼 월 한도가 바닥난다(업로드 주소엔 쿼리가 없다).
+      { protocol: 'https', hostname: 'files.duings.com', search: '' },
       // 로컬 개발 전용. dev 백엔드는 R2 개발 버킷의 기본 공개 호스트(pub-<id>.r2.dev)를 쓰고,
       // 시드 데이터에도 서로 다른 버킷 호스트가 섞여 있어 와일드카드로 연다. 운영 빌드에서는 빼는데,
       // 남겨두면 남의 r2.dev 버킷 이미지까지 우리 최적화기가 중계(오픈 이미지 프록시)하게 된다.

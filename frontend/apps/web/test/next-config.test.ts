@@ -121,6 +121,15 @@ describe('next.config 정적 폰트 캐시', () => {
     expect(nextConfig.images?.qualities).toEqual([75]);
   });
 
+  it('업로드 이미지 주소에 쿼리를 붙인 변환은 거절한다 — 쿼리마다 새 변환이 생겨 무료 월 한도가 바닥나는 것을 막는다', () => {
+    const uploadPattern = nextConfig.images?.remotePatterns?.find((pattern) => pattern.hostname === 'files.duings.com');
+    expect(uploadPattern?.search).toBe('');
+  });
+
+  it('작은 폭은 로고가 쓰는 256 만 허용한다 — 화면이 쓰지 않는 폭으로 변환을 늘리지 못하게 한다', () => {
+    expect(nextConfig.images?.imageSizes).toEqual([256]);
+  });
+
   it('원격 이미지 최적화는 운영 R2 호스트만 허용한다 — 개발용 r2.dev 와일드카드는 운영 빌드에서 빠진다', async () => {
     // 와일드카드가 운영까지 새면 남의 r2.dev 버킷 이미지를 우리 최적화기가 중계하게 된다.
     const hostnames = (nextConfig.images?.remotePatterns ?? []).map((pattern) => pattern.hostname);
