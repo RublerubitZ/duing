@@ -85,7 +85,7 @@ class InTransactionNotificationWriterTest extends IntegrationTestBase {
         variousCommands(singleUserId).forEach(notificationService::createIfAbsent);
         saveInTransaction(variousCommands(bulkUserId));
 
-        assertThat(storedRows(bulkUserId)).hasSize(3).isEqualTo(storedRows(singleUserId));
+        assertThat(storedRows(bulkUserId)).hasSize(4).isEqualTo(storedRows(singleUserId));
     }
 
     private static List<CreateNotificationCommand> variousCommands(Long userId) {
@@ -96,7 +96,9 @@ class InTransactionNotificationWriterTest extends IntegrationTestBase {
                 new CreateNotificationCommand(userId, NotificationType.INTERVIEW_UPDATED, "제".repeat(120),
                         "본".repeat(300), "/me/applications/1", Map.of("startTime", "2027-01-02T10:00"), "same:2"),
                 new CreateNotificationCommand(userId, NotificationType.INTERVIEW_CANCELLED, "제목", "본문", "/me",
-                        Map.of(), "same:3"));
+                        Map.of(), "same:3"),
+                new CreateNotificationCommand(userId, NotificationType.INTERVIEW_CANCELLED, "제목", "본문", "/me",
+                        null, "same:4"));
     }
 
     @Test
