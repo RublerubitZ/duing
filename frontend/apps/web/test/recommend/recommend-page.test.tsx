@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { setupServer } from 'msw/node';
-import { delay, http, HttpResponse } from 'msw';
+import { http, HttpResponse } from 'msw';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError, createApiClient } from '@duing/api';
@@ -216,13 +216,24 @@ describe('찾기', () => {
   });
 
   it('기다리는 동안 알려 준다', async () => {
-    server.use(http.post(`${BASE}/clubs/ai-recommendations`, () => delay('infinite')));
-    setUp().visit();
+    let answer = () => {};
+    server.use(
+      http.post(`${BASE}/clubs/ai-recommendations`, async () => {
+        await new Promise<void>((resolve) => (answer = resolve));
+        return HttpResponse.json({ ok: true, message: null, data: { recommendations: [], remainingToday: 2 } });
+      }),
+    );
+    const { queryClient, visit } = setUp();
+    visit();
     await writeWish('볼링 치고 싶어요');
 
     const heading = await screen.findByRole('heading', { level: 1, name: /AI가 동아리 소개를\s*읽고 있어요/ });
     await waitFor(() => expect(heading).toHaveFocus());
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    // 요청을 끝내고 나간다 — 남은 요청이 시간 초과로 끝나며 뒤 테스트의 측정에 끼어들지 않게.
+    answer();
+    await waitFor(() => expect(queryClient.isMutating()).toBe(0));
   });
 });
 
