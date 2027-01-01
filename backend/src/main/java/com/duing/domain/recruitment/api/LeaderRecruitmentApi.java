@@ -1,7 +1,9 @@
 package com.duing.domain.recruitment.api;
 
+import com.duing.domain.recruitment.controller.dto.request.CreateRecruitmentAiDraftRequest;
 import com.duing.domain.recruitment.controller.dto.request.CreateRecruitmentRequest;
 import com.duing.domain.recruitment.controller.dto.request.UpdateRecruitmentRequest;
+import com.duing.domain.recruitment.controller.dto.response.RecruitmentAiDraftResponse;
 import com.duing.domain.recruitment.controller.dto.response.RecruitmentClosedViaResponse;
 import com.duing.global.auth.UserPrincipal;
 import com.duing.global.response.ApiResponse;
@@ -31,6 +33,17 @@ public interface LeaderRecruitmentApi {
     ResponseEntity<ApiResponse<Long>> createRecruitment(
             @PathVariable Long clubId,
             @Valid @RequestBody CreateRecruitmentRequest createRecruitmentRequest,
+            @AuthenticationPrincipal UserPrincipal currentUser
+    );
+
+    @Operation(summary = "AI 모집 초안 생성", description = "동아리 공개 정보로 안내문과 지원서 질문 초안을 만든다. 저장하지 않는다. "
+            + "권한은 모집 공고 생성과 같다. 동아리마다 하루 3회(09:00 KST 초기화)이며, 응답까지 최대 약 30초 걸린다. "
+            + "꺼짐 503(AI_DRAFT_DISABLED), 동아리 횟수 초과 429(AI_DRAFT_CLUB_LIMIT), "
+            + "전체 횟수 소진 503(AI_DRAFT_QUOTA_EXHAUSTED), 생성 실패 502(AI_DRAFT_FAILED).")
+    @PostMapping("/leader/clubs/{clubId}/recruitments/ai-draft")
+    ResponseEntity<ApiResponse<RecruitmentAiDraftResponse>> createRecruitmentAiDraft(
+            @PathVariable Long clubId,
+            @Valid @RequestBody CreateRecruitmentAiDraftRequest createAiDraftRequest,
             @AuthenticationPrincipal UserPrincipal currentUser
     );
 

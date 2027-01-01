@@ -1,9 +1,12 @@
 package com.duing.domain.recruitment.controller;
 
 import com.duing.domain.recruitment.api.LeaderRecruitmentApi;
+import com.duing.domain.recruitment.controller.dto.request.CreateRecruitmentAiDraftRequest;
 import com.duing.domain.recruitment.controller.dto.request.CreateRecruitmentRequest;
 import com.duing.domain.recruitment.controller.dto.request.UpdateRecruitmentRequest;
+import com.duing.domain.recruitment.controller.dto.response.RecruitmentAiDraftResponse;
 import com.duing.domain.recruitment.controller.dto.response.RecruitmentClosedViaResponse;
+import com.duing.domain.recruitment.service.RecruitmentAiDraftService;
 import com.duing.domain.recruitment.service.RecruitmentService;
 import com.duing.global.auth.UserPrincipal;
 import com.duing.global.response.ApiResponse;
@@ -26,6 +29,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class LeaderRecruitmentController implements LeaderRecruitmentApi {
 
     private final RecruitmentService recruitmentService;
+    private final RecruitmentAiDraftService recruitmentAiDraftService;
 
     @Override
     public ResponseEntity<ApiResponse<Long>> createRecruitment(
@@ -36,6 +40,17 @@ public class LeaderRecruitmentController implements LeaderRecruitmentApi {
         Long recruitmentId = recruitmentService.create(
                 createRecruitmentRequest.toCommand(clubId, currentUser.id()));
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(recruitmentId));
+    }
+
+    @Override
+    public ResponseEntity<ApiResponse<RecruitmentAiDraftResponse>> createRecruitmentAiDraft(
+            @PathVariable Long clubId,
+            @Valid @RequestBody CreateRecruitmentAiDraftRequest createAiDraftRequest,
+            @AuthenticationPrincipal UserPrincipal currentUser
+    ) {
+        // 저장하는 자원이 없어 201 이 아니라 200 이다.
+        return ResponseEntity.ok(ApiResponse.success(RecruitmentAiDraftResponse.from(
+                recruitmentAiDraftService.create(createAiDraftRequest.toCommand(clubId, currentUser.id())))));
     }
 
     @Override
