@@ -39,6 +39,35 @@ class ClubProfileTest {
     }
 
     @Test
+    @DisplayName("아주 긴 소개글은 앞부분만 훑는다 — 긴 주소가 지워져도 그 뒤의 글이 당겨져 실리지 않는다")
+    void hugeDescriptionIsScannedOnlyAtTheFront() {
+        String description = "별을 봐요 ".repeat(100) + "https://" + "x".repeat(10_000) + " 뒤쪽 글";
+
+        assertThat(ClubProfiles.profile(1L, "별무리", description).document())
+                .startsWith("별무리. 취미. 별을 봐요").doesNotContain("뒤쪽 글");
+    }
+
+    @Test
+    @DisplayName("아주 긴 소개글이 주소로 가득해도 이름·한 줄 소개는 남고 학과 한정 판정이 유지된다")
+    void hugeDescriptionFullOfLinksKeepsOtherTexts() {
+        Club club = ClubProfiles.club(1L, "별무리", "https://a.com/x ".repeat(1_000));
+        ReflectionTestUtils.setField(club, "college", College.NURSING);
+        ReflectionTestUtils.setField(club, "department", "간호학과");
+        ReflectionTestUtils.setField(club, "tagline", "간호학과 학생만 가입할 수 있어요");
+
+        ClubProfile profile = ClubProfile.of(club);
+
+        assertThat(profile.document()).isEqualTo("별무리. 취미. 간호학과. 간호학과 학생만 가입할 수 있어요");
+        assertThat(profile.isRestricted()).isTrue();
+    }
+
+    @Test
+    @DisplayName("소개글이 연락처뿐이어도 앞의 글은 그대로다")
+    void contactOnlyDescriptionKeepsOtherTexts() {
+        assertThat(ClubProfiles.profile(1L, "별무리", "https://a.com/x").document()).isEqualTo("별무리. 취미.");
+    }
+
+    @Test
     @DisplayName("그림 문자를 반으로 자르지 않는다")
     void doesNotSplitSurrogatePair() {
         assertThat(ClubProfile.cut("가나😀", 3)).isEqualTo("가나");

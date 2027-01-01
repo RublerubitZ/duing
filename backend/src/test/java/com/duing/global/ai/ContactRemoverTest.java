@@ -1,8 +1,11 @@
 package com.duing.global.ai;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeout;
 
+import java.time.Duration;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -52,5 +55,55 @@ class ContactRemoverTest {
     @DisplayName("번호 앞에 붙은 금액·날짜는 남기고 번호만 지운다")
     void keepsAmountOrDateBeforePhoneNumber(String text, String expected) {
         assertThat(ContactRemover.remove(text)).isEqualTo(expected);
+    }
+
+    @Test
+    @DisplayName("글이 아무리 길어도 앞부분만 훑어 금방 끝난다")
+    void longTextIsScannedOnlyAtTheFront() {
+        // 재 본 글 가운데 가장 느린 모양. 앞부분만 훑으면 길이와 무관하게 0.1초 안팎이고, 전체(16MB)를 훑으면 30초를 넘는다.
+        // 바쁜 CI 에서도 흔들리지 않게 실제 요청 상한(2MB)보다 길게 잡고 기준을 그 사이에 넉넉히 둔다.
+        String slowestText = ("a".repeat(63) + ".").repeat(262_144);
+
+        assertTimeout(Duration.ofSeconds(10), () -> ContactRemover.removeFromLongText(slowestText));
+    }
+
+    @Test
+    @DisplayName("10,000자까지는 전체에서 지운 글과 같고, 넘으면 그 글의 앞부분이다")
+    void longTextKeepsTheSameLeadingText() {
+        String text = "별을 보는 동아리 010-1234-5678 입니다. ".repeat(1_000);
+        String longestFullyScanned = text.substring(0, ContactRemover.MAX_SCANNED_CHARS);
+
+        assertThat(ContactRemover.removeFromLongText(longestFullyScanned))
+                .isEqualTo(ContactRemover.remove(longestFullyScanned));
+        assertThat(ContactRemover.remove(text)).startsWith(ContactRemover.removeFromLongText(text));
+        assertThat(ContactRemover.removeFromLongText(text)).hasSizeGreaterThan(3_000);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "010-1234-5678", "+82 (0) 10-1234-5678", "duing.club+1@daegu.ac.kr", "https://open.kakao.com/o/abc",
+            "instagram.com/duet", "LONGEST_EMAIL", "LONGEST_DOMAIN",
+    })
+    @DisplayName("긴 글을 자른 자리에 연락처가 걸쳐도 반 토막 난 조각이 남지 않는다")
+    void contactSplitByCutIsNotLeft(String contactCase) {
+        String contact = switch (contactCase) {
+            case "LONGEST_EMAIL" -> "a".repeat(64) + "@" + "b".repeat(63) + ("." + "c".repeat(63)).repeat(4);
+            // 잘린 조각이 가장 길게(261자) 남는다.
+            case "LONGEST_DOMAIN" -> ("a".repeat(63) + ".").repeat(4) + "online";
+            default -> contactCase;
+        };
+        for (int keptLength = 1; keptLength < contact.length(); keptLength++) {
+            String intro = "가".repeat(ContactRemover.MAX_SCANNED_CHARS - 1 - keptLength);
+
+            assertThat(ContactRemover.removeFromLongText(intro + " " + contact + " 끝"))
+                    .as("앞 %d자만 남은 경우", keptLength).matches("가+");
+        }
+    }
+
+    @Test
+    @DisplayName("긴 글의 끝을 버릴 때 그림 문자를 반으로 자르지 않는다")
+    void longTextDoesNotSplitSurrogatePair() {
+        // 앞의 한 글자 때문에 그림 문자가 홀수 자리에서 시작해, 버리는 자리가 그림 문자 한가운데에 놓인다.
+        assertThat(ContactRemover.removeFromLongText("가" + "😀".repeat(6_000))).endsWith("😀");
     }
 }
