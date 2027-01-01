@@ -3,6 +3,7 @@ package com.duing.domain.facility;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -31,12 +32,14 @@ import java.time.ZoneId;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
@@ -109,7 +112,9 @@ class FacilityOnDemandCrawlIntegrationTest extends IntegrationTestBase {
         reservationRepository.save(FacilityReservation.create(savedFacility.getId(), 18000L, staleMonth,
                 staleMonth.atDay(1), LocalTime.of(9, 0), LocalTime.of(10, 0), "옛예약", false, crawledAt));
         CountDownLatch schoolAnswers = new CountDownLatch(1);
+        AtomicReference<String> crawlThreadName = new AtomicReference<>();
         when(schoolFacilityClient.fetchReservationsOnDemand(anyInt(), any())).thenAnswer(invocation -> {
+            crawlThreadName.set(Thread.currentThread().getName());
             schoolAnswers.await(10, TimeUnit.SECONDS);
             return new ObjectMapper().readTree(
                     """
@@ -123,6 +128,8 @@ class FacilityOnDemandCrawlIntegrationTest extends IntegrationTestBase {
                     .when().get("/api/v1/facilities/usage?yearMonth=" + staleMonth)
                     .then()
                     .statusCode(HttpStatus.OK.value())
+                    // 브라우저가 옛 자료를 들고 있으면 뒤 수집이 끝난 뒤 다시 열어도 새 자료가 안 보인다.
+                    .header(HttpHeaders.CACHE_CONTROL, containsString("no-store"))
                     .body("data.source", equalTo("STALE_CACHE"))
                     .body("data.stale", equalTo(true))
                     .body("data.facilities[0].reservations.organization", contains("옛예약"));
@@ -134,9 +141,12 @@ class FacilityOnDemandCrawlIntegrationTest extends IntegrationTestBase {
                 .when().get("/api/v1/facilities/usage?yearMonth=" + staleMonth)
                 .then()
                 .statusCode(HttpStatus.OK.value())
+                .header(HttpHeaders.CACHE_CONTROL, containsString("max-age=60"))
                 .body("data.source", equalTo("CACHE"))
                 .body("data.stale", equalTo(false))
                 .body("data.facilities[0].reservations.organization", contains("새예약")));
         verify(schoolFacilityClient, times(1)).fetchReservationsOnDemand(anyInt(), any());
+        // 실행기 빈이 여럿이라 전용 실행기가 꽂혔는지 스레드 이름으로 고정한다.
+        assertThat(crawlThreadName.get()).startsWith("facility-refresh-");
     }
 }

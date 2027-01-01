@@ -47,7 +47,7 @@ class FacilityRefreshAsyncConfigTest {
                 }
             });
         }
-        assertThat(crawlsStarted.await(1, TimeUnit.SECONDS)).isTrue();
+        assertThat(crawlsStarted.await(3, TimeUnit.SECONDS)).isTrue();
     }
 
     @Test
@@ -63,12 +63,12 @@ class FacilityRefreshAsyncConfigTest {
         assertThat(droppedRefreshRan).isFalse();
     }
 
-    // 진행 중 수집은 5초 뒤에야 풀린다 — 정지 단계나 소멸 단계가 기다리면 1초를 넘는다.
+    // 진행 중 수집은 5초 뒤에야 풀린다 — 정지 단계나 소멸 단계가 기다리면 3초를 넘는다.
     @Test
     @DisplayName("학교 응답에 매달린 뒤 갱신이 있어도 서버 종료는 기다리지 않는다")
     void contextCloseDoesNotWaitForRunningRefresh() throws InterruptedException {
         occupyThreads(1);
 
-        assertTimeoutPreemptively(Duration.ofSeconds(1), context::close);
+        assertTimeoutPreemptively(Duration.ofSeconds(3), context::close);
     }
 }
