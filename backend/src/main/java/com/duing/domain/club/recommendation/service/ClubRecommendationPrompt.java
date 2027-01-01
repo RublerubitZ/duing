@@ -78,7 +78,9 @@ class ClubRecommendationPrompt {
     static String sentenceOf(String wish) {
         // 풀어쓴 한글(NFD — 맥 파일 이름에서 옮긴 글 등)은 완성형으로 적은 아래 낱말 검사에 걸리지 않아 먼저 합친다.
         String composedWish = Normalizer.normalize(wish, Normalizer.Form.NFC);
-        String sentence = PERSONAL_ID.matcher(ContactRemover.remove(composedWish)).replaceAll("").strip();
+        String removedWish = PERSONAL_ID.matcher(ContactRemover.remove(composedWish)).replaceAll("").strip();
+        // 지운 자리의 앞뒤 자모가 새로 이어질 수 있어 한 번 더 합친다.
+        String sentence = Normalizer.normalize(removedWish, Normalizer.Form.NFC);
         if (sentence.length() < MIN_WISH_LENGTH) {
             throw new ClubRecommendationException.WishTooShortException();
         }

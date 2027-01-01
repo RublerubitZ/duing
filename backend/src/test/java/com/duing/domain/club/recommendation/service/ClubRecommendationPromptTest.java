@@ -78,6 +78,13 @@ class ClubRecommendationPromptTest {
                 .isEqualTo("밴드 하고 싶어요");
     }
 
+    @Test
+    @DisplayName("학번을 지운 자리에서 이어지는 풀어쓴 자모도 합쳐서 본다")
+    void composesHangulJoinedByRemoval() {
+        assertThatThrownBy(() -> ClubRecommendationPrompt.sentenceOf("교\u111212345678\u116C 다니고 싶어요"))
+                .isInstanceOf(ClubRecommendationException.ReligiousWishException.class);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"학교회관에서 모이는 곳", "대학교회계 공부", "여성경영 모임", "실무교육 받고 싶어요", "우선교육부터 받을래요",
             "경기도로 여행 가요", "춤추기도 하고 노래도 해요", "미사일 모형 만들기", "이번 계절에 등산", "정부부처 취업 준비",

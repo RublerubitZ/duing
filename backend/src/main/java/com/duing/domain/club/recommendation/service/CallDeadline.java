@@ -16,8 +16,13 @@ record CallDeadline(Clock clock, Instant endsAt) {
     }
 
     Duration remainingUpTo(Duration limit) {
+        return remainingUpTo(limit, SHORTEST_CALL);
+    }
+
+    /** 답이 오래 걸리는 호출은 {@code shortestCall} 을 더 길게 준다 — 그보다 적게 남았으면 부르지 않는다. */
+    Duration remainingUpTo(Duration limit, Duration shortestCall) {
         Duration remaining = Duration.between(clock.instant(), endsAt);
-        if (remaining.compareTo(SHORTEST_CALL) < 0) {
+        if (remaining.compareTo(shortestCall) < 0) {
             throw new AiCallException(AiCallException.Reason.NOT_EXECUTED);
         }
         return remaining.compareTo(limit) < 0 ? remaining : limit;

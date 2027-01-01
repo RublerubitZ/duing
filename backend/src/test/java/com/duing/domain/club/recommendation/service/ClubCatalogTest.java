@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.within;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.reset;
 
 import com.duing.domain.club.entity.Club;
 import com.duing.domain.club.entity.ClubStatus;
@@ -24,11 +25,20 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.IntStream;
 import java.util.stream.LongStream;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.dao.QueryTimeoutException;
+import org.springframework.transaction.CannotCreateTransactionException;
 
 @Timeout(30)
+@ExtendWith(OutputCaptureExtension.class)
 class ClubCatalogTest {
 
     private final MutableClock clock = new MutableClock();
@@ -103,6 +113,48 @@ class ClubCatalogTest {
         assertThat(clubCatalog.get(deadline()).clubs()).hasSize(4);
     }
 
+    @ParameterizedTest
+    @MethodSource("databaseFailures")
+    @DisplayName("갱신하다 DB 조회가 실패해도 원인을 로그에 남기고 옛 목록을 쓰며, 5분 뒤에 다시 시도한다")
+    void keepsOldListWhenDatabaseFails(RuntimeException databaseFailure, CapturedOutput output) {
+        givenClubs(clubs(3));
+        ClubCatalog.Snapshot oldSnapshot = clubCatalog.get(deadline());
+        given(clubRepository.findAllByStatus(ClubStatus.ACTIVE)).willThrow(databaseFailure);
+
+        clock.advance(Duration.ofHours(1));
+        assertThat(clubCatalog.get(deadline())).isSameAs(oldSnapshot);
+        assertThat(output).contains("동아리 목록 갱신 실패", databaseFailure.getMessage(), "\tat ");
+
+        reset(clubRepository);
+        givenClubs(clubs(4));
+        clock.advance(Duration.ofMinutes(4));
+        assertThat(clubCatalog.get(deadline())).isSameAs(oldSnapshot);
+        clock.advance(Duration.ofMinutes(1));
+        assertThat(clubCatalog.get(deadline()).clubs()).hasSize(4);
+    }
+
+    @ParameterizedTest
+    @MethodSource("databaseFailures")
+    @DisplayName("옛 목록이 없을 때 DB 조회가 실패하면 그대로 실패한다")
+    void failsWhenDatabaseFailsWithoutOldList(RuntimeException databaseFailure) {
+        given(clubRepository.findAllByStatus(ClubStatus.ACTIVE)).willThrow(databaseFailure);
+
+        assertThatThrownBy(() -> clubCatalog.get(deadline())).isSameAs(databaseFailure);
+    }
+
+    @Test
+    @DisplayName("DB 오류가 아닌 예외는 옛 목록이 있어도 숨기지 않는다")
+    void doesNotHideProgrammingError() {
+        givenClubs(clubs(3));
+        clubCatalog.get(deadline());
+        IllegalStateException programmingError = new IllegalStateException("버그");
+        given(clubRepository.findAllByStatus(ClubStatus.ACTIVE)).willThrow(programmingError);
+
+        clock.advance(Duration.ofHours(1));
+
+        assertThatThrownBy(() -> clubCatalog.get(deadline())).isSameAs(programmingError);
+    }
+
     @Test
     @DisplayName("처음에 여러 요청이 겹쳐도 한 번만 만들고, 갱신 중에 온 요청은 옛 목록으로 바로 답한다")
     void buildsOnceForConcurrentRequests() throws Exception {
@@ -152,6 +204,11 @@ class ClubCatalogTest {
         assertThat(snapshot.vectorByClubId().get(1L)).containsExactly(new float[] {half, -half}, within(1e-6f));
         assertThat(snapshot.vectorByClubId().get(2L)).containsExactly(new float[] {-half, half}, within(1e-6f));
         assertThat(snapshot.centered(new float[] {9, 0})).containsExactly(new float[] {half, -half}, within(1e-6f));
+    }
+
+    /** 조회 자체의 실패와, 연결을 얻지 못해 트랜잭션을 열지 못한 실패는 예외 갈래가 다르다. */
+    private static Stream<RuntimeException> databaseFailures() {
+        return Stream.of(new QueryTimeoutException("조회 시간 초과"), new CannotCreateTransactionException("연결 없음"));
     }
 
     private CallDeadline deadline() {
