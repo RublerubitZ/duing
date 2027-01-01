@@ -33,7 +33,15 @@ export function ApplicantsFilterSheet({ open, onOpenChange, filters, onApply }: 
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="bottom" className="px-4 pt-4">
+      <SheetContent
+        side="bottom"
+        className="px-4 pt-4"
+        // 첫 칸(단과대 선택)이 첫 초점을 받으면 iOS 에서 목록이 저절로 펼쳐진다 — 시트가 받는다.
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus();
+        }}
+      >
         <SheetHeader>
           <SheetTitle>필터</SheetTitle>
           <SheetDescription className="sr-only">
