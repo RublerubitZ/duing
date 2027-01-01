@@ -46,7 +46,6 @@ import com.duing.common.TestcontainersConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.transaction.support.TransactionTemplate;
 
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest
@@ -75,9 +74,6 @@ class RecruitmentOpenedEventTest extends IntegrationTestBase {
 
     @Autowired
     private RecruitmentOpenedListener recruitmentOpenedListener;
-
-    @Autowired
-    private TransactionTemplate transactionTemplate;
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -269,11 +265,12 @@ class RecruitmentOpenedEventTest extends IntegrationTestBase {
         Club club = saveActiveClub("중단전환동아리");
         saveFavorite(favorUser, club);
 
-        // 모집 생성은 비 ACTIVE 동아리를 거절하므로, 그 상태를 직접 SQL 로 만든 뒤 리스너를 직접 호출해
-        // fanout 직전의 club ACTIVE 검사가 알림을 막는지 검증한다.
+        // AFTER_COMMIT 리스너는 생성 트랜잭션 커밋 뒤에 실행되므로, 커밋과 fanout 사이에
+        // 동아리가 운영 중단될 수 있다. 그 상태를 직접 SQL 로 만든 뒤 리스너를 직접 호출해
+        // fanout 직전의 club ACTIVE 재검증이 알림을 막는지 검증한다.
         jdbcTemplate.update("UPDATE club SET status = 'INACTIVE' WHERE id = ?", club.getId());
 
-        handleInTransaction(new RecruitmentOpenedEvent(
+        recruitmentOpenedListener.handle(new RecruitmentOpenedEvent(
                 9999L, club.getId(), club.getName(), "중단후모집", LocalDate.now().plusDays(7)));
 
         List<Notification> openedNotifications = notificationRepository.findAll().stream()
@@ -302,7 +299,7 @@ class RecruitmentOpenedEventTest extends IntegrationTestBase {
         String controlPayload = jdbcTemplate.queryForObject(
                 "SELECT payload::text FROM notification WHERE user_id = ?", String.class, controlUser.getId());
 
-        handleInTransaction(event);
+        recruitmentOpenedListener.handle(event);
 
         for (User favoringUser : List.of(favorUser1, favorUser2, favorUser3)) {
             CreateNotificationCommand expected =
@@ -335,8 +332,8 @@ class RecruitmentOpenedEventTest extends IntegrationTestBase {
         saveFavorite(favorUser2, club);
 
         RecruitmentOpenedEvent event = openedEventFor(club, 9102L);
-        handleInTransaction(event);
-        handleInTransaction(event);
+        recruitmentOpenedListener.handle(event);
+        recruitmentOpenedListener.handle(event);
 
         assertThat(countNotificationsWithDedupKey(event)).isEqualTo(2L);
         assertThat(countNotificationsOf(favorUser1)).isEqualTo(1L);
@@ -352,12 +349,12 @@ class RecruitmentOpenedEventTest extends IntegrationTestBase {
         saveFavorite(keepingUser, club);
         saveFavorite(unfavoritedUser, club);
 
-        // soft delete(@SQLDelete) — 행은 남고 deleted_at 만 채워진다. fan-out 이 이 행을 걸러야 한다.
+        // soft delete(@SQLDelete) — 행은 남고 deleted_at 만 채워진다. 네이티브 fan-out 이 이 행을 걸러야 한다.
         ClubFavorite removed = favoriteRepository
                 .findByUserIdAndClubId(unfavoritedUser.getId(), club.getId()).orElseThrow();
         favoriteRepository.delete(removed);
 
-        handleInTransaction(openedEventFor(club, 9103L));
+        recruitmentOpenedListener.handle(openedEventFor(club, 9103L));
 
         assertThat(countNotificationsOf(keepingUser)).isEqualTo(1L);
         assertThat(countNotificationsOf(unfavoritedUser)).isZero();
@@ -380,7 +377,7 @@ class RecruitmentOpenedEventTest extends IntegrationTestBase {
         Long existingId = jdbcTemplate.queryForObject(
                 "SELECT id FROM notification WHERE user_id = ?", Long.class, alreadyNotifiedUser.getId());
 
-        handleInTransaction(event);
+        recruitmentOpenedListener.handle(event);
 
         assertThat(countNotificationsWithDedupKey(event)).isEqualTo(3L);
         assertThat(countNotificationsOf(alreadyNotifiedUser)).isEqualTo(1L);
@@ -393,7 +390,7 @@ class RecruitmentOpenedEventTest extends IntegrationTestBase {
     }
 
     @Test
-    @DisplayName("모집 오픈 알림 fan-out 의 조회 문 수는 찜한 유저 수와 무관하게 상수이고, 알림은 한 번에 저장된다")
+    @DisplayName("모집 오픈 알림 fan-out 의 SQL 문 수는 찜한 유저 수와 무관하게 상수다")
     void fanOutQueryCountIsConstantRegardlessOfFavoriteCount() throws Exception {
         Club warmUpClub = saveActiveClub("쿼리수예열");
         saveFavorite(saveUser("예열찜"), warmUpClub);
@@ -406,51 +403,42 @@ class RecruitmentOpenedEventTest extends IntegrationTestBase {
             saveFavorite(saveUser("대찜" + index), bigClub);
         }
 
-        // 알림 저장은 JDBC 로 나가 이 통계에 잡히지 않는다 — 저장 횟수는 아래 세이브포인트 수로 본다.
+        // SessionFactory 전역 통계라 리스너의 REQUIRES_NEW 트랜잭션에서 나간 문장도 함께 잡힌다.
         Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
         statistics.setStatisticsEnabled(true);
         // 예열: 최초 실행의 1회성 준비 비용을 계측에서 배제한다.
-        handleInTransaction(openedEventFor(warmUpClub, 9105L));
+        recruitmentOpenedListener.handle(openedEventFor(warmUpClub, 9105L));
 
         RecruitmentOpenedEvent smallEvent = openedEventFor(smallClub, 9106L);
         long beforeSmall = statistics.getPrepareStatementCount();
-        handleInTransaction(smallEvent);
+        recruitmentOpenedListener.handle(smallEvent);
         long smallQueries = statistics.getPrepareStatementCount() - beforeSmall;
 
         RecruitmentOpenedEvent bigEvent = openedEventFor(bigClub, 9107L);
         long beforeBig = statistics.getPrepareStatementCount();
-        handleInTransaction(bigEvent);
+        recruitmentOpenedListener.handle(bigEvent);
         long bigQueries = statistics.getPrepareStatementCount() - beforeBig;
 
         assertThat(countNotificationsWithDedupKey(smallEvent)).isEqualTo(3L);
         assertThat(countNotificationsWithDedupKey(bigEvent)).isEqualTo(20L);
         // 찜 3명과 20명의 문장 수가 같다 = 수신자당 왕복 없음.
         assertThat(bigQueries).isEqualTo(smallQueries);
-        // ACTIVE 검사 1 + 찜한 유저 조회 1.
+        // ACTIVE 재검증 1 + 벌크 INSERT 1.
         assertThat(smallQueries).isLessThanOrEqualTo(2);
-        // 저장마다 세이브포인트가 따로라 나눠 저장하면 xmin 이 갈린다.
-        assertThat(jdbcTemplate.queryForObject(
-                "SELECT COUNT(DISTINCT xmin::text) FROM notification WHERE dedup_key = ?",
-                Long.class, "RECRUITMENT_OPENED:r=" + bigEvent.recruitmentId())).isEqualTo(1L);
     }
 
     @Test
-    @DisplayName("알림 저장이 DB 오류로 실패해도 리스너는 예외를 밖으로 내지 않고 원래 트랜잭션은 커밋된다 — 알림 실패가 모집 등록 요청을 깨지 않는 계약")
-    void notificationFailureDoesNotEscapeListener() throws Exception {
+    @DisplayName("벌크 INSERT 가 DB 오류로 실패해도 리스너는 예외를 밖으로 내지 않는다 — 알림 실패가 모집 등록 요청을 깨지 않는 계약")
+    void bulkInsertFailureDoesNotEscapeListener() throws Exception {
         Club club = saveActiveClub("실패격리동아리");
         saveFavorite(saveUser("찜유저"), club);
         // title VARCHAR(120) 을 넘기는 동아리명 — 수신자가 있어 INSERT 가 실제 행을 만들다 DB 오류로 실패한다.
         RecruitmentOpenedEvent event = new RecruitmentOpenedEvent(
                 9108L, club.getId(), "긴".repeat(130), "벌크 fan-out 모집", LocalDate.now().plusDays(10));
 
-        // 커밋 직전에 저장하므로 예외가 새거나 트랜잭션이 롤백 전용이 되면 모집 등록까지 되돌아가고 POST 가 500 이 된다.
-        assertThatCode(() -> handleInTransaction(event)).doesNotThrowAnyException();
+        // AFTER_COMMIT 리스너의 예외는 원 요청까지 전파된다(원 트랜잭션은 이미 커밋된 뒤) — 여기서 새면 POST 가 500.
+        assertThatCode(() -> recruitmentOpenedListener.handle(event)).doesNotThrowAnyException();
         assertThat(countNotificationsWithDedupKey(event)).isZero();
-    }
-
-    /** 리스너는 모집 생성 트랜잭션의 커밋 직전에 실행되므로 직접 부를 때도 트랜잭션 안에서 부른다. */
-    private void handleInTransaction(RecruitmentOpenedEvent event) {
-        transactionTemplate.executeWithoutResult(status -> recruitmentOpenedListener.handle(event));
     }
 
     private RecruitmentOpenedEvent openedEventFor(Club club, long recruitmentId) {

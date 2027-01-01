@@ -97,10 +97,6 @@ public interface FeeBillRepository extends JpaRepository<FeeBill, Long>, FeeBill
                                          @Param("dueDate") LocalDate dueDate,
                                          @Param("memberIds") Collection<Long> memberIds);
 
-    // 회비 발행 알림 대상 — 한 회차(정책 + 기간 시작일)의 청구에서 취소·삭제(@SQLRestriction)된 것을 뺀다.
-    List<FeeBill> findByFeePolicyIdAndBillingStartDateAndStatusNot(
-            Long feePolicyId, LocalDate billingStartDate, FeeStatus excludedStatus);
-
     // 마감 임박(오늘/오늘+1/오늘+3 등 지정 일자) 미납·부분납부 청구를 리마인더 대상으로 조회한다.
     // Club 을 조인해 동아리명을 함께 싣는다 — FeeBill·Club 모두 @SQLRestriction 으로 soft-delete·폐쇄 동아리는 자동 제외.
     // 활성 멤버십이 없는(동아리 탈퇴·강퇴·계정 탈퇴) 회원은 EXISTS 로 제외한다 — ClubMember @SQLRestriction 이 soft-delete 를 거른다.

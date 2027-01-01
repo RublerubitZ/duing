@@ -7,8 +7,6 @@ import com.duing.common.TestcontainersConfiguration;
 import com.duing.common.fixture.ClubStaffFixture;
 import com.duing.common.fixture.ClubStaffFixture.Staff;
 import com.duing.common.fixture.FacilityBookingFixture;
-import com.duing.common.fixture.FeeBillFixture;
-import com.duing.common.fixture.FeePolicyFixture;
 import com.duing.common.fixture.UserFixture;
 import com.duing.domain.club.repository.ClubRepository;
 import com.duing.domain.clubmember.repository.ClubMemberRepository;
@@ -19,12 +17,7 @@ import com.duing.domain.facility.entity.Facility;
 import com.duing.domain.facility.repository.FacilityRepository;
 import com.duing.domain.facilitybooking.entity.FacilityBooking;
 import com.duing.domain.facilitybooking.repository.FacilityBookingRepository;
-import com.duing.domain.favorite.entity.ClubFavorite;
-import com.duing.domain.favorite.repository.ClubFavoriteRepository;
-import com.duing.domain.fee.entity.FeeBill;
 import com.duing.domain.fee.entity.FeeStatus;
-import com.duing.domain.fee.repository.FeeBillRepository;
-import com.duing.domain.fee.repository.FeePolicyRepository;
 import com.duing.domain.notification.event.FacilityBookingApprovedEvent;
 import com.duing.domain.notification.event.FacilityBookingCancelledEvent;
 import com.duing.domain.notification.event.FacilityBookingConfirmedEvent;
@@ -34,9 +27,7 @@ import com.duing.domain.notification.event.FacilityBookingSubmittedEvent;
 import com.duing.domain.notification.event.FederationInquiryAnsweredEvent;
 import com.duing.domain.notification.event.FederationInquiryClosedEvent;
 import com.duing.domain.notification.event.FederationInquiryReceivedEvent;
-import com.duing.domain.notification.event.FeeBillsIssuedEvent;
 import com.duing.domain.notification.event.FeePaymentConfirmedEvent;
-import com.duing.domain.notification.event.RecruitmentOpenedEvent;
 import com.duing.domain.notification.repository.NotificationRepository;
 import com.duing.domain.user.entity.User;
 import com.duing.domain.user.repository.UserRepository;
@@ -80,7 +71,7 @@ class NotificationListenerConnectionPoolTest extends IntegrationTestBase {
 
     static final int POOL_SIZE = 10;
     private static final int SIMULTANEOUS_WORKS = 20;
-    private static final LocalDate BILLING_START = LocalDate.of(2026, 9, 1);
+    private static final LocalDate FIRST_BOOKING_DATE = LocalDate.of(2026, 9, 1);
     private static final LocalDateTime REVIEWED_AT = LocalDateTime.of(2026, 9, 1, 10, 0);
 
     @Autowired private ApplicationEventPublisher eventPublisher;
@@ -91,19 +82,16 @@ class NotificationListenerConnectionPoolTest extends IntegrationTestBase {
     @Autowired private UserRepository userRepository;
     @Autowired private FacilityRepository facilityRepository;
     @Autowired private FacilityBookingRepository facilityBookingRepository;
-    @Autowired private ClubFavoriteRepository clubFavoriteRepository;
-    @Autowired private FeePolicyRepository feePolicyRepository;
-    @Autowired private FeeBillRepository feeBillRepository;
 
     private final ExecutorService workers = Executors.newFixedThreadPool(SIMULTANEOUS_WORKS);
     private Staff staff;
     private Facility facility;
 
-    /** 알림을 만드는 작업 종류와 그 작업 한 번에 알림을 받는 사람 수(관리자 1명·운영진 2명·찜한 학생 1명). */
+    /** 알림을 만드는 작업 종류와 그 작업 한 번에 알림을 받는 사람 수(관리자 1명·운영진 2명). */
     enum Work {
         BOOKING_SUBMITTED(1), BOOKING_APPROVED(2), BOOKING_REJECTED(2), BOOKING_CONFIRMED(2), BOOKING_CONFLICT(3),
         BOOKING_CANCELLED(2), INQUIRY_RECEIVED(1), INQUIRY_ANSWERED(1), INQUIRY_CLOSED(1), REGISTRATION_RECEIVED(1),
-        REGISTRATION_REVIEWED(1), BILLS_ISSUED(1), PAYMENT_CONFIRMED(1), RECRUITMENT_OPENED(1);
+        REGISTRATION_REVIEWED(1), PAYMENT_CONFIRMED(1);
 
         private final int recipientCount;
 
@@ -117,7 +105,6 @@ class NotificationListenerConnectionPoolTest extends IntegrationTestBase {
         userRepository.save(UserFixture.admin());
         staff = ClubStaffFixture.saveWithStaff(clubRepository, userRepository, clubMemberRepository);
         facility = facilityRepository.save(Facility.create(1, "커뮤니티룸", "1503호", 0));
-        clubFavoriteRepository.save(ClubFavorite.create(userRepository.save(UserFixture.unique()), staff.club()));
     }
 
     @AfterEach
@@ -135,7 +122,7 @@ class NotificationListenerConnectionPoolTest extends IntegrationTestBase {
     @Test
     @DisplayName("서로 다른 작업 12건이 동시에 커밋돼도 연결을 기다리지 않고 끝나며 알림이 모두 남는다")
     void simultaneousMixedWorksDoNotStarve() throws Exception {
-        commitTogether(List.of(Work.values()).subList(0, 12));
+        commitTogether(List.of(Work.values()));
     }
 
     private void commitTogether(List<Work> works) throws Exception {
@@ -185,23 +172,14 @@ class NotificationListenerConnectionPoolTest extends IntegrationTestBase {
             case REGISTRATION_RECEIVED -> new ClubRegistrationSubmittedEvent(id, clubId, "동아리");
             case REGISTRATION_REVIEWED -> new ClubRegistrationReviewedEvent(id, clubId, student.getId(), "동아리",
                     ClubRegistrationResult.APPROVED, REVIEWED_AT);
-            case BILLS_ISSUED -> issuedBillsEvent(clubId, student);
             case PAYMENT_CONFIRMED ->
                     new FeePaymentConfirmedEvent(student.getId(), id, "2026-09", FeeStatus.PAID, 0, id, false);
-            case RECRUITMENT_OPENED -> new RecruitmentOpenedEvent(id, clubId, "동아리", "모집", null);
         };
     }
 
     private Long saveBooking(int index) {
         return facilityBookingRepository.save(FacilityBooking.request(facility.getId(), staff.club().getId(),
-                staff.leader().getId(), BILLING_START.plusDays(index), LocalTime.of(18, 0), LocalTime.of(20, 0),
+                staff.leader().getId(), FIRST_BOOKING_DATE.plusDays(index), LocalTime.of(18, 0), LocalTime.of(20, 0),
                 "정기 합주", 5, FacilityBookingFixture.VALID_CONTACT_PHONE)).getId();
-    }
-
-    private FeeBillsIssuedEvent issuedBillsEvent(Long clubId, User billedUser) {
-        Long policyId = feePolicyRepository.save(FeePolicyFixture.monthly(clubId)).getId();
-        FeeBill bill = feeBillRepository.save(
-                FeeBillFixture.withStatus(clubId, billedUser.getId(), policyId, "2026-09", FeeStatus.PENDING));
-        return new FeeBillsIssuedEvent(clubId, "동아리", policyId, bill.getBillingPeriod(), BILLING_START, bill.getDueDate());
     }
 }
