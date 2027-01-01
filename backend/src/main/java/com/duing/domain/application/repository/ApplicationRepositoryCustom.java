@@ -33,10 +33,4 @@ public interface ApplicationRepositoryCustom {
      */
     List<AdminApplicantQuery> searchApplicantsForAdmin(Long recruitmentId, ApplicantSearchCondition condition,
                                                        boolean oldestFirst);
-
-    /**
-     * 지금 트랜잭션의 엔티티 UPDATE 를 건마다 왕복하지 않고 묶어 보낸다 — 전역 설정(hibernate.jdbc.batch_size)은 켜져 있지 않다.
-     * 세션 단위 설정이라 트랜잭션 안에서 불러야 하고, 그 트랜잭션이 끝나면 사라진다.
-     */
-    void batchUpdatesInCurrentTransaction();
 }

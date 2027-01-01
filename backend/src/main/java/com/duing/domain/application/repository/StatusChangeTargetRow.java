@@ -1,8 +1,6 @@
 package com.duing.domain.application.repository;
 
-import java.util.Collection;
-
-/** {@link ApplicationRepository#findStatusChangeTargets(Collection)} 의 행 — version 은 잠그기 전에 읽은 값이다. */
+/** 일괄 상태 변경 대상 한 건 — 인가·잠금에 쓸 번호와 잠그기 전 version({@link ApplicationRepository#findStatusChangeTargets}). */
 public interface StatusChangeTargetRow {
 
     Long getApplicationId();
@@ -10,6 +8,8 @@ public interface StatusChangeTargetRow {
     Long getVersion();
 
     Long getApplicantId();
+
+    Long getRecruitmentId();
 
     Long getClubId();
 }

@@ -143,9 +143,9 @@ class ApplicationBulkStatusConcurrencyTest extends IntegrationTestBase {
     }
 
     @Test
-    @DisplayName("합격 처리와 동시에 초대 링크로 부원이 된 지원자가 있어도 중복 등록 없이 모두 합격하고, 운영진 모집이면 그 부원도 운영진이 된다")
+    @DisplayName("합격 처리와 동시에 초대 링크로 부원이 된 지원자가 있어도 중복 등록 없이 모두 합격하고, 먼저 생긴 부원 정보는 그대로다")
     void applicantWhoJoinsByInviteMeanwhileIsNotDuplicated() throws Exception {
-        List<Application> applications = saveApplications(saveRecruitment(TargetRole.OFFICER), 3);
+        List<Application> applications = saveApplications(saveRecruitment(TargetRole.MEMBER), 3);
         Application joining = applications.get(1);
 
         BulkUpdateApplicationStatusResult result = bulkAcceptWhile(applications, () -> jdbcTemplate.update(
@@ -155,7 +155,7 @@ class ApplicationBulkStatusConcurrencyTest extends IntegrationTestBase {
         assertThat(result).isEqualTo(new BulkUpdateApplicationStatusResult(3, List.of()));
         assertAccepted(applications.toArray(Application[]::new));
         assertThat(jdbcTemplate.queryForList("SELECT role || ':' || COALESCE(generation, 0) FROM club_member WHERE user_id = ?",
-                String.class, joining.getUser().getId())).containsExactly("OFFICER:9");
+                String.class, joining.getUser().getId())).containsExactly("MEMBER:9");
     }
 
     @Test

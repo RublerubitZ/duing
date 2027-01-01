@@ -53,22 +53,25 @@ import com.duing.domain.user.repository.UserRepository;
 import com.duing.global.exception.ApplicationException;
 import com.duing.global.exception.PostgresConstraintViolations;
 import com.duing.global.privacy.PhoneRevealRateLimiter;
+import jakarta.persistence.EntityManager;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import lombok.RequiredArgsConstructor;
+import org.hibernate.Session;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -91,6 +94,7 @@ public class GeneralApplicationService implements ApplicationService {
     // 일괄 상태 변경의 건별 실패 사유 — 미존재(NotFound)와 타 클럽 권한없음(NotAMember)을 동일 메시지로
     // 합쳐, 타 클럽 운영진이 임의 ID 로 지원서 존재/소속 여부를 알아내는 열거(oracle)를 막는다.
     private static final String BULK_ITEM_GENERIC_FAILURE = "해당 지원서를 처리할 권한이 없거나 존재하지 않습니다.";
+    private static final int BULK_UPDATE_BATCH_SIZE = 100;
 
     private final ApplicationRepository applicationRepository;
     private final RecruitmentRepository recruitmentRepository;
@@ -110,11 +114,19 @@ public class GeneralApplicationService implements ApplicationService {
     private final InterviewAssignmentService interviewAssignmentService;
 
     /**
-     * 일괄 상태 변경이 인가를 마친 뒤 여는 쓰기 트랜잭션. 생성자 주입으로 바꾸지 않은 까닭은 생성자를 직접 부르는 단위 테스트가
-     * 여럿이고, 이 의존은 bulkUpdateStatus 만 쓰기 때문이다.
+     * 일괄 처리의 건별 트랜잭션을 위해 자기 자신의 프록시를 lazy 주입한다.
+     * 생성자 자체에 self-reference 를 넣으면 순환 의존이 되므로 setter 주입을 사용한다.
+     * 단위 테스트가 생성자 주입 의존만 넘기는 케이스를 보호하기 위해서이기도 하다 — bulkUpdateStatus 만
+     * 본 의존이 필요하고 그 외 진입점에서는 NPE 위험이 없다.
      */
     @Autowired
+    private ObjectProvider<ApplicationService> selfProvider;
+
+    /** 일괄 상태 변경의 묶음 처리만 쓴다 — 필드로 받는 까닭은 위와 같다. */
+    @Autowired
     private TransactionTemplate transactionTemplate;
+    @Autowired
+    private EntityManager entityManager;
 
     @Override
     @Transactional
@@ -401,9 +413,25 @@ public class GeneralApplicationService implements ApplicationService {
         // 지원자 연관은 미초기화 프록시라 @SQLRestriction 을 거치지 않는다. 잠금 조회는 탈퇴와 직렬화되고 탈퇴가 커밋됐으면 빈 결과다.
         userRepository.findByIdForUpdate(application.getUser().getId())
                 .orElseThrow(ApplicationDomainException.ApplicationNotFoundException::new);
+        // 마감된 모집은 아카이브라 새 활동은 막지만, 남은 지원서의 최종 결과 확정만은 허용한다 —
+        // 아무도 처리할 수 없으면 지원자는 결과를 못 받고 운영진도 손댈 수 없는 교착이 된다.
+        // 벌크도 건별로 이 메서드를 경유하므로 여기 한 곳이면 충분하고, 실패 사유는 failures[] 로 전파된다.
+        // 판정은 raw status 기준 — 마감일이 지나도 수동 마감 전이면 심사 진행 중이라 전 기능이 열려 있다.
         Recruitment recruitment = application.getRecruitment();
-        // 마감 모집 계약(409)·승급 게이트가 상태 전이·이력보다 먼저다 — applicationStatusChanger.change 앞에 둔다.
-        requireStatusChangeAllowed(recruitment, updateApplicationStatusCommand.status(), actor.getRole());
+        ClosedRecruitmentPolicy.requireFinalizingOnly(recruitment, updateApplicationStatusCommand.status());
+
+        // 운영진 승급은 회장의 결정이다 — 직접 경로(GeneralClubMemberCommandService.updateRole)가
+        // requireLeader 인 것과 등급을 맞춘다. 모집을 경유한다고 등급이 내려가지는 않는다.
+        // 합격(ACCEPTED)만 본다: 나머지 전이는 club_members.role 을 건드리지 않는다.
+        // 조건 순서(status → targetRole → actor 역할)는 값싼 판정을 앞에 두어, 대다수인 부원 모집·비합격
+        // 전이가 enum 비교 한 번으로 빠져나가게 한다.
+        // 마감 모집 계약(409)의 우선순위를 유지하려고 requireFinalizingOnly 뒤에 두고,
+        // 상태 전이·이력이 먼저 기록되지 않도록 applicationStatusChanger.change 앞에 둔다.
+        if (updateApplicationStatusCommand.status() == ApplicationStatus.ACCEPTED
+                && recruitment.getTargetRole() == TargetRole.OFFICER
+                && actor.getRole() != ClubMemberRole.LEADER) {
+            throw new RecruitmentException.OfficerTargetRequiresLeaderException();
+        }
 
         // 전이와 이력 기록은 ApplicationStatusChanger 한 곳에서만 조립한다.
         // 변경 주체 조회는 전이가 FSM 에 막히면 필요 없는 왕복이라 Supplier 로 넘겨 전이 성공 이후로 미룬다.
@@ -428,7 +456,7 @@ public class GeneralApplicationService implements ApplicationService {
 
         // Optimistic Lock 충돌은 커밋 시 발생해 GlobalExceptionHandler 의 fallthrough 로 빠진다.
         // 명시적 flush 로 현재 트랜잭션 안에서 잡아 도메인 예외(409) 로 변환해야
-        // 정확한 사용자 메시지가 실린다.
+        // bulkUpdateStatus 의 ApplicationException 분기에 정확한 사용자 메시지가 실린다.
         try {
             applicationRepository.flush();
         } catch (ObjectOptimisticLockingFailureException concurrentUpdate) {
@@ -438,152 +466,139 @@ public class GeneralApplicationService implements ApplicationService {
         // 결과를 정하면 진행 중 면접 라운드에 남을 이유가 없다 — 남으면 응답 미수집·자동 배정·재초대가 그 사람을 계속 센다.
         // flush 뒤에 불러야 잠금 순서가 응답 API 와 같은 지원서 → 멤버다.
         if (updateApplicationStatusCommand.status().isTerminal()) {
-            interviewAssignmentService.releaseOnResultDecided(applicationId);
+            interviewAssignmentService.releaseOnResultDecided(List.of(applicationId));
         }
     }
 
-    /** 단건·일괄 상태 변경이 함께 쓰는 모집 단위 규칙 — 상태 머신(허용되는 전이)은 ApplicationStatusChanger 가 본다. */
-    private static void requireStatusChangeAllowed(Recruitment recruitment, ApplicationStatus newStatus,
-                                                   ClubMemberRole actorRole) {
-        // 마감된 모집은 아카이브라 새 활동은 막지만, 남은 지원서의 최종 결과 확정만은 허용한다 —
-        // 아무도 처리할 수 없으면 지원자는 결과를 못 받고 운영진도 손댈 수 없는 교착이 된다.
-        // 판정은 raw status 기준 — 마감일이 지나도 수동 마감 전이면 심사 진행 중이라 전 기능이 열려 있다.
-        ClosedRecruitmentPolicy.requireFinalizingOnly(recruitment, newStatus);
-
-        // 운영진 승급은 회장의 결정이다 — 직접 경로(GeneralClubMemberCommandService.updateRole)가
-        // requireLeader 인 것과 등급을 맞춘다. 모집을 경유한다고 등급이 내려가지는 않는다.
-        // 합격(ACCEPTED)만 본다: 나머지 전이는 club_members.role 을 건드리지 않는다.
-        // 조건 순서(status → targetRole → actor 역할)는 값싼 판정을 앞에 두어, 대다수인 부원 모집·비합격
-        // 전이가 enum 비교 한 번으로 빠져나가게 한다.
-        // 마감 모집 계약(409)의 우선순위를 유지하려고 requireFinalizingOnly 뒤에 둔다.
-        if (newStatus == ApplicationStatus.ACCEPTED
-                && recruitment.getTargetRole() == TargetRole.OFFICER
-                && actorRole != ClubMemberRole.LEADER) {
-            throw new RecruitmentException.OfficerTargetRequiresLeaderException();
-        }
-    }
-
-    /**
-     * 여러 건을 한 트랜잭션에서 묶어 처리한다 — DB 왕복 수가 지원자 수와 무관하다. 건별 트랜잭션은 1명당 12번 넘게 왕복해, 수백 명이면
-     * 화면의 10초 제한을 넘겨 화면은 실패인데 서버는 계속 처리했다. 규칙에 막히거나 다른 처리와 겹친 건은 그 건만 실패로 빠진다.
-     */
     @Override
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public BulkUpdateApplicationStatusResult bulkUpdateStatus(BulkUpdateApplicationStatusCommand bulkCommand) {
         // 입력 ID 중복은 클라이언트 실수 보호 차원에서 제거하되 순서는 유지한다.
-        List<Long> uniqueIds = bulkCommand.applicationIds().stream().distinct().toList();
-        // 모두 실패(없거나 권한 없음)로 시작해 커밋된 건만 뺀다 — 처리하지 못한 건이 성공으로 보고될 길이 없다.
-        Map<Long, String> failureReasons = new LinkedHashMap<>();
-        uniqueIds.forEach(applicationId -> failureReasons.put(applicationId, BULK_ITEM_GENERIC_FAILURE));
+        Set<Long> uniqueIds = new LinkedHashSet<>(bulkCommand.applicationIds());
 
-        try {
-            Map<Long, ClubMemberRole> actorRoleByClubId = new HashMap<>();
-            Map<Long, StatusChangeTargetRow> targetById = findAuthorizedTargets(
-                    uniqueIds, bulkCommand.currentUserId(), actorRoleByClubId, failureReasons);
-            if (!targetById.isEmpty()) {
-                transactionTemplate
-                        .execute(txStatus -> changeStatuses(
-                                bulkCommand, uniqueIds, targetById, actorRoleByClubId, failureReasons))
-                        .forEach(failureReasons::remove);
+        // 먼저 한 트랜잭션에서 묶어 바꾼다. 거기서 바뀌지 않은 건(규칙에 막힌 건, 묶음이 통째로 실패한 경우의 전 건)은 아래 건별 처리가
+        // 이어받아, 부분 실패와 실패 사유는 묶기 전과 같다.
+        BulkChange bulkChange = changeTogether(uniqueIds, bulkCommand);
+
+        // 건별 트랜잭션을 얻기 위해 자기 자신의 프록시를 통해 updateStatus 를 호출한다.
+        // 본 메서드는 @Transactional(NOT_SUPPORTED) 로 클래스 레벨 readOnly TX 를 일시중단하므로
+        // 각 self.updateStatus(...) 가 REQUIRED 로 신규 쓰기 TX 를 연다.
+        ApplicationService self = selfProvider.getObject();
+
+        int updated = 0;
+        List<BulkUpdateApplicationStatusResult.Failure> failures = new ArrayList<>();
+        for (Long applicationId : uniqueIds) {
+            try {
+                if (bulkChange.overtakenIds().contains(applicationId)) {
+                    throw new ApplicationDomainException.ConcurrentStatusUpdateException();
+                }
+                if (!bulkChange.changedIds().contains(applicationId)) {
+                    self.updateStatus(new UpdateApplicationStatusCommand(
+                            applicationId, bulkCommand.currentUserId(), bulkCommand.status()));
+                }
+                updated++;
+            } catch (ApplicationException domainFailure) {
+                // 미존재/타 클럽 권한없음은 열거 방지를 위해 일반 메시지로 합치고, 그 외(잘못된 전이·동시수정
+                // 등 이미 권한이 확인된 사용자에게 정당한 정보)는 구체 메시지를 그대로 노출한다.
+                String reason = isExistenceOrAuthorizationFailure(domainFailure)
+                        ? BULK_ITEM_GENERIC_FAILURE
+                        : domainFailure.getMessage();
+                failures.add(new BulkUpdateApplicationStatusResult.Failure(applicationId, reason));
+            } catch (AccessDeniedException authorizationFailure) {
+                // 운영진 역할 부족 — 존재/소속 정보가 새지 않도록 미존재·비멤버와 동일한 일반 메시지로 응답한다
+                // (시스템 오류가 아니므로 warn 로그도 남기지 않는다).
+                failures.add(new BulkUpdateApplicationStatusResult.Failure(
+                        applicationId, BULK_ITEM_GENERIC_FAILURE));
+            } catch (RuntimeException unexpected) {
+                // 시스템성 실패 — 로그는 남기되 응답에는 일반화된 메시지로 노출한다.
+                log.warn("[일괄 상태 변경 실패] applicationId={}, target={}",
+                        applicationId, bulkCommand.status(), unexpected);
+                failures.add(new BulkUpdateApplicationStatusResult.Failure(
+                        applicationId, "일시적 오류로 처리하지 못했습니다."));
             }
-        } catch (RuntimeException unexpected) {
-            // 시스템성 실패 — 트랜잭션째 되돌아가 저장된 것이 없으므로 전 건을 실패로 알린다. "실패로 나온 건은 처리되지 않았다"가 늘 참이라
-            // 운영진은 같은 사람들을 그대로 다시 처리하면 된다. 로그는 남기되 응답에는 일반화된 메시지로 노출한다.
-            log.warn("[일괄 상태 변경 실패] applicationIds={}, target={}", uniqueIds, bulkCommand.status(), unexpected);
-            failureReasons.replaceAll((applicationId, reason) -> "일시적 오류로 처리하지 못했습니다.");
         }
-        return new BulkUpdateApplicationStatusResult(uniqueIds.size() - failureReasons.size(),
-                failureReasons.entrySet().stream()
-                        .map(failure -> new BulkUpdateApplicationStatusResult.Failure(failure.getKey(), failure.getValue()))
-                        .toList());
+        return new BulkUpdateApplicationStatusResult(updated, failures);
+    }
+
+    /** 묶음 처리에서 바뀐 지원서와, 잠그는 사이 다른 처리가 먼저 바꿔 건드리지 않은 지원서. 둘 다 아니면 건별 처리로 넘어간다. */
+    private record BulkChange(Set<Long> changedIds, Set<Long> overtakenIds) {
+        private static final BulkChange NONE = new BulkChange(Set.of(), Set.of());
     }
 
     /**
-     * 이 운영진이 처리할 수 있는 지원서만 남긴다. 인가는 동아리마다 한 번이고 쓰기 트랜잭션 밖에서 한다 — ClubAuthService 의 거절 예외가
-     * 지나간 트랜잭션은 커밋할 수 없어, 안에서 부르면 거절된 동아리 하나가 나머지를 모두 되돌린다.
+     * 건별 처리는 1명당 DB 를 12번 넘게 오가, 수백 명이면 화면의 10초 제한을 넘긴다. 같은 일을 한 트랜잭션에서 묶어 왕복을 줄인다.
+     * 실패하면 아무것도 저장하지 않고 빈 결과를 돌려준다 — 건별 처리가 전 건을 처음부터 다시 한다.
      */
-    private Map<Long, StatusChangeTargetRow> findAuthorizedTargets(List<Long> applicationIds, Long currentUserId,
-                                                                    Map<Long, ClubMemberRole> actorRoleByClubId,
-                                                                    Map<Long, String> failureReasons) {
-        Map<Long, List<StatusChangeTargetRow>> targetsByClubId = applicationRepository
-                .findStatusChangeTargets(applicationIds).stream()
-                .collect(Collectors.groupingBy(StatusChangeTargetRow::getClubId));
-        Map<Long, StatusChangeTargetRow> authorizedTargetById = new HashMap<>();
-        targetsByClubId.forEach((clubId, targets) -> {
-            try {
-                ClubMember actor = clubAuthService.requireManagerOrHidden(currentUserId, clubId,
-                        ApplicationDomainException.ApplicationNotFoundException::new);
-                actorRoleByClubId.put(clubId, actor.getRole());
-                targets.forEach(target -> authorizedTargetById.put(target.getApplicationId(), target));
-            } catch (ApplicationException denied) {
-                targets.forEach(target -> failureReasons.put(target.getApplicationId(), bulkFailureReason(denied)));
-            } catch (AccessDeniedException insufficientRole) {
-                // 운영진 역할 부족 — 존재/소속 정보가 새지 않도록 미존재·비멤버와 같은 일반 메시지로 남긴다
-                // (시스템 오류가 아니므로 warn 로그도 남기지 않는다).
+    private BulkChange changeTogether(Set<Long> applicationIds, BulkUpdateApplicationStatusCommand bulkCommand) {
+        try {
+            List<StatusChangeTargetRow> targets = applicationRepository.findStatusChangeTargets(applicationIds);
+            // 화면은 한 모집의 지원자만 보낸다 — 모집이 섞인 요청은 묶지 않는다.
+            if (targets.stream().map(StatusChangeTargetRow::getRecruitmentId).distinct().count() != 1) {
+                return BulkChange.NONE;
             }
-        });
-        return authorizedTargetById;
+            clubAuthService.requireManagerOrHidden(bulkCommand.currentUserId(), targets.getFirst().getClubId(),
+                    ApplicationDomainException.ApplicationNotFoundException::new);
+            return transactionTemplate.execute(transaction -> changeLocked(applicationIds, targets, bulkCommand));
+        } catch (ApplicationException | AccessDeniedException blocked) {
+            return BulkChange.NONE; // 사유는 건별 처리가 만든다.
+        } catch (RuntimeException unexpected) {
+            log.warn("[일괄 상태 변경 묶음 실패 — 건별로 다시 처리] applicationIds={}, target={}",
+                    applicationIds, bulkCommand.status(), unexpected);
+            return BulkChange.NONE;
+        }
     }
 
-    /** 일괄 상태 변경의 쓰기 트랜잭션 — 규칙과 순서는 updateStatus 와 같다. 바뀐 지원서 id 를 돌려주고 막힌 건은 사유를 남긴다. */
-    private List<Long> changeStatuses(BulkUpdateApplicationStatusCommand bulkCommand, List<Long> applicationIds,
-                                      Map<Long, StatusChangeTargetRow> targetById,
-                                      Map<Long, ClubMemberRole> actorRoleByClubId, Map<Long, String> failureReasons) {
+    /** 규칙과 잠금 순서(지원자 → 지원서 → 라운드 멤버)는 updateStatus 와 같다. 여러 행을 잡으므로 각각 번호 순으로 잠근다. */
+    private BulkChange changeLocked(Set<Long> applicationIds, List<StatusChangeTargetRow> targets,
+                                    BulkUpdateApplicationStatusCommand bulkCommand) {
         ApplicationStatus newStatus = bulkCommand.status();
-        applicationRepository.batchUpdatesInCurrentTransaction();
-        // 잠금 순서는 updateStatus 와 같은 지원자(users) → 지원서 → 라운드 멤버이고, 여러 행을 잡으므로 각각 번호 순이다.
-        // 탈퇴한 지원자와 그사이 취소된 지원서는 잠금 조회에서 빠져 '없는 지원서' 사유로 남는다.
+        entityManager.unwrap(Session.class).setJdbcBatchSize(BULK_UPDATE_BATCH_SIZE); // 이 트랜잭션의 세션에만 적용된다.
+        // 탈퇴한 지원자와 그사이 취소된 지원서는 잠금 조회에서 빠진다.
         Set<Long> livingApplicantIds = userRepository
-                .findAllByIdInForUpdate(targetById.values().stream().map(StatusChangeTargetRow::getApplicantId).toList()).stream()
+                .findAllByIdInForUpdate(targets.stream().map(StatusChangeTargetRow::getApplicantId).toList()).stream()
                 .map(User::getId)
                 .collect(Collectors.toSet());
         Map<Long, Application> lockedApplicationById = applicationRepository
-                .findAllByIdInForStatusChange(targetById.values().stream()
+                .findAllByIdInForStatusChange(targets.stream()
                         .filter(target -> livingApplicantIds.contains(target.getApplicantId()))
                         .map(StatusChangeTargetRow::getApplicationId)
                         .toList()).stream()
                 .collect(Collectors.toMap(Application::getId, Function.identity()));
-
-        List<Application> changeableApplications = new ArrayList<>();
-        for (Long applicationId : applicationIds) {
-            Application application = lockedApplicationById.get(applicationId);
-            if (application == null) {
-                continue;
-            }
-            StatusChangeTargetRow target = targetById.get(applicationId);
-            try {
-                requireStatusChangeAllowed(application.getRecruitment(), newStatus, actorRoleByClubId.get(target.getClubId()));
-                // 잠금을 기다리는 사이 다른 처리가 먼저 바꿨다 — 단건의 낙관적 잠금 충돌과 같은 판정이다.
-                if (!application.getVersion().equals(target.getVersion())) {
-                    throw new ApplicationDomainException.ConcurrentStatusUpdateException();
-                }
-                changeableApplications.add(application);
-            } catch (ApplicationException blocked) {
-                failureReasons.put(applicationId, bulkFailureReason(blocked));
-            }
+        if (lockedApplicationById.isEmpty()) {
+            return BulkChange.NONE;
+        }
+        Recruitment recruitment = lockedApplicationById.values().iterator().next().getRecruitment();
+        ClosedRecruitmentPolicy.requireFinalizingOnly(recruitment, newStatus);
+        if (newStatus == ApplicationStatus.ACCEPTED && recruitment.getTargetRole() != TargetRole.MEMBER) {
+            return BulkChange.NONE; // 운영진 승급은 회장 확인이 붙는 드문 일이라 건별 처리에 맡긴다.
         }
 
+        // 잠금을 기다리는 사이 version 이 바뀌었으면 단건의 낙관적 잠금 충돌과 같은 경우다 — 먼저 바꾼 결과를 덮지 않는다.
+        Map<Long, Long> versionBeforeLockById = targets.stream()
+                .collect(Collectors.toMap(StatusChangeTargetRow::getApplicationId, StatusChangeTargetRow::getVersion));
+        Set<Long> overtakenIds = lockedApplicationById.values().stream()
+                .filter(application -> !application.getVersion().equals(versionBeforeLockById.get(application.getId())))
+                .map(Application::getId)
+                .collect(Collectors.toSet());
+
+        // 이력과 부원 목록(등록 시각 순)의 순서가 건별 처리와 같도록 요청 순서로 바꾼다.
         List<Application> changedApplications = applicationStatusChanger.changeAll(
-                changeableApplications, newStatus, bulkCommand.currentUserId(),
-                (application, blocked) -> failureReasons.put(application.getId(), bulkFailureReason(blocked)));
+                applicationIds.stream()
+                        .filter(applicationId -> !overtakenIds.contains(applicationId))
+                        .map(lockedApplicationById::get)
+                        .filter(Objects::nonNull)
+                        .toList(),
+                newStatus, recruitment.isUseInterview(), ClosedRecruitmentPolicy.isClosed(recruitment),
+                bulkCommand.currentUserId());
         List<Long> changedIds = changedApplications.stream().map(Application::getId).toList();
         if (newStatus == ApplicationStatus.ACCEPTED) {
-            changedApplications.stream()
-                    .collect(Collectors.groupingBy(Application::getRecruitment, LinkedHashMap::new,
-                            Collectors.mapping(application -> application.getUser().getId(), Collectors.toList())))
-                    .forEach((recruitment, applicantIds) -> clubMemberEnrollmentService.enrollAll(
-                            recruitment.getClub().getId(), applicantIds, recruitment.getTargetRole().toClubMemberRole()));
+            clubMemberEnrollmentService.enrollAllAsMembers(
+                    recruitment.getClub(), changedApplications.stream().map(Application::getUser).toList());
         }
         if (newStatus.isTerminal() && !changedIds.isEmpty()) {
-            interviewAssignmentService.releaseAllOnResultDecided(changedIds);
+            interviewAssignmentService.releaseOnResultDecided(changedIds);
         }
-        return changedIds;
-    }
-
-    // 미존재/타 클럽 권한없음은 열거 방지를 위해 일반 메시지로 합치고, 그 외(잘못된 전이·동시수정
-    // 등 이미 권한이 확인된 사용자에게 정당한 정보)는 구체 메시지를 그대로 노출한다.
-    private static String bulkFailureReason(ApplicationException domainFailure) {
-        return isExistenceOrAuthorizationFailure(domainFailure) ? BULK_ITEM_GENERIC_FAILURE : domainFailure.getMessage();
+        return new BulkChange(Set.copyOf(changedIds), overtakenIds);
     }
 
     // 지원서 미존재와 타 클럽 권한없음만 일반 메시지로 합칠 대상으로 분류한다(메시지 문자열이 아닌

@@ -80,7 +80,7 @@ public interface LeaderApplicationApi {
     );
 
     @Operation(summary = "지원자 상태 일괄 변경",
-            description = "N건의 지원서를 동일 status 로 일괄 전환한다. 규칙에 막히거나 다른 처리와 겹친 건은 그 건만 실패하고 나머지는 저장되며, 실패 사유는 응답의 failures 배열에 담겨 돌아온다. 서버 오류가 나면 아무것도 저장하지 않고 전 건을 failures 로 돌려준다. 운영진 대상 모집의 합격 처리는 동아리 회장만 할 수 있어, 회장이 아니면 해당 건이 failures 로 떨어진다. 결과(합격·불합격)를 정한 지원은 진행 중 면접 라운드에서 빠지고 그 라운드의 가능 시간 응답·초안 배정이 지워진다(확정된 라운드는 그대로). 탈퇴한 지원자의 지원서는 없는 지원서와 같은 일반 사유로 그 건만 failures 에 담긴다.")
+            description = "N건의 지원서를 동일 status 로 일괄 전환한다. 건별 트랜잭션으로 처리되어 한 건이 실패해도 나머지는 그대로 커밋되며, 실패 사유는 응답의 failures 배열에 담겨 돌아온다. 운영진 대상 모집의 합격 처리는 동아리 회장만 할 수 있어, 회장이 아니면 해당 건이 failures 로 떨어진다. 결과(합격·불합격)를 정한 지원은 진행 중 면접 라운드에서 빠지고 그 라운드의 가능 시간 응답·초안 배정이 지워진다(확정된 라운드는 그대로). 탈퇴한 지원자의 지원서는 없는 지원서와 같은 일반 사유로 그 건만 failures 에 담긴다.")
     @PatchMapping("/leader/applications/bulk-status")
     ResponseEntity<ApiResponse<BulkUpdateApplicationStatusResponse>> bulkUpdateStatus(
             @Valid @RequestBody BulkUpdateApplicationStatusRequest bulkUpdateApplicationStatusRequest,

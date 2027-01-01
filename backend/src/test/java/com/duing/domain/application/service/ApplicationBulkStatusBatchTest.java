@@ -5,10 +5,6 @@ import static org.assertj.core.api.Assertions.tuple;
 
 import com.duing.common.IntegrationTestBase;
 import com.duing.common.TestcontainersConfiguration;
-import com.duing.common.fixture.InterviewAvailabilityFixture;
-import com.duing.common.fixture.InterviewRoundFixture;
-import com.duing.common.fixture.InterviewScheduleFixture;
-import com.duing.common.fixture.InterviewSlotFixture;
 import com.duing.common.fixture.PendingItemsFixture;
 import com.duing.common.fixture.UserFixture;
 import com.duing.domain.application.entity.Application;
@@ -22,15 +18,6 @@ import com.duing.domain.club.repository.ClubRepository;
 import com.duing.domain.clubmember.entity.ClubMember;
 import com.duing.domain.clubmember.entity.ClubMemberRole;
 import com.duing.domain.clubmember.repository.ClubMemberRepository;
-import com.duing.domain.interview.entity.InterviewRound;
-import com.duing.domain.interview.entity.InterviewRoundMember;
-import com.duing.domain.interview.entity.InterviewSlot;
-import com.duing.domain.interview.entity.RoundStatus;
-import com.duing.domain.interview.repository.InterviewAvailabilityRepository;
-import com.duing.domain.interview.repository.InterviewRoundMemberRepository;
-import com.duing.domain.interview.repository.InterviewRoundRepository;
-import com.duing.domain.interview.repository.InterviewScheduleRepository;
-import com.duing.domain.interview.repository.InterviewSlotRepository;
 import com.duing.domain.recruitment.entity.ApplicationMode;
 import com.duing.domain.recruitment.entity.Recruitment;
 import com.duing.domain.recruitment.entity.RecruitmentClosedVia;
@@ -42,7 +29,6 @@ import com.duing.domain.user.service.UserService;
 import jakarta.persistence.EntityManagerFactory;
 import java.time.Clock;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.util.List;
 import java.util.stream.IntStream;
 import org.hibernate.SessionFactory;
@@ -70,11 +56,6 @@ class ApplicationBulkStatusBatchTest extends IntegrationTestBase {
     @Autowired ClubMemberRepository clubMemberRepository;
     @Autowired UserRepository userRepository;
     @Autowired UserService userService;
-    @Autowired InterviewRoundRepository interviewRoundRepository;
-    @Autowired InterviewRoundMemberRepository interviewRoundMemberRepository;
-    @Autowired InterviewSlotRepository interviewSlotRepository;
-    @Autowired InterviewAvailabilityRepository interviewAvailabilityRepository;
-    @Autowired InterviewScheduleRepository interviewScheduleRepository;
     @Autowired EntityManagerFactory entityManagerFactory;
     @Autowired JdbcTemplate jdbcTemplate;
     @Autowired Clock clock;
@@ -92,12 +73,17 @@ class ApplicationBulkStatusBatchTest extends IntegrationTestBase {
     }
 
     @Test
-    @DisplayName("면접 라운드에 있는 지원자를 일괄 합격시킬 때 나가는 SQL 문장 수는 2명이든 30명이든 같다")
-    void statementCountDoesNotGrowWithApplicants() {
-        long statementsForTwo = countStatementsOfBulkAccept(2);
-        long statementsForThirty = countStatementsOfBulkAccept(30);
+    @DisplayName("한 모집의 지원자를 일괄 불합격시킬 때 나가는 SQL 문장 수는 2명이든 30명이든 같다")
+    void rejectStatementCountDoesNotGrowWithApplicants() {
+        assertThat(countStatementsOfBulk(ApplicationStatus.REJECTED, 30))
+                .isEqualTo(countStatementsOfBulk(ApplicationStatus.REJECTED, 2));
+    }
 
-        assertThat(statementsForThirty).isEqualTo(statementsForTwo);
+    @Test
+    @DisplayName("한 모집의 지원자를 일괄 합격시킬 때 늘어나는 SQL 문장은 한 명에 부원 등록 하나뿐이다")
+    void acceptAddsOnlyOneInsertPerApplicant() {
+        assertThat(countStatementsOfBulk(ApplicationStatus.ACCEPTED, 30))
+                .isEqualTo(countStatementsOfBulk(ApplicationStatus.ACCEPTED, 2) + 28);
     }
 
     @Test
@@ -253,65 +239,47 @@ class ApplicationBulkStatusBatchTest extends IntegrationTestBase {
     }
 
     @Test
-    @DisplayName("저장 중 시스템 오류가 나면 모두 되돌아가고, 응답도 전부 처리하지 못했다고 알린다")
-    void systemErrorRollsBackAllAndReportsEveryItem() {
+    @DisplayName("한 명을 저장하다 시스템 오류가 나면 그 한 명만 일시적 오류로 실패하고 나머지는 처리된다")
+    void systemErrorFailsOnlyTheBrokenItem() {
         Recruitment recruitment = saveRecruitment(club, TargetRole.MEMBER, false);
         Application first = saveApplication(recruitment, ApplicationStatus.SUBMITTED);
         Application broken = saveApplication(recruitment, ApplicationStatus.SUBMITTED);
+        Application last = saveApplication(recruitment, ApplicationStatus.SUBMITTED);
         jdbcTemplate.execute("ALTER TABLE club_member ADD CONSTRAINT ck_test_broken_member CHECK (user_id <> "
                 + broken.getUser().getId() + ") NOT VALID");
         BulkUpdateApplicationStatusResult result;
         try {
-            result = bulk(leader, ApplicationStatus.ACCEPTED, List.of(first, broken));
+            result = bulk(leader, ApplicationStatus.ACCEPTED, List.of(first, broken, last));
         } finally {
             jdbcTemplate.execute("ALTER TABLE club_member DROP CONSTRAINT ck_test_broken_member");
         }
 
-        assertThat(result.updated()).isZero();
+        assertThat(result.updated()).isEqualTo(2);
         assertThat(result.failures())
                 .extracting(BulkUpdateApplicationStatusResult.Failure::applicationId,
                         BulkUpdateApplicationStatusResult.Failure::reason)
-                .containsExactly(
-                        tuple(first.getId(), "일시적 오류로 처리하지 못했습니다."),
-                        tuple(broken.getId(), "일시적 오류로 처리하지 못했습니다."));
-        assertThat(List.of(statusOf(first), statusOf(broken))).containsOnly("SUBMITTED");
-        assertThat(historyRows()).isEmpty();
-        assertThat(membershipOf(first)).isEmpty();
-        assertThat(bulk(leader, ApplicationStatus.ACCEPTED, List.of(first, broken)).updated())
-                .as("오류가 사라진 뒤 그대로 다시 누르면 모두 처리된다").isEqualTo(2);
+                .containsExactly(tuple(broken.getId(), "일시적 오류로 처리하지 못했습니다."));
+        assertThat(statusOf(broken)).isEqualTo("SUBMITTED");
+        assertThat(historyRows()).as("되돌아간 묶음의 이력이 남거나 두 번 쌓이지 않는다").containsExactly(
+                historyRow(first, "SUBMITTED", "ACCEPTED"), historyRow(last, "SUBMITTED", "ACCEPTED"));
+        assertThat(membershipOf(first)).containsExactly("MEMBER:null");
+        assertThat(membershipOf(broken)).isEmpty();
     }
 
-    private long countStatementsOfBulkAccept(int applicantCount) {
-        Club interviewClub = PendingItemsFixture.saveClub(clubRepository, ClubStatus.ACTIVE);
-        clubMemberRepository.save(ClubMember.asLeader(interviewClub, leader));
-        Recruitment recruitment = PendingItemsFixture.saveRecruitment(
-                recruitmentRepository, interviewClub, LocalDate.now(clock), false);
-        LocalDateTime now = LocalDateTime.now(clock);
-        InterviewRound round = interviewRoundRepository.save(InterviewRoundFixture.withStatus(
-                recruitment.getId(), now.plusDays(1), null, RoundStatus.ASSIGNING));
-        InterviewSlot slot = interviewSlotRepository.save(
-                InterviewSlotFixture.create(round.getId(), now.plusDays(2), applicantCount));
+    private long countStatementsOfBulk(ApplicationStatus status, int applicantCount) {
+        Club recruitingClub = PendingItemsFixture.saveClub(clubRepository, ClubStatus.ACTIVE);
+        clubMemberRepository.save(ClubMember.asLeader(recruitingClub, leader));
+        Recruitment recruitment = saveRecruitment(recruitingClub, TargetRole.MEMBER, false);
         List<Application> applications = IntStream.range(0, applicantCount)
-                .mapToObj(index -> saveApplication(recruitment, ApplicationStatus.INTERVIEW_PENDING))
+                .mapToObj(index -> saveApplication(recruitment, ApplicationStatus.SUBMITTED))
                 .toList();
-        for (Application application : applications) {
-            interviewRoundMemberRepository.save(InterviewRoundMember.invite(round.getId(), application.getId()));
-            interviewAvailabilityRepository.save(
-                    InterviewAvailabilityFixture.link(application.getId(), slot.getId(), round.getId()));
-            interviewScheduleRepository.save(
-                    InterviewScheduleFixture.assigned(application.getId(), slot.getId(), round.getId()));
-        }
         Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
         statistics.setStatisticsEnabled(true);
         long statementsBefore = statistics.getPrepareStatementCount();
 
-        BulkUpdateApplicationStatusResult result = bulk(leader, ApplicationStatus.ACCEPTED, applications);
+        assertThat(bulk(leader, status, applications).updated()).isEqualTo(applicantCount);
 
-        long statementCount = statistics.getPrepareStatementCount() - statementsBefore;
-        assertThat(result.updated()).isEqualTo(applicantCount);
-        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM interview_round_member WHERE round_id = ? AND status = 'EXCLUDED'",
-                Integer.class, round.getId())).isEqualTo(applicantCount);
-        return statementCount;
+        return statistics.getPrepareStatementCount() - statementsBefore;
     }
 
     private BulkUpdateApplicationStatusResult bulk(User actor, ApplicationStatus status, List<Application> applications) {

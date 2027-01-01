@@ -19,7 +19,7 @@
 - **엔티티 라이프사이클이 의미를 가진다** — `BaseEntity` / `BaseTimeEntity` 상속, `@PrePersist`, `@PreUpdate`, `@PreRemove`, `@SQLDelete` 등의 콜백 / 인터셉터가 동작해야 한다.
 - **연관관계의 cascade · orphanRemoval 이 의미를 가진다** — 부모 엔티티 저장으로 자식까지 함께 영속화되어야 하거나, 자식 컬렉션에서 제거된 엔티티가 자동 삭제되어야 한다.
 - **저장 직후 같은 트랜잭션에서 결과 엔티티를 재사용한다** — 영속성 컨텍스트의 1차 캐시·동일성 보장이 후속 로직에 필요하다.
-- **건별 트랜잭션 격리·부분 실패 처리** — 일부 row 가 실패해도 나머지를 진행해야 하는 흐름(예: `GeneralJoinRequestService.bulkApprove()` 의 self-proxy 패턴) 은 saveAll 한 방이 아니라 건별 save 가 맞다. 단 건수가 커서 왕복이 문제면, 잠근 뒤 규칙에 막힌 건만 골라내고 나머지를 묶어 쓰는 방법도 있다(`GeneralApplicationService.bulkUpdateStatus()`).
+- **건별 트랜잭션 격리·부분 실패 처리** — 일부 row 가 실패해도 나머지를 진행해야 하는 흐름(예: `GeneralApplicationService.bulkUpdateStatus()` 의 self-proxy 패턴) 은 saveAll 한 방이 아니라 건별 save 가 맞다.
 
 ### 1.2 주의할 한계
 
@@ -135,7 +135,7 @@ JdbcTemplate batch 로의 전환은 **반드시 측정 데이터를 근거로** 
 | `ApplicationDraftRepository.deleteByUserIdAndRecruitmentId` | `@Modifying` JPQL DELETE + `clearAutomatically=true` | 2026-06-08 전환 |
 | `ApplicationDraftRepository.deleteAllByRecruitmentId` | `@Modifying` JPQL DELETE + `clearAutomatically=true` | 2026-06-08 전환 |
 | `NoticeTargetClubRepository.deleteAllByNoticeId` | `@Modifying` JPQL DELETE | 기존부터 적용 |
-| `GeneralApplicationService.bulkUpdateStatus()` | 한 트랜잭션 + 번호 순 잠금 + 묶음 UPDATE·벌크 INSERT | 2027-01-02 건별 tx 에서 전환. 규칙에 막히거나 겹친 건만 실패로 빼고, 시스템 오류는 전부 되돌리고 전 건 실패로 알린다 |
+| `GeneralApplicationService.bulkUpdateStatus()` | self-proxy + 건별 save | 의도된 건별 tx 격리. 유지 |
 
 ### 5.2 보류 (Dirty Checking 유지)
 
@@ -190,5 +190,4 @@ JdbcTemplate batch 로의 전환은 **반드시 측정 데이터를 근거로** 
 
 ## 변경 이력
 
-- 2027-01-02 — 지원자 일괄 상태 변경을 건별 트랜잭션에서 묶음 처리로 전환(1.1·5.1).
 - 2026-06-08 — 최초 작성. DR2 (ApplicationDraft derived delete → `@Modifying`) 적용과 함께 컨벤션 정립. DR3 (ClubPhoto reorder) 는 보류, DR4 (Notification fanout) 는 백로그로 분리.

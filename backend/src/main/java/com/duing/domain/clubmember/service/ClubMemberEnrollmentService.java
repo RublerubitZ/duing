@@ -30,9 +30,8 @@ public interface ClubMemberEnrollmentService {
     void enroll(Club club, User user, ClubMemberRole grantedRole, Integer generation);
 
     /**
-     * {@link #enroll} 의 여러 명판(기수 없음) — 규칙은 같고(없으면 생성, 있으면 승급만) 문장 수가 사람 수와 무관하다.
-     * 부원 목록이 등록 시각 순이라 받은 순서대로 시각이 늘어나게 저장한다.
-     * 동시 등록 경합에 져도 예외가 아니다 — 먼저 들어온 멤버십을 그대로 두고 승급만 본다. 한 명의 경합이 묶음 전체를 되돌리지 않게 한다.
+     * 여러 명을 부원으로(기수 없이) 등록한다 — {@link #enroll} 을 MEMBER 로 부른 것과 결과가 같다. 가장 낮은 역할이라 승급할 사람이 없고,
+     * 이미 활성 멤버십이 있으면 그대로 둔다. 동시 등록 경합에 지면 호출측 트랜잭션이 전부 롤백되는 것도 같다.
      */
-    void enrollAll(Long clubId, List<Long> userIds, ClubMemberRole grantedRole);
+    void enrollAllAsMembers(Club club, List<User> users);
 }
