@@ -6,11 +6,9 @@ import com.duing.domain.notice.broadcast.repository.NoticeBroadcastRepository;
 import com.duing.domain.notice.entity.Notice;
 import com.duing.domain.notice.entity.NoticeClubScopeRole;
 import com.duing.domain.notice.exception.NoticeException;
-import com.duing.domain.notification.entity.Notification;
 import com.duing.domain.notification.entity.NotificationType;
 import com.duing.domain.notification.repository.NotificationRepository;
 import java.util.List;
-import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -66,18 +64,10 @@ public class GeneralNoticeBroadcaster implements NoticeBroadcaster {
 
     private void bulkInsertNotifications(Notice notice, List<Long> recipients) {
         if (recipients.isEmpty()) return;
-        String dedupKey = dedupKeyOf(notice.getId());
-        String linkUrl = buildLinkUrl(notice.getId());
-        Map<String, Object> payload = Map.of(
-                "noticeId", notice.getId(),
-                "visibility", notice.getVisibility().name());
-        List<Notification> rows = recipients.stream()
-                .map(userId -> Notification.create(
-                        userId, NotificationType.NOTICE_TARGETED,
-                        notice.getTitle(), notice.getSummary(),
-                        linkUrl, payload, dedupKey))
-                .toList();
-        notificationRepository.saveAll(rows);
+        notificationRepository.bulkInsertNoticeTargeted(
+                recipients.toArray(Long[]::new), NotificationType.NOTICE_TARGETED.name(),
+                notice.getTitle(), notice.getSummary(), buildLinkUrl(notice.getId()),
+                notice.getId(), notice.getVisibility().name(), dedupKeyOf(notice.getId()));
     }
 
     // 발송과 회수가 같은 키를 쓰도록 형식은 여기 하나에만 둔다.

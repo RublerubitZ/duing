@@ -24,6 +24,30 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
     Optional<Notification> findByIdAndUserId(Long id, Long userId);
 
     /**
+     * 공지 알림을 넘겨받은 수신자 전원에게 단일 원자문으로 저장한다 — 수신자 선정과 인원 상한은 호출부가 맡는다.
+     *
+     * <p>발행 트랜잭션에 참여한다 — 저장이 실패하면 공지도 함께 되돌린다. 그래서 겹치는 알림도 건너뛰지 않고 실패시키며
+     * (ON CONFLICT 없음), 발행 중인 공지가 떼어지지 않게 영속성 컨텍스트를 비우지 않는다.
+     *
+     * <p>수신자는 배열 하나로 보내 인원이 늘어도 바인드 변수 수가 그대로다. created_at 은 DB 기본값(NOW())을 쓴다
+     * (pgjdbc 가 세션 시간대를 JVM 에 맞춰 엔티티 경로와 같은 벽시계다).
+     */
+    @Transactional
+    @Modifying
+    @Query(value = """
+            INSERT INTO notification (user_id, type, title, body, link_url, payload, dedup_key)
+            SELECT recipient_id, :type, :title, :body, :linkUrl,
+                   jsonb_build_object('noticeId', CAST(:noticeId AS bigint), 'visibility', CAST(:visibility AS text)),
+                   :dedupKey
+            FROM unnest(CAST(:recipientIds AS bigint[])) AS recipient_id
+            ORDER BY recipient_id
+            """, nativeQuery = true)
+    void bulkInsertNoticeTargeted(@Param("recipientIds") Long[] recipientIds, @Param("type") String type,
+                                  @Param("title") String title, @Param("body") String body,
+                                  @Param("linkUrl") String linkUrl, @Param("noticeId") Long noticeId,
+                                  @Param("visibility") String visibility, @Param("dedupKey") String dedupKey);
+
+    /**
      * 모집 오픈 알림을 찜한 유저 전원에게 단일 원자문으로 fan-out 한다. 반환 = 실제 INSERT 된 행 수.
      *
      * <p>수신자를 SELECT 로 직접 고르므로 대상 선별과 삽입이 한 문장이다 —
