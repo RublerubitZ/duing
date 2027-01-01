@@ -1,7 +1,6 @@
 package com.duing.domain.facility.service;
 
 import com.duing.domain.facility.entity.DataSource;
-import com.duing.domain.facility.entity.FacilityMonthSnapshot;
 import com.duing.domain.facility.entity.FetchStatus;
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -35,11 +34,6 @@ public final class SnapshotFreshnessPolicy {
             return true;
         }
         return Duration.between(crawledAt, now).compareTo(ttl) > 0;
-    }
-
-    /** 지난달 이전 기록 열람의 stale — 경과 시간이 아니라, 스냅샷이 없거나 SUCCESS 가 아니면(PARTIAL·FAILED) 불완전한 기록이다. */
-    public static boolean isIncompleteRecord(FacilityMonthSnapshot snapshot) {
-        return snapshot == null || snapshot.getFetchStatus() != FetchStatus.SUCCESS;
     }
 
     /** 월 의존 TTL — 당월·익월은 짧게, 그 외 월은 길게. currentMonth 는 호출부 Clock 기준으로 넘긴다. */

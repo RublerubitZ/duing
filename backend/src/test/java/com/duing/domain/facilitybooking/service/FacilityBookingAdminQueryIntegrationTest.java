@@ -55,7 +55,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -671,25 +671,35 @@ class FacilityBookingAdminQueryIntegrationTest extends IntegrationTestBase {
                 .containsExactlyInAnyOrder(tuple("OWN", ownName), tuple("SCHOOL", "문화팀"));
     }
 
-    @ParameterizedTest
-    @CsvSource({"SUCCESS, false", "PARTIAL, true", "FAILED, true"})
-    @DisplayName("지난달 이전 예약의 상세는 학교 수집을 기다리지 않고 저장본을 보여 주며, 경고는 수집 시각이 아니라 기록이 온전하지 않을 때만 띄운다")
-    void pastMonthDetailServesStoredRecordWithoutWaiting(FetchStatus fetchStatus, boolean expectedStale) throws Exception {
+    @Test
+    @DisplayName("지난달 이전 예약의 상세는 공개 조회처럼 잠깐만 기다리고, 최신을 받지 못했으면 저장본의 수집 시각과 경고를 함께 보여 준다")
+    void pastMonthDetailWaitsBrieflyAndWarnsWhenLatestIsMissing() throws Exception {
         LocalDate pastDate = YearMonth.now(clock).minusMonths(1).atDay(10);
         YearMonth pastMonth = YearMonth.from(pastDate);
         LocalDateTime crawledAt = LocalDateTime.now(clock).minusDays(2).truncatedTo(ChronoUnit.MICROS);
         facilityMonthSnapshotRepository.save(FacilityMonthSnapshot.create(
-                pastMonth, crawledAt, CrawlSource.SCHEDULER, fetchStatus, null));
+                pastMonth, crawledAt, CrawlSource.SCHEDULER, FetchStatus.SUCCESS, null));
         given(facilityCrawlService.serveStaleWhileRefreshing(pastMonth)).willReturn(DataSource.STALE_CACHE);
-        Fixture fixture = fixture();
-        Long pastBooking = saveInStatus(fixture, saveUser("총동연").getId(), pastDate, 18, 19,
+        Long pastBooking = saveInStatus(fixture(), saveUser("총동연").getId(), pastDate, 18, 19,
                 BookingStatus.APPROVED, crawledAt);
 
         AdminBookingDetailResult detail = queryService.getDetail(pastBooking);
 
-        assertThat(detail.stale()).isEqualTo(expectedStale);
+        assertThat(detail.stale()).isTrue();
         assertThat(detail.crawlBasisAt()).isEqualTo(crawledAt);
-        then(facilityCrawlService).should().serveStaleWhileRefreshing(pastMonth);
         then(facilityCrawlService).should(never()).ensureFresh(any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1})
+    @DisplayName("승인을 판단하는 당월·익월 상세는 저장본을 먼저 주는 경로를 타지 않고 학교 수집을 끝까지 기다린다")
+    void approvalDetailNeverTakesStoredFirstPath(int monthsAhead) throws Exception {
+        LocalDate date = YearMonth.now(clock).plusMonths(monthsAhead).atDay(10);
+        Long booking = saveInStatus(fixture(), null, date, 18, 19, BookingStatus.PENDING, null);
+
+        queryService.getDetail(booking);
+
+        then(facilityCrawlService).should().ensureFresh(YearMonth.from(date));
+        then(facilityCrawlService).should(never()).serveStaleWhileRefreshing(any());
     }
 }

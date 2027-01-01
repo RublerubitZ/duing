@@ -45,7 +45,7 @@ public interface AdminFacilityBookingApi {
             @RequestParam(defaultValue = "DEFAULT") AdminBookingQueueSort sort,
             @Parameter(hidden = true) Pageable pageable);
 
-    @Operation(summary = "대관 신청 상세", description = "당월·익월은 온디맨드 재크롤을 기다리고 지난달 이전은 저장본을 먼저 주며, 크롤 신선도·겹침 컨텍스트·이력을 포함한다(§5.2).")
+    @Operation(summary = "대관 신청 상세", description = "당월·익월은 온디맨드 재크롤을 끝까지 기다리고 지난달 이전은 잠깐만 기다리며, 크롤 신선도·겹침 컨텍스트·이력을 포함한다(§5.2).")
     @GetMapping("/admin/facility-bookings/{bookingId}")
     ResponseEntity<ApiResponse<AdminFacilityBookingDetailResponse>> getDetail(@PathVariable Long bookingId);
 

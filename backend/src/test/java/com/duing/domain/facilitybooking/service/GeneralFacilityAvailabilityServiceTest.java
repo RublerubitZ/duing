@@ -160,7 +160,7 @@ class GeneralFacilityAvailabilityServiceTest {
     }
 
     @Test
-    @DisplayName("열람 범위는 직전 월·당월·익월 — 두 달 전·두 달 뒤는 400 예외이고, 당월·익월은 저장본을 먼저 주고 뒤에서 갱신하는 경로를 탄다")
+    @DisplayName("열람 범위는 직전 월·당월·익월 — 두 달 전·두 달 뒤는 400 예외이고, 당월·익월은 잠깐 기다려 보고 안 되면 저장본을 주는 경로를 탄다")
     void viewableRangeIsPreviousCurrentAndNextMonth() {
         GeneralFacilityAvailabilityService service = serviceAt("2026-02-10T03:00:00Z");
 

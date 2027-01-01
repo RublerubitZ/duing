@@ -112,16 +112,13 @@ public class FacilityBookingAdminQueryService {
         LocalDate date = booking.getReservationDate();
         YearMonth month = YearMonth.from(date);
 
-        // ① 당월·익월은 승인 판단 화면이라 최신 수집을 기다린다. 지난달 이전은 기록 열람이라 저장본을 먼저 주고 뒤에서 갱신하며,
-        // stale 도 공개 가용성의 직전 월처럼 기록이 온전한지만 본다(TTL 을 적용하면 열 때마다 경고가 뜬다).
-        boolean pastMonth = month.isBefore(YearMonth.now(clock));
-        DataSource source = pastMonth
+        // ① 신선도 보장 시도 후, 반환 DataSource + 스냅샷으로 stale 판정(가용성 서비스와 동일 규칙).
+        // 당월·익월은 승인 판단 화면이라 수집이 끝날 때까지 기다리고, 지난달 이전은 기록 열람이라 공개 조회처럼 잠깐만 기다린다.
+        DataSource source = month.isBefore(YearMonth.now(clock))
                 ? facilityCrawlService.serveStaleWhileRefreshing(month) : facilityCrawlService.ensureFresh(month);
         FacilityMonthSnapshot snapshot = facilityMonthSnapshotRepository.findByYearMonth(month).orElse(null);
         LocalDateTime crawlBasisAt = snapshot != null ? snapshot.getCrawledAt() : null;
-        boolean stale = pastMonth
-                ? SnapshotFreshnessPolicy.isIncompleteRecord(snapshot)
-                : isStale(crawlBasisAt, snapshot != null ? snapshot.getFetchStatus() : null, source);
+        boolean stale = isStale(crawlBasisAt, snapshot != null ? snapshot.getFetchStatus() : null, source);
 
         // ② 겹침 컨텍스트.
         List<OverlapContext> overlaps = new ArrayList<>();

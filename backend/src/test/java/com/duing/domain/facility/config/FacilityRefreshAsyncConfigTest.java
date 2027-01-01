@@ -1,12 +1,13 @@
 package com.duing.domain.facility.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import com.duing.domain.facility.service.FacilityCrawlService;
 import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.AfterEach;
@@ -51,16 +52,17 @@ class FacilityRefreshAsyncConfigTest {
     }
 
     @Test
-    @DisplayName("뒤 갱신이 동시 수집 상한만큼 돌고 있으면 그다음 갱신은 줄 세우지 않고 예외 없이 버린다")
-    void refreshBeyondLimitIsDroppedWithoutQueueing() throws InterruptedException {
+    @DisplayName("뒤 갱신이 동시 수집 상한만큼 돌고 있으면 그다음 갱신은 줄 세우지 않고 거절한다")
+    void refreshBeyondLimitIsRejectedWithoutQueueing() throws InterruptedException {
         occupyThreads(FacilityCrawlService.ON_DEMAND_MAX_CONCURRENT);
-        AtomicBoolean droppedRefreshRan = new AtomicBoolean(false);
+        AtomicBoolean rejectedRefreshRan = new AtomicBoolean(false);
 
-        assertThatCode(() -> executor.execute(() -> droppedRefreshRan.set(true))).doesNotThrowAnyException();
+        assertThatThrownBy(() -> executor.execute(() -> rejectedRefreshRan.set(true)))
+                .isInstanceOf(RejectedExecutionException.class);
 
         assertThat(executor.getQueueSize()).isZero();
         assertThat(executor.getPoolSize()).isEqualTo(FacilityCrawlService.ON_DEMAND_MAX_CONCURRENT);
-        assertThat(droppedRefreshRan).isFalse();
+        assertThat(rejectedRefreshRan).isFalse();
     }
 
     // 진행 중 수집은 5초 뒤에야 풀린다 — 정지 단계나 소멸 단계가 기다리면 3초를 넘는다.

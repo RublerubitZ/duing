@@ -95,7 +95,7 @@ public class GeneralFacilityAvailabilityService implements FacilityAvailabilityS
         LocalDateTime crawledAt = snapshot != null ? snapshot.getCrawledAt() : null;
         // 과거 월 기록은 신선도(TTL)가 아니라 완결성만 본다 — TTL 을 적용하면 항상 stale 이 되어 기록 열람 내내 배너가 붙는다.
         boolean stale = pastMonth
-                ? SnapshotFreshnessPolicy.isIncompleteRecord(snapshot)
+                ? isIncompleteRecord(snapshot)
                 : isStale(crawledAt, snapshot != null ? snapshot.getFetchStatus() : null, source);
 
         BookingWindow window = bookingApplicationPolicy.windowFor(facility, today);
@@ -152,6 +152,11 @@ public class GeneralFacilityAvailabilityService implements FacilityAvailabilityS
     private boolean isStale(LocalDateTime crawledAt, FetchStatus fetchStatus, DataSource source) {
         return SnapshotFreshnessPolicy.isStale(source, fetchStatus, crawledAt,
                 SnapshotFreshnessPolicy.CURRENT_NEXT_TTL, LocalDateTime.now(clock));
+    }
+
+    /** 과거 월 기록의 stale — 스냅샷이 없거나 SUCCESS 가 아니면(PARTIAL·FAILED) 불완전한 기록이다. */
+    private static boolean isIncompleteRecord(FacilityMonthSnapshot snapshot) {
+        return snapshot == null || snapshot.getFetchStatus() != FetchStatus.SUCCESS;
     }
 
 }

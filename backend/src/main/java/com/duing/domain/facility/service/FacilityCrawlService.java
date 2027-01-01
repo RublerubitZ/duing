@@ -27,9 +27,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -57,6 +60,8 @@ public class FacilityCrawlService {
     private final Executor facilityRefreshTaskExecutor;
 
     private static final int ON_DEMAND_COOLDOWN_SECONDS = 30;
+    // 운영의 한 달 수집은 1.3~1.5초다 — 학교가 정상이면 이 안에 끝나 최신을 준다.
+    private static final int STORED_SNAPSHOT_WAIT_SECONDS = 2;
     public static final int ON_DEMAND_MAX_CONCURRENT = 3;
 
     // 월별 single-flight 락. 키는 Task 17 의 ±12개월 조회 범위로 제한되므로 사실상 소수(최대 ~25)로 유지된다.
@@ -80,10 +85,11 @@ public class FacilityCrawlService {
     }
 
     /**
-     * 공개 조회·기록 열람용 — 저장본이 있으면 학교 응답을 기다리지 않고 바로 주게 한다. 낡았거나 마지막 수집이 실패·부분 실패면
-     * STALE_CACHE 로 알리고 {@link #ensureFresh} 를 뒤에서 돌린다(월별 락·쿨다운·동시 상한은 그쪽이 그대로 지킨다).
-     * 저장본이 아예 없으면 보여 줄 것이 없으므로 기다린다. 최신 값을 보고 승인을 판단하는 화면(관리자의 당월·익월 예약 상세)은
-     * ensureFresh 를 쓴다.
+     * 공개 조회·기록 열람용 — 학교가 정상이면 최신을 주고, 아니면 저장본을 준다. 수집을 뒤에서 시작하고 잠깐만
+     * ({@link #STORED_SNAPSHOT_WAIT_SECONDS}) 기다려 보며, 그 안에 못 끝나면 STALE_CACHE 로 알리고 수집은 뒤에서 계속한다.
+     * 방금(10분 안) 시도한 수집이 실패·부분 실패였으면 학교가 아픈 중이므로 기다리지 않는다.
+     * 저장본이 아예 없으면 보여 줄 것이 없으므로 {@link #ensureFresh} 로 끝까지 기다린다. 최신 값을 보고 승인을 판단하는
+     * 화면(관리자의 당월·익월 예약 상세)도 ensureFresh 를 쓴다.
      */
     public DataSource serveStaleWhileRefreshing(YearMonth yearMonth) {
         Optional<FacilityMonthSnapshot> stored = snapshotRepository.findByYearMonth(yearMonth);
@@ -93,17 +99,28 @@ public class FacilityCrawlService {
         if (isFresh(stored.get())) {
             return DataSource.CACHE;
         }
-        if (!isCrawling(yearMonth) && !withinCooldown(yearMonth)) {
-            facilityRefreshTaskExecutor.execute(() -> refreshInBackground(yearMonth));
+        if (isCrawling(yearMonth) || withinCooldown(yearMonth)) {
+            return DataSource.STALE_CACHE;
         }
-        return DataSource.STALE_CACHE;
+        boolean failedJustNow = stored.get().getFetchStatus() != FetchStatus.SUCCESS
+                && attemptedWithin(yearMonth, SnapshotFreshnessPolicy.CURRENT_NEXT_TTL);
+        CompletableFuture<DataSource> refresh;
+        try {
+            refresh = CompletableFuture.supplyAsync(() -> refreshInBackground(yearMonth), facilityRefreshTaskExecutor);
+        } catch (RejectedExecutionException allRefreshThreadsBusy) {
+            return DataSource.STALE_CACHE; // 동시 수집 상한 — 다음 조회가 다시 맡긴다.
+        }
+        return failedJustNow
+                ? DataSource.STALE_CACHE
+                : refresh.completeOnTimeout(DataSource.STALE_CACHE, STORED_SNAPSHOT_WAIT_SECONDS, TimeUnit.SECONDS).join();
     }
 
-    private void refreshInBackground(YearMonth yearMonth) {
+    private DataSource refreshInBackground(YearMonth yearMonth) {
         try {
-            ensureFresh(yearMonth);
+            return ensureFresh(yearMonth);
         } catch (RuntimeException refreshFailure) {
             log.warn("시설 뒤 갱신 실패(저장본 유지, 다음 조회가 다시 시도): yearMonth={}", yearMonth, refreshFailure);
+            return DataSource.STALE_CACHE;
         }
     }
 
@@ -153,9 +170,13 @@ public class FacilityCrawlService {
     }
 
     private boolean withinCooldown(YearMonth yearMonth) {
+        return attemptedWithin(yearMonth, Duration.ofSeconds(ON_DEMAND_COOLDOWN_SECONDS));
+    }
+
+    private boolean attemptedWithin(YearMonth yearMonth, Duration window) {
         LocalDateTime attempted = lastAttemptAt.get(yearMonth);
         return attempted != null
-                && Duration.between(attempted, LocalDateTime.now(clock)).compareTo(Duration.ofSeconds(ON_DEMAND_COOLDOWN_SECONDS)) < 0;
+                && Duration.between(attempted, LocalDateTime.now(clock)).compareTo(window) < 0;
     }
 
     private boolean isFresh(YearMonth yearMonth) {
