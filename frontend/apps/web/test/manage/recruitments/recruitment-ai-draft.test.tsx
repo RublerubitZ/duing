@@ -479,6 +479,11 @@ describe('AI 모집 초안 — 떠나기 전에 묻기', () => {
     window.dispatchEvent(unloadEvent);
     return unloadEvent.defaultPrevented;
   }
+  /** 실패 문구가 그려진 직후에는 폼에 알리는 effect 가 아직 돌지 않았다 — 한 틱 더 기다린다. */
+  async function failureSettled() {
+    await screen.findByRole('alert');
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+  }
   async function requestProposal(draft: RecruitmentAiDraft) {
     createAiDraft.mockResolvedValueOnce(draft);
     fireEvent.click(requestButton());
@@ -529,14 +534,38 @@ describe('AI 모집 초안 — 떠나기 전에 묻기', () => {
     renderForm({ draftOwner: DRAFT_OWNER });
     fireEvent.change(memoInput(), { target: { value: '초보자 환영' } });
     fireEvent.click(requestButton());
-    await screen.findByRole('alert');
+    await failureSettled();
     expect(isUnloadBlocked()).toBe(true);
+  });
+
+  it('이미 제안을 받아 적용한 메모는 같은 메모로 다시 요청했다가 실패해도 묻지 않는다', async () => {
+    renderForm({ draftOwner: DRAFT_OWNER });
+    fireEvent.change(memoInput(), { target: { value: '초보자 환영' } });
+    await requestAndApply(DRAFT_A);
+    createAiDraft.mockRejectedValueOnce(new ApiError(429, '이 동아리에서 하루에 쓸 수 있는 횟수를 모두 썼습니다.'));
+    fireEvent.click(requestButton());
+    await failureSettled();
+    expect(isUnloadBlocked()).toBe(false);
+  });
+
+  it('메모 없이 요청했어도 초안을 기다리는 동안에는 묻고, 실패로 끝나면 묻지 않는다', async () => {
+    let fail!: (reason: Error) => void;
+    createAiDraft.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+    renderForm({ draftOwner: DRAFT_OWNER });
+    fireEvent.click(requestButton());
+    await screen.findByText('초안을 만들고 있어요. 10초쯤 걸려요.');
+    expect(isUnloadBlocked()).toBe(true);
+
+    await act(async () => fail(new ApiError(502, '초안을 만들지 못했습니다.')));
+    await failureSettled();
+    expect(isUnloadBlocked()).toBe(false);
   });
 
   it('외부 폼으로 바꿔 메모와 제안이 버려지면 묻지 않는다', async () => {
     renderForm({ draftOwner: DRAFT_OWNER });
     fireEvent.change(memoInput(), { target: { value: '초보자 환영' } });
     await requestProposal(DRAFT_A);
+    expect(isUnloadBlocked()).toBe(true);
     switchToExternal();
     expect(isUnloadBlocked()).toBe(false);
   });

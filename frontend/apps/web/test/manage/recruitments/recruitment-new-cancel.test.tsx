@@ -96,6 +96,44 @@ describe('NewRecruitmentPage — 취소', () => {
   });
 });
 
+// 복제가 아닌 새 작성은 로그아웃만 묻지만, AI 메모는 임시저장에 남지 않아 취소할 때도 묻는다.
+describe('NewRecruitmentPage — AI 메모를 적어 둔 채 취소', () => {
+  beforeEach(() => vi.stubEnv('NEXT_PUBLIC_AI_DRAFT_ENABLED', 'true'));
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('저장본 없이 메모만 있으면 떠나기 확인 하나만 묻고, 나가기를 누르면 한 번 이동한다', async () => {
+    renderPage();
+    fireEvent.change(await screen.findByLabelText(/^강조할 점/), { target: { value: '초보자 환영' } });
+
+    fireEvent.click(screen.getByRole('button', { name: '취소' }));
+    const leaveDialog = await screen.findByRole('dialog', { name: '저장하지 않은 변경이 있어요' });
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(push).not.toHaveBeenCalled();
+
+    fireEvent.click(within(leaveDialog).getByRole('button', { name: '나가기' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(push).toHaveBeenCalledExactlyOnceWith(RECRUITMENTS_HREF);
+  });
+
+  it('저장본과 메모가 함께 있으면 작성 취소만 묻고, 나가면 저장본을 지운다', async () => {
+    saveRecruitmentDraft(DRAFT_OWNER, { title: '쓰다 만 제목' });
+    renderPage();
+    fireEvent.change(await screen.findByLabelText(/^강조할 점/), { target: { value: '초보자 환영' } });
+
+    fireEvent.click(screen.getByRole('button', { name: '취소' }));
+    const cancelDialog = await screen.findByRole('dialog', { name: '작성을 취소할까요?' });
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+
+    fireEvent.click(within(cancelDialog).getByRole('button', { name: '취소하고 나가기' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    // 떠나기 확인은 타이머 뒤에 열린다 — 이어 뜨지 않는지 그만큼 기다려 본다.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(push).toHaveBeenCalledExactlyOnceWith(RECRUITMENTS_HREF);
+    expect(loadRecruitmentDraft(DRAFT_OWNER)).toBeNull();
+  });
+});
+
 // 취소해도 폼은 이동이 끝날 때까지 남는다 — 그 전에 걸린 자동 저장이 돌면 다음 진입에 띠가 다시 뜬다.
 // 화면은 응답을 findBy 로 기다려야 뜨므로, 뜬 뒤에 가짜 타이머로 바꾸고 그 구간에서는 findBy·waitFor 를 쓰지 않는다.
 describe('NewRecruitmentPage — 취소 뒤 대기 중이던 자동 저장', () => {

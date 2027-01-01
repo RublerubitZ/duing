@@ -34,7 +34,7 @@ type AiDraftPanelProps = {
   onRequest: () => void;
   /** 적용과 되돌리기 — 폼의 값을 통째로 바꾼다. */
   onReplace: (next: DraftTarget) => void;
-  /** 떠나면 사라질 메모·제안이 있는지 — 임시저장에 남지 않아 폼이 떠나기 전에 묻는다. 참조가 고정된 함수를 넘긴다. */
+  /** 떠나면 사라질 메모·제안(기다리는 초안 포함)이 있는지 — 임시저장에 남지 않아 폼이 떠나기 전에 묻는다. 참조가 고정된 함수를 넘긴다. */
   onUnsavedWorkChange: (hasUnsavedWork: boolean) => void;
 };
 
@@ -61,6 +61,8 @@ export function AiDraftPanel({
   const [memo, setMemo] = useState('');
   const [proposal, setProposal] = useState<Proposal | null>(null);
   const [appliedDraft, setAppliedDraft] = useState<AppliedDraft | null>(null);
+  // 마지막으로 제안을 받아 낸 메모 — 뒤이은 요청이 실패해도 이미 쓴 메모다.
+  const [usedMemo, setUsedMemo] = useState('');
   const createAiDraft = useCreateRecruitmentAiDraftMutation(clubId);
 
   // isPending 은 다음 렌더에야 바뀐다 — 빠르게 두 번 누르면 하루 3회 중 2회가 나가지 않게 바로 막는다.
@@ -115,8 +117,9 @@ export function AiDraftPanel({
     (proposal.targetRole !== targetRole || proposal.useInterview !== useInterview);
 
   // 제안을 받은 메모는 할 일을 마쳤다 — 그 제안을 적용하거나 버린 뒤에는 남아 있어도 묻지 않는다.
-  const isMemoUsed = createAiDraft.isSuccess && createAiDraft.variables.memo === memo.trim();
-  const hasUnsavedWork = proposal !== null || (memo.trim() !== '' && !isMemoUsed);
+  const hasUnusedMemo = memo.trim() !== '' && memo.trim() !== usedMemo;
+  // 기다리는 중에 떠나면 하루 횟수만 쓰고 초안을 받지 못한다.
+  const hasUnsavedWork = proposal !== null || createAiDraft.isPending || hasUnusedMemo;
   useEffect(() => {
     onUnsavedWorkChange(hasUnsavedWork);
     // 외부 폼으로 바꿔 이 영역이 사라지면 메모와 제안도 이미 버려졌다.
@@ -134,6 +137,7 @@ export function AiDraftPanel({
         onSuccess: (draft) => {
           rememberViewAnchor();
           setProposal({ ...draft, targetRole, useInterview });
+          setUsedMemo(memo.trim());
           focusAfterRenderRef.current = 'proposal';
         },
         onError: rememberViewAnchor,
