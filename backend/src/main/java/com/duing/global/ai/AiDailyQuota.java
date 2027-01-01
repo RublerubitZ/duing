@@ -3,64 +3,56 @@ package com.duing.global.ai;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /**
- * AI 호출의 하루 횟수 — in-memory, 단일 인스턴스 전제(재시작하면 0부터 다시 센다).
- *
- * <p>과금을 막는 장치는 이것이 아니라 결제수단 없는 무료 계정이다. 이 상한은 재시작이 없는 하루 안에서 무료 할당
- * (하루 10,000 뉴런)을 넘지 않게 하는 보조 방어다 — 최악 129뉴런 × 45회 = 5,805.
- * 하루의 경계는 Cloudflare 와 같은 UTC 날짜(09:00 KST)다. 주입되는 시계가 서울 시간이라 UTC 로 바꿔 읽는다.
+ * AI 호출의 하루 횟수 — in-memory, 단일 인스턴스 전제(재시작하면 0부터 다시 센다). 상한은 {@link AiFeature} 에 있고 기능끼리
+ * 섞이지 않는다. 하루의 경계는 Cloudflare 와 같은 UTC 날짜(09:00 KST)다. 주입되는 시계가 서울 시간이라 UTC 로 바꿔 읽는다.
  */
 @Component
 @RequiredArgsConstructor
 public class AiDailyQuota {
 
-    static final int CLUB_DAILY_LIMIT = 3;
-    static final int TOTAL_DAILY_LIMIT = 45;
-
     private final Clock clock;
-    private final Map<Long, Integer> countByClub = new HashMap<>();
+    private final Map<AiFeature, Map<Long, Integer>> countByOwner = new EnumMap<>(AiFeature.class);
     private LocalDate quotaDate = LocalDate.MIN;
-    private int totalCount;
 
-    /** 예약한 한 번 — 돌려줄 때 날짜를 대조한다. */
-    public record Reservation(Long clubId, LocalDate quotaDate) {}
+    /** 예약한 한 번 — 돌려줄 때 날짜를 대조한다. {@code remaining} 은 이 예약 뒤에 남은 몫이다. */
+    public record Reservation(AiFeature feature, Long ownerId, LocalDate quotaDate, int remaining) {}
 
-    /** 동아리와 전체 횟수를 함께 판정하고 기록한다(동시 요청이 상한을 넘지 않게 한 임계구역). */
-    public synchronized Reservation reserve(Long clubId) {
+    /** 자기 몫과 전체 횟수를 함께 판정하고 기록한다(동시 요청이 상한을 넘지 않게 한 임계구역). */
+    public synchronized Reservation reserve(AiFeature feature, Long ownerId) {
         LocalDate today = LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC);
         if (today.isAfter(quotaDate)) {
             reset();
             quotaDate = today;
         }
-        if (countByClub.getOrDefault(clubId, 0) >= CLUB_DAILY_LIMIT) {
-            throw new AiDraftException.ClubLimitException();
+        Map<Long, Integer> counts = countByOwner.computeIfAbsent(feature, newFeature -> new HashMap<>());
+        if (counts.getOrDefault(ownerId, 0) >= feature.getDailyLimitPerOwner()) {
+            throw new AiCallException(AiCallException.Reason.OWNER_LIMIT);
         }
-        if (totalCount >= TOTAL_DAILY_LIMIT) {
-            throw new AiDraftException.QuotaExhaustedException();
+        if (counts.values().stream().mapToInt(Integer::intValue).sum() >= feature.getDailyLimitTotal()) {
+            throw new AiCallException(AiCallException.Reason.TOTAL_LIMIT);
         }
-        countByClub.merge(clubId, 1, Integer::sum);
-        totalCount++;
-        return new Reservation(clubId, quotaDate);
+        int usedCount = counts.merge(ownerId, 1, Integer::sum);
+        return new Reservation(feature, ownerId, quotaDate, feature.getDailyLimitPerOwner() - usedCount);
     }
 
     /** 예약한 날짜가 지났으면 버린다 — 새 날짜의 횟수를 깎지 않는다. */
     public synchronized void release(Reservation reservation) {
-        if (!reservation.quotaDate().equals(quotaDate)) {
-            return;
+        if (reservation.quotaDate().equals(quotaDate)) {
+            countByOwner.get(reservation.feature())
+                    .computeIfPresent(reservation.ownerId(), (ownerId, count) -> count > 1 ? count - 1 : null);
         }
-        countByClub.computeIfPresent(reservation.clubId(), (clubId, count) -> count > 1 ? count - 1 : null);
-        totalCount--;
     }
 
     /** 날짜 전환과 테스트 격리용. */
     public synchronized void reset() {
-        countByClub.clear();
-        totalCount = 0;
+        countByOwner.clear();
         quotaDate = LocalDate.MIN;
     }
 }

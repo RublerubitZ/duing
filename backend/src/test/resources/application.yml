@@ -116,6 +116,8 @@ kakao:
 
 ai:
   provider: stub
+  recommendation:
+    enabled: true
 
 security:
   fee-account:

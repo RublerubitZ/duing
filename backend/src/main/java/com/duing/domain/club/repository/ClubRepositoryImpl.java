@@ -53,6 +53,7 @@ import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.EnumMap;
@@ -169,6 +170,22 @@ public class ClubRepositoryImpl implements ClubRepositoryCustom {
                 .fetchOne();
 
         return new PageImpl<>(content, pageable, total == null ? 0L : total);
+    }
+
+    @Override
+    public List<ClubSummaryQuery> findActiveSummariesByIds(Collection<Long> clubIds) {
+        if (clubIds.isEmpty()) {
+            return List.of();
+        }
+        return queryFactory
+                .select(SUMMARY_COLUMNS)
+                .from(club)
+                .leftJoin(SUMMARY_METRIC).on(SUMMARY_METRIC.clubId.eq(club.id))
+                .where(club.status.eq(ClubStatus.ACTIVE), club.id.in(clubIds))
+                .fetch()
+                .stream()
+                .map(ClubRepositoryImpl::toSummary)
+                .toList();
     }
 
     private static ClubSummaryQuery toSummary(Tuple row) {

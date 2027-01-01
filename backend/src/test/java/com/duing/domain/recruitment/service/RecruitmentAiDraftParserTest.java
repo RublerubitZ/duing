@@ -4,13 +4,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.duing.domain.recruitment.entity.QuestionType;
+import com.duing.domain.recruitment.exception.AiDraftException;
 import com.duing.domain.recruitment.service.dto.query.RecruitmentAiDraftQuery;
 import com.duing.domain.recruitment.service.dto.query.RecruitmentAiDraftQuery.QuestionDraft;
-import com.duing.global.ai.AiDraftException;
+import com.duing.global.ai.AiFeature;
 import com.duing.global.ai.StubAiTextClient;
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.json.JsonMapper;
+import java.time.Duration;
 import java.util.List;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
@@ -89,11 +91,10 @@ class RecruitmentAiDraftParserTest {
             "{\"content\":\"안내\"}",
             "{\"content\":\"앞\",\"content\":\"뒤\",\"questionItems\":[" + TEXT_QUESTION + "]}",
     })
-    @DisplayName("안내문이나 질문을 하나도 얻지 못하면 실패이고 횟수를 돌려주지 않는다")
+    @DisplayName("안내문이나 질문을 하나도 얻지 못하면 실패다")
     void unusableOutputFails(String modelOutput) {
         assertThatThrownBy(() -> recruitmentAiDraftParser.parse(modelOutput))
-                .isInstanceOfSatisfying(AiDraftException.FailedException.class,
-                        failure -> assertThat(failure.isRefundable()).isFalse());
+                .isInstanceOf(AiDraftException.FailedException.class);
     }
 
     @Test
@@ -107,8 +108,10 @@ class RecruitmentAiDraftParserTest {
     @Test
     @DisplayName("로컬 스텁이 돌려주는 글도 초안으로 읽힌다")
     void stubOutputIsReadable() {
-        RecruitmentAiDraftQuery draftQuery =
-                recruitmentAiDraftParser.parse(new StubAiTextClient().complete("지시문", "동아리 정보"));
+        String stubOutput = new StubAiTextClient(new ObjectMapper())
+                .complete(AiFeature.RECRUITMENT_DRAFT, "지시문", "동아리 정보", Duration.ofSeconds(1));
+
+        RecruitmentAiDraftQuery draftQuery = recruitmentAiDraftParser.parse(stubOutput);
 
         assertThat(draftQuery.questionItems()).extracting(QuestionDraft::type)
                 .containsExactly(QuestionType.TEXT, QuestionType.MULTIPLE_CHOICE);
