@@ -95,7 +95,7 @@ psql 출력은 ERROR 줄만 값 마스킹해 내보내고 서버 로그의 ERROR
 - `Apply schema (tolerant)` — 로그의 '허용 목록 밖 오류'가 바닐라 PG 에 없는 Supabase 전용 객체 때문인지 본다. 로그에는 객체 이름이
   가려져 있으니 스냅샷을 내려받아 아래 §4 대로 로컬에서 확인한다. 그렇다면 워크플로의 허용 패턴에 넣고, 아니면 덤프 문제로 다룬다.
   오류가 `unrecognized parameter "…"` 뿐이면 컨테이너의 Postgres 가 운영보다 낮은 마이너 버전인지부터 본다 — 2027-01-01 첫 예약
-  실행이 이렇게 실패했다(컨테이너 17.11, 운영은 17.12 에서 생긴 `pg_attver` 를 쓰고 있었다 — 아래 §3). 이때는 허용 패턴이 아니라
+  실행이 이렇게 실패했다(컨테이너 17.11, 운영 17.12 — 17.12 에서 생긴 `pg_attver`, 아래 §3). 이때는 허용 패턴이 아니라
   이미지 다이제스트를 올린다.
 - 그 밖의 스텝(`Prepare vanilla Postgres`·`Apply roles`·`Filter data to public schema`·`Apply data`·`Verify`) —
   `-f snapshot=<전날 폴더>` 로 다시 돌려 그날 덤프만 깨졌는지 가른다. 그날만 실패하면 백업을 다시 돌리고, 전날도 실패하면 덤프
@@ -162,7 +162,7 @@ psql \
   FK 위상을 따르지 않기 때문에 이게 없으면 참조 오류로 멈춘다.
 - `--single-transaction` + `ON_ERROR_STOP=1` 이라 중간 실패 시 전부 롤백된다 — 반쯤 복원된 DB 가 남지 않는다.
 - **복원 대상은 Postgres 17.12 이상이어야 한다**(18 계열이면 18.7 이상 — `SELECT version();` 으로 먼저 확인). 운영 DB 는
-  17.12 에서 들어온 칼럼 버전 기능을 쓴다 — 그 뒤 만든 칼럼마다 내부 옵션 `pg_attver` 가 붙고, 백업이 쓰는 pg_dump(Supabase CLI
+  17.12 다(2027-01-01 확인). 17.12 에서 들어온 칼럼 버전 기능 때문에 새로 만든 칼럼마다 내부 옵션 `pg_attver` 가 붙고, 백업이 쓰는 pg_dump(Supabase CLI
   2.117.0 의 17.6)는 이를 걸러 내지 못해 `schema.sql` 에 `ALTER TABLE ONLY … ALTER COLUMN … SET (pg_attver=…);` 줄로
   싣는다(2026-12-15 스냅샷부터). 이 기능이 있는 버전은 실린 값을 무시하고 테이블을 만들 때 매긴 자기 값을 그대로 두지만, 없는
   버전은 `unrecognized parameter "pg_attver"` 로 거절하고 위 조합에서는 그 한 줄이 전체를 롤백시킨다. 낮은 버전에 넣을 수밖에
