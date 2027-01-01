@@ -1,5 +1,12 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MotionConfig } from 'framer-motion';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+const { reducedMotion } = vi.hoisted(() => ({ reducedMotion: { isOn: false } }));
+vi.mock('framer-motion', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('framer-motion')>()),
+  useReducedMotion: () => reducedMotion.isOn,
+}));
 
 import { SwipeCard } from '@/app/recommend/_components/SwipeCard';
 
@@ -79,5 +86,39 @@ describe('밀기', () => {
 
     expect(onAnswer).toHaveBeenCalledOnce();
     expect(onSwipe).not.toHaveBeenCalled();
+  });
+});
+
+describe('날아가기', () => {
+  afterEach(() => {
+    reducedMotion.isOn = false;
+  });
+
+  function cardLeaving(leavingTo: 'right' | null) {
+    return (
+      <MotionConfig reducedMotion={reducedMotion.isOn ? 'always' : 'never'}>
+        <SwipeCard depth={0} leavingTo={leavingTo} leftLabel="별로예요" rightLabel="끌려요" isQuestion={false} onSwipe={vi.fn()}>
+          운동
+        </SwipeCard>
+      </MotionConfig>
+    );
+  }
+
+  it('동작 줄이기에서는 옆으로 옮겨 두지 않고 제자리에서 사라진다', async () => {
+    reducedMotion.isOn = true;
+    const { rerender } = render(cardLeaving(null));
+    rerender(cardLeaving('right'));
+    await nextFrames();
+
+    const card = screen.getByRole('article');
+    expect(card.style.transform).not.toContain('translateX');
+    await waitFor(() => expect(card).toHaveStyle({ opacity: '0' }));
+  });
+
+  it('평소에는 고른 쪽으로 날아간다', async () => {
+    const { rerender } = render(cardLeaving(null));
+    rerender(cardLeaving('right'));
+
+    await waitFor(() => expect(screen.getByRole('article').style.transform).toContain('translateX(560px)'));
   });
 });
