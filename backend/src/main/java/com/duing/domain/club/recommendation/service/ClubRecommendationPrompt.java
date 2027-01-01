@@ -6,6 +6,7 @@ import com.duing.domain.club.recommendation.service.dto.command.CreateClubRecomm
 import com.duing.global.ai.ContactRemover;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.text.Normalizer;
 import java.util.List;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -75,7 +76,9 @@ class ClubRecommendationPrompt {
 
     /** 적은 문장에서 연락처·계정·학번을 지우고, 종교를 드러낼 수 있으면 거절한다. 길이는 요청 검증이 먼저 막는다. */
     static String sentenceOf(String wish) {
-        String sentence = PERSONAL_ID.matcher(ContactRemover.remove(wish)).replaceAll("").strip();
+        // 풀어쓴 한글(NFD — 맥 파일 이름에서 옮긴 글 등)은 완성형으로 적은 아래 낱말 검사에 걸리지 않아 먼저 합친다.
+        String composedWish = Normalizer.normalize(wish, Normalizer.Form.NFC);
+        String sentence = PERSONAL_ID.matcher(ContactRemover.remove(composedWish)).replaceAll("").strip();
         if (sentence.length() < MIN_WISH_LENGTH) {
             throw new ClubRecommendationException.WishTooShortException();
         }

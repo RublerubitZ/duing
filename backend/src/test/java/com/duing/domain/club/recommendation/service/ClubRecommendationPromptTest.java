@@ -9,6 +9,7 @@ import com.duing.domain.club.recommendation.service.dto.command.CreateClubRecomm
 import com.duing.domain.club.recommendation.service.dto.command.RecommendationExperience;
 import com.duing.domain.club.recommendation.service.dto.command.RecommendationGoal;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.text.Normalizer;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
@@ -65,6 +66,16 @@ class ClubRecommendationPromptTest {
     void refusesReligiousWish(String wish) {
         assertThatThrownBy(() -> ClubRecommendationPrompt.sentenceOf(wish))
                 .isInstanceOf(ClubRecommendationException.ReligiousWishException.class);
+    }
+
+    @Test
+    @DisplayName("풀어쓴 한글(NFD)로 온 문장은 합쳐서 본다 — 종교 낱말을 놓치지 않는다")
+    void composesDecomposedHangul() {
+        assertThatThrownBy(() -> ClubRecommendationPrompt.sentenceOf(
+                Normalizer.normalize("교회 다니고 싶어요", Normalizer.Form.NFD)))
+                .isInstanceOf(ClubRecommendationException.ReligiousWishException.class);
+        assertThat(ClubRecommendationPrompt.sentenceOf(Normalizer.normalize("밴드 하고 싶어요", Normalizer.Form.NFD)))
+                .isEqualTo("밴드 하고 싶어요");
     }
 
     @ParameterizedTest
