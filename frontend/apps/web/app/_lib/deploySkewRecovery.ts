@@ -25,6 +25,7 @@ const WEBPACK_RUNTIME_FRAME = /\/_next\/static\/chunks\/webpack-[^\s/]+\.js/;
 const MODULE_REGISTRY_MISS =
   /Cannot read properties of undefined \(reading 'call'\)|undefined is not an object \(evaluating '[^']{0,80}\.call'\)/;
 // webpack 청크 로드 실패 — 구 HTML 이 참조하는 소멸된 청크 URL 이 404 일 때.
+// Turbopack 빌드의 문구는 "Failed to load chunk …" 라 여기 걸리지 않는다 — 아래 이름(ChunkLoadError) 판정이 잡으므로 이름 판정을 빼지 말 것.
 const CHUNK_LOAD_FAILED = /Loading chunk [^\s]+ failed/;
 
 const RECOVERY_STATE_KEY = 'duing:skew-recovery';
@@ -43,6 +44,16 @@ export function isDeploySkewError(candidate: unknown): boolean {
     typeof candidate.stack === 'string' &&
     WEBPACK_RUNTIME_FRAME.test(candidate.stack)
   );
+}
+
+/**
+ * 오류 화면의 "다시 시도". 못 받은 조각은 경계를 되돌려도 다시 요청되지 않는다 — 실패가 React.lazy 에 굳어 같은 오류를 다시 던진다.
+ * router.refresh 는 화면 조각만 되살리고 next/dynamic 으로 받는 조각(모듈에 굳는다)은 못 살려, 문서를 통째로 다시 받는다.
+ * 오프라인이면 브라우저 오류 페이지로 떨어지므로 새로고침하지 않는다. 누를 때만 돌아 위 자동 복구의 횟수 제한을 쓰지 않는다.
+ */
+export function retryAfterError(error: unknown, reset: () => void): void {
+  if (isDeploySkewError(error) && navigator.onLine) window.location.reload();
+  else reset();
 }
 
 let reloadScheduled = false;

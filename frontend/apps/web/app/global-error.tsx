@@ -3,6 +3,8 @@
 import * as Sentry from '@sentry/nextjs';
 import { useEffect } from 'react';
 
+import { retryAfterError } from '@/app/_lib/deploySkewRecovery';
+
 type GlobalErrorProps = {
   error: Error & { digest?: string };
   reset: () => void;
@@ -36,7 +38,7 @@ export default function GlobalError({ error, reset }: GlobalErrorProps) {
           <p style={{ color: '#666' }}>잠시 후 다시 시도해 주세요.</p>
           <button
             type="button"
-            onClick={() => reset()}
+            onClick={() => retryAfterError(error, reset)}
             style={{
               marginTop: '0.5rem',
               padding: '0.5rem 1.25rem',
