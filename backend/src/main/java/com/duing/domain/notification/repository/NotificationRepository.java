@@ -89,4 +89,27 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
                                 @Param("body") String body, @Param("linkUrl") String linkUrl,
                                 @Param("clubId") Long clubId, @Param("policyId") Long policyId,
                                 @Param("startDate") LocalDate startDate);
+
+    /**
+     * 수신자·내용이 저마다 다른 알림 목록을 단일 원자문으로 저장한다. 반환 = 실제 INSERT 된 행 수(이미 있는 알림은 건너뛴다).
+     *
+     * <p>{@code commands} 는 {@code CreateNotificationCommand} 목록의 JSON 배열이다 — 알림마다 바인드 변수를 늘리지 않고
+     * 한 번에 보낸다. 묶음 크기·실패 처리는 {@code NotificationService#createAllIfAbsent} 가 맡으므로 그쪽을 부른다.
+     *
+     * <p>created_at 은 DB 기본값(NOW(), 문장 안에서 모두 같음)이 아니라 행마다 나아가는 시각을 쓴다 — 한 사람이 한 묶음에서
+     * 여러 알림을 받을 때 알림 목록(created_at 내림차순)의 순서가 한 건씩 저장하던 때와 같아야 한다.
+     *
+     * <p>REQUIRES_NEW 를 여기에 두는 까닭은 위 두 메서드와 같다.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = """
+            INSERT INTO notification (user_id, type, title, body, link_url, payload, dedup_key, created_at)
+            SELECT command."userId", command.type, command.title, command.body, command."linkUrl",
+                   command.payload, command."dedupKey", clock_timestamp()
+            FROM jsonb_to_recordset(CAST(:commands AS jsonb)) AS command(
+                "userId" bigint, type text, title text, body text, "linkUrl" text, payload jsonb, "dedupKey" text)
+            ON CONFLICT (user_id, dedup_key) DO NOTHING
+            """, nativeQuery = true)
+    int bulkInsertIfAbsent(@Param("commands") String commands);
 }
