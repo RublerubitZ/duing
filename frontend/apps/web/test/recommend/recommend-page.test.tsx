@@ -92,11 +92,11 @@ function answerWith(recommendations: RecommendedClub[], remainingToday = 2) {
     }),
   );
 }
-function failWith(status: number, code: string) {
+function failWith(status: number, code: string | undefined, message = '서버 문구') {
   server.use(
     http.post(`${BASE}/clubs/ai-recommendations`, async ({ request }) => {
       sentBodies.push(await request.json());
-      return HttpResponse.json({ ok: false, data: null, message: '서버 문구', code }, { status });
+      return HttpResponse.json({ ok: false, data: null, message, code }, { status });
     }),
   );
 }
@@ -428,6 +428,22 @@ describe('실패', () => {
     expect(await screen.findByRole('heading', { level: 1, name: title })).toHaveFocus();
     expect(screen.queryAllByRole('button').map((button) => button.textContent)).toEqual(buttons);
     expect(screen.getByRole('link', { name: '동아리 둘러보기' })).toHaveAttribute('href', '/clubs');
+  });
+
+  it('서버가 글의 길이를 거절하면(전용 코드 없는 400) 같은 글로 다시 시도하지 않고 고쳐 적게 한다', async () => {
+    failWith(400, undefined, 'wish: 하고 싶은 것을 50자 이하로 적어 주세요.');
+    setUp().visit();
+    await writeWish('볼링 치고 싶어요');
+
+    expect(await screen.findByRole('heading', { level: 1, name: '조금 줄여 주세요' })).toHaveFocus();
+    expect(screen.getByText('하고 싶은 것을 50자 이하로 적어 주세요.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '다시 시도' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '다시 적기' }));
+    expect(await screen.findByRole('textbox', { name: '하고 싶은 것' })).toHaveValue('볼링 치고 싶어요');
+  });
+
+  it('글과 상관없는 400 은 길이 탓이라고 하지 않는다', () => {
+    expect(describeFailure(new ApiError(400, '요청 본문을 해석할 수 없습니다.')).action).toBe('retry');
   });
 
   it('종교에 관한 글은 탐색의 종교 분류로 안내하고 고쳐 적을 수 있다. 막힌 이유는 측정에 보내지 않는다', async () => {

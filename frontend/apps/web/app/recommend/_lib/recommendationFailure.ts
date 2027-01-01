@@ -2,6 +2,8 @@ import { ApiError } from '@duing/api';
 
 import { sessionChangeMessageOf } from '@/app/_lib/authBoot';
 
+import { WISH_MAX_LENGTH } from './wish';
+
 export type RecommendationFailure = {
   title: string;
   description: string;
@@ -45,6 +47,12 @@ const FAILURES: Record<string, RecommendationFailure> = {
   },
 };
 
+const WISH_TOO_LONG: RecommendationFailure = {
+  title: '조금 줄여 주세요',
+  description: `하고 싶은 것을 ${WISH_MAX_LENGTH}자 이하로 적어 주세요.`,
+  action: 'rewrite',
+};
+
 const UNKNOWN_FAILURE: RecommendationFailure = {
   title: '추천을 가져오지 못했어요',
   description: '잠시 뒤 다시 시도해 주세요.',
@@ -69,5 +77,7 @@ export function describeFailure(error: unknown): RecommendationFailure {
       action: null,
     };
   }
+  // 서버의 입력 검증 실패는 전용 코드 없이 "필드: 문구"로 온다. 글(wish)에 걸린 검증은 길이뿐이다.
+  if (error instanceof ApiError && error.status === 400 && error.message.startsWith('wish:')) return WISH_TOO_LONG;
   return FAILURES[failureCodeOf(error)] ?? UNKNOWN_FAILURE;
 }
