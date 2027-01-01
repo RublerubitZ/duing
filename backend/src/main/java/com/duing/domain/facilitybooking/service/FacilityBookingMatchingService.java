@@ -185,7 +185,7 @@ public class FacilityBookingMatchingService {
         FacilityBookingStatusHistory confirmationHistory = historyRepository.save(FacilityBookingStatusHistory.record(
                 booking.getId(), BookingStatus.APPROVED, BookingStatus.CONFIRMED,
                 null, "크롤 데이터 자동 매칭 확정", generation));
-        // 확정 알림(스펙 §7.6) — 커밋 성공 시에만 AFTER_COMMIT 리스너가 운영진에게 발행 (낙관 잠금 롤백이면 미발행)
+        // 확정 알림(스펙 §7.6) — 리스너가 커밋 직전에 이 트랜잭션에 저장한다 (낙관 잠금 롤백이면 미발행)
         eventPublisher.publishEvent(new FacilityBookingConfirmedEvent(
                 booking.getId(), booking.getClubId(), confirmationHistory.getId()));
         return true;

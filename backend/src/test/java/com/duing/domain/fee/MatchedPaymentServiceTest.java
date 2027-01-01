@@ -119,7 +119,7 @@ class MatchedPaymentServiceTest extends IntegrationTestBase {
         return feeBillRepository.findById(billId).orElseThrow().getStatus();
     }
 
-    /** 회비 완납 알림(FEE_PAID_CONFIRMED) 중 body 가 substring 을 포함하는 건수. AFTER_COMMIT 리스너는 동기라 호출 반환 시점에 이미 생성돼 있다. */
+    /** 회비 완납 알림(FEE_PAID_CONFIRMED) 중 body 가 substring 을 포함하는 건수. 납부와 한 트랜잭션에 저장돼 호출 반환 시점에 이미 생성돼 있다. */
     private long paidNotificationCount(String bodySubstring) {
         Long count = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM notification WHERE user_id = ? AND type = 'FEE_PAID_CONFIRMED' AND body LIKE ?",

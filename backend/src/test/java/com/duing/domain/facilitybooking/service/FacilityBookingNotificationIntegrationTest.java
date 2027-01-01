@@ -1,6 +1,7 @@
 package com.duing.domain.facilitybooking.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.duing.common.IntegrationTestBase;
 import com.duing.common.TestcontainersConfiguration;
@@ -20,8 +21,12 @@ import com.duing.domain.facility.entity.FetchStatus;
 import com.duing.domain.facility.repository.FacilityMonthSnapshotRepository;
 import com.duing.domain.facility.repository.FacilityRepository;
 import com.duing.domain.facility.repository.FacilityReservationRepository;
+import com.duing.domain.facilitybooking.entity.FacilityBooking;
+import com.duing.domain.facilitybooking.repository.FacilityBookingRepository;
 import com.duing.domain.notification.entity.Notification;
 import com.duing.domain.notification.entity.NotificationType;
+import com.duing.domain.notification.event.FacilityBookingConfirmedEvent;
+import com.duing.domain.notification.listener.FacilityBookingNotificationListener;
 import com.duing.domain.notification.repository.NotificationRepository;
 import com.duing.domain.facilitybooking.service.dto.command.CreateFacilityBookingCommand;
 import com.duing.domain.user.entity.College;
@@ -34,22 +39,35 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.YearMonth;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 예약 상태 전이 → 인앱 알림 발행(스펙 §7.6 이행, 2026-07-17 감사 후속) 통합 테스트.
- * 전이 트랜잭션 커밋 후 AFTER_COMMIT 리스너가 수신자별 알림을 dedup 멱등으로 남기는지 검증한다.
+ * 리스너가 전이 트랜잭션의 커밋 직전에 수신자별 알림을 dedup 멱등으로 남기는지 검증한다.
  * 픽스처 헬퍼는 같은 패키지의 {@link FacilityBookingServiceIntegrationTest} 코드를 그대로 복제한다(사이드 파일 패턴).
  */
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest
+@ExtendWith(OutputCaptureExtension.class)
 class FacilityBookingNotificationIntegrationTest extends IntegrationTestBase {
 
     @Autowired FacilityBookingService bookingService;
@@ -62,6 +80,11 @@ class FacilityBookingNotificationIntegrationTest extends IntegrationTestBase {
     @Autowired ClubRepository clubRepository;
     @Autowired ClubMemberRepository clubMemberRepository;
     @Autowired UserRepository userRepository;
+    @Autowired FacilityBookingRepository facilityBookingRepository;
+    @Autowired FacilityBookingNotificationListener notificationListener;
+    @Autowired ApplicationEventPublisher eventPublisher;
+    @Autowired TransactionTemplate transactionTemplate;
+    @Autowired JdbcTemplate jdbcTemplate;
 
     private final AtomicLong sequence = new AtomicLong(System.nanoTime());
 
@@ -245,5 +268,82 @@ class FacilityBookingNotificationIntegrationTest extends IntegrationTestBase {
         assertThat(confirmed).isTrue();
         assertThat(notificationsOf(fixture.leader().getId(), NotificationType.FACILITY_BOOKING_CONFIRMED))
                 .hasSize(1);
+    }
+
+    @Test
+    @DisplayName("승인된 예약을 확정하는 사이 다른 전이가 먼저 커밋되면 이전처럼 낙관 잠금 예외로 실패하고 확정 알림은 남지 않는다")
+    void versionConflictBeforeCommitLeavesNoNotification() throws Exception {
+        Fixture fixture = fixture();
+        Long bookingId = pendingBooking(fixture, bookableDate(), 15, 16);
+        adminService.approve(saveAdmin("총동연").getId(), bookingId);
+
+        // 알림 수신자 조회가 커밋 직전에 flush 를 일으켜 충돌이 리스너 안에서 난다 — 매칭 잡이 잡는 예외 종류가 바뀌면 안 된다.
+        assertThatThrownBy(() -> transactionTemplate.executeWithoutResult(status -> {
+            FacilityBooking booking = facilityBookingRepository.findById(bookingId).orElseThrow();
+            CompletableFuture.runAsync(() -> jdbcTemplate.update(
+                    "UPDATE facility_booking SET version = version + 1 WHERE id = ?", bookingId)).join();
+            booking.confirmManually(LocalDateTime.now());
+            eventPublisher.publishEvent(new FacilityBookingConfirmedEvent(bookingId, fixture.club().getId(), 1L));
+        })).isInstanceOf(ObjectOptimisticLockingFailureException.class);
+
+        assertThat(notificationsOf(fixture.leader().getId(), NotificationType.FACILITY_BOOKING_CONFIRMED)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("받는 사람이 겹치는 두 작업이 예약 두 건의 알림을 서로 반대 순서로 저장해도 기다리거나 교착하지 않는다")
+    void overlappingRecipientsInReverseOrderDoNotDeadlock(CapturedOutput output) throws Exception {
+        List<Fixture> clubs = List.of(fixture(), fixture());
+        List<Long> bookingIds = new ArrayList<>();
+        for (Fixture club : clubs) {
+            bookingIds.add(pendingBooking(club, bookableDate(), 15, 16));
+        }
+        CyclicBarrier firstSaved = new CyclicBarrier(2);
+
+        List<CompletableFuture<Void>> works = Stream.of(List.of(0, 1), List.of(1, 0)).map(order ->
+                CompletableFuture.runAsync(() -> transactionTemplate.executeWithoutResult(status -> {
+                    for (int index : order) {
+                        notificationListener.handleConfirmed(new FacilityBookingConfirmedEvent(
+                                bookingIds.get(index), clubs.get(index).club().getId(), 1L + order.get(0)));
+                        if (index == order.get(0)) {
+                            awaitOther(firstSaved);
+                        }
+                    }
+                }))).toList();
+        for (CompletableFuture<Void> work : works) {
+            work.get(10, TimeUnit.SECONDS);
+        }
+
+        for (Fixture club : clubs) {
+            assertThat(notificationsOf(club.leader().getId(), NotificationType.FACILITY_BOOKING_CONFIRMED)).hasSize(2);
+        }
+        // 교착으로 끊긴 쪽도 한 건씩 다시 저장해 결과는 같아진다 — 다시 저장했다는 경고로 가려낸다.
+        assertThat(output).doesNotContain("알림 묶음 저장 실패");
+    }
+
+    @Test
+    @DisplayName("받는 사람의 회원 정보를 바꾸는 작업이 아직 커밋되지 않았어도 승인과 알림 저장은 기다리지 않는다")
+    void approvalDoesNotWaitForRecipientRowLock() throws Exception {
+        Fixture fixture = fixture();
+        User admin = saveAdmin("총동연");
+        Long bookingId = pendingBooking(fixture, bookableDate(), 15, 16);
+
+        // 알림의 사용자 외래 키 검사(FOR KEY SHARE)가 이 잠금을 기다리면, 예약·시설 행을 쥔 승인이 회원 쪽 작업과 교착할 수 있다.
+        transactionTemplate.executeWithoutResult(status -> {
+            userRepository.findByIdForUpdate(fixture.leader().getId()).orElseThrow();
+            jdbcTemplate.update("UPDATE users SET student_id = '29999999', phone = '010-9999-8888', deleted_at = NOW()"
+                    + " WHERE id = ?", fixture.leader().getId());
+            CompletableFuture.runAsync(() -> adminService.approve(admin.getId(), bookingId))
+                    .orTimeout(5, TimeUnit.SECONDS).join();
+        });
+
+        assertThat(notificationsOf(fixture.leader().getId(), NotificationType.FACILITY_BOOKING_APPROVED)).hasSize(1);
+    }
+
+    private static void awaitOther(CyclicBarrier barrier) {
+        try {
+            barrier.await(10, TimeUnit.SECONDS);
+        } catch (Exception failure) {
+            throw new IllegalStateException(failure);
+        }
     }
 }

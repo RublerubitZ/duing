@@ -89,7 +89,7 @@ public class GeneralFacilityBookingService implements FacilityBookingService {
                 command.purpose(), command.attendeeCount(), command.contactPhone()));
         historyRepository.save(FacilityBookingStatusHistory.record(
                 booking.getId(), null, BookingStatus.PENDING, command.actorId(), null, null));
-        // 접수 알림(스펙 §7.6) — AFTER_COMMIT 리스너가 ADMIN 전원에게 dedup 멱등 발행
+        // 접수 알림(스펙 §7.6) — 리스너가 커밋 직전에 ADMIN 전원에게 dedup 멱등 발행
         eventPublisher.publishEvent(new FacilityBookingSubmittedEvent(booking.getId(), command.clubId()));
 
         long overlappingPending = facilityBookingRepository.findOverlapping(

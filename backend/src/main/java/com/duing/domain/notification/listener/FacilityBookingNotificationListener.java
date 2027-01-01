@@ -12,8 +12,9 @@ import com.duing.domain.notification.event.FacilityBookingConfirmedEvent;
 import com.duing.domain.notification.event.FacilityBookingConflictEvent;
 import com.duing.domain.notification.event.FacilityBookingRejectedEvent;
 import com.duing.domain.notification.event.FacilityBookingSubmittedEvent;
-import com.duing.domain.notification.service.NotificationService;
+import com.duing.domain.notification.service.InTransactionNotificationWriter;
 import com.duing.domain.notification.service.dto.command.CreateNotificationCommand;
+import com.duing.domain.user.entity.User;
 import com.duing.domain.user.entity.UserRole;
 import com.duing.domain.user.repository.UserRepository;
 import java.util.List;
@@ -28,7 +29,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
  * 시설 예약 상태 전이 알림(스펙 §7.6 이행, 2026-07-17 감사 후속 — 불리한 전이의 pull-only 공백 해소).
  * 타입별 파일 분리 전례와 달리 6개 이벤트를 한 클래스로 묶는다 — 수신자·문안만 다른 동형 처리라
  * 문안 조립(시설명·일시)·수신자 루프 헬퍼를 공유하는 편이 복제 6벌보다 낫다.
- * 표시용 조회(예약·시설명)는 AFTER_COMMIT 후 리스너가 수행해 발행부(전이 트랜잭션)를 오염시키지 않는다.
+ * 표시용 조회(예약·시설명)도 리스너가 맡아 발행부는 전이만 안다.
  */
 @Component
 @RequiredArgsConstructor
@@ -38,14 +39,14 @@ public class FacilityBookingNotificationListener {
     private static final int BODY_MAX_LENGTH = 300;
     private static final String ADMIN_LINK = "/admin/facility-bookings";
 
-    private final NotificationService notificationService;
+    private final InTransactionNotificationWriter notificationWriter;
     private final UserRepository userRepository;
     private final ClubMemberRepository clubMemberRepository;
     private final ClubRepository clubRepository;
     private final FacilityBookingRepository facilityBookingRepository;
     private final FacilityRepository facilityRepository;
 
-    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     public void handleSubmitted(FacilityBookingSubmittedEvent event) {
         FacilityBooking booking = findBookingOrWarn(event.bookingId(), "SUBMITTED");
         if (booking == null) {
@@ -56,7 +57,7 @@ public class FacilityBookingNotificationListener {
                 event.bookingId(), "FACILITY_BOOKING_SUBMITTED:b=" + event.bookingId());
     }
 
-    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     public void handleApproved(FacilityBookingApprovedEvent event) {
         FacilityBooking booking = findBookingOrWarn(event.bookingId(), "APPROVED");
         if (booking == null) {
@@ -67,7 +68,7 @@ public class FacilityBookingNotificationListener {
                 event.bookingId(), dedupKey("APPROVED", event.bookingId(), event.historyId()));
     }
 
-    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     public void handleRejected(FacilityBookingRejectedEvent event) {
         FacilityBooking booking = findBookingOrWarn(event.bookingId(), "REJECTED");
         if (booking == null) {
@@ -78,7 +79,7 @@ public class FacilityBookingNotificationListener {
                 event.bookingId(), dedupKey("REJECTED", event.bookingId(), event.historyId()));
     }
 
-    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     public void handleConfirmed(FacilityBookingConfirmedEvent event) {
         FacilityBooking booking = findBookingOrWarn(event.bookingId(), "CONFIRMED");
         if (booking == null) {
@@ -89,7 +90,7 @@ public class FacilityBookingNotificationListener {
                 event.bookingId(), dedupKey("CONFIRMED", event.bookingId(), event.historyId()));
     }
 
-    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     public void handleConflict(FacilityBookingConflictEvent event) {
         FacilityBooking booking = findBookingOrWarn(event.bookingId(), "CONFLICT");
         if (booking == null) {
@@ -105,7 +106,7 @@ public class FacilityBookingNotificationListener {
                 event.bookingId(), key);
     }
 
-    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     public void handleCancelled(FacilityBookingCancelledEvent event) {
         FacilityBooking booking = findBookingOrWarn(event.bookingId(), "CANCELLED");
         if (booking == null) {
@@ -148,27 +149,23 @@ public class FacilityBookingNotificationListener {
     private void notifyOfficers(Long clubId, NotificationType type, String title, String body,
             Long bookingId, String dedupKey) {
         String linkUrl = "/manage/clubs/" + clubId + "/facility-bookings";
-        for (Long officerUserId : clubMemberRepository.findOfficerUserIdsByClubIdIn(List.of(clubId))) {
-            createQuietly(officerUserId, type, title, body, linkUrl, bookingId, dedupKey);
-        }
+        saveAll(clubMemberRepository.findOfficerUserIdsByClubIdIn(List.of(clubId)),
+                type, title, body, linkUrl, bookingId, dedupKey);
     }
 
-    /** 총동연(ADMIN)은 극소수 — createIfAbsent loop 로 충분(FederationInquiryReceived 전례). */
     private void notifyAdmins(NotificationType type, String title, String body,
             Long bookingId, String dedupKey) {
-        userRepository.findAllByRole(UserRole.ADMIN).forEach(admin ->
-                createQuietly(admin.getId(), type, title, body, ADMIN_LINK, bookingId, dedupKey));
+        saveAll(userRepository.findAllByRole(UserRole.ADMIN).stream().map(User::getId).toList(),
+                type, title, body, ADMIN_LINK, bookingId, dedupKey);
     }
 
-    private void createQuietly(Long userId, NotificationType type, String title, String body,
+    private void saveAll(List<Long> userIds, NotificationType type, String title, String body,
             String linkUrl, Long bookingId, String dedupKey) {
-        try {
-            notificationService.createIfAbsent(new CreateNotificationCommand(
-                    userId, type, title, truncateBody(body), linkUrl,
-                    Map.of("bookingId", bookingId), dedupKey));
-        } catch (Exception failure) {
-            log.warn("{} 알림 실패: userId={}, bookingId={}", type, userId, bookingId, failure);
-        }
+        notificationWriter.saveAllIfAbsent(userIds.stream()
+                .map(userId -> new CreateNotificationCommand(
+                        userId, type, title, truncateBody(body), linkUrl,
+                        Map.of("bookingId", bookingId), dedupKey))
+                .toList());
     }
 
     /** body 컬럼 300자 제한 — 거절·취소 사유(최대 500자)가 초과시키지 않게 절단한다. */

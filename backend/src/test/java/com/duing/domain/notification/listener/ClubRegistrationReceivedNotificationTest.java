@@ -1,8 +1,6 @@
 package com.duing.domain.notification.listener;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doThrow;
 
 import com.duing.common.IntegrationTestBase;
 import com.duing.common.TestcontainersConfiguration;
@@ -12,7 +10,6 @@ import com.duing.domain.clubregistration.event.ClubRegistrationSubmittedEvent;
 import com.duing.domain.notification.entity.Notification;
 import com.duing.domain.notification.entity.NotificationType;
 import com.duing.domain.notification.repository.NotificationRepository;
-import com.duing.domain.notification.service.NotificationService;
 import com.duing.domain.user.entity.User;
 import com.duing.domain.user.repository.UserRepository;
 import com.duing.global.auth.JwtTokenProvider;
@@ -31,10 +28,9 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** 등록 신청 접수 → 총동연 전원 알림(스펙 §7-4). 실제 제출 API 로 커밋 → AFTER_COMMIT 리스너 경로를 그대로 탄다. */
+/** 등록 신청 접수 → 총동연 전원 알림(스펙 §7-4). 실제 제출 API → 커밋 직전 리스너 경로를 그대로 탄다. */
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class ClubRegistrationReceivedNotificationTest extends IntegrationTestBase {
@@ -47,8 +43,6 @@ class ClubRegistrationReceivedNotificationTest extends IntegrationTestBase {
     @Autowired JdbcTemplate jdbcTemplate;
     @Autowired TransactionTemplate transactionTemplate;
     @Autowired ApplicationEventPublisher eventPublisher;
-    // 알림 저장 실패를 주입할 때만 스텁한다. 스텁하지 않으면 실제 서비스에 위임하고, 스텁은 테스트마다 초기화된다.
-    @MockitoSpyBean NotificationService notificationService;
 
     private User firstAdmin;
     private User secondAdmin;
@@ -107,15 +101,26 @@ class ClubRegistrationReceivedNotificationTest extends IntegrationTestBase {
     @Test
     @DisplayName("한 관리자의 접수 알림 저장이 실패해도 제출은 201 로 남고 다른 관리자는 접수 알림을 받는다")
     void notificationFailureKeepsSubmissionAndOtherAdmins() {
-        // 첫 호출만 실패시킨다 — 관리자 순서와 무관하게 '한 명 실패, 한 명 성공'이 된다.
-        doThrow(new IllegalStateException("주입된 알림 실패")).doCallRealMethod()
-                .when(notificationService).createIfAbsent(any());
+        whileNotificationsAreRejectedFor(firstAdmin, () -> {
+            Long clubId = submit(
+                    ClubRegistrationFixture.central("실패격리중앙", requester.getStudentId(), 25).toRequestBody());
 
-        Long clubId = submit(ClubRegistrationFixture.central("실패격리중앙", requester.getStudentId(), 25).toRequestBody());
+            assertThat(jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM club_registration WHERE club_id = ?", Integer.class, clubId)).isEqualTo(1);
+        });
 
-        assertThat(jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM club_registration WHERE club_id = ?", Integer.class, clubId)).isEqualTo(1);
-        assertThat(receivedOf(firstAdmin).size() + receivedOf(secondAdmin).size()).isEqualTo(1);
+        assertThat(receivedOf(firstAdmin)).isEmpty();
+        assertThat(receivedOf(secondAdmin)).hasSize(1);
+    }
+
+    /** DB 가 이 사용자의 알림 저장만 거부하게 해 놓고 작업을 실행한다. */
+    private void whileNotificationsAreRejectedFor(User user, Runnable work) {
+        jdbcTemplate.execute("ALTER TABLE notification ADD CONSTRAINT reject_user CHECK (user_id <> " + user.getId() + ")");
+        try {
+            work.run();
+        } finally {
+            jdbcTemplate.execute("ALTER TABLE notification DROP CONSTRAINT reject_user");
+        }
     }
 
     private void publishCommitted(Object event) {

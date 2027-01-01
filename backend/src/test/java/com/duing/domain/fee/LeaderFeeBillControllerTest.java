@@ -780,7 +780,7 @@ class LeaderFeeBillControllerTest extends IntegrationTestBase {
     }
 
     @Test
-    @DisplayName("발행 알림 벌크 INSERT 가 DB 오류로 실패해도 리스너는 예외를 밖으로 내지 않는다 — 알림 실패가 회비 발행 요청을 깨지 않는 계약")
+    @DisplayName("발행 알림 저장이 DB 오류로 실패해도 리스너는 예외를 밖으로 내지 않고 원래 트랜잭션은 커밋된다 — 알림 실패가 회비 발행 요청을 깨지 않는 계약")
     void issuedNotificationFailureDoesNotEscapeListener() {
         FeePolicy policy = savePolicy(BillingType.MONTHLY, 10000L); // 활성 2명(leader+member)
         generateAs(leaderToken, policy.getId(), monthlyBody("2026-07"))
@@ -794,8 +794,13 @@ class LeaderFeeBillControllerTest extends IntegrationTestBase {
         FeeBillsIssuedEvent event = new FeeBillsIssuedEvent(
                 clubId, "긴".repeat(130), policy.getId(), "2026-07", billingStartDate, billingStartDate.plusDays(14));
 
-        // AFTER_COMMIT 리스너의 예외는 원 요청까지 전파된다(원 트랜잭션은 이미 커밋된 뒤) — 여기서 새면 POST 가 500.
-        assertThatCode(() -> feeBillsIssuedListener.handle(event)).doesNotThrowAnyException();
+        // 커밋 직전에 저장하므로 예외가 새거나 트랜잭션이 롤백 전용이 되면 발행까지 되돌아가고 POST 가 500 이 된다.
+        assertThatCode(() -> transactionTemplate.executeWithoutResult(status -> {
+            jdbcTemplate.update("UPDATE fee_bill SET amount = 777 WHERE fee_policy_id = ?", policy.getId());
+            feeBillsIssuedListener.handle(event);
+        })).doesNotThrowAnyException();
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM fee_bill WHERE fee_policy_id = ? AND amount = 777",
+                Long.class, policy.getId())).isEqualTo(2L);
         Long remaining = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM notification WHERE type = 'FEE_BILL_ISSUED'", Long.class);
         assertThat(remaining).isZero();

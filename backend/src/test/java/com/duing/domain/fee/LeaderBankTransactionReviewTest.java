@@ -368,7 +368,7 @@ class LeaderBankTransactionReviewTest extends IntegrationTestBase {
         assertThat(amount).isEqualTo(5000L);
         assertThat(method).isEqualTo(PaymentMethod.TRANSFER.name());
 
-        // 부분 납부 확인 알림(FEE_PARTIAL_PAYMENT_CONFIRMED)이 회원에게 생성된다(AFTER_COMMIT 동기 발화).
+        // 부분 납부 확인 알림(FEE_PARTIAL_PAYMENT_CONFIRMED)이 회원에게 납부와 함께 저장된다.
         Long partialNotificationCount = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM notification WHERE user_id = ? AND type = 'FEE_PARTIAL_PAYMENT_CONFIRMED'",
                 Long.class, member.getId());
