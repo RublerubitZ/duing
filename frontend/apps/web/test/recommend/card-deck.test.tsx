@@ -139,6 +139,27 @@ describe('활동 카드', () => {
     expect(likedLabels()).toEqual(['운동']);
   });
 
+  it.each([
+    ['버튼', () => fireEvent.click(screen.getByRole('button', { name: '끌려요' }))],
+    ['방향키', () => fireEvent.keyDown(document.body, { key: 'ArrowRight' })],
+  ])('카드가 넘어간 바로 그때의 %s 누름은 앞 카드의 답을 바꾸지 않고 새 카드에 들어간다', (_, like) => {
+    renderDeck();
+    fireEvent.click(screen.getByRole('button', { name: '별로예요' }));
+    // act 밖에서 타이머를 돌린다 — 브라우저처럼 상태를 바꾼 뒤 다시 그리기 전에 누름이 올 수 있게.
+    const previousActEnvironment: unknown = Reflect.get(globalThis, 'IS_REACT_ACT_ENVIRONMENT');
+    Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', false);
+    try {
+      vi.advanceTimersByTime(LEAVE_MS);
+    } finally {
+      Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', previousActEnvironment);
+    }
+    like();
+    waitForLeave();
+
+    expect(likedLabels()).toEqual(['음악·춤']);
+    expect(topTitle()).toBe('미술·사진·영상');
+  });
+
   it('마지막 답을 누르고 바로 나가면 넘기지 않는다', () => {
     const { unmount } = renderDeck();
     press('끌려요');
