@@ -676,3 +676,101 @@ describe('RecruitmentForm — 작성이 끝난 뒤 대기 중이던 자동 저�
     }
   });
 });
+
+// 자동 저장은 마지막 입력 뒤 1.5초를 기다린다 — 그 전에 떠나면 묻지도 않고 사라지므로 떠나는 순간 바로 쓴다.
+describe('RecruitmentForm — 자동 저장을 기다리는 중에 떠날 때', () => {
+  const draftStorageKey = 'duing:recruitment-draft:1:7';
+
+  beforeEach(() => {
+    window.localStorage.clear();
+    vi.useFakeTimers();
+  });
+  afterEach(() => vi.useRealTimers());
+
+  function renderCreateForm(onSubmit = vi.fn()) {
+    return render(
+      <RecruitmentForm mode="create" draftOwner={DRAFT_OWNER} submitLabel="공개하기" onSubmit={onSubmit} isPending={false} />,
+    );
+  }
+
+  function changeTitle(title: string) {
+    fireEvent.change(screen.getByPlaceholderText('모집 공고 제목을 입력하세요'), { target: { value: title } });
+  }
+
+  it('입력 직후 폼이 사라지면 그 입력이 임시저장에 남는다', () => {
+    const { unmount } = renderCreateForm();
+    changeTitle('떠나기 직전 제목');
+    expect(window.localStorage.getItem(draftStorageKey)).toBeNull();
+
+    unmount();
+
+    expect(loadRecruitmentDraft(DRAFT_OWNER)?.values.title).toBe('떠나기 직전 제목');
+  });
+
+  it('입력 직후 문서가 내려가면 임시저장에 남고, 되살아난 문서의 남은 타이머는 다시 쓰지 않는다', () => {
+    renderCreateForm();
+    changeTitle('새로고침 직전 제목');
+
+    fireEvent(window, new Event('pagehide'));
+    expect(loadRecruitmentDraft(DRAFT_OWNER)?.values.title).toBe('새로고침 직전 제목');
+
+    // 뒤로 가기 캐시에 있는 동안 다른 문서에서 로그아웃해 지운 상황 — 이 문서의 세대는 오르지 않는다.
+    window.localStorage.clear();
+    act(() => vi.advanceTimersByTime(2000));
+    expect(window.localStorage.getItem(draftStorageKey)).toBeNull();
+  });
+
+  it('공개에 성공한 뒤 폼이 사라져도 지운 임시저장이 되살아나지 않는다', async () => {
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    const { unmount } = renderCreateForm(onSubmit);
+    fillAndSubmitCreateForm();
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '공개' }));
+    await act(async () => {});
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+
+    unmount();
+
+    expect(window.localStorage.getItem(draftStorageKey)).toBeNull();
+  });
+
+  it('로그아웃 정리 뒤에 문서가 내려가고 폼이 사라져도 지운 임시저장이 되살아나지 않는다', () => {
+    const { unmount } = renderCreateForm();
+    changeTitle('이전 운영진이 쓰던 제목');
+
+    clearOperatorLocalState();
+    fireEvent(window, new Event('pagehide'));
+    unmount();
+
+    expect(window.localStorage.getItem(draftStorageKey)).toBeNull();
+  });
+
+  it('고쳤다가 처음 값으로 되돌리고 바로 떠나면 아무것도 쓰지 않는다', () => {
+    const { unmount } = renderCreateForm();
+    changeTitle('쳤다가');
+    changeTitle('');
+
+    unmount();
+
+    expect(window.localStorage.getItem(draftStorageKey)).toBeNull();
+  });
+
+  it('띠를 그대로 둔 채 떠나면 옛 저장본을 덮지 않는다', () => {
+    saveRecruitmentDraft(DRAFT_OWNER, { title: '옛 저장본' });
+    const { unmount } = renderCreateForm();
+
+    unmount();
+
+    expect(loadRecruitmentDraft(DRAFT_OWNER)?.values).toEqual({ title: '옛 저장본' });
+  });
+
+  it('수정 모드에서는 고치고 바로 떠나도 쓰지 않는다', () => {
+    const { unmount } = render(
+      <RecruitmentForm mode="edit" initialValues={editSeed} submitLabel="저장" onSubmit={vi.fn()} isPending={false} />,
+    );
+    changeTitle('고친 제목');
+
+    unmount();
+
+    expect(window.localStorage).toHaveLength(0);
+  });
+});

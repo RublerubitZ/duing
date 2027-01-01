@@ -495,7 +495,10 @@ export function RecruitmentForm(props: RecruitmentFormProps) {
   // 되돌림 clear 는 이 세션이 저장했거나 "이어서 쓰기" 로 넘겨받은 저장본에만 적용한다. 배너를 무시하고
   // 한 글자 쳤다가 debounce 전에 지우면 쓴 것도 없이 옛 저장본만 사라져(배너까지 접힌 뒤라) 되살릴 길이 없다.
   const hasSavedDraftRef = useRef(false);
+  // 디바운스를 기다리는 저장 — 기다리는 중에 떠나면 아래 effect 가 바로 쓴다.
+  const pendingDraftSaveRef = useRef<(() => void) | null>(null);
   useEffect(() => {
+    pendingDraftSaveRef.current = null;
     if (draftOwner === undefined) return;
     const values: RecruitmentDraftValues = {
       title,
@@ -531,12 +534,17 @@ export function RecruitmentForm(props: RecruitmentFormProps) {
     }
     // 건 뒤에 지움·무효화(저장 성공·취소·로그아웃)가 있었으면 쓰지 않는다 — 떠나는 폼이 임시저장을 다시 쓰지 않게.
     const generationAtSchedule = recruitmentDraftClearGeneration();
-    const timer = setTimeout(() => {
+    const savePendingDraft = () => {
+      // 떠날 때 먼저 썼으면 타이머를 끈다 — 뒤로 가기 캐시에서 되살아난 문서가 그사이 지워진 임시저장을 다시 쓰지 않게.
+      clearTimeout(timer);
+      pendingDraftSaveRef.current = null;
       if (recruitmentDraftClearGeneration() !== generationAtSchedule) return;
       // 측정값은 스냅숏에 넣지 않는다 — 요청만 해도 '작성 중이던 내용' 배너가 생긴다.
       saveRecruitmentDraft(draftOwner, { ...values, aiDraftUsage });
       hasSavedDraftRef.current = true;
-    }, DRAFT_SAVE_DEBOUNCE_MS);
+    };
+    const timer = setTimeout(savePendingDraft, DRAFT_SAVE_DEBOUNCE_MS);
+    pendingDraftSaveRef.current = savePendingDraft;
     return () => clearTimeout(timer);
   }, [
     draftOwner,
@@ -557,6 +565,16 @@ export function RecruitmentForm(props: RecruitmentFormProps) {
     questionItems,
     aiDraftUsage,
   ]);
+
+  // 새로고침·탭 닫기는 언마운트 없이 문서만 내려가므로 pagehide 도 듣는다.
+  useEffect(() => {
+    const flushPendingDraftSave = () => pendingDraftSaveRef.current?.();
+    window.addEventListener('pagehide', flushPendingDraftSave);
+    return () => {
+      window.removeEventListener('pagehide', flushPendingDraftSave);
+      flushPendingDraftSave();
+    };
+  }, []);
 
   /** 임시저장 값 복원 — localStorage 는 사용자가 고칠 수 있으니 타입이 맞는 값만 되돌린다. */
   function restoreDraft(values: RecruitmentDraftValues) {
