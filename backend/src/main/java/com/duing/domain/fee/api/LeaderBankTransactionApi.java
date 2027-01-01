@@ -50,6 +50,7 @@ public interface LeaderBankTransactionApi {
                     + "KB 입금은 입금자명이 있으면 이름이 같은 후보가 정확히 1건일 때만 자동매칭한다. "
                     + "거래 시각 이후(시각이 없는 거래는 그날 0시부터) 기록한 같은 금액의 수기 납부가 정정되지 않고 남아 있으면"
                     + "(KB 입금자명이 있으면 같은 이름의 회원이 낸 것만) 검토 대기로 둔다. "
+                    + "거래 상대는 100자까지만, NUL 문자는 빼고 저장하며, 그래도 저장하지 못하는 거래가 있으면 아무것도 적재하지 않고 500 으로 답한다. "
                     + "인증정보는 API 호출에만 쓰고 저장하지 않는다.")
     @PostMapping("/leader/clubs/{clubId}/bank-transactions/sync")
     ResponseEntity<ApiResponse<SyncResultResponse>> sync(

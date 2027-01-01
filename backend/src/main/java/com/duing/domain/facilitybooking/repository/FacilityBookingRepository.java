@@ -51,7 +51,9 @@ public interface FacilityBookingRepository
     List<FacilityBooking> findByStatusAndReservationDateBetween(
             BookingStatus status, LocalDate startDate, LocalDate endDate);
 
-    long countByClubIdAndStatusIn(Long clubId, Collection<BookingStatus> statuses);
+    /** 활성 신청 상한 집계 — 예약일이 지난 신청은 처리되지 않은 채 남아 있어도 자리를 차지하지 않게 기준일부터 센다. */
+    long countByClubIdAndStatusInAndReservationDateGreaterThanEqual(
+            Long clubId, Collection<BookingStatus> statuses, LocalDate fromDate);
 
     List<FacilityBooking> findByClubIdOrderByCreatedAtDesc(Long clubId);
 

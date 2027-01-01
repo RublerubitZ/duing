@@ -40,7 +40,7 @@ export function NoticeEventCard({ eventInfo, linkUrl }: Props) {
           href={safeLink}
           target="_blank"
           rel="noreferrer"
-          className="mt-6 w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-md bg-sage text-ink-deep text-[13px] font-bold"
+          className="tap-44 mt-6 w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-md bg-sage text-ink-deep text-[13px] font-bold"
         >
           <ExternalLink size={15} aria-hidden /> 자세히 보기
         </a>

@@ -25,7 +25,7 @@ export function FavoriteToggleButton({ clubId, size = 'md', className, favorited
     favoriteFlow.toggle(clubId);
   }
 
-  const dimensionClass = size === 'sm' ? 'h-8 w-8' : 'h-10 w-10';
+  const dimensionClass = size === 'sm' ? 'tap-44 h-8 w-8' : 'h-10 w-10';
 
   return (
     <button

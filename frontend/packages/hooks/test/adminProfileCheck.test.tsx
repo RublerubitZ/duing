@@ -120,7 +120,7 @@ describe('useUpdateAdminProfileCheckMutation', () => {
       requestLogAtSave = [...requestLog];
     });
 
-    // 서버가 저장과 같은 순간에 오늘 학기와 견주도록 화면이 본 학기를 본문에 함께 싣는다.
+    // 서버가 저장과 같은 순간에 점검 학기와 견주도록 화면이 본 학기를 본문에 함께 싣는다.
     expect(lastPutBody).toEqual({ ...payload, currentSemesterYear: 2027, currentSemesterTerm: 1 });
     // 처음 GET → PUT → 재조회 GET. 저장 직전 확인 조회가 없고, 무효화를 기다리므로 저장이 끝난 시점에 재조회가 이미 끝나 있다 —
     // 화면이 이 뒤에 초안을 비워도 옛 값이 비치지 않는다.
@@ -131,7 +131,7 @@ describe('useUpdateAdminProfileCheckMutation', () => {
     serverProfileCheck = { ...PROFILE_CHECK, enabled: true };
     const { queryClient, result } = renderSettingsHooks();
     await waitFor(() => expect(result.current.profileCheckQuery.isSuccess).toBe(true));
-    // 8/31 에 켜 둔 화면을 9/1 에 저장한다 — 서버의 오늘 학기는 2학기가 됐고 1학기 팝업은 기간이 끝나 꺼졌다.
+    // 8/17 에 켜 둔 화면을 8/18 에 저장한다 — 서버의 점검 학기는 2학기가 됐고 1학기 팝업은 기간이 끝나 꺼졌다.
     serverProfileCheck = { ...PROFILE_CHECK, enabled: false, currentSemesterTerm: 2 };
     server.use(
       http.put('*/admin/profile-check', () => {

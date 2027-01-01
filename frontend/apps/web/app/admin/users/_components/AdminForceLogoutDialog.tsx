@@ -13,6 +13,8 @@ import {
 } from '@/components/ui/dialog';
 import { Lock } from 'lucide-react';
 
+import { CONFIRM_DIALOG_MOBILE_CLASS, useDoubleTapGuard } from '../../_lib/confirmDialogMobile';
+
 type Props = {
   user: AdminUserSearchResult;
   isPending: boolean;
@@ -21,6 +23,8 @@ type Props = {
 };
 
 export function AdminForceLogoutDialog({ user, isPending, onConfirm, onCancel }: Props) {
+  const doubleTapGuard = useDoubleTapGuard();
+
   return (
     <Dialog
       open
@@ -28,9 +32,7 @@ export function AdminForceLogoutDialog({ user, isPending, onConfirm, onCancel }:
         if (!open && !isPending) onCancel();
       }}
     >
-      <DialogContent
-        busy={isPending}
-      >
+      <DialogContent {...doubleTapGuard} busy={isPending} className={CONFIRM_DIALOG_MOBILE_CLASS}>
         {/* 정지 다이얼로그와 같은 자리·같은 크기의 아이콘 뱃지 — 계정 상태는 유지되므로 파괴적 배색을 쓰지 않는다. */}
         <div aria-hidden className="grid h-11 w-11 place-items-center rounded-[13px] bg-sage/15 text-ink-deep">
           <Lock size={20} />

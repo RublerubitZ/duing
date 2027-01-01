@@ -95,7 +95,7 @@ export default function ClubApplicantsEntryPage({
 
   return (
     <div className="mx-auto max-w-4xl px-6 py-10">
-      <h1 className="mb-6 text-xl font-bold text-ink-deep">지원현황</h1>
+      <h1 className="mb-6 text-xl font-bold text-ink-deep max-md:sr-only">지원현황</h1>
 
       <div className="rounded-[20px] border border-dashed border-line bg-paper px-6 py-10 text-center">
         <p className="text-[15.5px] font-bold text-ink-deep">{emptyState.title}</p>

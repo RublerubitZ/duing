@@ -55,7 +55,7 @@ describe('AdSenseLoader — 게시자 콘텐츠가 있는 공개 화면에서만
   });
 
   // 게시자 콘텐츠가 없는 공개 화면 — 예약 현황·캠퍼스 일정은 도구 화면이다.
-  it.each(['/facilities', '/facilities/1', '/calendar'])(
+  it.each(['/facilities', '/facilities/1', '/calendar', '/assembly', '/assembly/taxi', '/assembly/verify'])(
     '게시자 콘텐츠가 없는 도구 화면 %s 는 거부된다',
     (pathname) => {
       expect(isAdSenseAllowedPath(pathname)).toBe(false);

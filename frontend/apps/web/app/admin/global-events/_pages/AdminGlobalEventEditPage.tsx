@@ -24,22 +24,22 @@ export function AdminGlobalEventEditPage() {
 
   if (detailQuery.isLoading) {
     return (
-      <main className="max-w-[760px] mx-auto px-6 py-10">
+      <main className="max-w-[760px] mx-auto px-4 sm:px-6 py-10">
         <LoadingGate label="이벤트 불러오는 중" />
       </main>
     );
   }
   if (detailQuery.isError || !detailQuery.data) {
     return (
-      <main className="max-w-[760px] mx-auto px-6 py-10">
+      <main className="max-w-[760px] mx-auto px-4 sm:px-6 py-10">
         <p className="text-coral-deep text-[13px]">이벤트를 불러오지 못했습니다.</p>
       </main>
     );
   }
 
   return (
-    <main className="max-w-[760px] mx-auto px-6 py-10">
-      <header className="mb-6">
+    <main className="max-w-[760px] mx-auto px-4 sm:px-6 py-10">
+      <header className="mb-6 max-md:sr-only">
         <h1 className="text-[20px] font-bold text-ink">글로벌 이벤트 수정</h1>
       </header>
       <AdminGlobalEventForm

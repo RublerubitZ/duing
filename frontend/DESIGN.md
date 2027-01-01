@@ -43,6 +43,17 @@ Du-ing 의 비주얼 랭귀지는 따뜻한 크림 캔버스(#F6F3EC) 위에서 
 | Neutral Mid | `#8A8F98` | `--neutral-mid` | 결과 없이 끝난 지원의 스테퍼 마디 — 진행 초록과 밝기로 구분되는 중간 회색(흰 바탕 3.25:1). 변수만 있고 Tailwind 토큰은 없다 |
 | Console | `#34463E` → `#2A382F` | `console` / `console-deep` | 운영진 콘솔 사이드바·모바일 상단바·동아리 전환 메뉴의 진한 초록 표면(위 → 아래 그라디언트) |
 
+**파스텔 팔레트(`pastel-*`)** — 시설 주간 그리드의 확정 예약 블록(범례 포함)과 알림 종류 배지에 쓴다. 아래 액센트 `.pill-*` 페어와는 다른 토큰이다. Tailwind 토큰만 있고 CSS 변수는 없다.
+
+| 이름 | 배경 | `-border` | `-accent`(왼쪽 띠·블록 이름, 알림 배지 배경 `/10`) | `-deep`(알림 배지 글자) |
+|------|------|-----------|-----------|---------------|
+| `pastel-mint` | `#D9EAE0` | `#B0D2C0` | `#3E8F6E` | `#2F6D54` |
+| `pastel-lemon` | `#ECE6C0` | `#D6C98C` | `#8A7524` | — |
+| `pastel-coral` | `#F4DBD1` | `#E6B4A2` | `#C15B39` | — |
+| `pastel-lavender` | `#E3DCF0` | `#C4B6E0` | `#7059A6` | `#69549C` |
+| `pastel-beige` | `#E9DEC9` | `#D2BF9E` | `#927A50` | `#715E3E` |
+| `pastel-rose` | `#F3D8E2` | `#E1AEC1` | `#B15277` | — |
+
 액센트 4색(warm·coral·berry·sky)은 포인트 전용 — 파스텔 배경 + 딥톤 텍스트 pill 페어로만 쓰고 큰 면적에 깔지 않는다. 카테고리/도메인 틴트 배경은 `linear-gradient(135deg, ${color}22 0%, ${color}11 100%)` (hex 알파 13%/7%) 공식.
 
 ## Tokens — Typography
@@ -135,13 +146,14 @@ Du-ing 의 비주얼 랭귀지는 따뜻한 크림 캔버스(#F6F3EC) 위에서 
 | pills·배지·도트·원형 버튼 | 9999px | `rounded-full` |
 | 카테고리 타일·히어로 검색 캡슐 (예외) | 18px | `rounded-[18px]` |
 
-### Shadows (전부 잉크색 `rgb(31 74 54)` 틴트 — 뉴트럴 그레이 섀도 금지, 임의 `shadow-[...]` 금지)
+### Shadows (전부 잉크 틴트 — 1~3 은 ink `rgb(31 74 54)`, 4 는 ink-deep `rgb(20 48 37)` — 뉴트럴 그레이 섀도 금지, 임의 `shadow-[...]` 금지)
 
 | Name | Value | Token |
 |------|-------|-------|
 | shadow-1 | `0 1px 2px rgb(31 74 54 / 0.04), 0 2px 8px rgb(31 74 54 / 0.04)` | `shadow-1` / `--shadow-1` |
 | shadow-2 | `0 2px 6px rgb(31 74 54 / 0.05), 0 12px 32px rgb(31 74 54 / 0.08)` | `shadow-2` / `--shadow-2` |
 | shadow-3 | `0 6px 20px rgb(31 74 54 / 0.08), 0 24px 60px rgb(31 74 54 / 0.12)` | `shadow-3` / `--shadow-3` |
+| shadow-4 | `0 12px 32px rgb(20 48 37 / 0.14), 0 36px 90px rgb(20 48 37 / 0.22)` | `shadow-4` — 카드(3)보다 한 단계 높은 화면 가장자리에서 떨어져 뜬 패널용(운영진 콘솔 사이드바·동아리 전환 메뉴·알림 패널). 가장자리에 붙는 드로어·시트는 `shadow-3`. CSS 변수는 없다 |
 
 ### Layout
 
@@ -296,7 +308,7 @@ Secondary: `bg-paper text-ink border border-line hover:border-sage` — 보더�
 
 ### Do
 - 페이지 루트에 `duing` 클래스를 — 토큰·헤딩 자동 스타일이 스코프 안에서만 작동한다
-- 섀도는 잉크 틴트 `rgb(31 74 54 / …)` 토큰(`shadow-1~3`)만 — 뉴트럴 그레이 섀도는 카드를 팔레트에서 분리시킨다
+- 섀도는 잉크 틴트 토큰(`shadow-1~3`, 떠 있는 패널은 `shadow-4`)만 — 뉴트럴 그레이 섀도는 카드를 팔레트에서 분리시킨다
 - 카드 20px(`rounded-lg`) / 버튼 14px(`rounded-md`) / 인터랙티브 알약 9999px(`rounded-full`) — 이 형태 어휘 안에서만
 - 텍스트 위계는 charcoal 3단 + ink 강조로, hover 는 한 단계 진해지는 색 전환으로 (`hover:text-ink`, `hover:border-sage`)
 - sage 는 장식(Sparkle·밑줄·도트·틴트 배경)에만, 액센트 4색은 pill 페어로만
@@ -427,6 +439,7 @@ boxShadow: {
   1: '0 1px 2px rgb(31 74 54 / 0.04), 0 2px 8px rgb(31 74 54 / 0.04)',
   2: '0 2px 6px rgb(31 74 54 / 0.05), 0 12px 32px rgb(31 74 54 / 0.08)',
   3: '0 6px 20px rgb(31 74 54 / 0.08), 0 24px 60px rgb(31 74 54 / 0.12)',
+  4: '0 12px 32px rgb(20 48 37 / 0.14), 0 36px 90px rgb(20 48 37 / 0.22)',
 },
 maxWidth: { layout: '1280px' },
 letterSpacing: { tightx: '-0.02em', body: '-0.005em', wide04: '0.04em', wide06: '0.06em', wide08: '0.08em', wide16: '0.16em' },
@@ -441,7 +454,7 @@ shadcn(Radix) 프리미티브는 **동작·접근성이 중요한 컴포넌트**
 - **토큰:** `globals.css` `:root` 의 shadcn 시맨틱 변수(`--background`/`--foreground`/`--primary`/`--secondary`/`--muted`/`--accent`/`--destructive`/`--border`/`--input`/`--ring`)는 전부 두잉 팔레트(cream·charcoal·ink·sage-mist·graysoft·sage-tint·coral·line)에 매핑돼 있다. 충돌 시 두잉 토큰이 SoT.
 - **radius / shadow:** shadcn `--radius`는 단일값이라 두잉 4값 어휘(8/14/20/28)를 표현하지 못한다. 기본을 14px(버튼 `rounded-md`)로 두되, 컴포넌트마다 `rounded-md/lg/xl` 와 잉크틴트 `shadow-2/3` 로 **사람이 수동 보정**한다 — 자동화하지 않는다.
 - **금지:** 버튼·뱃지·카드는 기존 `.btn` / `.pill` / `.card` 를 쓰고 shadcn 으로 만들지 않는다. 라이트 고정 — 다크모드 코드·`darkMode` 설정을 넣지 않는다.
-- **셋업:** `apps/web/components.json`(style new-york, baseColor stone — grays 는 위 토큰 매핑으로 무력화), `cn` = `@/app/_lib/cn`, ui = `@/components/ui`. `components/ui/*` 와 `@radix-ui/*` 는 첫 컴포넌트가 필요한 후속 PR 에서 추가한다.
+- **셋업:** `apps/web/components.json`(style new-york, baseColor stone — grays 는 위 토큰 매핑으로 무력화), `cn` = `@/app/_lib/cn`, ui = `@/components/ui`. 지금 있는 것은 `components/ui/` 의 `dialog`·`sheet`·`popover`·`dropdown-menu`·`tabs` 다섯이다.
 
 **후속 컴포넌트 PR 체크리스트** — `shadcn add` 로 생성된 파일은 그대로 머지하지 않는다:
 - `dark:` 접두사 클래스(`dark:bg-stone-950` 등)를 전부 제거한다 — 라이트 고정이라 동작은 안 하지만 stone 잔류 경로를 남기지 않는다.
@@ -463,23 +476,24 @@ shadcn(Radix) 프리미티브는 **동작·접근성이 중요한 컴포넌트**
 ### Touch Target
 - 최소 인터랙티브 크기 **44×44pt(iOS HIG) / 48dp(Material)**. 모바일 단독 탭 대상은 **`min-h-11 min-w-11`** 보장.
 - `.btn`(`px-5 py-3`)≈44px 충족 / `.btn-sm`·`.pill`·행내 `px-2 py-1` 아이콘 버튼은 미달 → 모바일에서 히트 영역 확대(투명 패딩 또는 `before:absolute before:-inset-*`).
+- 보이는 모양은 그대로 두고 누르는 범위만 넓힐 때는 **`.tap-44`**(`globals.css` — `md` 미만에서만 `position: relative` 와 투명한 `::before` 로 44px 까지 채운다)를 붙인다. 입력칸, 이미 `before:` 를 쓰는 요소, 안에 버튼·링크나 `absolute` 자식이 든 요소에는 붙이지 않는다. 옆 버튼과 가까우면 `max-md:before:right-0` 처럼 그쪽만 줄이고(`max-md:` 필수, 값은 테두리 안쪽 기준), 옆으로 미는 줄에서는 넓힌 만큼 줄에 위아래 여백을 준다.
 
 ### Safe Area
 - `app/layout.tsx` viewport: `viewport-fit=cover`, `width=device-width, initial-scale=1`, `themeColor:'#F6F3EC'`(cream), `maximumScale` 미설정(확대 허용).
 - `env(safe-area-inset-*)`: 상단 sticky 네비(`pt-[env(safe-area-inset-top)]`), 하단 고정 액션바·바텀시트(`pb-[env(safe-area-inset-bottom)]`).
-- 풀하이트는 **`min-h-dvh`**(=`min-height:100dvh`, 현 `min-h-screen`=100vh는 모바일 크롬에서 잘림). 신규 영역은 `dvh` 사용. *Tailwind 가 `min-h-screen` 을 dvh 유틸보다 뒤에 emit 하므로 `min-h-screen min-h-dvh` 공존 fallback 은 무효 → `min-h-dvh` 단독으로 둔다.* 예외: **하단 탭바가 뜨는 탭 캔버스는 `min-h-lvh max-md:min-h-[calc(100lvh+60px)]`** — 콘텐츠가 한 화면이면 dvh 문서의 스크롤 여유가 탭바 스페이서 60px 뿐이라 안드로이드 크롬 주소창·chin 접힘 유지 임계에 못 미쳐, 해당 탭에서만 탭바 높이·safe-area 가 달라 보인다. 모바일은 탭바 높이(60px)를 더해 여유 120px(정상 판정 시설 탭과 같은 밴드)을 보장한다(`app/notices/layout.tsx` 참조).
+- 풀하이트는 **`min-h-dvh`**(=`min-height:100dvh`, 현 `min-h-screen`=100vh는 모바일 크롬에서 잘림). 신규 영역은 `dvh` 사용. *Tailwind 가 `min-h-screen` 을 dvh 유틸보다 뒤에 emit 하므로 `min-h-screen min-h-dvh` 공존 fallback 은 무효 → `min-h-dvh` 단독으로 둔다.* 예외: **하단 탭바가 뜨는 탭 캔버스는 `min-h-lvh max-md:min-h-[calc(100lvh+60px)]`** — 콘텐츠가 한 화면이면 dvh 문서의 스크롤 여유가 탭바 스페이서 60px 뿐이라 안드로이드 크롬 주소창·chin 접힘 유지 임계에 못 미쳐, 해당 탭에서만 탭바 높이·safe-area 가 달라 보인다. 모바일은 탭바 높이(60px)를 더해 여유 120px(정상 판정 시설 화면과 같은 밴드)을 보장한다(`app/notices/layout.tsx` 참조).
 
 ### Navigation
-모바일 네비는 **하이브리드** — 공개 콘텐츠 탐색은 **하단 탭바(앱형)**, 도구형 콘솔(운영/관리)은 **Sheet 드로어**, 개인영역(`/me`)은 **상단 우측 유저메뉴**. 드로어·시트는 shadcn 두잉 셋업(stone 금지 — `bg-card`·`border-line`·`shadow-3`·스크림 `bg-ink/35`, 열림은 `slide-in-*` 400ms).
+모바일 네비는 **하이브리드** — 공개 콘텐츠 탐색은 **하단 탭바(앱형)**, 도구형 콘솔(운영/관리)은 **Sheet 드로어**, 개인영역(`/me`)은 **하단 탭바의 MY + 상단 우측 유저메뉴**. 드로어·시트는 shadcn 두잉 셋업(stone 금지 — `bg-card`·`border-line`·`shadow-3`·스크림 `bg-ink/35`, 열림은 `slide-in-*` 400ms).
 
 **① 하단 탭바 — 공개 콘텐츠 (mobile only, `md:hidden`)**
-- 탭 5개: **홈(`/`) · 탐색(`/clubs`) · 시설(`/facilities`) · 일정(`/calendar`) · 소식(정보 메뉴 기본 경로)** — 모두 공개 라우트(인증 불요)라 게스트도 동일 동작. 라벨은 상단바와 같은 단어를 쓴다(일정·소식). 3~5개 범위 준수(소개 등은 탭에 넣지 않음).
-- 스타일(시안 491:4527): `fixed inset-x-0 bottom-0` + 흰 면 `bg-paper` + 상단 헤어라인 `border-t-[0.5px] border-[#E1E1E1]` + 위 모서리 `rounded-t-[10px]` + `pb-[env(safe-area-inset-bottom)]`. 그림자·블러·스포트라이트 없음. 탭 높이 60px(시안 93 − 홈 인디케이터 34). 아이콘은 Phosphor Regular/Fill 한 쌍 26px(홈 House·탐색 Binoculars·일정 CalendarBlank·소식 Megaphone, 시설은 시안 자체 건물) — 시안 export 패스를 `BottomNavIcons` 에 담아 의존성 없음. 라벨 `text-[11px] leading-[1.5] tracking-tightest`, 비활성 `font-medium text-[#5A5A5A]`(Font Guide 밖의 500 이지만 시안이 Medium 이라 따름 — 가변 폰트라 실제 500), 활성 `font-semibold text-ink-deep`.
-- 가시성: 5탭 루트 + 그 하위 콘텐츠에 노출. 동아리·공지 상세(`/clubs/{id}`, `/notices/{id}`)는 자체 상단 액션바를 쓰는 포커스 뷰라 숨기고, 시설 상세는 액션바가 없어 유지한다. **포커스 플로우(`/apply` 지원서)에서도 숨김.** `md:` 이상은 기존 상단 HomeNav.
+- 탭 5개: **홈(`/`) · 동아리(`/clubs`) · 일정·시설(`/calendar`, `/facilities` 도 이 탭) · 소식(정보 메뉴 기본 경로) · MY(`/me`, `/notifications` 도 이 탭)** — 앞 4탭은 공개 라우트(인증 불요)라 게스트도 동일 동작이고, MY 의 미인증 처리는 `/me` 라우트가 맡는다. 3~5개 범위 준수(소개 등은 탭에 넣지 않음).
+- 스타일(시안 491:4527): `fixed inset-x-0 bottom-0` + 흰 면 `bg-paper` + 상단 헤어라인 `border-t-[0.5px] border-[#E1E1E1]` + 위 모서리 `rounded-t-[10px]` + `pb-[env(safe-area-inset-bottom)]`. 그림자·블러·스포트라이트 없음. 탭 높이 60px(시안 93 − 홈 인디케이터 34). 아이콘은 Phosphor Regular/Fill 한 쌍 26px(홈 House·동아리 Binoculars·일정·시설 CalendarBlank·소식 Megaphone·MY User) — 시안 export 패스를 `BottomNavIcons` 에 담아 의존성 없음. 라벨 `text-[11px] leading-[1.5] tracking-tightest`, 비활성 `font-medium text-[#5A5A5A]`(Font Guide 밖의 500 이지만 시안이 Medium 이라 따름 — 가변 폰트라 실제 500), 활성 `font-semibold text-ink-deep`.
+- 가시성: 5탭 루트 + 그 하위 콘텐츠에 노출. 동아리·공지 상세(`/clubs/{id}`, `/notices/{id}`)는 자체 상단 액션바를 쓰는 포커스 뷰라 숨기고, 시설 상세는 액션바가 없어 유지한다. **포커스 플로우(`/apply` 지원서·`/me/club-registration` 동아리 등록 신청서)와 인쇄용 회비 영수증에서도 숨김.** `md:` 이상은 기존 상단 HomeNav.
 - 콘텐츠는 탭바 높이 + 세이프에어리어만큼 하단 패딩으로 가림 방지. **공개 공지 탭 ≠ 개인 알림 벨**(벨은 상단 우측 유지, 둘을 합치지 않는다).
 
-**② 프로필(`/me`) — 상단 우측 유저메뉴**
-- 하단 탭이 아니라 상단 우측 `UserMenu`(흰 알약 "이름님", 아바타 없음)로 진입. 비로그인 시 그 자리에 **로그인·가입**. (인증 게이팅된 개인영역을 항상보이는 바에서 분리 — X/YouTube 식.)
+**② 프로필(`/me`) — 하단 탭 MY + 상단 우측 유저메뉴**
+- 하단 탭 **MY** 와 상단 우측 `UserMenu`(흰 알약 "이름님", 아바타 없음) 두 곳으로 진입한다. 비로그인 시 `UserMenu` 자리에 **로그인·회원가입**.
 
 **③ 도구형 콘솔 — Sheet 드로어 (하단 탭바 없음)**
 
@@ -487,6 +501,16 @@ shadcn(Radix) 프리미티브는 **동작·접근성이 중요한 컴포넌트**
 |------|------|
 | 운영진(`/manage/*`) | `ManageShell` 사이드바(펼침 280px / 접힘 84px) → 모바일 상단바 + **Sheet 드로어**(ClubSwitcher + ManageNav 수용) |
 | 관리자(`/admin/*`) | `AdminSidebar`(`hidden md:block`, 펼침 248px / 접힘 84px) 유지 + 상단바 햄버거 → **Sheet 드로어** |
+
+**콘솔 모바일 헤더(`md` 미만)** — 두 콘솔은 구조가 같고 색만 다르다(운영진 `console` → `console-deep` 그라디언트 + cream 글자, 총동연 `bg-paper` + ink 글자).
+- **두 부분:** 늘 고정되는 **한 줄(56px)** 과 그 아래 **펼친 영역**(큰 제목·이동 탭, 아래 모서리 `rounded-b-lg`). 펼친 영역은 고정하지 않는다 — 내리면 함께 올라가고 한 줄만 남는다. 펼친 영역은 메뉴가 가리키는 화면에만 두고, 상세·작성·수정 화면은 한 줄만 쓴다.
+- **한 줄:** 메뉴 → (하위 화면만) 뒤로 → 로고 30px → 이름 → 알림. 로고는 운영진 = 동아리 로고, 총동연 = 두잉 심벌. 메뉴와 알림은 어느 화면에서도 자리를 옮기거나 사라지지 않는다. 알림은 공용 `NotificationBell` 을 쓰고, 진한 바탕의 운영진 콘솔에서는 cream 색으로 둔다. 버튼은 모두 **44×44px** 이상 — 아이콘은 메뉴·뒤로 22px, 알림 19px.
+- **이름:** 소속은 운영진 = 동아리 이름(불러오기 전에는 `운영진 콘솔`), 총동연 = `총동연 관리자`. 펼친 영역이 보이는 동안에는 소속만, 가려지거나 펼친 영역이 없으면 두 줄(윗줄 소속 `text-xs`, 아랫줄 화면 이름 `text-[16px] font-semibold`)이다. 화면 이름은 그 화면 h1 과 같은 글자(`가입 요청`·`신고 상세`)이고, h1 이 없거나 동아리·모집 제목 같은 대상 이름이 들어 있으면 화면 종류만 쓴다(`지원자 상세`·`모집 상세`·`통계`·`대시보드`). 모두 한 줄 말줄임.
+- **큰 제목:** 화면 이름 `text-[22px]` Bold + 요약 한 줄 `text-[13px]` + 주 버튼 최대 1개. `md` 이상은 화면의 기존 머리글을 유지한다.
+- **이동 탭:** 같은 메뉴 묶음의 화면을 메뉴 순서대로 둔다(높이 44px 이상, 넘치면 옆으로 밀고 지금 탭이 보이게 한다). 새 창으로 여는 메뉴는 넣지 않고, 묶음이 없는 화면(대시보드·동아리 정보)에는 탭을 두지 않는다. 건수는 이미 불러온 값이 있는 총동연에만 붙인다.
+- **뒤로:** 한 단계 위 화면이 분명한 하위 화면에 둔다 — 메뉴에 있는 화면(가입 요청·지원자 관리·면접·통계)도 포함한다. 목적지는 직전 방문 기록이 아니라 **한 단계 위 화면**이다(주소의 상위 경로가 아니라 그 화면으로 들어오는 화면). 본문에 `목록으로`·`모집 상세로 돌아가기` 같은 링크가 있으면 그 주소를 필터 쿼리까지 그대로 쓰고, 그 링크가 한 단계 위가 아니면 본문 링크부터 고친다. 작성 화면의 이탈 확인도 그대로 거친다. 모바일 본문에는 같은 링크를 겹쳐 두지 않는다(`md` 이상과 불러오기 실패 화면의 링크는 유지).
+- **본문 제목(h1):** 모바일 본문에 헤더와 같은 제목·요약·버튼을 겹쳐 두지 않는다 — 글자가 같은 h1 은 `max-md:sr-only` 로 눈에만 감추고 제목 구조는 남긴다. 대상 이름이 든 제목은 감추지 않고 모바일 크기를 `text-[20px]`(Bold 자동)로 통일한다. `md` 이상은 화면의 기존 크기를 유지한다.
+- **PC 알림:** 운영진 콘솔은 PC 사이드바 로고 줄에도 알림을 둔다(총동연과 같은 자리).
 
 공개 영역은 하단 탭바가 네비를 대체하므로 **별도 드로어를 두지 않는다**. 무한 마퀴·과한 스프링 금지(Motion 원칙 준수).
 
@@ -514,8 +538,9 @@ shadcn(Radix) 프리미티브는 **동작·접근성이 중요한 컴포넌트**
 
 ### Table vs Card
 - **유지**(컬럼 ≤3) / **가로 스크롤**(`overflow-x-auto` 래핑 — 열람 위주, 조작 적음) / **카드 변환**(조작 빈도 높고 모바일 잦음).
-- **관리자 콘솔 = 가로 스크롤**(데이터 밀도형, P2). **운영진 지원자 테이블 = 카드 변환**(회장 모바일 합/불 처리 잦음).
-- 카드 규칙: 1차=이름+학과/학번, 2차=상태 배지(`.pill`+라이브 도트)·일시, 액션=하단/우측. `.card` 어휘 재사용. 테이블 텍스트 최소 `text-[13px]`.
+- **관리자 콘솔 목록 = 모바일(`md` 미만)에서 카드 또는 한 줄 목록으로 변환** — 카드: 동아리·신고·1:1 문의·홍보 요청·회장 승계·회원·모집·가입 링크·시설 예약(승인 대기열·제출 준비·제출 대기·제출 이력). 흰 카드 하나 안의 한 줄 목록: 공지·FAQ·이벤트·배너·회비 감사(동아리 목록, 상세의 청구·납부·정책)·시설 예약(오픈일 설정·크롤 예약). 표로 두면 처리 버튼과 진입 링크가 있는 끝 열이 화면 밖으로 나간다. 여기 없는 관리자 표(주간 브리핑·동아리 권한 변경 이력 등)는 **지금 방식 그대로** 둔다(넓은 표는 가로 스크롤). `md` 이상은 모두 기존 표 그대로 둔다.
+- **운영진 지원자 테이블 = 카드 변환**(회장 모바일 합/불 처리 잦음).
+- 카드 규칙: 1차=이름+학과/학번(관리자 목록은 대상 이름), 2차=상태 배지(지원자는 `.pill`+라이브 도트, 관리자 목록은 콘솔 배지 규약)·일시, 액션=하단/우측. `.card` 어휘 재사용. 테이블 텍스트 최소 `text-[13px]`.
 
 ### Form
 - **입력 16px 하한(iOS 줌 차단):** `globals.css` 의 모바일 미디어쿼리(`@media (max-width:767px)`)가 `<input>(체크박스·라디오·range 제외)·<textarea>·<select>` 폰트를 **16px 로 강제**(유틸/인라인을 덮는 `!important`). 데스크탑(≥768)은 각 입력의 기존 밀도(`text-[13~15px]`)를 유지한다. → 입력마다 `md:` 분기를 달 필요 없이 전역으로 보장되고 신규 입력도 자동 적용된다.
@@ -536,5 +561,5 @@ shadcn(Radix) 프리미티브는 **동작·접근성이 중요한 컴포넌트**
 - **뷰포트 매트릭스:** **320**(iPhone SE·소형 안드로이드) · **360**(갤럭시 표준) · **390**(iPhone 13/14) · **430**(Pro Max) · **768**(태블릿 전환). 머지 전 최소 **320 · 390 · 768** 확인.
 - **엔진/실기기:** **iOS Safari(WebKit)** + **Android Chrome(Blink)** 각 1대 이상. DevTools 디바이스 모드는 1차 스크리닝용 — **세이프에어리어·입력 포커스 줌·`100dvh` 잘림·키보드 가림·`backdrop-blur` 는 에뮬레이터가 부정확하므로 실기기 필수.**
 - **머지 전 체크리스트:** ①가로 스크롤 0(overflow) ②입력 포커스 시 줌 없음(16px) ③터치타겟 ≥44px ④하단 탭바·액션바가 세이프에어리어/키보드와 충돌 없음 ⑤`100dvh` 잘림 없음 ⑥`prefers-reduced-motion` 에서 콘텐츠 정상 노출 ⑦스크림/시트 닫힘 가드 동작.
-- **자동화(보조):** Playwright `channel:'chrome'` 로 320/390/768 스크린샷 + 가로 overflow·콘솔 에러 검증, `emulateMedia({ reducedMotion })` 점검(기존 모션 QA 패턴 재사용). CI 머지 게이트는 기존 lint/typecheck/build/test 유지 — 실기기 QA 는 사람이 수행.
+- **자동화(보조):** Playwright `channel:'chrome'` 로 320/390/768 스크린샷 + 가로 overflow·콘솔 에러 검증, `emulateMedia({ reducedMotion })` 점검(기존 모션 QA 패턴 재사용). CI 머지 게이트는 lint/typecheck/build/test 와 인증 초기 상태 E2E — 실기기 QA 는 사람이 수행.
 - **접근성:** 핵심 플로우(지원자 여정) 1회 스크린리더(VoiceOver/TalkBack) + 포커스 순서 확인. 라이트 고정이므로 명도대비는 두잉 토큰 범위 내 유지.

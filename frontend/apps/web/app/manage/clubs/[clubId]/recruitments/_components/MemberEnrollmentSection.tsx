@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useId, useRef, useState, type RefObject } from 'react';
 import Link from 'next/link';
 import {
   formatDateTimeKst,
@@ -17,9 +17,11 @@ import { ButtonSpinner } from '@/components/loading/Spinner';
 import { LoadingGate } from '@/components/loading/LoadingGate';
 import { ConfirmDialog } from '@/app/_components/ConfirmDialog';
 import { CopyButton } from '@/app/_components/CopyButton';
+import { RetryButton } from '@/app/_components/RetryButton';
 import { extractErrorMessage } from '@/app/_lib/extractErrorMessage';
 import { joinLinkUrl } from '@/app/_lib/joinLinkUrl';
 import { toRoute } from '@/app/_lib/route';
+import { useLoadFailure, withoutStaleData } from '@/app/_lib/useLoadFailure';
 import { MemberEnrollmentStepsCard } from './MemberEnrollmentStepsCard';
 
 /**
@@ -103,19 +105,20 @@ const fieldCls =
 
 /** 모집 상세용 — 제목과 흰 면을 갖춘 섹션 껍데기. 내용은 패널이 전부 갖는다. */
 export function MemberEnrollmentSection(props: MemberEnrollmentProps) {
+  const headingRef = useRef<HTMLHeadingElement>(null);
   return (
     <section
       aria-labelledby="member-enrollment-heading"
       className="mt-8 rounded-lg bg-paper p-5 forced-colors:border"
     >
-      <h2 id="member-enrollment-heading" className="text-base font-bold text-ink-deep">
+      <h2 ref={headingRef} id="member-enrollment-heading" tabIndex={-1} className="text-base font-bold text-ink-deep outline-none">
         회원 등록
       </h2>
       <p className="mt-1 text-sm text-charcoal-3">
         외부 폼으로 뽑은 합격자에게 가입 링크를 전달하면, 학생이 직접 가입 요청을 보낼 수 있어요.
       </p>
       <div className="mt-4">
-        <MemberEnrollmentPanel {...props} />
+        <MemberEnrollmentPanel {...props} headingRef={headingRef} />
       </div>
     </section>
   );
@@ -126,8 +129,14 @@ export function MemberEnrollmentPanel({
   recruitmentId,
   clubName,
   canCreate,
-}: MemberEnrollmentProps) {
+  headingRef,
+}: MemberEnrollmentProps & {
+  /** 불러오기 다시 시도가 성공하면 포커스를 받을 구역·창 제목. */
+  headingRef: RefObject<HTMLHeadingElement | null>;
+}) {
   const activeCodeQuery = useActiveJoinCodeQuery(clubId, recruitmentId);
+  const loadFailureId = useId();
+  const loadFailure = useLoadFailure(withoutStaleData(activeCodeQuery), headingRef);
   // 기수를 쓰지 않는 동아리에는 기수 입력을 감춘다 — 링크에 붙는 기수 스냅샷도 의미가 없다.
   const { data: clubDetail } = useClubDetailQuery(clubId);
   const useGeneration = clubDetail?.useGeneration ?? false;
@@ -137,13 +146,16 @@ export function MemberEnrollmentPanel({
 
   return (
     <div>
-      {activeCodeQuery.isLoading && (
+      {!loadFailure.isShown && activeCodeQuery.isPending && (
         <LoadingGate label="가입 링크 불러오는 중" className="min-h-0 py-10" />
       )}
-      {activeCodeQuery.isError && (
-        <p role="alert" className="rounded-md bg-coral/5 px-3 py-2 text-sm text-coral-deep">
-          {extractErrorMessage(activeCodeQuery.error) ?? '가입 링크를 불러오지 못했어요.'}
-        </p>
+      {loadFailure.isShown && (
+        <>
+          <p id={loadFailureId} role="alert" className="rounded-md bg-coral/5 px-3 py-2 text-sm text-coral-deep">
+            {extractErrorMessage(loadFailure.error) ?? '가입 링크를 불러오지 못했어요.'}
+          </p>
+          <RetryButton onRetry={loadFailure.retry} isRetrying={loadFailure.isRetrying} describedBy={loadFailureId} className="mt-3" />
+        </>
       )}
       {activeCodeQuery.isSuccess &&
         (activeCodeQuery.data === null ? (

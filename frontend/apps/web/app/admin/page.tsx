@@ -5,8 +5,8 @@ import { AdminHomeHeadline } from './_components/home/AdminHomeHeadline';
 export default function AdminIndexPage() {
   return (
     <main className="max-w-layout mx-auto px-4 sm:px-6 md:px-10 py-10">
-      <header className="mb-6">
-        <h1 className="text-2xl font-bold text-ink">총동연 관리자</h1>
+      <header className="mb-6 max-md:mb-0">
+        <h1 className="text-2xl font-bold text-ink max-md:sr-only">총동연 관리자</h1>
         <AdminHomeHeadline />
       </header>
       <AdminHomeDashboard />

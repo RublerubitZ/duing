@@ -51,6 +51,11 @@ const ALLOWED_SOLID_CORAL: ReadonlyArray<AllowedMatch> = [
   { file: 'app/facilities/_components/booking/BookingCalendar.tsx', count: 1, reason: DOT_OR_BAR },
   { file: 'app/facilities/_lib/bookingCalendar.ts', count: 1, reason: DOT_OR_BAR },
   { file: 'app/manage/clubs/[clubId]/members/_components/MemberDetailPanel.tsx', count: 1, reason: DOT_OR_BAR },
+  {
+    file: 'app/manage/clubs/[clubId]/recruitments/[recruitmentId]/interview/rounds/[roundId]/_components/RoundSlotsSection.tsx',
+    count: 1,
+    reason: DOT_OR_BAR,
+  },
   { file: 'app/me/_components/MyPageTabs.tsx', count: 1, reason: DOT_OR_BAR },
 ];
 

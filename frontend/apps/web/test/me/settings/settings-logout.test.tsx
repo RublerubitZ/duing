@@ -45,6 +45,7 @@ vi.mock('@/app/me/settings/_components/PasswordChangeDialog', () => ({ PasswordC
 vi.mock('@/app/me/settings/_components/PhoneChangeDialog', () => ({ PhoneChangeDialog: () => null }));
 vi.mock('@/app/me/settings/_components/WithdrawAccountDialog', () => ({ WithdrawAccountDialog: () => null }));
 vi.mock('@/app/me/settings/_components/SessionListCard', () => ({ SessionListCard: () => null }));
+vi.mock('@/app/me/settings/_components/KakaoLinkSetting', () => ({ KakaoLinkSetting: () => null }));
 
 import { SettingsPage } from '@/app/me/settings/_pages/SettingsPage';
 
@@ -60,10 +61,16 @@ describe('SettingsPage logout', () => {
     hardReplaceSpy.mockClear();
     window.localStorage.removeItem(SESSION_USER_KEY);
   });
-  afterEach(() => vi.useRealTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+    window.sessionStorage.clear();
+  });
 
   // 계정 카드는 "한 번 더 확인 후 진행"이라고 안내한다 — 버튼이 바로 세션을 끊으면 안내와 어긋난다.
   it('로그아웃은 확인 모달을 거치고, 취소하면 세션을 끊지 않는다', async () => {
+    vi.stubEnv('NEXT_PUBLIC_KAKAO_REST_API_KEY', 'test-rest-api-key');
+    window.localStorage.setItem('duing.kakao.used', '1');
     const user = userEvent.setup();
     render(
       <ToastProvider>
@@ -89,6 +96,25 @@ describe('SettingsPage logout', () => {
 
     await waitFor(() => expect(hardReplaceSpy).toHaveBeenCalledWith('/'));
     expect(mockLogout).toHaveBeenCalledTimes(1);
+    // 문서를 새로 열므로 카카오 안내는 다음 문서로 넘긴다.
+    expect(window.sessionStorage.getItem('duing.kakao.logout-notice')).toBe('1');
+  });
+
+  it.each([
+    ['내 임시저장이 있으면 함께 지워진다고 알린다', 'duing:recruitment-draft:1:7', '이 기기에서 로그아웃돼요. 임시저장한 모집 글도 지워져요.'],
+    ['다른 사용자의 것이면 말하지 않는다', 'duing:recruitment-draft:2:7', '이 기기에서 로그아웃돼요.'],
+  ])('로그아웃 확인 창 — %s', async (_label, draftKey, description) => {
+    window.localStorage.setItem(draftKey, '1');
+    const user = userEvent.setup();
+    render(
+      <ToastProvider>
+        <SettingsPage />
+      </ToastProvider>,
+    );
+
+    await user.click(screen.getByRole('button', { name: '로그아웃' }));
+    expect(within(screen.getByRole('dialog')).getByText(description)).toBeInTheDocument();
+    window.localStorage.removeItem(draftKey);
   });
 
   // 다른 탭 때문에 막혔으면 누를 때의 표지로 고른 문구(비면 로그아웃됨, 사용자가 있으면 못 함), 진짜 오프라인이면 지금 문구 그대로.

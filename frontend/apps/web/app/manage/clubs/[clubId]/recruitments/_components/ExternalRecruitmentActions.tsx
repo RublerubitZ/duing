@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import Link from 'next/link';
 import { useJoinRequestsQuery } from '@duing/hooks';
 import type { RecruitmentSummary } from '@duing/types';
@@ -31,6 +31,7 @@ export function ExternalRecruitmentActions({
   recruitment: RecruitmentSummary;
 }) {
   const [joinLinkOpen, setJoinLinkOpen] = useState(false);
+  const joinLinkTitleRef = useRef<HTMLHeadingElement>(null);
   const { data: pendingJoinRequests } = useJoinRequestsQuery(clubId, 'PENDING');
   const pendingCount = pendingJoinRequests?.length ?? 0;
 
@@ -54,7 +55,7 @@ export function ExternalRecruitmentActions({
       <Dialog open={joinLinkOpen} onOpenChange={setJoinLinkOpen}>
         <DialogContent className="max-h-[85vh] max-w-lg overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>가입 링크</DialogTitle>
+            <DialogTitle ref={joinLinkTitleRef} tabIndex={-1} className="outline-none">가입 링크</DialogTitle>
             <DialogDescription>
               합격자에게 전달할 가입 링크를 만들고 관리해요.
             </DialogDescription>
@@ -65,6 +66,7 @@ export function ExternalRecruitmentActions({
             recruitmentId={recruitment.id}
             clubName={recruitment.clubName}
             canCreate={recruitment.effectivelyOpen}
+            headingRef={joinLinkTitleRef}
           />
         </DialogContent>
       </Dialog>

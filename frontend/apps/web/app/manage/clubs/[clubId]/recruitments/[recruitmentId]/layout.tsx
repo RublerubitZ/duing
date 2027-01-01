@@ -29,11 +29,13 @@ export default function RecruitmentScopeLayout({
   const clubId = Number(clubIdParam);
   const recruitmentId = Number(recruitmentIdParam);
 
-  const { data: recruitment, isLoading } = useRecruitmentDetailQuery(
+  const { data: recruitment, isLoading, isFetchedAfterMount } = useRecruitmentDetailQuery(
     isNaN(recruitmentId) ? undefined : recruitmentId,
   );
 
-  if (isLoading) {
+  // 첫 조회가 끝나기 전에만 로딩을 그린다 — 하위 페이지도 같은 조회를 쓴다. 실패한 뒤 페이지가 다시 부를 때 로딩으로
+  // 페이지를 내리면, 또 실패할 때마다 페이지가 새로 붙으며 다시 불러 요청이 끝없이 되풀이된다.
+  if (isLoading && !isFetchedAfterMount) {
     return <LoadingGate label="모집 정보 불러오는 중" />;
   }
 

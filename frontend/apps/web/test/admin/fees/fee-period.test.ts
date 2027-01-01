@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  DEFAULT_FEE_PERIOD,
+  FEE_PERIOD_LABEL,
   FEE_PERIOD_PRESETS,
+  periodCaption,
   readPeriodValue,
   writePeriodParams,
   type FeePeriodValue,
@@ -24,14 +27,44 @@ describe('회비 감사 기간 주소 왕복', () => {
     }
   });
 
-  it('주소에서 생략하는 것은 기본 프리셋(전체)뿐이다', () => {
-    const allPeriod = new URLSearchParams();
-    writePeriodParams(allPeriod, { preset: 'ALL' });
-    expect(allPeriod.toString()).toBe('');
+  it('주소에서 생략하는 것은 기본 프리셋(이번 학기)뿐이다', () => {
+    for (const preset of FEE_PERIOD_PRESETS) {
+      const params = new URLSearchParams();
+      writePeriodParams(params, { preset });
+      expect(params.toString()).toBe(preset === 'SEMESTER' ? '' : `period=${preset}`);
+    }
+  });
 
-    // 전체가 아닌 기간은 주소에 남겨야 복원된다.
-    const last30Days = new URLSearchParams();
-    writePeriodParams(last30Days, { preset: 'LAST_30D' });
-    expect(last30Days.toString()).toBe('period=LAST_30D');
+  it.each([
+    ['', 'SEMESTER'],
+    ['period=SEMESTER', 'SEMESTER'],
+    ['period=ALL', 'ALL'],
+    ['period=PREV_SEMESTER', 'PREV_SEMESTER'],
+    ['period=엉뚱값', 'SEMESTER'],
+  ])('주소 "%s" 는 %s 로 읽는다', (search, preset) => {
+    expect(readPeriodValue(new URLSearchParams(search))).toEqual({ preset });
+  });
+});
+
+describe('회비 감사 기간 선택지', () => {
+  it('이번 학기가 기본이고 지난 학기가 그다음이다', () => {
+    expect(DEFAULT_FEE_PERIOD).toBe('SEMESTER');
+    expect(FEE_PERIOD_PRESETS.map((preset) => FEE_PERIOD_LABEL[preset])).toEqual([
+      '이번 학기', '지난 학기', '올해', '최근 30일', '최근 90일', '전체', '직접 선택',
+    ]);
+  });
+});
+
+describe('회비 감사 기간 표기', () => {
+  it.each<[FeePeriodValue, string | null]>([
+    [{ preset: 'SEMESTER' }, '2026.09.01부터'],
+    [{ preset: 'PREV_SEMESTER' }, '2026.03.01 ~ 2026.08.31'],
+    [{ preset: 'YEAR' }, '2026.01.01 ~ 2026.12.31'],
+    [{ preset: 'CUSTOM', from: '2026-05-01' }, '2026.05.01부터'],
+    [{ preset: 'CUSTOM', to: '2026-08-31' }, '2026.08.31까지'],
+    [{ preset: 'CUSTOM' }, null],
+    [{ preset: 'ALL' }, null],
+  ])('%o 는 %s', (value, expected) => {
+    expect(periodCaption(value, new Date('2026-12-30T12:00:00+09:00'))).toBe(expected);
   });
 });

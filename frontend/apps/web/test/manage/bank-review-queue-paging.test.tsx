@@ -100,7 +100,7 @@ describe('BankReviewQueue 검토 대기 쪽 이동', () => {
     await user.click(await screen.findByRole('button', { name: '다음' }));
     await screen.findByText('21원');
     await user.click(screen.getByRole('button', { name: '무시' }));
-    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: '무시' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: '무시' }));
     expect(await screen.findByText('1원')).toBeInTheDocument();
 
     pendingAmounts = [...pendingAmounts, 22];
@@ -132,7 +132,7 @@ describe('BankReviewQueue 검토 대기 쪽 이동', () => {
     await refetchAll();
 
     await waitFor(() => expect(failedCount).toBeGreaterThan(0));
-    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
     expect(screen.queryByText('거래를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.')).not.toBeInTheDocument();
   });
 });
@@ -153,7 +153,7 @@ describe('BankReviewQueue 매칭 내역 쪽 이동', () => {
     expect(screen.getByRole('heading', { name: '매칭 내역' }).closest('section')).toHaveFocus();
 
     await user.click(screen.getByRole('button', { name: '매칭취소' }));
-    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: '매칭 취소' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: '매칭 취소' }));
 
     // 비운 쪽에서 앞쪽으로 돌아가고, 취소한 거래는 검토 대기로 넘어간다.
     expect(await screen.findByText('101원')).toBeInTheDocument();

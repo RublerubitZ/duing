@@ -28,6 +28,7 @@ import {
   batchFacilityLabel,
   batchTitle,
   deriveBatchStatus,
+  submissionListRoute,
   type SubmissionBatchStatus,
 } from '../../_lib/submissionBatches';
 import { useSubmissionBatchActions } from '../../_lib/useSubmissionBatchActions';
@@ -35,10 +36,8 @@ import { SUBMISSION_STATUS_LABELS, submissionBlockVisual } from '../../_lib/subm
 import { bookingTimeLabel } from '@/app/_lib/bookingDisplay';
 import { ArrowLeft } from '@/components/duing/Icon';
 
-// 진행 중(REVIEWING) 배치는 '제출 대기' 탭에서 들어오므로 그리로, 완료·취소는 '제출 이력' 탭으로 돌아간다(감사 #5).
-// 상태를 모르는 로딩 전·404 와 취소 직후(취소됐으므로 이력)는 archive 폴백.
+// 불러오지 못했을 때와 취소 직후(취소됐으므로 이력)에 간다 — 위쪽 링크는 submissionListRoute 가 정한다.
 const ARCHIVE_ROUTE = toRoute('/admin/facility-bookings?tab=archive');
-const READY_ROUTE = toRoute('/admin/facility-bookings?tab=ready');
 /**
  * 상세 Sheet 가 제출번호를 소개하는 문구 — 예약의 업무 상태가 아니라 "이 목록과의 관계"를 말한다.
  * 취소된 목록은 학교에 실제 제출된 것이 아니므로 '제출됨'으로 읽히지 않게 관계로만 서술한다.
@@ -79,7 +78,6 @@ export function SubmissionBatchDetailPage({ batchId }: Props) {
 
   const detail = detailQuery.data;
   const backToReady = detail !== undefined && deriveBatchStatus(detail.batch) === 'REVIEWING';
-  const backRoute = backToReady ? READY_ROUTE : ARCHIVE_ROUTE;
   const backLabel = backToReady ? '제출 대기 목록' : '제출 이력 목록';
 
   // 완료 결과 Dialog(제외 목록)의 예약일·동아리 라벨 소스 — 페이지 레벨에서 유지한다(데이터 없으면 null → 예약번호 폴백).
@@ -105,8 +103,8 @@ export function SubmissionBatchDetailPage({ batchId }: Props) {
 
   return (
     <main className="max-w-layout mx-auto px-4 py-10 sm:px-6 md:px-10">
-      <div className="mb-6">
-        <Link href={backRoute} className="inline-flex items-center gap-1 text-[13px] text-charcoal-2 hover:text-ink">
+      <div className="mb-6 max-md:hidden">
+        <Link href={submissionListRoute(detail?.batch)} className="inline-flex items-center gap-1 text-[13px] text-charcoal-2 hover:text-ink">
           <ArrowLeft size={14} aria-hidden />
           {backLabel}
         </Link>
@@ -120,7 +118,7 @@ export function SubmissionBatchDetailPage({ batchId }: Props) {
           <p>제출 목록을 찾을 수 없어요.</p>
           <Link
             href={ARCHIVE_ROUTE}
-            className="mt-2 inline-block text-charcoal-2 hover:text-ink hover:underline"
+            className="mt-2 inline-block text-charcoal-2 hover:text-ink hover:underline max-md:inline-flex max-md:min-h-11 max-md:items-center"
           >
             제출 이력으로 돌아가기
           </Link>
@@ -144,10 +142,10 @@ export function SubmissionBatchDetailPage({ batchId }: Props) {
 
         return (
           <>
-            <div className="mb-6 space-y-3">
+            <div className="mb-6 space-y-3 max-md:[overflow-wrap:anywhere]">
               <div className="flex flex-wrap items-center gap-3">
                 {/* 메모=제목 승격(개편 스펙 §7) — 메모가 있으면 제목, 제출번호는 서브 표기로 내린다. */}
-                <h1 className="text-[22px] font-bold text-ink">{batchTitle(detail.batch)}</h1>
+                <h1 className="text-[20px] font-bold text-ink md:text-[22px]">{batchTitle(detail.batch)}</h1>
                 {batchTitle(detail.batch) !== detail.batch.submissionNo && (
                   <span className="tabular-nums text-xs text-charcoal-3">{detail.batch.submissionNo}</span>
                 )}
@@ -182,7 +180,7 @@ export function SubmissionBatchDetailPage({ batchId }: Props) {
                 {/* 액션 순서 = 실제 작업 순서(개편 스펙 §7): CSV 서류 준비 → 제출 완료 → 취소. */}
                 <button
                   type="button"
-                  className="btn btn-ghost btn-sm"
+                  className="btn btn-ghost btn-sm max-md:min-h-11"
                   disabled={batchActions.isDownloading}
                   onClick={() => void batchActions.downloadCsv(detail.batch)}
                 >
@@ -193,7 +191,7 @@ export function SubmissionBatchDetailPage({ batchId }: Props) {
                   // '완료 처리' — 상태 배지 '제출 완료'와 구분되는 명령형 동작 라벨(목록 탭과 통일).
                   <button
                     type="button"
-                    className="btn btn-primary btn-sm"
+                    className="btn btn-primary btn-sm max-md:min-h-11"
                     onClick={() => batchActions.setCompleteOpen(true)}
                   >
                     완료 처리
@@ -202,7 +200,7 @@ export function SubmissionBatchDetailPage({ batchId }: Props) {
                 {status === 'REVIEWING' && (
                   <button
                     type="button"
-                    className="btn btn-sm btn-danger-quiet"
+                    className="btn btn-sm btn-danger-quiet max-md:min-h-11"
                     onClick={() => setCancelOpen(true)}
                   >
                     제출 목록 취소
@@ -235,7 +233,7 @@ export function SubmissionBatchDetailPage({ batchId }: Props) {
                             <button
                               type="button"
                               onClick={() => setDetailBooking(booking)}
-                              className="flex w-full flex-wrap items-center gap-2 px-3 py-2 text-left text-sm hover:bg-sage-mist/40"
+                              className="flex w-full flex-wrap items-center gap-2 px-3 py-2 text-left text-sm hover:bg-sage-mist/40 max-md:min-h-11"
                             >
                               <span className="tabular-nums text-xs text-charcoal">{booking.reservationDate}</span>
                               <span className="tabular-nums text-xs text-charcoal">
@@ -245,7 +243,7 @@ export function SubmissionBatchDetailPage({ batchId }: Props) {
                               <span className="tabular-nums text-xs text-charcoal-3">
                                 {booking.attendeeCount !== null ? `${booking.attendeeCount}명` : '-'}
                               </span>
-                              <span className={`ml-auto text-[11px] ${submissionBlockVisual(booking).nameClass}`}>
+                              <span className={`ml-auto text-[11px] max-md:text-xs ${submissionBlockVisual(booking).nameClass}`}>
                                 {SUBMISSION_STATUS_LABELS[booking.status]}
                               </span>
                             </button>

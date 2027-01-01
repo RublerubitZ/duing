@@ -26,7 +26,7 @@ export function AdminProfileCheckPage() {
   return (
     <main className="max-w-layout mx-auto px-4 sm:px-6 md:px-10 py-10">
       <header className="mb-6">
-        <h1 className="text-[22px] font-bold text-ink">정보 확인 팝업</h1>
+        <h1 className="text-[22px] font-bold text-ink max-md:sr-only">정보 확인 팝업</h1>
         <p className="mt-1 text-[13.5px] text-charcoal-2">
           학기 초 사용자에게 학년·전공을 확인받는 팝업을 관리합니다.
         </p>

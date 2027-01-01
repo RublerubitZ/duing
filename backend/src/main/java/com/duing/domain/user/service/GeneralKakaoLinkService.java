@@ -2,6 +2,7 @@ package com.duing.domain.user.service;
 
 import com.duing.domain.user.entity.SocialProvider;
 import com.duing.domain.user.entity.User;
+import com.duing.domain.user.entity.UserRole;
 import com.duing.domain.user.entity.UserSocialAccount;
 import com.duing.domain.user.exception.UserException;
 import com.duing.domain.user.repository.UserRepository;
@@ -46,6 +47,10 @@ public class GeneralKakaoLinkService implements KakaoLinkService {
         // users 행 잠금이 이 트랜잭션의 첫 조회다 — 카카오 로그인·비밀번호 변경·해제와 같은 줄에 선다.
         User user = userRepository.findByIdForUpdate(linkKakaoCommand.userId())
                 .orElseThrow(UserException.UserNotFoundException::new);
+        // 연결해도 로그인할 수 없다(GeneralUserService.loginWithKakao) — 쓸 수 없는 연결을 만들지 않는다.
+        if (user.getRole() == UserRole.ADMIN) {
+            throw new UserException.KakaoAdminNotAllowedException();
+        }
         LocalDateTime now = LocalDateTime.now(clock);
         // 현재 비밀번호 추측 제한 — 비밀번호·전화번호 변경과 같은 창을 쓴다. 이미 한도면 BCrypt 전에 429.
         stepUpAttemptRateLimiter.assertWithinLimit(user.getId(), now);

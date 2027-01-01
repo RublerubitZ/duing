@@ -5,6 +5,7 @@ import { useEffect, useId, useRef } from 'react';
 
 import type { InterviewRoundSummary } from '@duing/types';
 
+import { DoubleTapGuard } from '@/app/_lib/doubleTapGuard';
 import { toRoute } from '@/app/_lib/route';
 import {
   Dialog,
@@ -74,7 +75,7 @@ export function DraftResumeDialog({
   return (
     <Dialog open>
       <DialogContent
-        className="max-w-sm"
+        className="max-w-sm max-md:w-[calc(100%-2rem)] max-md:[&_.btn]:min-h-11"
         busy={isPending}
         // ESC·바깥 클릭 no-op — 명시적 버튼 선택을 강제한다(인원 0 이면 폐기·면접 관리로).
         onPointerDownOutside={(event) => event.preventDefault()}
@@ -85,6 +86,7 @@ export function DraftResumeDialog({
           (hasNoMembers ? landingLinkRef.current : resumeRef.current)?.focus();
         }}
       >
+        <DoubleTapGuard />
         <DialogHeader>
           <DialogTitle>작성 중인 라운드가 있습니다</DialogTitle>
           <DialogDescription className="space-y-2 text-sm">
@@ -99,14 +101,14 @@ export function DraftResumeDialog({
                 <span className="block break-keep text-charcoal-2">
                   남은 면접 대상자가 없어 이 라운드는 발송할 수 없습니다. 폐기해주세요.
                 </span>
-                <span className="block break-keep text-xs text-charcoal-3">
+                <span className="block break-keep text-xs text-charcoal-3 max-md:text-[13px]">
                   이 라운드의 면접 대상자는 모두 합격·불합격이 정해졌거나 라운드에서 빠졌습니다.
                 </span>
               </>
             ) : (
               <>
                 <span className="block break-keep text-charcoal-2">이어서 작성하거나, 폐기하고 새로운 라운드를 만들 수 있습니다.</span>
-                <span className="block break-keep text-xs text-charcoal-3">폐기 시 해당 라운드의 면접 대상자들이 대기열로 돌아갑니다.</span>
+                <span className="block break-keep text-xs text-charcoal-3 max-md:text-[13px]">폐기 시 해당 라운드의 면접 대상자들이 대기열로 돌아갑니다.</span>
               </>
             )}
           </DialogDescription>

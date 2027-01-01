@@ -47,13 +47,29 @@ describe('ImageUploader', () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
+  it('올리는 중에는 제거할 수 없다 — 끝난 이미지가 다시 나타나지 않게', () => {
+    setMutationState({ isPending: true });
+    render(<ImageUploader value="https://cdn.example.com/a.png" onChange={vi.fn()} purpose="LOGO" />);
+    expect(screen.getByRole('button', { name: '제거' })).toBeDisabled();
+  });
+
+  it('올리기 시작과 끝을 알리고, 실패해도 끝을 알린다', async () => {
+    const onUploadingChange = vi.fn();
+    mockMutateAsync.mockRejectedValue(new Error('네트워크 오류'));
+    render(<ImageUploader value="" onChange={vi.fn()} purpose="LOGO" onUploadingChange={onUploadingChange} />);
+    fireEvent.change(screen.getByTestId('image-uploader-input'), {
+      target: { files: [makeFile('a.png', 'image/png', 1024)] },
+    });
+    await waitFor(() => expect(onUploadingChange.mock.calls).toEqual([[true], [false]]));
+  });
+
   it('image/gif 파일을 선택하면 inline 에러를 표시한다', async () => {
     const onChange = vi.fn();
     render(<ImageUploader value="" onChange={onChange} purpose="NOTICE_COVER" />);
     const input = screen.getByTestId('image-uploader-input') as HTMLInputElement;
     const gif = makeFile('a.gif', 'image/gif', 1024);
     fireEvent.change(input, { target: { files: [gif] } });
-    expect(await screen.findByText(/지원하지 않는 이미지 형식/)).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent(/지원하지 않는 이미지 형식/);
     expect(mockMutateAsync).not.toHaveBeenCalled();
   });
 

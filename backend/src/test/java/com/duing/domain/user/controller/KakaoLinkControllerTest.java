@@ -146,6 +146,19 @@ class KakaoLinkControllerTest extends IntegrationTestBase {
     }
 
     @Test
+    @DisplayName("관리자 계정에는 카카오 계정을 연결할 수 없다")
+    void adminCannotLinkKakaoAccount() {
+        User admin = saveMember();
+        jdbcTemplate.update("UPDATE users SET role = 'ADMIN' WHERE id = ?", admin.getId());
+
+        link(admin, kakaoLinkTicketProvider.create(KAKAO_USER_ID), RAW_PASSWORD)
+                .then().statusCode(HttpStatus.FORBIDDEN.value())
+                .body("code", equalTo("KAKAO_ADMIN_NOT_ALLOWED"));
+
+        assertThat(userSocialAccountRepository.findByUserIdAndProvider(admin.getId(), SocialProvider.KAKAO)).isEmpty();
+    }
+
+    @Test
     @DisplayName("다른 회원에게 연결된 카카오 계정은 연결할 수 없다")
     void kakaoAccountLinkedToAnotherMemberIsRejected() {
         User otherMember = saveMember();

@@ -18,6 +18,7 @@ export default function LeaderReceiptPage() {
       isLoading={isLoading}
       isError={isError || Number.isNaN(clubId) || Number.isNaN(billId)}
       backHref={`/manage/clubs/${clubId}/fees`}
+      hideBackOnMobile
     />
   );
 }

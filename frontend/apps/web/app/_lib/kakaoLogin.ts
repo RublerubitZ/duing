@@ -3,6 +3,10 @@ import { z } from 'zod';
 
 import { ApiError } from '@duing/api';
 
+import { kakaoRestApiKey } from '@/app/_lib/kakaoLoginEnabled';
+
+export { isKakaoLoginEnabled } from '@/app/_lib/kakaoLoginEnabled';
+
 /**
  * 카카오 로그인의 브라우저 쪽 공통부 — 켜짐 판정, 인가 주소, 시도(state)·연결 증표 보관, 문구.
  *
@@ -49,16 +53,6 @@ export type KakaoAttempt = z.infer<typeof kakaoAttemptSchema>;
 /** 연결 증표와, 어떤 카카오 계정인지 보여 줄 닉네임(없을 수 있다). 탭을 닫으면 사라진다. */
 export type StoredKakaoLinkTicket = z.infer<typeof kakaoLinkTicketSchema>;
 export type KakaoCallbackParams = { code: string | null; state: string | null; error: string | null };
-
-function kakaoRestApiKey(): string | null {
-  const restApiKey = process.env.NEXT_PUBLIC_KAKAO_REST_API_KEY?.trim();
-  return restApiKey ? restApiKey : null;
-}
-
-/** 빌드에 REST API 키가 실렸는가. 꺼져 있으면 카카오 관련 화면 요소를 하나도 그리지 않는다. */
-export function isKakaoLoginEnabled(): boolean {
-  return kakaoRestApiKey() !== null;
-}
 
 function parseAttempt(storedValue: string | null): KakaoAttempt | null {
   if (storedValue === null) return null;

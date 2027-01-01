@@ -29,7 +29,7 @@ vi.mock('@duing/hooks', async (importOriginal) => ({
   // 날짜 유틸(formatDateKst 등) 순수 함수는 실제 구현을 그대로 쓴다.
   ...(await importOriginal<typeof import('@duing/hooks')>()),
   useFederationInquiryDetailQuery: (...args: unknown[]) => mockUseFederationInquiryDetailQuery(...args),
-  useUpdateFederationInquiryMutation: () => ({ mutateAsync: mockUpdateMutateAsync, isPending: false }),
+  useUpdateFederationInquiryMutation: () => ({ mutateAsync: mockUpdateMutateAsync, isPending: false, reset: vi.fn() }),
   useDeleteFederationInquiryMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
   // AttachmentImage(첨부 그리드)가 내부에서 사용 — 이 파일의 테스트는 첨부 렌더 개수만 확인한다.
   useFederationInquiryAttachmentQuery: (...args: unknown[]) => mockUseFederationInquiryAttachmentQuery(...args),

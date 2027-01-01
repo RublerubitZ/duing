@@ -145,7 +145,8 @@ export function AdminNavContent({
   );
 }
 
-function badgeOf(section: AdminSection, counts: AdminPendingCounts | undefined) {
+/** 메뉴에 붙일 처리 대기 건수 — 없거나 0 이면 undefined. 모바일 헤더의 이동 탭도 같은 값을 쓴다. */
+export function badgeOf(section: AdminSection, counts: AdminPendingCounts | undefined) {
   if (!section.pendingCountKey || !counts) return undefined;
   // 선택 필드(옛 백엔드에서 없을 수 있는 칸)도 키가 될 수 있다 — 없으면 배지 없음.
   const count = counts[section.pendingCountKey] ?? 0;
@@ -373,7 +374,7 @@ function CollapsedBadgeDot({
  * 가장 긴 prefix 가 일치하는 섹션을 활성으로 선택해, 한 섹션 href 가
  * 다른 섹션 href 의 하위 경로여도 더 구체적인 쪽이 활성이 되도록 한다.
  */
-export function resolveActiveSectionHref(pathname: string | null): string | null {
+function resolveActiveSectionHref(pathname: string | null): string | null {
   if (!pathname) return null;
   let best: { href: string; length: number } | null = null;
   for (const section of ADMIN_SECTIONS) {

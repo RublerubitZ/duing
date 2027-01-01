@@ -10,7 +10,9 @@ import type { RegistrationSectionProps } from './RegistrationSection';
 
 const { TAGLINE_MAX, DESCRIPTION_MAX } = CLUB_REGISTRATION_REQUIREMENTS;
 
-export function IntroSection({ values, errorOf, onChange, onTouch }: RegistrationSectionProps) {
+type Props = RegistrationSectionProps & { onLogoUploadingChange: (isUploading: boolean) => void };
+
+export function IntroSection({ values, errorOf, onChange, onTouch, onLogoUploadingChange }: Props) {
   const taglineId = registrationFieldId('tagline');
   const descriptionId = registrationFieldId('description');
   const logoLabelId = `${registrationFieldId('logoUrl')}-label`;
@@ -76,6 +78,7 @@ export function IntroSection({ values, errorOf, onChange, onTouch }: Registratio
           <ImageUploader
             value={values.logoUrl}
             onChange={(logoUrl) => onChange({ logoUrl })}
+            onUploadingChange={onLogoUploadingChange}
             purpose="LOGO"
             aspectRatio="1/1"
             placeholder="이미지 올리기"

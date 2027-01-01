@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import type { ApplicantsFilters } from '@duing/types';
 import { ApplicantsFilterSheet } from '@/app/manage/clubs/[clubId]/recruitments/[recruitmentId]/applicants/_components/ApplicantsFilterSheet';
 
@@ -36,6 +36,14 @@ describe('지원자 보조 필터 시트', () => {
     expect(screen.getByLabelText('시작일')).toBeInTheDocument();
     expect(screen.getByLabelText('종료일')).toBeInTheDocument();
     expect(screen.queryByRole('group', { name: '상태 필터' })).not.toBeInTheDocument();
+  });
+
+  // iOS 에서는 열리자마자 선택 칸이 초점을 받으면 단과대 목록이 저절로 펼쳐진다(시뮬레이터 실측) — 시트가 초점을 받는다.
+  it('열리면 단과대 선택 칸이 아니라 시트가 초점을 받는다', async () => {
+    renderSheet();
+
+    await waitFor(() => expect(screen.getByRole('dialog', { name: '필터' })).toHaveFocus());
+    expect(screen.getByLabelText('단과대')).not.toHaveFocus();
   });
 
   it('적용을 눌러야 초안이 반영된다 — 선택 즉시 반영하지 않는다', () => {

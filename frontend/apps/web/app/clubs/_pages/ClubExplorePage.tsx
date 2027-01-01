@@ -19,6 +19,7 @@ import {
 import { isBackNavigationPending } from '@/app/_lib/backNavigationViewTransition';
 import { useEnteredFromSkeleton } from '@/app/_lib/useEnteredFromSkeleton';
 import { useFavoriteToggleFlow } from '@/app/_lib/useFavoriteToggleFlow';
+import { useIsBelowMd } from '@/app/_lib/useIsBelowMd';
 import { useSeededAuthStatus } from '@/app/_lib/useSeededAuthStatus';
 import type { ClubDayOfWeek } from '@duing/types';
 
@@ -35,7 +36,6 @@ import { ClubCard } from '../_components/ClubCard';
 import { ClubListSkeletonItems } from '../_components/ClubExploreSkeleton';
 import { ClubListItem } from '../_components/ClubListItem';
 import { summaryToClub } from '../_lib/clubAdapter';
-import { useIsMobileExplore } from '../_lib/useIsMobileExplore';
 import { WISH_MAX_LENGTH } from '../../recommend/_lib/wish';
 import { CLUB_SEARCH_PLACEHOLDER, DIVISIONS, SCOPE_CLUB_LABEL, type Division } from '../_lib/clubs';
 import { dayLabel, ORDER as DAY_ORDER } from '../_lib/activeDaysLabel';
@@ -223,7 +223,7 @@ export function ClubExplorePage() {
       staggerGate.locked = true;
     }
   }
-  const isMobileExplore = useIsMobileExplore();
+  const isMobileExplore = useIsBelowMd();
   const [staggerWindowOver, setStaggerWindowOver] = useState(false);
   const isStaggering =
     playsStaggerOnFirstSettle
@@ -751,7 +751,7 @@ export function ClubExplorePage() {
               onChange={(event) => setKeywordDraft(event.target.value)}
               placeholder={CLUB_SEARCH_PLACEHOLDER}
               aria-label="동아리 검색"
-              className="min-w-0 flex-1 border-none bg-transparent text-sm outline-none"
+              className="-my-3 min-w-0 flex-1 border-none bg-transparent py-3 text-sm outline-none"
               style={{ fontFamily: 'inherit' }}
             />
           </form>
@@ -901,7 +901,7 @@ export function ClubExplorePage() {
               <button
                 type="button"
                 onClick={handleResetFilters}
-                className="text-[13px] font-semibold text-charcoal-3 hover:text-ink"
+                className="tap-44 text-[13px] font-semibold text-charcoal-3 hover:text-ink"
               >
                 초기화
               </button>
@@ -973,7 +973,7 @@ export function ClubExplorePage() {
                       type="button"
                       onClick={() => handleToggleActiveDay(day)}
                       className={cn(
-                        'tap-pill grid aspect-square flex-1 place-items-center rounded-full border-[1.5px] text-[13px] font-bold',
+                        'tap-pill tap-44 max-md:before:-inset-x-1 grid aspect-square flex-1 place-items-center rounded-full border-[1.5px] text-[13px] font-bold',
                         on ? 'border-ink bg-ink text-white' : 'border-line bg-paper text-charcoal-2',
                       )}
                     >
@@ -1039,7 +1039,7 @@ function FavoriteLoginPrompt({ loginHref }: { loginHref: ReturnType<typeof toRou
   return (
     <div className="py-24 text-center">
       <p className="text-[14px] font-semibold text-charcoal-2">찜한 동아리를 보려면 로그인해 주세요.</p>
-      <Link href={loginHref} className="btn btn-primary btn-sm mt-4 inline-flex">
+      <Link href={loginHref} className="btn btn-primary btn-sm tap-44 mt-4 inline-flex">
         로그인하기
       </Link>
     </div>
@@ -1051,7 +1051,7 @@ function FavoriteEmptyState({ onBrowse }: { onBrowse: () => void }) {
     <div className="py-24 text-center">
       <p className="text-[14px] font-semibold text-charcoal-2">아직 찜한 동아리가 없어요.</p>
       <p className="mt-1.5 text-[13px] text-charcoal-3">관심 있는 동아리를 찜하고 쉽게 다시 찾아보세요.</p>
-      <button type="button" onClick={onBrowse} className="btn btn-secondary btn-sm mt-4">
+      <button type="button" onClick={onBrowse} className="btn btn-secondary btn-sm tap-44 mt-4">
         동아리 둘러보기
       </button>
     </div>
@@ -1099,7 +1099,7 @@ function FilterChip({ label, on, onClick }: { label: string; on: boolean; onClic
       type="button"
       onClick={onClick}
       className={cn(
-        'tap-pill inline-flex items-center gap-1.5 rounded-full border-[1.5px] px-3.5 py-2 text-[13px] font-semibold',
+        'tap-pill tap-44 inline-flex items-center gap-1.5 rounded-full border-[1.5px] px-3.5 py-2 text-[13px] font-semibold',
         on ? 'border-ink bg-ink text-white' : 'border-line bg-paper text-charcoal-2',
       )}
     >
@@ -1199,7 +1199,7 @@ function Pagination({ page, totalPages, onPage }: PaginationProps) {
         onClick={(event) => changePage(event, page - 1)}
         disabled={page <= 1}
         aria-label="이전 페이지"
-        className="btn btn-ghost btn-sm disabled:opacity-40 disabled:cursor-not-allowed"
+        className="btn btn-ghost btn-sm tap-44 disabled:opacity-40 disabled:cursor-not-allowed"
       >
         <Icon.arrowLeft />
       </button>
@@ -1214,7 +1214,7 @@ function Pagination({ page, totalPages, onPage }: PaginationProps) {
             type="button"
             onClick={(event) => changePage(event, entry)}
             aria-current={entry === page ? 'page' : undefined}
-            className={`w-9 h-9 rounded-[10px] text-[13.5px] font-semibold ${entry === page ? 'bg-ink text-white' : 'bg-transparent text-charcoal-2 hover:bg-graysoft'}`}
+            className={`tap-44 max-md:before:-inset-x-0.5 w-9 h-9 rounded-[10px] text-[13.5px] font-semibold ${entry === page ? 'bg-ink text-white' : 'bg-transparent text-charcoal-2 hover:bg-graysoft'}`}
           >
             {entry}
           </button>
@@ -1225,7 +1225,7 @@ function Pagination({ page, totalPages, onPage }: PaginationProps) {
         onClick={(event) => changePage(event, page + 1)}
         disabled={page >= totalPages}
         aria-label="다음 페이지"
-        className="btn btn-ghost btn-sm disabled:opacity-40 disabled:cursor-not-allowed"
+        className="btn btn-ghost btn-sm tap-44 disabled:opacity-40 disabled:cursor-not-allowed"
       >
         <Icon.arrowRight />
       </button>

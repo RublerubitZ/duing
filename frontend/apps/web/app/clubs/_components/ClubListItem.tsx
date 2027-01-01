@@ -110,7 +110,7 @@ export function ClubListItem({
             if (isFavoriteStateReady) onLikeToggle?.(club.id);
           }}
           className={cn(
-            'grid h-[30px] w-[30px] place-items-center rounded-full disabled:opacity-50',
+            'tap-44 grid h-[30px] w-[30px] place-items-center rounded-full disabled:opacity-50',
             liked ? 'text-coral' : 'text-charcoal-3',
           )}
         >

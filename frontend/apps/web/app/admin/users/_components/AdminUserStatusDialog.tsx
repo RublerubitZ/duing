@@ -4,6 +4,7 @@ import { useState } from 'react';
 
 import type { AdminUserDetail, UserStatus } from '@duing/types';
 
+import { useFormModalClose } from '@/app/_lib/useFormModalClose';
 import { ButtonSpinner } from '@/components/loading/Spinner';
 import {
   Dialog,
@@ -14,6 +15,8 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Ban, Undo2 } from 'lucide-react';
+
+import { CONFIRM_DIALOG_MOBILE_CLASS, useDoubleTapGuard } from '../../_lib/confirmDialogMobile';
 
 // 서버 검증은 Bean Validation 의 @Size(max = 200) 라 UTF-16 코드유닛으로 센다. textarea 의 maxLength 와
 // `str.length` 가 정확히 그 단위다 — 코드포인트/서체소로 세면 이모지 섞인 사유에서 서버만 400 을 낸다.
@@ -28,7 +31,14 @@ type Props = {
 };
 
 export function AdminUserStatusDialog({ detail, nextStatus, isPending, onConfirm, onCancel }: Props) {
+  const doubleTapGuard = useDoubleTapGuard();
   const [reason, setReason] = useState('');
+  const { requestClose, closeDialogs } = useFormModalClose({
+    isDirty: reason !== '',
+    isSaving: isPending,
+    onClose: onCancel,
+    isRadixDialog: true,
+  });
 
   const isSuspending = nextStatus === 'SUSPENDED';
   const reasonLabel = isSuspending ? '정지 사유' : '정지 해제 사유';
@@ -46,12 +56,10 @@ export function AdminUserStatusDialog({ detail, nextStatus, isPending, onConfirm
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open && !isPending) onCancel();
+        if (!open) requestClose();
       }}
     >
-      <DialogContent
-        busy={isPending}
-      >
+      <DialogContent {...doubleTapGuard} busy={isPending} className={CONFIRM_DIALOG_MOBILE_CLASS}>
         {/* 아이콘 뱃지 — 제목을 읽기 전에 무슨 성격의 확인인지 먼저 알린다(장식이라 aria-hidden). */}
         <div
           aria-hidden
@@ -83,7 +91,7 @@ export function AdminUserStatusDialog({ detail, nextStatus, isPending, onConfirm
         <div>
           <label
             htmlFor="status-reason"
-            className="mb-1.5 block text-[12.5px] font-semibold text-charcoal-2"
+            className="mb-1.5 block text-[12.5px] font-semibold text-charcoal-2 max-md:text-[13px]"
           >
             {reasonLabel}
           </label>
@@ -100,7 +108,7 @@ export function AdminUserStatusDialog({ detail, nextStatus, isPending, onConfirm
           />
           <div
             id="status-reason-hint"
-            className="mt-1 flex items-center justify-between gap-2 text-[11px] text-charcoal-3"
+            className="mt-1 flex items-center justify-between gap-2 text-[11px] text-charcoal-3 max-md:text-[13px]"
           >
             {/* 정지 사유는 로그인 시 당사자에게 그대로 보인다 — 내부용 문구를 쓰지 않도록 여기서 알린다.
                 해제 사유는 감사 로그에만 남는다(관리자 메모와는 별개의 저장소). */}
@@ -118,7 +126,7 @@ export function AdminUserStatusDialog({ detail, nextStatus, isPending, onConfirm
         </div>
 
         <DialogFooter>
-          <button type="button" onClick={onCancel} disabled={isPending} className="btn btn-ghost btn-sm">
+          <button type="button" onClick={requestClose} disabled={isPending} className="btn btn-ghost btn-sm">
             취소
           </button>
           <button
@@ -137,6 +145,7 @@ export function AdminUserStatusDialog({ detail, nextStatus, isPending, onConfirm
             {confirmLabel}
           </button>
         </DialogFooter>
+        {closeDialogs}
         <span role="status" className="sr-only">{isPending ? (isSuspending ? '계정 정지 중' : '정지 해제 중') : null}</span>
       </DialogContent>
     </Dialog>

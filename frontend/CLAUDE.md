@@ -50,7 +50,7 @@ PR 크기 관리를 위해 **페이지(또는 독립 기능) 1개 = 브랜치 1�
 - 백엔드 API 에 의존하면 해당 백엔드 PR 머지 후 작업 시작
 
 ### CI Checks
-`frontend-ci.yml` 이 PR 에서 자동 실행: lint / typecheck / build / test. 실패 시 머지 차단.
+`frontend-ci.yml` 이 PR 에서 자동 실행: lint / typecheck / build / test / 인증 초기 상태 E2E. 실패 시 머지 차단.
 
 ---
 

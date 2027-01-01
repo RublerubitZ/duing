@@ -1,6 +1,7 @@
 package com.duing.domain.fee;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.equalTo;
 
 import com.duing.common.IntegrationTestBase;
@@ -127,13 +128,17 @@ class BankTransactionSyncMatchTest extends IntegrationTestBase {
 
     /** NH 회비 계좌 + 자동매칭 사용 가능 설정을 갖춘 동아리를 만들고 저장된 Club 을 반환한다. */
     private Club saveEnabledClub(String clubName) {
+        return saveEnabledClub(clubName, Bank.NH);
+    }
+
+    private Club saveEnabledClub(String clubName, Bank bank) {
         Club club = clubRepository.save(ClubFixture.academic(clubName));
         Long clubId = club.getId();
         // Club.create 기본 상태는 PENDING_APPROVAL — 거래 동기화(총무 경로)는 운영 행위 게이트(Part C)로
         // ACTIVE 동아리만 허용되므로, 상태 차단 자체를 검증하는 테스트가 아닌 한 ACTIVE 로 둔다.
         jdbcTemplate.update("UPDATE club SET status = 'ACTIVE' WHERE id = ?", clubId);
         String encrypted = feeAccountCipher.encrypt("352-1234-5678-90", clubId);
-        feeAccountRepository.save(FeeAccount.create(clubId, Bank.NH, encrypted, "동아리회비"));
+        feeAccountRepository.save(FeeAccount.create(clubId, bank, encrypted, "동아리회비"));
         BankMatchingSetting setting = BankMatchingSetting.of(clubId);
         setting.activate();
         bankMatchingSettingRepository.save(setting);
@@ -145,7 +150,11 @@ class BankTransactionSyncMatchTest extends IntegrationTestBase {
     }
 
     private User joinAs(Club club, ClubMemberRole role) {
-        User user = userRepository.save(UserFixture.unique());
+        return joinAs(club, role, UserFixture.unique());
+    }
+
+    private User joinAs(Club club, ClubMemberRole role, User newUser) {
+        User user = userRepository.save(newUser);
         clubMemberRepository.save(ClubMember.of(club, user, role));
         return user;
     }
@@ -297,6 +306,42 @@ class BankTransactionSyncMatchTest extends IntegrationTestBase {
                 "SELECT COUNT(*) FROM payment p JOIN fee_bill b ON p.fee_bill_id = b.id WHERE b.club_id = ?",
                 Integer.class, clubId);
         assertThat(paymentCount).isZero();
+    }
+
+    @Test
+    @DisplayName("나간 부원과 입금자명이 같은 KB 입금은 자동 확정되지 않고 검토 큐에 남는다")
+    void syncLeavesKbDepositNamedAfterFormerMemberPending() {
+        Club club = saveEnabledClub("나간부원동아리", Bank.KB);
+        Long clubId = club.getId();
+        FeePolicy policy = savePolicy(clubId);
+        User leader = joinAs(club, ClubMemberRole.LEADER);
+        User left = joinAs(club, ClubMemberRole.MEMBER, UserFixture.withName("김철수"));
+        User current = joinAs(club, ClubMemberRole.MEMBER, UserFixture.withName("이영희"));
+        FeeBill leftBill = saveBill(clubId, policy.getId(), left.getId(), 10000L, "2026-07");
+        FeeBill currentBill = saveBill(clubId, policy.getId(), current.getId(), 10000L, "2026-07");
+        clubMemberRepository.delete(clubMemberRepository.findByClubIdAndUserId(clubId, left.getId()).orElseThrow());
+
+        // 현재 부원 이름의 입금은 같은 동기화에서 자동 확정된다 — 나간 부원 쪽만 남는 이유가 이름임을 가른다.
+        LocalDateTime now = LocalDateTime.now();
+        stubBankApiClient.transactionsToReturn = List.of(
+                deposit(now.minusDays(1), 10000L, "김철수"),
+                deposit(now.minusDays(1), 10000L, "이영희"));
+
+        syncAs(tokenOf(leader), clubId)
+                .then().statusCode(HttpStatus.OK.value())
+                .body("data.newlyStored", equalTo(2))
+                .body("data.autoMatched", equalTo(1))
+                .body("data.pendingReview", equalTo(1));
+
+        assertThat(feeBillRepository.findById(leftBill.getId()).orElseThrow().getStatus()).isEqualTo(FeeStatus.PENDING);
+        assertThat(feeBillRepository.findById(currentBill.getId()).orElseThrow().getStatus()).isEqualTo(FeeStatus.PAID);
+        RestAssured.given()
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenOf(leader))
+                .when().get("/api/v1/leader/clubs/" + clubId + "/bank-transactions?status=PENDING")
+                .then().statusCode(HttpStatus.OK.value())
+                .body("data.content.counterparty", contains("김철수"))
+                .body("data.content[0].candidates.feeBillId", contains(leftBill.getId().intValue()))
+                .body("data.content[0].candidates.formerMemberName", contains("김철수"));
     }
 
     @Test
