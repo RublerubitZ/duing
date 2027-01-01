@@ -24,6 +24,7 @@ import com.duing.domain.notification.entity.Notification;
 import com.duing.domain.notification.entity.NotificationType;
 import com.duing.domain.notification.repository.NotificationRepository;
 import com.duing.domain.notification.service.NotificationService;
+import com.duing.domain.notification.service.dto.query.CreateNotificationsResult;
 import com.duing.domain.recruitment.entity.Recruitment;
 import com.duing.domain.recruitment.entity.RecruitmentClosedVia;
 import com.duing.domain.recruitment.repository.RecruitmentRepository;
@@ -36,6 +37,7 @@ import com.duing.global.jobrun.MonitoredJob;
 import com.duing.global.jobrun.entity.ScheduledJobRun;
 import com.duing.global.jobrun.repository.ScheduledJobRunRepository;
 import com.duing.global.time.TimeMapper;
+import jakarta.persistence.EntityManagerFactory;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
@@ -43,6 +45,8 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -71,6 +75,7 @@ class ApplicationPendingReminderJobTest extends IntegrationTestBase {
     @Autowired private JobRunRecorder jobRunRecorder;
     @Autowired private ScheduledJobRunRepository scheduledJobRunRepository;
     @Autowired private NotificationService notificationService;
+    @Autowired private EntityManagerFactory entityManagerFactory;
 
     private final AtomicLong sequence = new AtomicLong(System.nanoTime());
 
@@ -173,6 +178,36 @@ class ApplicationPendingReminderJobTest extends IntegrationTestBase {
         assertThat(((Number) reminder.getPayload().get("pendingCount")).longValue()).isEqualTo(2L);
         assertThat(remindersOf(staff.officer())).hasSize(1);
         assertThat(remindersOf(staff.member())).isEmpty();
+    }
+
+    @Test
+    @DisplayName("미처리 모집이 여러 동아리에 있으면 각 운영진은 자기 동아리 모집의 리마인더만 받고, 알림은 한 문장으로 저장한다")
+    void remindsEachClubOfficersInOneStatement() {
+        Staff firstStaff = saveClubWithStaff();
+        Staff secondStaff = saveClubWithStaff();
+        Recruitment firstRecruitment = saveOngoingRecruitment(firstStaff.club());
+        Recruitment secondRecruitment = saveOngoingRecruitment(secondStaff.club());
+        saveSubmittedApplicationDaysAgo(firstRecruitment, 10);
+        saveSubmittedApplicationDaysAgo(secondRecruitment, 10);
+        Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+        statistics.setStatisticsEnabled(true);
+        statistics.clear();
+
+        job.run();
+        long statementCount = statistics.getPrepareStatementCount();
+        statistics.setStatisticsEnabled(false);
+
+        for (User firstOfficer : List.of(firstStaff.leader(), firstStaff.officer())) {
+            assertThat(remindersOf(firstOfficer)).extracting(Notification::getBody)
+                    .containsExactly(firstRecruitment.getTitle() + " · 지원자가 결과를 기다리고 있어요");
+        }
+        for (User secondOfficer : List.of(secondStaff.leader(), secondStaff.officer())) {
+            assertThat(remindersOf(secondOfficer)).extracting(Notification::getBody)
+                    .containsExactly(secondRecruitment.getTitle() + " · 지원자가 결과를 기다리고 있어요");
+        }
+        assertThat(allReminders()).hasSize(4);
+        // 후보 조회 1 + 운영진 조회 1 + 묶음 INSERT 1 + 잡 실행 기록 1.
+        assertThat(statementCount).isEqualTo(4);
     }
 
     @Test
@@ -289,13 +324,13 @@ class ApplicationPendingReminderJobTest extends IntegrationTestBase {
     }
 
     @Test
-    @DisplayName("알림 생성이 실패하면 일부 실패와 실패 수를 기록한다")
+    @DisplayName("알림 일부를 저장하지 못하면 일부 실패와 새로 만든 수·실패 수를 기록한다")
     void recordsPartialWhenNotificationCreationFails() {
         Staff staff = saveClubWithStaff();
         Recruitment recruitment = saveOngoingRecruitment(staff.club());
         saveSubmittedApplicationDaysAgo(recruitment, 10);
         NotificationService failingNotificationService = mock(NotificationService.class);
-        when(failingNotificationService.createIfAbsent(any())).thenThrow(new IllegalStateException("주입된 알림 실패"));
+        when(failingNotificationService.createAllIfAbsent(any())).thenReturn(new CreateNotificationsResult(1, 2));
         ApplicationPendingReminderJob failingJob = new ApplicationPendingReminderJob(
                 applicationRepository, clubMemberRepository, failingNotificationService, clock, jobRunRecorder);
 
@@ -303,8 +338,8 @@ class ApplicationPendingReminderJobTest extends IntegrationTestBase {
 
         ScheduledJobRun run = reminderRun();
         assertThat(run.getLastOutcome()).isEqualTo(JobRunOutcome.PARTIAL);
-        assertThat(run.getLastResultCount()).isZero();
-        assertThat(run.getLastFailedCount()).isPositive();
+        assertThat(run.getLastResultCount()).isEqualTo(1);
+        assertThat(run.getLastFailedCount()).isEqualTo(2);
     }
 
     @Test

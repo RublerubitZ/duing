@@ -1,7 +1,8 @@
 package com.duing.domain.fee.job;
 
 import com.duing.domain.fee.repository.FeeBillRepository;
-import com.duing.domain.notification.event.FeeBillOverdueEvent;
+import com.duing.domain.notification.event.FeeBillsOverdueEvent;
+import com.duing.domain.notification.event.FeeBillsOverdueEvent.OverdueBill;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
@@ -41,10 +42,10 @@ public class OverdueBillJob {
         List<Long> ids = overdueBillRows.stream().map(overdueBillRow -> ((Number) overdueBillRow[0]).longValue()).toList();
         int transitioned = feeBillRepository.markOverdue(ids);
         log.info("OverdueBillJob: transitioned={}", transitioned);
-        for (Object[] overdueBillRow : overdueBillRows) {
-            eventPublisher.publishEvent(new FeeBillOverdueEvent(
-                    ((Number) overdueBillRow[0]).longValue(), ((Number) overdueBillRow[1]).longValue(),
-                    (String) overdueBillRow[2]));
-        }
+        eventPublisher.publishEvent(new FeeBillsOverdueEvent(overdueBillRows.stream()
+                .map(overdueBillRow -> new OverdueBill(
+                        ((Number) overdueBillRow[0]).longValue(), ((Number) overdueBillRow[1]).longValue(),
+                        (String) overdueBillRow[2]))
+                .toList()));
     }
 }

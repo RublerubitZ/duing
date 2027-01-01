@@ -21,9 +21,12 @@ import com.duing.domain.notification.entity.Notification;
 import com.duing.domain.notification.entity.NotificationType;
 import com.duing.domain.notification.repository.NotificationRepository;
 import com.duing.domain.user.repository.UserRepository;
+import jakarta.persistence.EntityManagerFactory;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -58,6 +61,9 @@ class FeeBillDueSoonReminderJobTest extends IntegrationTestBase {
 
     @Autowired
     private Clock clock;
+
+    @Autowired
+    private EntityManagerFactory entityManagerFactory;
 
     private Long clubId;
     private Long policyId;
@@ -124,6 +130,26 @@ class FeeBillDueSoonReminderJobTest extends IntegrationTestBase {
                         "회비 마감이 3일 남았어요",
                         "회비 마감이 1일 남았어요",
                         "오늘 회비 마감이에요");
+    }
+
+    @Test
+    @DisplayName("대상 청구가 여러 건이어도 리마인더는 한 문장으로 저장한다 — 청구 수만큼 DB 를 오가지 않는다")
+    void savesRemindersInOneStatement() {
+        LocalDate today = LocalDate.now(clock);
+        for (int index = 0; index < 5; index++) {
+            saveBill(clubId, policyId, saveBillRecipient(), "2026-01", today, FeeStatus.PENDING);
+        }
+        Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+        statistics.setStatisticsEnabled(true);
+        statistics.clear();
+
+        job.run();
+        long statementCount = statistics.getPrepareStatementCount();
+        statistics.setStatisticsEnabled(false);
+
+        assertThat(dueSoonNotifications()).hasSize(5);
+        // 대상 조회 1 + 묶음 INSERT 1.
+        assertThat(statementCount).isEqualTo(2);
     }
 
     @Test

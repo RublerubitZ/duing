@@ -19,11 +19,14 @@ import com.duing.domain.user.entity.College;
 import com.duing.domain.user.entity.Grade;
 import com.duing.domain.user.entity.UserRole;
 import com.duing.domain.user.repository.UserRepository;
+import jakarta.persistence.EntityManagerFactory;
 import java.lang.reflect.Field;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -60,6 +63,9 @@ class DeadlineNotificationJobTest extends IntegrationTestBase {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private EntityManagerFactory entityManagerFactory;
 
     private final AtomicLong sequence = new AtomicLong(System.nanoTime());
 
@@ -111,6 +117,28 @@ class DeadlineNotificationJobTest extends IntegrationTestBase {
         job.run();
         long afterSecondRun = notificationRepository.count();
         assertThat(afterSecondRun).isEqualTo(afterFirstRun);
+    }
+
+    @Test
+    @DisplayName("찜한 유저가 여러 명이어도 알림은 한 문장으로 저장한다 — 사람 수만큼 DB 를 오가지 않는다")
+    void savesNotificationsInOneStatement() throws Exception {
+        LocalDate today = LocalDate.now(clock);
+        Club club = saveActiveClub("문장수동아리");
+        for (int index = 0; index < 5; index++) {
+            saveFavorite(saveStudent("문장수찜"), club);
+        }
+        saveOpenRecruitment(club, "문장수모집", today.minusDays(5), today.plusDays(3));
+        Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+        statistics.setStatisticsEnabled(true);
+        statistics.clear();
+
+        job.run();
+        long statementCount = statistics.getPrepareStatementCount();
+        statistics.setStatisticsEnabled(false);
+
+        assertThat(notificationRepository.count()).isEqualTo(5);
+        // 후보 조회 1 + 모집의 찜한 유저 조회 1 + 묶음 INSERT 1.
+        assertThat(statementCount).isEqualTo(3);
     }
 
     @Test

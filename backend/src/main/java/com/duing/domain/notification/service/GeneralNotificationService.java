@@ -10,12 +10,15 @@ import com.duing.domain.notification.controller.dto.response.NotificationRespons
 import com.duing.domain.notification.entity.Notification;
 import com.duing.domain.notification.repository.NotificationRepository;
 import com.duing.domain.notification.service.dto.command.CreateNotificationCommand;
+import com.duing.domain.notification.service.dto.query.CreateNotificationsResult;
 import com.duing.domain.notification.service.dto.query.NotificationQuery;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -28,6 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 @Transactional(readOnly = true)
 public class GeneralNotificationService implements NotificationService {
 
@@ -36,6 +40,13 @@ public class GeneralNotificationService implements NotificationService {
     // 그런 페이지는 결정론적으로 빈 목록을 반환한다(잘못된 슬라이스 대신). 이 상한은 대량 조회로 인한
     // 메모리 부하도 함께 막는다. 정상 사용자의 알림 수는 이 값보다 훨씬 적어 실제로 이 경계에 닿지 않는다.
     private static final int MAX_MERGE_FETCH = 5000;
+
+    // 알림 묶음 저장의 한 문장 크기. 한 건이 거부되면 그 묶음을 한 건씩 다시 넣으므로 작을수록 좋지만, 100 은 DB 왕복이 늘어
+    // 3배 느렸고 2000 은 14% 빠를 뿐이었다(2만 2천 건·왕복 약 3ms 실측).
+    private static final int BULK_INSERT_SIZE = 500;
+
+    // payload 가 엔티티 경로(Hibernate 기본 JSON 직렬화)와 같은 값으로 저장되게 같은 설정을 쓴다.
+    private static final ObjectMapper COMMAND_JSON = new ObjectMapper().findAndRegisterModules();
 
     private final NotificationRepository notificationRepository;
     private final NoticeBroadcastRepository broadcastRepository;
@@ -63,6 +74,40 @@ public class GeneralNotificationService implements NotificationService {
         } catch (DataIntegrityViolationException collision) {
             return false;
         }
+    }
+
+    // 여기서는 트랜잭션을 열지 않는다 — 묶음마다 리포지토리(REQUIRES_NEW)가 열고 커밋해야 커밋 실패까지 아래 try 안에서 끝나고(#1128),
+    // 원래 요청의 연결이 아직 잡혀 있는 AFTER_COMMIT 에서 불러도 연결을 한 번에 한 개만 더 쓴다.
+    @Override
+    @Transactional(propagation = Propagation.SUPPORTS)
+    public CreateNotificationsResult createAllIfAbsent(List<CreateNotificationCommand> commands) {
+        // 사용자 순으로 맞춰 같은 알림을 동시에 넣는 두 묶음이 서로를 기다리는 일을 줄인다(교착으로 끊긴 묶음은 아래에서 한 건씩 다시
+        // 넣는다). 안정 정렬이라 한 사람의 알림 순서는 그대로다.
+        List<CreateNotificationCommand> ordered = commands.stream()
+                .sorted(Comparator.comparing(CreateNotificationCommand::userId, Comparator.nullsLast(Comparator.naturalOrder())))
+                .toList();
+        int created = 0;
+        int failed = 0;
+        for (int from = 0; from < ordered.size(); from += BULK_INSERT_SIZE) {
+            List<CreateNotificationCommand> batch =
+                    ordered.subList(from, Math.min(from + BULK_INSERT_SIZE, ordered.size()));
+            try {
+                created += notificationRepository.bulkInsertIfAbsent(COMMAND_JSON.writeValueAsString(batch));
+            } catch (Exception batchFailure) {
+                // 한 건의 길이 초과나 잠깐의 연결 끊김이 묶음 전체의 알림을 없애지 않게, 한 건씩 저장하던 때의 격리로 되돌아간다.
+                log.warn("알림 묶음 저장 실패 — 한 건씩 다시 저장: size={}", batch.size(), batchFailure);
+                for (CreateNotificationCommand command : batch) {
+                    try {
+                        created += notificationRepository.bulkInsertIfAbsent(
+                                COMMAND_JSON.writeValueAsString(List.of(command)));
+                    } catch (Exception failure) {
+                        failed++;
+                        log.warn("알림 저장 실패: userId={}, dedupKey={}", command.userId(), command.dedupKey(), failure);
+                    }
+                }
+            }
+        }
+        return new CreateNotificationsResult(created, failed);
     }
 
     @Override
