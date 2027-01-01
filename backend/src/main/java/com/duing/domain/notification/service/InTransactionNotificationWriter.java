@@ -34,7 +34,7 @@ public class InTransactionNotificationWriter {
     private static final String INSERT_IF_ABSENT = """
             INSERT INTO notification (user_id, type, title, body, link_url, payload, dedup_key, created_at)
             SELECT command."userId", command.type, command.title, command.body, command."linkUrl",
-                   command.payload, command."dedupKey", clock_timestamp()
+                   COALESCE(command.payload, CAST('{}' AS jsonb)), command."dedupKey", clock_timestamp()
             FROM jsonb_to_recordset(CAST(? AS jsonb)) AS command(
                 "userId" bigint, type text, title text, body text, "linkUrl" text, payload jsonb, "dedupKey" text)
             ON CONFLICT (user_id, dedup_key) DO NOTHING
@@ -66,7 +66,9 @@ public class InTransactionNotificationWriter {
         try {
             insert(List.of(command));
         } catch (Exception failure) {
-            log.warn("알림 저장 실패: userId={}, dedupKey={}", command.userId(), command.dedupKey(), failure);
+            // 스택은 위 묶음 실패 경고에 한 번 남는다 — 전원이 거부되면 사람 수만큼 찍히지 않게 한다.
+            log.warn("알림 저장 실패: userId={}, dedupKey={}, cause={}",
+                    command.userId(), command.dedupKey(), failure.toString());
         }
     }
 
@@ -79,6 +81,7 @@ public class InTransactionNotificationWriter {
                 statement.executeUpdate();
             } catch (SQLException failure) {
                 connection.rollback(savepoint);
+                connection.releaseSavepoint(savepoint);
                 throw failure;
             }
             connection.releaseSavepoint(savepoint);
