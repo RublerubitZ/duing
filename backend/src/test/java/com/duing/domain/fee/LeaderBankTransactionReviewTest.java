@@ -100,7 +100,7 @@ class LeaderBankTransactionReviewTest extends IntegrationTestBase {
 
     private final AtomicInteger hashCounter = new AtomicInteger();
 
-    // 시한폭탄 금지 — 절대 회차 대신 상대 월을 쓴다. 두 회차 사이의 마감일 순서(이른 달 → 늦은 달)만 의미가 있다.
+    // 시한폭탄 금지 — 절대 회차 대신 상대 월을 쓴다. 두 회차 사이의 마감일 순서(이른 달 → 늦은 달)와, 둘 다 마감일이 아직 미래라는 것만 의미가 있다.
     private final String earlierPeriod = YearMonth.now().plusMonths(1).toString();
     private final String laterPeriod = YearMonth.now().plusMonths(2).toString();
 
@@ -585,8 +585,8 @@ class LeaderBankTransactionReviewTest extends IntegrationTestBase {
     @DisplayName("매칭취소 → 연결 payment VOID + 청구 상태 복귀(PENDING/OVERDUE) + 거래 PENDING 복귀")
     void unmatchVoidsPaymentAndResetsTransaction() {
         User member = joinMember(club);
-        // 마감일이 미래(2026-12)라 매칭취소 후 청구는 PENDING 으로 복귀해야 한다.
-        FeeBill bill = saveBill(clubId, policyId, member.getId(), DEPOSIT_AMOUNT, "2026-12");
+        // 마감일이 미래(다음 달)라 매칭취소 후 청구는 PENDING 으로 복귀해야 한다 — 고정 연월은 그 달이 지나면 OVERDUE 가 된다.
+        FeeBill bill = saveBill(clubId, policyId, member.getId(), DEPOSIT_AMOUNT, earlierPeriod);
         BankTransaction matched = saveMatchedDeposit(bill, MatchStatus.MANUAL_MATCHED);
 
         authed(leaderToken)
