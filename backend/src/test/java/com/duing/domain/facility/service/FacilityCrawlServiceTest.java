@@ -31,6 +31,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.InstantSource;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -423,6 +424,37 @@ class FacilityCrawlServiceTest {
 
         verify(client, times(1)).fetchReservationsOnDemand(anyInt(), eq(july));
         assertThat(backgroundRefreshes).isEmpty();
+    }
+
+    @Test
+    @DisplayName("뒤 갱신이 실패하면 쿨다운 30초 안의 조회는 학교에 다시 묻지 않고, 30초가 지난 조회가 다시 갱신한다")
+    void failedBackgroundRefreshRunsAgainAfterCooldown() {
+        AtomicReference<Instant> currentTime = new AtomicReference<>(clock.instant());
+        InstantSource movableTime = currentTime::get;
+        FacilityCrawlService movableClockService = new FacilityCrawlService(facilityRepository, snapshotRepository,
+                client, reservationParser, snapshotWriter, props(), movableTime.withZone(clock.getZone()),
+                backgroundRefreshes::add);
+        givenStoredSnapshot(FetchStatus.FAILED, LocalDateTime.now(clock).minusMinutes(20));
+        when(facilityRepository.findByArchivedAtIsNullOrderBySortOrderAsc())
+                .thenReturn(List.of(Facility.create(4, "공동연습실(1)", "2105", 0)));
+        when(client.fetchReservationsOnDemand(anyInt(), eq(july)))
+                .thenThrow(new FacilityFetchException("5xx"))
+                .thenReturn(objectMapper.createArrayNode());
+        when(reservationParser.parse(any(), eq(july))).thenReturn(EMPTY_PARSE);
+
+        movableClockService.serveStaleWhileRefreshing(july);
+        backgroundRefreshes.removeFirst().run();
+        verify(snapshotWriter).recordFailureMeta(eq(july), eq(CrawlSource.ON_DEMAND), any());
+
+        currentTime.set(clock.instant().plusSeconds(29));
+        movableClockService.serveStaleWhileRefreshing(july);
+        assertThat(backgroundRefreshes).isEmpty();
+
+        currentTime.set(clock.instant().plusSeconds(30));
+        movableClockService.serveStaleWhileRefreshing(july);
+        backgroundRefreshes.removeFirst().run();
+        verify(client, times(2)).fetchReservationsOnDemand(anyInt(), eq(july));
+        verify(snapshotWriter).recordSuccessfulMeta(eq(july), eq(FetchStatus.SUCCESS), any(), eq(CrawlSource.ON_DEMAND), any(), any());
     }
 
     @Test

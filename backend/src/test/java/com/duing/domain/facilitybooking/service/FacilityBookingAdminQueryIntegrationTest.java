@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.Mockito.never;
 
 import com.duing.common.IntegrationTestBase;
 import com.duing.common.TestcontainersConfiguration;
@@ -53,6 +54,8 @@ import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -153,7 +156,7 @@ class FacilityBookingAdminQueryIntegrationTest extends IntegrationTestBase {
      * PENDING 만든 뒤 도메인 전이 메서드로 목표 상태에 도달한다. APPROVED/CONFIRMED 는 EXCLUDE 제약이
      * 있으므로 호출부가 겹치지 않는 슬롯을 준다.
      */
-    private void saveInStatus(Fixture fixture, Long adminId, LocalDate date, int startHour, int endHour,
+    private Long saveInStatus(Fixture fixture, Long adminId, LocalDate date, int startHour, int endHour,
                               BookingStatus target, LocalDateTime decidedAt) {
         FacilityBooking booking = FacilityBooking.request(
                 fixture.facility().getId(), fixture.club().getId(), fixture.leader().getId(),
@@ -173,7 +176,7 @@ class FacilityBookingAdminQueryIntegrationTest extends IntegrationTestBase {
             case REJECTED -> booking.reject(adminId, "거절", decidedAt);
             default -> throw new IllegalArgumentException("지원하지 않는 상태: " + target);
         }
-        bookingRepository.save(booking);
+        return bookingRepository.save(booking).getId();
     }
 
     // ---------- tests ----------
@@ -666,5 +669,27 @@ class FacilityBookingAdminQueryIntegrationTest extends IntegrationTestBase {
         assertThat(detail.overlaps())
                 .extracting(OverlapContext::source, OverlapContext::organization)
                 .containsExactlyInAnyOrder(tuple("OWN", ownName), tuple("SCHOOL", "문화팀"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"SUCCESS, false", "PARTIAL, true", "FAILED, true"})
+    @DisplayName("지난달 이전 예약의 상세는 학교 수집을 기다리지 않고 저장본을 보여 주며, 경고는 수집 시각이 아니라 기록이 온전하지 않을 때만 띄운다")
+    void pastMonthDetailServesStoredRecordWithoutWaiting(FetchStatus fetchStatus, boolean expectedStale) throws Exception {
+        LocalDate pastDate = YearMonth.now(clock).minusMonths(1).atDay(10);
+        YearMonth pastMonth = YearMonth.from(pastDate);
+        LocalDateTime crawledAt = LocalDateTime.now(clock).minusDays(2).truncatedTo(ChronoUnit.MICROS);
+        facilityMonthSnapshotRepository.save(FacilityMonthSnapshot.create(
+                pastMonth, crawledAt, CrawlSource.SCHEDULER, fetchStatus, null));
+        given(facilityCrawlService.serveStaleWhileRefreshing(pastMonth)).willReturn(DataSource.STALE_CACHE);
+        Fixture fixture = fixture();
+        Long pastBooking = saveInStatus(fixture, saveUser("총동연").getId(), pastDate, 18, 19,
+                BookingStatus.APPROVED, crawledAt);
+
+        AdminBookingDetailResult detail = queryService.getDetail(pastBooking);
+
+        assertThat(detail.stale()).isEqualTo(expectedStale);
+        assertThat(detail.crawlBasisAt()).isEqualTo(crawledAt);
+        then(facilityCrawlService).should().serveStaleWhileRefreshing(pastMonth);
+        then(facilityCrawlService).should(never()).ensureFresh(any());
     }
 }

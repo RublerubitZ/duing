@@ -80,9 +80,10 @@ public class FacilityCrawlService {
     }
 
     /**
-     * 공개 조회용 — 저장본이 있으면 학교 응답을 기다리지 않고 바로 주게 한다. 낡았거나 마지막 수집이 실패·부분 실패면
+     * 공개 조회·기록 열람용 — 저장본이 있으면 학교 응답을 기다리지 않고 바로 주게 한다. 낡았거나 마지막 수집이 실패·부분 실패면
      * STALE_CACHE 로 알리고 {@link #ensureFresh} 를 뒤에서 돌린다(월별 락·쿨다운·동시 상한은 그쪽이 그대로 지킨다).
-     * 저장본이 아예 없으면 보여 줄 것이 없으므로 기다린다. 최신 값을 보고 판단하는 화면(관리자 예약 상세)은 ensureFresh 를 쓴다.
+     * 저장본이 아예 없으면 보여 줄 것이 없으므로 기다린다. 최신 값을 보고 승인을 판단하는 화면(관리자의 당월·익월 예약 상세)은
+     * ensureFresh 를 쓴다.
      */
     public DataSource serveStaleWhileRefreshing(YearMonth yearMonth) {
         Optional<FacilityMonthSnapshot> stored = snapshotRepository.findByYearMonth(yearMonth);
