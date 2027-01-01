@@ -21,6 +21,7 @@ import com.duing.domain.facility.repository.FacilityMonthSnapshotRepository;
 import com.duing.domain.facility.repository.FacilityRepository;
 import com.duing.domain.facility.repository.FacilityReservationRepository;
 import com.duing.domain.facilitybooking.entity.BookingStatus;
+import com.duing.domain.facilitybooking.entity.FacilityBooking;
 import com.duing.domain.facilitybooking.exception.FacilityBookingException;
 import com.duing.domain.facilitybooking.repository.FacilityBookingRepository;
 import com.duing.domain.facilitybooking.repository.FacilityBookingStatusHistoryRepository;
@@ -48,6 +49,7 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.YearMonth;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
@@ -149,6 +151,23 @@ class FacilityBookingMatchingSchedulerIntegrationTest extends IntegrationTestBas
                 FacilityBookingFixture.VALID_CONTACT_PHONE)).bookingId();
     }
 
+    /** 신청 가능 기간과 무관한 날짜(월 경계)의 승인 예약 — 신청 API 를 거치지 않고 승인 상태로 바로 저장한다. */
+    private FacilityBooking approvedBookingOn(Fixture fixture, LocalDate date, int startHour, int endHour) {
+        FacilityBooking booking = FacilityBooking.request(fixture.facility().getId(), fixture.club().getId(),
+                fixture.leader().getId(), date, LocalTime.of(startHour, 0), LocalTime.of(endHour, 0),
+                "정기 합주", null, FacilityBookingFixture.VALID_CONTACT_PHONE);
+        booking.approve(fixture.leader().getId(), null, LocalDateTime.now(clock));
+        return bookingRepository.save(booking);
+    }
+
+    /** 학교가 해당 동아리 이름으로 등록한 행 하나를 저장하고 schedule_seq 를 돌려준다. */
+    private Long saveClubRow(Fixture fixture, LocalDate date, int startHour, int endHour, LocalDateTime generation) {
+        return facilityReservationRepository.save(FacilityReservation.create(fixture.facility().getId(),
+                sequence.getAndIncrement(), YearMonth.from(date), date,
+                LocalTime.of(startHour, 0), LocalTime.of(endHour, 0), fixture.club().getName(), false, generation))
+                .getScheduleSeq();
+    }
+
     /**
      * 해당 월 스냅샷을 SUCCESS 로 기록한다. FacilityMonthSnapshot 의 실제 API 에 맞춘다 —
      * 최초 생성은 create(yearMonth, crawledAt, source, fetchStatus, lastError) 팩토리,
@@ -231,6 +250,68 @@ class FacilityBookingMatchingSchedulerIntegrationTest extends IntegrationTestBas
         int historyCount = historyRepository.findByBookingIdOrderByCreatedAtDesc(matched).size();
         scheduler.runMatchingCycle();
         assertThat(historyRepository.findByBookingIdOrderByCreatedAtDesc(matched)).hasSize(historyCount);
+    }
+
+    @Test
+    @DisplayName("당월·익월의 첫날과 마지막 날, 여러 칸, 한 시설의 두 후보까지 근거가 있는 승인 예약만 모두 확정하고 근거 행과 이력을 남긴다")
+    void confirmsEveryEvidencedBookingAcrossBothMonths() throws Exception {
+        YearMonth currentMonth = YearMonth.now(clock);
+        YearMonth nextMonth = currentMonth.plusMonths(1);
+        LocalDateTime generation = LocalDateTime.now().withNano(0);
+        Fixture fixture = fixture();
+        Fixture sameFacilityOtherClub = new Fixture(fixture.leader(), saveActiveClub("옆동아리"), fixture.facility());
+
+        // 확정 대상 — 월 경계 4일 + 여러 칸(세 행으로 나뉜 3시간) + 같은 시설·같은 날의 두 동아리
+        FacilityBooking monthFirstDay = approvedBookingOn(fixture, currentMonth.atDay(1), 9, 10);
+        Long monthFirstDaySeq = saveClubRow(fixture, currentMonth.atDay(1), 9, 10, generation);
+        FacilityBooking monthLastDay = approvedBookingOn(fixture, currentMonth.atEndOfMonth(), 9, 12);
+        Long monthLastDaySeq = saveClubRow(fixture, currentMonth.atEndOfMonth(), 9, 10, generation);
+        saveClubRow(fixture, currentMonth.atEndOfMonth(), 10, 11, generation);
+        saveClubRow(fixture, currentMonth.atEndOfMonth(), 11, 12, generation);
+        FacilityBooking nextMonthFirstDay = approvedBookingOn(fixture, nextMonth.atDay(1), 9, 11);
+        Long nextMonthFirstDaySeq = saveClubRow(fixture, nextMonth.atDay(1), 9, 11, generation);
+        FacilityBooking adjacentOtherClub = approvedBookingOn(sameFacilityOtherClub, nextMonth.atDay(1), 11, 13);
+        Long adjacentOtherClubSeq = saveClubRow(sameFacilityOtherClub, nextMonth.atDay(1), 11, 13, generation);
+        FacilityBooking nextMonthLastDay = approvedBookingOn(fixture, nextMonth.atEndOfMonth(), 9, 10);
+        Long nextMonthLastDaySeq = saveClubRow(fixture, nextMonth.atEndOfMonth(), 9, 10, generation);
+
+        // 확정 대상이 아닌 것 — 근거는 완전하지만 이미 충돌로 바뀐 예약·이미 확정된 예약·범위 밖(다다음 달) 예약
+        FacilityBooking conflicted = approvedBookingOn(fixture, nextMonth.atDay(2), 9, 10);
+        saveClubRow(fixture, nextMonth.atDay(2), 9, 10, generation);
+        adminService.markConflict(fixture.leader().getId(), conflicted.getId(), "학교 일정과 충돌");
+        FacilityBooking alreadyConfirmed = approvedBookingOn(fixture, nextMonth.atDay(3), 9, 10);
+        saveClubRow(fixture, nextMonth.atDay(3), 9, 10, generation);
+        adminService.confirmManually(fixture.leader().getId(), alreadyConfirmed.getId());
+        FacilityBooking monthAfterNext = approvedBookingOn(fixture, nextMonth.plusMonths(1).atDay(1), 9, 10);
+        saveClubRow(fixture, nextMonth.plusMonths(1).atDay(1), 9, 10, generation);
+        recordSuccessSnapshot(currentMonth, generation);
+        recordSuccessSnapshot(nextMonth, generation);
+        recordSuccessSnapshot(nextMonth.plusMonths(1), generation);
+
+        assertThat(scheduler.runMatchingCycle())
+                .isEqualTo(new FacilityBookingMatchingScheduler.MatchingCycleResult(5, 0, 0));
+
+        Map<FacilityBooking, Long> expectedEvidence = Map.of(monthFirstDay, monthFirstDaySeq,
+                monthLastDay, monthLastDaySeq, nextMonthFirstDay, nextMonthFirstDaySeq,
+                adjacentOtherClub, adjacentOtherClubSeq, nextMonthLastDay, nextMonthLastDaySeq);
+        expectedEvidence.forEach((booking, scheduleSeq) -> {
+            FacilityBooking confirmed = bookingRepository.findById(booking.getId()).orElseThrow();
+            assertThat(confirmed.getStatus()).isEqualTo(BookingStatus.CONFIRMED);
+            assertThat(confirmed.getMatchedScheduleSeq()).isEqualTo(scheduleSeq);
+            assertThat(confirmed.getCrawlBasisAt()).isEqualTo(generation);
+            assertThat(historyRepository.findByBookingIdOrderByCreatedAtDesc(booking.getId()))
+                    .singleElement().satisfies(history -> {
+                        assertThat(history.getNewStatus()).isEqualTo(BookingStatus.CONFIRMED);
+                        assertThat(history.getChangedById()).isNull();
+                        assertThat(history.getCrawlBasisAt()).isEqualTo(generation);
+                    });
+        });
+        assertThat(bookingRepository.findById(conflicted.getId()).orElseThrow().getStatus())
+                .isEqualTo(BookingStatus.CONFLICT);
+        assertThat(bookingRepository.findById(alreadyConfirmed.getId()).orElseThrow().getMatchedScheduleSeq())
+                .as("수동 확정된 예약은 자동 매칭이 다시 건드리지 않는다").isNull();
+        assertThat(bookingRepository.findById(monthAfterNext.getId()).orElseThrow().getStatus())
+                .isEqualTo(BookingStatus.APPROVED);
     }
 
     @Test

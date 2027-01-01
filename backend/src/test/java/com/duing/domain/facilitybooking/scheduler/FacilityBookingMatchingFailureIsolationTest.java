@@ -1,10 +1,15 @@
 package com.duing.domain.facilitybooking.scheduler;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 import com.duing.common.IntegrationTestBase;
@@ -47,6 +52,9 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.YearMonth;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -120,20 +128,31 @@ class FacilityBookingMatchingFailureIsolationTest extends IntegrationTestBase {
         return BookingWindowFixture.bookableDate();
     }
 
-    private Long approvedBookingWithMatchingRows(Fixture fixture, User admin, LocalDate date,
-            int startHour, int endHour, LocalDateTime generation) throws Exception {
+    private Long approvedBooking(Fixture fixture, User admin, LocalDate date, int startHour, int endHour) {
         Long bookingId = bookingService.create(new CreateFacilityBookingCommand(
                 fixture.club().getId(), fixture.leader().getId(), fixture.facility().getId(),
                 date, LocalTime.of(startHour, 0), LocalTime.of(endHour, 0), "정기 합주", null,
                 FacilityBookingFixture.VALID_CONTACT_PHONE)).bookingId();
         adminService.approve(admin.getId(), bookingId);
+        return bookingId;
+    }
+
+    private Long approvedBookingWithMatchingRows(Fixture fixture, User admin, LocalDate date,
+            int startHour, int endHour, LocalDateTime generation) {
+        Long bookingId = approvedBooking(fixture, admin, date, startHour, endHour);
+        saveMatchingRows(fixture, date, startHour, endHour, generation);
+        return bookingId;
+    }
+
+    /** 학교가 예약 동아리 이름으로 그 시간을 1시간 단위 행으로 등록한 상태 — 자동 확정의 증거 행이다. */
+    private void saveMatchingRows(Fixture fixture, LocalDate date, int startHour, int endHour,
+            LocalDateTime generation) {
         String clubName = clubRepository.findById(fixture.club().getId()).orElseThrow().getName();
         for (int hour = startHour; hour < endHour; hour++) {
             facilityReservationRepository.save(FacilityReservation.create(fixture.facility().getId(),
                     sequence.getAndIncrement(), YearMonth.from(date), date,
                     LocalTime.of(hour, 0), LocalTime.of(hour + 1, 0), clubName, false, generation));
         }
-        return bookingId;
     }
 
     /** 전 시설 성공 크롤 — 저장된 모든 시설이 이 세대의 성공 집합에 들어간다(세대 결박 판별 근거). */
@@ -217,5 +236,106 @@ class FacilityBookingMatchingFailureIsolationTest extends IntegrationTestBase {
         assertThat(run.getLastOutcome()).isEqualTo(JobRunOutcome.PARTIAL);
         assertThat(run.getLastResultCount()).isEqualTo(1);
         assertThat(run.getLastFailedCount()).as("주입 실패 1 + 스냅샷 없는 다른 달 1").isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("학교 데이터에 확정 근거가 없는 승인 예약은 시설을 잠그는 확정 검증까지 가지 않는다")
+    void skipsVerificationForBookingsWithoutEvidence() throws Exception {
+        User admin = saveUser("총동연");
+        LocalDate date = bookableDate();
+        LocalDateTime generation = LocalDateTime.now();
+
+        Fixture matchedFixture = fixture();
+        Long matched = approvedBookingWithMatchingRows(matchedFixture, admin, date, 18, 20, generation);
+        Long withoutRows = approvedBooking(fixture(), admin, date, 18, 20);
+        Fixture partiallyCoveredFixture = fixture();
+        Long partiallyCovered = approvedBooking(partiallyCoveredFixture, admin, date, 18, 20);
+        saveMatchingRows(partiallyCoveredFixture, date, 18, 19, generation);
+        Fixture otherDayFixture = fixture();
+        Long coveredOnOtherDay = approvedBooking(otherDayFixture, admin, date, 18, 20);
+        LocalDate otherDay = date.getDayOfMonth() == 1 ? date.plusDays(1) : date.minusDays(1);
+        saveMatchingRows(otherDayFixture, otherDay, 18, 20, generation);
+        recordSuccessSnapshot(YearMonth.from(date), generation);
+
+        MatchingCycleResult cycleResult = scheduler.runMatchingCycle();
+
+        assertThat(cycleResult.confirmedCount()).isEqualTo(1);
+        assertThat(cycleResult.failedCount()).isZero();
+        assertThat(bookingRepository.findById(matched).orElseThrow().getStatus()).isEqualTo(BookingStatus.CONFIRMED);
+        for (Long unmatched : List.of(withoutRows, partiallyCovered, coveredOnOtherDay)) {
+            verify(matchingService, never()).verifyAndConfirm(eq(unmatched), anyString(), anySet(), anySet());
+            assertThat(bookingRepository.findById(unmatched).orElseThrow().getStatus())
+                    .isEqualTo(BookingStatus.APPROVED);
+        }
+    }
+
+    @Test
+    @DisplayName("거르는 판정이 한 건에서 실패해도 그 건만 실패로 세고 나머지 예약은 확정된다")
+    void isolatesPrefilterFailurePerBooking() throws Exception {
+        User admin = saveUser("총동연");
+        LocalDate date = bookableDate();
+        LocalDateTime generation = LocalDateTime.now();
+        Long failingBooking = approvedBookingWithMatchingRows(fixture(), admin, date, 9, 10, generation);
+        Long healthyBooking = approvedBookingWithMatchingRows(fixture(), admin, date, 18, 20, generation);
+        recordSuccessSnapshot(YearMonth.from(date), generation);
+        doThrow(new IllegalStateException("주입된 판정 실패")).when(matchingService)
+                .decide(argThat(booking -> booking != null && booking.getId().equals(failingBooking)),
+                        anyString(), anyList());
+
+        MatchingCycleResult cycleResult = scheduler.runMatchingCycle();
+
+        assertThat(cycleResult.confirmedCount()).isEqualTo(1);
+        assertThat(cycleResult.failedCount()).isEqualTo(1);
+        assertThat(bookingRepository.findById(healthyBooking).orElseThrow().getStatus())
+                .isEqualTo(BookingStatus.CONFIRMED);
+        assertThat(bookingRepository.findById(failingBooking).orElseThrow().getStatus())
+                .isEqualTo(BookingStatus.APPROVED);
+    }
+
+    @Test
+    @DisplayName("거른 뒤 확정 검증 전에 자료가 바뀌면 — 취소·근거 삭제는 확정하지 않고, 늦게 들어온 근거는 다음 실행이 확정한다")
+    void rechecksChangesMadeBetweenPrefilterAndVerification() throws Exception {
+        User admin = saveUser("총동연");
+        LocalDate date = bookableDate();
+        LocalDateTime generation = LocalDateTime.now();
+
+        Long cancelledMeanwhile = approvedBookingWithMatchingRows(fixture(), admin, date, 9, 10, generation);
+        Fixture evidenceRemovedFixture = fixture();
+        Long evidenceRemoved = approvedBookingWithMatchingRows(evidenceRemovedFixture, admin, date, 9, 10, generation);
+        Fixture lateEvidenceFixture = fixture();
+        Long lateEvidence = approvedBooking(lateEvidenceFixture, admin, date, 9, 10);
+        recordSuccessSnapshot(YearMonth.from(date), generation);
+
+        // 첫 확정 검증 직전에 다른 트랜잭션이 세 가지 변경을 커밋한다 — 어느 예약이 먼저 처리돼도 결과가 같다.
+        AtomicBoolean changed = new AtomicBoolean(false);
+        doAnswer(invocation -> {
+            if (changed.compareAndSet(false, true)) {
+                CompletableFuture.runAsync(() -> {
+                    adminService.cancel(admin.getId(), cancelledMeanwhile, "학교 측 사정으로 취소");
+                    facilityReservationRepository.deleteAll(facilityReservationRepository
+                            .findByFacilityIdAndYearMonth(evidenceRemovedFixture.facility().getId(), YearMonth.from(date)));
+                    saveMatchingRows(lateEvidenceFixture, date, 9, 10, generation);
+                }).join();
+            }
+            return invocation.callRealMethod();
+        }).when(matchingService).verifyAndConfirm(anyLong(), anyString(), anySet(), anySet());
+
+        MatchingCycleResult firstCycle = scheduler.runMatchingCycle();
+
+        assertThat(changed).isTrue();
+        assertThat(firstCycle.confirmedCount()).isZero();
+        assertThat(firstCycle.failedCount()).isZero();
+        assertThat(bookingRepository.findById(cancelledMeanwhile).orElseThrow().getStatus())
+                .isEqualTo(BookingStatus.CANCELLED);
+        assertThat(bookingRepository.findById(evidenceRemoved).orElseThrow().getStatus())
+                .isEqualTo(BookingStatus.APPROVED);
+        assertThat(bookingRepository.findById(lateEvidence).orElseThrow().getStatus())
+                .isEqualTo(BookingStatus.APPROVED);
+
+        MatchingCycleResult secondCycle = scheduler.runMatchingCycle();
+
+        assertThat(secondCycle.confirmedCount()).isEqualTo(1);
+        assertThat(bookingRepository.findById(lateEvidence).orElseThrow().getStatus())
+                .isEqualTo(BookingStatus.CONFIRMED);
     }
 }
