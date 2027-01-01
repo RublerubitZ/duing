@@ -1,8 +1,10 @@
 package com.duing.domain.clubmember.controller;
 
 import com.duing.domain.clubmember.api.ClubMemberApi;
+import com.duing.domain.clubmember.controller.dto.request.BulkUpdateClubMembersRequest;
 import com.duing.domain.clubmember.controller.dto.request.UpdateMemberGenerationRequest;
 import com.duing.domain.clubmember.controller.dto.request.UpdateMemberRoleRequest;
+import com.duing.domain.clubmember.controller.dto.response.BulkUpdateClubMembersResponse;
 import com.duing.domain.clubmember.controller.dto.response.ClubMemberExportResponse;
 import com.duing.domain.clubmember.controller.dto.response.ClubMemberResponse;
 import com.duing.domain.clubmember.controller.dto.response.MemberPhoneResponse;
@@ -97,6 +99,18 @@ public class ClubMemberController implements ClubMemberApi {
         clubMemberCommandService.updateGeneration(
                 updateMemberGenerationRequest.toCommand(clubId, memberId, currentUser.id()));
         return ResponseEntity.noContent().build();
+    }
+
+    @Override
+    public ResponseEntity<ApiResponse<BulkUpdateClubMembersResponse>> bulkUpdateMembers(
+            @PathVariable Long clubId,
+            @Valid @RequestBody BulkUpdateClubMembersRequest bulkUpdateClubMembersRequest,
+            @AuthenticationPrincipal UserPrincipal currentUser
+    ) {
+        BulkUpdateClubMembersResponse response = BulkUpdateClubMembersResponse.from(
+                clubMemberCommandService.bulkUpdate(
+                        bulkUpdateClubMembersRequest.toCommand(clubId, currentUser.id())));
+        return ResponseEntity.ok(ApiResponse.success(response));
     }
 
     @Override

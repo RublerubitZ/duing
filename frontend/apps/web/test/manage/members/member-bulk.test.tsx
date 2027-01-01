@@ -5,10 +5,11 @@ import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { setupServer } from 'msw/node';
 import { http, HttpResponse } from 'msw';
-import type { ClubMember } from '@duing/types';
+import type { BulkUpdateClubMembersPayload, ClubMember } from '@duing/types';
 import { createApiClient } from '@duing/api';
 import { ApiClientProvider } from '@duing/hooks';
 
+import { bulkMemberUpdate } from '@/app/manage/clubs/[clubId]/members/_lib/bulkMemberUpdate';
 import { runBulkMemberAction } from '@/app/manage/clubs/[clubId]/members/_lib/runBulkMemberAction';
 import { MemberBulkToolbar } from '@/app/manage/clubs/[clubId]/members/_components/MemberBulkToolbar';
 
@@ -49,32 +50,64 @@ describe('runBulkMemberAction', () => {
   });
 });
 
+// ── bulkMemberUpdate: 일괄 API 결과 모으기 ─────────────────────────────
+describe('bulkMemberUpdate', () => {
+  const roster = (count: number) =>
+    Array.from({ length: count }, (_, index) => member({ memberId: index + 1, name: `부원${index + 1}` }));
+
+  it('500명까지는 한 번에 보내고, 넘으면 500명씩 나눠 보내 결과를 합친다', async () => {
+    const requestedSizes: number[] = [];
+    const send = async (memberIds: number[]) => {
+      requestedSizes.push(memberIds.length);
+      return { updated: memberIds.length, failures: [] };
+    };
+
+    expect(await bulkMemberUpdate(roster(500), send)).toEqual({ succeeded: 500, failed: [] });
+    expect(requestedSizes).toEqual([500]);
+
+    requestedSizes.length = 0;
+    expect(await bulkMemberUpdate(roster(602), send)).toEqual({ succeeded: 602, failed: [] });
+    expect(requestedSizes).toEqual([500, 102]);
+  });
+
+  it('나눠 보낸 요청 하나가 통째로 실패하면 그 요청의 부원만 같은 사유로 실패하고 나머지는 계속 보낸다', async () => {
+    const result = await bulkMemberUpdate(roster(501), async (memberIds) => {
+      if (memberIds.length === 500) throw new Error('인터넷 연결을 확인해주세요.');
+      return { updated: memberIds.length, failures: [] };
+    });
+
+    expect(result.succeeded).toBe(1);
+    expect(result.failed).toHaveLength(500);
+    expect(result.failed[0]).toEqual({ id: 1, name: '부원1', message: '인터넷 연결을 확인해주세요.' });
+  });
+
+  it('보낼 부원이 없으면 요청하지 않는다', async () => {
+    const send = vi.fn();
+    expect(await bulkMemberUpdate([], send)).toEqual({ succeeded: 0, failed: [] });
+    expect(send).not.toHaveBeenCalled();
+  });
+});
+
 // ── MemberBulkToolbar: 통합(MSW) ────────────────────────────────────────
 const CLUB_ID = 7;
 const BASE = 'http://localhost:8080/api/v1';
+const BULK_URL = `${BASE}/clubs/${CLUB_ID}/members/bulk`;
 
-let roleCalls: { memberId: number; role: unknown }[] = [];
-let generationCalls: { memberId: number; generation: unknown }[] = [];
-let removeCalls: number[] = [];
-let failingRoleIds: Set<number> = new Set();
+let bulkCalls: BulkUpdateClubMembersPayload[] = [];
+let failingIds: Set<number> = new Set();
 
 const server = setupServer(
-  http.patch(`${BASE}/clubs/${CLUB_ID}/members/:memberId/role`, async ({ request, params }) => {
-    const memberId = Number(params.memberId);
-    const body = (await request.json()) as { role: unknown };
-    roleCalls.push({ memberId, role: body.role });
-    if (failingRoleIds.has(memberId)) return new HttpResponse(null, { status: 500 });
-    return new HttpResponse(null, { status: 204 });
-  }),
-  http.patch(`${BASE}/clubs/${CLUB_ID}/members/:memberId/generation`, async ({ request, params }) => {
-    const memberId = Number(params.memberId);
-    const body = (await request.json()) as { generation: unknown };
-    generationCalls.push({ memberId, generation: body.generation });
-    return new HttpResponse(null, { status: 204 });
-  }),
-  http.delete(`${BASE}/clubs/${CLUB_ID}/members/:memberId`, ({ params }) => {
-    removeCalls.push(Number(params.memberId));
-    return new HttpResponse(null, { status: 204 });
+  http.patch<never, BulkUpdateClubMembersPayload>(BULK_URL, async ({ request }) => {
+    const payload = await request.json();
+    bulkCalls.push(payload);
+    const failures = payload.memberIds
+      .filter((memberId) => failingIds.has(memberId))
+      .map((memberId) => ({ memberId, reason: '동아리 멤버를 찾을 수 없습니다.' }));
+    return HttpResponse.json({
+      ok: true,
+      message: null,
+      data: { updated: payload.memberIds.length - failures.length, failures },
+    });
   }),
 );
 
@@ -83,10 +116,8 @@ const apiClient = createApiClient({ baseUrl: BASE });
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 afterEach(() => {
   server.resetHandlers();
-  roleCalls = [];
-  generationCalls = [];
-  removeCalls = [];
-  failingRoleIds = new Set();
+  bulkCalls = [];
+  failingIds = new Set();
   vi.restoreAllMocks();
 });
 afterAll(() => server.close());
@@ -140,7 +171,7 @@ function renderToolbar(props: Partial<Parameters<typeof MemberBulkToolbar>[0]> =
       <ApiClientProvider client={apiClient}>{node}</ApiClientProvider>
     </QueryClientProvider>
   );
-  const utils = render(
+  const toolbar = (overrides: typeof props) =>
     wrapper(
       <MemberBulkToolbar
         clubId={CLUB_ID}
@@ -149,11 +180,15 @@ function renderToolbar(props: Partial<Parameters<typeof MemberBulkToolbar>[0]> =
         useGeneration
         viewerRole="LEADER"
         onDone={onDone}
-        {...props}
+        {...overrides}
       />,
-    ),
-  );
-  return { ...utils, onDone };
+    );
+  const utils = render(toolbar(props));
+  return {
+    ...utils,
+    onDone,
+    rerenderToolbar: (overrides: typeof props) => utils.rerender(toolbar(overrides)),
+  };
 }
 
 describe('MemberBulkToolbar — 회장(LEADER) 스킵', () => {
@@ -163,12 +198,9 @@ describe('MemberBulkToolbar — 회장(LEADER) 스킵', () => {
 
     await user.click(screen.getByRole('button', { name: /임원 승급/ }));
 
-    await waitFor(() => expect(roleCalls.length).toBe(2));
-    // 회장(id 1)에게는 요청하지 않는다.
-    expect(roleCalls.map((call) => call.memberId).sort()).toEqual([2, 3]);
-    expect(roleCalls.every((call) => call.role === 'OFFICER')).toBe(true);
-
     const status = await screen.findByRole('status');
+    // 한 번만 요청하고, 회장(id 1)은 보내지 않는다.
+    expect(bulkCalls).toEqual([{ action: 'PROMOTE', memberIds: [2, 3] }]);
     expect(within(status).getByText(/2명 처리/)).toBeInTheDocument();
     expect(within(status).getByText(/김회장/)).toBeInTheDocument();
   });
@@ -183,13 +215,34 @@ describe('MemberBulkToolbar — 동일 역할 회원 제외(no-op 감사 방지)
 
     await user.click(screen.getByRole('button', { name: /임원 승급/ }));
 
-    await waitFor(() => expect(roleCalls.length).toBe(1));
-    // 이미 임원인 4번에게는 요청하지 않는다.
-    expect(roleCalls.map((call) => call.memberId)).toEqual([2]);
-
     const status = await screen.findByRole('status');
+    // 이미 임원인 4번은 보내지 않는다.
+    expect(bulkCalls).toEqual([{ action: 'PROMOTE', memberIds: [2] }]);
     expect(within(status).getByText(/1명 처리/)).toBeInTheDocument();
     expect(within(status).getByText(/이미 임원 1명은 제외했어요/)).toBeInTheDocument();
+  });
+
+  it('모두 이미 부원이면 강등 요청을 보내지 않고 제외한 인원만 알린다', async () => {
+    const user = userEvent.setup();
+    renderToolbar({ members: [M2, M3], selectedIds: new Set([2, 3]) });
+
+    await user.click(screen.getByRole('button', { name: /부원 강등/ }));
+
+    const status = await screen.findByRole('status');
+    expect(within(status).getByText(/0명 처리/)).toBeInTheDocument();
+    expect(within(status).getByText(/이미 부원 2명은 제외했어요/)).toBeInTheDocument();
+    expect(bulkCalls).toEqual([]);
+  });
+
+  it('임원을 강등하면 강등 작업으로 한 번에 보낸다', async () => {
+    const user = userEvent.setup();
+    const officer = member({ memberId: 4, name: '박임원', role: 'OFFICER' });
+    renderToolbar({ members: [officer, M2], selectedIds: new Set([4, 2]) });
+
+    await user.click(screen.getByRole('button', { name: /부원 강등/ }));
+
+    expect(await screen.findByText(/부원 강등 — 1명 처리/)).toBeInTheDocument();
+    expect(bulkCalls).toEqual([{ action: 'DEMOTE', memberIds: [4] }]);
   });
 });
 
@@ -212,9 +265,9 @@ describe('MemberBulkToolbar — OFFICER 뷰어', () => {
     await user.type(within(dialog).getByLabelText('기수'), '7');
     await user.click(within(dialog).getByRole('button', { name: '변경' }));
 
-    await waitFor(() => expect(generationCalls.length).toBe(3));
-    expect(generationCalls.map((call) => call.memberId).sort()).toEqual([1, 2, 3]);
-    expect(generationCalls.every((call) => call.generation === 7)).toBe(true);
+    await waitFor(() =>
+      expect(bulkCalls).toEqual([{ action: 'CHANGE_GENERATION', memberIds: [1, 2, 3], generation: 7 }]),
+    );
   });
 });
 
@@ -238,15 +291,14 @@ describe('MemberBulkToolbar — 기수 변경 조건부 노출', () => {
     await user.type(input, '0');
     await user.click(within(dialog).getByRole('button', { name: '변경' }));
     expect(within(dialog).getByText('기수는 1 이상의 정수여야 해요')).toBeInTheDocument();
-    expect(generationCalls.length).toBe(0);
+    expect(bulkCalls).toEqual([]);
 
     await user.clear(input);
     await user.type(input, '5');
     await user.click(within(dialog).getByRole('button', { name: '변경' }));
 
-    await waitFor(() => expect(generationCalls.length).toBe(2));
-    expect(generationCalls.every((call) => call.generation === 5)).toBe(true);
     expect(await screen.findByText(/기수 5기로 변경 — 2명 처리/)).toBeInTheDocument();
+    expect(bulkCalls).toEqual([{ action: 'CHANGE_GENERATION', memberIds: [2, 3], generation: 5 }]);
   });
 });
 
@@ -258,9 +310,9 @@ describe('MemberBulkToolbar — 기수 변경 전송 중 표기', () => {
       release = resolve;
     });
     server.use(
-      http.patch(`${BASE}/clubs/${CLUB_ID}/members/:memberId/generation`, async () => {
+      http.patch(BULK_URL, async () => {
         await gate;
-        return new HttpResponse(null, { status: 204 });
+        return HttpResponse.json({ ok: true, message: null, data: { updated: 1, failures: [] } });
       }),
     );
     renderToolbar({ members: [M2], selectedIds: new Set([2]) });
@@ -284,7 +336,7 @@ describe('MemberBulkToolbar — 탈퇴 확인 경유', () => {
     await user.click(screen.getByRole('button', { name: /^탈퇴/ }));
 
     // 아직 삭제 요청 없음.
-    expect(removeCalls.length).toBe(0);
+    expect(bulkCalls).toEqual([]);
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText(/탈퇴 처리할까요/)).toBeInTheDocument();
     // 회장 제외 → 부원 2명만 대상.
@@ -292,16 +344,15 @@ describe('MemberBulkToolbar — 탈퇴 확인 경유', () => {
 
     await user.click(within(dialog).getByRole('button', { name: '탈퇴' }));
 
-    await waitFor(() => expect(removeCalls.length).toBe(2));
-    expect(removeCalls.sort()).toEqual([2, 3]);
     expect(await screen.findByText(/탈퇴 처리 — 2명 처리/)).toBeInTheDocument();
+    expect(bulkCalls).toEqual([{ action: 'REMOVE', memberIds: [2, 3] }]);
   });
 });
 
 describe('MemberBulkToolbar — 부분 실패 요약', () => {
   it('일부 실패하면 처리/실패 수와 실패 대상 이름을 요약에 렌더한다', async () => {
     const user = userEvent.setup();
-    failingRoleIds = new Set([3]);
+    failingIds = new Set([3]);
     renderToolbar({ members: [M2, M3], selectedIds: new Set([2, 3]) });
 
     await user.click(screen.getByRole('button', { name: /임원 승급/ }));
@@ -309,7 +360,25 @@ describe('MemberBulkToolbar — 부분 실패 요약', () => {
     const status = await screen.findByRole('status');
     await waitFor(() => expect(within(status).getByText(/1명 처리/)).toBeInTheDocument());
     expect(within(status).getByText(/1명 실패/)).toBeInTheDocument();
-    // 실패 목록에 대상 이름이 보인다.
-    expect(within(status).getByText(/성춘향/)).toBeInTheDocument();
+    // 실패 목록에 대상 이름과 서버가 준 사유가 보인다.
+    expect(within(status).getByText('성춘향: 동아리 멤버를 찾을 수 없습니다.')).toBeInTheDocument();
+  });
+
+  it('요청이 통째로 실패하면 고른 부원 모두를 이름과 사유로 보이고, 새 명단에서 빠진 부원도 이름이 남는다', async () => {
+    const user = userEvent.setup();
+    server.use(http.patch(BULK_URL, () => HttpResponse.error()));
+    const { rerenderToolbar, onDone } = renderToolbar({ members: [M2, M3], selectedIds: new Set([2, 3]) });
+
+    await user.click(screen.getByRole('button', { name: /^탈퇴/ }));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '탈퇴' }));
+
+    const status = await screen.findByRole('status');
+    expect(within(status).getByText(/0명 처리/)).toBeInTheDocument();
+    expect(within(status).getByText(/2명 실패/)).toBeInTheDocument();
+    expect(onDone).toHaveBeenCalledTimes(1);
+
+    // 응답만 끊기고 서버는 처리했다 — 다시 받은 명단에 그 부원이 없다.
+    rerenderToolbar({ members: [M3], selectedIds: new Set() });
+    expect(within(status).getByText('이몽룡: 인터넷 연결을 확인해주세요.')).toBeInTheDocument();
   });
 });

@@ -40,6 +40,21 @@ export type UpdateMemberRolePayload = {
   role: 'OFFICER' | 'MEMBER';
 };
 
+// PATCH /clubs/{clubId}/members/bulk — 여러 부원에게 같은 작업을 한 번에(BE ClubMemberBulkAction 1:1). 한 번에 최대 500명.
+export type BulkUpdateClubMembersPayload = { memberIds: number[] } & (
+  | { action: 'PROMOTE' | 'DEMOTE' | 'REMOVE' }
+  | { action: 'CHANGE_GENERATION'; generation: number }
+);
+
+// 규칙에 걸린 부원만 failures 에 담기고 나머지는 처리된다. reason 은 서버 문구를 그대로 표시한다.
+export type BulkUpdateClubMembersResult = {
+  updated: number;
+  failures: {
+    memberId: number;
+    reason: string;
+  }[];
+};
+
 // 회장 이양 응답. formerLeader/newLeader 는 ClubMember 를 재사용하지만, BE 가 이양 응답에는
 // 회비 상태를 계산하지 않고 feeStatus 를 항상 'NONE' 으로 채운다(generation 은 실값).
 // ⚠️ 이 결과로 멤버 목록 캐시를 setQueryData 하지 말 것 — 회비 상태가 오염된다. invalidate 만 한다.

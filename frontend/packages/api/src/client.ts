@@ -99,6 +99,8 @@ import type {
   MySession,
   BulkUpdateApplicationStatusPayload,
   BulkUpdateApplicationStatusResult,
+  BulkUpdateClubMembersPayload,
+  BulkUpdateClubMembersResult,
   User,
   StatsSummary,
   StatsDailyPoint,
@@ -298,6 +300,11 @@ export type DuingApiClient = {
       payload: { generation: number | null },
     ): Promise<void>;
     removeMember(clubId: number, memberId: number): Promise<void>;
+    // 부원 일괄 승급·강등·기수 변경·탈퇴 — 일부만 실패해도 200 이고 실패한 부원과 사유가 담겨 온다. 한 번에 최대 500명.
+    bulkUpdateMembers(
+      clubId: number,
+      payload: BulkUpdateClubMembersPayload,
+    ): Promise<BulkUpdateClubMembersResult>;
     leaveClub(clubId: number): Promise<void>;
     transferLeader(clubId: number, memberId: number): Promise<TransferLeaderResult>;
     recruitmentsByClub(clubId: number): Promise<RecruitmentSummary[]>;
@@ -1044,6 +1051,10 @@ export function createApiClient(options: CreateApiClientOptions): DuingApiClient
         jsonVoid(http.patch(`clubs/${clubId}/members/${memberId}/generation`, { json: payload })),
       removeMember: (clubId, memberId) =>
         jsonVoid(http.delete(`clubs/${clubId}/members/${memberId}`)),
+      bulkUpdateMembers: (clubId, payload) =>
+        jsonOk<BulkUpdateClubMembersResult>(
+          http.patch(`clubs/${clubId}/members/bulk`, { json: payload }),
+        ),
       leaveClub: (clubId) =>
         jsonVoid(http.delete(`clubs/${clubId}/members/me`)),
       transferLeader: (clubId, memberId) =>

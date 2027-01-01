@@ -42,6 +42,7 @@ export {
   useUpdateMemberRoleMutation,
   useUpdateMemberGenerationMutation,
   useRemoveMemberMutation,
+  useBulkUpdateClubMembersMutation,
   useLeaveClubMutation,
   useTransferLeaderMutation,
 } from './clubs';

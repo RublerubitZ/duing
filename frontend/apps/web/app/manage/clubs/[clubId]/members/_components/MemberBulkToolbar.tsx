@@ -2,11 +2,7 @@
 
 import { useState } from 'react';
 import type { ClubMember, ClubMemberRole } from '@duing/types';
-import {
-  useRemoveMemberMutation,
-  useUpdateMemberGenerationMutation,
-  useUpdateMemberRoleMutation,
-} from '@duing/hooks';
+import { useBulkUpdateClubMembersMutation } from '@duing/hooks';
 import {
   Dialog,
   DialogContent,
@@ -19,7 +15,7 @@ import { ButtonSpinner } from '@/components/loading/Spinner';
 import { ConfirmDialog } from '@/app/_components/ConfirmDialog';
 import { clubMemberRoleLabel } from '@/app/_lib/clubMemberRoleLabel';
 import { memberPermissions } from '../_lib/memberPermissions';
-import { runBulkMemberAction, type BulkMemberFailure } from '../_lib/runBulkMemberAction';
+import { bulkMemberUpdate, type BulkMemberFailure } from '../_lib/bulkMemberUpdate';
 
 type ActionKey = 'promote' | 'demote' | 'generation' | 'remove';
 
@@ -29,7 +25,7 @@ type BulkSummary = {
   failed: BulkMemberFailure[];
   // 승급/강등/탈퇴에서 제외된 회장 행(기존 단건 정책과 동일 — 요약에 표기).
   skippedLeaders: ClubMember[];
-  // 이미 목표 역할이라 제외된 회원 — no-op PATCH 가 ROLE_CHANGED 감사 이력을 오염시키므로 보내지 않는다.
+  // 이미 목표 역할이라 제외된 회원 — no-op 변경이 ROLE_CHANGED 감사 이력을 오염시키므로 보내지 않는다.
   skippedSameRole?: ClubMember[];
   skippedSameRoleLabel?: string;
 };
@@ -56,9 +52,7 @@ export function MemberBulkToolbar({
   onDone,
 }: MemberBulkToolbarProps) {
   const permissions = memberPermissions(viewerRole, { useGeneration });
-  const updateRole = useUpdateMemberRoleMutation(clubId);
-  const updateGeneration = useUpdateMemberGenerationMutation(clubId);
-  const removeMember = useRemoveMemberMutation(clubId);
+  const { mutateAsync: bulkUpdate } = useBulkUpdateClubMembersMutation(clubId);
 
   const [running, setRunning] = useState<ActionKey | null>(null);
   const [summary, setSummary] = useState<BulkSummary | null>(null);
@@ -67,9 +61,8 @@ export function MemberBulkToolbar({
   const [generationValue, setGenerationValue] = useState('');
   const [generationError, setGenerationError] = useState<string | null>(null);
 
-  // 선택된 회원을 목록 순서대로 유지 — 순차 호출 순서가 화면 순서와 일치한다.
+  // 선택된 회원을 목록 순서대로 유지 — 결과의 실패 목록 순서가 화면 순서와 일치한다.
   const selectedMembers = members.filter((member) => selectedIds.has(member.memberId));
-  const nameFor = (id: number) => members.find((member) => member.memberId === id)?.name ?? `#${id}`;
 
   if (selectedMembers.length === 0 && summary === null) return null;
 
@@ -87,11 +80,8 @@ export function MemberBulkToolbar({
     const targets = actionable.filter((member) => member.role !== nextRole);
     const skippedSameRole = actionable.filter((member) => member.role === nextRole);
     setRunning(action);
-    const result = await runBulkMemberAction(
-      targets.map((member) => member.memberId),
-      async (id) => {
-        await updateRole.mutateAsync({ memberId: id, payload: { role: nextRole } });
-      },
+    const result = await bulkMemberUpdate(targets, (memberIds) =>
+      bulkUpdate({ action: action === 'promote' ? 'PROMOTE' : 'DEMOTE', memberIds }),
     );
     setRunning(null);
     setSummary({
@@ -117,11 +107,8 @@ export function MemberBulkToolbar({
   async function confirmRemove() {
     const { actionable, skippedLeaders } = partitionByLeader();
     setRunning('remove');
-    const result = await runBulkMemberAction(
-      actionable.map((member) => member.memberId),
-      async (id) => {
-        await removeMember.mutateAsync(id);
-      },
+    const result = await bulkMemberUpdate(actionable, (memberIds) =>
+      bulkUpdate({ action: 'REMOVE', memberIds }),
     );
     setRunning(null);
     setShowRemoveConfirm(false);
@@ -145,11 +132,8 @@ export function MemberBulkToolbar({
     const nextGeneration = Number(trimmed);
     setRunning('generation');
     // 기수 변경은 회장을 제외하지 않는다 — 선택된 전원에게 적용.
-    const result = await runBulkMemberAction(
-      selectedMembers.map((member) => member.memberId),
-      async (id) => {
-        await updateGeneration.mutateAsync({ memberId: id, payload: { generation: nextGeneration } });
-      },
+    const result = await bulkMemberUpdate(selectedMembers, (memberIds) =>
+      bulkUpdate({ action: 'CHANGE_GENERATION', memberIds, generation: nextGeneration }),
     );
     setRunning(null);
     setShowGenerationDialog(false);
@@ -204,7 +188,7 @@ export function MemberBulkToolbar({
               <ul className="list-disc pl-4 text-xs text-coral-deep">
                 {summary.failed.map((failure) => (
                   <li key={failure.id}>
-                    {nameFor(failure.id)}: {failure.message}
+                    {failure.name}: {failure.message}
                   </li>
                 ))}
               </ul>

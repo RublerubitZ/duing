@@ -1,7 +1,9 @@
 package com.duing.domain.clubmember.api;
 
+import com.duing.domain.clubmember.controller.dto.request.BulkUpdateClubMembersRequest;
 import com.duing.domain.clubmember.controller.dto.request.UpdateMemberGenerationRequest;
 import com.duing.domain.clubmember.controller.dto.request.UpdateMemberRoleRequest;
+import com.duing.domain.clubmember.controller.dto.response.BulkUpdateClubMembersResponse;
 import com.duing.domain.clubmember.controller.dto.response.ClubMemberExportResponse;
 import com.duing.domain.clubmember.controller.dto.response.ClubMemberResponse;
 import com.duing.domain.clubmember.controller.dto.response.MemberPhoneResponse;
@@ -91,6 +93,19 @@ public interface ClubMemberApi {
             @PathVariable Long clubId,
             @PathVariable Long memberId,
             @Valid @RequestBody UpdateMemberGenerationRequest updateMemberGenerationRequest,
+            @Parameter(hidden = true) @AuthenticationPrincipal UserPrincipal currentUser
+    );
+
+    @Operation(summary = "멤버 일괄 처리 (승급·강등·강퇴 LEADER, 기수 변경 LEADER/OFFICER)",
+            description = "N명(최대 500)에게 같은 작업을 한 번에 적용한다. action: PROMOTE(OFFICER 승급)·DEMOTE(MEMBER 강등)·"
+                    + "CHANGE_GENERATION(generation 필수)·REMOVE(강퇴). 부원마다의 규칙은 단건 API 와 같고, "
+                    + "규칙에 걸린 부원(회장·본인·이 동아리에 없는 memberId 등)만 failures 에 사유와 함께 담기며 나머지는 반영된다. "
+                    + "작업 권한이 없으면 아무도 처리하지 않고 403. 건별 결과를 돌려줘야 하므로 PATCH 204 규약 대신 200 + body 로 응답한다.")
+    @SecurityRequirement(name = "bearerAuth")
+    @PatchMapping("/clubs/{clubId}/members/bulk")
+    ResponseEntity<ApiResponse<BulkUpdateClubMembersResponse>> bulkUpdateMembers(
+            @PathVariable Long clubId,
+            @Valid @RequestBody BulkUpdateClubMembersRequest bulkUpdateClubMembersRequest,
             @Parameter(hidden = true) @AuthenticationPrincipal UserPrincipal currentUser
     );
 
