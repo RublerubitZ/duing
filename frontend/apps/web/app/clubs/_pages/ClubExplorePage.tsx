@@ -1072,7 +1072,11 @@ function NoMatchEmptyState({ missedKeyword }: { missedKeyword: string }) {
       {missedKeyword !== '' && isAiRecommendationEnabled() ? (
         <Link
           href={toRoute('/recommend')}
-          onClick={() => writeRecommendationWish(missedKeyword.slice(0, WISH_MAX_LENGTH))}
+          onClick={(event) => {
+            // 새 탭·새 창으로 열면 이 탭은 이동하지 않는다 — 나중에 이 탭에서 추천을 열 때 직접 적기 창이 저절로 뜨지 않게.
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            writeRecommendationWish(missedKeyword.slice(0, WISH_MAX_LENGTH));
+          }}
           className="btn btn-primary btn-sm mt-3 min-h-11"
         >
           AI로 찾아보기

@@ -76,6 +76,21 @@ describe('ClubExplorePage — AI 추천 링크', () => {
     expect(await screen.findByText(JSON.stringify(['가'.repeat(50), true]))).toBeInTheDocument();
   });
 
+  it.each(['metaKey', 'ctrlKey', 'shiftKey', 'altKey'])(
+    '새 탭·새 창으로 여는 누름(%s)은 이 탭의 직접 적기 칸을 채우지 않는다',
+    async (modifierKey) => {
+      renderExplore('q=없는동아리');
+      const [link] = await screen.findAllByRole('link', { name: 'AI로 찾아보기' });
+      if (link === undefined) throw new Error('링크가 없다');
+      link.addEventListener('click', (event) => event.preventDefault());
+      fireEvent.click(link, { [modifierKey]: true });
+      // 캐시에 쓴 값은 다음 박자에 화면에 온다.
+      await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+
+      expect(screen.getByText(JSON.stringify(['', false]))).toBeInTheDocument();
+    },
+  );
+
   it('찜한 것 중에 없는 검색에는 AI 링크를 띄우지 않는다', async () => {
     act(() => useAuthStore.setState({ status: 'authenticated' }));
     renderExplore('q=없는동아리&favorite=true');
