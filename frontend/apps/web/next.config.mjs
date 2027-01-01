@@ -162,8 +162,8 @@ const nextConfig = {
   images: {
     // /_next/image 최적화 결과의 Cache-Control 하한. 기본 60초라 최적화 이미지가 브라우저·CDN 에 남지 않아
     // 새로고침마다 재검증 왕복이 생기고(실측 x-vercel-cache MISS), 매번 최적화기를 탄다.
-    // next/image 원본은 public/ 정적 자산과 아래 remotePatterns 의 업로드 이미지(LCP 요소 2곳 — 홈 배너·
-    // 클럽 상세 커버)뿐이다. 나머지 업로드 이미지는 여전히 raw <img> 라 이 목록에 없어도 된다.
+    // 최적화 원본은 public/ 정적 자산과 아래 remotePatterns 의 업로드 이미지(홈 배너·클럽 상세 커버는 next/image,
+    // 동아리 활동 사진은 ResizedPhoto)뿐이다. 나머지 업로드 이미지는 여전히 raw <img> 라 이 목록에 없어도 된다.
     // 업로드 키가 UUID 라 덮어쓰기가 없어(교체 = 새 URL) 원격 원본에도 1년 하한이 안전하다 —
     // 아래 immutable 규칙과 같은 값.
     minimumCacheTTL: 31536000,

@@ -3,6 +3,8 @@
 import { cn } from '@/app/_lib/cn';
 import { useImageLoadFade } from '@/app/_lib/useImageLoadFade';
 
+import { ResizedPhoto } from './ResizedPhoto';
+
 type Props = {
   imageUrl: string;
   alt: string;
@@ -16,9 +18,9 @@ type Props = {
 export function HeroActivityImage({ imageUrl, alt }: Props) {
   const fade = useImageLoadFade();
   return (
-    // eslint-disable-next-line @next/next/no-img-element -- 외부 Storage URL. 대표 활동 카드 이미지.
-    <img
-      src={imageUrl}
+    <ResizedPhoto
+      photoUrl={imageUrl}
+      resizeWidth={1080}
       alt={alt}
       draggable={false}
       className={cn('absolute inset-0 h-full w-full object-cover', fade.className)}

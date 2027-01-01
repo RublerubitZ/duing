@@ -4,6 +4,9 @@ import { useState } from 'react';
 
 import type { ClubPhoto } from '@duing/types';
 
+import { ResizedPhoto } from '@/app/_components/ResizedPhoto';
+import { resizedPhotoUrl } from '@/app/_lib/resizedPhotoUrl';
+
 import { PhotoLightbox } from './PhotoLightbox';
 
 type Props = { photos: ClubPhoto[] };
@@ -43,9 +46,9 @@ export function ClubDetailPhotos({ photos }: Props) {
               }
               className="relative aspect-square overflow-hidden rounded-[14px] border border-line bg-sage-mist transition hover:opacity-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ink"
             >
-              {/* eslint-disable-next-line @next/next/no-img-element -- 외부 Storage URL. 활동 사진 썸네일. */}
-              <img
-                src={photo.storageKey}
+              <ResizedPhoto
+                photoUrl={photo.storageKey}
+                resizeWidth={640}
                 alt={photo.caption ?? ''}
                 className="h-full w-full object-cover"
               />
@@ -67,6 +70,7 @@ export function ClubDetailPhotos({ photos }: Props) {
         slides={photos.map((photo) => ({
           id: photo.id,
           imageUrl: photo.storageKey,
+          previewUrl: resizedPhotoUrl(photo.storageKey, 640),
           title: null,
           caption: photo.caption,
         }))}

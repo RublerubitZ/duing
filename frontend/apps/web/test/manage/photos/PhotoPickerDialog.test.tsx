@@ -29,6 +29,20 @@ describe('PhotoPickerDialog', () => {
     rerender(<PhotoPickerDialog open {...props} />);
     expect(screen.queryByText(/지원하지 않는 이미지 형식입니다/)).not.toBeInTheDocument();
   });
+  it('고를 사진은 원본 대신 줄인 사진으로 보여준다', () => {
+    const storageKey = 'https://files.duings.com/photos/a.jpg';
+    render(
+      <PhotoPickerDialog
+        open
+        photos={[{ ...makePhoto(10), storageKey, caption: '공연' }]}
+        usedPhotoIds={[]}
+        onPick={() => {}}
+        onUploadNew={() => {}}
+        onClose={() => {}}
+      />,
+    );
+    expect(screen.getByAltText('공연')).toHaveAttribute('src', `/_next/image?url=${encodeURIComponent(storageKey)}&w=640&q=75`);
+  });
   it('busy 면 다이얼로그를 전송 중(aria-busy)으로 표기한다', () => {
     render(
       <PhotoPickerDialog

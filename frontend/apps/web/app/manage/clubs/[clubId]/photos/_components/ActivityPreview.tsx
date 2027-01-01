@@ -1,6 +1,7 @@
 import type { ClubHeroActivity, ClubPhoto } from '@duing/types';
 import { cn } from '@/app/_lib/cn';
 import { HeroActivityCard } from '@/app/_components/HeroActivityCard';
+import { ResizedPhoto } from '@/app/_components/ResizedPhoto';
 
 const PREVIEW_GRID_MAX = 6;
 
@@ -77,9 +78,9 @@ export function ActivityPreviewGrid({ photos }: { photos: ClubPhoto[] }) {
             key={photo.id}
             className="relative aspect-square overflow-hidden rounded-md border border-line bg-sage-mist"
           >
-            {/* eslint-disable-next-line @next/next/no-img-element -- Storage URL 썸네일. 미리보기 전용. */}
-            <img
-              src={photo.storageKey}
+            <ResizedPhoto
+              photoUrl={photo.storageKey}
+              resizeWidth={640}
               alt={photo.caption ?? ''}
               draggable={false}
               className={cn('h-full w-full object-cover', showOverflow && 'brightness-50')}

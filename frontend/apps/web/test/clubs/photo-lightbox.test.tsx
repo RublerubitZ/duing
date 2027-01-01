@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ClubPhoto } from '@duing/types';
 
@@ -35,6 +35,15 @@ describe('PhotoLightbox', () => {
     render(<PhotoLightbox slides={makeSlides(3)} initialIndex={1} open onClose={vi.fn()} />);
     expect(counter()).toHaveTextContent('2 / 3');
     expect(screen.getByRole('img')).toHaveAttribute('src', 'https://cdn.test/photo-2.jpg');
+  });
+
+  it('원본이 내려오는 동안 목록에서 받은 줄인 사진을 뒤에 깔아 둔다 — 느린 망에서 빈 화면이 보이지 않게', () => {
+    const slides = makeSlides(1).map((slide) => ({ ...slide, previewUrl: '/_next/image?url=photo-1&w=640&q=75' }));
+    render(<PhotoLightbox slides={slides} initialIndex={0} open onClose={vi.fn()} />);
+
+    const photo = screen.getByRole('img');
+    expect(photo).toHaveAttribute('src', 'https://cdn.test/photo-1.jpg');
+    expect(photo.style.backgroundImage).toContain('/_next/image?url=photo-1&w=640&q=75');
   });
 
   it('open=false 면 카운터·이미지·버튼 모두 렌더하지 않는다', () => {
@@ -114,6 +123,21 @@ describe('ClubDetailPhotos', () => {
   it('사진이 없으면 아무것도 렌더하지 않는다', () => {
     const { container } = render(<ClubDetailPhotos photos={[]} />);
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it('타일은 줄인 사진으로, 크게 보기는 원본으로 받는다', async () => {
+    const user = userEvent.setup();
+    const storageKey = 'https://files.duings.com/photos/a.jpg';
+    const resizedUrl = `/_next/image?url=${encodeURIComponent(storageKey)}&w=640&q=75`;
+    const photos = makePhotos(1).map((photo) => ({ ...photo, storageKey }));
+    render(<ClubDetailPhotos photos={photos} />);
+    expect(screen.getByRole('img')).toHaveAttribute('src', resizedUrl);
+
+    await user.click(screen.getByRole('button', { name: '사진 1' }));
+
+    const largePhoto = within(screen.getByRole('dialog')).getByRole('img');
+    expect(largePhoto).toHaveAttribute('src', storageKey);
+    expect(largePhoto.style.backgroundImage).toContain(resizedUrl);
   });
 
   it('타일을 클릭하면 해당 사진으로 라이트박스가 열린다', async () => {
