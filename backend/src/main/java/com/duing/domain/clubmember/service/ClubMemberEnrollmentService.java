@@ -3,6 +3,7 @@ package com.duing.domain.clubmember.service;
 import com.duing.domain.club.entity.Club;
 import com.duing.domain.clubmember.entity.ClubMemberRole;
 import com.duing.domain.user.entity.User;
+import java.util.List;
 
 /**
  * 동아리 회원 등록(upgrade-or-insert)의 단일 소스.
@@ -27,4 +28,11 @@ public interface ClubMemberEnrollmentService {
      * 뒤따르는 쿼리도 커밋도 실패한다(#921). 재시도하면 기존 멤버십을 읽어 승급 경로로 흡수된다.
      */
     void enroll(Club club, User user, ClubMemberRole grantedRole, Integer generation);
+
+    /**
+     * {@link #enroll} 의 여러 명판(기수 없음) — 규칙은 같고(없으면 생성, 있으면 승급만) 문장 수가 사람 수와 무관하다.
+     * 부원 목록이 등록 시각 순이라 받은 순서대로 시각이 늘어나게 저장한다.
+     * 동시 등록 경합에 져도 예외가 아니다 — 먼저 들어온 멤버십을 그대로 두고 승급만 본다. 한 명의 경합이 묶음 전체를 되돌리지 않게 한다.
+     */
+    void enrollAll(Long clubId, List<Long> userIds, ClubMemberRole grantedRole);
 }

@@ -5,6 +5,7 @@ import com.duing.domain.user.entity.UserRole;
 import com.duing.domain.user.entity.UserStatus;
 import jakarta.persistence.LockModeType;
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
@@ -35,6 +36,11 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT u FROM User u WHERE u.id = :id")
     Optional<User> findByIdForUpdate(@Param("id") Long id);
+
+    /** {@link #findByIdForUpdate} 의 여러 명판 — 번호 순으로 잠가 교착을 막는다. 탈퇴한 사람은 결과에 없다. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT u FROM User u WHERE u.id IN :ids ORDER BY u.id ASC")
+    List<User> findAllByIdInForUpdate(@Param("ids") Collection<Long> ids);
 
     /**
      * 미가입 학번 로그인 시도를 학번 단위로 직렬화한다 — 실계정의 {@link #findByStudentIdForUpdate} 행 잠금과 같은

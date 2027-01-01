@@ -24,6 +24,14 @@ public interface InterviewScheduleRepository
             + "WHERE s.roundId = :roundId AND s.deletedAt IS NULL")
     void softDeleteByRoundId(@Param("roundId") Long roundId);
 
+    /** 결과 확정 정리용 — 넘긴 라운드 멤버들의 배정을 한 문장으로 지운다. 이 TX 도 schedule 을 로드하지 않는다. */
+    @Modifying
+    @Query("UPDATE InterviewSchedule s SET s.deletedAt = CURRENT_TIMESTAMP WHERE s.deletedAt IS NULL "
+            + "AND s.status = com.duing.domain.interview.entity.InterviewScheduleStatus.ASSIGNED "
+            + "AND EXISTS (SELECT 1 FROM InterviewRoundMember m WHERE m.id IN :memberIds "
+            + "AND m.roundId = s.roundId AND m.applicationId = s.applicationId)")
+    void softDeleteAssignedByRoundMemberIds(@Param("memberIds") Collection<Long> memberIds);
+
     Optional<InterviewSchedule> findByRoundIdAndApplicationIdAndStatus(Long roundId, Long applicationId,
                                                                         InterviewScheduleStatus status);
 

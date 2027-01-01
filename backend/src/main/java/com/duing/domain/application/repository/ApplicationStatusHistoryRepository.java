@@ -3,6 +3,7 @@ package com.duing.domain.application.repository;
 import com.duing.domain.application.entity.ApplicationStatusHistory;
 import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -16,4 +17,18 @@ public interface ApplicationStatusHistoryRepository
             + "ORDER BY h.createdAt DESC")
     List<ApplicationStatusHistory> findByApplicationIdOrderByCreatedAtDesc(
             @Param("applicationId") Long applicationId);
+
+    /**
+     * 일괄 전이의 이력을 한 문장으로 남긴다 — 번호를 DB 가 매기는 엔티티 저장은 건마다 INSERT 가 나간다. 두 배열은 같은 자리끼리 한 건이다.
+     * created_at 은 생략해 DB 기본값(NOW())을 쓴다(NotificationRepository#bulkInsertRecruitmentOpened 와 같은 규약).
+     */
+    @Modifying
+    @Query(value = """
+            INSERT INTO application_status_history (application_id, previous_status, new_status, changed_by)
+            SELECT changed.application_id, changed.previous_status, :newStatus, :changedBy
+            FROM unnest(CAST(:applicationIds AS bigint[]), CAST(:previousStatuses AS varchar[]))
+                     AS changed(application_id, previous_status)
+            """, nativeQuery = true)
+    void insertAll(@Param("applicationIds") Long[] applicationIds, @Param("previousStatuses") String[] previousStatuses,
+                   @Param("newStatus") String newStatus, @Param("changedBy") Long changedBy);
 }

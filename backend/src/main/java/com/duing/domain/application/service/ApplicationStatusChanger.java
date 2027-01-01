@@ -3,8 +3,15 @@ package com.duing.domain.application.service;
 import com.duing.domain.application.entity.Application;
 import com.duing.domain.application.entity.ApplicationStatus;
 import com.duing.domain.application.entity.ApplicationStatusHistory;
+import com.duing.domain.application.exception.ApplicationDomainException;
 import com.duing.domain.application.repository.ApplicationStatusHistoryRepository;
+import com.duing.domain.recruitment.entity.Recruitment;
+import com.duing.domain.recruitment.service.ClosedRecruitmentPolicy;
 import com.duing.domain.user.entity.User;
+import com.duing.global.exception.ApplicationException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.BiConsumer;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -35,5 +42,33 @@ public class ApplicationStatusChanger {
         application.transitionTo(newStatus, useInterview, recruitmentClosed);
         applicationStatusHistoryRepository.save(ApplicationStatusHistory.record(
                 application, previousStatus, newStatus, changedByResolver.get()));
+    }
+
+    /**
+     * 여러 건을 한꺼번에 바꾼다 — 전이 규칙은 {@link #change} 와 같은 {@code transitionTo} 이고 이력만 한 문장으로 남긴다.
+     * FSM 에 막힌 건은 {@code onBlocked} 로 알리고 건너뛴다. 바뀐 지원서만 받은 순서대로 돌려준다.
+     */
+    public List<Application> changeAll(List<Application> applications, ApplicationStatus newStatus, Long changedByUserId,
+                                       BiConsumer<Application, ApplicationException> onBlocked) {
+        List<Application> changedApplications = new ArrayList<>();
+        List<String> previousStatuses = new ArrayList<>();
+        for (Application application : applications) {
+            Recruitment recruitment = application.getRecruitment();
+            ApplicationStatus previousStatus = application.getStatus();
+            try {
+                application.transitionTo(newStatus, recruitment.isUseInterview(), ClosedRecruitmentPolicy.isClosed(recruitment));
+            } catch (ApplicationDomainException.InvalidStatusTransitionException blocked) {
+                onBlocked.accept(application, blocked);
+                continue;
+            }
+            changedApplications.add(application);
+            previousStatuses.add(previousStatus.name());
+        }
+        if (!changedApplications.isEmpty()) {
+            applicationStatusHistoryRepository.insertAll(
+                    changedApplications.stream().map(Application::getId).toArray(Long[]::new),
+                    previousStatuses.toArray(String[]::new), newStatus.name(), changedByUserId);
+        }
+        return changedApplications;
     }
 }

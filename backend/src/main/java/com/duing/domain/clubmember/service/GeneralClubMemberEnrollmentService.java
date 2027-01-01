@@ -7,6 +7,7 @@ import com.duing.domain.clubmember.exception.ClubMemberException;
 import com.duing.domain.clubmember.repository.ClubMemberRepository;
 import com.duing.domain.user.entity.User;
 import com.duing.global.exception.PostgresConstraintViolations;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -47,6 +48,18 @@ public class GeneralClubMemberEnrollmentService implements ClubMemberEnrollmentS
                                 throw new ClubMemberException.DuplicateMembershipException();
                             }
                         });
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void enrollAll(Long clubId, List<Long> userIds, ClubMemberRole grantedRole) {
+        clubMemberRepository.insertMissingMembers(clubId, userIds.toArray(Long[]::new), grantedRole.name());
+        if (grantedRole == ClubMemberRole.MEMBER) {
+            return; // 가장 낮은 역할이라 승급할 사람이 없다.
+        }
+        clubMemberRepository.findByClubIdAndUserIdIn(clubId, userIds).stream()
+                .filter(membership -> shouldUpgrade(membership.getRole(), grantedRole))
+                .forEach(membership -> membership.changeRole(grantedRole));
     }
 
     /**

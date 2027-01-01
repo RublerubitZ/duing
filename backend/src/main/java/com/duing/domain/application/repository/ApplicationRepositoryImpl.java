@@ -16,15 +16,25 @@ import com.duing.domain.user.entity.College;
 import com.querydsl.core.types.Projections;
 import com.querydsl.core.types.dsl.BooleanExpression;
 import com.querydsl.jpa.impl.JPAQueryFactory;
+import jakarta.persistence.EntityManager;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.hibernate.Session;
 
 @RequiredArgsConstructor
 public class ApplicationRepositoryImpl implements ApplicationRepositoryCustom {
 
+    private static final int UPDATE_BATCH_SIZE = 100;
+
     private final JPAQueryFactory queryFactory;
+    private final EntityManager entityManager;
+
+    @Override
+    public void batchUpdatesInCurrentTransaction() {
+        entityManager.unwrap(Session.class).setJdbcBatchSize(UPDATE_BATCH_SIZE);
+    }
 
     /**
      * 목록 행이 실제로 쓰는 컬럼만 projection 으로 읽는다 — Application·User 엔티티를 통째로 읽으면

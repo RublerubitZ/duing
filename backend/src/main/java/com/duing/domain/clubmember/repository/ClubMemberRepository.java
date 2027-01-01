@@ -9,12 +9,30 @@ import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface ClubMemberRepository extends JpaRepository<ClubMember, Long>, ClubMemberRepositoryCustom {
 
     Optional<ClubMember> findByClubIdAndUserId(Long clubId, Long userId);
+
+    List<ClubMember> findByClubIdAndUserIdIn(Long clubId, Collection<Long> userIds);
+
+    /**
+     * 활성 멤버십이 없는 사람만 한 문장으로 등록한다 — 이미 있거나 동시에 생기면 건너뛴다(부분 유니크 uk_club_member_club_user_active).
+     * NOW() 는 한 트랜잭션에서 같은 값이라 받은 순서만큼 마이크로초를 더한다 — 부원 목록은 created_at 만으로 정렬해 같으면 순서가 흔들린다.
+     */
+    @Modifying
+    @Query(value = """
+            INSERT INTO club_member (club_id, user_id, role, created_at, updated_at)
+            SELECT :clubId, requested.user_id, :role,
+                   NOW() + requested.ordinal * INTERVAL '1 microsecond', NOW() + requested.ordinal * INTERVAL '1 microsecond'
+            FROM unnest(CAST(:userIds AS bigint[])) WITH ORDINALITY AS requested(user_id, ordinal)
+            ORDER BY requested.ordinal
+            ON CONFLICT (club_id, user_id) WHERE deleted_at IS NULL DO NOTHING
+            """, nativeQuery = true)
+    void insertMissingMembers(@Param("clubId") Long clubId, @Param("userIds") Long[] userIds, @Param("role") String role);
 
     /**
      * User 를 JOIN FETCH 해 LEADER 의 user 정보를 트랜잭션 밖에서도 안전하게 사용할 수 있게 한다.

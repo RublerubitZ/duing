@@ -3,6 +3,7 @@ package com.duing.domain.interview.service;
 import com.duing.domain.interview.entity.RoundStatus;
 import com.duing.domain.interview.service.dto.query.AutoAssignResult;
 import com.duing.domain.interview.service.dto.query.ConfirmResult;
+import java.util.Collection;
 
 public interface InterviewAssignmentService {
 
@@ -52,4 +53,7 @@ public interface InterviewAssignmentService {
      * 그 라운드는 아카이브라 표시만 남는다.
      */
     void releaseOnResultDecided(Long applicationId);
+
+    /** {@link #releaseOnResultDecided(Long)} 의 여러 건판 — 문장 수가 지원서 수와 무관하다. */
+    void releaseAllOnResultDecided(Collection<Long> applicationIds);
 }
