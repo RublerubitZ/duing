@@ -62,7 +62,7 @@ gh run watch                          # 성공 확인 후 릴리스 진행
 ## 복원 리허설 (`restore-rehearsal.yml`)
 
 "백업이 있다" 와 "백업이 복원된다" 는 다른 문장이다. `.github/workflows/restore-rehearsal.yml` 은 R2 의 스냅샷을
-잡 안의 **바닐라 `postgres:17` 컨테이너**에 실제로 되먹여 아래를 판정한다. 매월 1일 12:30 KST(cron `30 3 1 * *` UTC) 예약으로
+잡 안의 **바닐라 `postgres:17` 컨테이너**(다이제스트 고정 — 지금 17.12, 운영 DB 의 마이너 버전 이상으로 맞춘다)에 실제로 되먹여 아래를 판정한다. 매월 1일 12:30 KST(cron `30 3 1 * *` UTC) 예약으로
 가장 최근 스냅샷에 자동 실행되고(GitHub 지연으로 실제 시작은 몇 시간에서 하루 가까이 늦을 수 있다), 아래 명령으로 직접 돌릴
 수도 있다. 외부 DB 는 건드리지 않는다(SUPABASE_DB_URL 미사용, R2 시크릿 4종은 백업과 같은 키 — 쓰기 권한 포함. 읽기 전용
 토큰 분리는 운영자 작업으로 남음).
@@ -94,6 +94,9 @@ psql 출력은 ERROR 줄만 값 마스킹해 내보내고 서버 로그의 ERROR
   세 파일 중 하나가 없거나 `gzip -t` 가 실패하면 그날 업로드가 불완전한 것이니 백업을 다시 돌린다.
 - `Apply schema (tolerant)` — 로그의 '허용 목록 밖 오류'가 바닐라 PG 에 없는 Supabase 전용 객체 때문인지 본다. 로그에는 객체 이름이
   가려져 있으니 스냅샷을 내려받아 아래 §4 대로 로컬에서 확인한다. 그렇다면 워크플로의 허용 패턴에 넣고, 아니면 덤프 문제로 다룬다.
+  오류가 `unrecognized parameter "…"` 뿐이면 컨테이너의 Postgres 가 운영보다 낮은 마이너 버전인지부터 본다 — 2027-01-01 첫 예약
+  실행이 이렇게 실패했다(컨테이너 17.11, 운영 17.12 — 17.12 에서 생긴 `pg_attver`, 아래 §3). 이때는 허용 패턴이 아니라
+  이미지 다이제스트를 올린다.
 - 그 밖의 스텝(`Prepare vanilla Postgres`·`Apply roles`·`Filter data to public schema`·`Apply data`·`Verify`) —
   `-f snapshot=<전날 폴더>` 로 다시 돌려 그날 덤프만 깨졌는지 가른다. 그날만 실패하면 백업을 다시 돌리고, 전날도 실패하면 덤프
   형식이나 스키마가 바뀐 것이라 아래 §4 함정과 함께 로컬에서 재현한다(공개 로그에는 값이 가려져 있다).
@@ -158,6 +161,14 @@ psql \
 - `session_replication_role = replica` 는 데이터 적재 동안 트리거·FK 검사를 비활성화한다. 덤프의 COPY 순서가
   FK 위상을 따르지 않기 때문에 이게 없으면 참조 오류로 멈춘다.
 - `--single-transaction` + `ON_ERROR_STOP=1` 이라 중간 실패 시 전부 롤백된다 — 반쯤 복원된 DB 가 남지 않는다.
+- **복원 대상은 Postgres 17.12 이상이어야 한다**(18 계열이면 18.7 이상 — `SELECT version();` 으로 먼저 확인). 운영 DB 는
+  17.12 다(2027-01-01 확인). 17.12 에서 들어온 칼럼 버전 기능 때문에 새로 만든 칼럼마다 내부 옵션 `pg_attver` 가 붙고, 백업이 쓰는 pg_dump(Supabase CLI
+  2.117.0 의 17.6)는 이를 걸러 내지 못해 `schema.sql` 에 `ALTER TABLE ONLY … ALTER COLUMN … SET (pg_attver=…);` 줄로
+  싣는다(2026-12-15 스냅샷부터). 이 기능이 있는 버전은 실린 값을 무시하고 테이블을 만들 때 매긴 자기 값을 그대로 두지만, 없는
+  버전은 `unrecognized parameter "pg_attver"` 로 거절하고 위 조합에서는 그 한 줄이 전체를 롤백시킨다. 낮은 버전에 넣을 수밖에
+  없으면 그 줄을 뺀 파일을 `schema.sql` 자리에 넣는다(빼도 복원 결과는 같다):
+  `grep -vE 'SET \(pg_attver=[0-9]+\);$' schema.sql > schema.noattver.sql` — `pg_attver` 만 있는 줄만 뺀다. 다른 칼럼 옵션과
+  한 줄에 같이 실린 경우(지금 스키마에는 없다)는 남아서 오류로 드러나니, 그 줄에서 `pg_attver=…` 만 지운다.
 - ✅ **data 단계는 리허설 워크플로로 검증됐다**(2026-09-24, 바닐라 PG 17, v132 스냅샷, 69개 테이블 행수 일치 —
   위 "복원 리허설" 절). 덤프 `data.sql` 은 Supabase CLI 가 맨 앞에 `SET session_replication_role = replica;`, 맨 뒤에
   `RESET ALL;` 을 이미 넣어 두므로 위 `--command` 는 중복이며 무해하다. 남은 미검증은 둘이다: Supabase Pooler 계정에서
@@ -168,7 +179,8 @@ psql \
 
 ### 4. 바닐라 Postgres 로 복원할 때 (2026-07-17 실검증)
 
-Supabase 가 아니라 일반 Postgres(로컬 검증용 등)에 되살릴 때만 해당한다. 함정이 네 가지다.
+Supabase 가 아니라 일반 Postgres(로컬 검증용 등)에 되살릴 때만 해당한다. 함정이 네 가지다. 대상 버전 조건은 §3 과 같다(17.12
+이상) — 전에 받아 둔 `postgres:17` 이미지는 옛 마이너일 수 있으니 새로 받는다(`docker pull postgres:17`).
 
 - `roles.sql` 에는 `ALTER ROLE … SET` 만 들어 있다(예약 롤의 CREATE 는 CLI 가 주석 처리) → `anon` / `authenticated` /
   `service_role` / `authenticator` 롤과 `extensions` · `vault` 스키마를 **미리 만들어 둬야** 한다. 리허설 워크플로는
