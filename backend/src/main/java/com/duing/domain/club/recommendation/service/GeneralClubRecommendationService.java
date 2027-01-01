@@ -90,10 +90,8 @@ public class GeneralClubRecommendationService implements ClubRecommendationServi
                                                          CallDeadline deadline) {
         AiDailyQuota.Reservation reservation = aiDailyQuota.reserve(AiFeature.CLUB_RECOMMENDATION, student.getId());
         ClubCandidates candidates;
-        Duration pickTimeout;
         try {
             candidates = findCandidates(student, choices, sentence, deadline);
-            pickTimeout = deadline.remainingUpTo(REQUEST_TIMEOUT, SHORTEST_PICK);
         } catch (RuntimeException failureBeforePick) {
             aiDailyQuota.release(reservation);
             throw failureBeforePick;
@@ -105,7 +103,8 @@ public class GeneralClubRecommendationService implements ClubRecommendationServi
         String modelOutput;
         try {
             modelOutput = aiTextClient.complete(AiFeature.CLUB_RECOMMENDATION, ClubRecommendationPrompt.SYSTEM,
-                    clubRecommendationPrompt.userMessage(sentence, candidates), pickTimeout);
+                    clubRecommendationPrompt.userMessage(sentence, candidates),
+                    deadline.remainingUpTo(REQUEST_TIMEOUT, SHORTEST_PICK));
         } catch (AiCallException callFailure) {
             if (callFailure.isRefundable()) {
                 aiDailyQuota.release(reservation);

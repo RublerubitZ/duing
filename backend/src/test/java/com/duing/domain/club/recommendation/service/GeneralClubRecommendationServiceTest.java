@@ -17,11 +17,13 @@ import com.duing.domain.application.repository.ApplicationRepository;
 import com.duing.domain.club.entity.ClubStatus;
 import com.duing.domain.club.recommendation.exception.ClubRecommendationException;
 import com.duing.domain.club.recommendation.service.dto.command.CreateClubRecommendationCommand;
+import com.duing.domain.club.recommendation.service.dto.query.ClubRecommendationQuery;
 import com.duing.domain.club.repository.ClubRepository;
 import com.duing.domain.clubmember.repository.ClubMemberRepository;
 import com.duing.domain.recruitment.repository.RecruitmentRepository;
 import com.duing.domain.user.entity.User;
 import com.duing.domain.user.repository.UserRepository;
+import com.duing.global.ai.AiCallException;
 import com.duing.global.ai.AiDailyQuota;
 import com.duing.global.ai.AiFeature;
 import com.duing.global.ai.AiRecommendationProperties;
@@ -33,6 +35,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -45,6 +48,7 @@ class GeneralClubRecommendationServiceTest {
     private final AiDailyQuota aiDailyQuota = new AiDailyQuota(clock);
     private final UserRepository userRepository = mock(UserRepository.class);
     private final ClubRepository clubRepository = mock(ClubRepository.class);
+    private final ClubMemberRepository clubMemberRepository = mock(ClubMemberRepository.class);
 
     @Test
     @DisplayName("추천 스위치가 꺼져 있으면 AI 가 켜져 있어도 거절한다")
@@ -69,12 +73,66 @@ class GeneralClubRecommendationServiceTest {
             clock.advance(Duration.ofMillis(embedMillis));
             return invocation.<List<String>>getArgument(1).stream().map(text -> new float[] {text.length(), 1}).toList();
         });
+        // 미리 한 번 써 둔다 — 두 번 돌려주면 남은 횟수가 달라진다.
+        aiDailyQuota.reserve(AiFeature.CLUB_RECOMMENDATION, 1L);
 
         assertThatThrownBy(() -> serviceWithSwitch("true").recommend(WISH))
                 .isInstanceOf(ClubRecommendationException.FailedException.class);
 
         verify(aiTextClient, never()).complete(any(), anyString(), anyString(), any());
-        assertThat(aiDailyQuota.reserve(AiFeature.CLUB_RECOMMENDATION, 1L).remaining()).isEqualTo(2);
+        assertThat(aiDailyQuota.reserve(AiFeature.CLUB_RECOMMENDATION, 1L).remaining()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("권할 동아리가 없으면 남은 시간이 모자라도 빈 결과를 주고 횟수를 한 번만 돌려준다")
+    void returnsEmptyWithoutCandidatesEvenWhenTimeIsShort() {
+        User student = UserFixture.unique();
+        ReflectionTestUtils.setField(student, "id", 1L);
+        given(aiTextClient.isEnabled()).willReturn(true);
+        given(userRepository.findById(1L)).willReturn(Optional.of(student));
+        given(clubRepository.findAllByStatus(ClubStatus.ACTIVE)).willReturn(List.of(ClubProfiles.club(7L, "별무리", "별")));
+        given(clubMemberRepository.findClubIdsByUserId(1L)).willReturn(List.of(7L));
+        given(aiTextClient.embed(any(), anyList(), any())).willAnswer(invocation -> {
+            clock.advance(Duration.ofSeconds(18));
+            return invocation.<List<String>>getArgument(1).stream().map(text -> new float[] {text.length(), 1}).toList();
+        });
+        aiDailyQuota.reserve(AiFeature.CLUB_RECOMMENDATION, 1L);
+
+        ClubRecommendationQuery recommendation = serviceWithSwitch("true").recommend(WISH);
+
+        assertThat(recommendation.recommendations()).isEmpty();
+        assertThat(recommendation.remainingToday()).isEqualTo(2);
+        verify(aiTextClient, never()).complete(any(), anyString(), anyString(), any());
+        assertThat(aiDailyQuota.reserve(AiFeature.CLUB_RECOMMENDATION, 1L).remaining()).isEqualTo(1);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "true, NOT_EXECUTED, 1",
+            "true, FAILED, 1",
+            "false, NOT_EXECUTED, 1",
+            "false, FAILED, 0",
+    })
+    @DisplayName("후보를 찾다 실패하면 횟수를 한 번 돌려주고, 고르다 실패하면 모델이 실행되지 않은 것이 확실할 때만 돌려준다")
+    void refundsOnceOnFailure(boolean isFailedBeforePick, AiCallException.Reason reason, int expectedRemaining) {
+        User student = UserFixture.unique();
+        ReflectionTestUtils.setField(student, "id", 1L);
+        given(aiTextClient.isEnabled()).willReturn(true);
+        given(userRepository.findById(1L)).willReturn(Optional.of(student));
+        given(clubRepository.findAllByStatus(ClubStatus.ACTIVE)).willReturn(List.of(ClubProfiles.club(7L, "별무리", "별")));
+        given(aiTextClient.embed(any(), anyList(), any())).willAnswer(invocation -> {
+            if (isFailedBeforePick) {
+                throw new AiCallException(reason);
+            }
+            return invocation.<List<String>>getArgument(1).stream().map(text -> new float[] {text.length(), 1}).toList();
+        });
+        given(aiTextClient.complete(any(), anyString(), anyString(), any())).willThrow(new AiCallException(reason));
+        aiDailyQuota.reserve(AiFeature.CLUB_RECOMMENDATION, 1L);
+
+        assertThatThrownBy(() -> serviceWithSwitch("true").recommend(WISH))
+                .isInstanceOf(ClubRecommendationException.class);
+
+        assertThat(aiDailyQuota.reserve(AiFeature.CLUB_RECOMMENDATION, 1L).remaining()).isEqualTo(expectedRemaining);
     }
 
     @Test
@@ -118,6 +176,6 @@ class GeneralClubRecommendationServiceTest {
         return new GeneralClubRecommendationService(new AiRecommendationProperties(enabled), aiTextClient, aiDailyQuota,
                 new ClubCatalog(clubRepository, aiTextClient, clock), new ClubRecommendationPrompt(objectMapper),
                 new ClubRecommendationParser(objectMapper), userRepository, clubRepository,
-                mock(ClubMemberRepository.class), mock(RecruitmentRepository.class), mock(ApplicationRepository.class), clock);
+                clubMemberRepository, mock(RecruitmentRepository.class), mock(ApplicationRepository.class), clock);
     }
 }
