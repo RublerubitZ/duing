@@ -2,7 +2,7 @@ import { render, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { setupServer } from 'msw/node';
 import { http, HttpResponse } from 'msw';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createApiClient } from '@duing/api';
 import { ApiClientProvider, clubQueryKeys } from '@duing/hooks';
@@ -122,7 +122,11 @@ async function outlineSeededPage() {
 
 const outlineFallback = () => outlineLayouts(render(<ClubExploreFallback page={clubListPage} />).container);
 
-describe('ClubExploreFallback ↔ 실제 화면(시드 마운트) — 첫 카드 자리', () => {
+// AI 추천 링크는 카드 위에 한 줄을 더한다(모바일) — 켜고 끈 두 경우 모두 맞아야 한다.
+describe.each(['', 'true'])('ClubExploreFallback ↔ 실제 화면(시드 마운트) — 첫 카드 자리 (AI 추천 켬: "%s")', (enabled) => {
+  beforeEach(() => vi.stubEnv('NEXT_PUBLIC_AI_RECOMMENDATION_ENABLED', enabled));
+  afterEach(() => vi.unstubAllEnvs());
+
   it('데스크탑 — 카드까지의 조상과 그 위 행이 같다', async () => {
     const seededPage = await outlineSeededPage();
 

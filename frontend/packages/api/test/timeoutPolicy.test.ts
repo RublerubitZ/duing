@@ -24,6 +24,8 @@ describe('REQUEST_TIMEOUT_MS 정책', () => {
       facilityOnDemand: 18_000,
       // 백엔드가 모델을 기다리는 최대 시간(연결 3초 + 읽기 25초)보다 길어야 한다.
       aiDraft: 35_000,
+      // 백엔드의 요청 마감(25초)보다 길어야 한다.
+      aiRecommendation: 30_000,
     });
   });
 

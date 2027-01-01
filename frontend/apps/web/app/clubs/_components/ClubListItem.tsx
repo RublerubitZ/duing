@@ -5,13 +5,11 @@
 
 import { Link } from 'next-view-transitions';
 
-import { CLOSING_SOON_DAYS, daysUntilKst } from '@duing/hooks';
-
 import { cn } from '@/app/_lib/cn';
-import { ddayLabel } from '@/app/_lib/dday';
 import { useHeartPop } from '@/app/_lib/useHeartPop';
 import { ClubLogo } from '../../_components/ClubLogo';
 import { toRoute } from '../../_lib/route';
+import { RecruitBadge } from './RecruitBadge';
 import { ScopeChip } from './ScopeChip';
 import { CAT_COLORS, clubAffiliationLabel, type Club } from '../_lib/clubs';
 
@@ -28,41 +26,6 @@ function HeartIcon({ filled = false, pop = false }: { filled?: boolean; pop?: bo
     </svg>
   );
 }
-
-type Badge = { text: string; tone: 'recruiting' | 'urgent' | 'muted' };
-
-// 모집 마감까지 D-day. OPEN+endDate 만 카운트다운, 그 외엔 상태 라벨. 일 단위라 SSR/CSR 같은 날짜 → 안전.
-// 모바일 좁은 배지 자리라 상태 라벨은 표시 상태 테이블(RECRUITMENT_DISPLAY_STATUS_LABEL) 대신 축약형을 쓴다 — 의도된 예외.
-function recruitBadge(club: Club): Badge | null {
-  const recruitment = club.activeRecruitment;
-  if (recruitment === null) return null;
-  switch (recruitment.displayStatus) {
-    case 'ALWAYS_OPEN':
-      return { text: '상시', tone: 'recruiting' };
-    case 'UPCOMING':
-      return { text: '예정', tone: 'recruiting' };
-    case 'CLOSED':
-      return { text: '마감', tone: 'muted' };
-    case 'OPEN': {
-      if (recruitment.endDate === null) return { text: '모집중', tone: 'recruiting' };
-      const remainingDays = daysUntilKst(recruitment.endDate, new Date());
-      // 표기 판정은 displayStatus 가 유일 소스다(#896 '세 번째 술어 금지'). 서버가 OPEN 이라는데
-      // 클라이언트 시계로 '마감'을 단정하지 않는다 — stale 캐시·시계 편차 구간에는 카운트다운만
-      // 접고 상태 라벨로 폴백한다.
-      if (remainingDays < 0) return { text: '모집중', tone: 'recruiting' };
-      return {
-        text: ddayLabel(remainingDays),
-        tone: remainingDays <= CLOSING_SOON_DAYS ? 'urgent' : 'recruiting',
-      };
-    }
-  }
-}
-
-const BADGE_TONE: Record<Badge['tone'], string> = {
-  recruiting: 'bg-ink text-white',
-  urgent: 'bg-danger text-white',
-  muted: 'bg-graysoft text-charcoal-3',
-};
 
 type Props = {
   club: Club;
@@ -88,7 +51,6 @@ export function ClubListItem({
 }: Props) {
   const cat = CAT_COLORS[club.cat];
   const affiliation = clubAffiliationLabel(club);
-  const badge = recruitBadge(club);
   const initial = (club.name || '?').trim().charAt(0);
   const shouldPop = useHeartPop(liked, isFavoriteStateReady);
 
@@ -134,11 +96,7 @@ export function ClubListItem({
       </div>
 
       <div className="flex shrink-0 flex-col items-end justify-between self-stretch py-0.5">
-        {badge && (
-          <span className={cn('rounded-full px-2.5 py-1 tabular-nums text-[11px] font-extrabold', BADGE_TONE[badge.tone])}>
-            {badge.text}
-          </span>
-        )}
+        <RecruitBadge recruitment={club.activeRecruitment} />
         <button
           type="button"
           aria-label={liked ? '찜 해제' : '찜 추가'}

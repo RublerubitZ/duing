@@ -131,6 +131,8 @@ export const REQUEST_TIMEOUT_MS = {
   facilityOnDemand: 18_000,
   /** AI 모집 초안 — 백엔드가 모델을 기다린다(connect 3s + read 25s). 실측 2~18초 */
   aiDraft: 35_000,
+  /** AI 동아리 추천 — 백엔드가 25초 안에 끝낸다 */
+  aiRecommendation: 30_000,
 } as const;
 
 export function cleanParams<T extends object>(params: T | undefined): URLSearchParams {

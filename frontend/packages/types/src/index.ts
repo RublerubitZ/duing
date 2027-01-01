@@ -1,6 +1,7 @@
 export * from './api';
 export * from './user';
 export * from './club';
+export * from './clubRecommendation';
 export * from './clubmember';
 export * from './recruitment';
 export * from './application';

@@ -4,9 +4,15 @@ import { cn } from '@/app/_lib/cn';
 import { useFavoriteToggleFlow } from '@/app/_lib/useFavoriteToggleFlow';
 import { useHeartPop } from '@/app/_lib/useHeartPop';
 
-type Props = { clubId: number; size?: 'sm' | 'md'; className?: string };
+type Props = {
+  clubId: number;
+  size?: 'sm' | 'md';
+  className?: string;
+  /** 찜한 동안 더할 클래스 — 켜짐을 색으로도 구분하는 화면이 쓴다. */
+  favoritedClassName?: string;
+};
 
-export function FavoriteToggleButton({ clubId, size = 'md', className }: Props) {
+export function FavoriteToggleButton({ clubId, size = 'md', className, favoritedClassName }: Props) {
   // 방향 가드·로그인 이동·401 처리·PostHog 는 공용 플로우가 담당한다 — useFavoriteToggleFlow 참조.
   const favoriteFlow = useFavoriteToggleFlow();
   const isFavorited = favoriteFlow.isFavorited(clubId);
@@ -31,6 +37,7 @@ export function FavoriteToggleButton({ clubId, size = 'md', className }: Props) 
         'inline-flex items-center justify-center rounded-full transition hover:bg-slate-100',
         dimensionClass,
         className,
+        isFavorited && favoritedClassName,
       )}
       disabled={favoriteFlow.isPending || favoriteFlow.isDirectionUnknown}
     >

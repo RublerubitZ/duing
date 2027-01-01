@@ -49,6 +49,16 @@ type AnalyticsEvents = {
     /** AI 초안을 요청만 했는지, 적용한 채로 공개했는지. 메모와 초안 내용은 보내지 않는다. */
     ai_draft: 'none' | 'requested' | 'applied';
   };
+  /** AI 동아리 추천을 받았거나 실패했다. 고른 답과 적은 문장은 보내지 않는다. */
+  ai_recommendation_requested: {
+    method: 'cards' | 'wish';
+    /** 성공이면 추천한 수, 실패면 null. */
+    result_count: number | null;
+    /** 실패 종류(오류 코드). 성공이면 null. */
+    failure: string | null;
+  };
+  /** AI 추천 결과에서 동아리를 눌렀다. top = "지금 지원한다면" 한 곳. */
+  ai_recommendation_club_opened: { club_id: number; group: 'top' | 'recruiting' | 'not_recruiting' };
 };
 
 export type AnalyticsEventName = keyof AnalyticsEvents;
@@ -74,6 +84,8 @@ const REGISTERED_EVENTS: Record<AnalyticsEventName, true> = {
   club_unfavorited: true,
   inquiry_submitted: true,
   recruitment_created: true,
+  ai_recommendation_requested: true,
+  ai_recommendation_club_opened: true,
 };
 
 export const ANALYTICS_EVENT_NAMES: ReadonlySet<string> = new Set(Object.keys(REGISTERED_EVENTS));
