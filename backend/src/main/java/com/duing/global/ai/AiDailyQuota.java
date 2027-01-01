@@ -11,7 +11,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * AI 호출의 하루 횟수 — in-memory, 단일 인스턴스 전제(재시작하면 0부터 다시 센다). 상한은 {@link AiFeature} 에 있고 기능끼리
- * 섞이지 않는다. 하루의 경계는 Cloudflare 와 같은 UTC 날짜(09:00 KST)다. 주입되는 시계가 서울 시간이라 UTC 로 바꿔 읽는다.
+ * 섞이지 않는다. 이 횟수는 UTC 날짜가 바뀔 때(09:00 KST) 0 으로 돌아간다. 주입되는 시계가 서울 시간이라 UTC 로 바꿔 읽는다.
+ * Cloudflare 의 한도가 그 시각에 맞춰 풀린다는 보장은 없다 — 소진한 다음 날 15:18 KST 에도 429 였다(2026-12-23 확인).
  */
 @Component
 @RequiredArgsConstructor
