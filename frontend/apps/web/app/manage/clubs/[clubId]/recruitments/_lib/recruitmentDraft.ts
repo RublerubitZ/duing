@@ -1,3 +1,6 @@
+/** AI 초안 사용 — 요청만 했으면 requested, 적용한 채면(적용 뒤 고친 것 포함) applied. 측정에만 쓴다. */
+export type AiDraftUsage = 'none' | 'requested' | 'applied';
+
 /**
  * 신규 모집 작성 폼의 로컬 임시저장 — 작성 중 이탈(새로고침·오탭 닫기)에서 입력을 되살린다.
  * 서버에 저장하지 않으므로 같은 브라우저에서만 유효하고, 사용자·동아리 쌍마다 한 벌만 둔다.
@@ -17,6 +20,7 @@ export type RecruitmentDraftValues = Partial<{
   showApplicantCount: boolean;
   targetRole: 'MEMBER' | 'OFFICER';
   questionItems: unknown[];
+  aiDraftUsage: AiDraftUsage;
 }>;
 
 export type RecruitmentDraft = { values: RecruitmentDraftValues; savedAt: number };

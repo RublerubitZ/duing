@@ -46,6 +46,7 @@ export {
   useTransferLeaderMutation,
 } from './clubs';
 export {
+  useCreateRecruitmentAiDraftMutation,
   useCreateRecruitmentMutation,
   useRecruitmentCalendarQuery,
   useRecruitmentDetailQuery,
