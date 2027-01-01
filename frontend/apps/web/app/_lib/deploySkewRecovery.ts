@@ -25,6 +25,7 @@ const WEBPACK_RUNTIME_FRAME = /\/_next\/static\/chunks\/webpack-[^\s/]+\.js/;
 const MODULE_REGISTRY_MISS =
   /Cannot read properties of undefined \(reading 'call'\)|undefined is not an object \(evaluating '[^']{0,80}\.call'\)/;
 // webpack 청크 로드 실패 — 구 HTML 이 참조하는 소멸된 청크 URL 이 404 일 때.
+// Turbopack 빌드의 문구는 "Failed to load chunk …" 라 여기 걸리지 않는다 — 아래 이름(ChunkLoadError) 판정이 잡으므로 이름 판정을 빼지 말 것.
 const CHUNK_LOAD_FAILED = /Loading chunk [^\s]+ failed/;
 
 const RECOVERY_STATE_KEY = 'duing:skew-recovery';
