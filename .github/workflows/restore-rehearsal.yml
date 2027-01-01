@@ -32,7 +32,9 @@ jobs:
       postgres:
         # 서버 컨테이너만 다이제스트로 고정한다(태그 드리프트 차단). 덤프를 적용하는 psql 은 러너 이미지 버전을 따른다.
         # 다이제스트는 17.x 패치를 자동으로 받지 않는다 — 갱신할 때 postgres:17 태그의 다이제스트를 다시 조회해 바꾼다.
-        image: postgres:17@sha256:d74eeac9a635390a49bc21bd49fccd973de707e2a53a76ac49b552b8712ec46f
+        # 운영 DB 의 마이너 버전보다 낮으면 안 된다(지금 17.12) — 운영이 17.12 부터 새 칼럼에 붙이는 내부 옵션 pg_attver 를
+        # 덤프가 ALTER COLUMN … SET 으로 싣는데, 17.11 이하는 unrecognized parameter 로 거절한다(deploy/DB-RESTORE.md §3).
+        image: postgres:17@sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57
         env:
           POSTGRES_PASSWORD: rehearsal
         ports:
