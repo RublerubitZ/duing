@@ -44,8 +44,6 @@ import org.springframework.test.util.ReflectionTestUtils;
 class ClubMemberBulkUpdateServiceTest extends IntegrationTestBase {
 
     private static final String NOT_FOUND_REASON = "동아리 멤버를 찾을 수 없습니다.";
-    private static final String CANNOT_MODIFY_LEADER_REASON =
-            "회장의 역할은 변경하거나 강퇴할 수 없습니다. 회장 인계를 이용하세요.";
 
     @Autowired ClubMemberCommandService clubMemberCommandService;
     @Autowired ClubMemberRepository clubMemberRepository;

@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { describe, it, expect, beforeAll, afterEach, afterAll } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { setupServer } from 'msw/node';
 import { http, HttpResponse } from 'msw';
 import { createApiClient } from '@duing/api';
@@ -12,14 +12,8 @@ import { useBulkUpdateClubMembersMutation, useClubMembersQuery } from '../src/cl
 const CLUB_ID = 10;
 const apiClient = createApiClient({ baseUrl: 'http://localhost:8080/api/v1' });
 
-// 앱(providers.tsx)과 같은 연결 정책 — 'always' 라 재연결 때 다시 받는 것은 쿼리가 스스로 정한다.
 function newQueryClient() {
-  return new QueryClient({
-    defaultOptions: {
-      queries: { retry: false, networkMode: 'always', refetchOnReconnect: false, staleTime: 30_000 },
-      mutations: { retry: false, networkMode: 'always' },
-    },
-  });
+  return new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
 }
 
 function makeWrapper(queryClient: QueryClient) {
@@ -33,12 +27,10 @@ function makeWrapper(queryClient: QueryClient) {
 }
 
 let membersRequestCount = 0;
-let isMembersDown = false;
 
 const server = setupServer(
   http.get(`*/clubs/${CLUB_ID}/members`, () => {
     membersRequestCount += 1;
-    if (isMembersDown) return HttpResponse.error();
     return HttpResponse.json({ ok: true, message: null, data: [] });
   }),
 );
@@ -46,8 +38,6 @@ beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 afterEach(() => {
   server.resetHandlers();
   membersRequestCount = 0;
-  isMembersDown = false;
-  onlineManager.setOnline(true);
 });
 afterAll(() => server.close());
 
@@ -93,34 +83,5 @@ describe('useBulkUpdateClubMembersMutation', () => {
     });
 
     await waitFor(() => expect(membersRequestCount).toBe(2));
-  });
-});
-
-describe('useClubMembersQuery — 재연결', () => {
-  async function reconnect() {
-    await act(async () => {
-      onlineManager.setOnline(false);
-      onlineManager.setOnline(true);
-    });
-  }
-
-  it('부원을 바꾼 뒤 명단을 다시 받지 못했으면 연결될 때 다시 받고, 아니면 받지 않는다', async () => {
-    const queryClient = newQueryClient();
-    const { result } = renderHook(() => useClubMembersQuery(CLUB_ID), { wrapper: makeWrapper(queryClient) });
-    await waitFor(() => expect(result.current.isSuccess).toBe(true));
-
-    await reconnect();
-    expect(result.current.fetchStatus).toBe('idle');
-    expect(membersRequestCount).toBe(1);
-
-    isMembersDown = true;
-    await act(() => queryClient.invalidateQueries({ queryKey: clubQueryKeys.members(CLUB_ID) }));
-    expect(membersRequestCount).toBe(2);
-    expect(result.current.data).toEqual([]);
-
-    isMembersDown = false;
-    await reconnect();
-    await waitFor(() => expect(membersRequestCount).toBe(3));
-    await waitFor(() => expect(result.current.isSuccess).toBe(true));
   });
 });

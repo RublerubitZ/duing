@@ -3,7 +3,7 @@ import type { BulkUpdateClubMembersResult, ClubMember } from '@duing/types';
 // 이름을 함께 둔다 — 응답만 끊긴 탈퇴처럼, 실패로 보이지만 다시 받은 명단에는 없는 부원도 이름으로 보인다.
 export type BulkMemberFailure = { id: number; name: string; message: string };
 
-export type BulkMemberResult = {
+type BulkMemberResult = {
   succeeded: number;
   failed: BulkMemberFailure[];
 };

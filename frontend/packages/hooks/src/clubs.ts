@@ -174,8 +174,6 @@ export function useClubMembersQuery(clubId: number | undefined) {
       return client.clubs.members(clubId);
     },
     enabled: clubId !== undefined,
-    // 마지막으로 다시 받기가 실패한 명단만 — 부원을 바꾼 뒤 연결이 끊겼으면, 연결될 때 서버에 반영된 실제 상태를 보인다.
-    refetchOnReconnect: (query) => query.state.isInvalidated,
   });
 }
 

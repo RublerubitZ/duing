@@ -85,7 +85,7 @@ public class GeneralClubMemberCommandService implements ClubMemberCommandService
         }
         // 요청자 행도 대상일 수 있다 — 권한 검사가 올린 엔티티를 비워야 잠금 조회가 최신 상태를 읽는다(transferLeader 와 같다).
         entityManager.clear();
-        // 이 세션의 UPDATE 를 묶어 보내 DB 왕복이 부원 수만큼 늘지 않게 한다.
+        // 이 세션의 UPDATE 를 묶어 보낸다. 기수 변경은 DB 왕복이 부원 수만큼 늘지 않지만, 승급·강등·강퇴는 이력 INSERT 가 사람마다 한 번 남는다.
         entityManager.unwrap(Session.class).setJdbcBatchSize(BULK_UPDATE_BATCH_SIZE);
 
         Map<Long, ClubMember> targets = clubMemberRepository
