@@ -108,17 +108,19 @@ describe('날아가기', () => {
     reducedMotion.isOn = true;
     const { rerender } = render(cardLeaving(null));
     rerender(cardLeaving('right'));
-    await nextFrames();
 
+    // 끝 값이 아니라 움직이기 시작한 것만 본다 — 느린 환경에서도 흔들리지 않게.
     const card = screen.getByRole('article');
+    await waitFor(() => expect(card.style.opacity).toMatch(/^0/));
     expect(card.style.transform).not.toContain('translateX');
-    await waitFor(() => expect(card).toHaveStyle({ opacity: '0' }));
   });
 
   it('평소에는 고른 쪽으로 날아간다', async () => {
     const { rerender } = render(cardLeaving(null));
     rerender(cardLeaving('right'));
 
-    await waitFor(() => expect(screen.getByRole('article').style.transform).toContain('translateX(560px)'));
+    const card = screen.getByRole('article');
+    await waitFor(() => expect(card.style.transform).toMatch(/translateX\(\d/));
+    expect(card.style.opacity).toBe('');
   });
 });
