@@ -33,6 +33,7 @@ import type {
   DraftOwner,
   RecruitmentDraftValues,
 } from '@/app/manage/clubs/[clubId]/recruitments/_lib/recruitmentDraft';
+import { sessionChangeNotice } from '@/app/_lib/authBoot';
 import { useUnsavedChangesGuard } from '@/app/_lib/useUnsavedChangesGuard';
 import { preventEnterSubmit } from '@/app/_lib/preventEnterSubmit';
 
@@ -539,6 +540,8 @@ export function RecruitmentForm(props: RecruitmentFormProps) {
       clearTimeout(timer);
       pendingDraftSaveRef.current = null;
       if (recruitmentDraftClearGeneration() !== generationAtSchedule) return;
+      // 세대는 탭마다 따로라 다른 탭의 로그아웃이 지운 것은 모른다 — 공유 사용자 표지가 달라졌으면 쓰지 않는다(이 탭의 세션 만료는 해당하지 않는다).
+      if (sessionChangeNotice() !== null) return;
       // 측정값은 스냅숏에 넣지 않는다 — 요청만 해도 '작성 중이던 내용' 배너가 생긴다.
       saveRecruitmentDraft(draftOwner, { ...values, aiDraftUsage });
       hasSavedDraftRef.current = true;
@@ -566,11 +569,16 @@ export function RecruitmentForm(props: RecruitmentFormProps) {
     aiDraftUsage,
   ]);
 
-  // 새로고침·탭 닫기는 언마운트 없이 문서만 내려가므로 pagehide 도 듣는다.
+  // 새로고침·탭 닫기는 언마운트 없이 문서만 내려가고(pagehide), 모바일은 가려진 탭을 얼리거나 버리면 pagehide 도 오지 않을 수 있다.
   useEffect(() => {
     const flushPendingDraftSave = () => pendingDraftSaveRef.current?.();
+    const flushWhenHidden = () => {
+      if (document.visibilityState === 'hidden') flushPendingDraftSave();
+    };
+    document.addEventListener('visibilitychange', flushWhenHidden);
     window.addEventListener('pagehide', flushPendingDraftSave);
     return () => {
+      document.removeEventListener('visibilitychange', flushWhenHidden);
       window.removeEventListener('pagehide', flushPendingDraftSave);
       flushPendingDraftSave();
     };

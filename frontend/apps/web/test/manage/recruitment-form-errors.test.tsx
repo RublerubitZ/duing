@@ -6,6 +6,7 @@ import {
   loadRecruitmentDraft,
   saveRecruitmentDraft,
 } from '@/app/manage/clubs/[clubId]/recruitments/_lib/recruitmentDraft';
+import { SESSION_USER_KEY, setConfirmedSessionUser } from '@/app/_lib/authBoot';
 import { clearOperatorLocalState } from '@/app/_lib/operatorLocalState';
 
 // 임시저장은 사용자·동아리 쌍으로 보관한다 — 프롭으로도 넘기므로 참조가 고정된 상수 하나를 쓴다.
@@ -685,7 +686,23 @@ describe('RecruitmentForm — 자동 저장을 기다리는 중에 떠날 때', 
     window.localStorage.clear();
     vi.useFakeTimers();
   });
-  afterEach(() => vi.useRealTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    setConfirmedSessionUser(undefined);
+    Reflect.deleteProperty(document, 'visibilityState');
+  });
+
+  function changeVisibility(visibilityState: DocumentVisibilityState) {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: visibilityState });
+    fireEvent(document, new Event('visibilitychange'));
+  }
+
+  /** 이 탭이 확인한 사용자와 탭들이 공유하는 표지(AuthSessionBootstrap 이 쓰는 두 값)를 둔다. */
+  function setSessionUsers(confirmed: string | null, shared: string | null) {
+    setConfirmedSessionUser(confirmed);
+    if (shared === null) window.localStorage.removeItem(SESSION_USER_KEY);
+    else window.localStorage.setItem(SESSION_USER_KEY, shared);
+  }
 
   function renderCreateForm(onSubmit = vi.fn()) {
     return render(
@@ -718,6 +735,49 @@ describe('RecruitmentForm — 자동 저장을 기다리는 중에 떠날 때', 
     window.localStorage.clear();
     act(() => vi.advanceTimersByTime(2000));
     expect(window.localStorage.getItem(draftStorageKey)).toBeNull();
+  });
+
+  // 모바일은 가려진 탭을 얼리거나 버리면 pagehide 가 오지 않을 수 있다.
+  it('입력 직후 화면이 가려지면 임시저장에 남는다', () => {
+    renderCreateForm();
+    changeTitle('앱을 바꾸기 직전 제목');
+    changeVisibility('visible');
+    expect(window.localStorage.getItem(draftStorageKey)).toBeNull();
+
+    changeVisibility('hidden');
+
+    expect(loadRecruitmentDraft(DRAFT_OWNER)?.values.title).toBe('앱을 바꾸기 직전 제목');
+  });
+
+  // 다른 탭의 지움은 이 탭의 지움 세대를 올리지 않는다 — 공유 표지로 알아채지 못하면 로그아웃한 사람의 글이 공용 PC 에 남는다.
+  it.each<[string, (unmount: () => void) => void]>([
+    ['문서가 내려가도', () => fireEvent(window, new Event('pagehide'))],
+    ['폼이 사라져도', (unmount) => unmount()],
+    ['1.5초가 지나도', () => act(() => vi.advanceTimersByTime(1500))],
+  ])('다른 탭에서 로그아웃한 뒤에는 %s 지운 임시저장이 되살아나지 않는다', (_label, leave) => {
+    setSessionUsers('1', '1');
+    const { unmount } = renderCreateForm();
+    changeTitle('로그아웃한 사람이 쓰던 제목');
+
+    setSessionUsers('1', null);
+    leave(unmount);
+
+    expect(window.localStorage.getItem(draftStorageKey)).toBeNull();
+  });
+
+  // 이 탭의 세션 만료는 확인한 값과 표지를 함께 비운다 — 같은 사람이 다시 로그인해 이어 쓰도록 글을 남긴다.
+  it.each<[string, string | null]>([
+    ['로그인한 채', '1'],
+    ['이 탭의 세션이 만료돼', null],
+  ])('%s 폼이 사라지면 임시저장에 남는다', (_label, sessionUserAtLeave) => {
+    setSessionUsers('1', '1');
+    const { unmount } = renderCreateForm();
+    changeTitle('이어서 쓸 제목');
+
+    setSessionUsers(sessionUserAtLeave, sessionUserAtLeave);
+    unmount();
+
+    expect(loadRecruitmentDraft(DRAFT_OWNER)?.values.title).toBe('이어서 쓸 제목');
   });
 
   it('공개에 성공한 뒤 폼이 사라져도 지운 임시저장이 되살아나지 않는다', async () => {
@@ -763,10 +823,22 @@ describe('RecruitmentForm — 자동 저장을 기다리는 중에 떠날 때', 
     expect(loadRecruitmentDraft(DRAFT_OWNER)?.values).toEqual({ title: '옛 저장본' });
   });
 
-  it('수정 모드에서는 고치고 바로 떠나도 쓰지 않는다', () => {
-    const { unmount } = render(
-      <RecruitmentForm mode="edit" initialValues={editSeed} submitLabel="저장" onSubmit={vi.fn()} isPending={false} />,
-    );
+  // 첫 편집이 곧 "옛 저장본은 됐다" 는 선택이다(자동 저장과 같은 규칙).
+  it('띠를 무시하고 한 글자 치고 바로 떠나면 옛 저장본을 지금 내용으로 덮는다', () => {
+    saveRecruitmentDraft(DRAFT_OWNER, { title: '옛 저장본' });
+    const { unmount } = renderCreateForm();
+    changeTitle('새');
+
+    unmount();
+
+    expect(loadRecruitmentDraft(DRAFT_OWNER)?.values.title).toBe('새');
+  });
+
+  it.each([
+    ['수정', <RecruitmentForm key="edit" mode="edit" initialValues={editSeed} submitLabel="저장" onSubmit={vi.fn()} isPending={false} />],
+    ['양식 복제', <RecruitmentForm key="clone" mode="create" cloneSeed={editSeed} draftOwner={DRAFT_OWNER} submitLabel="공개하기" onSubmit={vi.fn()} isPending={false} />],
+  ])('%s 모드에서는 고치고 바로 떠나도 쓰지 않는다', (_label, form) => {
+    const { unmount } = render(form);
     changeTitle('고친 제목');
 
     unmount();
