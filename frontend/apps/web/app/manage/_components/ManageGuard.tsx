@@ -4,8 +4,11 @@ import type { ReactNode } from 'react';
 import type { Route } from 'next';
 import Link from 'next/link';
 import type { ManagedClub } from '@duing/types';
+import { loginReturnHref } from '@/app/_lib/loginReturnHref';
 import { toRoute } from '@/app/_lib/route';
+import { useHydrated } from '@/app/_lib/useHydrated';
 import { useRetryFailedStatus } from '@/app/_lib/useRetryFailedStatus';
+import { useSeededAuthStatus } from '@/app/_lib/useSeededAuthStatus';
 import { LoadingGate } from '@/components/loading/LoadingGate';
 
 type ManageGuardProps = {
@@ -29,12 +32,26 @@ export function ManageGuard({
   onRetry,
   children,
 }: ManageGuardProps) {
+  const hydrated = useHydrated();
+  const authStatus = useSeededAuthStatus();
+
   if (isLoading && !isRetrying) {
     return <LoadingGate label="운영 권한 확인 중" className="min-h-dvh" />;
   }
 
   // 받은 목록이 없으면 '없음'이 아니라 '모름'이다(#1579) — 운영 동아리가 없는 회원에게도 서버는 빈 배열로 답한다.
   if (!managedClubs) {
+    // 로그아웃 뒤 뒤로가기는 미들웨어를 거치지 않고 캐시의 정적 셸을 띄운다 — 세션이 없으면 다시 시도해도 실패한다.
+    // 로그인 상태는 조회가 실패한 여기서만 본다: 시드가 틀린 로그인 사용자를 막지 않기 위해서다.
+    if (hydrated && authStatus === 'unauthenticated') {
+      return (
+        <ManageGuardNotice
+          heading="로그인이 필요한 페이지예요. 다시 로그인해 주세요."
+          actionHref={toRoute(loginReturnHref())}
+          actionLabel="로그인하기"
+        />
+      );
+    }
     return (
       <ManageGuardNotice
         heading="운영 동아리 목록을 불러오지 못했어요."

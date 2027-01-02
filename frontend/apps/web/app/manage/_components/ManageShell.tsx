@@ -9,7 +9,7 @@ import type { ManagedClub } from '@duing/types';
 import { useLogout, useManagedClubsQuery, useMeQuery } from '@duing/hooks';
 import { NotificationBell } from '@/app/_components/NotificationBell';
 import { useToast } from '@/app/_components/toast/ToastProvider';
-import { logoutBlockedMessageOf } from '@/app/_lib/authBoot';
+import { logoutBlockedMessageOf, sessionChangeNotice } from '@/app/_lib/authBoot';
 import { skipNextOverlayReclaim } from '@/app/_lib/backDismiss';
 import { cn } from '@/app/_lib/cn';
 import { deferKakaoLogoutNotice } from '@/app/_lib/kakaoLogoutNotice';
@@ -231,6 +231,27 @@ export function ManageShell({ currentClubId, children }: ManageShellProps) {
       // 저장 실패는 이번 세션의 콘솔 동작을 막지 않는다 — 다음 /manage 진입이 첫 동아리로 갈 뿐이다.
     }
   }, [currentClubId]);
+
+  // 떠난 문서는 자료가 그려진 채 보관됐다가 뒤로가기로 되살아난다(bfcache) — 그사이 로그아웃했으면 AuthSessionBootstrap 이
+  // 새로고침하지만 끝날 때까지 이전 사용자의 자료가 보인다. 보관되기 전에 가리고, 로그인 상태가 그대로일 때만 되돌린다.
+  useEffect(() => {
+    const hideBeforeFreeze = (event: PageTransitionEvent) => {
+      if (event.persisted) document.body.style.visibility = 'hidden';
+    };
+    // visible 만 본다 — 보관되기 직전에도 visibilitychange(hidden)가 와서, 그때 되돌리면 가린 뜻이 없다.
+    const revealIfSameSession = () => {
+      if (document.visibilityState === 'visible' && sessionChangeNotice() === null) document.body.style.visibility = '';
+    };
+    window.addEventListener('pagehide', hideBeforeFreeze);
+    window.addEventListener('pageshow', revealIfSameSession);
+    // pageshow 없이 살아난 문서가 빈 화면으로 남지 않게 다시 보일 때도 되돌린다.
+    document.addEventListener('visibilitychange', revealIfSameSession);
+    return () => {
+      window.removeEventListener('pagehide', hideBeforeFreeze);
+      window.removeEventListener('pageshow', revealIfSameSession);
+      document.removeEventListener('visibilitychange', revealIfSameSession);
+    };
+  }, []);
 
   // 드로어 안 링크 클릭은 아래 래퍼 onClick 이 닫지만, 미저장 이탈 가드가 capture 단계에서 클릭을
   // 멈추면 그 onClick 이 실행되지 않는다 — 확인 후 router.push 로 이동해도 드로어가 열린 채 새 화면을

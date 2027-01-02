@@ -9,6 +9,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 import { createApiClient } from '@duing/api';
 import { ApiClientProvider, clubQueryKeys } from '@duing/hooks';
+import { useAuthStore } from '@duing/stores';
 import type { ManagedClub } from '@duing/types';
 
 import { ToastProvider } from '@/app/_components/toast/ToastProvider';
@@ -67,6 +68,9 @@ beforeEach(() => {
   pushSpy.mockReset();
   replaceSpy.mockReset();
   window.localStorage.clear();
+  // 로그인한 운영진의 조회 실패를 본다 — 로그인하지 않았으면 가드가 로그인 안내를 보인다(manage-guard.test.tsx).
+  useAuthStore.setState(useAuthStore.getInitialState(), true);
+  useAuthStore.getState().seedSession('authenticated');
 });
 afterEach(() => {
   server.resetHandlers();

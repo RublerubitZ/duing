@@ -1,6 +1,6 @@
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi, beforeAll, afterAll } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, beforeAll, afterAll } from 'vitest';
 import { ApiError, NETWORK_ERROR_MESSAGE } from '@duing/api';
 import type { ManagedClub, User } from '@duing/types';
 
@@ -64,7 +64,7 @@ vi.mock('@duing/hooks', () => ({
 
 import { useAuthStore } from '@duing/stores';
 
-import { SESSION_USER_KEY } from '@/app/_lib/authBoot';
+import { SESSION_USER_KEY, setConfirmedSessionUser } from '@/app/_lib/authBoot';
 import { useUnsavedChangesGuard } from '@/app/_lib/useUnsavedChangesGuard';
 import { ManageShell } from '@/app/manage/_components/ManageShell';
 
@@ -259,5 +259,56 @@ describe('ManageShell — 접기·푸터', () => {
     expect(
       screen.getByRole('heading', { name: '이 동아리의 운영 권한이 없습니다.' }),
     ).toBeInTheDocument();
+  });
+});
+
+describe('ManageShell — 뒤로가기로 되살아난 문서(bfcache)', () => {
+  const transition = (type: 'pagehide' | 'pageshow', persisted = true) =>
+    window.dispatchEvent(Object.assign(new Event(type), { persisted }));
+  const visibilityTo = (state: DocumentVisibilityState) => {
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(state);
+    document.dispatchEvent(new Event('visibilitychange'));
+  };
+
+  beforeEach(() => {
+    window.localStorage.setItem(SESSION_USER_KEY, '7');
+    setConfirmedSessionUser('7');
+  });
+  afterEach(() => {
+    window.localStorage.clear();
+    setConfirmedSessionUser(undefined);
+    document.body.style.visibility = '';
+    vi.restoreAllMocks();
+  });
+
+  it('떠난 사이 로그아웃했으면 새로고침될 때까지 이전 사용자의 화면을 가려 둔다', () => {
+    render(<ManageShell currentClubId={1}>본문</ManageShell>);
+
+    transition('pagehide');
+    expect(screen.getByText('본문')).not.toBeVisible();
+    window.localStorage.removeItem(SESSION_USER_KEY);
+    transition('pageshow');
+
+    expect(screen.getByText('본문')).not.toBeVisible();
+  });
+
+  it('로그인 상태가 그대로면 바로 다시 보인다', () => {
+    render(<ManageShell currentClubId={1}>본문</ManageShell>);
+
+    transition('pagehide');
+    transition('pageshow');
+
+    expect(screen.getByText('본문')).toBeVisible();
+  });
+
+  it('pageshow 없이 살아난 문서도 다시 보이는 순간 되돌린다 — 보관되기 직전(hidden)에는 가린 채로 둔다', () => {
+    render(<ManageShell currentClubId={1}>본문</ManageShell>);
+
+    transition('pagehide');
+    visibilityTo('hidden');
+    expect(screen.getByText('본문')).not.toBeVisible();
+
+    visibilityTo('visible');
+    expect(screen.getByText('본문')).toBeVisible();
   });
 });
