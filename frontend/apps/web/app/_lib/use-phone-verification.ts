@@ -66,12 +66,12 @@ function usePhoneVerificationCore<S extends PhoneVerificationSession>(
   const latestKeyRef = useRef(resetKey);
   latestKeyRef.current = resetKey;
 
-  // 대기 40초가 지나면 자동 폴링을 멈추고 수동 [지금 확인]으로 전환한다(방치 세션 exists 콜 절감).
-  const stalled = status === 'waiting' && waitingSeconds >= WAITING_STALL_SECONDS;
-
   const poll = usePhoneVerificationStatusQuery(session?.verificationToken ?? null, {
-    enabled: status === 'waiting' && !stalled,
+    enabled: status === 'waiting' && waitingSeconds < WAITING_STALL_SECONDS,
   });
+
+  // 대기 40초가 지나거나 자동 확인 횟수를 다 쓰면 자동 폴링을 멈추고 수동 [지금 확인]으로 전환한다(방치 세션 exists 콜 절감).
+  const stalled = status === 'waiting' && !poll.isEnabled;
 
   // 폴링 결과 반영 — VERIFIED/EXPIRED 로 확정되면 상태를 전이한다(PENDING 은 폴링을 계속한다).
   useEffect(() => {
@@ -97,13 +97,18 @@ function usePhoneVerificationCore<S extends PhoneVerificationSession>(
   }, [status, poll.error, poll.isPending, poll.errorUpdateCount]);
 
   // 1초 틱 — 만료·재발급/재확인 쿨다운 카운트다운
+  const lastTickAtRef = useRef(0);
   useEffect(() => {
     if (status !== 'issued' && status !== 'waiting') return;
     const timerId = setInterval(() => {
-      setRemainingSeconds((seconds) => Math.max(0, seconds - 1));
-      setResendCooldownSeconds((seconds) => Math.max(0, seconds - 1));
-      setRecheckCooldownSeconds((seconds) => Math.max(0, seconds - 1));
-      if (status === 'waiting') {
+      // 가려진 화면에서는 타이머가 늦거나 멈춘다(iOS) — 서버와 맞춰야 하는 시간은 불린 횟수가 아니라 실제로 흐른 초로 줄인다.
+      const elapsedSeconds = Math.max(1, Math.round((Date.now() - lastTickAtRef.current) / 1000));
+      lastTickAtRef.current += elapsedSeconds * 1000;
+      setRemainingSeconds((seconds) => Math.max(0, seconds - elapsedSeconds));
+      setResendCooldownSeconds((seconds) => Math.max(0, seconds - elapsedSeconds));
+      setRecheckCooldownSeconds((seconds) => Math.max(0, seconds - elapsedSeconds));
+      // 자동 확인 40초는 화면을 보고 있던 초만 센다 — 문자 앱에 다녀오는 동안은 조회도 쉰다.
+      if (status === 'waiting' && document.visibilityState !== 'hidden') {
         setWaitingSeconds((seconds) => seconds + 1);
       }
     }, 1000);
@@ -131,6 +136,7 @@ function usePhoneVerificationCore<S extends PhoneVerificationSession>(
       if (latestKeyRef.current !== requestedKey) return; // 키가 바뀜 — stale 응답 무시
       setSession(issuedSession);
       setStatus('issued');
+      lastTickAtRef.current = Date.now();
       setRemainingSeconds(issuedSession.expiresInSeconds);
       setResendCooldownSeconds(RESEND_COOLDOWN_SECONDS);
       setRecheckCooldownSeconds(0); // 재발급 시 이전 세션의 잔여 재확인 쿨다운을 넘기지 않는다

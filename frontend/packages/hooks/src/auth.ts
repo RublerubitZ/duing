@@ -261,8 +261,16 @@ export function phoneVerificationPollIntervalMs(completedPolls: number): number 
   return 8_000;
 }
 
+// 세션당 자동 확인 상한 — 계속 보고 있으면 40초 동안 9번이라 닿지 않는다. 화면을 들락거려 확인이 늘어나는 것만 막는다
+// (조회 한 번이 문자 업체 하루 한도와 네트워크별 몫을 하나씩 쓴다).
+const MAX_AUTO_POLLS = 10;
+
+const countCompletedPolls = (state: { dataUpdateCount: number; errorUpdateCount: number }): number =>
+  state.dataUpdateCount + state.errorUpdateCount;
+
 // 서버 상태를 백오프 간격으로 폴링한다. VERIFIED/EXPIRED 로 확정되면 refetchInterval=false 로 스스로 멈추고,
 // 백그라운드 탭에서는 폴링하지 않는다. enabled 는 "문자 보냈어요" 를 누른 뒤(waiting)에만 true 로 넘긴다.
+// 상한을 다 쓰면 결과의 isEnabled 가 false 가 된다 — 그 뒤에는 refetch 로만 확인한다.
 export function usePhoneVerificationStatusQuery(
   verificationToken: string | null,
   options: { enabled: boolean },
@@ -274,13 +282,20 @@ export function usePhoneVerificationStatusQuery(
       if (verificationToken === null) throw new Error('verificationToken is null');
       return client.auth.getPhoneVerificationStatus(verificationToken);
     },
-    enabled: options.enabled && verificationToken !== null,
+    enabled: (query) =>
+      options.enabled && verificationToken !== null && countCompletedPolls(query.state) < MAX_AUTO_POLLS,
     refetchInterval: (query) => {
       const status = query.state.data?.status;
       if (status === 'VERIFIED' || status === 'EXPIRED') return false;
-      return phoneVerificationPollIntervalMs(query.state.dataUpdateCount + query.state.errorUpdateCount);
+      return phoneVerificationPollIntervalMs(countCompletedPolls(query.state));
     },
     refetchIntervalInBackground: false,
+    // 문자 앱에 다녀오면 바로 확인한다 — 다음 확인 차례가 이미 지났을 때만. 아직이면 위 간격이 이어서 확인한다.
+    refetchOnWindowFocus: ({ state }) =>
+      Date.now() - Math.max(state.dataUpdatedAt, state.errorUpdatedAt) >=
+      phoneVerificationPollIntervalMs(countCompletedPolls(state)),
+    // 앱 기본값에 맡기지 않는다 — 실패한 조회를 재연결 때 다시 받게 바뀌면, 한도 초과(503) 동안 위 간격을 건너뛰고 연달아 나간다.
+    refetchOnReconnect: false,
     // 503(호출 상한·네트워크 몫·벤더 한도 초과)은 1초 뒤 다시 불러도 결과가 같다 — 안내를 바로 띄우고 다음 폴링에 맡긴다.
     retry: retryUnlessStatuses(503),
     staleTime: 0,
