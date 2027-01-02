@@ -1,8 +1,11 @@
-import { act, cleanup, render } from '@testing-library/react';
+import { act, cleanup, render, renderHook } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { installBackDismiss, useBackDismiss } from '@/app/_lib/backDismiss';
+import { useGuardedRouter } from '@/app/_lib/useGuardedRouter';
+
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
 // 빈 요소 상자 — body 바로 아래에 붙는, <i> 만 든 숨은 상자다.
 function findFillers(): HTMLElement[] {
@@ -243,6 +246,16 @@ describe('스와이프로 돌아온 화면의 빈 요소 채우기', () => {
     showScreen(50);
     navigateTo(`${base}/detail`, 10);
     stubSwipeFlag(() => false);
+
+    await swipeBack(20);
+
+    expect(findFillers()).toHaveLength(0);
+  });
+
+  it('라우터 캐시를 비운 뒤(로그아웃) 돌아온 로딩 화면에는 채우지 않는다', async () => {
+    showScreen(50);
+    navigateTo(`${base}/detail`, 10);
+    renderHook(() => useGuardedRouter()).result.current.refresh();
 
     await swipeBack(20);
 

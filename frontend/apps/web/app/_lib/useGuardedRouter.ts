@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { NETWORK_ERROR_MESSAGE } from '@duing/api';
 
 import { markNavigationPending } from '@/app/_lib/backDismiss';
+import { forgetLeftScreenSizes } from '@/app/_lib/swipeBackSnapshot';
 import { useOptionalToast } from '@/app/_components/toast/ToastProvider';
 
 type AppRouter = ReturnType<typeof useRouter>;
@@ -57,6 +58,7 @@ export function useGuardedRouter(): AppRouter {
           return;
         }
         window.dispatchEvent(new Event(ROUTER_REFRESH_EVENT));
+        forgetLeftScreenSizes();
         router.refresh();
       },
     }),

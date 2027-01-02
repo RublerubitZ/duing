@@ -28,6 +28,11 @@ export function recordLeftScreenSize(href: string): void {
   leftScreenSizes.set(href, Math.max(leftScreenSizes.get(href) ?? 0, measureScreen()));
 }
 
+/** 라우터 캐시를 비울 때 부른다. 돌아온 화면이 로딩부터 그려지므로, 채우지 않고 WebKit 이 다 그려질 때까지 그림을 덮어 두게 둔다. */
+export function forgetLeftScreenSizes(): void {
+  leftScreenSizes.clear();
+}
+
 /** 사용자의 뒤로·앞으로 이동이 도착한 순간 backDismiss 가 부른다. 화면은 아직 떠난 화면이라 커밋을 기다린다. */
 export function awaitSwipedScreen(event: PopStateEvent): void {
   // 스와이프 애니메이션 중에 난 popstate 만 참이고 뒤로 버튼·코드 이동은 거짓이다(iOS 18.6·26.5·27.3 실측).
