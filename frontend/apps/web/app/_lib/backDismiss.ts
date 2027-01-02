@@ -167,6 +167,7 @@ export function subscribeNavigationPending(listener: () => void): () => void {
 
 // Next HistoryUpdater 의 이동 커밋인가 — 항상 __NA:true 를 싣고 preserveCustomHistoryState=false 라 우리 마커가 없다.
 // 우리 오버레이 열기 pushState 는 withMarker 가 기존 state 의 __NA 를 그대로 복사하므로 마커 유무로 구분한다.
+// 뒤로·앞으로 이동의 복원 커밋만 기존 state 를 보존한다 — 마커가 있는 기록에 도착한 복원은 커밋으로 읽지 않는다.
 // 앱의 raw history.replaceState(쿼리 동기화 등)도 Next 패치를 거쳐 __NA 를 달고 오므로 커밋으로 읽힌다 —
 // 그 경우 예약이 일찍 풀려 그 닫힘에 한해 오늘 동작(회수 back)으로 돌아갈 뿐 악화는 없다.
 function isNextNavigationCommit(state: unknown): boolean {

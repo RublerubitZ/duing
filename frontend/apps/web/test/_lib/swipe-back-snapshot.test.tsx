@@ -317,6 +317,41 @@ describe('스와이프로 돌아온 화면의 빈 요소 채우기', () => {
       expect(fillerSize()).toBe(drawerSize * 2);
     });
 
+    it('돌아온 화면이 커밋된 직후 서랍이 기록을 쌓아도 채운다', async () => {
+      showScreen(200);
+      navigateTo(`${base}/detail`, 10);
+      await popTo(goBack);
+      commitScreen(20);
+      const { container } = render(<Drawer onClose={vi.fn()} />);
+      const drawerSize = container.getElementsByTagName('*').length + 1;
+      await nextTask();
+
+      expect(fillerSize()).toBe((200 - 20 - drawerSize) * 2);
+    });
+
+    it('Next 의 커밋이 아닌 기록 고쳐쓰기에는 재지 않는다', async () => {
+      showScreen(50);
+      navigateTo(`${base}/detail`, 10);
+      await popTo(goBack);
+      window.history.replaceState({ scroll: 1 }, '');
+      await nextTask();
+      expect(findFillers()).toHaveLength(0);
+
+      commitScreen(20);
+      await nextTask();
+      expect(fillerSize()).toBe((50 - 20) * 2);
+    });
+
+    it('한 번 잰 뒤에는 다음 커밋에 다시 재지 않는다', async () => {
+      showScreen(50);
+      navigateTo(`${base}/detail`, 10);
+      await swipeBack(50);
+      commitScreen(20);
+      await nextTask();
+
+      expect(findFillers()).toHaveLength(0);
+    });
+
     it('서랍을 스와이프로 닫으면 서랍만 닫히고, 채운 요소도 남지 않는다', async () => {
       const handleClose = vi.fn();
       showScreen(20);
