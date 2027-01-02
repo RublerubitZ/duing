@@ -5,15 +5,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.duing.common.IntegrationTestBase;
 import com.duing.common.TestcontainersConfiguration;
-import com.duing.domain.user.entity.College;
-import com.duing.domain.user.entity.Grade;
+import com.duing.common.fixture.UserFixture;
 import com.duing.domain.user.entity.User;
-import com.duing.domain.user.entity.UserRole;
 import com.duing.domain.user.repository.UserRepository;
 import com.duing.global.auth.JwtTokenProvider;
 import io.restassured.RestAssured;
 import java.net.URI;
-import java.time.LocalDateTime;
 import java.util.Random;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -113,8 +110,7 @@ class S3FileStorageIntegrationTest extends IntegrationTestBase {
     @Test
     @DisplayName("업로드 API 로 올린 5MB 이미지는 한 바이트도 달라지지 않고 저장된다")
     void uploadedImageIsStoredByteForByte() {
-        User uploader = userRepository.save(User.create("20269999", "업로더", "hashed", UserRole.STUDENT,
-                Grade.JUNIOR, College.IT_ENGINEERING, "미설정", "010-0000-0000", LocalDateTime.now()));
+        User uploader = userRepository.save(UserFixture.unique());
         byte[] image = new byte[(int) FileUploadPolicy.MAX_BYTES];
         new Random(42).nextBytes(image);
         image[0] = (byte) 0xFF;

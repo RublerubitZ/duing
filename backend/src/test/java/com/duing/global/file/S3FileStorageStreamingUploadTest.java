@@ -39,8 +39,8 @@ class S3FileStorageStreamingUploadTest {
     private static final List<String> PER_REQUEST_HEADERS =
             List.of("Authorization", "X-Amz-Date", "amz-sdk-invocation-id", "amz-sdk-request", "User-Agent");
 
-    // aws-chunked 조각(128KB) 경계를 넘고 조각 크기로 나누어떨어지지 않는 크기.
-    private static final byte[] CONTENT = new byte[300_001];
+    // aws-chunked 조각(128KB)으로 나누어떨어지지 않고, SDK 가 Expect: 100-continue 를 붙이는 1MB 를 넘는 크기.
+    private static final byte[] CONTENT = new byte[1_200_001];
 
     static {
         new Random(42).nextBytes(CONTENT);
@@ -178,6 +178,11 @@ class S3FileStorageStreamingUploadTest {
                 @Override
                 public boolean markSupported() {
                     return false;
+                }
+
+                @Override
+                public void reset() throws IOException {
+                    throw new IOException("mark/reset not supported");
                 }
 
                 @Override
