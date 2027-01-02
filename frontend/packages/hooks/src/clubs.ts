@@ -13,9 +13,11 @@ import type {
   UpdateMemberRolePayload,
 } from '@duing/types';
 import { useApiClient } from './api-context';
+import { bankQueryKeys } from './bankQueryKeys';
 import { clubEventKeys } from './clubEventQueryKeys';
 import { clubMembershipKeys } from './clubMembershipQueryKeys';
 import { clubQueryKeys } from './clubQueryKeys';
+import { feeQueryKeys } from './feeQueryKeys';
 import { CALENDAR_STALE_TIME_MS, PUBLIC_CONTENT_STALE_TIME_MS } from './freshness';
 import { userQueryKeys } from './userQueryKeys';
 
@@ -220,8 +222,12 @@ export function useBulkUpdateClubMembersMutation(clubId: number) {
     mutationFn: (payload: BulkUpdateClubMembersPayload) =>
       client.clubs.bulkUpdateMembers(clubId, payload),
     // 응답이 끊겨 실패로 보여도 서버는 모두 처리했을 수 있다 — 실패해도 명단을 다시 받는다.
-    onSettled: () => {
+    onSettled: (_bulkResult, _bulkError, { action }) => {
       queryClient.invalidateQueries({ queryKey: clubQueryKeys.members(clubId) });
+      if (action !== 'REMOVE') return;
+      // 청구·거래 목록의 '나간 부원' 표시가 달라진다.
+      queryClient.invalidateQueries({ queryKey: feeQueryKeys.billsByClub(clubId) });
+      queryClient.invalidateQueries({ queryKey: bankQueryKeys.transactionsByClub(clubId) });
     },
   });
 }

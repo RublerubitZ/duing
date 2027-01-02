@@ -6,7 +6,9 @@ import { setupServer } from 'msw/node';
 import { http, HttpResponse } from 'msw';
 import { createApiClient } from '@duing/api';
 import { ApiClientProvider } from '../src/api-context';
+import { bankQueryKeys } from '../src/bankQueryKeys';
 import { clubQueryKeys } from '../src/clubQueryKeys';
+import { feeQueryKeys } from '../src/feeQueryKeys';
 import { useBulkUpdateClubMembersMutation, useClubMembersQuery } from '../src/clubs';
 
 const CLUB_ID = 10;
@@ -83,5 +85,27 @@ describe('useBulkUpdateClubMembersMutation', () => {
     });
 
     await waitFor(() => expect(membersRequestCount).toBe(2));
+  });
+
+  it.each([
+    ['탈퇴는 청구·거래 목록도 무효화한다 — 나간 부원 표시가 달라진다', 'REMOVE', true],
+    ['승급은 청구·거래 목록을 건드리지 않는다', 'PROMOTE', false],
+  ] as const)('%s', async (_title, action, isInvalidated) => {
+    server.use(http.patch(`*/clubs/${CLUB_ID}/members/bulk`, () => HttpResponse.error()));
+    const queryClient = newQueryClient();
+    const moneyKeys = [feeQueryKeys.billsByClub(CLUB_ID), bankQueryKeys.transactionsByClub(CLUB_ID)];
+    moneyKeys.forEach((queryKey) => queryClient.setQueryData(queryKey, []));
+    const { result } = renderHook(() => useBulkUpdateClubMembersMutation(CLUB_ID), {
+      wrapper: makeWrapper(queryClient),
+    });
+
+    await act(async () => {
+      await expect(result.current.mutateAsync({ action, memberIds: [5] })).rejects.toThrow();
+    });
+
+    expect(moneyKeys.map((queryKey) => queryClient.getQueryState(queryKey)?.isInvalidated)).toEqual([
+      isInvalidated,
+      isInvalidated,
+    ]);
   });
 });
