@@ -14,6 +14,7 @@ import com.duing.domain.user.repository.UserRepository;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -180,8 +181,76 @@ class InTransactionNotificationWriterTest extends IntegrationTestBase {
                 assertThat(storedTitles()).hasSize(300);
             }
         }
-        // 교착으로 끊긴 쪽도 한 건씩 다시 저장해 결과는 같아진다 — 다시 저장했다는 경고로 가려낸다.
+        // 교착으로 끊긴 쪽도 나눠서 다시 저장해 결과는 같아진다 — 다시 저장했다는 경고로 가려낸다.
         assertThat(output).doesNotContain("알림 묶음 저장 실패");
+    }
+
+    @Test
+    @DisplayName("다른 작업과 교착이 나서 알림 저장이 끊겨도 원래 작업은 커밋되고 알림은 다시 저장된다")
+    void workSurvivesDeadlockOnNotifications(CapturedOutput output) throws Exception {
+        FederationInquiry inquiry = saveInquiry();
+        CreateNotificationCommand first = command(saveUserId(), "알림", "key");
+        CreateNotificationCommand second = command(saveUserId(), "알림", "key");
+        CountDownLatch otherHoldsSecond = new CountDownLatch(1);
+        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+            Future<?> otherWork = executor.submit(() -> transactionTemplate.executeWithoutResult(status -> {
+                notificationWriter.saveAllIfAbsent(List.of(second));
+                otherHoldsSecond.countDown();
+                // 원래 작업이 second 를 기다리기 시작한 뒤 first 를 요청해 고리를 만든다 — 먼저 기다린 원래 작업의 저장이 끊긴다.
+                waitUntilSomeoneWaitsForLock();
+                notificationWriter.saveAllIfAbsent(List.of(first));
+            }));
+            otherHoldsSecond.await(10, TimeUnit.SECONDS);
+
+            transactionTemplate.executeWithoutResult(status -> {
+                inquiryRepository.findById(inquiry.getId()).orElseThrow().updateContent("교착을 겪은 작업", "내용");
+                notificationWriter.saveAllIfAbsent(List.of(first, second));
+            });
+            otherWork.get(30, TimeUnit.SECONDS);
+        }
+
+        assertThat(output).contains("deadlock detected");
+        assertThat(inquiryRepository.findById(inquiry.getId()).orElseThrow().getTitle()).isEqualTo("교착을 겪은 작업");
+        assertThat(storedTitles()).hasSize(2);
+    }
+
+    private void waitUntilSomeoneWaitsForLock() {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (jdbcTemplate.queryForObject("SELECT COUNT(*) FROM pg_locks WHERE NOT granted", Long.class) == 0) {
+            assertThat(System.nanoTime()).as("원래 작업이 잠금을 기다리지 않는다").isLessThan(deadline);
+        }
+    }
+
+    @Test
+    @DisplayName("300건 중 한 건이 거부되면 몇 번 만에 나눠 나머지를 모두 저장한다")
+    void splitsInsteadOfSavingOneByOne() {
+        List<CreateNotificationCommand> commands = new ArrayList<>(IntStream.range(0, 299)
+                .mapToObj(index -> command(saveUserId(), "알림", "key")).toList());
+        commands.add(150, command(saveUserId(), "제".repeat(121), "key"));
+
+        saveInTransaction(commands);
+
+        assertThat(storedTitles()).hasSize(299);
+        // 한 문장이 넣은 행은 (xmin, cmin) 이 같다 — 절반씩 나누면 저장된 문장이 많아야 9개다(2^9 > 300).
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(DISTINCT (xmin::text, cmin::text)) FROM notification", Long.class)).isLessThanOrEqualTo(9);
+    }
+
+    @Test
+    @DisplayName("전원이 거부되면 사람 수만큼 시도하지 않고 상한에서 그만두며 원래 작업은 커밋된다")
+    void stopsRetryingWhenEverythingIsRejected(CapturedOutput output) {
+        FederationInquiry inquiry = saveInquiry();
+        List<CreateNotificationCommand> commands = IntStream.range(0, 300)
+                .mapToObj(index -> command(saveUserId(), "제".repeat(121), "key")).toList();
+
+        transactionTemplate.executeWithoutResult(status -> {
+            inquiryRepository.findById(inquiry.getId()).orElseThrow().updateContent("알림과 무관한 작업", "내용");
+            notificationWriter.saveAllIfAbsent(commands);
+        });
+
+        assertThat(output).contains("알림 저장 중단 — 거부가 100번 쌓임");
+        assertThat(storedTitles()).isEmpty();
+        assertThat(inquiryRepository.findById(inquiry.getId()).orElseThrow().getTitle()).isEqualTo("알림과 무관한 작업");
     }
 
     @Test
