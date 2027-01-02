@@ -113,7 +113,7 @@ class LeaderInterviewSlotControllerTest extends InterviewControllerTestSupport {
         // RESPONDED 멤버는 무영향 (Rule 1 — 자동배정 대상 유지)
         assertThat(interviewRoundMemberRepository.findById(fineMember.getId()).orElseThrow().getStatus())
                 .isEqualTo(RoundMemberStatus.RESPONDED);
-        // requestSequence 1 회 증가 + dedupKey 로 알림 생성 (AFTER_COMMIT 리스너)
+        // requestSequence 1 회 증가 + dedupKey 로 알림 생성 (BEFORE_COMMIT 리스너)
         InterviewRound updated = interviewRoundRepository.findById(round.getId()).orElseThrow();
         assertThat(updated.getRequestSequence()).isEqualTo(1);
         String dedupKey = "INTERVIEW_AVAILABILITY_REQUESTED:r=" + round.getId()
