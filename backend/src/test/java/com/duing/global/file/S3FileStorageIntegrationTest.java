@@ -5,13 +5,22 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.duing.common.IntegrationTestBase;
 import com.duing.common.TestcontainersConfiguration;
+import com.duing.common.fixture.UserFixture;
+import com.duing.domain.user.entity.User;
+import com.duing.domain.user.repository.UserRepository;
+import com.duing.global.auth.JwtTokenProvider;
+import io.restassured.RestAssured;
 import java.net.URI;
+import java.util.Random;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -25,6 +34,7 @@ import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.S3Configuration;
 import software.amazon.awssdk.services.s3.model.CreateBucketRequest;
+import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 
@@ -87,6 +97,43 @@ class S3FileStorageIntegrationTest extends IntegrationTestBase {
 
     @Autowired
     S3Client s3Client;
+
+    @Autowired
+    UserRepository userRepository;
+
+    @Autowired
+    JwtTokenProvider jwtTokenProvider;
+
+    @LocalServerPort
+    int port;
+
+    @Test
+    @DisplayName("업로드 API 로 올린 5MB 이미지는 한 바이트도 달라지지 않고 저장된다")
+    void uploadedImageIsStoredByteForByte() {
+        User uploader = userRepository.save(UserFixture.unique());
+        byte[] image = new byte[(int) FileUploadPolicy.MAX_BYTES];
+        new Random(42).nextBytes(image);
+        image[0] = (byte) 0xFF;
+        image[1] = (byte) 0xD8;
+        image[2] = (byte) 0xFF;
+
+        String url = RestAssured
+                .given()
+                    .port(port)
+                    .header(HttpHeaders.AUTHORIZATION,
+                            "Bearer " + jwtTokenProvider.createToken(uploader.getId(), uploader.getRole().name()))
+                    .multiPart("file", "photo.jpg", image, "image/jpeg")
+                    .queryParam("purpose", "PHOTO")
+                .when()
+                    .post("/api/v1/files")
+                .then()
+                    .statusCode(HttpStatus.CREATED.value())
+                    .extract().path("data.url");
+
+        String key = url.substring((MINIO.getS3URL() + "/duing-test/").length());
+        assertThat(s3Client.getObjectAsBytes(GetObjectRequest.builder().bucket("duing-test").key(key).build())
+                .asByteArray()).isEqualTo(image);
+    }
 
     @Test
     @DisplayName("실제 MinIO 에 업로드 후 객체 메타데이터의 Content-Type 이 image/webp 로 저장된다")
