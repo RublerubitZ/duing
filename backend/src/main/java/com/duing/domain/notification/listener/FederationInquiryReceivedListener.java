@@ -23,9 +23,9 @@ public class FederationInquiryReceivedListener {
     public void handle(FederationInquiryReceivedEvent event) {
         String dedupKey = "FEDERATION_INQUIRY_RECEIVED:i=" + event.inquiryId();
         String linkUrl = "/admin/inquiries/" + event.inquiryId();
-        notificationWriter.saveAllIfAbsent(userRepository.findAllByRole(UserRole.ADMIN).stream()
-                .map(admin -> new CreateNotificationCommand(
-                        admin.getId(),
+        notificationWriter.saveAllIfAbsent(userRepository.findIdsByRole(UserRole.ADMIN).stream()
+                .map(adminId -> new CreateNotificationCommand(
+                        adminId,
                         NotificationType.FEDERATION_INQUIRY_RECEIVED,
                         "새 1:1 문의가 접수됐어요",
                         event.inquiryTitle(),

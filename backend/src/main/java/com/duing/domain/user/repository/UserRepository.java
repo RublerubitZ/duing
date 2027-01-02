@@ -17,8 +17,12 @@ import org.springframework.data.repository.query.Param;
 
 public interface UserRepository extends JpaRepository<User, Long> {
 
-    // 총동연 문의 접수 알림 수신자 조회 — ADMIN 은 극소수라 별도 페이징 없이 전체 조회.
-    List<User> findAllByRole(UserRole role);
+    /**
+     * 총동연 알림 수신자 조회 — ADMIN 은 극소수라 별도 페이징 없이 전체 조회.
+     * 알림은 원래 작업과 한 트랜잭션이라, 읽지 못하는 회원 행 하나가 신청·문의까지 실패시키지 않게 id 만 읽는다.
+     */
+    @Query("SELECT u.id FROM User u WHERE u.role = :role")
+    List<Long> findIdsByRole(@Param("role") UserRole role);
 
     /**
      * 로그인 실패 카운터 증가의 동시성 보호를 위해 사용자 행을 잠그고 조회한다.

@@ -277,7 +277,8 @@ class FacilityBookingNotificationIntegrationTest extends IntegrationTestBase {
         Long bookingId = pendingBooking(fixture, bookableDate(), 15, 16);
         adminService.approve(saveAdmin("총동연").getId(), bookingId);
 
-        // 알림 수신자 조회가 커밋 직전에 flush 를 일으켜 충돌이 리스너 안에서 난다 — 매칭 잡이 잡는 예외 종류가 바뀌면 안 된다.
+        // 알림이 먼저 저장되고 예약 UPDATE 는 커밋의 flush 에서 나간다(운영진 조회는 flush 를 일으키지 않는다) — 거기서 난 충돌이
+        // 알림까지 되돌리고, 매칭 잡이 잡는 예외 종류도 그대로여야 한다.
         assertThatThrownBy(() -> transactionTemplate.executeWithoutResult(status -> {
             FacilityBooking booking = facilityBookingRepository.findById(bookingId).orElseThrow();
             CompletableFuture.runAsync(() -> jdbcTemplate.update(

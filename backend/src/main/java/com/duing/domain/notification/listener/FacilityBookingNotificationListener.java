@@ -14,7 +14,6 @@ import com.duing.domain.notification.event.FacilityBookingRejectedEvent;
 import com.duing.domain.notification.event.FacilityBookingSubmittedEvent;
 import com.duing.domain.notification.service.InTransactionNotificationWriter;
 import com.duing.domain.notification.service.dto.command.CreateNotificationCommand;
-import com.duing.domain.user.entity.User;
 import com.duing.domain.user.entity.UserRole;
 import com.duing.domain.user.repository.UserRepository;
 import java.util.List;
@@ -155,8 +154,7 @@ public class FacilityBookingNotificationListener {
 
     private void notifyAdmins(NotificationType type, String title, String body,
             Long bookingId, String dedupKey) {
-        saveAll(userRepository.findAllByRole(UserRole.ADMIN).stream().map(User::getId).toList(),
-                type, title, body, ADMIN_LINK, bookingId, dedupKey);
+        saveAll(userRepository.findIdsByRole(UserRole.ADMIN), type, title, body, ADMIN_LINK, bookingId, dedupKey);
     }
 
     private void saveAll(List<Long> userIds, NotificationType type, String title, String body,

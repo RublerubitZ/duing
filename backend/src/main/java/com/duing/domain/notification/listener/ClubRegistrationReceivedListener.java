@@ -24,9 +24,9 @@ public class ClubRegistrationReceivedListener {
     public void handle(ClubRegistrationSubmittedEvent event) {
         String dedupKey = "CLUB_REGISTRATION_RECEIVED:r=" + event.registrationId();
         String linkUrl = "/admin/clubs/" + event.clubId();
-        notificationWriter.saveAllIfAbsent(userRepository.findAllByRole(UserRole.ADMIN).stream()
-                .map(admin -> new CreateNotificationCommand(
-                        admin.getId(),
+        notificationWriter.saveAllIfAbsent(userRepository.findIdsByRole(UserRole.ADMIN).stream()
+                .map(adminId -> new CreateNotificationCommand(
+                        adminId,
                         NotificationType.CLUB_REGISTRATION_RECEIVED,
                         "새 동아리 등록 신청이 접수됐어요",
                         event.clubName(),
