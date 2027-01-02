@@ -135,7 +135,7 @@ JdbcTemplate batch 로의 전환은 **반드시 측정 데이터를 근거로** 
 | `ApplicationDraftRepository.deleteByUserIdAndRecruitmentId` | `@Modifying` JPQL DELETE + `clearAutomatically=true` | 2026-06-08 전환 |
 | `ApplicationDraftRepository.deleteAllByRecruitmentId` | `@Modifying` JPQL DELETE + `clearAutomatically=true` | 2026-06-08 전환 |
 | `NoticeTargetClubRepository.deleteAllByNoticeId` | `@Modifying` JPQL DELETE | 기존부터 적용 |
-| `GeneralApplicationService.bulkUpdateStatus()` | self-proxy + 건별 save | 의도된 건별 tx 격리. 유지 |
+| `GeneralApplicationService.bulkUpdateStatus()` | 한 트랜잭션에서 묶음 처리(번호 순 잠금 + JDBC 묶음 UPDATE + 이력 벌크 INSERT) → 남은 건은 self-proxy + 건별 save | 2027-01-02 앞단에 묶음 처리 추가. 규칙에 막힌 건과 묶음이 실패한 경우의 전 건은 건별 tx 가 이어받아 부분 실패 계약은 그대로다 |
 
 ### 5.2 보류 (Dirty Checking 유지)
 
@@ -191,3 +191,4 @@ JdbcTemplate batch 로의 전환은 **반드시 측정 데이터를 근거로** 
 ## 변경 이력
 
 - 2026-06-08 — 최초 작성. DR2 (ApplicationDraft derived delete → `@Modifying`) 적용과 함께 컨벤션 정립. DR3 (ClubPhoto reorder) 는 보류, DR4 (Notification fanout) 는 백로그로 분리.
+- 2027-01-02 — 지원자 일괄 상태 변경에 묶음 처리 추가(5.1).
