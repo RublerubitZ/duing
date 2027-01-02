@@ -38,6 +38,7 @@ import com.duing.domain.user.entity.User;
 import com.duing.domain.user.repository.UserRepository;
 import com.duing.global.privacy.PhoneRevealRateLimiter;
 import java.time.Clock;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -408,7 +409,7 @@ class ApplicationStatusServiceTest {
 
         InOrder flushThenRelease = inOrder(applicationRepository, interviewAssignmentService);
         flushThenRelease.verify(applicationRepository).flush();
-        flushThenRelease.verify(interviewAssignmentService, times(1)).releaseOnResultDecided(applicationId);
+        flushThenRelease.verify(interviewAssignmentService, times(1)).releaseOnResultDecided(List.of(applicationId));
     }
 
     @Test

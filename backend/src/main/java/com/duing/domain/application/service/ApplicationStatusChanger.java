@@ -3,8 +3,11 @@ package com.duing.domain.application.service;
 import com.duing.domain.application.entity.Application;
 import com.duing.domain.application.entity.ApplicationStatus;
 import com.duing.domain.application.entity.ApplicationStatusHistory;
+import com.duing.domain.application.exception.ApplicationDomainException;
 import com.duing.domain.application.repository.ApplicationStatusHistoryRepository;
 import com.duing.domain.user.entity.User;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -35,5 +38,27 @@ public class ApplicationStatusChanger {
         application.transitionTo(newStatus, useInterview, recruitmentClosed);
         applicationStatusHistoryRepository.save(ApplicationStatusHistory.record(
                 application, previousStatus, newStatus, changedByResolver.get()));
+    }
+
+    /**
+     * 여러 건을 한꺼번에 불합격시킨다 — 이력만 한 문장으로 남긴다. FSM 에 막힌 건(이미 결과가 난 지원)은 건너뛰고 바뀐 지원서의 번호를 돌려준다.
+     * 불합격은 면접 사용·마감 여부와 상관없이 전이 규칙이 같아 두 값을 받지 않는다(ApplicationStatusTest 가 지킨다).
+     */
+    public List<Long> rejectAll(List<Application> applications, Long changedByUserId) {
+        List<Long> rejectedIds = new ArrayList<>();
+        List<String> previousStatuses = new ArrayList<>();
+        for (Application application : applications) {
+            ApplicationStatus previousStatus = application.getStatus();
+            try {
+                application.transitionTo(ApplicationStatus.REJECTED, false);
+            } catch (ApplicationDomainException.InvalidStatusTransitionException alreadyDecided) {
+                continue;
+            }
+            rejectedIds.add(application.getId());
+            previousStatuses.add(previousStatus.name());
+        }
+        applicationStatusHistoryRepository.insertAll(rejectedIds.toArray(Long[]::new),
+                previousStatuses.toArray(String[]::new), ApplicationStatus.REJECTED.name(), changedByUserId);
+        return rejectedIds;
     }
 }

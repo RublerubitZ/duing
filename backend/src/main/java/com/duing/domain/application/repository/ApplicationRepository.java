@@ -15,6 +15,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 public interface ApplicationRepository extends JpaRepository<Application, Long>, ApplicationRepositoryCustom {
 
@@ -124,8 +125,27 @@ public interface ApplicationRepository extends JpaRepository<Application, Long>,
     @Query("SELECT a FROM Application a WHERE a.id IN :ids ORDER BY a.id ASC")
     List<Application> findAllByIdInForUpdate(@Param("ids") Collection<Long> ids);
 
+    /**
+     * 일괄 불합격의 첫 조회 — 인가할 동아리, 잠글 지원자, 그리고 <b>잠그기 전</b> version. 모집·동아리를 inner join 하는 까닭은
+     * {@link #findClubIdByApplicationId} 와 같다(삭제된 모집·동아리의 지원서는 없는 지원서다).
+     * 호출하는 쪽이 트랜잭션 밖(NOT_SUPPORTED)이라, 읽고 바로 커넥션을 돌려주도록 자기 트랜잭션을 연다.
+     */
+    @Transactional(readOnly = true)
+    @Query("SELECT a.id AS applicationId, a.version AS version, a.user.id AS applicantId, c.id AS clubId "
+            + "FROM Application a JOIN a.recruitment r JOIN r.club c WHERE a.id IN :ids")
+    List<StatusChangeTargetRow> findStatusChangeTargets(@Param("ids") Collection<Long> ids);
+
+    /**
+     * 일괄 불합격이 바꿀 지원서를 번호 순으로 잠근다 — 여러 건을 한 트랜잭션에서 잡으므로 순서가 엇갈리면 교착한다.
+     * 이 트랜잭션에서 지원서를 처음 읽는 조회여야 한다(먼저 읽었으면 잠금이 1차 캐시의 낡은 상태를 돌려준다).
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT a FROM Application a WHERE a.id IN :ids ORDER BY a.id ASC")
+    List<Application> findAllByIdInForStatusChange(@Param("ids") Collection<Long> ids);
+
+    /** 폐쇄 정리 대상. 번호 순인 까닭(아래 운영 중단 정리도 같다): UPDATE 가 읽은 순서로 나가, 일괄 불합격의 잠금 순서와 엇갈리면 교착한다. */
     @Query("SELECT a FROM Application a JOIN FETCH a.recruitment r LEFT JOIN FETCH r.form "
-            + "WHERE r.id IN :recruitmentIds AND a.status IN :statuses")
+            + "WHERE r.id IN :recruitmentIds AND a.status IN :statuses ORDER BY a.id ASC")
     List<Application> findByRecruitmentIdInAndStatusIn(
             @Param("recruitmentIds") Collection<Long> recruitmentIds,
             @Param("statuses") Collection<ApplicationStatus> statuses);
@@ -139,7 +159,7 @@ public interface ApplicationRepository extends JpaRepository<Application, Long>,
      * 지원자(users)는 조인하지 않는다 — 탈퇴한 사람의 지원서도 정리 대상이다.
      */
     @Query("SELECT a FROM Application a JOIN FETCH a.recruitment r LEFT JOIN FETCH r.form "
-            + "WHERE r.club.id = :clubId AND r.deletedAt IS NULL AND a.status IN :statuses")
+            + "WHERE r.club.id = :clubId AND r.deletedAt IS NULL AND a.status IN :statuses ORDER BY a.id ASC")
     List<Application> findByClubIdAndStatusIn(
             @Param("clubId") Long clubId,
             @Param("statuses") Collection<ApplicationStatus> statuses);
