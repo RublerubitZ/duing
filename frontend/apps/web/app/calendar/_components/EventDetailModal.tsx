@@ -139,6 +139,7 @@ function GlobalDetailSection({ eventId }: { eventId: number }) {
       {detail.coverImageUrl && (
         <ImageWithFallback
           src={detail.coverImageUrl}
+          resizeWidth={1080}
           alt={detail.title}
           className="aspect-[16/9] rounded-lg overflow-hidden"
         />

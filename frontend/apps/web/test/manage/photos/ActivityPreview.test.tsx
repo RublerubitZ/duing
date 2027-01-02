@@ -43,6 +43,14 @@ describe('ActivityPreview', () => {
     expect(screen.queryByTestId('preview-hero-dots')).not.toBeInTheDocument();
   });
 
+  it('사진 그리드는 학생 화면 타일과 같은 줄인 사진을 쓴다', () => {
+    const storageKey = 'https://files.duings.com/photos/a.jpg';
+    const { container } = render(
+      <ActivityPreview clubName="두잉 밴드부" heroActivities={[]} photos={[{ ...makePhoto(1), storageKey }]} />,
+    );
+    expect(container.querySelector('img')).toHaveAttribute('src', `/_next/image?url=${encodeURIComponent(storageKey)}&w=640&q=75`);
+  });
+
   it('사진 그리드는 최대 6장·초과분은 +N 으로 표기한다', () => {
     const photos = Array.from({ length: 8 }, (_, index) => makePhoto(index + 1));
     render(<ActivityPreview clubName="두잉 밴드부" heroActivities={[makeHero(1)]} photos={photos} />);

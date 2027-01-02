@@ -19,7 +19,8 @@ type ImageMockProps = {
   onError?: () => void;
   ref?: Ref<HTMLImageElement>;
 };
-vi.mock('next/image', () => ({
+vi.mock('next/image', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/image')>()),
   default: ({ src, alt, className, onLoad, onError, ref }: ImageMockProps) => (
     <img src={src} alt={alt} className={className} onLoad={onLoad} onError={onError} ref={ref} />
   ),
@@ -239,7 +240,10 @@ describe('ClubDetailHero — 모바일 히어로 배너 이미지', () => {
     );
 
     const { bannerImage, spacer, logoBox } = mobileHeroParts(container);
-    expect(bannerImage).toHaveAttribute('src', 'https://files.duings.com/first.jpg');
+    expect(bannerImage).toHaveAttribute(
+      'src',
+      `/_next/image?url=${encodeURIComponent('https://files.duings.com/first.jpg')}&w=1080&q=75`,
+    );
     expect(spacer).toBeNull();
     expect(logoBox?.classList.contains('-mt-6')).toBe(true);
   });
@@ -267,6 +271,18 @@ describe('ClubDetailHero — 모바일 히어로 배너 이미지', () => {
     expect(bannerImage).toBeNull();
     expect(spacer).not.toBeNull();
     expect(logoBox?.classList.contains('mt-1')).toBe(true);
+  });
+
+  it('줄인 배너 사진이 실패하면 배너를 접지 않고 원본으로 다시 받는다', () => {
+    const storageKey = 'https://files.duings.com/first.jpg';
+    const { container } = render(
+      <ClubDetailHero club={{ ...baseClub, coverUrl: null, photos: [makePhoto(1, storageKey, 0)] }} />,
+    );
+
+    fireEvent.error(mobileHeroParts(container).bannerImage as HTMLImageElement);
+
+    expect(mobileHeroParts(container).bannerImage).toHaveAttribute('src', storageKey);
+    expect(mobileHeroParts(container).spacer).toBeNull();
   });
 
   it('활동 사진 배너가 로드에 실패하면 배너를 접고 스페이서 레이아웃으로 돌아간다', () => {

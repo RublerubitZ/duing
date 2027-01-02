@@ -117,6 +117,28 @@ describe('NoticesPage', () => {
     expect(screen.getByRole('link', { name: /고정 공지/ })).not.toHaveAccessibleName(/이미지 없음/);
   });
 
+  it('표지는 고정 카드 640·목록 줄(40px 칸) 256 폭으로 줄여 받고, 줄인 표지가 실패하면 원본으로 보인다', () => {
+    const pinnedCover = 'https://files.duings.com/notice/cover/pinned.png';
+    const rowCover = 'https://files.duings.com/notice/cover/row.png';
+    mockUseNoticeListQuery.mockReturnValue(
+      makeListResponse([
+        makeNoticeItem({ id: 1, title: '고정 공지', pinned: true, coverImageUrl: pinnedCover }),
+        makeNoticeItem({ id: 2, title: '일반 공지', coverImageUrl: rowCover }),
+      ]),
+    );
+
+    const { container } = render(<NoticesPage />);
+
+    const covers = () => [...container.querySelectorAll('img')];
+    expect(covers().map((cover) => cover.getAttribute('src'))).toEqual([
+      `/_next/image?url=${encodeURIComponent(pinnedCover)}&w=640&q=75`,
+      `/_next/image?url=${encodeURIComponent(rowCover)}&w=256&q=75`,
+    ]);
+
+    covers().forEach((cover) => fireEvent.error(cover));
+    expect(covers().map((cover) => cover.getAttribute('src'))).toEqual([pinnedCover, rowCover]);
+  });
+
   it('카테고리 버튼 클릭 시 category=FESTIVAL, page=0 으로 훅이 호출된다', () => {
     mockUseNoticeListQuery.mockReturnValue(makeListResponse([]));
 

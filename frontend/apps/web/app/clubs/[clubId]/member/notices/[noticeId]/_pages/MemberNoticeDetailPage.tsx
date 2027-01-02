@@ -61,6 +61,7 @@ function MemberNoticeDetail({ clubId, noticeId }: Props) {
       {notice.coverImageUrl ? (
         <ImageWithFallback
           src={notice.coverImageUrl}
+          resizeWidth={1080}
           alt={notice.title}
           className="mt-6 aspect-[16/9] w-full rounded-xl"
           errorMessage="표지를 불러올 수 없습니다"

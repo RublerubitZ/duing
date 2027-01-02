@@ -3,10 +3,15 @@
 import { useState } from 'react';
 import { ImageOff } from 'lucide-react';
 import { cn } from '@/app/_lib/cn';
+import type { PhotoResizeWidth } from '@/app/_lib/resizedPhotoUrl';
+
+import { ResizedPhoto } from './ResizedPhoto';
 
 type Props = {
   src: string | null | undefined;
   alt: string;
+  /** 줄여 받을 폭(ResizedPhoto). 생략하면 원본을 그대로 받는다. */
+  resizeWidth?: PhotoResizeWidth;
   className?: string;
   emptyMessage?: string;
   errorMessage?: string;
@@ -26,6 +31,7 @@ type Props = {
 export function ImageWithFallback({
   src,
   alt,
+  resizeWidth,
   className,
   emptyMessage = '대표 이미지 없음',
   errorMessage = '이미지를 불러올 수 없습니다',
@@ -42,9 +48,9 @@ export function ImageWithFallback({
   if (src && !isError) {
     return (
       <div className={containerClass}>
-        {/* eslint-disable-next-line @next/next/no-img-element -- Supabase Storage URL. next/image 도메인 화이트리스트 후속 PR 예정. */}
-        <img
-          src={src}
+        <ResizedPhoto
+          photoUrl={src}
+          resizeWidth={resizeWidth}
           alt={alt}
           draggable={draggable}
           className={cn('absolute inset-0 w-full h-full', fitClass)}
