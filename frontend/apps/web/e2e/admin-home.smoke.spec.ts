@@ -414,11 +414,12 @@ test.describe('총동연 홈', () => {
     const quietCount = await tileItems.filter({ hasText: '대기 없음' }).count();
 
     await page.setViewportSize({ width: 390, height: 900 });
-    await expectNoHorizontalOverflow(page);
     // 모두 0건이면 칸 대신 '대기 중인 일이 없어요' 한 줄이 남는다.
     await expect(tileItems).toHaveCount(Math.max(tileCount - quietCount, 1));
     const foldedTiles = tileRegion(page).getByRole('button', { name: /대기 없음$/ });
     await expect(foldedTiles).toHaveCount(quietCount > 0 ? 1 : 0);
+    // 넘침은 0건 칸이 접힌 뒤의 모바일 구조에서 잰다 — 폭만 바뀌고 구조가 아직 데스크톱일 때 재면 접힌 화면을 보지 못한다.
+    await expectNoHorizontalOverflow(page);
     if (quietCount > 0) {
       await foldedTiles.click();
       await expect(tileRegion(page).getByRole('link')).toHaveCount(tileCount);
@@ -429,6 +430,8 @@ test.describe('총동연 홈', () => {
 
     for (const width of [768, 1024, 1280]) {
       await page.setViewportSize({ width, height: 900 });
+      // 폭이 바뀌어도 구조는 다음 렌더(useIsBelowMd)에야 바뀐다 — 펼친 0건 줄도 listitem 이라 개수로는 구분되지 않으므로, 접힌 줄이 사라진 뒤에 잰다.
+      await expect(foldedTiles).toHaveCount(0);
       await expectNoHorizontalOverflow(page);
       const tileBoxes = await Promise.all(Array.from({ length: tileCount }, (_, index) => boxOf(tileItems.nth(index))));
       // grid-cols-2 lg:grid-cols-4 xl:grid-cols-8
