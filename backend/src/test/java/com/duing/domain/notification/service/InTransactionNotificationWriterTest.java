@@ -30,6 +30,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataAccessException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.IllegalTransactionStateException;
@@ -216,7 +217,7 @@ class InTransactionNotificationWriterTest extends IntegrationTestBase {
 
     private void waitUntilSomeoneWaitsForLock() {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-        while (jdbcTemplate.queryForObject("SELECT COUNT(*) FROM pg_locks WHERE NOT granted", Long.class) == 0) {
+        while (jdbcTemplate.queryForObject("SELECT COUNT(*) FROM pg_locks WHERE NOT granted AND locktype = 'transactionid'", Long.class) == 0) {
             assertThat(System.nanoTime()).as("원래 작업이 잠금을 기다리지 않는다").isLessThan(deadline);
         }
     }
@@ -251,6 +252,36 @@ class InTransactionNotificationWriterTest extends IntegrationTestBase {
         assertThat(output).contains("알림 저장 중단 — 거부가 100번 쌓임");
         assertThat(storedTitles()).isEmpty();
         assertThat(inquiryRepository.findById(inquiry.getId()).orElseThrow().getTitle()).isEqualTo("알림과 무관한 작업");
+    }
+
+    @Test
+    @DisplayName("세이브포인트도 못 만들 만큼 트랜잭션이 망가졌으면 조용히 되돌려진 채 성공하지 않고 예외로 끝난다")
+    void brokenTransactionDoesNotEndAsSuccess() {
+        FederationInquiry inquiry = saveInquiry();
+        CreateNotificationCommand command = command(saveUserId(), "알림", "key");
+
+        assertThatThrownBy(() -> transactionTemplate.executeWithoutResult(status -> {
+            inquiryRepository.findById(inquiry.getId()).orElseThrow().updateContent("사라질 제목", "내용");
+            inquiryRepository.flush();
+            assertThatThrownBy(() -> jdbcTemplate.execute("SELECT 1/0")).isInstanceOf(DataAccessException.class);
+            notificationWriter.saveAllIfAbsent(List.of(command));
+        })).hasStackTraceContaining("current transaction is aborted");
+
+        assertThat(inquiryRepository.findById(inquiry.getId()).orElseThrow().getTitle()).isEqualTo("처음 제목");
+    }
+
+    @Test
+    @DisplayName("작업이 실패한 뒤 세이브포인트로 되돌리는 것까지 실패해도 처음 원인이 그대로 나온다")
+    void keepsOriginalCauseWhenUndoFails() {
+        IllegalStateException originalFailure = new IllegalStateException("처음 원인");
+
+        assertThatThrownBy(() -> transactionTemplate.executeWithoutResult(status ->
+                notificationWriter.inSavepoint(() -> {
+                    jdbcTemplate.execute("ROLLBACK");
+                    throw originalFailure;
+                }))).isSameAs(originalFailure);
+
+        assertThat(originalFailure.getSuppressed()).hasSize(1);
     }
 
     @Test

@@ -3,6 +3,7 @@ package com.duing.domain.notification.service;
 import com.duing.domain.notification.service.dto.command.CreateNotificationCommand;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.sql.SQLException;
 import java.sql.Savepoint;
 import java.util.ArrayDeque;
 import java.util.Comparator;
@@ -25,7 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 같은 트랜잭션이라 삼켜도 커밋이 실패하고, 원래 나갈 오류 응답만 500 으로 바뀐다.
  *
  * <p>저장이 실패하면 세이브포인트까지만 되돌려 원래 작업은 그대로 커밋된다. JPA 가 아닌 JDBC 로 넣는 까닭도 같다 —
- * JPA 로 실행한 문장이 실패하면 트랜잭션 전체가 롤백 전용이 된다.
+ * JPA 로 실행한 문장이 실패하면 트랜잭션 전체가 롤백 전용이 된다. 되돌리기까지 실패해 트랜잭션이 못 쓰게 됐으면 예외를 낸다.
  */
 @Slf4j
 @Component
@@ -87,6 +88,9 @@ public class InTransactionNotificationWriter {
             log.warn("알림 저장 중단 — 거부가 {}번 쌓임: 저장하지 않은 알림 {}건",
                     rejectedInserts, remaining.stream().mapToInt(List::size).sum());
         }
+        if (rejectedInserts > 0) {
+            requireUsableTransaction();
+        }
     }
 
     private void insert(List<CreateNotificationCommand> commands) throws JsonProcessingException {
@@ -101,14 +105,28 @@ public class InTransactionNotificationWriter {
     public <T> T inSavepoint(Supplier<T> jdbcWork) {
         return jdbcTemplate.execute((ConnectionCallback<T>) connection -> {
             Savepoint savepoint = connection.setSavepoint();
+            T result;
             try {
-                return jdbcWork.get();
+                result = jdbcWork.get();
             } catch (RuntimeException failure) {
-                connection.rollback(savepoint);
+                try {
+                    connection.rollback(savepoint);
+                    connection.releaseSavepoint(savepoint);
+                } catch (SQLException undoFailure) {
+                    failure.addSuppressed(undoFailure);
+                }
                 throw failure;
-            } finally {
-                connection.releaseSavepoint(savepoint);
             }
+            connection.releaseSavepoint(savepoint);
+            return result;
         });
+    }
+
+    /**
+     * {@link #inSavepoint} 의 실패를 삼킨 뒤 부른다 — 세이브포인트 문장까지 실패해 트랜잭션이 못 쓰게 됐으면 예외를 낸다.
+     * 그대로 두면 PostgreSQL 드라이버의 커밋이 예외 없이 되돌려, 원래 작업이 사라졌는데도 성공으로 응답한다.
+     */
+    public void requireUsableTransaction() {
+        jdbcTemplate.execute("SELECT 1");
     }
 }
