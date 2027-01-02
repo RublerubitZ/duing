@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 
-import { recordLeftScreenSize, releaseSwipeSnapshot } from './swipeBackSnapshot';
+import { awaitSwipedScreen, fillCommittedScreen, recordLeftScreenSize } from './swipeBackSnapshot';
 
 // 오버레이(바텀시트·모달·드로어)가 열려 있는 동안 히스토리 엔트리를 1개 물고 있다가, 뒤로가기를
 // 그 엔트리로 흡수해 페이지 이동 대신 최상단 오버레이만 닫는다.
@@ -270,9 +270,11 @@ function handlePopState(event: PopStateEvent) {
   if (isSelfTraversal) selfTraversals -= 1;
   else skipBudget = MAX_SKIPS; // 사용자 조작이면 예산 회복
 
-  // 우리가 이어서 건 두 번째 이동에서는 재지 않는다 — 아직 떠난 화면이 그려져 있어 돌아갈 화면의 기록을 덮는다.
-  if (!isSelfTraversal && leftHref !== null) recordLeftScreenSize(leftHref);
-  releaseSwipeSnapshot(event);
+  // 우리가 이어서 건 두 번째 이동에서는 하지 않는다 — 떠난 화면의 크기가 돌아갈 화면의 기록을 덮고, 첫 이동의 판정이 지워진다.
+  if (!isSelfTraversal) {
+    if (leftHref !== null) recordLeftScreenSize(leftHref);
+    awaitSwipedScreen(event);
+  }
 
   const landedIndex =
     token === DOCUMENT_TOKEN && id !== null ? stack.findIndex((entry) => entry.id === id) : -1;
@@ -408,9 +410,10 @@ export function installBackDismiss() {
   // 이동 커밋 관측(#1139) — Next 의 history 패치는 이 래퍼를 original 로 잡는다(providers 모듈 평가가 먼저).
   nativePushState = window.history.pushState.bind(window.history);
   window.history.pushState = (data: unknown, unused: string, url?: string | URL | null) => {
-    recordLeftScreenSize(window.location.href);
+    const isNavigationCommit = isNextNavigationCommit(data);
+    if (isNavigationCommit) recordLeftScreenSize(window.location.href);
     nativePushState?.(data, unused, url);
-    if (isNextNavigationCommit(data)) {
+    if (isNavigationCommit) {
       clearNavigationPending();
       // Next 이동 커밋 직후는 마커 없는 새 페이지 엔트리다 — 떠날 때 비교할 기준 주소도 옮긴다. 옮기지 않으면 오버레이 안에서
       // 이동한 뒤(죽은 엔트리 잔존) 첫 뒤로가기 hop 이 "같은 페이지 착지"로 보여 오버레이 전용으로 오분류되고, 그러면
@@ -427,7 +430,10 @@ export function installBackDismiss() {
   nativeReplaceState = window.history.replaceState.bind(window.history);
   window.history.replaceState = (data: unknown, unused: string, url?: string | URL | null) => {
     // 같은 URL 재이동은 Next 가 replaceState 로 커밋한다 — 여기서도 예약을 푼다.
-    if (isNextNavigationCommit(data)) clearNavigationPending();
+    if (isNextNavigationCommit(data)) {
+      clearNavigationPending();
+      fillCommittedScreen();
+    }
     const topEntry = stack.at(-1);
     const { token, id } = readMarker(window.history.state);
     if (topEntry !== undefined && token === DOCUMENT_TOKEN && id === topEntry.id) {

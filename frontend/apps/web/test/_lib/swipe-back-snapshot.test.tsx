@@ -34,20 +34,42 @@ const sleep = (milliseconds: number) =>
     await new Promise((resolve) => setTimeout(resolve, milliseconds));
   });
 
-// 주소가 먼저 바뀌고(popstate) 이어서 돌아온 화면이 그려진다.
-async function traverse(move: () => void, screenSize: number) {
-  await act(async () => {
-    const popped = new Promise((resolve) => {
-      window.addEventListener('popstate', resolve, { once: true });
+// 주소가 바뀐 순간(popstate)에는 아직 떠난 화면이 그려져 있다.
+function popTo(move: () => void, hops = 1) {
+  return act(async () => {
+    await new Promise<void>((resolve) => {
+      let remainingHops = hops;
+      const handlePop = () => {
+        remainingHops -= 1;
+        if (remainingHops > 0) return;
+        window.removeEventListener('popstate', handlePop);
+        resolve();
+      };
+      window.addEventListener('popstate', handlePop);
+      move();
     });
-    move();
-    await popped;
   });
-  showScreen(screenSize);
 }
 
-const swipeBack = (screenSize: number) => traverse(() => window.history.back(), screenSize);
-const swipeForward = (screenSize: number) => traverse(() => window.history.forward(), screenSize);
+// Next 의 뒤로·앞으로 커밋 — 기록을 다시 쓴 직후 같은 태스크에서 화면이 바뀐다.
+function commitScreen(count: number) {
+  window.history.replaceState({ ...window.history.state, __NA: true }, '');
+  showScreen(count);
+}
+
+const goBack = () => window.history.back();
+const nextTask = () => sleep(20);
+
+async function swipeBack(screenSize: number) {
+  await popTo(goBack);
+  commitScreen(screenSize);
+  await nextTask();
+}
+
+// 브라우저가 화면을 이미 넘겨 보인 이동인지 — 스와이프면 참이다. jsdom 에는 없어 직접 단다.
+function stubSwipeFlag(readFlag: () => boolean) {
+  Object.defineProperty(PopStateEvent.prototype, 'hasUAVisualTransition', { configurable: true, get: readFlag });
+}
 
 // 기록은 주소별로 남으므로 테스트마다 다른 주소를 쓴다.
 let testIndex = 0;
@@ -66,6 +88,7 @@ describe('스와이프로 돌아온 화면의 빈 요소 채우기', () => {
     cleanup();
     await sleep(50); // 언마운트한 서랍이 건 뒤로가기를 흘려보낸다
     document.body.innerHTML = '';
+    Reflect.deleteProperty(PopStateEvent.prototype, 'hasUAVisualTransition');
     vi.unstubAllGlobals();
   });
 
@@ -74,20 +97,57 @@ describe('스와이프로 돌아온 화면의 빈 요소 채우기', () => {
     navigateTo(`${base}/detail`, 10);
 
     await swipeBack(20);
-    expect(fillerSize()).toBe(0); // 다시 그려질 시간을 준 뒤에 잰다
-    await sleep(350);
 
     expect(fillerSize()).toBe((50 - 20) * 2);
+  });
+
+  it('돌아온 화면이 늦게 그려지면 그 전에는 채우지 않고, 그려진 뒤 그 화면을 재서 채운다', async () => {
+    showScreen(50);
+    navigateTo(`${base}/detail`, 10);
+
+    await popTo(goBack);
+    await sleep(800); // 아직 떠난 화면이 그려져 있다
+    expect(findFillers()).toHaveLength(0);
+
+    commitScreen(20);
+    await nextTask();
+    expect(fillerSize()).toBe((50 - 20) * 2);
+  });
+
+  it('돌아온 화면이 그려지기 전에 다른 화면으로 떠나면 채우지 않는다', async () => {
+    showScreen(50);
+    navigateTo(`${base}/detail`, 40);
+    navigateTo(`${base}/start`, 10);
+    await popTo(goBack);
+
+    navigateTo(`${base}/start`, 10);
+    commitScreen(10); // 새로 간 화면의 커밋 — 뒤로가기로 온 화면이 아니다
+    await nextTask();
+
+    expect(findFillers()).toHaveLength(0);
+  });
+
+  it('돌아온 화면을 재기 직전에 다른 화면으로 떠나면 채우지 않는다', async () => {
+    showScreen(50);
+    navigateTo(`${base}/detail`, 40);
+    navigateTo(`${base}/start`, 10);
+    await popTo(goBack);
+
+    commitScreen(40);
+    navigateTo(`${base}/start`, 10);
+    await nextTask();
+
+    expect(findFillers()).toHaveLength(0);
   });
 
   it('채운 요소는 1초 뒤에 치운다', async () => {
     showScreen(50);
     navigateTo(`${base}/detail`, 10);
     await swipeBack(20);
-    await sleep(350);
+    await sleep(800);
     expect(findFillers()).toHaveLength(1);
 
-    await sleep(1_050);
+    await sleep(300);
 
     expect(findFillers()).toHaveLength(0);
   });
@@ -100,7 +160,7 @@ describe('스와이프로 돌아온 화면의 빈 요소 채우기', () => {
     showScreen(50);
     navigateTo(`${base}/detail`, 10);
     await swipeBack(20);
-    await sleep(1_500);
+    await sleep(1_200);
     expect(findFillers()).toHaveLength(1);
 
     pendingFrames.forEach((runFrame) => runFrame(performance.now()));
@@ -115,7 +175,6 @@ describe('스와이프로 돌아온 화면의 빈 요소 채우기', () => {
     navigateTo(`${base}/detail`, 10);
 
     await swipeBack(50);
-    await sleep(350);
 
     expect(findFillers()).toHaveLength(0);
   });
@@ -127,9 +186,19 @@ describe('스와이프로 돌아온 화면의 빈 요소 채우기', () => {
     await swipeBack(3_000);
 
     await swipeBack(20);
-    await sleep(350);
 
     expect(fillerSize()).toBe((30 - 20) * 2);
+  });
+
+  it('같은 주소를 크게도 작게도 떠났으면 가장 컸던 크기를 기준으로 채운다', async () => {
+    showScreen(50);
+    navigateTo(`${base}/detail`, 10);
+    navigateTo(`${base}/start`, 20);
+    navigateTo(`${base}/detail`, 10);
+
+    await swipeBack(20);
+
+    expect(fillerSize()).toBe((50 - 20) * 2);
   });
 
   it('연달아 두 번 돌아와도 마지막 화면만 한 번 채우고, 치운 뒤 남는 요소가 없다', async () => {
@@ -139,23 +208,20 @@ describe('스와이프로 돌아온 화면의 빈 요소 채우기', () => {
 
     await swipeBack(15);
     await swipeBack(20);
-    await sleep(350);
 
     expect(findFillers()).toHaveLength(1);
     expect(fillerSize()).toBe((50 - 20) * 2);
-    await sleep(1_050);
+    await sleep(1_100);
     expect(findFillers()).toHaveLength(0);
   });
 
-  it('채운 요소는 떠날 때 크기로 세지 않는다', async () => {
+  it('채운 요소는 떠날 때 크기로도, 돌아온 화면의 크기로도 세지 않는다', async () => {
     showScreen(50);
     navigateTo(`${base}/detail`, 10);
     await swipeBack(20);
-    await sleep(350);
-    navigateTo(`${base}/detail`, 10);
+    navigateTo(`${base}/detail`, 10); // 채운 요소(60개)가 남아 있을 때 다시 떠난다
 
     await swipeBack(20);
-    await sleep(350);
 
     expect(fillerSize()).toBe((50 - 20) * 2);
   });
@@ -166,8 +232,9 @@ describe('스와이프로 돌아온 화면의 빈 요소 채우기', () => {
     showScreen(60); // 탭을 눌러 커진 채로 뒤로 간다
     await swipeBack(10);
 
-    await swipeForward(10);
-    await sleep(350);
+    await popTo(() => window.history.forward());
+    commitScreen(10);
+    await nextTask();
 
     expect(fillerSize()).toBe((60 - 10) * 2);
   });
@@ -175,15 +242,11 @@ describe('스와이프로 돌아온 화면의 빈 요소 채우기', () => {
   it('스와이프가 아닌 뒤로가기(뒤로 버튼·코드 이동)에는 채우지 않는다', async () => {
     showScreen(50);
     navigateTo(`${base}/detail`, 10);
-    // 브라우저가 이미 화면을 넘겨 보였는지 — 스와이프면 참이다. jsdom 에는 없어 직접 단다.
-    Object.defineProperty(PopStateEvent.prototype, 'hasUAVisualTransition', { configurable: true, value: false });
-    try {
-      await swipeBack(20);
-      await sleep(350);
-      expect(findFillers()).toHaveLength(0);
-    } finally {
-      Reflect.deleteProperty(PopStateEvent.prototype, 'hasUAVisualTransition');
-    }
+    stubSwipeFlag(() => false);
+
+    await swipeBack(20);
+
+    expect(findFillers()).toHaveLength(0);
   });
 
   it('WebKit 이 아닌 브라우저에서는 아무것도 하지 않는다', async () => {
@@ -192,7 +255,6 @@ describe('스와이프로 돌아온 화면의 빈 요소 채우기', () => {
     navigateTo(`${base}/detail`, 10);
 
     await swipeBack(20);
-    await sleep(350);
 
     expect(findFillers()).toHaveLength(0);
   });
@@ -207,21 +269,39 @@ describe('스와이프로 돌아온 화면의 빈 요소 채우기', () => {
       return open ? <div data-testid="drawer" dangerouslySetInnerHTML={{ __html: '<b></b>'.repeat(40) }} /> : null;
     }
 
-    it('서랍을 연 채 이동했다 돌아오면 서랍까지 잰 크기에서 모자란 만큼 채운다', async () => {
+    // 서랍 안 링크로 떠났다가 돌아오면 서랍이 남긴 기록에 먼저 닿고, 앱이 한 번 더 뒤로 가 원래 화면에 닿는다.
+    async function leaveFromDrawerAndReturn(leftScreenSize: number) {
       showScreen(20);
       const { unmount, container } = render(<Drawer onClose={vi.fn()} />);
-      const sizeWithDrawer = container.getElementsByTagName('*').length + 1;
+      const drawerSize = container.getElementsByTagName('*').length + 1;
       window.history.pushState({ __NA: true }, '', `${base}/detail`);
       unmount();
       container.remove();
-      showScreen(300); // 떠난 화면이 더 커도 돌아갈 화면의 기록을 덮지 않는다
+      showScreen(leftScreenSize);
 
-      await swipeBack(20); // 서랍 기록 → 그 아래 화면까지 두 번 건넌다
-      await sleep(350);
-
+      await popTo(goBack, 2);
+      commitScreen(20);
+      await nextTask();
       expect(window.location.pathname).toBe(`${base}/start`);
-      expect(window.history.state.__overlayId).toBeUndefined();
-      expect(fillerSize()).toBe(sizeWithDrawer * 2);
+      return drawerSize;
+    }
+
+    it('서랍을 연 채 이동했다 돌아오면 서랍까지 잰 크기에서 모자란 만큼 채운다', async () => {
+      const drawerSize = await leaveFromDrawerAndReturn(300); // 떠난 화면이 더 커도 돌아갈 화면의 기록을 덮지 않는다
+
+      expect(fillerSize()).toBe(drawerSize * 2);
+    });
+
+    it('이어진 두 번째 이동이 스와이프로 표시되지 않아도 첫 이동이 스와이프면 채운다', async () => {
+      let flagReads = 0;
+      stubSwipeFlag(() => {
+        flagReads += 1;
+        return flagReads === 1;
+      });
+
+      const drawerSize = await leaveFromDrawerAndReturn(10);
+
+      expect(fillerSize()).toBe(drawerSize * 2);
     });
 
     it('서랍을 스와이프로 닫으면 서랍만 닫히고, 채운 요소도 남지 않는다', async () => {
@@ -229,8 +309,9 @@ describe('스와이프로 돌아온 화면의 빈 요소 채우기', () => {
       showScreen(20);
       const { queryByTestId } = render(<Drawer onClose={handleClose} />);
 
-      await traverse(() => window.history.back(), 20);
-      await sleep(1_400);
+      await popTo(goBack);
+      commitScreen(20);
+      await sleep(1_100);
 
       expect(handleClose).toHaveBeenCalledTimes(1);
       expect(queryByTestId('drawer')).toBeNull();
