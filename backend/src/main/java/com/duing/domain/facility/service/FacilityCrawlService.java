@@ -60,7 +60,8 @@ public class FacilityCrawlService {
     private final Executor facilityRefreshTaskExecutor;
 
     private static final int ON_DEMAND_COOLDOWN_SECONDS = 30;
-    // 운영의 한 달 수집은 1.3~1.5초다 — 학교가 정상이면 이 안에 끝나 최신을 준다.
+    // 운영의 한 달 수집은 1.3~1.5초(시설 10곳)다 — 학교가 정상이면 이 안에 끝나 최신을 준다.
+    // shortcut: 수집 시간은 시설 수에 비례한다 — 13곳쯤이면 정상이어도 2초에 닿으니 그 전에 늘린다.
     private static final int STORED_SNAPSHOT_WAIT_SECONDS = 2;
     public static final int ON_DEMAND_MAX_CONCURRENT = 3;
 
