@@ -132,6 +132,31 @@ class ApplicationBulkStatusConcurrencyTest extends IntegrationTestBase {
     }
 
     @Test
+    @DisplayName("일괄 불합격이 잠금을 기다리는 동안 다른 운영진의 변경이 저장되면, 최신순 이력에서 불합격이 그 변경보다 위에 온다")
+    void historyTimeIsWhenWrittenNotWhenBulkStarted() throws Exception {
+        List<Application> applications = saveApplications(saveRecruitment(), 3);
+        Application contested = applications.get(1);
+        CountDownLatch locked = new CountDownLatch(1);
+        Future<?> earlier = pool.submit(() -> transactionTemplate.executeWithoutResult(txStatus -> {
+            userRepository.findByIdForUpdate(contested.getUser().getId());
+            locked.countDown();
+            awaitBlocked(1); // 일괄이 시작된 뒤에 바꾼다.
+            applicationService.updateStatus(new UpdateApplicationStatusCommand(
+                    contested.getId(), officer.getId(), ApplicationStatus.ON_HOLD));
+            // 엔티티 이력은 JVM 시각이다 — 컨테이너 시계와의 차이로 흔들리지 않게 같은 순간의 DB 시각으로 맞춘다.
+            jdbcTemplate.update("UPDATE application_status_history SET created_at = clock_timestamp()");
+        }));
+        await(locked);
+
+        assertOnlyOneFailed(bulk(leader, ApplicationStatus.REJECTED, applications), contested, CONCURRENT_UPDATE);
+
+        earlier.get(10, TimeUnit.SECONDS);
+        assertThat(jdbcTemplate.queryForList(
+                "SELECT new_status FROM application_status_history ORDER BY created_at DESC", String.class))
+                .containsExactly("REJECTED", "REJECTED", "ON_HOLD");
+    }
+
+    @Test
     @DisplayName("지원자가 탈퇴하는 중에 일괄 불합격을 누르면, 탈퇴한 지원자만 실패하고 나머지는 불합격한다")
     void onlyTheWithdrawingApplicantFails() throws Exception {
         List<Application> applications = saveApplications(saveRecruitment(), 3);
