@@ -234,6 +234,10 @@ public class GeneralClubMemberCommandService implements ClubMemberCommandService
         if (target.getRole() == ClubMemberRole.LEADER) {
             throw new ClubMemberException.CannotModifyLeader();
         }
+        // 응답을 받지 못해 다시 보낸 요청이 같은 역할로의 변경 이력을 한 번 더 남기지 않게 한다.
+        if (target.getRole() == newRole) {
+            return;
+        }
 
         ClubMemberRole previousRole = target.getRole();
         target.changeRole(newRole);

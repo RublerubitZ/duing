@@ -104,6 +104,19 @@ class ClubMemberBulkUpdateServiceTest extends IntegrationTestBase {
     }
 
     @Test
+    @DisplayName("응답을 받지 못해 같은 승급을 다시 보내도 처리로 답하고 이력은 한 번만 남는다")
+    void repeatedPromotionDoesNotDuplicateHistory() {
+        bulkUpdate(leader, ClubMemberBulkAction.PROMOTE, null, firstMember);
+
+        BulkUpdateClubMembersResult repeated = bulkUpdate(leader, ClubMemberBulkAction.PROMOTE, null, firstMember);
+
+        assertThat(repeated.updated()).isEqualTo(1);
+        assertThat(repeated.failures()).isEmpty();
+        assertThat(roleOf(firstMember)).isEqualTo(ClubMemberRole.OFFICER);
+        assertThat(historyRepository.count()).isEqualTo(1);
+    }
+
+    @Test
     @DisplayName("임원도 기수를 일괄 변경할 수 있고 회장·본인 행도 바뀌며 역할 이력은 남지 않는다")
     void officerChangesGenerationIncludingLeaderAndSelf() {
         BulkUpdateClubMembersResult result =
