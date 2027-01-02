@@ -132,6 +132,7 @@ JdbcTemplate batch 로의 전환은 **반드시 측정 데이터를 근거로** 
 
 | 위치 | 패턴 | 비고 |
 |---|---|---|
+| `GeneralInterviewRoundService.createRound()` | 상태 전이는 변경 감지 UPDATE 를 세션 단위 JDBC batch 로 묶고, 이력·멤버는 각각 네이티브 `INSERT … SELECT unnest` 한 문장, 전이 없는 지원서의 version 은 `@Modifying` JPQL UPDATE 한 문장 | 2027-01-02 전환. 한 건이라도 막히면 전체가 취소되는 계약이라 건별 tx 가 필요 없다 |
 | `ApplicationDraftRepository.deleteByUserIdAndRecruitmentId` | `@Modifying` JPQL DELETE + `clearAutomatically=true` | 2026-06-08 전환 |
 | `ApplicationDraftRepository.deleteAllByRecruitmentId` | `@Modifying` JPQL DELETE + `clearAutomatically=true` | 2026-06-08 전환 |
 | `NoticeTargetClubRepository.deleteAllByNoticeId` | `@Modifying` JPQL DELETE | 기존부터 적용 |
