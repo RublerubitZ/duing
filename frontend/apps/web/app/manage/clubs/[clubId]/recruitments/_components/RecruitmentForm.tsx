@@ -33,7 +33,6 @@ import type {
   DraftOwner,
   RecruitmentDraftValues,
 } from '@/app/manage/clubs/[clubId]/recruitments/_lib/recruitmentDraft';
-import { sessionChangeNotice } from '@/app/_lib/authBoot';
 import { useUnsavedChangesGuard } from '@/app/_lib/useUnsavedChangesGuard';
 import { preventEnterSubmit } from '@/app/_lib/preventEnterSubmit';
 
@@ -540,8 +539,7 @@ export function RecruitmentForm(props: RecruitmentFormProps) {
       clearTimeout(timer);
       pendingDraftSaveRef.current = null;
       if (recruitmentDraftClearGeneration() !== generationAtSchedule) return;
-      // 세대는 탭마다 따로라 다른 탭의 로그아웃이 지운 것은 모른다 — 공유 사용자 표지가 달라졌으면 쓰지 않는다(이 탭의 세션 만료는 해당하지 않는다).
-      if (sessionChangeNotice() !== null) return;
+      // 세션 표지(sessionChangeNotice)로는 막지 않는다 — 다른 탭의 로그아웃과 만료를 가를 수 없어, 막으면 만료된 문서에서 쓰는 글이 저장되지 않는다.
       // 측정값은 스냅숏에 넣지 않는다 — 요청만 해도 '작성 중이던 내용' 배너가 생긴다.
       saveRecruitmentDraft(draftOwner, { ...values, aiDraftUsage });
       hasSavedDraftRef.current = true;
