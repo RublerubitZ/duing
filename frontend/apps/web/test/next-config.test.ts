@@ -1,4 +1,6 @@
+import { imageConfigDefault } from 'next/dist/shared/lib/image-config';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { PhotoResizeWidth } from '@/app/_lib/resizedPhotoUrl';
 import nextConfig from '../next.config.mjs';
 
 async function resolvePathHeaders(): Promise<Record<string, string>> {
@@ -128,6 +130,15 @@ describe('next.config 정적 폰트 캐시', () => {
 
   it('작은 폭은 로고가 쓰는 256 만 허용한다 — 화면이 쓰지 않는 폭으로 변환을 늘리지 못하게 한다', () => {
     expect(nextConfig.images?.imageSizes).toEqual([256]);
+  });
+
+  it('줄인 사진이 쓰는 폭은 모두 허용 폭에 있다 — 빠지면 오류 없이 다음 큰 폭을 받아 전송량만 늘어난다', () => {
+    const allowedWidths = [
+      ...(nextConfig.images?.imageSizes ?? []),
+      ...(nextConfig.images?.deviceSizes ?? imageConfigDefault.deviceSizes),
+    ];
+    const resizeWidths: PhotoResizeWidth[] = [256, 640, 1080];
+    for (const resizeWidth of resizeWidths) expect(allowedWidths).toContain(resizeWidth);
   });
 
   it('원격 이미지 최적화는 운영 R2 호스트만 허용한다 — 개발용 r2.dev 와일드카드는 운영 빌드에서 빠진다', async () => {
