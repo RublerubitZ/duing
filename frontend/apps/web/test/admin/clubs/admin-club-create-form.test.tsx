@@ -80,4 +80,37 @@ describe('AdminClubCreateForm', () => {
 
     expect(screen.getByText('단과대 동아리는 단과대학을 선택해주세요.')).toBeInTheDocument();
   });
+
+  // 운영진 정보 폼은 소개글이 1,500자를 넘으면 어떤 항목도 저장하지 못한다 — 여기서 더 길게 만들어 주면 안 된다.
+  it('설명 칸은 1,500자까지만 받는다', () => {
+    render(<AdminClubCreateForm />);
+    expect(screen.getByPlaceholderText('동아리 소개 (선택)')).toHaveAttribute('maxlength', '1500');
+  });
+
+  it('설명이 1,500자를 넘으면 등록하지 않고 줄이라고 알린다', () => {
+    render(<AdminClubCreateForm />);
+    fireEvent.change(screen.getByPlaceholderText('예: 두잉 코딩 동아리'), {
+      target: { value: '회계연구회' },
+    });
+    // maxLength 는 타이핑·붙여넣기만 끊는다 — 끌어다 놓기·자동 입력으로 들어온 긴 값은 제출에서 막는다.
+    fireEvent.change(screen.getByPlaceholderText('동아리 소개 (선택)'), {
+      target: { value: '가'.repeat(1501) },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '등록' }));
+
+    expect(screen.getByText('설명은 1,500자 이하여야 합니다.')).toBeInTheDocument();
+  });
+
+  it('설명이 딱 1,500자면 길이로는 막지 않는다', () => {
+    render(<AdminClubCreateForm />);
+    fireEvent.change(screen.getByPlaceholderText('예: 두잉 코딩 동아리'), {
+      target: { value: '회계연구회' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('동아리 소개 (선택)'), {
+      target: { value: '가'.repeat(1500) },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '등록' }));
+
+    expect(screen.queryByText('설명은 1,500자 이하여야 합니다.')).toBeNull();
+  });
 });
