@@ -6,6 +6,7 @@ import {
   loadRecruitmentDraft,
   saveRecruitmentDraft,
 } from '@/app/manage/clubs/[clubId]/recruitments/_lib/recruitmentDraft';
+import { SESSION_USER_KEY, sessionChangeNotice, setConfirmedSessionUser } from '@/app/_lib/authBoot';
 import { clearOperatorLocalState } from '@/app/_lib/operatorLocalState';
 
 // 임시저장은 사용자·동아리 쌍으로 보관한다 — 프롭으로도 넘기므로 참조가 고정된 상수 하나를 쓴다.
@@ -674,5 +675,167 @@ describe('RecruitmentForm — 작성이 끝난 뒤 대기 중이던 자동 저�
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+// 자동 저장은 마지막 입력 뒤 1.5초를 기다린다 — 그 전에 떠나면 묻지도 않고 사라지므로 떠나는 순간 바로 쓴다.
+describe('RecruitmentForm — 자동 저장을 기다리는 중에 떠날 때', () => {
+  const draftStorageKey = 'duing:recruitment-draft:1:7';
+
+  beforeEach(() => {
+    window.localStorage.clear();
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    setConfirmedSessionUser(undefined);
+    Reflect.deleteProperty(document, 'visibilityState');
+  });
+
+  function changeVisibility(visibilityState: DocumentVisibilityState) {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: visibilityState });
+    fireEvent(document, new Event('visibilitychange'));
+  }
+
+  function renderCreateForm(onSubmit = vi.fn()) {
+    return render(
+      <RecruitmentForm mode="create" draftOwner={DRAFT_OWNER} submitLabel="공개하기" onSubmit={onSubmit} isPending={false} />,
+    );
+  }
+
+  function changeTitle(title: string) {
+    fireEvent.change(screen.getByPlaceholderText('모집 공고 제목을 입력하세요'), { target: { value: title } });
+  }
+
+  it('입력 직후 폼이 사라지면 그 입력이 임시저장에 남는다', () => {
+    const { unmount } = renderCreateForm();
+    changeTitle('떠나기 직전 제목');
+    expect(window.localStorage.getItem(draftStorageKey)).toBeNull();
+
+    unmount();
+
+    expect(loadRecruitmentDraft(DRAFT_OWNER)?.values.title).toBe('떠나기 직전 제목');
+  });
+
+  it('입력 직후 문서가 내려가면 임시저장에 남고, 되살아난 문서의 남은 타이머는 다시 쓰지 않는다', () => {
+    renderCreateForm();
+    changeTitle('새로고침 직전 제목');
+
+    fireEvent(window, new Event('pagehide'));
+    expect(loadRecruitmentDraft(DRAFT_OWNER)?.values.title).toBe('새로고침 직전 제목');
+
+    // 뒤로 가기 캐시에 있는 동안 다른 문서에서 로그아웃해 지운 상황 — 이 문서의 세대는 오르지 않는다.
+    window.localStorage.clear();
+    act(() => vi.advanceTimersByTime(2000));
+    expect(window.localStorage.getItem(draftStorageKey)).toBeNull();
+  });
+
+  // 모바일은 가려진 탭을 얼리거나 버리면 pagehide 가 오지 않을 수 있다.
+  it('입력 직후 화면이 가려지면 임시저장에 남는다', () => {
+    renderCreateForm();
+    changeTitle('앱을 바꾸기 직전 제목');
+    changeVisibility('visible');
+    expect(window.localStorage.getItem(draftStorageKey)).toBeNull();
+
+    changeVisibility('hidden');
+
+    expect(loadRecruitmentDraft(DRAFT_OWNER)?.values.title).toBe('앱을 바꾸기 직전 제목');
+  });
+
+  it('가려질 때 쓴 뒤 다른 탭에서 로그아웃해 지우면, 남은 타이머도 폼이 사라질 때도 다시 쓰지 않는다', () => {
+    const { unmount } = renderCreateForm();
+    changeTitle('탭을 바꾸기 직전 제목');
+    changeVisibility('hidden');
+    expect(loadRecruitmentDraft(DRAFT_OWNER)?.values.title).toBe('탭을 바꾸기 직전 제목');
+
+    // 다른 탭의 지움은 이 탭의 지움 세대를 올리지 않는다.
+    window.localStorage.clear();
+    act(() => vi.advanceTimersByTime(2000));
+    expect(window.localStorage.getItem(draftStorageKey)).toBeNull();
+    unmount();
+    expect(window.localStorage.getItem(draftStorageKey)).toBeNull();
+  });
+
+  // 다른 탭의 로그아웃은 만료·계정 전환과 구분되지 않는다 — 막으면 만료된 문서에서 이어 쓴 글이 하나도 남지 않는다.
+  it('다른 탭에서 세션이 끝나거나 바뀐 뒤에 쓴 글도 1.5초 뒤와 떠날 때 모두 임시저장에 남는다', () => {
+    setConfirmedSessionUser('1');
+    window.localStorage.setItem(SESSION_USER_KEY, '1');
+    const { unmount } = renderCreateForm();
+    window.localStorage.removeItem(SESSION_USER_KEY);
+    expect(sessionChangeNotice()).not.toBeNull();
+
+    changeTitle('만료된 뒤 쓴 제목');
+    act(() => vi.advanceTimersByTime(1500));
+    expect(loadRecruitmentDraft(DRAFT_OWNER)?.values.title).toBe('만료된 뒤 쓴 제목');
+
+    changeTitle('만료된 뒤 떠나기 직전 제목');
+    unmount();
+    expect(loadRecruitmentDraft(DRAFT_OWNER)?.values.title).toBe('만료된 뒤 떠나기 직전 제목');
+  });
+
+  it('공개에 성공한 뒤 폼이 사라져도 지운 임시저장이 되살아나지 않는다', async () => {
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    const { unmount } = renderCreateForm(onSubmit);
+    fillAndSubmitCreateForm();
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '공개' }));
+    await act(async () => {});
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+
+    unmount();
+
+    expect(window.localStorage.getItem(draftStorageKey)).toBeNull();
+  });
+
+  it('로그아웃 정리 뒤에 문서가 내려가고 폼이 사라져도 지운 임시저장이 되살아나지 않는다', () => {
+    const { unmount } = renderCreateForm();
+    changeTitle('이전 운영진이 쓰던 제목');
+
+    clearOperatorLocalState();
+    fireEvent(window, new Event('pagehide'));
+    unmount();
+
+    expect(window.localStorage.getItem(draftStorageKey)).toBeNull();
+  });
+
+  it('고쳤다가 처음 값으로 되돌리고 바로 떠나면 아무것도 쓰지 않는다', () => {
+    const { unmount } = renderCreateForm();
+    changeTitle('쳤다가');
+    changeTitle('');
+
+    unmount();
+
+    expect(window.localStorage.getItem(draftStorageKey)).toBeNull();
+  });
+
+  it('띠를 그대로 둔 채 떠나면 옛 저장본을 덮지 않는다', () => {
+    saveRecruitmentDraft(DRAFT_OWNER, { title: '옛 저장본' });
+    const { unmount } = renderCreateForm();
+
+    unmount();
+
+    expect(loadRecruitmentDraft(DRAFT_OWNER)?.values).toEqual({ title: '옛 저장본' });
+  });
+
+  // 첫 편집이 곧 "옛 저장본은 됐다" 는 선택이다(자동 저장과 같은 규칙).
+  it('띠를 무시하고 한 글자 치고 바로 떠나면 옛 저장본을 지금 내용으로 덮는다', () => {
+    saveRecruitmentDraft(DRAFT_OWNER, { title: '옛 저장본' });
+    const { unmount } = renderCreateForm();
+    changeTitle('새');
+
+    unmount();
+
+    expect(loadRecruitmentDraft(DRAFT_OWNER)?.values.title).toBe('새');
+  });
+
+  it.each([
+    ['수정', <RecruitmentForm key="edit" mode="edit" initialValues={editSeed} submitLabel="저장" onSubmit={vi.fn()} isPending={false} />],
+    ['양식 복제', <RecruitmentForm key="clone" mode="create" cloneSeed={editSeed} draftOwner={DRAFT_OWNER} submitLabel="공개하기" onSubmit={vi.fn()} isPending={false} />],
+  ])('%s 모드에서는 고치고 바로 떠나도 쓰지 않는다', (_label, form) => {
+    const { unmount } = render(form);
+    changeTitle('고친 제목');
+
+    unmount();
+
+    expect(window.localStorage).toHaveLength(0);
   });
 });

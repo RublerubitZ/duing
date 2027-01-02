@@ -138,10 +138,15 @@ describe('NewRecruitmentPage — AI 메모를 적어 둔 채 취소', () => {
 // 화면은 응답을 findBy 로 기다려야 뜨므로, 뜬 뒤에 가짜 타이머로 바꾸고 그 구간에서는 findBy·waitFor 를 쓰지 않는다.
 describe('NewRecruitmentPage — 취소 뒤 대기 중이던 자동 저장', () => {
   const draftStorageKey = `duing:recruitment-draft:${ME_ID}:${CLUB_ID}`;
+  // 타이머가 먼저 돌면 기다리던 저장이 비어 폼이 사라질 때 쓸 것이 없다 — 두 경로를 따로 본다.
+  const afterCancelCases: [string, (unmount: () => void) => void][] = [
+    ['1.5초가 지나도', () => act(() => vi.advanceTimersByTime(2000))],
+    ['그 전에 폼이 사라져도', (unmount) => unmount()],
+  ];
 
-  it('저장본이 있어 확인을 거쳐 나가면, 마지막 입력 뒤 1.5초 안이라도 저장본이 되살아나지 않는다', async () => {
+  it.each(afterCancelCases)('저장본이 있어 확인을 거쳐 나가면, %s 저장본이 되살아나지 않는다', async (_label, finishLeaving) => {
     saveRecruitmentDraft(DRAFT_OWNER, { title: '쓰다 만 제목' });
-    renderPage();
+    const { unmount } = renderPage();
     const titleInput = await screen.findByPlaceholderText('모집 공고 제목을 입력하세요');
     vi.useFakeTimers();
     try {
@@ -152,7 +157,7 @@ describe('NewRecruitmentPage — 취소 뒤 대기 중이던 자동 저장', () 
       fireEvent.click(within(cancelDialog).getByRole('button', { name: '취소하고 나가기' }));
       expect(push).toHaveBeenCalledWith(RECRUITMENTS_HREF);
 
-      act(() => vi.advanceTimersByTime(2000));
+      finishLeaving(unmount);
 
       expect(window.localStorage.getItem(draftStorageKey)).toBeNull();
     } finally {
@@ -160,8 +165,8 @@ describe('NewRecruitmentPage — 취소 뒤 대기 중이던 자동 저장', () 
     }
   });
 
-  it('저장본 없이 바로 나가면, 마지막 입력 뒤 1.5초 안이라도 저장본이 새로 생기지 않는다', async () => {
-    renderPage();
+  it.each(afterCancelCases)('저장본 없이 바로 나가면, %s 저장본이 새로 생기지 않는다', async (_label, finishLeaving) => {
+    const { unmount } = renderPage();
     const titleInput = await screen.findByPlaceholderText('모집 공고 제목을 입력하세요');
     vi.useFakeTimers();
     try {
@@ -170,7 +175,7 @@ describe('NewRecruitmentPage — 취소 뒤 대기 중이던 자동 저장', () 
       expect(push).toHaveBeenCalledWith(RECRUITMENTS_HREF);
       expect(screen.queryByRole('dialog', { name: '작성을 취소할까요?' })).not.toBeInTheDocument();
 
-      act(() => vi.advanceTimersByTime(2000));
+      finishLeaving(unmount);
 
       expect(window.localStorage.getItem(draftStorageKey)).toBeNull();
     } finally {
