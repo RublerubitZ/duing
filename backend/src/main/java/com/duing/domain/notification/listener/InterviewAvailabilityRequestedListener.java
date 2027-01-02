@@ -1,12 +1,11 @@
 package com.duing.domain.notification.listener;
 
-import com.duing.domain.application.repository.ApplicationRepository;
 import com.duing.domain.interview.entity.InterviewRound;
 import com.duing.domain.interview.entity.RoundStatus;
 import com.duing.domain.interview.event.InterviewAvailabilityRequestedEvent;
 import com.duing.domain.interview.repository.InterviewRoundRepository;
 import com.duing.domain.notification.entity.NotificationType;
-import com.duing.domain.notification.service.InTransactionNotificationWriter;
+import com.duing.domain.notification.service.InterviewNotificationSender;
 import com.duing.domain.notification.service.dto.command.CreateNotificationCommand;
 import java.time.format.DateTimeFormatter;
 import java.util.Map;
@@ -28,12 +27,12 @@ public class InterviewAvailabilityRequestedListener {
     private static final DateTimeFormatter DEADLINE_FORMATTER =
             DateTimeFormatter.ofPattern("MM/dd HH:mm");
 
-    private final InTransactionNotificationWriter notificationWriter;
-    private final ApplicationRepository applicationRepository;
+    private final InterviewNotificationSender notificationSender;
     private final InterviewRoundRepository interviewRoundRepository;
 
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     public void handle(InterviewAvailabilityRequestedEvent event) {
+        // 요청을 처리한 트랜잭션이 이미 읽어 둔 라운드라 DB 로 나가지 않는다 — 이 조회가 실패해 요청까지 되돌릴 일이 없다.
         InterviewRound round = interviewRoundRepository.findById(event.roundId())
                 .orElse(null);
         if (round == null) {
@@ -52,17 +51,14 @@ public class InterviewAvailabilityRequestedListener {
                 ? "면접 가능 시간을 선택해주세요"
                 : round.getAvailabilityDeadline().format(DEADLINE_FORMATTER) + " 까지 선택해주세요";
 
-        notificationWriter.saveAllIfAbsent(applicationRepository
-                .findInterviewNotificationTargets(event.applicationIds()).stream()
-                .map(target -> new CreateNotificationCommand(
-                        target.getUserId(),
-                        NotificationType.INTERVIEW_AVAILABILITY_REQUESTED,
-                        target.getClubName() + " 면접 가능 시간을 선택해주세요",
-                        body,
-                        "/me/applications/" + target.getApplicationId(),
-                        Map.of("applicationId", target.getApplicationId(), "roundId", event.roundId()),
-                        "INTERVIEW_AVAILABILITY_REQUESTED:r=" + event.roundId()
-                                + ":a=" + target.getApplicationId() + ":q=" + event.requestSequence()))
-                .toList());
+        notificationSender.send(event.applicationIds(), target -> new CreateNotificationCommand(
+                target.userId(),
+                NotificationType.INTERVIEW_AVAILABILITY_REQUESTED,
+                target.clubName() + " 면접 가능 시간을 선택해주세요",
+                body,
+                "/me/applications/" + target.applicationId(),
+                Map.of("applicationId", target.applicationId(), "roundId", event.roundId()),
+                "INTERVIEW_AVAILABILITY_REQUESTED:r=" + event.roundId()
+                        + ":a=" + target.applicationId() + ":q=" + event.requestSequence()));
     }
 }

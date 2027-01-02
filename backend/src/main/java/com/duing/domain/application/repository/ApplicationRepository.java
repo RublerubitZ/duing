@@ -104,20 +104,6 @@ public interface ApplicationRepository extends JpaRepository<Application, Long>,
     List<Application> findAllWithRecruitmentAndClubByIdIn(@Param("applicationIds") Collection<Long> applicationIds);
 
     /**
-     * 면접 알림을 받을 지원 — 넘긴 지원 가운데 아직 면접 대상인 것만. 결과가 정해진 지원자에게는 면접 단계가
-     * 없다 — 지원자 화면(ApplicantInterviewPhase)·하루 전 리마인더와 같은 기준.
-     * user·recruitment·club 을 명시적으로 inner join 해 탈퇴한 지원자와 soft-delete 된 모집·동아리의 지원을 거른다
-     * ({@link #findWithRecruitmentAndClubById} 와 같은 가시성). 스칼라로 읽어, 영속성 컨텍스트에 남은 낡은 상태가 아니라 지금의
-     * DB 값으로 가린다.
-     */
-    @Query("SELECT a.id AS applicationId, u.id AS userId, c.name AS clubName FROM Application a "
-            + "JOIN a.user u JOIN a.recruitment r JOIN r.club c "
-            + "WHERE a.id IN :applicationIds "
-            + "AND a.status = com.duing.domain.application.entity.ApplicationStatus.INTERVIEW_PENDING")
-    List<InterviewNotificationTargetRow> findInterviewNotificationTargets(
-            @Param("applicationIds") Collection<Long> applicationIds);
-
-    /**
      * 자동배정용 — 특정 모집의 특정 상태 지원자 전체 조회. user fetch join 으로 N+1 방지.
      */
     @Query("SELECT a FROM Application a JOIN FETCH a.user WHERE a.recruitment.id = :recruitmentId AND a.status = :status")

@@ -1,9 +1,8 @@
 package com.duing.domain.notification.listener;
 
-import com.duing.domain.application.repository.ApplicationRepository;
 import com.duing.domain.interview.event.InterviewCancelledEvent;
 import com.duing.domain.notification.entity.NotificationType;
-import com.duing.domain.notification.service.InTransactionNotificationWriter;
+import com.duing.domain.notification.service.InterviewNotificationSender;
 import com.duing.domain.notification.service.dto.command.CreateNotificationCommand;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
@@ -21,21 +20,17 @@ import org.springframework.transaction.event.TransactionalEventListener;
 @RequiredArgsConstructor
 public class InterviewCancelledListener {
 
-    private final InTransactionNotificationWriter notificationWriter;
-    private final ApplicationRepository applicationRepository;
+    private final InterviewNotificationSender notificationSender;
 
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     public void handle(InterviewCancelledEvent event) {
-        notificationWriter.saveAllIfAbsent(applicationRepository
-                .findInterviewNotificationTargets(event.applicationIds()).stream()
-                .map(target -> new CreateNotificationCommand(
-                        target.getUserId(),
-                        NotificationType.INTERVIEW_CANCELLED,
-                        target.getClubName() + " 면접 일정 조율이 취소되었어요",
-                        "가능 시간 요청이 취소되었습니다. 이미 답했다면 그 답변은 쓰이지 않습니다",
-                        "/me/applications/" + target.getApplicationId(),
-                        Map.of("applicationId", target.getApplicationId(), "roundId", event.roundId()),
-                        "INTERVIEW_CANCELLED:r=" + event.roundId() + ":a=" + target.getApplicationId()))
-                .toList());
+        notificationSender.send(event.applicationIds(), target -> new CreateNotificationCommand(
+                target.userId(),
+                NotificationType.INTERVIEW_CANCELLED,
+                target.clubName() + " 면접 일정 조율이 취소되었어요",
+                "가능 시간 요청이 취소되었습니다. 이미 답했다면 그 답변은 쓰이지 않습니다",
+                "/me/applications/" + target.applicationId(),
+                Map.of("applicationId", target.applicationId(), "roundId", event.roundId()),
+                "INTERVIEW_CANCELLED:r=" + event.roundId() + ":a=" + target.applicationId()));
     }
 }

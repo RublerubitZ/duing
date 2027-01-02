@@ -2,6 +2,7 @@ package com.duing.domain.interview.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.duing.common.TestcontainersConfiguration;
 import com.duing.domain.application.entity.Application;
@@ -27,6 +28,7 @@ import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -43,7 +45,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 면접 동작 하나가 여러 지원자에게 알림을 보낼 때 — DB 왕복이 인원수만큼 늘지 않고, 연결을 겹쳐 쥐지 않으며,
@@ -84,6 +88,7 @@ class InterviewBulkNotificationTest extends InterviewControllerTestSupport {
     @Autowired private EntityManagerFactory entityManagerFactory;
     @Autowired private JdbcTemplate jdbcTemplate;
     @Autowired private HikariDataSource dataSource;
+    @Autowired private TransactionTemplate transactionTemplate;
 
     // ── 헬퍼 ────────────────────────────────────────────────────────────────────
 
@@ -295,5 +300,58 @@ class InterviewBulkNotificationTest extends InterviewControllerTestSupport {
         assertThat(confirmed.getVersion()).isEqualTo(1);
         assertThat(interviewRoundMemberRepository.findByRoundIdAndStatus(
                 scenario.roundId(), RoundMemberStatus.ASSIGNED)).hasSize(3);
+    }
+
+    @ParameterizedTest
+    @EnumSource(Action.class)
+    @DisplayName("알림 받을 사람을 찾는 조회가 DB 오류로 실패해도 요청은 그대로 성공하고 알림만 빠진다")
+    void actionSucceedsWhenTargetLookupFails(Action action) {
+        Scenario scenario = prepare(action, 3);
+
+        transactionTemplate.executeWithoutResult(status -> {
+            run(scenario);
+            // 요청의 조회가 끝난 뒤, 커밋 직전 조회만 실패하게 한다 — 임시 테이블이 진짜 club 을 가려 이름 열을 찾지 못한다.
+            jdbcTemplate.execute("CREATE TEMPORARY TABLE club () ON COMMIT DROP");
+        });
+
+        assertThat(notifiedUserIds()).isEmpty();
+        assertThat(interviewRoundRepository.findById(scenario.roundId()).orElseThrow().getVersion()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("커밋 직전에 드러난 라운드 버전 충돌은 알림 실패로 삼켜지지 않고 요청이 그대로 실패하며 알림도 남지 않는다")
+    void versionConflictStillFailsTheRequest() {
+        Scenario scenario = prepare(Action.REMIND, 3);
+
+        assertThatThrownBy(() -> transactionTemplate.executeWithoutResult(status -> {
+            run(scenario);
+            CompletableFuture.runAsync(() -> jdbcTemplate.update(
+                    "UPDATE interview_round SET version = version + 1 WHERE id = ?", scenario.roundId())).join();
+        })).isInstanceOf(ObjectOptimisticLockingFailureException.class);
+
+        assertThat(notifiedUserIds()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Action.class, names = {"CONFIRM", "REINVITE"})
+    @DisplayName("묶어 보낸 멤버 UPDATE 중 한 행이라도 바뀌지 않으면 한 행씩 보낼 때와 같은 충돌 예외로 모두 되돌려진다")
+    void batchedMemberUpdateStillDetectsMissedRow(Action action) {
+        Scenario scenario = prepare(action, 5);
+        Long missedApplicationId = scenario.applications().get(2).getId();
+        jdbcTemplate.execute("CREATE FUNCTION skip_update() RETURNS trigger LANGUAGE plpgsql AS"
+                + " $$ BEGIN RETURN NULL; END $$");
+        jdbcTemplate.execute("CREATE TRIGGER skip_update BEFORE UPDATE ON interview_round_member FOR EACH ROW"
+                + " WHEN (OLD.application_id = " + missedApplicationId + ") EXECUTE FUNCTION skip_update()");
+        try {
+            assertThatThrownBy(() -> run(scenario)).isInstanceOf(ObjectOptimisticLockingFailureException.class);
+        } finally {
+            jdbcTemplate.execute("DROP FUNCTION skip_update() CASCADE");
+        }
+
+        assertThat(notifiedUserIds()).isEmpty();
+        assertThat(interviewRoundRepository.findById(scenario.roundId()).orElseThrow().getStatus())
+                .isEqualTo(action.roundStatus);
+        assertThat(interviewRoundMemberRepository.findByRoundIdAndStatus(scenario.roundId(), action.memberStatus))
+                .hasSize(5);
     }
 }
