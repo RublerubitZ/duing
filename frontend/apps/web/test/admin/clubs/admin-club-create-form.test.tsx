@@ -92,7 +92,7 @@ describe('AdminClubCreateForm', () => {
     fireEvent.change(screen.getByPlaceholderText('예: 두잉 코딩 동아리'), {
       target: { value: '회계연구회' },
     });
-    // maxLength 는 타이핑·붙여넣기만 끊는다 — 끌어다 놓기·자동 입력으로 들어온 긴 값은 제출에서 막는다.
+    // maxLength 를 거치지 않고 들어온 긴 값(자동 입력 등)은 제출에서 막는다.
     fireEvent.change(screen.getByPlaceholderText('동아리 소개 (선택)'), {
       target: { value: '가'.repeat(1501) },
     });
@@ -112,5 +112,18 @@ describe('AdminClubCreateForm', () => {
     fireEvent.click(screen.getByRole('button', { name: '등록' }));
 
     expect(screen.queryByText('설명은 1,500자 이하여야 합니다.')).toBeNull();
+    // 제출 검사가 실제로 돌았는지 — 길이를 지나 다음 검사에서 멈춘다.
+    expect(screen.getByText('단과대 동아리는 단과대학을 선택해주세요.')).toBeInTheDocument();
+  });
+
+  // 붙여 넣은 글이 상한에서 말없이 잘리면 모르고 등록한다 — 얼마나 찼는지 보여 준다.
+  it('설명 칸 아래에 지금 글자 수와 상한을 보여 준다', () => {
+    render(<AdminClubCreateForm />);
+    expect(screen.getByText('0 / 1,500')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByPlaceholderText('동아리 소개 (선택)'), {
+      target: { value: '가'.repeat(1500) },
+    });
+    expect(screen.getByText('1,500 / 1,500')).toBeInTheDocument();
   });
 });

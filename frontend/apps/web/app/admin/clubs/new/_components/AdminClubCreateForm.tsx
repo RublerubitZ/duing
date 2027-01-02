@@ -207,6 +207,9 @@ export function AdminClubCreateForm() {
           placeholder="동아리 소개 (선택)"
           className="border-field bg-paper w-full rounded-md border px-3 py-2 text-sm"
         />
+        <span aria-hidden="true" className="text-charcoal-3 mt-1 block text-right text-xs tabular-nums">
+          {description.length.toLocaleString('ko-KR')} / {DESCRIPTION_MAX.toLocaleString('ko-KR')}
+        </span>
       </Field>
 
       <Field label="로고 이미지 (선택)">
