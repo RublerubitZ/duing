@@ -294,6 +294,8 @@ export function usePhoneVerificationStatusQuery(
     refetchOnWindowFocus: ({ state }) =>
       Date.now() - Math.max(state.dataUpdatedAt, state.errorUpdatedAt) >=
       phoneVerificationPollIntervalMs(countCompletedPolls(state)),
+    // 앱 기본값에 맡기지 않는다 — 실패한 조회를 재연결 때 다시 받게 바뀌면, 한도 초과(503) 동안 위 간격을 건너뛰고 연달아 나간다.
+    refetchOnReconnect: false,
     // 503(호출 상한·네트워크 몫·벤더 한도 초과)은 1초 뒤 다시 불러도 결과가 같다 — 안내를 바로 띄우고 다음 폴링에 맡긴다.
     retry: retryUnlessStatuses(503),
     staleTime: 0,

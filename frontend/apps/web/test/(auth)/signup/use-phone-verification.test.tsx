@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 import { act, renderHook } from '@testing-library/react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { type Query, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { setupServer } from 'msw/node';
 import { delay, http, HttpResponse } from 'msw';
 import { ApiError, createApiClient } from '@duing/api';
@@ -834,10 +834,15 @@ describe('화면을 떠났다 돌아올 때', () => {
     return polledAt;
   }
 
-  async function renderWaiting(useVerification = () => usePhoneVerification(VALID_PHONE)) {
+  async function renderWaiting(
+    useVerification = () => usePhoneVerification(VALID_PHONE),
+    refetchOnReconnect: false | ((query: Query) => boolean) = false,
+  ) {
     // providers.tsx 와 같은 기본값 — 창으로 돌아와도 기본은 다시 묻지 않는다.
     const queryClient = new QueryClient({
-      defaultOptions: { queries: { networkMode: 'always', retry: shouldRetryQuery, refetchOnWindowFocus: false } },
+      defaultOptions: {
+        queries: { networkMode: 'always', retry: shouldRetryQuery, refetchOnWindowFocus: false, refetchOnReconnect },
+      },
     });
     const { result } = renderHook(useVerification, { wrapper: makeWrapper(queryClient) });
     await act(async () => {
@@ -903,6 +908,39 @@ describe('화면을 떠났다 돌아올 때', () => {
     },
   );
 
+  it('확인 간격이 8초로 늘어난 뒤에는 5초 다녀와도 더 묻지 않고, 8초째에 묻는다', async () => {
+    const polledAt = mockServer();
+    await renderWaiting();
+    await advance(27_000);
+    expect(polledAt).toHaveLength(8);
+
+    changeVisibility('hidden');
+    await advance(5_000);
+    changeVisibility('visible');
+    await advance(0);
+    expect(polledAt).toHaveLength(8);
+
+    await advance(3_000);
+    expect(polledAt).toHaveLength(9);
+  });
+
+  it('실패한 조회를 재연결 때 다시 받는 앱 기본값에서도, 한도 초과 동안 연결이 끊겼다 붙기를 되풀이해도 더 묻지 않는다', async () => {
+    const polledAt = mockServer(() => 'QUOTA_EXCEEDED');
+    await renderWaiting(undefined, ({ state }) => state.status === 'error' && state.data === undefined);
+
+    for (let round = 0; round < 10; round += 1) {
+      act(() => {
+        window.dispatchEvent(new Event('offline'));
+        window.dispatchEvent(new Event('online'));
+      });
+      await advance(200);
+    }
+    expect(polledAt).toHaveLength(1);
+
+    await advance(1_000);
+    expect(polledAt).toHaveLength(2);
+  });
+
   it('계속 보고 있으면 자동 확인은 9번에서 멈춘다', async () => {
     const polledAt = mockServer();
     await renderWaiting();
@@ -944,6 +982,24 @@ describe('화면을 떠났다 돌아올 때', () => {
     expect(result.current.remainingSeconds).toBe(100);
     expect(result.current.canIssue).toBe(true);
     expect(result.current.stalled).toBe(false);
+  });
+
+  it('[지금 확인]을 누르고 타이머가 멈춘 채 8초를 보내도 돌아오면 다시 누를 수 있다', async () => {
+    mockServer();
+    const result = await renderWaiting();
+    await advance(40_000);
+    expect(result.current.stalled).toBe(true);
+    await act(async () => {
+      result.current.recheck();
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(result.current.recheckCooldownSeconds).toBe(8);
+
+    changeVisibility('hidden');
+    vi.setSystemTime(Date.now() + 7_000);
+    changeVisibility('visible');
+    await advance(1_000);
+    expect(result.current.recheckCooldownSeconds).toBe(0);
   });
 
   it('떠난 사이 인증 코드가 만료됐으면 돌아와 만료 안내를 보여주고 더 묻지 않는다', async () => {
