@@ -113,7 +113,9 @@ public class FacilityBookingAdminQueryService {
         YearMonth month = YearMonth.from(date);
 
         // ① 신선도 보장 시도 후, 반환 DataSource + 스냅샷으로 stale 판정(가용성 서비스와 동일 규칙).
-        DataSource source = facilityCrawlService.ensureFresh(month);
+        // 당월·익월은 승인 판단 화면이라 수집이 끝날 때까지 기다리고, 지난달 이전은 기록 열람이라 공개 조회처럼 잠깐만 기다린다.
+        DataSource source = month.isBefore(YearMonth.now(clock))
+                ? facilityCrawlService.serveStaleWhileRefreshing(month) : facilityCrawlService.ensureFresh(month);
         FacilityMonthSnapshot snapshot = facilityMonthSnapshotRepository.findByYearMonth(month).orElse(null);
         LocalDateTime crawlBasisAt = snapshot != null ? snapshot.getCrawledAt() : null;
         boolean stale = isStale(crawlBasisAt, snapshot != null ? snapshot.getFetchStatus() : null, source);

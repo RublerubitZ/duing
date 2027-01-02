@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.then;
+import static org.mockito.Mockito.never;
 
 import com.duing.common.IntegrationTestBase;
 import com.duing.common.TestcontainersConfiguration;
@@ -52,6 +54,8 @@ import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -152,7 +156,7 @@ class FacilityBookingAdminQueryIntegrationTest extends IntegrationTestBase {
      * PENDING 만든 뒤 도메인 전이 메서드로 목표 상태에 도달한다. APPROVED/CONFIRMED 는 EXCLUDE 제약이
      * 있으므로 호출부가 겹치지 않는 슬롯을 준다.
      */
-    private void saveInStatus(Fixture fixture, Long adminId, LocalDate date, int startHour, int endHour,
+    private Long saveInStatus(Fixture fixture, Long adminId, LocalDate date, int startHour, int endHour,
                               BookingStatus target, LocalDateTime decidedAt) {
         FacilityBooking booking = FacilityBooking.request(
                 fixture.facility().getId(), fixture.club().getId(), fixture.leader().getId(),
@@ -172,7 +176,7 @@ class FacilityBookingAdminQueryIntegrationTest extends IntegrationTestBase {
             case REJECTED -> booking.reject(adminId, "거절", decidedAt);
             default -> throw new IllegalArgumentException("지원하지 않는 상태: " + target);
         }
-        bookingRepository.save(booking);
+        return bookingRepository.save(booking).getId();
     }
 
     // ---------- tests ----------
@@ -532,6 +536,8 @@ class FacilityBookingAdminQueryIntegrationTest extends IntegrationTestBase {
 
         assertThat(detail.status()).isEqualTo(BookingStatus.PENDING);
         assertThat(detail.stale()).isTrue(); // ensureFresh 목이 STALE_CACHE
+        // 승인 판단 화면이라 공개 조회와 달리 수집을 기다리는 쪽을 쓴다
+        then(facilityCrawlService).should().ensureFresh(YearMonth.from(date));
         assertThat(detail.overlappingPendingCount()).isEqualTo(1); // 제3동아리 PENDING(자기 제외)
         assertThat(detail.overlaps()).hasSize(2); // SCHOOL 1 + INTERNAL 1
         assertThat(detail.overlaps()).anySatisfy(context -> {
@@ -663,5 +669,37 @@ class FacilityBookingAdminQueryIntegrationTest extends IntegrationTestBase {
         assertThat(detail.overlaps())
                 .extracting(OverlapContext::source, OverlapContext::organization)
                 .containsExactlyInAnyOrder(tuple("OWN", ownName), tuple("SCHOOL", "문화팀"));
+    }
+
+    @Test
+    @DisplayName("지난달 이전 예약의 상세는 공개 조회처럼 잠깐만 기다리고, 최신을 받지 못했으면 저장본의 수집 시각과 경고를 함께 보여 준다")
+    void pastMonthDetailWaitsBrieflyAndWarnsWhenLatestIsMissing() throws Exception {
+        LocalDate pastDate = YearMonth.now(clock).minusMonths(1).atDay(10);
+        YearMonth pastMonth = YearMonth.from(pastDate);
+        LocalDateTime crawledAt = LocalDateTime.now(clock).minusDays(2).truncatedTo(ChronoUnit.MICROS);
+        facilityMonthSnapshotRepository.save(FacilityMonthSnapshot.create(
+                pastMonth, crawledAt, CrawlSource.SCHEDULER, FetchStatus.SUCCESS, null));
+        given(facilityCrawlService.serveStaleWhileRefreshing(pastMonth)).willReturn(DataSource.STALE_CACHE);
+        Long pastBooking = saveInStatus(fixture(), saveUser("총동연").getId(), pastDate, 18, 19,
+                BookingStatus.APPROVED, crawledAt);
+
+        AdminBookingDetailResult detail = queryService.getDetail(pastBooking);
+
+        assertThat(detail.stale()).isTrue();
+        assertThat(detail.crawlBasisAt()).isEqualTo(crawledAt);
+        then(facilityCrawlService).should(never()).ensureFresh(any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1})
+    @DisplayName("승인을 판단하는 당월·익월 상세는 저장본을 먼저 주는 경로를 타지 않고 학교 수집을 끝까지 기다린다")
+    void approvalDetailNeverTakesStoredFirstPath(int monthsAhead) throws Exception {
+        LocalDate date = YearMonth.now(clock).plusMonths(monthsAhead).atDay(10);
+        Long booking = saveInStatus(fixture(), null, date, 18, 19, BookingStatus.PENDING, null);
+
+        queryService.getDetail(booking);
+
+        then(facilityCrawlService).should().ensureFresh(YearMonth.from(date));
+        then(facilityCrawlService).should(never()).serveStaleWhileRefreshing(any());
     }
 }

@@ -76,7 +76,7 @@ class FacilityUsageServiceTest {
     @DisplayName("현재 시각을 포함하는 예약은 USING·isUsingNow=true·currentReservation 으로 계산되고 다음 예약은 가장 이른 미래로 선택된다")
     void computesUsingAndNext() throws Exception {
         Facility facility = facilityWithId(1L, 4, "공동연습실(1)", "2105");
-        when(crawlService.ensureFresh(july)).thenReturn(DataSource.CACHE);
+        when(crawlService.serveStaleWhileRefreshing(july)).thenReturn(DataSource.CACHE);
         when(facilityRepository.findByArchivedAtIsNullOrderBySortOrderAsc()).thenReturn(List.of(facility));
         when(reservationRepository.findByFacilityIdInAndYearMonth(any(), eq(july))).thenReturn(List.of(
                 reservation(1L, 10, today, 9, 10, "아침동아리"),       // 09-10 과거 → FINISHED
@@ -105,7 +105,7 @@ class FacilityUsageServiceTest {
     @DisplayName("오늘 사용 중 예약이 없으면 isUsingNow=false·currentReservation=null 이다")
     void noCurrentWhenNotUsing() throws Exception {
         Facility facility = facilityWithId(1L, 4, "공동연습실(1)", "2105");
-        when(crawlService.ensureFresh(july)).thenReturn(DataSource.CACHE);
+        when(crawlService.serveStaleWhileRefreshing(july)).thenReturn(DataSource.CACHE);
         when(facilityRepository.findByArchivedAtIsNullOrderBySortOrderAsc()).thenReturn(List.of(facility));
         when(reservationRepository.findByFacilityIdInAndYearMonth(any(), eq(july))).thenReturn(List.of(
                 reservation(1L, 10, today, 9, 10, "아침동아리"))); // 과거만
@@ -122,7 +122,7 @@ class FacilityUsageServiceTest {
     @DisplayName("같은 구간으로 확장된 마커 중복 행 2건(09:00~17:00)은 예약 1건으로 접히고 슬롯 밖 현재시각(14:00)도 USING 이다")
     void mergesRangedSlotsIntoSingleReservationTrustingOperatingHours() throws Exception {
         Facility facility = facilityWithId(1L, 4, "공동연습실(1)", "2105");
-        when(crawlService.ensureFresh(july)).thenReturn(DataSource.CACHE);
+        when(crawlService.serveStaleWhileRefreshing(july)).thenReturn(DataSource.CACHE);
         when(facilityRepository.findByArchivedAtIsNullOrderBySortOrderAsc()).thenReturn(List.of(facility));
         // 학교 데이터: 시작/끝 마커 슬롯 2건이 파서에서 꼬리 범위(09:00~17:00) 전체로 확장 저장된 상태 —
         // 동일 [start, end) 중복 행은 SlotMerger 겹침 병합이 1건으로 접는다.
@@ -148,7 +148,7 @@ class FacilityUsageServiceTest {
     @DisplayName("같은 날 같은 단체라도 확장 구간이 떨어져 있으면 각각 별개 예약으로 유지된다")
     void keepsDifferentOperatingHourRangesSeparate() throws Exception {
         Facility facility = facilityWithId(1L, 4, "공동연습실(1)", "2105");
-        when(crawlService.ensureFresh(july)).thenReturn(DataSource.CACHE);
+        when(crawlService.serveStaleWhileRefreshing(july)).thenReturn(DataSource.CACHE);
         when(facilityRepository.findByArchivedAtIsNullOrderBySortOrderAsc()).thenReturn(List.of(facility));
         when(reservationRepository.findByFacilityIdInAndYearMonth(any(), eq(july))).thenReturn(List.of(
                 reservation(1L, 20, today, 9, 12, "비호상무회"),
@@ -170,7 +170,7 @@ class FacilityUsageServiceTest {
     @DisplayName("확장 범위 행과 마커 슬롯 행이 섞여도 SlotMerger 단일 경로가 각각 겹침·인접 병합으로 처리한다")
     void mixesRangedAndUnrangedOrganizations() throws Exception {
         Facility facility = facilityWithId(1L, 4, "공동연습실(1)", "2105");
-        when(crawlService.ensureFresh(july)).thenReturn(DataSource.CACHE);
+        when(crawlService.serveStaleWhileRefreshing(july)).thenReturn(DataSource.CACHE);
         when(facilityRepository.findByArchivedAtIsNullOrderBySortOrderAsc()).thenReturn(List.of(facility));
         when(reservationRepository.findByFacilityIdInAndYearMonth(any(), eq(july))).thenReturn(List.of(
                 reservation(1L, 20, today, 9, 17, "비호상무회"),
@@ -195,7 +195,7 @@ class FacilityUsageServiceTest {
     @DisplayName("PARTIAL 크롤 스냅샷은 crawled_at 이 최근이고 source=CACHE 여도 stale=true 로 노출된다(일부 룸 누락을 최신으로 오표기하지 않음)")
     void partialSnapshotIsReportedAsStale() throws Exception {
         Facility facility = facilityWithId(1L, 4, "공동연습실(1)", "2105");
-        when(crawlService.ensureFresh(july)).thenReturn(DataSource.CACHE);
+        when(crawlService.serveStaleWhileRefreshing(july)).thenReturn(DataSource.CACHE);
         when(facilityRepository.findByArchivedAtIsNullOrderBySortOrderAsc()).thenReturn(List.of(facility));
         when(reservationRepository.findByFacilityIdInAndYearMonth(any(), eq(july))).thenReturn(List.of());
         when(snapshotRepository.findByYearMonth(july)).thenReturn(Optional.of(FacilityMonthSnapshot.create(
@@ -217,7 +217,7 @@ class FacilityUsageServiceTest {
     @Test
     @DisplayName("yearMonth 가 null 이면 현재월로 조회한다")
     void defaultsToCurrentMonth() throws Exception {
-        when(crawlService.ensureFresh(july)).thenReturn(DataSource.CACHE);
+        when(crawlService.serveStaleWhileRefreshing(july)).thenReturn(DataSource.CACHE);
         // 시설 목록이 비어있으면 구현체가 reservationRepository 조회를 생략하므로(빈 facilityIds 단락)
         // 그 스텁은 두지 않는다(strict stubbing 시 UnnecessaryStubbingException).
         when(facilityRepository.findByArchivedAtIsNullOrderBySortOrderAsc()).thenReturn(List.of());

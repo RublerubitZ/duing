@@ -1,6 +1,7 @@
 package com.duing.domain.facility.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
@@ -8,6 +9,7 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -29,20 +31,25 @@ import com.duing.domain.facility.service.dto.query.CrawlSummary;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.InstantSource;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.YearMonth;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -51,6 +58,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -66,6 +75,9 @@ class FacilityCrawlServiceTest {
 
     FacilityCrawlService service;
     final Clock clock = Clock.fixed(Instant.parse("2026-07-01T00:00:00Z"), ZoneId.of("Asia/Seoul"));
+    /** 맡겨진 뒤 갱신 — 기본은 바로 돌려 "학교가 제때 답한 때"가 되고, 테스트가 실행기를 바꿔 늦은 학교·거절을 만든다. */
+    final List<Runnable> backgroundRefreshes = new ArrayList<>();
+    Executor refreshExecutor = Runnable::run;
     final ObjectMapper objectMapper = new ObjectMapper();
     final YearMonth july = YearMonth.of(2026, 7);
     final YearMonth august = YearMonth.of(2026, 8);
@@ -84,7 +96,12 @@ class FacilityCrawlServiceTest {
     @BeforeEach
     void setUp() {
         service = new FacilityCrawlService(facilityRepository, snapshotRepository, client,
-                reservationParser, snapshotWriter, props(), clock);
+                reservationParser, snapshotWriter, props(), clock, this::submitRefresh);
+    }
+
+    private void submitRefresh(Runnable refresh) {
+        backgroundRefreshes.add(refresh);
+        refreshExecutor.execute(refresh);
     }
 
     @Test
@@ -353,6 +370,156 @@ class FacilityCrawlServiceTest {
         verify(client, times(1)).fetchReservationsOnDemand(anyInt(), eq(current)); // 쿨다운 내 재요청 — 추가 fetch 없음
     }
 
+    private void givenStoredSnapshot(FetchStatus fetchStatus, LocalDateTime crawledAt) {
+        when(snapshotRepository.findByYearMonth(july)).thenReturn(Optional.of(
+                FacilityMonthSnapshot.create(july, crawledAt, CrawlSource.SCHEDULER, fetchStatus, null)));
+    }
+
+    private void givenOneRoomAnswersEmptyArray() {
+        when(facilityRepository.findByArchivedAtIsNullOrderBySortOrderAsc())
+                .thenReturn(List.of(Facility.create(4, "공동연습실(1)", "2105", 0)));
+        when(client.fetchReservationsOnDemand(anyInt(), eq(july))).thenReturn(objectMapper.createArrayNode());
+        when(reservationParser.parse(any(), eq(july))).thenReturn(EMPTY_PARSE);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"SUCCESS, 11", "FAILED, 20", "PARTIAL, 20"})
+    @DisplayName("학교가 제때 답하면 공개 조회는 저장본이 낡았거나 지난 수집이 실패·부분 실패였어도 최신(LIVE_FETCH)을 준다")
+    void publicReadGetsLatestWhenSchoolAnswersInTime(FetchStatus fetchStatus, int minutesSinceCrawl) {
+        givenStoredSnapshot(fetchStatus, LocalDateTime.now(clock).minusMinutes(minutesSinceCrawl));
+        givenOneRoomAnswersEmptyArray();
+
+        assertThat(service.serveStaleWhileRefreshing(july)).isEqualTo(DataSource.LIVE_FETCH);
+
+        verify(client, times(1)).fetchReservationsOnDemand(anyInt(), eq(july));
+    }
+
+    @Test
+    @DisplayName("학교가 제때 답하지 않으면 공개 조회는 잠깐만 기다린 뒤 저장본(STALE_CACHE)을 주고, 수집은 뒤에서 끝까지 돈다")
+    void publicReadStopsWaitingForSlowSchool() {
+        givenStoredSnapshot(FetchStatus.SUCCESS, LocalDateTime.now(clock).minusDays(3));
+        when(facilityRepository.findByArchivedAtIsNullOrderBySortOrderAsc())
+                .thenReturn(List.of(Facility.create(4, "공동연습실(1)", "2105", 0)));
+        when(reservationParser.parse(any(), eq(july))).thenReturn(EMPTY_PARSE);
+        CountDownLatch schoolAnswers = new CountDownLatch(1);
+        when(client.fetchReservationsOnDemand(anyInt(), eq(july))).thenAnswer(invocation -> {
+            schoolAnswers.await(20, TimeUnit.SECONDS);
+            return objectMapper.createArrayNode();
+        });
+        refreshExecutor = refresh -> Thread.ofVirtual().start(refresh);
+
+        DataSource servedWhileSchoolIsSilent = assertTimeoutPreemptively(
+                Duration.ofSeconds(10), () -> service.serveStaleWhileRefreshing(july));
+        assertThat(servedWhileSchoolIsSilent).isEqualTo(DataSource.STALE_CACHE);
+        verify(snapshotWriter, never()).recordSuccessfulMeta(any(), any(), any(), any(), any(), any());
+
+        schoolAnswers.countDown();
+        verify(snapshotWriter, timeout(5_000))
+                .recordSuccessfulMeta(eq(july), eq(FetchStatus.SUCCESS), any(), eq(CrawlSource.ON_DEMAND), any(), any());
+    }
+
+    @Test
+    @DisplayName("공개 조회는 신선한 저장본이면 CACHE 를 주고 뒤에서 수집하지 않는다")
+    void publicReadOfFreshSnapshotDoesNotRefresh() {
+        givenStoredSnapshot(FetchStatus.SUCCESS, LocalDateTime.now(clock));
+
+        assertThat(service.serveStaleWhileRefreshing(july)).isEqualTo(DataSource.CACHE);
+
+        assertThat(backgroundRefreshes).isEmpty();
+    }
+
+    @Test
+    @DisplayName("공개 조회라도 저장본이 아예 없으면 보여 줄 것이 없으므로 기존처럼 수집이 끝날 때까지 기다려 LIVE_FETCH 를 준다")
+    void publicReadWithoutSnapshotWaitsForCrawl() {
+        when(snapshotRepository.findByYearMonth(july)).thenReturn(Optional.empty());
+        givenOneRoomAnswersEmptyArray();
+
+        assertThat(service.serveStaleWhileRefreshing(july)).isEqualTo(DataSource.LIVE_FETCH);
+
+        verify(client, times(1)).fetchReservationsOnDemand(anyInt(), eq(july));
+        assertThat(backgroundRefreshes).isEmpty();
+    }
+
+    @Test
+    @DisplayName("방금 수집이 실패한 달은 기다리지 않는다 — 30초 안에는 학교에 다시 묻지 않고, 그 뒤 10분까지는 저장본을 바로 주며 뒤에서 다시 수집한다")
+    void recentlyFailedMonthIsServedWithoutWaiting() {
+        AtomicReference<Instant> currentTime = new AtomicReference<>(clock.instant());
+        InstantSource movableTime = currentTime::get;
+        FacilityCrawlService movableClockService = new FacilityCrawlService(facilityRepository, snapshotRepository,
+                client, reservationParser, snapshotWriter, props(), movableTime.withZone(clock.getZone()),
+                this::submitRefresh);
+        givenStoredSnapshot(FetchStatus.FAILED, LocalDateTime.now(clock).minusMinutes(20));
+        when(facilityRepository.findByArchivedAtIsNullOrderBySortOrderAsc())
+                .thenReturn(List.of(Facility.create(4, "공동연습실(1)", "2105", 0)));
+        when(client.fetchReservationsOnDemand(anyInt(), eq(july)))
+                .thenThrow(new FacilityFetchException("5xx"))
+                .thenReturn(objectMapper.createArrayNode());
+        when(reservationParser.parse(any(), eq(july))).thenReturn(EMPTY_PARSE);
+
+        assertThat(movableClockService.serveStaleWhileRefreshing(july)).isEqualTo(DataSource.STALE_CACHE);
+        verify(snapshotWriter).recordFailureMeta(eq(july), eq(CrawlSource.ON_DEMAND), any());
+        backgroundRefreshes.clear();
+
+        currentTime.set(clock.instant().plusSeconds(29));
+        assertThat(movableClockService.serveStaleWhileRefreshing(july)).isEqualTo(DataSource.STALE_CACHE);
+        assertThat(backgroundRefreshes).isEmpty();
+
+        // 맡긴 수집이 아직 돌지 않아도 응답이 먼저 나온다 — 기다렸다면 2초를 넘긴다.
+        refreshExecutor = refresh -> { };
+        currentTime.set(clock.instant().plusSeconds(30));
+        assertThat(assertTimeoutPreemptively(Duration.ofSeconds(1), () -> movableClockService.serveStaleWhileRefreshing(july)))
+                .isEqualTo(DataSource.STALE_CACHE);
+        assertThat(backgroundRefreshes).hasSize(1);
+
+        // 마지막 시도가 10분보다 오래됐으면 그사이 학교가 나았을 수 있으므로 다시 기다려 본다.
+        refreshExecutor = Runnable::run;
+        currentTime.set(clock.instant().plus(Duration.ofMinutes(10)));
+        assertThat(movableClockService.serveStaleWhileRefreshing(july)).isEqualTo(DataSource.LIVE_FETCH);
+        verify(client, times(2)).fetchReservationsOnDemand(anyInt(), eq(july));
+    }
+
+    @Test
+    @DisplayName("동시 수집 상한이 차 갱신이 거절되면 공개 조회는 기다리지 않고 저장본을 준다")
+    void publicReadServesStoredSnapshotWhenRefreshIsRejected() {
+        givenStoredSnapshot(FetchStatus.SUCCESS, LocalDateTime.now(clock).minusMinutes(11));
+        refreshExecutor = refresh -> {
+            throw new RejectedExecutionException("뒤 갱신 스레드가 모두 사용 중");
+        };
+
+        assertThat(service.serveStaleWhileRefreshing(july)).isEqualTo(DataSource.STALE_CACHE);
+
+        verify(client, never()).fetchReservationsOnDemand(anyInt(), any());
+    }
+
+    @Test
+    @DisplayName("같은 달을 이미 수집 중이면 공개 조회는 갱신을 또 맡기지 않고 저장본을 바로 준다")
+    void publicReadDuringCrawlDoesNotQueueAnotherRefresh() {
+        givenStoredSnapshot(FetchStatus.FAILED, LocalDateTime.now(clock).minusMinutes(20));
+        when(facilityRepository.findByArchivedAtIsNullOrderBySortOrderAsc())
+                .thenReturn(List.of(Facility.create(4, "공동연습실(1)", "2105", 0)));
+        when(reservationParser.parse(any(), eq(july))).thenReturn(EMPTY_PARSE);
+        AtomicReference<DataSource> readDuringCrawl = new AtomicReference<>();
+        when(client.fetchReservationsOnDemand(anyInt(), eq(july))).thenAnswer(invocation -> {
+            readDuringCrawl.set(service.serveStaleWhileRefreshing(july));
+            return objectMapper.createArrayNode();
+        });
+
+        service.serveStaleWhileRefreshing(july);
+
+        assertThat(readDuringCrawl.get()).isEqualTo(DataSource.STALE_CACHE);
+        assertThat(backgroundRefreshes).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("뒤에서 도는 수집이 DB 오류로 실패해도 공개 조회는 오류 대신 저장본을 준다")
+    void publicReadServesStoredSnapshotWhenRefreshFails() {
+        givenStoredSnapshot(FetchStatus.SUCCESS, LocalDateTime.now(clock).minusMinutes(11));
+        when(facilityRepository.findByArchivedAtIsNullOrderBySortOrderAsc())
+                .thenThrow(new IllegalStateException("커넥션 풀 종료"));
+
+        assertThat(service.serveStaleWhileRefreshing(july)).isEqualTo(DataSource.STALE_CACHE);
+    }
+
     @Test
     @DisplayName("온디맨드 수집은 축소 재시도 예산의 fetchReservationsOnDemand 만 호출하고 스케줄러 예산 메서드는 호출하지 않는다")
     void onDemandCrawlUsesOnDemandBudget() {
@@ -385,7 +552,7 @@ class FacilityCrawlServiceTest {
     @DisplayName("온디맨드 데드라인을 초과하면 남은 룸은 시도하지 않고 중단하며, 스킵이 있는 수집은 SUCCESS 로 기록되지 않는다")
     void onDemandDeadlineSkipsRemainingRoomsAndNeverRecordsSuccess() {
         FacilityCrawlService deadlineService = new FacilityCrawlService(facilityRepository, snapshotRepository,
-                client, reservationParser, snapshotWriter, propsWithOnDemandDeadline(1), clock);
+                client, reservationParser, snapshotWriter, propsWithOnDemandDeadline(1), clock, this::submitRefresh);
         Facility slow = Facility.create(4, "공동연습실(1)", "2105", 0);
         Facility skipped = Facility.create(6, "공동연습실(2)", "2106", 1);
         when(facilityRepository.findByArchivedAtIsNullOrderBySortOrderAsc()).thenReturn(List.of(slow, skipped));

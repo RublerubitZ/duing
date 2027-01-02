@@ -80,7 +80,7 @@ class FacilityAvailabilityAcceptanceTest extends IntegrationTestBase {
     @BeforeEach
     void stubCrawl() {
         RestAssured.port = port;
-        given(facilityCrawlService.ensureFresh(any())).willReturn(DataSource.STALE_CACHE);
+        given(facilityCrawlService.serveStaleWhileRefreshing(any())).willReturn(DataSource.STALE_CACHE);
     }
 
     @Test
@@ -138,7 +138,7 @@ class FacilityAvailabilityAcceptanceTest extends IntegrationTestBase {
         FacilityAvailabilityResponse response =
                 availabilityService.getAvailability(facility.getId(), previousMonth);
 
-        then(facilityCrawlService).should(never()).ensureFresh(previousMonth);
+        then(facilityCrawlService).should(never()).serveStaleWhileRefreshing(previousMonth);
         assertThat(response.days()).hasSize(previousMonth.lengthOfMonth());
         for (String start : new String[] {"10:00", "11:00"}) {
             SlotAvailability slot = slotAt(response, recordDate, start);
