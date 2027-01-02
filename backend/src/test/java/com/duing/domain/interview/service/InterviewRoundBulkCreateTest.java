@@ -233,6 +233,8 @@ class InterviewRoundBulkCreateTest extends IntegrationTestBase {
             Future<Long> waitingCreation = pool.submit(() -> create(leader, List.of(application)));
             awaitBlocked();
             get(pool.submit(() -> changeStatus(application, ApplicationStatus.ON_HOLD)));
+            // 보류 이력은 JVM 시각이다 — 컨테이너 시계와의 차이로 흔들리지 않게 같은 순간의 DB 시각으로 맞춘다.
+            jdbcTemplate.update("UPDATE application_status_history SET created_at = clock_timestamp()");
             return waitingCreation;
         });
         get(creation);
