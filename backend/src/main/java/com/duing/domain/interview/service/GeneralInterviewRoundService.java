@@ -178,9 +178,13 @@ public class GeneralInterviewRoundService implements InterviewRoundService {
                 .collect(Collectors.partitioningBy(application ->
                         application.getStatus() == ApplicationStatus.INTERVIEW_PENDING));
         entityManager.unwrap(Session.class).setJdbcBatchSize(STATUS_UPDATE_BATCH_SIZE); // 이 트랜잭션의 세션에만 적용된다.
-        applicationStatusChanger.moveAllToInterviewPending(applicationsByQueued.get(false), changedBy.getId());
-        applicationRepository.increaseVersions(
-                applicationsByQueued.get(true).stream().map(Application::getId).toList());
+        if (!applicationsByQueued.get(false).isEmpty()) {
+            applicationStatusChanger.moveAllToInterviewPending(applicationsByQueued.get(false), changedBy.getId());
+        }
+        if (!applicationsByQueued.get(true).isEmpty()) {
+            applicationRepository.increaseVersions(
+                    applicationsByQueued.get(true).stream().map(Application::getId).toList());
+        }
 
         interviewRoundMemberRepository.inviteAll(round.getId(), applicationIds.toArray(Long[]::new));
 

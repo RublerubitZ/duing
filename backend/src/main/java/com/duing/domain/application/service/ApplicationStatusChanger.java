@@ -42,7 +42,7 @@ public class ApplicationStatusChanger {
 
     /**
      * 이력 주체는 {@link Supplier} 로 받아 전이가 성공한 뒤에만 해석한다 — FSM 에 막히는 전이에서는
-     * 주체 조회(DB 왕복)가 일어나지 않아야 하고, 주체를 미리 확보해 둔 호출자(면접 라운드 생성)와
+     * 주체 조회(DB 왕복)가 일어나지 않아야 하고, 주체를 미리 확보해 둔 호출자(총동연의 동아리 폐쇄·정리)와
      * 전이 이후에야 조회하는 호출자(지원 상태 변경) 사이의 조회 시점 차이도 그대로 보존된다.
      */
     public void change(Application application, ApplicationStatus newStatus,
