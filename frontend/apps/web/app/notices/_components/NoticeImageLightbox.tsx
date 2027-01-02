@@ -6,15 +6,16 @@
 
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { motion, useReducedMotion, type PanInfo } from 'framer-motion';
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 
 import { useBackDismiss } from '@/app/_lib/backDismiss';
+import { cn } from '@/app/_lib/cn';
 import { X } from '@/components/duing/Icon';
 
 export type NoticeImage = {
   src: string;
   alt?: string;
-  /** 화면이 이미 받아 둔 줄인 이미지 — 원본이 오는 동안 같은 자리에 깔아 빈 화면을 막는다. */
+  /** 화면이 이미 받아 둔 줄인 이미지 — 원본이 오는 동안 가운데에 먼저 보여 빈 화면을 막는다(큰 화면에서는 원본보다 작을 수 있다). */
   previewSrc?: string;
 };
 
@@ -26,6 +27,43 @@ type Props = {
 // 아래로 끌어 닫기 임계값 — 이동 거리(px) 또는 플릭 속도(px/s).
 const SWIPE_CLOSE_THRESHOLD = 120;
 const SWIPE_CLOSE_VELOCITY = 500;
+
+// 라이트박스 내용과 함께 마운트·언마운트돼 다시 열면 실패 기록이 비고, 다른 이미지로 바뀌면 주소가 어긋나 저절로 풀린다.
+function ZoomedImage({ image }: { image: NoticeImage }) {
+  const [failedPreviewSrc, setFailedPreviewSrc] = useState<string | null>(null);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const { src, alt, previewSrc } = image;
+  // 실패한 미리보기는 남기지 않는다 — Chromium 은 깨진 그림을 칸 전체 크기 상자로 그려 여백 클릭(닫기)을 가로챈다.
+  const showsPreview = previewSrc !== undefined && previewSrc !== src && previewSrc !== failedPreviewSrc;
+  return (
+    <>
+      {showsPreview && (
+        // eslint-disable-next-line @next/next/no-img-element -- 이미 받은 주소를 그대로 다시 쓴다.
+        <img
+          src={previewSrc}
+          alt=""
+          draggable={false}
+          data-testid="notice-lightbox-preview"
+          onError={() => setFailedPreviewSrc(previewSrc)}
+          className="absolute inset-0 m-auto max-h-full max-w-full object-contain pointer-events-auto cursor-grab active:cursor-grabbing"
+        />
+      )}
+      {/* eslint-disable-next-line @next/next/no-img-element -- Supabase/R2 Storage URL. */}
+      <img
+        src={src}
+        alt={alt ?? ''}
+        draggable={false}
+        data-testid="notice-lightbox-image"
+        onError={() => setFailedSrc(src)}
+        className={cn(
+          'relative block max-h-full max-w-full object-contain pointer-events-auto cursor-grab active:cursor-grabbing',
+          // 원본만 못 받았으면 깨진 그림 표시가 미리보기를 가리지 않게 숨긴다.
+          showsPreview && src === failedSrc && 'opacity-0',
+        )}
+      />
+    </>
+  );
+}
 
 export function NoticeImageLightbox({ image, onClose }: Props) {
   // 전역 MotionConfig 가 transform 모션을 줄여주지만, 여기서 더한 페이드/탄성도 함께 끈다.
@@ -107,28 +145,7 @@ export function NoticeImageLightbox({ image, onClose }: Props) {
               // (img 에서 시작한 포인터 이벤트는 버블링으로 드래그 리스너에 닿는다).
               className="relative flex h-full w-full items-center justify-center pointer-events-none touch-none select-none"
             >
-              {shown.previewSrc && (
-                // eslint-disable-next-line @next/next/no-img-element -- 이미 받은 주소를 그대로 다시 쓴다.
-                <img
-                  src={shown.previewSrc}
-                  alt=""
-                  draggable={false}
-                  data-testid="notice-lightbox-preview"
-                  className="absolute inset-0 m-auto max-h-full max-w-full object-contain pointer-events-auto cursor-grab active:cursor-grabbing"
-                />
-              )}
-              {/* eslint-disable-next-line @next/next/no-img-element -- Supabase/R2 Storage URL. */}
-              <img
-                src={shown.src}
-                alt={shown.alt ?? ''}
-                draggable={false}
-                data-testid="notice-lightbox-image"
-                // 원본을 못 받으면 깨진 그림 표시가 미리보기를 가리지 않게 숨긴다.
-                onError={(event) => {
-                  if (shown.previewSrc) event.currentTarget.style.opacity = '0';
-                }}
-                className="relative block max-h-full max-w-full object-contain pointer-events-auto cursor-grab active:cursor-grabbing"
-              />
+              <ZoomedImage image={shown} />
             </motion.div>
           </div>
         </DialogPrimitive.Content>

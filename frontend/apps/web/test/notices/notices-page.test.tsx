@@ -117,7 +117,7 @@ describe('NoticesPage', () => {
     expect(screen.getByRole('link', { name: /고정 공지/ })).not.toHaveAccessibleName(/이미지 없음/);
   });
 
-  it('표지는 고정 카드·목록 줄 모두 640 폭으로 줄여 받고, 줄인 표지가 실패하면 원본으로 보인다', () => {
+  it('표지는 고정 카드 640·목록 줄(40px 칸) 256 폭으로 줄여 받고, 줄인 표지가 실패하면 원본으로 보인다', () => {
     const pinnedCover = 'https://files.duings.com/notice/cover/pinned.png';
     const rowCover = 'https://files.duings.com/notice/cover/row.png';
     mockUseNoticeListQuery.mockReturnValue(
@@ -132,7 +132,7 @@ describe('NoticesPage', () => {
     const covers = () => [...container.querySelectorAll('img')];
     expect(covers().map((cover) => cover.getAttribute('src'))).toEqual([
       `/_next/image?url=${encodeURIComponent(pinnedCover)}&w=640&q=75`,
-      `/_next/image?url=${encodeURIComponent(rowCover)}&w=640&q=75`,
+      `/_next/image?url=${encodeURIComponent(rowCover)}&w=256&q=75`,
     ]);
 
     covers().forEach((cover) => fireEvent.error(cover));

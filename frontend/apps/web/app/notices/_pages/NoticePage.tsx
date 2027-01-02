@@ -8,6 +8,7 @@ import type { NoticeCategory, NoticeSource } from '@duing/types';
 import { formatDateKst, parseKstInstant, useNoticeListQuery } from '@duing/hooks';
 import { cn } from '@/app/_lib/cn';
 import { scrollToPaginatedListStart } from '@/app/_lib/paginationScroll';
+import type { PhotoResizeWidth } from '@/app/_lib/resizedPhotoUrl';
 import { SEARCH_KEYWORD_MAX_LENGTH } from '@/app/_lib/searchKeyword';
 import { useEntranceMotion } from '@/app/_lib/useEntranceMotion';
 import { useHydrated } from '@/app/_lib/useHydrated';
@@ -192,7 +193,7 @@ function SideLinkItem({ icon, label, href }: { icon: React.ReactNode; label: str
 }
 
 /* 목록 썸네일 — 커버 없으면 아이콘만. ImageWithFallback 의 "이미지 없음" 문구가 40px 칸에서 잘리고 카드에서는 과하게 도드라진다. */
-function CoverThumb({ src }: { src: string }) {
+function CoverThumb({ src, resizeWidth }: { src: string; resizeWidth: PhotoResizeWidth }) {
   if (!src) {
     return (
       // 장식 아이콘 — 링크 접근성 이름에 "이미지 없음" 이 섞이지 않도록 트리에서 숨긴다.
@@ -201,7 +202,7 @@ function CoverThumb({ src }: { src: string }) {
       </div>
     );
   }
-  return <ImageWithFallback src={src} resizeWidth={640} alt="" className="w-full h-full !bg-transparent" />;
+  return <ImageWithFallback src={src} resizeWidth={resizeWidth} alt="" className="w-full h-full !bg-transparent" />;
 }
 
 /* ---------- 헬퍼 ---------- */
@@ -610,7 +611,7 @@ export function NoticePage() {
                             borderRadius: 12, overflow: 'hidden',
                             background: isDark ? 'rgba(255,255,255,0.06)' : 'var(--gray-soft)',
                           }}>
-                            <CoverThumb src={n.coverImageUrl} />
+                            <CoverThumb src={n.coverImageUrl} resizeWidth={640} />
                           </div>
                         </Link>
                       );
@@ -677,7 +678,7 @@ export function NoticePage() {
                       width: 40, height: 40, borderRadius: 8,
                       overflow: 'hidden',
                     }}>
-                      <CoverThumb src={n.coverImageUrl} />
+                      <CoverThumb src={n.coverImageUrl} resizeWidth={256} />
                     </div>
                     <span className="nr-cat"><NTagPill category={n.category} /></span>
                     <span className="nr-title" style={{
