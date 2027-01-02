@@ -784,3 +784,179 @@ describe('usePasswordResetVerification', () => {
     expect(result.current.status).toBe('idle');
   });
 });
+
+describe('화면을 떠났다 돌아올 때', () => {
+  function changeVisibility(visibilityState: DocumentVisibilityState) {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: visibilityState });
+    // React Query 는 window 에서 듣는다 — 브라우저처럼 document 에서 올라가게 한다.
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
+    });
+  }
+
+  afterEach(() => {
+    Reflect.deleteProperty(document, 'visibilityState');
+  });
+
+  // 한 act 안에서는 화면이 다시 그려지지 않아 자동 확인이 제때 멈추지 않는다 — 0.5초씩 끊어 흘린다.
+  async function advance(milliseconds: number) {
+    for (let remaining = milliseconds; remaining >= 0; remaining -= 500) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(Math.min(500, remaining));
+      });
+    }
+  }
+
+  // 화면마다 발급 주소는 다르지만 상태 확인은 같다. reply 가 조회 순서(1부터)마다 답을 정한다.
+  function mockServer(reply: (pollCount: number) => 'PENDING' | 'VERIFIED' | 'QUOTA_EXCEEDED' = () => 'PENDING') {
+    const polledAt: number[] = [];
+    const issued = { ok: true, data: { ...SESSION_FIXTURE, maskedPhone: '010-****-5678' }, message: null };
+    server.use(
+      http.post('*/auth/phone-verifications', () => HttpResponse.json(issued)),
+      http.post('*/users/me/phone-verifications', () => HttpResponse.json(issued)),
+      http.post('*/auth/password-resets', () => HttpResponse.json(issued)),
+      http.post('*/auth/phone-verifications/status', () => {
+        polledAt.push(Date.now());
+        const status = reply(polledAt.length);
+        if (status === 'QUOTA_EXCEEDED') {
+          return HttpResponse.json(
+            { ok: false, data: null, message: '한도 초과', code: 'SMS_POLL_QUOTA_EXCEEDED' },
+            { status: 503 },
+          );
+        }
+        return HttpResponse.json({
+          ok: true,
+          data: { status, expiresInSeconds: 200, maskedPhone: '010-****-5678' },
+          message: null,
+        });
+      }),
+    );
+    return polledAt;
+  }
+
+  async function renderWaiting(useVerification = () => usePhoneVerification(VALID_PHONE)) {
+    // providers.tsx 와 같은 기본값 — 창으로 돌아와도 기본은 다시 묻지 않는다.
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { networkMode: 'always', retry: shouldRetryQuery, refetchOnWindowFocus: false } },
+    });
+    const { result } = renderHook(useVerification, { wrapper: makeWrapper(queryClient) });
+    await act(async () => {
+      await result.current.issue(false);
+    });
+    act(() => {
+      result.current.markSent();
+    });
+    await advance(0);
+    return result;
+  }
+
+  it.each([
+    ['회원가입', () => usePhoneVerification(VALID_PHONE)],
+    ['전화번호 변경', () => usePhoneChangeVerification(VALID_PHONE)],
+    ['비밀번호 재설정', () => usePasswordResetVerification('20240001')],
+  ])('%s — 문자 앱에 1분 다녀오는 동안은 묻지 않고, 돌아오면 바로 한 번 물어 인증을 마친다', async (_screen, useVerification) => {
+    const polledAt = mockServer((pollCount) => (pollCount === 1 ? 'PENDING' : 'VERIFIED'));
+    const result = await renderWaiting(useVerification);
+    expect(polledAt).toHaveLength(1);
+
+    changeVisibility('hidden');
+    await advance(60_000);
+    expect(polledAt).toHaveLength(1);
+
+    changeVisibility('visible');
+    await advance(0);
+    expect(polledAt).toHaveLength(2);
+    expect(result.current.status).toBe('verified');
+  });
+
+  it('돌아온 뒤에도 아직이면 보고 있는 시간 40초를 채울 때까지 자동 확인을 잇는다', async () => {
+    const polledAt = mockServer();
+    const result = await renderWaiting();
+    await advance(1_000);
+    changeVisibility('hidden');
+    await advance(60_000);
+    changeVisibility('visible');
+
+    await advance(38_000);
+    expect(result.current.stalled).toBe(false);
+    await advance(1_000);
+    expect(result.current.stalled).toBe(true);
+    expect(polledAt).toHaveLength(9);
+  });
+
+  it.each(['PENDING', 'QUOTA_EXCEEDED'] as const)(
+    '다음 확인 차례가 되기 전에 들락거리면 더 묻지 않는다(응답 %s)',
+    async (status) => {
+      const polledAt = mockServer(() => status);
+      await renderWaiting();
+
+      for (let round = 0; round < 10; round += 1) {
+        await advance(100);
+        changeVisibility('hidden');
+        await advance(100);
+        changeVisibility('visible');
+      }
+      expect(polledAt).toHaveLength(1);
+
+      await advance(1_000);
+      expect(polledAt).toHaveLength(2);
+    },
+  );
+
+  it('계속 보고 있으면 자동 확인은 9번에서 멈춘다', async () => {
+    const polledAt = mockServer();
+    await renderWaiting();
+    await advance(60_000);
+    expect(polledAt).toHaveLength(9);
+  });
+
+  it('인증 시간 내내 들락거려도 자동 확인은 10번에서 멈추고 [지금 확인]으로 넘어간다', async () => {
+    const polledAt = mockServer();
+    const result = await renderWaiting();
+    for (let round = 0; round < 30; round += 1) {
+      changeVisibility('hidden');
+      await advance(8_500);
+      changeVisibility('visible');
+      await advance(500);
+    }
+    expect(polledAt).toHaveLength(10);
+    expect(result.current.status).toBe('waiting');
+    expect(result.current.stalled).toBe(true);
+
+    await act(async () => {
+      result.current.recheck();
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(polledAt).toHaveLength(11);
+  });
+
+  it('타이머가 멈춰 있던 화면도 돌아오면 남은 시간·재발급 대기를 실제 시각에 맞춘다', async () => {
+    mockServer();
+    const result = await renderWaiting();
+    expect(result.current.remainingSeconds).toBe(300);
+    expect(result.current.canIssue).toBe(false);
+
+    changeVisibility('hidden');
+    vi.setSystemTime(Date.now() + 199_000); // iOS 는 떠난 동안 타이머를 부르지 않는다 — 시각만 흐른다
+    changeVisibility('visible');
+    await advance(1_000);
+
+    expect(result.current.remainingSeconds).toBe(100);
+    expect(result.current.canIssue).toBe(true);
+    expect(result.current.stalled).toBe(false);
+  });
+
+  it('떠난 사이 인증 코드가 만료됐으면 돌아와 만료 안내를 보여주고 더 묻지 않는다', async () => {
+    const polledAt = mockServer();
+    const result = await renderWaiting();
+
+    changeVisibility('hidden');
+    vi.setSystemTime(Date.now() + 300_000);
+    changeVisibility('visible');
+    await advance(1_000);
+    expect(result.current.status).toBe('expired');
+
+    await advance(60_000);
+    expect(polledAt.length).toBeLessThanOrEqual(2);
+  });
+});
