@@ -5,6 +5,9 @@ import static org.assertj.core.api.Assertions.tuple;
 
 import com.duing.common.IntegrationTestBase;
 import com.duing.common.TestcontainersConfiguration;
+import com.duing.common.fixture.InterviewAvailabilityFixture;
+import com.duing.common.fixture.InterviewRoundFixture;
+import com.duing.common.fixture.InterviewSlotFixture;
 import com.duing.common.fixture.PendingItemsFixture;
 import com.duing.common.fixture.UserFixture;
 import com.duing.domain.application.entity.Application;
@@ -17,9 +20,20 @@ import com.duing.domain.application.service.dto.query.BulkUpdateApplicationStatu
 import com.duing.domain.club.entity.Club;
 import com.duing.domain.club.entity.ClubStatus;
 import com.duing.domain.club.repository.ClubRepository;
+import com.duing.domain.club.service.ClubClosureService;
+import com.duing.domain.club.service.dto.command.CloseClubCommand;
 import com.duing.domain.clubmember.entity.ClubMember;
 import com.duing.domain.clubmember.entity.ClubMemberRole;
 import com.duing.domain.clubmember.repository.ClubMemberRepository;
+import com.duing.domain.interview.entity.InterviewRound;
+import com.duing.domain.interview.entity.InterviewRoundMember;
+import com.duing.domain.interview.entity.InterviewSlot;
+import com.duing.domain.interview.entity.RoundStatus;
+import com.duing.domain.interview.repository.InterviewAvailabilityRepository;
+import com.duing.domain.interview.repository.InterviewRoundMemberRepository;
+import com.duing.domain.interview.repository.InterviewRoundRepository;
+import com.duing.domain.interview.repository.InterviewSlotRepository;
+import com.duing.domain.interview.service.InterviewAssignmentService;
 import com.duing.domain.recruitment.entity.ApplicationMode;
 import com.duing.domain.recruitment.entity.Recruitment;
 import com.duing.domain.recruitment.entity.TargetRole;
@@ -29,6 +43,7 @@ import com.duing.domain.user.repository.UserRepository;
 import com.duing.domain.user.service.UserService;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -71,6 +86,12 @@ class ApplicationBulkStatusConcurrencyTest extends IntegrationTestBase {
     @Autowired ClubMemberRepository clubMemberRepository;
     @Autowired UserRepository userRepository;
     @Autowired UserService userService;
+    @Autowired ClubClosureService clubClosureService;
+    @Autowired InterviewAssignmentService interviewAssignmentService;
+    @Autowired InterviewRoundRepository interviewRoundRepository;
+    @Autowired InterviewRoundMemberRepository interviewRoundMemberRepository;
+    @Autowired InterviewSlotRepository interviewSlotRepository;
+    @Autowired InterviewAvailabilityRepository interviewAvailabilityRepository;
     @Autowired TransactionTemplate transactionTemplate;
     @Autowired JdbcTemplate jdbcTemplate;
     @Autowired Clock clock;
@@ -140,6 +161,59 @@ class ApplicationBulkStatusConcurrencyTest extends IntegrationTestBase {
         assertOnlyOneFailed(result, cancelling, GENERIC_FAILURE);
         assertThat(isMember(cancelling)).isFalse();
         assertAccepted(applications.get(0), applications.get(2));
+    }
+
+    @Test
+    @DisplayName("총동연이 동아리를 폐쇄하는 중에 일괄 합격을 누르면, 아무도 합격하지 않고 폐쇄가 남긴 불합격 이력만 남는다")
+    void nobodyIsAcceptedIntoClubBeingClosed() throws Exception {
+        User admin = userRepository.save(UserFixture.admin());
+        List<Application> applications = saveApplications(saveRecruitment(TargetRole.MEMBER), 3);
+
+        // 폐쇄는 운영 중단된 동아리만 된다 — 중단까지 커밋 전에 두어, 일괄 처리의 인가가 아직 운영 중인 동아리를 보게 한다.
+        BulkUpdateApplicationStatusResult result = bulkAcceptWhile(applications, () -> {
+            jdbcTemplate.update("UPDATE club SET status = 'INACTIVE' WHERE id = ?", club.getId());
+            clubClosureService.close(new CloseClubCommand(club.getId(), admin.getId(), "활동 종료"));
+        });
+
+        assertThat(result.updated()).isZero();
+        assertThat(result.failures()).extracting(BulkUpdateApplicationStatusResult.Failure::reason)
+                .containsOnly(GENERIC_FAILURE);
+        assertThat(applications).allSatisfy(application -> {
+            assertThat(statusOf(application)).isEqualTo("REJECTED");
+            assertThat(isMember(application)).isFalse();
+        });
+        assertThat(jdbcTemplate.queryForList("SELECT DISTINCT changed_by FROM application_status_history", Long.class))
+                .containsExactly(admin.getId());
+    }
+
+    @Test
+    @DisplayName("면접 자동 배정이 도는 중에 배정 대상들을 일괄 불합격시켜도 교착 없이 모두 불합격하고, 방금 만들어진 초안 배정도 지워진다")
+    void applicantsBeingAssignedAreReleasedFromRound() throws Exception {
+        Recruitment recruitment = PendingItemsFixture.saveRecruitment(
+                recruitmentRepository, club, LocalDate.now(clock), false);
+        List<Application> applications = saveApplications(recruitment, 3);
+        jdbcTemplate.update("UPDATE application SET status = 'INTERVIEW_PENDING'");
+        LocalDateTime now = LocalDateTime.now(clock);
+        InterviewRound round = interviewRoundRepository.save(InterviewRoundFixture.withStatus(
+                recruitment.getId(), now.plusDays(1), null, RoundStatus.ASSIGNING));
+        InterviewSlot slot = interviewSlotRepository.save(
+                InterviewSlotFixture.create(round.getId(), now.plusDays(2), applications.size()));
+        for (Application application : applications) {
+            InterviewRoundMember member = InterviewRoundMember.invite(round.getId(), application.getId());
+            member.markResponded();
+            interviewRoundMemberRepository.save(member);
+            interviewAvailabilityRepository.save(
+                    InterviewAvailabilityFixture.link(application.getId(), slot.getId(), round.getId()));
+        }
+
+        BulkUpdateApplicationStatusResult result = bulkWhile(ApplicationStatus.REJECTED, applications, () ->
+                assertThat(interviewAssignmentService.autoAssign(round.getId(), officer.getId()).assignedMemberCount()).isEqualTo(3));
+
+        assertThat(result).isEqualTo(new BulkUpdateApplicationStatusResult(3, List.of()));
+        assertThat(jdbcTemplate.queryForList("SELECT DISTINCT status FROM interview_round_member", String.class))
+                .containsExactly("EXCLUDED");
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM interview_schedule WHERE deleted_at IS NULL", Integer.class))
+                .isZero();
     }
 
     @Test
@@ -282,10 +356,15 @@ class ApplicationBulkStatusConcurrencyTest extends IntegrationTestBase {
     }
 
     /**
-     * 앞선 처리를 커밋 직전에 붙잡아 두고 일괄 합격을 시작한다. 일괄이 잠금 대기에 들어가면 앞선 처리를 커밋한다.
+     * 앞선 처리를 커밋 직전에 붙잡아 두고 일괄 처리를 시작한다. 일괄이 잠금 대기에 들어가면 앞선 처리를 커밋한다.
      */
     private BulkUpdateApplicationStatusResult bulkAcceptWhile(List<Application> applications, Runnable earlierChange)
             throws Exception {
+        return bulkWhile(ApplicationStatus.ACCEPTED, applications, earlierChange);
+    }
+
+    private BulkUpdateApplicationStatusResult bulkWhile(ApplicationStatus status, List<Application> applications,
+                                                         Runnable earlierChange) throws Exception {
         CountDownLatch changed = new CountDownLatch(1);
         Future<?> earlier = pool.submit(() -> transactionTemplate.executeWithoutResult(txStatus -> {
             earlierChange.run();
@@ -295,7 +374,7 @@ class ApplicationBulkStatusConcurrencyTest extends IntegrationTestBase {
         }));
         Future<BulkUpdateApplicationStatusResult> bulk = pool.submit(() -> {
             await(changed);
-            return bulk(leader, ApplicationStatus.ACCEPTED, applications);
+            return bulk(leader, status, applications);
         });
         earlier.get(20, TimeUnit.SECONDS);
         return bulk.get(20, TimeUnit.SECONDS);
