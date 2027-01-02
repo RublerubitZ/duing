@@ -742,6 +742,20 @@ describe('RecruitmentForm — 자동 저장을 기다리는 중에 떠날 때', 
     expect(loadRecruitmentDraft(DRAFT_OWNER)?.values.title).toBe('앱을 바꾸기 직전 제목');
   });
 
+  it('가려질 때 쓴 뒤 다른 탭에서 로그아웃해 지우면, 남은 타이머도 폼이 사라질 때도 다시 쓰지 않는다', () => {
+    const { unmount } = renderCreateForm();
+    changeTitle('탭을 바꾸기 직전 제목');
+    changeVisibility('hidden');
+    expect(loadRecruitmentDraft(DRAFT_OWNER)?.values.title).toBe('탭을 바꾸기 직전 제목');
+
+    // 다른 탭의 지움은 이 탭의 지움 세대를 올리지 않는다.
+    window.localStorage.clear();
+    act(() => vi.advanceTimersByTime(2000));
+    expect(window.localStorage.getItem(draftStorageKey)).toBeNull();
+    unmount();
+    expect(window.localStorage.getItem(draftStorageKey)).toBeNull();
+  });
+
   // 다른 탭의 로그아웃은 만료·계정 전환과 구분되지 않는다 — 막으면 만료된 문서에서 이어 쓴 글이 하나도 남지 않는다.
   it('다른 탭에서 세션이 끝나거나 바뀐 뒤에 쓴 글도 1.5초 뒤와 떠날 때 모두 임시저장에 남는다', () => {
     setConfirmedSessionUser('1');
