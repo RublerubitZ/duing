@@ -7,6 +7,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 
+import com.duing.global.frontend.event.ClubPublicEventChangedEvent;
 import com.duing.global.frontend.event.ClubPublicPageChangedEvent;
 import java.time.Clock;
 import java.time.Duration;
@@ -79,6 +80,18 @@ class ClubPublicPageRevalidationListenerTest {
         verify(frontendRevalidator).revalidateWithoutAlert("/clubs/7");
         verify(frontendRevalidator).revalidateWithoutAlert("/clubs/8");
         assertThat(delayedRuns).isEmpty();
+    }
+
+    @Test
+    @DisplayName("공개 행사가 바뀌면 그 행사 상세를 요청하고, 간격은 같은 번호의 동아리와 따로 센다")
+    void publicEventChangeRequestsEventDetail() {
+        changeClub(7L);
+        listener.onClubPublicEventChanged(new ClubPublicEventChangedEvent(7L));
+        listener.onClubPublicEventChanged(new ClubPublicEventChangedEvent(7L));
+
+        verify(frontendRevalidator, times(1)).revalidateWithoutAlert("/clubs/7");
+        verify(frontendRevalidator, times(1)).revalidateWithoutAlert("/events/7");
+        assertThat(delayedRuns).hasSize(1);
     }
 
     @Test

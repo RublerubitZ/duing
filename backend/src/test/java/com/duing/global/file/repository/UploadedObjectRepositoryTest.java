@@ -4,12 +4,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.duing.common.IntegrationTestBase;
 import com.duing.common.TestcontainersConfiguration;
+import com.duing.common.fixture.ClubFixture;
 import com.duing.common.fixture.UserFixture;
 import com.duing.domain.club.entity.Club;
 import com.duing.domain.club.entity.ClubCategory;
 import com.duing.domain.club.photo.entity.ClubPhoto;
 import com.duing.domain.club.photo.repository.ClubPhotoRepository;
 import com.duing.domain.club.repository.ClubRepository;
+import com.duing.domain.clubevent.entity.ClubEvent;
+import com.duing.domain.clubevent.repository.ClubEventRepository;
 import com.duing.domain.federation.entity.FederationInquiry;
 import com.duing.domain.federation.entity.FederationInquiryAttachment;
 import com.duing.domain.federation.repository.FederationInquiryAttachmentRepository;
@@ -59,6 +62,7 @@ class UploadedObjectRepositoryTest extends IntegrationTestBase {
     @Autowired PromotionRepository promotionRepository;
     @Autowired PromotionRequestRepository promotionRequestRepository;
     @Autowired GlobalEventRepository globalEventRepository;
+    @Autowired ClubEventRepository clubEventRepository;
     @Autowired Clock clock;
 
     private final AtomicLong sequence = new AtomicLong(System.nanoTime());
@@ -296,5 +300,22 @@ class UploadedObjectRepositoryTest extends IntegrationTestBase {
         clubRepository.delete(club);
 
         assertThat(uploadedObjectRepository.isReferenced(thumbnailKey)).isFalse();
+    }
+
+    @Test
+    @DisplayName("동아리 일정의 포스터는 일정이 살아 있는 동안만 참조로 센다")
+    void clubEventPosterIsReferencedWhileAlive() {
+        String storageKey = uniqueKey("global-event/cover");
+        Long creatorId = userRepository.save(UserFixture.unique()).getId();
+        Long clubId = clubRepository.save(ClubFixture.academic("포스터 참조 동아리")).getId();
+        LocalDateTime startAt = LocalDateTime.now().plusDays(3);
+        ClubEvent event = ClubEvent.create(clubId, "공연", "설명", startAt, startAt.plusHours(2), "대강당", creatorId);
+        event.updatePublicSettings(true, "https://files.example.com/" + storageKey, null);
+        ClubEvent savedEvent = clubEventRepository.save(event);
+
+        assertThat(uploadedObjectRepository.isReferenced(storageKey)).isTrue();
+
+        clubEventRepository.deleteById(savedEvent.getId());
+        assertThat(uploadedObjectRepository.isReferenced(storageKey)).isFalse();
     }
 }

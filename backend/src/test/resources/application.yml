@@ -136,7 +136,7 @@ duing:
     # main 과 같은 기본값 — 통합 테스트는 RESTART IDENTITY 라 매 테스트 첫 저장 사용자(id 1)가 역할 관리자다.
     role-manager-user-id: 1
   frontend:
-    # 동아리 상세 재생성 간격(운영 기본 60초)을 끈다 — 통합 테스트가 발행 지점마다 요청이 나가는지를 그대로 센다.
+    # 동아리 상세·공개 행사 상세 재생성 간격(운영 기본 60초)을 끈다 — 통합 테스트가 발행 지점마다 요청이 나가는지를 그대로 센다.
     # 간격으로 합치는 규칙은 ClubPublicPageRevalidationListenerTest 가 고정한다.
     club-detail-min-interval: 0s
   notification:

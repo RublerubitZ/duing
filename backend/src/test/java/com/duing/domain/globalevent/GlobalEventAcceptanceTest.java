@@ -311,7 +311,7 @@ class GlobalEventAcceptanceTest extends IntegrationTestBase {
     }
 
     @Test
-    @DisplayName("ADMIN 이 coverImageUrl 을 포함해 생성하면 공개 detail 응답에 노출된다")
+    @DisplayName("ADMIN 이 coverImageUrl 을 포함해 생성하면 공개 목록과 detail 응답에 노출된다")
     void createWithCoverImage() {
         LocalDateTime start = LocalDateTime.now().plusDays(3).withNano(0);
         Map<String, Object> body = samplePayload(start, start.plusHours(2));
@@ -329,6 +329,11 @@ class GlobalEventAcceptanceTest extends IntegrationTestBase {
                 .when().get("/api/v1/global-events/" + eventId)
                 .then().statusCode(HttpStatus.OK.value())
                 .body("data.coverImageUrl", equalTo("https://storage.example.com/global-event/cover/abc.jpg"));
+
+        RestAssured.given()
+                .when().get("/api/v1/global-events")
+                .then().statusCode(HttpStatus.OK.value())
+                .body("data[0].coverImageUrl", equalTo("https://storage.example.com/global-event/cover/abc.jpg"));
     }
 
     @Test

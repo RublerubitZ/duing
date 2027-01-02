@@ -148,6 +148,7 @@ public class SecurityConfig {
                         // "/api/v1/federation/**" 와일드카드는 쓰지 않는다). 비밀문의 경로는 여전히 인증을 요구한다.
                         .requestMatchers(HttpMethod.POST, "/api/v1/federation/faqs/*/feedback").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/global-events", "/api/v1/global-events/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/public-events", "/api/v1/public-events/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/promotions").permitAll()
                         // 학생총회는 회원가입 없이 쓴다 — 택시팟 쓰기는 서비스가 재학생 인증 쿠키(AssemblyCookie)로 막는다.
                         .requestMatchers("/api/v1/assembly", "/api/v1/assembly/**").permitAll()

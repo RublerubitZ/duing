@@ -40,7 +40,7 @@ cp .env.example .env   # backend 에서 가져온 .env.example 복사 → DB/JWT
 - `AUTH_HINT_SECRET=...`(웹 Middleware UX 힌트 서명용, 최소 32바이트이며 `JWT_SECRET`과 다른 값)
 - `AUTH_HINT_COOKIE_DOMAIN=.duings.com`(`.env.example` 는 빈 값이니 새 서버에도 이 값을 넣는다) — #1350 부터 운영 힌트 Cookie Domain 은 코드 상수라 앱이 이 값을 쓰지 않는다. 그러나 #1350 이전 이미지는 이 값을 기본값 없이 읽고 정확히 `.duings.com` 인지 검사하므로, 줄이 없거나 값이 다르면 그 이미지로의 롤백(같은 `.env` 를 쓰는 자동 롤백 포함)이 기동에 실패한다. **지우거나 바꾸지 않는다**
 - `SENTRY_DSN=...`(운영 필수 — 빈 값이면 Sentry 비활성)
-- `DUING_FRONTEND_REVALIDATE_SECRET=...`(동아리 탐색 정각·상세 변경 시·매일 00:05 재생성 트리거, 32바이트 이상 — Vercel `REVALIDATE_SECRET` 과 같은 값. 비우면 트리거만 꺼지고 부팅은 정상)
+- `DUING_FRONTEND_REVALIDATE_SECRET=...`(동아리 탐색 정각·상세 변경 시·매일 00:05, 공개 행사 상세 변경 시 재생성 트리거, 32바이트 이상 — Vercel `REVALIDATE_SECRET` 과 같은 값. 비우면 트리거만 꺼지고 부팅은 정상)
 - `CLUB_REGISTRATION_ENC_KEY=...`(동아리 등록 신청 명단·지도교수 암호화 키, `openssl rand -base64 32` — 비거나 32바이트가 아니면 백엔드가 기동에 실패한다 — CD 는 `FEE_ACCOUNT_ENC_KEY` 와 함께 설정 교체 전에 검사해 멈춘다. `FEE_ACCOUNT_ENC_KEY` 와 다른 값. 바꾸거나 잃으면 저장된 명단을 풀 수 없으니 **바꾸지 않는다**. 서버를 잃으면 `.env` 도 함께 사라지므로 이 키와 `FEE_ACCOUNT_ENC_KEY` 의 사본을 서버 밖에 하나 두되, DB 백업(R2)과 같은 곳에는 두지 않는다)
 - `KAKAO_PROVIDER`·`KAKAO_REST_API_KEY`·`KAKAO_CLIENT_SECRET`·`KAKAO_REDIRECT_URI`·`KAKAO_LINK_TICKET_SECRET`(카카오 로그인, 선택 — 비우면 꺼진 채로 기동한다. 아래 "카카오 로그인 — 켜기·끄기·롤백 때")
 - `AI_PROVIDER`·`WORKERS_AI_ACCOUNT_ID`·`WORKERS_AI_API_TOKEN`(AI 모집 초안·동아리 추천, 선택 — 비우면 둘 다 꺼진 채로 기동한다. 아래 "AI 모집 초안 — 켜기·끄기")
@@ -56,7 +56,7 @@ cp .env.example .env   # backend 에서 가져온 .env.example 복사 → DB/JWT
 셋 다 세션 Cookie). `.duings.com` Domain을 사용하는
 `auth_hint`는 Next.js Middleware의 로그인·역할별 리다이렉트 UX 전용이며 API 인증·권한 자료가 아니다.
 
-Vercel에는 동아리 탐색(정각)·상세(변경 시·매일 00:05) 재생성 트리거용 `REVALIDATE_SECRET` 도 Production 환경변수로
+Vercel에는 동아리 탐색(정각)·상세(변경 시·매일 00:05)와 공개 행사 상세(변경 시) 재생성 트리거용 `REVALIDATE_SECRET` 도 Production 환경변수로
 등록한다. 백엔드 `.env` 의 `DUING_FRONTEND_REVALIDATE_SECRET` 과 같은 값이다(생성: `openssl rand -base64 48`). Vercel
 환경변수는 다음 배포부터 반영되므로 등록 뒤 재배포한다. 이 경로는 Vercel Firewall 사용자 규칙
 `내부 재검증 — 백엔드 서버 외 차단 (#1364)` 이 백엔드 서버 고정 IP 밖에서 오는 요청을 403 으로 막는다(서버 IP 를 바꾸면
@@ -330,6 +330,21 @@ DELETE FROM notification WHERE type LIKE 'CLUB\_REGISTRATION%' RETURNING id, typ
 - **다시 앞으로 낼 때**: 백엔드를 먼저 올리고 바로 아래 '다시 올린 직후'의 SQL 두 개를 돌린 뒤, Vercel 프로젝트 개요의 운영 배포 칸 Manage 에서 빌드가 끝난(Ready) 가장 새 main 배포를 직접 Promote 한다 — 되돌린 뒤에는 main 에 push 해도 프론트 새 배포가 운영 도메인에 붙지 않는다(대상을 고르는 법은 위 '내 동아리 일정·모집 마감 기록 — 롤백 때' 절과 같다).
 - **다시 올린 직후**: 첫 04:45 KST 잡 실행 전에 [PRIVACY-REQUESTS.md](./PRIVACY-REQUESTS.md) '3. 롤백 때' 의 낡은 심사 시각 비우기 SQL, 이어서 심사 시각 채우기 SQL 을 한 번씩 돌린다(반려 뒤 다시 대기가 된 신청에 남은 옛 반려 시각을 지워 다시 심사된 날부터 45일을 세게, 되돌린 동안 승인·반려된 신청이 파기 대상에 들게).
 - **이 기능이 처음 나가는 배포 때**: Deploy Backend 성공을 바로 확인한다. 백엔드가 자동 롤백돼 못 올리면 프론트도 되돌린다(옛 백엔드 + 새 프론트면 진입점은 보이는데 신청 화면이 열리지 않는다).
+
+### 공개 행사 — 롤백 때 (V146 이후 이미지·프론트에서 이전으로 되돌릴 때)
+
+V146 은 `club_event` 에 기본값이 있거나 비워 둘 수 있는 칸을, 그리고 새 표(`club_promotion_admin_action`)를 더할 뿐이라 옛 이미지도 그대로 뜬다. 지울 데이터는 없다.
+
+- **순서**: 프론트를 먼저, 바로 이어서 백엔드. 옛 백엔드에는 공개 행사 API 가 없어 비로그인 요청에 401 을 주고, 새 화면에서 공개를 켜고 저장하면 **오류 없이 부원 일정으로만** 저장된다.
+- **되돌린 동안**: 공개 행사는 밖에서 보이지 않는다. 공개 설정·포스터·총동연이 내린 표시는 DB 에 남아 다시 올리면 그대로 돌아온다. 옛 이미지의 홈 활동 피드는 부원 전용 일정의 등록(동아리 이름과 시각)도 싣는다 — 되돌린 동안만이라 받아들인다. 옛 이미지는 포스터를 몰라, 이때 지운 행사나 폐쇄한 동아리의 포스터 파일은 스토리지에 남는다(받아들인다).
+- **다시 앞으로 낼 때**: 백엔드를 먼저 올리고 Vercel 운영 배포 칸 Manage 에서 새 배포를 직접 Promote 한다(대상을 고르는 법은 위 '내 동아리 일정·모집 마감 기록 — 롤백 때' 절과 같다). 옛 이미지는 공개 규칙을 몰라 공개 행사의 장소·설명을 비운 수정도 받는다. 올린 직후 아래 SQL 로 찾아, 나오면 그 동아리 운영진에게 채워 달라고 한다.
+
+```sql
+SELECT id, club_id, title FROM club_event
+ WHERE is_public AND deleted_at IS NULL AND (location IS NULL OR description IS NULL);
+```
+
+- **이 기능이 처음 나가는 배포 때**: Deploy Backend 성공을 바로 확인한다. 백엔드가 자동 롤백돼 못 올리면 프론트도 되돌린다.
 
 ### 회비 매칭 내역 — 롤백 때 보이는 것 (#1923 이후 이미지에서 이전 이미지로 되돌릴 때)
 
