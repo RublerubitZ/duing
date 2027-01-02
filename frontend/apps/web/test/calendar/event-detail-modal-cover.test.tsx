@@ -22,9 +22,9 @@ it('학교 행사 창의 표지는 1080 폭으로 줄여 받는다', () => {
     date: '2027-04-01',
     time: '하루 종일',
     place: '',
-    club: '',
-    kind: 'festival',
-    accent: 'sage',
+    club: null,
+    kind: 'system',
+    accent: 'warm',
     sourceType: 'global',
     sourceId: 1,
   };
