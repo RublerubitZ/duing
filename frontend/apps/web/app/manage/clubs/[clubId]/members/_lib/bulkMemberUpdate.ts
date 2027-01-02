@@ -50,6 +50,7 @@ export async function bulkMemberUpdate(
       const status = error instanceof ApiError ? error.status : 0;
       if (status === 405) {
         // 일괄 API 가 없는 서버다(화면이 먼저 나갔거나 서버만 되돌린 때) — 아무도 바뀌지 않았으니 한 명씩 보낸다.
+        // 일괄 API 를 실은 릴리스의 다음 릴리스가 나가면(롤백 대상 서버에도 API 가 있다) 이 분기와 sendOne 을 지운다.
         const oneByOne = await runBulkMemberAction(memberIds, sendOne);
         succeeded += oneByOne.succeeded;
         collectFailures(requested, new Map(oneByOne.failed.map(({ id, message }) => [id, message])));

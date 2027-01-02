@@ -88,7 +88,7 @@ export function MemberBulkToolbar({
     const { actionable, skippedLeaders } = partitionByLeader();
     const nextRole = action === 'promote' ? 'OFFICER' : 'MEMBER';
     const label = action === 'promote' ? `${clubMemberRoleLabel('OFFICER')} 승급` : `${clubMemberRoleLabel('MEMBER')} 강등`;
-    // 이미 목표 역할인 회원은 제외 — 동일 role PATCH 도 BE 가 ROLE_CHANGED 이력을 남겨 감사 로그를 오염시킨다.
+    // 이미 목표 역할인 회원은 보내지 않고 몇 명을 제외했는지 알린다 — 서버는 이들도 처리 인원으로 센다.
     const targets = actionable.filter((member) => member.role !== nextRole);
     const skippedSameRole = actionable.filter((member) => member.role === nextRole);
     setRunning(action);
