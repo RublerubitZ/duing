@@ -41,6 +41,7 @@ export function releaseSwipeSnapshot(event: PopStateEvent): void {
     filler?.remove();
     document.body.append(addedFiller);
     filler = addedFiller;
-    window.setTimeout(() => addedFiller.remove(), FILLER_LIFETIME_MS);
+    // 그려지기 전에 치우면 문턱을 못 넘는다 — 바쁜 기기에서는 그리기가 1초 넘게 밀릴 수 있어 그려진 뒤부터 센다.
+    window.requestAnimationFrame(() => window.setTimeout(() => addedFiller.remove(), FILLER_LIFETIME_MS));
   }, MEASURE_DELAY_MS);
 }

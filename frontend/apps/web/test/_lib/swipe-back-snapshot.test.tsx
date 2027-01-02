@@ -92,6 +92,24 @@ describe('스와이프로 돌아온 화면의 빈 요소 채우기', () => {
     expect(findFillers()).toHaveLength(0);
   });
 
+  it('기기가 바빠 채운 요소가 아직 그려지지 못했으면, 그려진 뒤부터 1초를 센다', async () => {
+    const pendingFrames: FrameRequestCallback[] = [];
+    const requestFrame = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+      return pendingFrames.push(callback);
+    });
+    showScreen(50);
+    navigateTo(`${base}/detail`, 10);
+    await swipeBack(20);
+    await sleep(1_500);
+    expect(findFillers()).toHaveLength(1);
+
+    pendingFrames.forEach((runFrame) => runFrame(performance.now()));
+    await sleep(1_050);
+
+    expect(findFillers()).toHaveLength(0);
+    requestFrame.mockRestore();
+  });
+
   it('떠날 때만큼 다시 그려진 화면에는 채우지 않는다', async () => {
     showScreen(50);
     navigateTo(`${base}/detail`, 10);
