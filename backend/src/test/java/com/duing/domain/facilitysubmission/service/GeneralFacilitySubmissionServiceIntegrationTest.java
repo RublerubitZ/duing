@@ -5,11 +5,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.duing.common.IntegrationTestBase;
 import com.duing.common.TestcontainersConfiguration;
+import com.duing.common.fixture.ClubStaffFixture;
+import com.duing.common.fixture.ClubStaffFixture.Staff;
 import com.duing.common.fixture.FacilityBookingFixture;
 import com.duing.common.fixture.UserFixture;
 import com.duing.domain.club.entity.Club;
 import com.duing.domain.club.entity.ClubCategory;
 import com.duing.domain.club.repository.ClubRepository;
+import com.duing.domain.clubmember.repository.ClubMemberRepository;
 import com.duing.domain.facility.entity.Facility;
 import com.duing.domain.facility.repository.FacilityRepository;
 import com.duing.domain.facilitybooking.entity.BookingStatus;
@@ -31,6 +34,9 @@ import com.duing.domain.facilitysubmission.service.dto.query.CompleteSubmissionB
 import com.duing.domain.facilitysubmission.service.dto.query.CreateSubmissionBatchResult;
 import com.duing.domain.facilitysubmission.service.dto.query.SubmissionCandidatesQuery;
 import com.duing.domain.facilitysubmission.service.dto.query.SubmissionCandidatesResult;
+import com.duing.domain.notification.entity.Notification;
+import com.duing.domain.notification.entity.NotificationType;
+import com.duing.domain.notification.repository.NotificationRepository;
 import com.duing.domain.user.entity.User;
 import com.duing.domain.user.repository.UserRepository;
 import java.time.LocalDate;
@@ -58,6 +64,8 @@ class GeneralFacilitySubmissionServiceIntegrationTest extends IntegrationTestBas
     @Autowired FacilityBookingStatusHistoryRepository historyRepository;
     @Autowired UserRepository userRepository;
     @Autowired ClubRepository clubRepository;
+    @Autowired ClubMemberRepository clubMemberRepository;
+    @Autowired NotificationRepository notificationRepository;
     @Autowired FacilityRepository facilityRepository;
 
     private final AtomicLong sequence = new AtomicLong(System.nanoTime() % 1_000_000);
@@ -243,8 +251,10 @@ class GeneralFacilitySubmissionServiceIntegrationTest extends IntegrationTestBas
     }
 
     @Test
-    @DisplayName("완료 처리는 APPROVED 예약을 CONFIRMED 로 전이하고 이력·감사 요약을 남긴다")
+    @DisplayName("완료 처리는 APPROVED 예약을 CONFIRMED 로 전이하고 이력·감사 요약과 운영진마다 예약별 확정 알림을 남긴다")
     void completeConfirmsApprovedBookingsWithHistoryAndAudit() {
+        Staff staff = ClubStaffFixture.saveWithStaff(clubRepository, userRepository, clubMemberRepository);
+        club = staff.club();
         FacilityBooking first = approvedBooking(9);
         FacilityBooking second = approvedBooking(11);
         CreateSubmissionBatchResult created = submissionService.create(
@@ -269,6 +279,11 @@ class GeneralFacilitySubmissionServiceIntegrationTest extends IntegrationTestBas
                 .findFirst().orElseThrow();
         assertThat(confirmationHistory.getReason()).isEqualTo("학교 제출 완료 — " + created.submissionNo());
         assertThat(confirmationHistory.getChangedById()).isEqualTo(admin.getId());
+        assertThat(notificationRepository.findAll())
+                .filteredOn(notification -> notification.getType() == NotificationType.FACILITY_BOOKING_CONFIRMED)
+                .extracting(Notification::getUserId)
+                .containsExactlyInAnyOrder(staff.leader().getId(), staff.leader().getId(),
+                        staff.officer().getId(), staff.officer().getId());
     }
 
     @Test

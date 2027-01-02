@@ -3,12 +3,12 @@ package com.duing.domain.notification.listener;
 import com.duing.domain.clubregistration.event.ClubRegistrationResult;
 import com.duing.domain.clubregistration.event.ClubRegistrationReviewedEvent;
 import com.duing.domain.notification.entity.NotificationType;
-import com.duing.domain.notification.service.NotificationService;
+import com.duing.domain.notification.service.InTransactionNotificationWriter;
 import com.duing.domain.notification.service.dto.command.CreateNotificationCommand;
 import com.duing.global.time.TimeMapper;
+import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
@@ -19,12 +19,11 @@ import org.springframework.transaction.event.TransactionalEventListener;
  */
 @Component
 @RequiredArgsConstructor
-@Slf4j
 public class ClubRegistrationReviewedListener {
 
-    private final NotificationService notificationService;
+    private final InTransactionNotificationWriter notificationWriter;
 
-    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     public void handle(ClubRegistrationReviewedEvent event) {
         boolean approved = event.result() == ClubRegistrationResult.APPROVED;
         NotificationType type = approved
@@ -32,17 +31,13 @@ public class ClubRegistrationReviewedListener {
                 : NotificationType.CLUB_REGISTRATION_REJECTED;
         // reviewedAt 은 system regime 벽시계 — 절대시각으로 바꿔 epoch 초를 키에 넣는다.
         long reviewedEpochSecond = TimeMapper.systemWallClockToInstant(event.reviewedAt()).getEpochSecond();
-        try {
-            notificationService.createIfAbsent(new CreateNotificationCommand(
-                    event.requesterId(),
-                    type,
-                    approved ? "동아리 등록 신청이 승인됐어요" : "동아리 등록 신청이 반려됐어요",
-                    event.clubName(),
-                    "/me/club-registration",
-                    Map.of("clubId", event.clubId(), "registrationId", event.registrationId()),
-                    type.name() + ":r=" + event.registrationId() + ":t=" + reviewedEpochSecond));
-        } catch (Exception failure) {
-            log.warn("{} 알림 실패: registrationId={}", type, event.registrationId(), failure);
-        }
+        notificationWriter.saveAllIfAbsent(List.of(new CreateNotificationCommand(
+                event.requesterId(),
+                type,
+                approved ? "동아리 등록 신청이 승인됐어요" : "동아리 등록 신청이 반려됐어요",
+                event.clubName(),
+                "/me/club-registration",
+                Map.of("clubId", event.clubId(), "registrationId", event.registrationId()),
+                type.name() + ":r=" + event.registrationId() + ":t=" + reviewedEpochSecond)));
     }
 }

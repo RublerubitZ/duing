@@ -235,7 +235,7 @@ class BankTransactionSyncMatchTest extends IntegrationTestBase {
                 "SELECT match_status FROM bank_transaction WHERE id = ?", String.class, depositTxId);
         assertThat(matchStatus).isEqualTo("AUTO_MATCHED");
 
-        // 자동확인 알림(FEE_PAID_CONFIRMED, "자동으로" 문구)이 회원에게 생성 — AFTER_COMMIT 리스너는 매칭 트랜잭션 커밋 시 동기 발화.
+        // 자동확인 알림(FEE_PAID_CONFIRMED, "자동으로" 문구)이 회원에게 생성 — 매칭 트랜잭션에 함께 저장된다.
         Long autoConfirmedCount = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM notification WHERE user_id = ? AND type = 'FEE_PAID_CONFIRMED' AND body LIKE ?",
                 Long.class, member.getId(), "%자동으로 확인%");

@@ -93,7 +93,7 @@ public class GeneralClubRegistrationService implements ClubRegistrationService {
             registration.recordSensitiveConsent();
         }
         clubRegistrationRepository.save(registration);
-        // ⑦ 접수 알림은 커밋 뒤 리스너가 보낸다 — 롤백되면 나가지 않는다.
+        // ⑦ 접수 알림은 리스너가 커밋 직전에 이 트랜잭션에 저장한다 — 롤백되면 나가지 않는다.
         eventPublisher.publishEvent(new ClubRegistrationSubmittedEvent(registration.getId(), clubId, validated.name()));
         return clubId;
     }

@@ -39,7 +39,7 @@ public class GeneralTransactionMatcher implements TransactionMatcher {
     // 후보 조회는 트랜잭션 없이(auto-commit) 읽고, 실제 매칭은 createMatchedPayment 가 여는 자체 트랜잭션에 맡긴다.
     // NOT_SUPPORTED 로 명시하지 않으면 클래스 기본 readOnly 트랜잭션이 열리고, 그 안에서 호출된
     // createMatchedPayment(REQUIRED)가 같은 트랜잭션에 참여해 (a) 쓰기가 read-only 로 막히고
-    // (b) AFTER_COMMIT 자동확인 알림이 동기화 전체가 끝날 때까지 미뤄진다.
+    // (b) 자동확인 알림이 동기화 전체가 끝날 때까지 미뤄진다.
     @Override
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public boolean tryAutoMatch(BankTransaction transaction, Long actorId) {
