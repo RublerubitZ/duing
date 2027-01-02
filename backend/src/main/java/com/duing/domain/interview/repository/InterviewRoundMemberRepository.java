@@ -10,11 +10,26 @@ import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface InterviewRoundMemberRepository
         extends JpaRepository<InterviewRoundMember, Long>, InterviewRoundMemberRepositoryCustom {
+
+    /**
+     * 라운드에 넣을 지원서들을 한 문장으로 초대한다 — {@link InterviewRoundMember#invite} 를 건마다 저장한 것과 같은 행이다
+     * (번호를 DB 가 매기는 엔티티 저장은 건마다 INSERT 가 나간다). 멤버 번호는 넘긴 순서대로 매긴다 — 멤버 목록이 번호 순이다.
+     * 생성·수정 시각은 생략해 DB 기본값(now())을 쓴다.
+     */
+    @Modifying
+    @Query(value = """
+            INSERT INTO interview_round_member (round_id, application_id, status)
+            SELECT :roundId, invited.application_id, 'INVITED'
+            FROM unnest(CAST(:applicationIds AS bigint[])) WITH ORDINALITY AS invited(application_id, position)
+            ORDER BY invited.position
+            """, nativeQuery = true)
+    void inviteAll(@Param("roundId") Long roundId, @Param("applicationIds") Long[] applicationIds);
 
     List<InterviewRoundMember> findByRoundIdAndStatus(Long roundId, RoundMemberStatus status);
 

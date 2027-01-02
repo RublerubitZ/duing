@@ -27,6 +27,20 @@ public class ApplicationStatusChanger {
     private final ApplicationStatusHistoryRepository applicationStatusHistoryRepository;
 
     /**
+     * 면접 라운드에 넣을 지원서들을 한꺼번에 면접 대상으로 바꾼다 — 이력만 한 문장으로 남긴다.
+     * {@link #rejectAll} 과 달리 한 건이라도 전이 규칙에 막히면 예외가 나가 라운드 만들기 전체가 취소된다.
+     */
+    public void moveAllToInterviewPending(List<Application> applications, Long changedByUserId) {
+        Long[] applicationIds = applications.stream().map(Application::getId).toArray(Long[]::new);
+        String[] previousStatuses = applications.stream()
+                .map(application -> application.getStatus().name())
+                .toArray(String[]::new);
+        applications.forEach(application -> application.transitionTo(ApplicationStatus.INTERVIEW_PENDING, true));
+        applicationStatusHistoryRepository.insertAll(
+                applicationIds, previousStatuses, ApplicationStatus.INTERVIEW_PENDING.name(), changedByUserId);
+    }
+
+    /**
      * 이력 주체는 {@link Supplier} 로 받아 전이가 성공한 뒤에만 해석한다 — FSM 에 막히는 전이에서는
      * 주체 조회(DB 왕복)가 일어나지 않아야 하고, 주체를 미리 확보해 둔 호출자(면접 라운드 생성)와
      * 전이 이후에야 조회하는 호출자(지원 상태 변경) 사이의 조회 시점 차이도 그대로 보존된다.

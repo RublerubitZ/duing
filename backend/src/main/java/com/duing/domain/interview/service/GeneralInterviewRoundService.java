@@ -38,6 +38,7 @@ import com.duing.domain.user.entity.User;
 import com.duing.domain.user.exception.UserException;
 import com.duing.domain.user.repository.UserRepository;
 import com.duing.global.exception.PostgresConstraintViolations;
+import jakarta.persistence.EntityManager;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.LinkedHashSet;
@@ -46,6 +47,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.hibernate.Session;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -58,6 +60,7 @@ public class GeneralInterviewRoundService implements InterviewRoundService {
 
     // V49 의 모집당 DRAFT 라운드 1개 partial unique (race 최종 방어선).
     private static final String DRAFT_ROUND_UNIQUE_INDEX = "uq_interview_round_draft_per_recruitment";
+    private static final int STATUS_UPDATE_BATCH_SIZE = 100;
 
     private final RecruitmentRepository recruitmentRepository;
     private final ClubAuthService clubAuthService;
@@ -72,6 +75,7 @@ public class GeneralInterviewRoundService implements InterviewRoundService {
     private final ApplicationEventPublisher eventPublisher;
     private final Clock clock;
     private final InterviewRoundAccessor interviewRoundAccessor;
+    private final EntityManager entityManager;
 
     @Override
     public List<RoundCandidateQuery> getRoundCandidates(Long recruitmentId, Long currentUserId,
@@ -168,21 +172,14 @@ public class GeneralInterviewRoundService implements InterviewRoundService {
             throw racedDraftCreation;
         }
 
-        for (Application application : applications) {
-            // 대기열(INTERVIEW_PENDING) 재수용은 상태 변화가 없으므로 전이·이력을 만들지 않는다.
-            if (application.getStatus() != ApplicationStatus.INTERVIEW_PENDING) {
-                // recruitmentClosed=false — 위 requireOpen 이 마감 모집을 이미 막았고, 이 인자를 받지 않던
-                // 기존 2인자 transitionTo 오버로드도 내부에서 false 를 넘기므로 동치다.
-                // 변경 주체는 이미 확보돼 있어 Supplier 가 즉시 반환한다(추가 조회 없음).
-                applicationStatusChanger.change(application, ApplicationStatus.INTERVIEW_PENDING,
-                        true, false, () -> changedBy);
-            }
-        }
+        // 대기열(INTERVIEW_PENDING) 재수용은 상태 변화가 없으므로 전이·이력을 만들지 않는다.
+        // requireOpen 이 마감 모집을 이미 막았으므로 마감 여부는 넘기지 않는다.
+        entityManager.unwrap(Session.class).setJdbcBatchSize(STATUS_UPDATE_BATCH_SIZE); // 이 트랜잭션의 세션에만 적용된다.
+        applicationStatusChanger.moveAllToInterviewPending(applications.stream()
+                .filter(application -> application.getStatus() != ApplicationStatus.INTERVIEW_PENDING)
+                .toList(), changedBy.getId());
 
-        List<InterviewRoundMember> members = applicationIds.stream()
-                .map(applicationId -> InterviewRoundMember.invite(round.getId(), applicationId))
-                .toList();
-        interviewRoundMemberRepository.saveAll(members);
+        interviewRoundMemberRepository.inviteAll(round.getId(), applicationIds.toArray(Long[]::new));
 
         return round.getId();
     }
