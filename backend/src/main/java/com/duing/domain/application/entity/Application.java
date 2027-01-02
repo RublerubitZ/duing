@@ -23,15 +23,18 @@ import lombok.NoArgsConstructor;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.SQLDelete;
 import org.hibernate.annotations.SQLRestriction;
+import org.hibernate.jdbc.Expectation;
 import org.hibernate.type.SqlTypes;
 
 @Getter
 @Entity
 @Table(name = "application")
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-// @Version 도입 후 Hibernate 가 두 번째 바인드 파라미터로 version 을 전달하므로
-// WHERE 절에 version 조건을 명시한다. soft delete 도 OptimisticLock 적용 대상이 된다.
-@SQLDelete(sql = "UPDATE application SET deleted_at = NOW() WHERE id = ? AND version = ?")
+// @Version 도입 후 Hibernate 가 두 번째 바인드 파라미터로 version 을 전달하므로 WHERE 절에 version 조건을 명시한다.
+// verify 를 빼면 안 된다 — 직접 쓴 SQL 은 0행이어도 성공으로 끝나, 먼저 바뀐 지원서의 철회가 반영되지 않은 채 사라진다.
+// version 도 여기서 올려야 한다 — 그대로 두면 철회 전에 지원서를 읽은 상태 변경이 통과해, 전 컬럼 UPDATE 가 철회한 지원서를 되살린다.
+@SQLDelete(sql = "UPDATE application SET deleted_at = NOW(), version = version + 1 WHERE id = ? AND version = ?",
+        verify = Expectation.RowCount.class)
 @SQLRestriction("deleted_at IS NULL")
 public class Application extends BaseEntity {
 

@@ -429,21 +429,21 @@ public class GeneralApplicationService implements ApplicationService {
                 () -> userRepository.findById(updateApplicationStatusCommand.currentUserId())
                         .orElseThrow(UserException.UserNotFoundException::new));
 
-        // 합격 처리 시 지원자를 모집의 targetRole 에 맞춰 동아리 회원으로 자동 등록한다.
-        // upgrade-or-insert 와 동시 등록 경합 처리는 ClubMemberEnrollmentService 가 단독으로 책임진다.
-        // 지원 승인 경로는 기수를 부여하지 않으므로 generation 은 null 로 넘긴다.
-        if (updateApplicationStatusCommand.status() == ApplicationStatus.ACCEPTED) {
-            clubMemberEnrollmentService.enroll(
-                    application.getRecruitment().getClub(),
-                    application.getUser(),
-                    application.getRecruitment().getTargetRole().toClubMemberRole(),
-                    null);
-        }
-
         // Optimistic Lock 충돌은 커밋 시 발생해 GlobalExceptionHandler 의 fallthrough 로 빠진다.
         // 명시적 flush 로 현재 트랜잭션 안에서 잡아 도메인 예외(409) 로 변환해야
         // bulkUpdateStatus 의 ApplicationException 분기에 정확한 사용자 메시지가 실린다.
+        // 회원 등록도 안에서 flush 하므로(지원서 변경이 함께 나간다) 같은 try 에 둔다.
         try {
+            // 합격 처리 시 지원자를 모집의 targetRole 에 맞춰 동아리 회원으로 자동 등록한다.
+            // upgrade-or-insert 와 동시 등록 경합 처리는 ClubMemberEnrollmentService 가 단독으로 책임진다.
+            // 지원 승인 경로는 기수를 부여하지 않으므로 generation 은 null 로 넘긴다.
+            if (updateApplicationStatusCommand.status() == ApplicationStatus.ACCEPTED) {
+                clubMemberEnrollmentService.enroll(
+                        application.getRecruitment().getClub(),
+                        application.getUser(),
+                        application.getRecruitment().getTargetRole().toClubMemberRole(),
+                        null);
+            }
             applicationRepository.flush();
         } catch (ObjectOptimisticLockingFailureException concurrentUpdate) {
             throw new ApplicationDomainException.ConcurrentStatusUpdateException();
