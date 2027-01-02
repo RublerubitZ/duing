@@ -415,7 +415,7 @@ public class GeneralApplicationService implements ApplicationService {
                 .orElseThrow(ApplicationDomainException.ApplicationNotFoundException::new);
         // 마감된 모집은 아카이브라 새 활동은 막지만, 남은 지원서의 최종 결과 확정만은 허용한다 —
         // 아무도 처리할 수 없으면 지원자는 결과를 못 받고 운영진도 손댈 수 없는 교착이 된다.
-        // 벌크도 건별로 이 메서드를 경유하므로 여기 한 곳이면 충분하고, 실패 사유는 failures[] 로 전파된다.
+        // 벌크는 묶음 처리(changeLocked)가 같은 정책을 부르고, 막힌 건은 이 메서드를 경유해 실패 사유가 failures[] 로 전파된다.
         // 판정은 raw status 기준 — 마감일이 지나도 수동 마감 전이면 심사 진행 중이라 전 기능이 열려 있다.
         Recruitment recruitment = application.getRecruitment();
         ClosedRecruitmentPolicy.requireFinalizingOnly(recruitment, updateApplicationStatusCommand.status());
