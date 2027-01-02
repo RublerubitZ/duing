@@ -34,6 +34,38 @@ describe('NoticeImageLightbox', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  it('미리보기에서 시작한 클릭도 onClose 를 부르지 않는다 — 원본이 오기 전 포스터를 눌러도 닫히지 않게', () => {
+    const onClose = vi.fn();
+    render(
+      <NoticeImageLightbox
+        image={{ src: 'https://cdn.test/a.jpg', alt: 'A', previewSrc: 'https://cdn.test/a-small.jpg' }}
+        onClose={onClose}
+      />,
+    );
+    const preview = screen.getByTestId('notice-lightbox-preview');
+    fireEvent.pointerDown(preview);
+    fireEvent.click(preview);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('원본을 못 받으면(오프라인 등) 깨진 그림으로 미리보기를 가리지 않는다', () => {
+    render(
+      <NoticeImageLightbox
+        image={{ src: 'https://cdn.test/a.jpg', alt: 'A', previewSrc: 'https://cdn.test/a-small.jpg' }}
+        onClose={vi.fn()}
+      />,
+    );
+    fireEvent.error(screen.getByTestId('notice-lightbox-image'));
+    expect(screen.getByTestId('notice-lightbox-image')).toHaveStyle({ opacity: '0' });
+  });
+
+  it('미리보기 주소가 없으면(본문 이미지) 원본 한 장만 그리고, 실패해도 숨기지 않는다', () => {
+    render(<NoticeImageLightbox image={{ src: 'https://cdn.test/a.jpg', alt: 'A' }} onClose={vi.fn()} />);
+    fireEvent.error(screen.getByTestId('notice-lightbox-image'));
+    expect(screen.queryByTestId('notice-lightbox-preview')).not.toBeInTheDocument();
+    expect(screen.getByTestId('notice-lightbox-image')).not.toHaveStyle({ opacity: '0' });
+  });
+
   it('배경(이미지 영역 여백)에서 시작한 클릭은 onClose 를 부른다', () => {
     const onClose = vi.fn();
     render(<NoticeImageLightbox image={{ src: 'https://cdn.test/a.jpg', alt: 'A' }} onClose={onClose} />);

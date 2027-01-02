@@ -201,7 +201,7 @@ function CoverThumb({ src }: { src: string }) {
       </div>
     );
   }
-  return <ImageWithFallback src={src} alt="" className="w-full h-full !bg-transparent" />;
+  return <ImageWithFallback src={src} resizeWidth={640} alt="" className="w-full h-full !bg-transparent" />;
 }
 
 /* ---------- 헬퍼 ---------- */

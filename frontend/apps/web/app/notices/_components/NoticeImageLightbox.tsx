@@ -11,7 +11,12 @@ import { useRef } from 'react';
 import { useBackDismiss } from '@/app/_lib/backDismiss';
 import { X } from '@/components/duing/Icon';
 
-export type NoticeImage = { src: string; alt?: string };
+export type NoticeImage = {
+  src: string;
+  alt?: string;
+  /** 화면이 이미 받아 둔 줄인 이미지 — 원본이 오는 동안 같은 자리에 깔아 빈 화면을 막는다. */
+  previewSrc?: string;
+};
 
 type Props = {
   image: NoticeImage | null;
@@ -100,15 +105,29 @@ export function NoticeImageLightbox({ image, onClose }: Props) {
               // 세로가 긴 포스터가 원본 크기로 렌더되고 backdrop 의 overflow-hidden 에 아래가 잘린다.
               // h-full 로 높이를 확정하고, 빈 여백 클릭이 backdrop 에 닿도록 래퍼는 pointer-events 를 끈다
               // (img 에서 시작한 포인터 이벤트는 버블링으로 드래그 리스너에 닿는다).
-              className="flex h-full w-full items-center justify-center pointer-events-none touch-none select-none"
+              className="relative flex h-full w-full items-center justify-center pointer-events-none touch-none select-none"
             >
+              {shown.previewSrc && (
+                // eslint-disable-next-line @next/next/no-img-element -- 이미 받은 주소를 그대로 다시 쓴다.
+                <img
+                  src={shown.previewSrc}
+                  alt=""
+                  draggable={false}
+                  data-testid="notice-lightbox-preview"
+                  className="absolute inset-0 m-auto max-h-full max-w-full object-contain pointer-events-auto cursor-grab active:cursor-grabbing"
+                />
+              )}
               {/* eslint-disable-next-line @next/next/no-img-element -- Supabase/R2 Storage URL. */}
               <img
                 src={shown.src}
                 alt={shown.alt ?? ''}
                 draggable={false}
                 data-testid="notice-lightbox-image"
-                className="block max-h-full max-w-full object-contain pointer-events-auto cursor-grab active:cursor-grabbing"
+                // 원본을 못 받으면 깨진 그림 표시가 미리보기를 가리지 않게 숨긴다.
+                onError={(event) => {
+                  if (shown.previewSrc) event.currentTarget.style.opacity = '0';
+                }}
+                className="relative block max-h-full max-w-full object-contain pointer-events-auto cursor-grab active:cursor-grabbing"
               />
             </motion.div>
           </div>
