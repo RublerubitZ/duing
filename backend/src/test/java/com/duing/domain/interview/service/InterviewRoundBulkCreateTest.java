@@ -172,9 +172,11 @@ class InterviewRoundBulkCreateTest extends IntegrationTestBase {
     void applicantCancelDoesNotRemoveInvitedApplicant() throws Exception {
         Application application = saveApplication(ApplicationStatus.SUBMITTED);
 
-        whileCreating(List.of(application), () -> failureOf(() ->
+        Throwable failure = whileCreating(List.of(application), () -> failureOf(() ->
                 applicationService.withdraw(application.getId(), application.getUser().getId())));
 
+        // 원래 있던 결함 — 반영되지 않은 취소는 409 여야 하는데 성공으로 끝난다(@SQLDelete 가 0건을 지운 것을 아무도 확인하지 않는다). 고치면 이 줄을 바꾼다.
+        assertThat(failure).isSameAs(NONE);
         assertInvited(application);
     }
 
@@ -200,7 +202,9 @@ class InterviewRoundBulkCreateTest extends IntegrationTestBase {
         Application contested = applications.get(1);
         List<Runnable> earlierChanges = List.of(
                 () -> changeStatus(contested, ApplicationStatus.ON_HOLD),
-                () -> applicationService.withdraw(contested.getId(), contested.getUser().getId()));
+                () -> applicationService.withdraw(contested.getId(), contested.getUser().getId()),
+                // 읽기 잠금과도 부딪혀야 한다 — 라운드 쪽 잠금을 FOR SHARE 로 약하게 바꾸면 여기서 걸린다.
+                () -> jdbcTemplate.queryForList("SELECT id FROM application WHERE id = ? FOR SHARE", contested.getId()));
 
         for (Runnable earlierChange : earlierChanges) {
             Throwable failure = transactionTemplate.execute(txStatus -> {
