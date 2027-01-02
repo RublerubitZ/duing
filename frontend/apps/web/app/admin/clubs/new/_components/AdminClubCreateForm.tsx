@@ -37,6 +37,9 @@ const CATEGORY_LABEL: Record<ClubCategory, string> = {
   OTHER: '기타',
 };
 
+// 운영진 정보 폼의 소개글 상한과 같은 값 — 더 길게 만들면 운영진이 소개글을 줄이기 전까지 어떤 항목도 저장하지 못한다.
+const DESCRIPTION_MAX = 1500;
+
 export function AdminClubCreateForm() {
   const router = useGuardedRouter();
   const mutation = useCreateClubMutation();
@@ -63,6 +66,7 @@ export function AdminClubCreateForm() {
     if (trimmedName.length === 0) return '동아리 이름은 필수 입력값입니다.';
     if (trimmedName.length > 100) return '동아리 이름은 100자 이하여야 합니다.';
     if (division.trim().length > 50) return '분류는 50자 이하여야 합니다.';
+    if (description.trim().length > DESCRIPTION_MAX) return '설명은 1,500자 이하여야 합니다.';
     if (logoUrl.trim().length > 500) return '로고 이미지 경로가 너무 깁니다.';
     // 단과대학은 단과대 동아리의 정체성 — BE 도 같은 조건으로 거부한다.
     if (!centralClub && college === '') return '단과대 동아리는 단과대학을 선택해주세요.';
@@ -198,10 +202,14 @@ export function AdminClubCreateForm() {
         <textarea
           value={description}
           onChange={(event) => setDescription(event.target.value)}
+          maxLength={DESCRIPTION_MAX}
           rows={4}
           placeholder="동아리 소개 (선택)"
           className="border-field bg-paper w-full rounded-md border px-3 py-2 text-sm"
         />
+        <span aria-hidden="true" className="text-charcoal-3 mt-1 block text-right text-xs tabular-nums">
+          {description.length.toLocaleString('ko-KR')} / {DESCRIPTION_MAX.toLocaleString('ko-KR')}
+        </span>
       </Field>
 
       <Field label="로고 이미지 (선택)">
