@@ -39,6 +39,15 @@ class ClubDescriptionLengthValidationTest {
                 .containsExactly("소개글이 너무 깁니다. 1,500자 이하로 줄여주세요.");
     }
 
+    // 화면(zod)은 JS 문자열 길이로 센다 — 서버가 글자(코드 포인트) 수로 바뀌면 그림 문자가 든 글에서 두 기준이 갈라진다.
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(classes = {UpdateClubRequest.class, AdminUpdateClubRequest.class, CreateClubRequest.class})
+    @DisplayName("그림 문자는 화면과 같이 2자로 세어 5,000개까지 받고 5,001개부터 거부한다")
+    void countsEmojiAsTwoLikeTheScreen(Class<?> requestType) {
+        assertThat(validator.validateValue(requestType, "description", "😀".repeat(5_000))).isEmpty();
+        assertThat(validator.validateValue(requestType, "description", "😀".repeat(5_001))).hasSize(1);
+    }
+
     @ParameterizedTest(name = "{0}")
     @ValueSource(classes = {UpdateClubRequest.class, AdminUpdateClubRequest.class, CreateClubRequest.class})
     @DisplayName("소개글을 보내지 않으면 길이 검증에 걸리지 않는다")
