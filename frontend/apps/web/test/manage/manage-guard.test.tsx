@@ -1,6 +1,8 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { renderToString } from 'react-dom/server';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { useAuthStore } from '@duing/stores';
 import type { ManagedClub } from '@duing/types';
 
 vi.mock('next/link', () => ({
@@ -35,6 +37,11 @@ function renderGuard(currentClubId: number | null) {
     </ManageGuard>,
   );
 }
+
+beforeEach(() => {
+  useAuthStore.setState(useAuthStore.getInitialState(), true);
+  useAuthStore.getState().seedSession('authenticated');
+});
 
 describe('ManageGuard — clubId 권한 게이트', () => {
   it('운영 중인 동아리의 clubId 면 본문을 렌더한다', () => {
@@ -120,5 +127,41 @@ describe('ManageGuard — clubId 권한 게이트', () => {
       </ManageGuard>,
     );
     expect(screen.queryByText('운영 콘솔 본문')).not.toBeInTheDocument();
+  });
+});
+
+describe('ManageGuard — 로그인하지 않은 상태', () => {
+  const guardElement = (managedClubs: ManagedClub[] | undefined, isLoading = false) => (
+    <ManageGuard managedClubs={managedClubs} currentClubId={1} isLoading={isLoading} isRetrying={false} onRetry={vi.fn()}>
+      <p>운영 콘솔 본문</p>
+    </ManageGuard>
+  );
+
+  beforeEach(() => {
+    useAuthStore.setState({ status: 'unauthenticated' });
+    window.history.replaceState(null, '', '/manage/clubs/1/members?status=ACTIVE');
+  });
+
+  it('목록 조회가 실패하면 다시 시도 대신 지금 주소로 돌아오는 로그인 안내를 보여준다', () => {
+    render(guardElement(undefined));
+
+    expect(screen.getByRole('heading', { name: '로그인이 필요한 페이지예요. 다시 로그인해 주세요.' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '로그인하기' })).toHaveAttribute(
+      'href',
+      '/login?next=%2Fmanage%2Fclubs%2F1%2Fmembers%3Fstatus%3DACTIVE',
+    );
+    expect(screen.queryByRole('button', { name: '다시 시도' })).not.toBeInTheDocument();
+  });
+
+  it('조회 중이거나 성공했으면 로그인 상태를 보지 않는다 — 시드가 틀린 로그인 사용자를 막지 않는다', () => {
+    const { rerender } = render(guardElement(undefined, true));
+    expect(screen.queryByText(/로그인이 필요한/)).not.toBeInTheDocument();
+
+    rerender(guardElement(CLUBS));
+    expect(screen.getByText('운영 콘솔 본문')).toBeInTheDocument();
+  });
+
+  it('하이드레이션 전 프레임(서버 HTML)에는 로그인 안내를 싣지 않는다', () => {
+    expect(renderToString(guardElement(undefined))).not.toContain('로그인이 필요한');
   });
 });
