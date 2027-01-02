@@ -224,6 +224,25 @@ class InterviewRoundBulkCreateTest extends IntegrationTestBase {
     }
 
     @Test
+    @DisplayName("라운드 만들기가 모집 잠금을 기다리는 사이 다른 운영진이 지원자를 보류로 바꾸면, 이력은 보류 다음에 면접 대상 순으로 남는다")
+    void historyKeepsOrderWhenCreationWaited() {
+        Application application = saveApplication(ApplicationStatus.SUBMITTED);
+
+        Future<Long> creation = transactionTemplate.execute(txStatus -> {
+            recruitmentRepository.findByIdForUpdate(recruitment.getId());
+            Future<Long> waitingCreation = pool.submit(() -> create(leader, List.of(application)));
+            awaitBlocked();
+            get(pool.submit(() -> changeStatus(application, ApplicationStatus.ON_HOLD)));
+            return waitingCreation;
+        });
+        get(creation);
+
+        assertThat(jdbcTemplate.queryForList(
+                "SELECT new_status FROM application_status_history WHERE application_id = ? ORDER BY created_at",
+                String.class, application.getId())).containsExactly("ON_HOLD", "INTERVIEW_PENDING");
+    }
+
+    @Test
     @DisplayName("동아리를 폐쇄하는 중에 라운드를 만들면 폐쇄가 끝나기를 기다렸다가 없는 모집으로 거절된다")
     void roundCreationLosesToClubClosure() throws Exception {
         User admin = userRepository.save(UserFixture.admin());
