@@ -122,6 +122,34 @@ class FacilityOnDemandCrawlIntegrationTest extends IntegrationTestBase {
     }
 
     @Test
+    @DisplayName("낡은 저장본이 있는 달의 공개 GET 은 학교가 정상이면 첫 사람부터 저장본이 아니라 방금 수집한 예약을 LIVE_FETCH 로 받는다")
+    void firstReaderGetsLatestWhenSchoolIsHealthy() throws Exception {
+        RestAssured.port = port;
+        // 위아래 테스트와 다른 달 — 월별 쿨다운(30초)이 in-memory 다.
+        YearMonth staleMonth = YearMonth.now(KST).minusMonths(3);
+        LocalDateTime crawledAt = LocalDateTime.now(KST).minusDays(2);
+        Facility savedFacility = facilityRepository.save(Facility.create(4, "공동연습실(1)", "2105", 0));
+        snapshotRepository.save(FacilityMonthSnapshot.create(
+                staleMonth, crawledAt, CrawlSource.SCHEDULER, FetchStatus.SUCCESS, null));
+        reservationRepository.save(FacilityReservation.create(savedFacility.getId(), 18000L, staleMonth,
+                staleMonth.atDay(1), LocalTime.of(9, 0), LocalTime.of(10, 0), "옛예약", false, crawledAt));
+        when(schoolFacilityClient.fetchReservationsOnDemand(anyInt(), any())).thenReturn(new ObjectMapper().readTree(
+                """
+                [{"schedule_seq":"18134","schedule_dept":"새예약",
+                  "schedule_date":"01","schedule_time":"19:00~20:00"}]
+                """));
+
+        RestAssured.given()
+                .when().get("/api/v1/facilities/usage?yearMonth=" + staleMonth)
+                .then()
+                .statusCode(HttpStatus.OK.value())
+                .header(HttpHeaders.CACHE_CONTROL, containsString("max-age=60"))
+                .body("data.source", equalTo("LIVE_FETCH"))
+                .body("data.stale", equalTo(false))
+                .body("data.facilities[0].reservations.organization", contains("새예약"));
+    }
+
+    @Test
     @DisplayName("낡은 저장본이 있는 달의 공개 GET 은 학교가 제때 답하지 않으면 저장본을 STALE_CACHE 로 돌려주고, 뒤에서 수집한 예약은 다음 조회에 CACHE 로 보인다")
     void staleSnapshotIsServedBeforeSchoolAnswers() {
         RestAssured.port = port;
