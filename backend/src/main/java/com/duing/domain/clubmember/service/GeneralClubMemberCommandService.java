@@ -5,17 +5,26 @@ import com.duing.domain.clubmember.entity.ClubMemberEventType;
 import com.duing.domain.clubmember.entity.ClubMemberRole;
 import com.duing.domain.clubmember.exception.ClubMemberException;
 import com.duing.domain.clubmember.repository.ClubMemberRepository;
+import com.duing.domain.clubmember.service.dto.command.BulkUpdateClubMembersCommand;
+import com.duing.domain.clubmember.service.dto.command.ClubMemberBulkAction;
 import com.duing.domain.clubmember.service.dto.command.LeaveClubCommand;
 import com.duing.domain.clubmember.service.dto.command.RemoveMemberCommand;
 import com.duing.domain.clubmember.service.dto.command.TransferLeaderCommand;
 import com.duing.domain.clubmember.service.dto.command.UpdateMemberGenerationCommand;
 import com.duing.domain.clubmember.service.dto.command.UpdateMemberRoleCommand;
+import com.duing.domain.clubmember.service.dto.query.BulkUpdateClubMembersResult;
 import com.duing.domain.clubmember.service.dto.query.ClubMemberQuery;
 import com.duing.domain.clubmember.service.dto.query.TransferLeaderQuery;
 import com.duing.global.frontend.event.ClubPublicPageChangedEvent;
 import jakarta.persistence.EntityManager;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.hibernate.Session;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,6 +33,8 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class GeneralClubMemberCommandService implements ClubMemberCommandService {
+
+    private static final int BULK_UPDATE_BATCH_SIZE = 50;
 
     private final ClubMemberRepository clubMemberRepository;
     private final ClubAuthService clubAuthService;
@@ -41,22 +52,7 @@ public class GeneralClubMemberCommandService implements ClubMemberCommandService
             throw new ClubMemberException.InvalidRoleAssignment();
         }
 
-        ClubMember target = findMembershipInClub(command.memberId(), command.clubId());
-
-        if (target.getUser().getId().equals(command.requesterId())) {
-            throw new ClubMemberException.CannotChangeOwnRole();
-        }
-        if (target.getRole() == ClubMemberRole.LEADER) {
-            throw new ClubMemberException.CannotModifyLeader();
-        }
-
-        ClubMemberRole previousRole = target.getRole();
-        target.changeRole(command.role());
-
-        historyRecorder.record(
-                command.clubId(), target.getUser().getId(), command.requesterId(),
-                ClubMemberEventType.ROLE_CHANGED,
-                previousRole, command.role(), null);
+        changeRole(findMembershipInClub(command.memberId(), command.clubId()), command.requesterId(), command.role());
     }
 
     @Override
@@ -66,13 +62,8 @@ public class GeneralClubMemberCommandService implements ClubMemberCommandService
         // 회장 행 대상 제한(CannotModifyLeader)을 두지 않는 것도 의도된 정책이다.
         clubAuthService.requireManager(command.requesterId(), command.clubId());
 
-        // use_generation 은 표시 제어 전용 — 저장 게이트가 아니므로 검사하지 않고 항상 저장한다.
-        if (command.generation() != null && command.generation() < 1) {
-            throw new ClubMemberException.InvalidGeneration();
-        }
-
-        ClubMember target = findMembershipInClub(command.memberId(), command.clubId());
-        target.changeGeneration(command.generation());
+        requireValidGeneration(command.generation());
+        findMembershipInClub(command.memberId(), command.clubId()).changeGeneration(command.generation());
     }
 
     @Override
@@ -80,20 +71,49 @@ public class GeneralClubMemberCommandService implements ClubMemberCommandService
     public void removeMember(RemoveMemberCommand command) {
         clubAuthService.requireLeader(command.requesterId(), command.clubId());
 
-        ClubMember target = findMembershipInClub(command.memberId(), command.clubId());
+        remove(findMembershipInClub(command.memberId(), command.clubId()), command.requesterId());
+    }
 
-        if (target.getUser().getId().equals(command.requesterId())) {
-            throw new ClubMemberException.CannotRemoveSelf();
+    @Override
+    @Transactional
+    public BulkUpdateClubMembersResult bulkUpdate(BulkUpdateClubMembersCommand command) {
+        if (command.action() == ClubMemberBulkAction.CHANGE_GENERATION) {
+            clubAuthService.requireManager(command.requesterId(), command.clubId());
+            requireValidGeneration(command.generation());
+        } else {
+            clubAuthService.requireLeader(command.requesterId(), command.clubId());
         }
-        if (target.getRole() == ClubMemberRole.LEADER) {
-            throw new ClubMemberException.CannotModifyLeader();
-        }
+        // 요청자 행도 대상일 수 있다 — 권한 검사가 올린 엔티티를 비워야 잠금 조회가 최신 상태를 읽는다(transferLeader 와 같다).
+        entityManager.clear();
+        // 이 세션의 UPDATE 를 묶어 보낸다. 기수 변경은 DB 왕복이 부원 수만큼 늘지 않지만, 승급·강등·강퇴는 이력 INSERT 가 사람마다 한 번 남는다.
+        entityManager.unwrap(Session.class).setJdbcBatchSize(BULK_UPDATE_BATCH_SIZE);
 
-        ClubMemberRole previousRole = target.getRole();
-        historyRecorder.record(
-                command.clubId(), target.getUser().getId(), command.requesterId(),
-                ClubMemberEventType.REMOVED, previousRole, null, null);
-        clubMemberRepository.delete(target);
+        Map<Long, ClubMember> targets = clubMemberRepository
+                .findAllByClubIdAndIdInForUpdate(command.clubId(), command.memberIds()).stream()
+                .collect(Collectors.toMap(ClubMember::getId, Function.identity()));
+
+        int updated = 0;
+        List<BulkUpdateClubMembersResult.Failure> failures = new ArrayList<>();
+        // 입력 ID 중복은 한 번만 처리하되 순서는 유지한다.
+        for (Long memberId : new LinkedHashSet<>(command.memberIds())) {
+            try {
+                ClubMember target = targets.get(memberId);
+                if (target == null) {
+                    throw new ClubMemberException.NotFound();
+                }
+                switch (command.action()) {
+                    case PROMOTE -> changeRole(target, command.requesterId(), ClubMemberRole.OFFICER);
+                    case DEMOTE -> changeRole(target, command.requesterId(), ClubMemberRole.MEMBER);
+                    case CHANGE_GENERATION -> target.changeGeneration(command.generation());
+                    case REMOVE -> remove(target, command.requesterId());
+                }
+                updated++;
+            } catch (ClubMemberException ruleViolation) {
+                // 규칙 검사는 변경보다 먼저 던지므로 이 부원만 그대로 남고 나머지는 커밋된다.
+                failures.add(new BulkUpdateClubMembersResult.Failure(memberId, ruleViolation.getMessage()));
+            }
+        }
+        return new BulkUpdateClubMembersResult(updated, failures);
     }
 
     @Override
@@ -178,7 +198,7 @@ public class GeneralClubMemberCommandService implements ClubMemberCommandService
     @Override
     @Transactional
     public void removeAllOnClubClosure(Long clubId, Long actorUserId, String reason) {
-        List<ClubMember> members = clubMemberRepository.findAllByClubIdOrderedByRoleAndJoinedAt(clubId);
+        List<ClubMember> members = clubMemberRepository.findAllByClubIdForUpdate(clubId);
         for (ClubMember member : members) {
             historyRecorder.record(
                     clubId, member.getUser().getId(), actorUserId,
@@ -205,6 +225,48 @@ public class GeneralClubMemberCommandService implements ClubMemberCommandService
         // @SQLDelete → 행은 deleted_at 으로 남아 가입 이력이 보존된다. 행 자체엔 PII 가 없어(user_id·club_id·role)
         // 잔존해도 무방하고, 물리 파기가 필요해지면 PiiRetentionJob 을 확장한다(현재 잡은 club_member 를 다루지 않는다).
         clubMemberRepository.deleteAll(memberships);
+    }
+
+    private void changeRole(ClubMember target, Long requesterId, ClubMemberRole newRole) {
+        if (target.getUser().getId().equals(requesterId)) {
+            throw new ClubMemberException.CannotChangeOwnRole();
+        }
+        if (target.getRole() == ClubMemberRole.LEADER) {
+            throw new ClubMemberException.CannotModifyLeader();
+        }
+        // 응답을 받지 못해 다시 보낸 요청이 같은 역할로의 변경 이력을 한 번 더 남기지 않게 한다.
+        if (target.getRole() == newRole) {
+            return;
+        }
+
+        ClubMemberRole previousRole = target.getRole();
+        target.changeRole(newRole);
+
+        historyRecorder.record(
+                target.getClub().getId(), target.getUser().getId(), requesterId,
+                ClubMemberEventType.ROLE_CHANGED,
+                previousRole, newRole, null);
+    }
+
+    private void remove(ClubMember target, Long requesterId) {
+        if (target.getUser().getId().equals(requesterId)) {
+            throw new ClubMemberException.CannotRemoveSelf();
+        }
+        if (target.getRole() == ClubMemberRole.LEADER) {
+            throw new ClubMemberException.CannotModifyLeader();
+        }
+
+        historyRecorder.record(
+                target.getClub().getId(), target.getUser().getId(), requesterId,
+                ClubMemberEventType.REMOVED, target.getRole(), null, null);
+        clubMemberRepository.delete(target);
+    }
+
+    private void requireValidGeneration(Integer generation) {
+        // use_generation 은 표시 제어 전용 — 저장 게이트가 아니므로 검사하지 않고 항상 저장한다.
+        if (generation != null && generation < 1) {
+            throw new ClubMemberException.InvalidGeneration();
+        }
     }
 
     /**

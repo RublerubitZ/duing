@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import type { ClubMember, ClubMemberRole } from '@duing/types';
 import {
+  useBulkUpdateClubMembersMutation,
   useRemoveMemberMutation,
   useUpdateMemberGenerationMutation,
   useUpdateMemberRoleMutation,
@@ -19,7 +20,7 @@ import { ButtonSpinner } from '@/components/loading/Spinner';
 import { ConfirmDialog } from '@/app/_components/ConfirmDialog';
 import { clubMemberRoleLabel } from '@/app/_lib/clubMemberRoleLabel';
 import { memberPermissions } from '../_lib/memberPermissions';
-import { runBulkMemberAction, type BulkMemberFailure } from '../_lib/runBulkMemberAction';
+import { bulkMemberUpdate, type BulkMemberFailure } from '../_lib/bulkMemberUpdate';
 
 type ActionKey = 'promote' | 'demote' | 'generation' | 'remove';
 
@@ -29,7 +30,7 @@ type BulkSummary = {
   failed: BulkMemberFailure[];
   // 승급/강등/탈퇴에서 제외된 회장 행(기존 단건 정책과 동일 — 요약에 표기).
   skippedLeaders: ClubMember[];
-  // 이미 목표 역할이라 제외된 회원 — no-op PATCH 가 ROLE_CHANGED 감사 이력을 오염시키므로 보내지 않는다.
+  // 이미 목표 역할이라 제외된 회원 — no-op 변경이 ROLE_CHANGED 감사 이력을 오염시키므로 보내지 않는다.
   skippedSameRole?: ClubMember[];
   skippedSameRoleLabel?: string;
 };
@@ -43,6 +44,8 @@ type MemberBulkToolbarProps = {
   useGeneration: boolean;
   // 어떤 액션이 열리는지는 memberPermissions 가 정의한다 — 이 툴바는 그 플래그만 소비한다.
   viewerRole: ClubMemberRole;
+  // 응답이 끊긴 요청이 실제로 처리됐는지 가릴 새 명단. 받지 못하면 undefined.
+  refetchMembers: () => Promise<ClubMember[] | undefined>;
   // 작업 1건이 끝날 때마다 부모가 목록을 갱신(invalidate)하도록 알린다.
   onDone: () => void;
 };
@@ -53,12 +56,15 @@ export function MemberBulkToolbar({
   members,
   useGeneration,
   viewerRole,
+  refetchMembers,
   onDone,
 }: MemberBulkToolbarProps) {
   const permissions = memberPermissions(viewerRole, { useGeneration });
-  const updateRole = useUpdateMemberRoleMutation(clubId);
-  const updateGeneration = useUpdateMemberGenerationMutation(clubId);
-  const removeMember = useRemoveMemberMutation(clubId);
+  const { mutateAsync: bulkUpdate } = useBulkUpdateClubMembersMutation(clubId);
+  // 일괄 API 가 없는 서버에서만 쓰는 단건 경로(bulkMemberUpdate).
+  const { mutateAsync: updateRole } = useUpdateMemberRoleMutation(clubId);
+  const { mutateAsync: updateGeneration } = useUpdateMemberGenerationMutation(clubId);
+  const { mutateAsync: removeMember } = useRemoveMemberMutation(clubId);
 
   const [running, setRunning] = useState<ActionKey | null>(null);
   const [summary, setSummary] = useState<BulkSummary | null>(null);
@@ -67,9 +73,8 @@ export function MemberBulkToolbar({
   const [generationValue, setGenerationValue] = useState('');
   const [generationError, setGenerationError] = useState<string | null>(null);
 
-  // 선택된 회원을 목록 순서대로 유지 — 순차 호출 순서가 화면 순서와 일치한다.
+  // 선택된 회원을 목록 순서대로 유지 — 결과의 실패 목록 순서가 화면 순서와 일치한다.
   const selectedMembers = members.filter((member) => selectedIds.has(member.memberId));
-  const nameFor = (id: number) => members.find((member) => member.memberId === id)?.name ?? `#${id}`;
 
   if (selectedMembers.length === 0 && summary === null) return null;
 
@@ -83,16 +88,16 @@ export function MemberBulkToolbar({
     const { actionable, skippedLeaders } = partitionByLeader();
     const nextRole = action === 'promote' ? 'OFFICER' : 'MEMBER';
     const label = action === 'promote' ? `${clubMemberRoleLabel('OFFICER')} 승급` : `${clubMemberRoleLabel('MEMBER')} 강등`;
-    // 이미 목표 역할인 회원은 제외 — 동일 role PATCH 도 BE 가 ROLE_CHANGED 이력을 남겨 감사 로그를 오염시킨다.
+    // 이미 목표 역할인 회원은 보내지 않고 몇 명을 제외했는지 알린다 — 서버는 이들도 처리 인원으로 센다.
     const targets = actionable.filter((member) => member.role !== nextRole);
     const skippedSameRole = actionable.filter((member) => member.role === nextRole);
     setRunning(action);
-    const result = await runBulkMemberAction(
-      targets.map((member) => member.memberId),
-      async (id) => {
-        await updateRole.mutateAsync({ memberId: id, payload: { role: nextRole } });
-      },
-    );
+    const result = await bulkMemberUpdate(targets, {
+      send: (memberIds) => bulkUpdate({ action: action === 'promote' ? 'PROMOTE' : 'DEMOTE', memberIds }),
+      sendOne: (memberId) => updateRole({ memberId, payload: { role: nextRole } }),
+      isApplied: (freshMember) => freshMember?.role === nextRole,
+      refetchMembers,
+    });
     setRunning(null);
     setSummary({
       label,
@@ -117,12 +122,12 @@ export function MemberBulkToolbar({
   async function confirmRemove() {
     const { actionable, skippedLeaders } = partitionByLeader();
     setRunning('remove');
-    const result = await runBulkMemberAction(
-      actionable.map((member) => member.memberId),
-      async (id) => {
-        await removeMember.mutateAsync(id);
-      },
-    );
+    const result = await bulkMemberUpdate(actionable, {
+      send: (memberIds) => bulkUpdate({ action: 'REMOVE', memberIds }),
+      sendOne: (memberId) => removeMember(memberId),
+      isApplied: (freshMember) => freshMember === undefined,
+      refetchMembers,
+    });
     setRunning(null);
     setShowRemoveConfirm(false);
     setSummary({ label: '탈퇴 처리', ...result, skippedLeaders });
@@ -145,12 +150,12 @@ export function MemberBulkToolbar({
     const nextGeneration = Number(trimmed);
     setRunning('generation');
     // 기수 변경은 회장을 제외하지 않는다 — 선택된 전원에게 적용.
-    const result = await runBulkMemberAction(
-      selectedMembers.map((member) => member.memberId),
-      async (id) => {
-        await updateGeneration.mutateAsync({ memberId: id, payload: { generation: nextGeneration } });
-      },
-    );
+    const result = await bulkMemberUpdate(selectedMembers, {
+      send: (memberIds) => bulkUpdate({ action: 'CHANGE_GENERATION', memberIds, generation: nextGeneration }),
+      sendOne: (memberId) => updateGeneration({ memberId, payload: { generation: nextGeneration } }),
+      isApplied: (freshMember) => freshMember?.generation === nextGeneration,
+      refetchMembers,
+    });
     setRunning(null);
     setShowGenerationDialog(false);
     setSummary({ label: `기수 ${nextGeneration}기로 변경`, ...result, skippedLeaders: [] });
@@ -204,7 +209,7 @@ export function MemberBulkToolbar({
               <ul className="list-disc pl-4 text-xs text-coral-deep">
                 {summary.failed.map((failure) => (
                   <li key={failure.id}>
-                    {nameFor(failure.id)}: {failure.message}
+                    {failure.name}: {failure.message}
                   </li>
                 ))}
               </ul>

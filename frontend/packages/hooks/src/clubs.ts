@@ -1,6 +1,7 @@
 import { keepPreviousData, queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { DuingApiClient } from '@duing/api';
 import type {
+  BulkUpdateClubMembersPayload,
   ClubMemberExportRow,
   ClubMemberPhone,
   ClubSearchParams,
@@ -12,9 +13,11 @@ import type {
   UpdateMemberRolePayload,
 } from '@duing/types';
 import { useApiClient } from './api-context';
+import { bankQueryKeys } from './bankQueryKeys';
 import { clubEventKeys } from './clubEventQueryKeys';
 import { clubMembershipKeys } from './clubMembershipQueryKeys';
 import { clubQueryKeys } from './clubQueryKeys';
+import { feeQueryKeys } from './feeQueryKeys';
 import { CALENDAR_STALE_TIME_MS, PUBLIC_CONTENT_STALE_TIME_MS } from './freshness';
 import { userQueryKeys } from './userQueryKeys';
 
@@ -207,6 +210,24 @@ export function useRemoveMemberMutation(clubId: number) {
     mutationFn: (memberId: number) => client.clubs.removeMember(clubId, memberId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: clubQueryKeys.members(clubId) });
+    },
+  });
+}
+
+/** 부원 일괄 승급·강등·기수 변경·탈퇴. 일부 실패는 오류가 아니라 응답의 failures 로 온다. */
+export function useBulkUpdateClubMembersMutation(clubId: number) {
+  const client = useApiClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: BulkUpdateClubMembersPayload) =>
+      client.clubs.bulkUpdateMembers(clubId, payload),
+    // 응답이 끊겨 실패로 보여도 서버는 모두 처리했을 수 있다 — 실패해도 명단을 다시 받는다.
+    onSettled: (_bulkResult, _bulkError, { action }) => {
+      queryClient.invalidateQueries({ queryKey: clubQueryKeys.members(clubId) });
+      if (action !== 'REMOVE') return;
+      // 청구·거래 목록의 '나간 부원' 표시가 달라진다.
+      queryClient.invalidateQueries({ queryKey: feeQueryKeys.billsByClub(clubId) });
+      queryClient.invalidateQueries({ queryKey: bankQueryKeys.transactionsByClub(clubId) });
     },
   });
 }

@@ -322,6 +322,11 @@ export default function ClubMembersPage({
           members={filtered}
           useGeneration={useGeneration}
           viewerRole={viewerRole}
+          refetchMembers={async () => {
+            // 실패한 일괄 요청이 이미 시작한 재조회가 있으면 그 결과를 쓴다.
+            const { data, isSuccess } = await membersQuery.refetch({ cancelRefetch: false });
+            return isSuccess ? data : undefined;
+          }}
           onDone={() => setSelectedIds(new Set())}
         />
       )}

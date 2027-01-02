@@ -106,6 +106,35 @@ public interface ClubMemberRepository extends JpaRepository<ClubMember, Long>, C
     @Query("SELECT cm FROM ClubMember cm WHERE cm.user.id = :userId ORDER BY cm.id")
     List<ClubMember> findAllByUserIdForUpdate(@Param("userId") Long userId);
 
+    /**
+     * 부원 일괄 처리 대상을 행 잠금 후 조회한다. 대상 범위는 단건({@link #findByClubIdAndIdWithUser})과 같다 —
+     * 타 동아리 부원과 탈퇴한 계정의 잔존 행은 빠진다. users 행까지 잠그지 않도록 조인 대신 서브쿼리로 거른다.
+     * 잠금 순서는 회장 먼저, 나머지는 id 순 — 일괄 처리끼리도, 회장 → 후임 순으로 잠그는 회장 인계·승계 승인·강제 지정과도 교착하지 않는다.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT cm FROM ClubMember cm
+            WHERE cm.club.id = :clubId AND cm.id IN :memberIds
+              AND cm.user.id IN (SELECT u.id FROM User u)
+            ORDER BY
+                CASE cm.role WHEN com.duing.domain.clubmember.entity.ClubMemberRole.LEADER THEN 0 ELSE 1 END ASC,
+                cm.id ASC
+            """)
+    List<ClubMember> findAllByClubIdAndIdInForUpdate(@Param("clubId") Long clubId,
+                                                     @Param("memberIds") Collection<Long> memberIds);
+
+    /** 동아리 폐쇄가 지울 부원 전부를 행 잠금 후 조회한다. 대상 범위와 잠금 순서는 위 일괄 처리와 같다 — 겹쳐도 교착하지 않는다. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT cm FROM ClubMember cm
+            WHERE cm.club.id = :clubId
+              AND cm.user.id IN (SELECT u.id FROM User u)
+            ORDER BY
+                CASE cm.role WHEN com.duing.domain.clubmember.entity.ClubMemberRole.LEADER THEN 0 ELSE 1 END ASC,
+                cm.id ASC
+            """)
+    List<ClubMember> findAllByClubIdForUpdate(@Param("clubId") Long clubId);
+
     /** 공지 뷰어 스코프 전용 — 비 ACTIVE 동아리는 내부 공지 가시성에서 제외한다 (스펙 Part B). */
     @Query("""
             SELECT cm.club.id FROM ClubMember cm
