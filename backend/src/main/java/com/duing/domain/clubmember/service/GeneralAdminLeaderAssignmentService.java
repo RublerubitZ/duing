@@ -33,6 +33,10 @@ public class GeneralAdminLeaderAssignmentService implements AdminLeaderAssignmen
             throw new ClubException.ClubNotFoundException();
         }
 
+        // 회장 → 후보 순으로 잠근다 — 회장 인계·승계 승인·부원 일괄 처리와 순서가 같아야 겹쳐도 교착하지 않는다.
+        ClubMember currentLeader = clubMemberRepository
+                .findByClubIdAndRoleForUpdate(command.clubId(), ClubMemberRole.LEADER)
+                .orElse(null);
         ClubMember candidate = clubMemberRepository
                 .findByClubIdAndUserIdForUpdate(command.clubId(), command.newLeaderUserId())
                 .orElseThrow(ClubMemberException.AdminAssignTargetNotMember::new);
@@ -45,10 +49,8 @@ public class GeneralAdminLeaderAssignmentService implements AdminLeaderAssignmen
             throw new ClubMemberException.AdminAssignTargetNotMember();
         }
 
-        ClubMember currentLeader = clubMemberRepository
-                .findByClubIdAndRoleForUpdate(command.clubId(), ClubMemberRole.LEADER)
-                .orElse(null);
-        if (currentLeader != null && currentLeader.getId().equals(candidate.getId())) {
+        // 회장 행을 기다리는 사이 인계로 회장이 된 후보도 여기서 걸린다(그때 currentLeader 는 비어 있다).
+        if (candidate.getRole() == ClubMemberRole.LEADER) {
             throw new ClubMemberException.AdminAssignLeaderAlreadyExists();
         }
 

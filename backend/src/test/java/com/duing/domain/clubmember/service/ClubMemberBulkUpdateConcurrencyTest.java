@@ -12,12 +12,15 @@ import com.duing.domain.club.repository.ClubRepository;
 import com.duing.domain.clubmember.entity.ClubMember;
 import com.duing.domain.clubmember.entity.ClubMemberRole;
 import com.duing.domain.clubmember.repository.ClubMemberRepository;
+import com.duing.domain.clubmember.service.dto.command.AssignLeaderByAdminCommand;
 import com.duing.domain.clubmember.service.dto.command.BulkUpdateClubMembersCommand;
 import com.duing.domain.clubmember.service.dto.command.ClubMemberBulkAction;
 import com.duing.domain.clubmember.service.dto.query.BulkUpdateClubMembersResult;
 import com.duing.domain.user.entity.User;
 import com.duing.domain.user.repository.UserRepository;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -36,7 +39,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** 부원 일괄 처리끼리, 그리고 회장 인계와 겹칠 때 교착 없이 직렬화되고 먼저 커밋된 변경을 덮어쓰지 않는지 본다. */
+/** 부원 일괄 처리끼리, 그리고 회장 인계·회장 강제 지정·동아리 폐쇄와 겹칠 때 교착 없이 직렬화되고 먼저 커밋된 변경을 덮어쓰지 않는지 본다. */
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest
 class ClubMemberBulkUpdateConcurrencyTest extends IntegrationTestBase {
@@ -44,6 +47,7 @@ class ClubMemberBulkUpdateConcurrencyTest extends IntegrationTestBase {
     private static final int ROUNDS = 15;
 
     @Autowired ClubMemberCommandService clubMemberCommandService;
+    @Autowired AdminLeaderAssignmentService adminLeaderAssignmentService;
     @Autowired ClubMemberRepository clubMemberRepository;
     @Autowired ClubRepository clubRepository;
     @Autowired UserRepository userRepository;
@@ -113,7 +117,7 @@ class ClubMemberBulkUpdateConcurrencyTest extends IntegrationTestBase {
             clubMemberCommandService.bulkUpdate(new BulkUpdateClubMembersCommand(club.getId(),
                     List.of(removed.getId()), leader.getUser().getId(), ClubMemberBulkAction.REMOVE, null));
             removalLocked.countDown();
-            awaitBlockedLock();
+            awaitBlockedLocks(1);
         }));
         Future<BulkUpdateClubMembersResult> promotion = threads.submit(() -> {
             removalLocked.await();
@@ -148,7 +152,7 @@ class ClubMemberBulkUpdateConcurrencyTest extends IntegrationTestBase {
             // transferLeader 와 같은 잠금 순서. 서비스 메서드는 두 잠금 사이를 붙잡을 수 없어 잠금·역할 교환만 재현한다.
             ClubMember lockedLeader = clubMemberRepository.findByIdForUpdate(leader.getId()).orElseThrow();
             leaderLocked.countDown();
-            awaitBlockedLock();
+            awaitBlockedLocks(1);
             ClubMember lockedSuccessor = clubMemberRepository.findByIdForUpdate(successor.getId()).orElseThrow();
             lockedLeader.changeRole(ClubMemberRole.OFFICER);
             clubMemberRepository.flush();
@@ -168,17 +172,79 @@ class ClubMemberBulkUpdateConcurrencyTest extends IntegrationTestBase {
         assertThat(List.of(formerLeader, newLeader)).extracting(ClubMember::getGeneration).containsOnly(9);
     }
 
+    @Test
+    @DisplayName("회장이 낀 기수 일괄 변경과 총동연의 회장 강제 지정이 겹쳐도 교착 없이 둘 다 끝난다")
+    void adminAssignmentWaitingOnGenerationChangeDoesNotDeadlock() throws Exception {
+        ClubMember leader = clubMemberRepository.save(ClubMember.asLeader(club, saveUser()));
+        ClubMember candidate = clubMemberRepository.save(ClubMember.asMember(club, saveUser()));
+
+        overlapOnLockedRow(leader,
+                () -> changeGeneration(leader, List.of(candidate.getId(), leader.getId()), 9),
+                () -> {
+                    adminLeaderAssignmentService.assign(new AssignLeaderByAdminCommand(
+                            club.getId(), candidate.getUser().getId(), saveUser().getId(), "회장 잠적"));
+                    return null;
+                });
+
+        ClubMember formerLeader = clubMemberRepository.findById(leader.getId()).orElseThrow();
+        ClubMember newLeader = clubMemberRepository.findById(candidate.getId()).orElseThrow();
+        assertThat(formerLeader.getRole()).isEqualTo(ClubMemberRole.MEMBER);
+        assertThat(newLeader.getRole()).isEqualTo(ClubMemberRole.LEADER);
+        assertThat(List.of(formerLeader, newLeader)).extracting(ClubMember::getGeneration).containsOnly(9);
+    }
+
+    @Test
+    @DisplayName("일괄 강퇴와 동아리 폐쇄가 겹쳐도 교착 없이 둘 다 끝나고, 강퇴 이력이 사람마다 한 번만 남는다")
+    void closureWaitingOnBulkRemovalDoesNotDeadlock() throws Exception {
+        // 부원의 id 가 임원보다 작은 경우 — 폐쇄가 역할순(임원 → 부원)으로 잠그면 일괄 처리(id 순)와 서로 기다려 교착한다.
+        ClubMember leader = clubMemberRepository.save(ClubMember.asLeader(club, saveUser()));
+        ClubMember member = clubMemberRepository.save(ClubMember.asMember(club, saveUser()));
+        ClubMember officer = clubMemberRepository.save(ClubMember.of(club, saveUser(), ClubMemberRole.OFFICER));
+        assertThat(member.getId()).isLessThan(officer.getId());
+
+        overlapOnLockedRow(member,
+                () -> clubMemberCommandService.bulkUpdate(new BulkUpdateClubMembersCommand(club.getId(),
+                        List.of(member.getId(), officer.getId()), leader.getUser().getId(),
+                        ClubMemberBulkAction.REMOVE, null)),
+                () -> {
+                    clubMemberCommandService.removeAllOnClubClosure(club.getId(), leader.getUser().getId(), "폐쇄");
+                    return null;
+                });
+
+        assertThat(clubMemberRepository.countActiveByClubId(club.getId())).isZero();
+        assertThat(jdbcTemplate.queryForList(
+                "SELECT target_user_id FROM club_member_history WHERE club_id = ? AND event_type = 'REMOVED'",
+                Long.class, club.getId()))
+                .containsExactlyInAnyOrder(
+                        leader.getUser().getId(), member.getUser().getId(), officer.getUser().getId());
+    }
+
+    /** 한 행을 쥔 채 두 작업을 차례로 줄 세운 뒤 놓는다 — 잠금 순서가 서로 다르면 여기서 반드시 교착한다. */
+    private void overlapOnLockedRow(ClubMember lockedFirst, Callable<?> first, Callable<?> second) throws Exception {
+        List<Future<?>> overlapped = new ArrayList<>();
+        transactionTemplate.executeWithoutResult(status -> {
+            clubMemberRepository.findByIdForUpdate(lockedFirst.getId()).orElseThrow();
+            overlapped.add(threads.submit(first));
+            awaitBlockedLocks(1);
+            overlapped.add(threads.submit(second));
+            awaitBlockedLocks(2);
+        });
+        for (Future<?> each : overlapped) {
+            each.get(20, TimeUnit.SECONDS);
+        }
+    }
+
     private BulkUpdateClubMembersResult changeGeneration(ClubMember requester, List<Long> memberIds, int generation) {
         return clubMemberCommandService.bulkUpdate(new BulkUpdateClubMembersCommand(club.getId(), memberIds,
                 requester.getUser().getId(), ClubMemberBulkAction.CHANGE_GENERATION, generation));
     }
 
-    private void awaitBlockedLock() {
+    private void awaitBlockedLocks(int expected) {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
         while (System.nanoTime() < deadline) {
             Integer blocked = jdbcTemplate.queryForObject(
                     "SELECT COUNT(*) FROM pg_locks WHERE NOT granted", Integer.class);
-            if (blocked != null && blocked > 0) {
+            if (blocked != null && blocked >= expected) {
                 return;
             }
             try {
@@ -188,7 +254,7 @@ class ClubMemberBulkUpdateConcurrencyTest extends IntegrationTestBase {
                 throw new IllegalStateException("잠금 대기 폴링이 중단되었다.", interrupted);
             }
         }
-        throw new IllegalStateException("경쟁 일괄 요청이 제한 시간 안에 잠금 대기에 진입하지 않았다.");
+        throw new IllegalStateException("경쟁 요청이 제한 시간 안에 잠금 대기에 진입하지 않았다.");
     }
 
     private User saveUser() {

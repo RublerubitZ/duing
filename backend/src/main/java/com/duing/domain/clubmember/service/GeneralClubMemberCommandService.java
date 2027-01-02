@@ -198,7 +198,7 @@ public class GeneralClubMemberCommandService implements ClubMemberCommandService
     @Override
     @Transactional
     public void removeAllOnClubClosure(Long clubId, Long actorUserId, String reason) {
-        List<ClubMember> members = clubMemberRepository.findAllByClubIdOrderedByRoleAndJoinedAt(clubId);
+        List<ClubMember> members = clubMemberRepository.findAllByClubIdForUpdate(clubId);
         for (ClubMember member : members) {
             historyRecorder.record(
                     clubId, member.getUser().getId(), actorUserId,
