@@ -27,9 +27,9 @@ import software.amazon.awssdk.services.s3.model.PutObjectRequest;
  * <p>활성화는 {@code file.storage.provider=s3} 조건. 구체적인 백엔드(R2 vs MinIO 등)는
  * {@code s3.endpoint} 가 결정. 인터페이스 반환은 full URL 로 통일 (기존 Local 동작 호환).
  *
- * <p>업로드 body 는 배열로 읽지 않고 Tomcat 이 받아 둔 임시 파일에서 흘려보낸다 — 배열이면 5MB 파일 하나가 힙을 10MB(읽은 배열 +
- * SDK 복사본) 넘게 잡아, 동시에 100건이 몰리면 힙이 바닥나 서버가 내려간다. AWS SDK v2 는 재시도 때 body 를 처음부터 다시
- * 읽으므로 InputStream 하나가 아니라 부를 때마다 새로 여는 공급자를 넘긴다.
+ * <p>업로드 body 는 배열로 읽지 않고 Tomcat 이 받아 둔 임시 파일에서 흘려보낸다 — 배열이면 5MB 파일 하나가 전송이 끝날
+ * 때까지 힙 10MB(읽은 배열 + SDK 복사본)를 잡고, 읽은 스레드에는 힙 밖 버퍼 5MB 가 남아 동시 업로드가 몰리면 메모리가 바닥난다.
+ * AWS SDK v2 는 재시도 때 body 를 처음부터 다시 읽으므로 InputStream 하나가 아니라 부를 때마다 새로 여는 공급자를 넘긴다.
  *
  * <p>저장형 XSS 방어: 매직바이트로 검증된 이미지 MIME 만 Content-Type 으로 박고(클라이언트 헤더
  * 무시), Content-Disposition=inline 으로 둔다. 다만 매직바이트는 polyglot(유효 헤더+HTML 페이로드)을
