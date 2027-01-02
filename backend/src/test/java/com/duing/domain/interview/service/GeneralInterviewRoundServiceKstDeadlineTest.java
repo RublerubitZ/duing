@@ -55,7 +55,7 @@ class GeneralInterviewRoundServiceKstDeadlineTest {
         // 마감 검증 이전(라운드 생성 초입)까지만 도달하므로 이후 협력자는 사용되지 않는다.
         GeneralInterviewRoundService service = new GeneralInterviewRoundService(
                 recruitmentRepository, clubAuthService, null, null, null, null,
-                userRepository, null, null, null, null, fixedClock, null);
+                userRepository, null, null, null, null, fixedClock, null, null);
 
         CreateInterviewRoundCommand command = new CreateInterviewRoundCommand(
                 RECRUITMENT_ID, USER_ID, "1차 면접", deadlineEqualToNow, "동방", List.of());

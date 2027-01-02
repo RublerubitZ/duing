@@ -10,11 +10,26 @@ import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface InterviewRoundMemberRepository
         extends JpaRepository<InterviewRoundMember, Long>, InterviewRoundMemberRepositoryCustom {
+
+    /**
+     * 라운드에 넣을 지원서들을 한 문장으로 초대한다 — {@link InterviewRoundMember#invite} 를 건마다 저장한 것과 같은 행이다
+     * (번호를 DB 가 매기는 엔티티 저장은 건마다 INSERT 가 나간다). 멤버 번호는 넘긴 순서대로 매긴다 — 멤버 목록이 번호 순이다.
+     * 생성·수정 시각은 생략해 DB 기본값(now())을 쓴다.
+     */
+    @Modifying
+    @Query(value = """
+            INSERT INTO interview_round_member (round_id, application_id, status)
+            SELECT :roundId, invited.application_id, 'INVITED'
+            FROM unnest(CAST(:applicationIds AS bigint[])) WITH ORDINALITY AS invited(application_id, position)
+            ORDER BY invited.position
+            """, nativeQuery = true)
+    void inviteAll(@Param("roundId") Long roundId, @Param("applicationIds") Long[] applicationIds);
 
     List<InterviewRoundMember> findByRoundIdAndStatus(Long roundId, RoundMemberStatus status);
 
@@ -57,7 +72,7 @@ public interface InterviewRoundMemberRepository
     List<InterviewRoundMember> findAllOfUserInUncancelledRoundsForUpdate(@Param("userId") Long userId);
 
     /**
-     * 결과 확정 정리 대상 — 이 지원서의 멤버 가운데 아직 제외·확정되지 않은 것
+     * 결과 확정 정리 대상 — 이 지원서들의 멤버 가운데 아직 제외·확정되지 않은 것
      * ({@link RoundMemberStatus#excludableSet()} — exclude() 와 같은 판정), 넘긴 상태의 라운드에서.
      * memberStatuses 에는 excludableSet() 만 넘긴다 — 더 넓으면 exclude() 가 409, 더 좁으면 결과를 정한 사람이 진행 중 라운드에 남는다.
      * 멤버 상태 조건을 빼면 안 된다 — 운영진이 먼저 제외한 멤버십(EXCLUDED)이 진행 중 라운드에 남을 수 있고, 그 행을 잡으면 exclude() 가
@@ -67,12 +82,12 @@ public interface InterviewRoundMemberRepository
      */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT m FROM InterviewRoundMember m "
-            + "WHERE m.applicationId = :applicationId "
+            + "WHERE m.applicationId IN :applicationIds "
             + "AND m.status IN :memberStatuses "
             + "AND m.roundId IN (SELECT r.id FROM InterviewRound r WHERE r.status IN :roundStatuses) "
             + "ORDER BY m.id ASC")
-    List<InterviewRoundMember> findAllExcludableOfApplicationInRoundsForUpdate(
-            @Param("applicationId") Long applicationId,
+    List<InterviewRoundMember> findAllExcludableOfApplicationsInRoundsForUpdate(
+            @Param("applicationIds") Collection<Long> applicationIds,
             @Param("memberStatuses") Collection<RoundMemberStatus> memberStatuses,
             @Param("roundStatuses") Collection<RoundStatus> roundStatuses);
 

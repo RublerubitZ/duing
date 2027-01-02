@@ -27,6 +27,7 @@ import com.duing.domain.interview.service.dto.query.UnresolvedMembersPayload;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -242,11 +243,11 @@ public class GeneralInterviewAssignmentService implements InterviewAssignmentSer
 
     @Override
     @Transactional
-    public void releaseOnResultDecided(Long applicationId) {
+    public void releaseOnResultDecided(Collection<Long> applicationIds) {
         // 잠금 순서: 지원서(호출자의 flush) → 멤버(id 순) — 응답 API(지원서 → 슬롯 → 멤버)와 같은 방향이고 라운드·슬롯은 잡지 않는다.
         for (InterviewRoundMember member : interviewRoundMemberRepository
-                .findAllExcludableOfApplicationInRoundsForUpdate(
-                        applicationId, RoundMemberStatus.excludableSet(), RoundStatus.inProgressSet())) {
+                .findAllExcludableOfApplicationsInRoundsForUpdate(
+                        applicationIds, RoundMemberStatus.excludableSet(), RoundStatus.inProgressSet())) {
             interviewAvailabilityRepository.softDeleteByRoundIdAndApplicationIdKeepingContext(
                     member.getRoundId(), member.getApplicationId());
             removeActiveSchedule(member.getRoundId(), member.getApplicationId());

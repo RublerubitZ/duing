@@ -3,6 +3,7 @@ package com.duing.domain.interview.service;
 import com.duing.domain.interview.entity.RoundStatus;
 import com.duing.domain.interview.service.dto.query.AutoAssignResult;
 import com.duing.domain.interview.service.dto.query.ConfirmResult;
+import java.util.Collection;
 
 public interface InterviewAssignmentService {
 
@@ -51,5 +52,5 @@ public interface InterviewAssignmentService {
      * 총동연 정리는 부르지 않는다 — 동아리 폐쇄는 모집·라운드째 지우고, 운영 중단 정리는 모집을 마감한 뒤 일괄 불합격해
      * 그 라운드는 아카이브라 표시만 남는다.
      */
-    void releaseOnResultDecided(Long applicationId);
+    void releaseOnResultDecided(Collection<Long> applicationIds);
 }

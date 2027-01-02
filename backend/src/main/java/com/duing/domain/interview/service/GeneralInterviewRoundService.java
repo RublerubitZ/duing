@@ -38,6 +38,7 @@ import com.duing.domain.user.entity.User;
 import com.duing.domain.user.exception.UserException;
 import com.duing.domain.user.repository.UserRepository;
 import com.duing.global.exception.PostgresConstraintViolations;
+import jakarta.persistence.EntityManager;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.LinkedHashSet;
@@ -46,6 +47,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.hibernate.Session;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -58,6 +60,7 @@ public class GeneralInterviewRoundService implements InterviewRoundService {
 
     // V49 의 모집당 DRAFT 라운드 1개 partial unique (race 최종 방어선).
     private static final String DRAFT_ROUND_UNIQUE_INDEX = "uq_interview_round_draft_per_recruitment";
+    private static final int STATUS_UPDATE_BATCH_SIZE = 100;
 
     private final RecruitmentRepository recruitmentRepository;
     private final ClubAuthService clubAuthService;
@@ -72,6 +75,7 @@ public class GeneralInterviewRoundService implements InterviewRoundService {
     private final ApplicationEventPublisher eventPublisher;
     private final Clock clock;
     private final InterviewRoundAccessor interviewRoundAccessor;
+    private final EntityManager entityManager;
 
     @Override
     public List<RoundCandidateQuery> getRoundCandidates(Long recruitmentId, Long currentUserId,
@@ -93,7 +97,7 @@ public class GeneralInterviewRoundService implements InterviewRoundService {
     public Long createRound(CreateInterviewRoundCommand createCommand) {
         // 행 잠금 — 모집 마감(close)과 직렬화한다 (아카이브 스펙 §9 후속). 아래 CLOSED 가드는 잠금을
         // 획득한 뒤 판정하므로, 마감이 먼저 커밋되면 이 트랜잭션은 대기 후 CLOSED 를 읽고 409 로 떨어진다.
-        // 잠금 순서는 모집 → 지원서(아래 findAllByIdInForUpdate) 단방향이고 close 는 지원서를 잠그지
+        // 잠금 순서는 모집 → 지원서(아래 findAllByIdInForRoundCreation) 단방향이고 close 는 지원서를 잠그지
         // 않으므로 두 경로 사이에 사이클이 없다.
         Recruitment recruitment = recruitmentRepository.findByIdForUpdate(createCommand.recruitmentId())
                 .orElseThrow(RecruitmentException.RecruitmentNotFoundException::new);
@@ -127,7 +131,7 @@ public class GeneralInterviewRoundService implements InterviewRoundService {
 
         // 같은 지원자를 두 라운드에 동시 배치하는 race 를 행 잠금으로 직렬화한다 (스펙 §7).
         // 후행 트랜잭션은 잠금 해제 후 아래 placement 검증에서 선행 커밋의 멤버십을 보고 409 로 떨어진다.
-        List<Application> applications = applicationRepository.findAllByIdInForUpdate(applicationIds);
+        List<Application> applications = applicationRepository.findAllByIdInForRoundCreation(applicationIds);
         if (applications.size() != applicationIds.size()) {
             throw new ApplicationDomainException.ApplicationNotFoundException();
         }
@@ -168,21 +172,21 @@ public class GeneralInterviewRoundService implements InterviewRoundService {
             throw racedDraftCreation;
         }
 
-        for (Application application : applications) {
-            // 대기열(INTERVIEW_PENDING) 재수용은 상태 변화가 없으므로 전이·이력을 만들지 않는다.
-            if (application.getStatus() != ApplicationStatus.INTERVIEW_PENDING) {
-                // recruitmentClosed=false — 위 requireOpen 이 마감 모집을 이미 막았고, 이 인자를 받지 않던
-                // 기존 2인자 transitionTo 오버로드도 내부에서 false 를 넘기므로 동치다.
-                // 변경 주체는 이미 확보돼 있어 Supplier 가 즉시 반환한다(추가 조회 없음).
-                applicationStatusChanger.change(application, ApplicationStatus.INTERVIEW_PENDING,
-                        true, false, () -> changedBy);
-            }
+        // 대기열(INTERVIEW_PENDING) 재수용은 상태 변화가 없으므로 전이·이력을 만들지 않고 version 만 올린다.
+        // requireOpen 이 마감 모집을 이미 막았으므로 마감 여부는 넘기지 않는다.
+        Map<Boolean, List<Application>> applicationsByQueued = applications.stream()
+                .collect(Collectors.partitioningBy(application ->
+                        application.getStatus() == ApplicationStatus.INTERVIEW_PENDING));
+        entityManager.unwrap(Session.class).setJdbcBatchSize(STATUS_UPDATE_BATCH_SIZE); // 이 트랜잭션의 세션에만 적용된다.
+        if (!applicationsByQueued.get(false).isEmpty()) {
+            applicationStatusChanger.moveAllToInterviewPending(applicationsByQueued.get(false), changedBy.getId());
+        }
+        if (!applicationsByQueued.get(true).isEmpty()) {
+            applicationRepository.increaseVersions(
+                    applicationsByQueued.get(true).stream().map(Application::getId).toList());
         }
 
-        List<InterviewRoundMember> members = applicationIds.stream()
-                .map(applicationId -> InterviewRoundMember.invite(round.getId(), applicationId))
-                .toList();
-        interviewRoundMemberRepository.saveAll(members);
+        interviewRoundMemberRepository.inviteAll(round.getId(), applicationIds.toArray(Long[]::new));
 
         return round.getId();
     }

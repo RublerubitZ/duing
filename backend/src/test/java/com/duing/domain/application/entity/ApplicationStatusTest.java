@@ -1,9 +1,13 @@
 package com.duing.domain.application.entity;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 class ApplicationStatusTest {
 
@@ -33,5 +37,22 @@ class ApplicationStatusTest {
         assertThat(ApplicationStatus.activeSet())
                 .containsExactlyInAnyOrder(
                         ApplicationStatus.SUBMITTED, ApplicationStatus.ON_HOLD, ApplicationStatus.INTERVIEW_PENDING);
+    }
+
+    @ParameterizedTest
+    @EnumSource(ApplicationStatus.class)
+    @DisplayName("불합격은 면접 사용·마감 여부와 상관없이 결과가 없는 지원에만 줄 수 있다 — 일괄 불합격이 두 값을 보지 않는 근거")
+    void rejectionRuleIgnoresInterviewAndClosed(ApplicationStatus from) {
+        for (boolean useInterview : new boolean[]{true, false}) {
+            for (boolean recruitmentClosed : new boolean[]{true, false}) {
+                Application application = Application.submit(null, null, List.of());
+                if (from != ApplicationStatus.SUBMITTED) {
+                    application.transitionTo(from, from == ApplicationStatus.INTERVIEW_PENDING);
+                }
+                Throwable blocked = catchThrowable(() ->
+                        application.transitionTo(ApplicationStatus.REJECTED, useInterview, recruitmentClosed));
+                assertThat(blocked == null).as("면접 %s, 마감 %s", useInterview, recruitmentClosed).isEqualTo(from.isActive());
+            }
+        }
     }
 }
