@@ -62,9 +62,7 @@ import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import lombok.RequiredArgsConstructor;
@@ -74,6 +72,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.access.AccessDeniedException;
@@ -122,7 +121,7 @@ public class GeneralApplicationService implements ApplicationService {
     @Autowired
     private ObjectProvider<ApplicationService> selfProvider;
 
-    /** 일괄 상태 변경의 묶음 처리만 쓴다 — 필드로 받는 까닭은 위와 같다. */
+    /** 일괄 불합격의 묶음 처리만 쓴다 — 필드로 받는 까닭은 위와 같다. */
     @Autowired
     private TransactionTemplate transactionTemplate;
     @Autowired
@@ -415,7 +414,7 @@ public class GeneralApplicationService implements ApplicationService {
                 .orElseThrow(ApplicationDomainException.ApplicationNotFoundException::new);
         // 마감된 모집은 아카이브라 새 활동은 막지만, 남은 지원서의 최종 결과 확정만은 허용한다 —
         // 아무도 처리할 수 없으면 지원자는 결과를 못 받고 운영진도 손댈 수 없는 교착이 된다.
-        // 벌크는 묶음 처리(changeLocked)가 같은 정책을 부르고, 막힌 건은 이 메서드를 경유해 실패 사유가 failures[] 로 전파된다.
+        // 벌크도 (마감 모집에서 늘 허용되는) 불합격 묶음을 빼면 건별로 이 메서드를 경유하므로 여기 한 곳이면 충분하고, 실패 사유는 failures[] 로 전파된다.
         // 판정은 raw status 기준 — 마감일이 지나도 수동 마감 전이면 심사 진행 중이라 전 기능이 열려 있다.
         Recruitment recruitment = application.getRecruitment();
         ClosedRecruitmentPolicy.requireFinalizingOnly(recruitment, updateApplicationStatusCommand.status());
@@ -476,9 +475,11 @@ public class GeneralApplicationService implements ApplicationService {
         // 입력 ID 중복은 클라이언트 실수 보호 차원에서 제거하되 순서는 유지한다.
         Set<Long> uniqueIds = new LinkedHashSet<>(bulkCommand.applicationIds());
 
-        // 먼저 한 트랜잭션에서 묶어 바꾼다. 거기서 바뀌지 않은 건(규칙에 막힌 건, 묶음이 통째로 실패한 경우의 전 건)은 아래 건별 처리가
-        // 이어받아, 부분 실패와 실패 사유는 묶기 전과 같다.
-        BulkChange bulkChange = changeTogether(uniqueIds, bulkCommand);
+        // 불합격은 먼저 한 트랜잭션에서 묶어 바꾼다. 거기서 바뀌지 않은 건(규칙에 막힌 건, 묶음이 통째로 실패한 경우의 전 건)은 아래
+        // 건별 처리가 이어받아, 부분 실패와 실패 사유는 묶기 전과 같다. 부원 등록 경합이 걸린 합격과 나머지 상태는 건별로만 처리한다.
+        BulkChange bulkChange = bulkCommand.status() == ApplicationStatus.REJECTED
+                ? rejectTogether(uniqueIds, bulkCommand.currentUserId())
+                : BulkChange.NONE;
 
         // 건별 트랜잭션을 얻기 위해 자기 자신의 프록시를 통해 updateStatus 를 호출한다.
         // 본 메서드는 @Transactional(NOT_SUPPORTED) 로 클래스 레벨 readOnly TX 를 일시중단하므로
@@ -520,7 +521,7 @@ public class GeneralApplicationService implements ApplicationService {
         return new BulkUpdateApplicationStatusResult(updated, failures);
     }
 
-    /** 묶음 처리에서 바뀐 지원서와, 잠그는 사이 다른 처리가 먼저 바꿔 건드리지 않은 지원서. 둘 다 아니면 건별 처리로 넘어간다. */
+    /** 묶음에서 불합격으로 바꾼 지원서와, 잠그는 사이 다른 처리가 먼저 바꿔 건드리지 않은 지원서. 둘 다 아니면 건별 처리로 넘어간다. */
     private record BulkChange(Set<Long> changedIds, Set<Long> overtakenIds) {
         private static final BulkChange NONE = new BulkChange(Set.of(), Set.of());
     }
@@ -529,76 +530,56 @@ public class GeneralApplicationService implements ApplicationService {
      * 건별 처리는 1명당 DB 를 12번 넘게 오가, 수백 명이면 화면의 10초 제한을 넘긴다. 같은 일을 한 트랜잭션에서 묶어 왕복을 줄인다.
      * 실패하면 아무것도 저장하지 않고 빈 결과를 돌려준다 — 건별 처리가 전 건을 처음부터 다시 한다.
      */
-    private BulkChange changeTogether(Set<Long> applicationIds, BulkUpdateApplicationStatusCommand bulkCommand) {
+    private BulkChange rejectTogether(Set<Long> applicationIds, Long currentUserId) {
         try {
             List<StatusChangeTargetRow> targets = applicationRepository.findStatusChangeTargets(applicationIds);
-            // 화면은 한 모집의 지원자만 보낸다 — 모집이 섞인 요청은 묶지 않는다.
-            if (targets.stream().map(StatusChangeTargetRow::getRecruitmentId).distinct().count() != 1) {
+            // 인가를 한 번만 보므로 동아리가 섞인 요청은 묶지 않는다(화면은 한 모집의 지원자만 보낸다).
+            if (targets.stream().map(StatusChangeTargetRow::getClubId).distinct().count() != 1) {
                 return BulkChange.NONE;
             }
-            clubAuthService.requireManagerOrHidden(bulkCommand.currentUserId(), targets.getFirst().getClubId(),
+            clubAuthService.requireManagerOrHidden(currentUserId, targets.getFirst().getClubId(),
                     ApplicationDomainException.ApplicationNotFoundException::new);
-            return transactionTemplate.execute(transaction -> changeLocked(applicationIds, targets, bulkCommand));
+            return transactionTemplate.execute(transaction -> rejectLocked(targets, currentUserId));
         } catch (ApplicationException | AccessDeniedException blocked) {
             return BulkChange.NONE; // 사유는 건별 처리가 만든다.
+        } catch (ConcurrencyFailureException contention) {
+            log.warn("[일괄 불합격 묶음 경합 — 건별로 다시 처리] count={}, cause={}",
+                    applicationIds.size(), contention.getMessage());
+            return BulkChange.NONE;
         } catch (RuntimeException unexpected) {
-            log.warn("[일괄 상태 변경 묶음 실패 — 건별로 다시 처리] applicationIds={}, target={}",
-                    applicationIds, bulkCommand.status(), unexpected);
+            log.warn("[일괄 불합격 묶음 실패 — 건별로 다시 처리] applicationIds={}", applicationIds, unexpected);
             return BulkChange.NONE;
         }
     }
 
-    /** 규칙과 잠금 순서(지원자 → 지원서 → 라운드 멤버)는 updateStatus 와 같다. 여러 행을 잡으므로 각각 번호 순으로 잠근다. */
-    private BulkChange changeLocked(Set<Long> applicationIds, List<StatusChangeTargetRow> targets,
-                                    BulkUpdateApplicationStatusCommand bulkCommand) {
-        ApplicationStatus newStatus = bulkCommand.status();
+    /**
+     * 규칙과 잠금 순서(지원자 → 지원서 → 라운드 멤버)는 updateStatus 와 같다. 여러 행을 잡으므로 각각 번호 순으로 잠근다.
+     * 결과를 정한 뒤의 부수효과를 updateStatus 에 더하면 여기에도 더한다(#1942 결과 알림).
+     */
+    private BulkChange rejectLocked(List<StatusChangeTargetRow> targets, Long currentUserId) {
         entityManager.unwrap(Session.class).setJdbcBatchSize(BULK_UPDATE_BATCH_SIZE); // 이 트랜잭션의 세션에만 적용된다.
         // 탈퇴한 지원자와 그사이 취소된 지원서는 잠금 조회에서 빠진다.
+        // shortcut: 지원자 계정 행을 묶음이 끝날 때까지 잠근다(그동안 그 사람의 로그인·탈퇴가 기다린다), 한 모집 300명을 넘으면 100건씩 끊는다.
         Set<Long> livingApplicantIds = userRepository
                 .findAllByIdInForUpdate(targets.stream().map(StatusChangeTargetRow::getApplicantId).toList()).stream()
                 .map(User::getId)
                 .collect(Collectors.toSet());
-        Map<Long, Application> lockedApplicationById = applicationRepository
+        // 잠금을 기다리는 사이 version 이 바뀌었으면 단건의 낙관적 잠금 충돌과 같은 경우다 — 먼저 바꾼 결과를 덮지 않는다.
+        Map<Long, Long> versionBeforeLockById = targets.stream()
+                .collect(Collectors.toMap(StatusChangeTargetRow::getApplicationId, StatusChangeTargetRow::getVersion));
+        Map<Boolean, List<Application>> applicationsByOvertaken = applicationRepository
                 .findAllByIdInForStatusChange(targets.stream()
                         .filter(target -> livingApplicantIds.contains(target.getApplicantId()))
                         .map(StatusChangeTargetRow::getApplicationId)
                         .toList()).stream()
-                .collect(Collectors.toMap(Application::getId, Function.identity()));
-        if (lockedApplicationById.isEmpty()) {
-            return BulkChange.NONE;
-        }
-        Recruitment recruitment = lockedApplicationById.values().iterator().next().getRecruitment();
-        ClosedRecruitmentPolicy.requireFinalizingOnly(recruitment, newStatus);
-        if (newStatus == ApplicationStatus.ACCEPTED && recruitment.getTargetRole() != TargetRole.MEMBER) {
-            return BulkChange.NONE; // 운영진 승급은 회장 확인이 붙는 드문 일이라 건별 처리에 맡긴다.
-        }
+                .collect(Collectors.partitioningBy(application ->
+                        !application.getVersion().equals(versionBeforeLockById.get(application.getId()))));
 
-        // 잠금을 기다리는 사이 version 이 바뀌었으면 단건의 낙관적 잠금 충돌과 같은 경우다 — 먼저 바꾼 결과를 덮지 않는다.
-        Map<Long, Long> versionBeforeLockById = targets.stream()
-                .collect(Collectors.toMap(StatusChangeTargetRow::getApplicationId, StatusChangeTargetRow::getVersion));
-        Set<Long> overtakenIds = lockedApplicationById.values().stream()
-                .filter(application -> !application.getVersion().equals(versionBeforeLockById.get(application.getId())))
+        List<Long> rejectedIds = applicationStatusChanger.rejectAll(applicationsByOvertaken.get(false), currentUserId);
+        interviewAssignmentService.releaseOnResultDecided(rejectedIds);
+        return new BulkChange(Set.copyOf(rejectedIds), applicationsByOvertaken.get(true).stream()
                 .map(Application::getId)
-                .collect(Collectors.toSet());
-
-        // 이력과 부원 목록(등록 시각 순)의 순서가 건별 처리와 같도록 요청 순서로 바꾼다.
-        List<Application> changedApplications = applicationStatusChanger.changeAll(
-                applicationIds.stream()
-                        .filter(applicationId -> !overtakenIds.contains(applicationId))
-                        .map(lockedApplicationById::get)
-                        .filter(Objects::nonNull)
-                        .toList(),
-                newStatus, recruitment.isUseInterview(), ClosedRecruitmentPolicy.isClosed(recruitment),
-                bulkCommand.currentUserId());
-        List<Long> changedIds = changedApplications.stream().map(Application::getId).toList();
-        if (newStatus == ApplicationStatus.ACCEPTED) {
-            clubMemberEnrollmentService.enrollAllAsMembers(
-                    recruitment.getClub(), changedApplications.stream().map(Application::getUser).toList());
-        }
-        if (newStatus.isTerminal() && !changedIds.isEmpty()) {
-            interviewAssignmentService.releaseOnResultDecided(changedIds);
-        }
-        return new BulkChange(Set.copyOf(changedIds), overtakenIds);
+                .collect(Collectors.toSet()));
     }
 
     // 지원서 미존재와 타 클럽 권한없음만 일반 메시지로 합칠 대상으로 분류한다(메시지 문자열이 아닌

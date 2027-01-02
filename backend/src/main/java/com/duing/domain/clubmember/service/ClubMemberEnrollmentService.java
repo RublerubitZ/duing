@@ -3,7 +3,6 @@ package com.duing.domain.clubmember.service;
 import com.duing.domain.club.entity.Club;
 import com.duing.domain.clubmember.entity.ClubMemberRole;
 import com.duing.domain.user.entity.User;
-import java.util.List;
 
 /**
  * 동아리 회원 등록(upgrade-or-insert)의 단일 소스.
@@ -28,10 +27,4 @@ public interface ClubMemberEnrollmentService {
      * 뒤따르는 쿼리도 커밋도 실패한다(#921). 재시도하면 기존 멤버십을 읽어 승급 경로로 흡수된다.
      */
     void enroll(Club club, User user, ClubMemberRole grantedRole, Integer generation);
-
-    /**
-     * 여러 명을 부원으로(기수 없이) 등록한다 — {@link #enroll} 을 MEMBER 로 부른 것과 결과가 같다. 가장 낮은 역할이라 승급할 사람이 없고,
-     * 이미 활성 멤버십이 있으면 그대로 둔다. 동시 등록 경합에 지면 호출측 트랜잭션이 전부 롤백되는 것도 같다.
-     */
-    void enrollAllAsMembers(Club club, List<User> users);
 }

@@ -68,7 +68,7 @@ import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 일괄 상태 변경은 여러 지원자를 한 트랜잭션에 묶으므로, 다른 처리와 겹쳐도 겹친 건만 실패하고 나머지는 저장되는지를 실제 스레드로 본다.
+ * 일괄 불합격은 여러 지원자를 한 트랜잭션에 묶으므로, 다른 처리와 겹쳐도 겹친 건만 실패하고 나머지는 저장되는지를 실제 스레드로 본다.
  * 앞선 처리는 일괄이 잠금 대기에 들어간 것을 본 뒤에야 커밋한다 — 겹침을 우연에 맡기지 않는다.
  */
 @Import(TestcontainersConfiguration.class)
@@ -116,74 +116,68 @@ class ApplicationBulkStatusConcurrencyTest extends IntegrationTestBase {
     }
 
     @Test
-    @DisplayName("다른 운영진이 한 명을 먼저 바꾸는 중에 일괄 합격을 누르면, 그 한 명만 먼저 변경됐다는 사유로 실패하고 나머지는 합격한다")
+    @DisplayName("다른 운영진이 한 명을 먼저 보류하는 중에 일괄 불합격을 누르면, 그 한 명만 먼저 변경됐다는 사유로 실패하고 나머지는 불합격한다")
     void onlyTheApplicantChangedFirstFails() throws Exception {
-        List<Application> applications = saveApplications(saveRecruitment(TargetRole.MEMBER), 3);
+        List<Application> applications = saveApplications(saveRecruitment(), 3);
         Application contested = applications.get(1);
 
-        BulkUpdateApplicationStatusResult result = bulkAcceptWhile(applications, () ->
+        BulkUpdateApplicationStatusResult result = bulkRejectWhile(applications, () ->
                 applicationService.updateStatus(new UpdateApplicationStatusCommand(
                         contested.getId(), officer.getId(), ApplicationStatus.ON_HOLD)));
 
-        // 보류 → 합격은 그 자체로는 되는 전이다. 그래도 운영진이 보지 못한 변경 위에 덮어쓰지 않는다.
+        // 보류 → 불합격은 그 자체로는 되는 전이다. 그래도 운영진이 보지 못한 변경 위에 덮어쓰지 않는다.
         assertOnlyOneFailed(result, contested, CONCURRENT_UPDATE);
         assertThat(statusOf(contested)).isEqualTo("ON_HOLD");
-        assertThat(isMember(contested)).isFalse();
-        assertAccepted(applications.get(0), applications.get(2));
+        assertRejected(applications.get(0), applications.get(2));
     }
 
     @Test
-    @DisplayName("지원자가 탈퇴하는 중에 일괄 합격을 누르면, 탈퇴한 지원자만 실패하고 부원으로 등록되지 않으며 나머지는 합격한다")
+    @DisplayName("지원자가 탈퇴하는 중에 일괄 불합격을 누르면, 탈퇴한 지원자만 실패하고 나머지는 불합격한다")
     void onlyTheWithdrawingApplicantFails() throws Exception {
-        List<Application> applications = saveApplications(saveRecruitment(TargetRole.MEMBER), 3);
+        List<Application> applications = saveApplications(saveRecruitment(), 3);
         Application withdrawing = applications.get(1);
 
-        BulkUpdateApplicationStatusResult result = bulkAcceptWhile(applications, () ->
+        BulkUpdateApplicationStatusResult result = bulkRejectWhile(applications, () ->
                 userService.withdraw(withdrawing.getUser().getId()));
 
         assertOnlyOneFailed(result, withdrawing, GENERIC_FAILURE);
         assertThat(statusOf(withdrawing)).isEqualTo("SUBMITTED");
-        assertThat(isMember(withdrawing)).isFalse();
-        assertAccepted(applications.get(0), applications.get(2));
+        assertRejected(applications.get(0), applications.get(2));
     }
 
     @Test
-    @DisplayName("지원을 취소하는 중에 일괄 합격을 누르면, 취소한 지원자만 실패하고 나머지는 합격한다")
+    @DisplayName("지원을 취소하는 중에 일괄 불합격을 누르면, 취소한 지원자만 실패하고 나머지는 불합격한다")
     void onlyTheCancellingApplicantFails() throws Exception {
-        List<Application> applications = saveApplications(saveRecruitment(TargetRole.MEMBER), 3);
+        List<Application> applications = saveApplications(saveRecruitment(), 3);
         Application cancelling = applications.get(1);
 
-        BulkUpdateApplicationStatusResult result = bulkAcceptWhile(applications, () -> {
+        BulkUpdateApplicationStatusResult result = bulkRejectWhile(applications, () -> {
             applicationService.withdraw(cancelling.getId(), cancelling.getUser().getId());
             applicationRepository.flush();
         });
 
         assertOnlyOneFailed(result, cancelling, GENERIC_FAILURE);
-        assertThat(isMember(cancelling)).isFalse();
-        assertAccepted(applications.get(0), applications.get(2));
+        assertThat(statusOf(cancelling)).isEqualTo("SUBMITTED");
+        assertRejected(applications.get(0), applications.get(2));
     }
 
     @Test
-    @DisplayName("총동연이 동아리를 폐쇄하는 중에 일괄 합격을 누르면, 아무도 합격하지 않고 폐쇄가 남긴 불합격 이력만 남는다")
-    void nobodyIsAcceptedIntoClubBeingClosed() throws Exception {
+    @DisplayName("총동연이 동아리를 폐쇄하는 중에 일괄 불합격을 눌러도, 폐쇄가 남긴 불합격 이력 한 건씩만 남고 일괄 쪽은 모두 실패한다")
+    void clubClosureWinsOverBulk() throws Exception {
         User admin = userRepository.save(UserFixture.admin());
-        List<Application> applications = saveApplications(saveRecruitment(TargetRole.MEMBER), 3);
+        List<Application> applications = saveApplications(saveRecruitment(), 3);
 
         // 폐쇄는 운영 중단된 동아리만 된다 — 중단까지 커밋 전에 두어, 일괄 처리의 인가가 아직 운영 중인 동아리를 보게 한다.
-        BulkUpdateApplicationStatusResult result = bulkAcceptWhile(applications, () -> {
+        BulkUpdateApplicationStatusResult result = bulkRejectWhile(applications, () -> {
             jdbcTemplate.update("UPDATE club SET status = 'INACTIVE' WHERE id = ?", club.getId());
             clubClosureService.close(new CloseClubCommand(club.getId(), admin.getId(), "활동 종료"));
         });
 
         assertThat(result.updated()).isZero();
         assertThat(result.failures()).extracting(BulkUpdateApplicationStatusResult.Failure::reason)
-                .containsOnly(GENERIC_FAILURE);
-        assertThat(applications).allSatisfy(application -> {
-            assertThat(statusOf(application)).isEqualTo("REJECTED");
-            assertThat(isMember(application)).isFalse();
-        });
-        assertThat(jdbcTemplate.queryForList("SELECT DISTINCT changed_by FROM application_status_history", Long.class))
-                .containsExactly(admin.getId());
+                .containsOnly(CONCURRENT_UPDATE);
+        assertThat(jdbcTemplate.queryForList("SELECT changed_by FROM application_status_history", Long.class))
+                .containsExactly(admin.getId(), admin.getId(), admin.getId());
     }
 
     @Test
@@ -206,7 +200,7 @@ class ApplicationBulkStatusConcurrencyTest extends IntegrationTestBase {
                     InterviewAvailabilityFixture.link(application.getId(), slot.getId(), round.getId()));
         }
 
-        BulkUpdateApplicationStatusResult result = bulkWhile(ApplicationStatus.REJECTED, applications, () ->
+        BulkUpdateApplicationStatusResult result = bulkRejectWhile(applications, () ->
                 assertThat(interviewAssignmentService.autoAssign(round.getId(), officer.getId()).assignedMemberCount()).isEqualTo(3));
 
         assertThat(result).isEqualTo(new BulkUpdateApplicationStatusResult(3, List.of()));
@@ -217,25 +211,9 @@ class ApplicationBulkStatusConcurrencyTest extends IntegrationTestBase {
     }
 
     @Test
-    @DisplayName("합격 처리와 동시에 초대 링크로 부원이 된 지원자가 있어도 중복 등록 없이 모두 합격하고, 먼저 생긴 부원 정보는 그대로다")
-    void applicantWhoJoinsByInviteMeanwhileIsNotDuplicated() throws Exception {
-        List<Application> applications = saveApplications(saveRecruitment(TargetRole.MEMBER), 3);
-        Application joining = applications.get(1);
-
-        BulkUpdateApplicationStatusResult result = bulkAcceptWhile(applications, () -> jdbcTemplate.update(
-                "INSERT INTO club_member (club_id, user_id, role, generation) VALUES (?, ?, 'MEMBER', 9)",
-                club.getId(), joining.getUser().getId()));
-
-        assertThat(result).isEqualTo(new BulkUpdateApplicationStatusResult(3, List.of()));
-        assertAccepted(applications.toArray(Application[]::new));
-        assertThat(jdbcTemplate.queryForList("SELECT role || ':' || COALESCE(generation, 0) FROM club_member WHERE user_id = ?",
-                String.class, joining.getUser().getId())).containsExactly("MEMBER:9");
-    }
-
-    @Test
-    @DisplayName("일괄 합격이 먼저 잡은 지원자를 다른 운영진이 한 명씩 불합격시키려 하면 단건이 먼저 변경됐다는 사유로 실패한다")
+    @DisplayName("일괄 불합격이 먼저 잡은 지원자를 다른 운영진이 한 명씩 보류하려 하면 단건이 먼저 변경됐다는 사유로 실패한다")
     void singleChangeLosesToBulkInProgress() throws Exception {
-        List<Application> applications = saveApplications(saveRecruitment(TargetRole.MEMBER), 3);
+        List<Application> applications = saveApplications(saveRecruitment(), 3);
         CountDownLatch lastApplicantLocked = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         // 마지막 지원자의 계정 행을 붙잡아, 앞의 둘을 잠근 일괄이 그 자리에서 기다리게 한다.
@@ -246,11 +224,11 @@ class ApplicationBulkStatusConcurrencyTest extends IntegrationTestBase {
         }));
         await(lastApplicantLocked);
         Future<BulkUpdateApplicationStatusResult> bulk =
-                pool.submit(() -> bulk(leader, ApplicationStatus.ACCEPTED, applications));
+                pool.submit(() -> bulk(leader, ApplicationStatus.REJECTED, applications));
         awaitBlocked(1);
         Future<Throwable> single = pool.submit(() -> failureOf(() -> applicationService.updateStatus(
                 new UpdateApplicationStatusCommand(
-                        applications.get(0).getId(), officer.getId(), ApplicationStatus.REJECTED))));
+                        applications.get(0).getId(), officer.getId(), ApplicationStatus.ON_HOLD))));
         awaitBlocked(2);
         release.countDown();
 
@@ -258,13 +236,13 @@ class ApplicationBulkStatusConcurrencyTest extends IntegrationTestBase {
         assertThat(bulk.get(10, TimeUnit.SECONDS)).isEqualTo(new BulkUpdateApplicationStatusResult(3, List.of()));
         assertThat(single.get(10, TimeUnit.SECONDS))
                 .isInstanceOf(ApplicationDomainException.ConcurrentStatusUpdateException.class);
-        assertAccepted(applications.toArray(Application[]::new));
+        assertRejected(applications.toArray(Application[]::new));
     }
 
     @Test
     @DisplayName("두 운영진이 같은 지원자들을 서로 반대 순서로 합격·불합격시켜도 교착 없이 끝나고, 지원자마다 한쪽만 성공해 이력 한 건과 맞는 부원 등록이 남는다")
     void oppositeBulkChangesNeverDeadlockOrOverwrite() throws Exception {
-        Recruitment recruitment = saveRecruitment(TargetRole.MEMBER);
+        Recruitment recruitment = saveRecruitment();
         for (int round = 0; round < 15; round++) {
             List<Application> applications = saveApplications(recruitment, 12);
             List<Application> reversed = new ArrayList<>(applications);
@@ -276,8 +254,9 @@ class ApplicationBulkStatusConcurrencyTest extends IntegrationTestBase {
 
             assertThat(results.stream().mapToInt(BulkUpdateApplicationStatusResult::updated).sum())
                     .as("지원자마다 정확히 한 번만 바뀐다").isEqualTo(applications.size());
-            assertThat(results.stream().flatMap(result -> result.failures().stream())
-                    .map(BulkUpdateApplicationStatusResult.Failure::reason)).doesNotContain(SYSTEM_FAILURE);
+            // 건별로 처리하는 합격 쪽은 경합에 지면 "일시적 오류" 가 섞인다(묶기 전과 같다) — 묶음 쪽만 본다.
+            assertThat(results.get(1).failures()).extracting(BulkUpdateApplicationStatusResult.Failure::reason)
+                    .doesNotContain(SYSTEM_FAILURE);
             for (Application application : applications) {
                 assertThat(jdbcTemplate.queryForList(
                         "SELECT new_status FROM application_status_history WHERE application_id = ?",
@@ -288,17 +267,17 @@ class ApplicationBulkStatusConcurrencyTest extends IntegrationTestBase {
     }
 
     @Test
-    @DisplayName("일괄 변경 둘, 한 명씩 변경, 운영 중단 정리가 같은 지원자들에 한꺼번에 몰려도 교착이 나지 않는다")
+    @DisplayName("일괄 불합격 둘, 한 명씩 합격, 운영 중단 정리가 같은 지원자들에 한꺼번에 몰려도 교착이 나지 않는다")
     void bulkSingleAndAdminCleanupNeverDeadlock() throws Exception {
         User admin = userRepository.save(UserFixture.admin());
-        Recruitment recruitment = saveRecruitment(TargetRole.MEMBER);
+        Recruitment recruitment = saveRecruitment();
         for (int round = 0; round < 15; round++) {
             List<Application> applications = saveApplications(recruitment, 12);
             List<Application> reversed = new ArrayList<>(applications);
             Collections.reverse(reversed);
 
             List<Object> outcomes = runTogether(List.of(
-                    () -> bulk(leader, ApplicationStatus.ON_HOLD, applications),
+                    () -> bulk(leader, ApplicationStatus.REJECTED, applications),
                     () -> bulk(officer, ApplicationStatus.REJECTED, reversed),
                     () -> reversed.stream().map(application -> failureOf(() -> applicationService.updateStatus(
                             new UpdateApplicationStatusCommand(
@@ -325,7 +304,7 @@ class ApplicationBulkStatusConcurrencyTest extends IntegrationTestBase {
     @DisplayName("운영 중단 정리가 지원서를 절반쯤 바꾼 때 일괄 불합격을 눌러도 교착 없이 정리가 끝나고, 일괄 쪽은 모두 먼저 변경됐다는 사유로 실패한다")
     void adminCleanupLocksInTheSameOrderAsBulk() throws Exception {
         User admin = userRepository.save(UserFixture.admin());
-        List<Application> applications = saveApplications(saveRecruitment(TargetRole.MEMBER), 3);
+        List<Application> applications = saveApplications(saveRecruitment(), 3);
         // 행이 놓인 순서를 번호의 반대로 만든다 — 정렬 없는 조회는 놓인 순서대로 돌려준다.
         for (String status : List.of("ON_HOLD", "SUBMITTED")) {
             for (int index = applications.size() - 1; index >= 0; index--) {
@@ -358,13 +337,8 @@ class ApplicationBulkStatusConcurrencyTest extends IntegrationTestBase {
     /**
      * 앞선 처리를 커밋 직전에 붙잡아 두고 일괄 처리를 시작한다. 일괄이 잠금 대기에 들어가면 앞선 처리를 커밋한다.
      */
-    private BulkUpdateApplicationStatusResult bulkAcceptWhile(List<Application> applications, Runnable earlierChange)
+    private BulkUpdateApplicationStatusResult bulkRejectWhile(List<Application> applications, Runnable earlierChange)
             throws Exception {
-        return bulkWhile(ApplicationStatus.ACCEPTED, applications, earlierChange);
-    }
-
-    private BulkUpdateApplicationStatusResult bulkWhile(ApplicationStatus status, List<Application> applications,
-                                                         Runnable earlierChange) throws Exception {
         CountDownLatch changed = new CountDownLatch(1);
         Future<?> earlier = pool.submit(() -> transactionTemplate.executeWithoutResult(txStatus -> {
             earlierChange.run();
@@ -374,7 +348,7 @@ class ApplicationBulkStatusConcurrencyTest extends IntegrationTestBase {
         }));
         Future<BulkUpdateApplicationStatusResult> bulk = pool.submit(() -> {
             await(changed);
-            return bulk(leader, status, applications);
+            return bulk(leader, ApplicationStatus.REJECTED, applications);
         });
         earlier.get(20, TimeUnit.SECONDS);
         return bulk.get(20, TimeUnit.SECONDS);
@@ -437,10 +411,10 @@ class ApplicationBulkStatusConcurrencyTest extends IntegrationTestBase {
         throw new IllegalStateException("제한 시간 안에 잠금 대기에 들어간 처리가 " + sessionCount + "개가 되지 않았다.");
     }
 
-    private Recruitment saveRecruitment(TargetRole targetRole) {
+    private Recruitment saveRecruitment() {
         LocalDate today = LocalDate.now(clock);
         return recruitmentRepository.save(Recruitment.createWithOptions(club, "일괄경합모집", null,
-                today.minusDays(1), today.plusDays(7), 10, ApplicationMode.SELF, null, false, targetRole, null, null, false));
+                today.minusDays(1), today.plusDays(7), 10, ApplicationMode.SELF, null, false, TargetRole.MEMBER, null, null, false));
     }
 
     private List<Application> saveApplications(Recruitment recruitment, int count) {
@@ -456,10 +430,9 @@ class ApplicationBulkStatusConcurrencyTest extends IntegrationTestBase {
                 .containsExactly(tuple(failed.getId(), reason));
     }
 
-    private void assertAccepted(Application... applications) {
+    private void assertRejected(Application... applications) {
         for (Application application : applications) {
-            assertThat(statusOf(application)).isEqualTo("ACCEPTED");
-            assertThat(isMember(application)).isTrue();
+            assertThat(statusOf(application)).isEqualTo("REJECTED");
         }
     }
 

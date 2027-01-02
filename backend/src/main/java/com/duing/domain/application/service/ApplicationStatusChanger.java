@@ -41,28 +41,24 @@ public class ApplicationStatusChanger {
     }
 
     /**
-     * 한 모집의 여러 건을 한꺼번에 바꾼다 — 전이 규칙은 {@link #change} 와 같은 {@code transitionTo} 이고 이력만 한 문장으로 남긴다.
-     * FSM 에 막힌 건은 건너뛰고, 바뀐 지원서만 받은 순서대로 돌려준다.
+     * 여러 건을 한꺼번에 불합격시킨다 — 이력만 한 문장으로 남긴다. FSM 에 막힌 건(이미 결과가 난 지원)은 건너뛰고 바뀐 지원서의 번호를 돌려준다.
+     * 불합격은 면접 사용·마감 여부와 상관없이 전이 규칙이 같아 두 값을 받지 않는다(ApplicationStatusTest 가 지킨다).
      */
-    public List<Application> changeAll(List<Application> applications, ApplicationStatus newStatus,
-                                       boolean useInterview, boolean recruitmentClosed, Long changedByUserId) {
-        List<Application> changedApplications = new ArrayList<>();
+    public List<Long> rejectAll(List<Application> applications, Long changedByUserId) {
+        List<Long> rejectedIds = new ArrayList<>();
         List<String> previousStatuses = new ArrayList<>();
         for (Application application : applications) {
             ApplicationStatus previousStatus = application.getStatus();
             try {
-                application.transitionTo(newStatus, useInterview, recruitmentClosed);
-            } catch (ApplicationDomainException.InvalidStatusTransitionException blocked) {
+                application.transitionTo(ApplicationStatus.REJECTED, false);
+            } catch (ApplicationDomainException.InvalidStatusTransitionException alreadyDecided) {
                 continue;
             }
-            changedApplications.add(application);
+            rejectedIds.add(application.getId());
             previousStatuses.add(previousStatus.name());
         }
-        if (!changedApplications.isEmpty()) {
-            applicationStatusHistoryRepository.insertAll(
-                    changedApplications.stream().map(Application::getId).toArray(Long[]::new),
-                    previousStatuses.toArray(String[]::new), newStatus.name(), changedByUserId);
-        }
-        return changedApplications;
+        applicationStatusHistoryRepository.insertAll(rejectedIds.toArray(Long[]::new),
+                previousStatuses.toArray(String[]::new), ApplicationStatus.REJECTED.name(), changedByUserId);
+        return rejectedIds;
     }
 }

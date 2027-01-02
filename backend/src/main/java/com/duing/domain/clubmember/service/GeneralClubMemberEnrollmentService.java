@@ -7,9 +7,6 @@ import com.duing.domain.clubmember.exception.ClubMemberException;
 import com.duing.domain.clubmember.repository.ClubMemberRepository;
 import com.duing.domain.user.entity.User;
 import com.duing.global.exception.PostgresConstraintViolations;
-import java.util.List;
-import java.util.Set;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -50,18 +47,6 @@ public class GeneralClubMemberEnrollmentService implements ClubMemberEnrollmentS
                                 throw new ClubMemberException.DuplicateMembershipException();
                             }
                         });
-    }
-
-    @Override
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void enrollAllAsMembers(Club club, List<User> users) {
-        Set<Long> enrolledUserIds = clubMemberRepository
-                .findByClubIdAndUserIdIn(club.getId(), users.stream().map(User::getId).toList()).stream()
-                .map(membership -> membership.getUser().getId())
-                .collect(Collectors.toSet());
-        users.stream()
-                .filter(user -> !enrolledUserIds.contains(user.getId()))
-                .forEach(user -> clubMemberRepository.save(ClubMember.of(club, user, ClubMemberRole.MEMBER, null)));
     }
 
     /**
