@@ -14,7 +14,9 @@ import com.duing.domain.club.repository.ClubRepository;
 import com.duing.domain.club.service.ClubVisibilityPolicy;
 import com.duing.domain.club.service.dto.query.ClubPhotoQuery;
 import com.duing.domain.clubmember.service.ClubAuthService;
+import com.duing.global.file.FilePurpose;
 import com.duing.global.file.UploadedObjectService;
+import com.duing.global.file.exception.FileException;
 import com.duing.global.frontend.event.ClubPublicPageChangedEvent;
 import java.util.List;
 import java.util.Map;
@@ -55,6 +57,10 @@ public class GeneralClubPhotoService implements ClubPhotoService {
     public ClubPhotoQuery create(CreateClubPhotoCommand command) {
         // 사진 관리 4곳은 프로필 보완 게이트(D6) — 재심사 보완(PENDING_APPROVAL·REJECTED)을 허용한다.
         clubAuthService.requireEditableClubManager(command.requesterId(), command.clubId());
+        // 공개 상세가 이 값을 img src 로 그대로 그린다 — 외부 주소면 방문자 브라우저가 그 서버로 요청을 보낸다(#1322).
+        if (!uploadedObjectService.isUploadFor(FilePurpose.PHOTO, command.storageKey())) {
+            throw new FileException.UploadNotOwnedException();
+        }
         Club club = clubRepository.findById(command.clubId())
                 .orElseThrow(ClubException.ClubNotFoundException::new);
 
@@ -64,8 +70,8 @@ public class GeneralClubPhotoService implements ClubPhotoService {
                 command.width(), command.height(), nextOrder
         );
         ClubPhoto savedPhoto = clubPhotoRepository.save(photo);
-        // 사진 storageKey 는 프론트가 업로드 응답 url 을 그대로 보낸 값(공개 URL)이다 — 업로드 추적 활성화(#791).
-        uploadedObjectService.activate(command.storageKey());
+        // 사진 storageKey 는 프론트가 업로드 응답 값을 그대로 보낸 공개 URL 이다 — 올린 사람을 확인하고 업로드 추적을 활성화한다(#791).
+        uploadedObjectService.activateOwnedBy(command.requesterId(), command.storageKey());
         eventPublisher.publishEvent(new ClubPublicPageChangedEvent(command.clubId()));
         return ClubPhotoQuery.from(savedPhoto);
     }
