@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 import com.duing.domain.application.entity.Application;
 import com.duing.domain.application.entity.ApplicationStatus;
@@ -87,5 +88,18 @@ class ApplicationStatusChangerTest {
 
         assertThat(application.getStatus()).isEqualTo(ApplicationStatus.ACCEPTED);
         verify(applicationStatusHistoryRepository).save(any());
+    }
+
+    @Test
+    @DisplayName("여러 지원서를 면접 대상으로 바꿀 때 이미 결과가 난 지원서가 섞이면 예외가 전파되고 이력은 한 건도 남지 않는다")
+    void blockedItemPreventsAllHistoryOfInterviewMove() {
+        Application decided = submittedApplication();
+        decided.transitionTo(ApplicationStatus.REJECTED, true);
+
+        assertThatThrownBy(() -> applicationStatusChanger.moveAllToInterviewPending(
+                List.of(submittedApplication(), decided), 1L))
+                .isInstanceOf(ApplicationDomainException.InvalidStatusTransitionException.class);
+
+        verifyNoInteractions(applicationStatusHistoryRepository);
     }
 }

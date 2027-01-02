@@ -4,16 +4,19 @@ import com.duing.domain.application.entity.Application;
 import com.duing.domain.application.entity.ApplicationStatus;
 import com.duing.domain.recruitment.repository.RecruitmentCountRow;
 import jakarta.persistence.LockModeType;
+import jakarta.persistence.QueryHint;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import org.hibernate.jpa.SpecHints;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -114,12 +117,30 @@ public interface ApplicationRepository extends JpaRepository<Application, Long>,
 
     /**
      * 라운드 생성 시 대상 지원서 행을 잠가 동시 생성 race 를 직렬화한다 (스펙 §7).
-     * ORDER BY id 고정으로 잠금 획득 순서를 일관시켜 교착을 방지한다.
+     * 다른 처리가 잡고 있는 행은 기다리지 않고 바로 409 로 끝난다(timeout 0 = NOWAIT) — 모집 행을 쥔 채 기다리지 않으므로
+     * 잠금 순서가 다른 처리와도 교착하지 않는다. 아래 FORCE_INCREMENT 조회도 NOWAIT 로 나간다.
      * <p>
-     * FORCE_INCREMENT 인 이유: 전이 없이 멤버십만 생기는 후보(INTERVIEW_PENDING 재수용)는
-     * 더티 체킹이 없어 version 이 오르지 않는데, 그 사이 잠금 없이 @Version 만 쓰는
-     * updateStatus 가 끼어들면 "합격 처리된 지원자가 활성 멤버십 보유" 불일치가 생긴다.
-     * version 강제 증가로 동시 상태 전이가 커밋 시 낙관적 충돌(409)로 떨어지게 한다 (스펙 §16-7).
+     * version 은 올리지 않는다(FORCE_INCREMENT 는 건마다 UPDATE 를 보낸다) — 상태를 바꾸지 않는 지원서는 {@link #increaseVersions} 로 올려야 한다.
+     * 이 트랜잭션에서 지원서를 처음 읽는 조회여야 한다(먼저 읽었으면 잠금이 1차 캐시의 낡은 상태를 돌려준다).
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @QueryHints(@QueryHint(name = SpecHints.HINT_SPEC_LOCK_TIMEOUT, value = "0"))
+    @Query("SELECT a FROM Application a WHERE a.id IN :ids ORDER BY a.id ASC")
+    List<Application> findAllByIdInForRoundCreation(@Param("ids") Collection<Long> ids);
+
+    /**
+     * 잠근 지원서의 version 을 한 문장으로 올린다 — 전이 없이 멤버십만 생기는 후보(INTERVIEW_PENDING 재수용)는 더티 체킹이 없어
+     * version 이 오르지 않는데, 그 사이 잠금 없이 @Version 만 쓰는 updateStatus 가 끼어들면 "합격 처리된 지원자가 활성 멤버십 보유"
+     * 불일치가 생긴다. 올려 두면 그 상태 변경이 낙관적 충돌(409)로 떨어진다 (스펙 §16-7).
+     * 이미 읽은 엔티티의 version 은 그대로이므로, 부른 뒤 같은 트랜잭션에서 그 엔티티를 바꾸지 않는다.
+     */
+    @Modifying
+    @Query("UPDATE Application a SET a.version = a.version + 1 WHERE a.id IN :ids")
+    void increaseVersions(@Param("ids") Collection<Long> ids);
+
+    /**
+     * 면접 가능 시간 응답이 자기 지원서 행을 잠근다. 상태를 바꾸지 않는 처리라 version 을 강제로 올려(FORCE_INCREMENT)
+     * 동시 상태 변경이 낙관적 충돌(409)로 떨어지게 한다 (스펙 §16-7).
      */
     @Lock(LockModeType.PESSIMISTIC_FORCE_INCREMENT)
     @Query("SELECT a FROM Application a WHERE a.id IN :ids ORDER BY a.id ASC")
