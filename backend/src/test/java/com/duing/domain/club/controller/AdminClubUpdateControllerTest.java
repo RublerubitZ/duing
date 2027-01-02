@@ -1,5 +1,6 @@
 package com.duing.domain.club.controller;
 
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 
 import com.duing.common.IntegrationTestBase;
@@ -31,6 +32,7 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.test.util.ReflectionTestUtils;
 
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -144,6 +146,58 @@ class AdminClubUpdateControllerTest extends IntegrationTestBase {
                 .then()
                     .statusCode(HttpStatus.BAD_REQUEST.value())
                     .body("ok", equalTo(false));
+    }
+
+    @Test
+    @DisplayName("총동연 수정·생성 요청도 소개글이 HTML 10,001자면 400 이 반환된다")
+    void adminDescriptionOverLimitRejected() throws Exception {
+        Club club = saveClubWithLeader("소개글상한동아리", ClubStatus.ACTIVE);
+        String tooLongDescription = "가".repeat(10_001);
+
+        RestAssured
+                .given()
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                    .contentType(ContentType.JSON)
+                    .body(Map.of("description", tooLongDescription))
+                .when()
+                    .patch("/api/v1/admin/clubs/{clubId}", club.getId())
+                .then()
+                    .statusCode(HttpStatus.BAD_REQUEST.value())
+                    .body("message", containsString("소개글이 너무 깁니다. 1,500자 이하로 줄여주세요."));
+
+        RestAssured
+                .given()
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                    .contentType(ContentType.JSON)
+                    .body(Map.of("name", "소개글상한생성-" + sequence.getAndIncrement(), "category", "ACADEMIC",
+                            "centralClub", true, "leaderId", leaderUser.getId(),
+                            "description", tooLongDescription))
+                .when()
+                    .post("/api/v1/admin/clubs")
+                .then()
+                    .statusCode(HttpStatus.BAD_REQUEST.value())
+                    .body("message", containsString("소개글이 너무 깁니다. 1,500자 이하로 줄여주세요."));
+    }
+
+    @Test
+    @DisplayName("저장된 소개글이 이미 상한을 넘어도 총동연이 다른 항목만 고치면 저장되고 소개글은 그대로 남는다")
+    void adminEditsOtherFieldsWhenStoredDescriptionExceedsLimit() throws Exception {
+        String storedDescription = "가".repeat(10_001);
+        Club club = saveClubWithLeader("긴소개글보존동아리", ClubStatus.ACTIVE);
+        ReflectionTestUtils.setField(club, "description", storedDescription);
+        clubRepository.save(club);
+
+        RestAssured
+                .given()
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                    .contentType(ContentType.JSON)
+                    .body(Map.of("location", "학생회관 303호"))
+                .when()
+                    .patch("/api/v1/admin/clubs/{clubId}", club.getId())
+                .then()
+                    .statusCode(HttpStatus.OK.value())
+                    .body("data.location", equalTo("학생회관 303호"))
+                    .body("data.description", equalTo(storedDescription));
     }
 
     @Test

@@ -22,6 +22,8 @@ import java.util.Set;
  * 이 요청에는 필드 자체가 없어 API 로도 수정할 수 없다. null/미포함 필드는 변경되지 않는다.
  */
 public record UpdateClubRequest(
+        @Size(max = ClubProfileValidationRules.DESCRIPTION_HTML_MAX,
+                message = "소개글이 너무 깁니다. 1,500자 이하로 줄여주세요.")
         String description,
 
         // 허용 형태와 차단 이유는 ClubProfileValidationRules.LINK_OR_INTERNAL_PATH 참고.

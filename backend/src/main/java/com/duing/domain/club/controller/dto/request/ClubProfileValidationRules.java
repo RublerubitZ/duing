@@ -25,6 +25,9 @@ public final class ClubProfileValidationRules {
     public static final String COVER_URL_MESSAGE =
             "커버 URL은 http:// 또는 https:// 로 시작하거나 / 로 시작하는 내부 경로여야 합니다.";
 
+    /** 글자 1,500자 정책은 화면이 태그를 뺀 텍스트로 검사한다 — 여기서는 태그까지 포함한 HTML 길이의 백스톱만 둔다(화면 zod 와 같은 값). */
+    public static final int DESCRIPTION_HTML_MAX = 10_000;
+
     public static final int URL_MAX = 500;
 
     public static final int TAGS_MAX = 20;

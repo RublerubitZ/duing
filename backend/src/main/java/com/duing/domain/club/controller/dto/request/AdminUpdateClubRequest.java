@@ -36,6 +36,8 @@ public record AdminUpdateClubRequest(
 
         Boolean clearCollege,
 
+        @Size(max = ClubProfileValidationRules.DESCRIPTION_HTML_MAX,
+                message = "소개글이 너무 깁니다. 1,500자 이하로 줄여주세요.")
         String description,
 
         // 허용 형태와 차단 이유는 ClubProfileValidationRules.LINK_OR_INTERNAL_PATH 참고.
