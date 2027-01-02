@@ -34,6 +34,7 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.context.annotation.Import;
+import org.springframework.test.util.ReflectionTestUtils;
 
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -385,6 +386,46 @@ class ClubUpdateControllerTest extends IntegrationTestBase {
                     .patch("/api/v1/clubs/{clubId}", club.getId())
                 .then()
                     .statusCode(HttpStatus.BAD_REQUEST.value());
+    }
+
+    @Test
+    @DisplayName("소개글이 HTML 10,001자면 400 을 반환하고 저장하지 않는다")
+    void descriptionOverLimitReturns400() {
+        RestAssured
+                .given()
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + leaderToken)
+                    .contentType(ContentType.JSON)
+                    .body(Map.of("description", "가".repeat(10_001)))
+                .when()
+                    .patch("/api/v1/clubs/{clubId}", club.getId())
+                .then()
+                    .statusCode(HttpStatus.BAD_REQUEST.value())
+                    .body("message", containsString("소개글이 너무 깁니다. 1,500자 이하로 줄여주세요."));
+
+        Club reloaded = clubRepository.findById(club.getId()).orElseThrow();
+        assertThat(reloaded.getDescription()).isEqualTo("설명");
+    }
+
+    @Test
+    @DisplayName("저장된 소개글이 이미 상한을 넘어도 다른 항목만 고치면 저장되고 소개글은 그대로 남는다")
+    void otherFieldsStayEditableWhenStoredDescriptionExceedsLimit() {
+        String storedDescription = "가".repeat(10_001);
+        ReflectionTestUtils.setField(club, "description", storedDescription);
+        clubRepository.save(club);
+
+        RestAssured
+                .given()
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + leaderToken)
+                    .contentType(ContentType.JSON)
+                    .body(Map.of("location", "학생회관 303호"))
+                .when()
+                    .patch("/api/v1/clubs/{clubId}", club.getId())
+                .then()
+                    .statusCode(HttpStatus.OK.value())
+                    .body("data.location", equalTo("학생회관 303호"));
+
+        Club reloaded = clubRepository.findById(club.getId()).orElseThrow();
+        assertThat(reloaded.getDescription()).isEqualTo(storedDescription);
     }
 
     @Test

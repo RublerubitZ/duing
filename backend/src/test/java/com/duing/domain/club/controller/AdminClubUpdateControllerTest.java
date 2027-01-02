@@ -1,5 +1,6 @@
 package com.duing.domain.club.controller;
 
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 
 import com.duing.common.IntegrationTestBase;
@@ -144,6 +145,37 @@ class AdminClubUpdateControllerTest extends IntegrationTestBase {
                 .then()
                     .statusCode(HttpStatus.BAD_REQUEST.value())
                     .body("ok", equalTo(false));
+    }
+
+    @Test
+    @DisplayName("총동연 수정·생성 요청도 소개글이 HTML 10,001자면 400 이 반환된다")
+    void adminDescriptionOverLimitRejected() throws Exception {
+        Club club = saveClubWithLeader("소개글상한동아리", ClubStatus.ACTIVE);
+        String tooLongDescription = "가".repeat(10_001);
+
+        RestAssured
+                .given()
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                    .contentType(ContentType.JSON)
+                    .body(Map.of("description", tooLongDescription))
+                .when()
+                    .patch("/api/v1/admin/clubs/{clubId}", club.getId())
+                .then()
+                    .statusCode(HttpStatus.BAD_REQUEST.value())
+                    .body("message", containsString("소개글이 너무 깁니다. 1,500자 이하로 줄여주세요."));
+
+        RestAssured
+                .given()
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                    .contentType(ContentType.JSON)
+                    .body(Map.of("name", "소개글상한생성-" + sequence.getAndIncrement(), "category", "ACADEMIC",
+                            "centralClub", true, "leaderId", leaderUser.getId(),
+                            "description", tooLongDescription))
+                .when()
+                    .post("/api/v1/admin/clubs")
+                .then()
+                    .statusCode(HttpStatus.BAD_REQUEST.value())
+                    .body("message", containsString("소개글이 너무 깁니다. 1,500자 이하로 줄여주세요."));
     }
 
     @Test

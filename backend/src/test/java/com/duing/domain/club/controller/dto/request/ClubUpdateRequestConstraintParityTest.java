@@ -35,7 +35,7 @@ class ClubUpdateRequestConstraintParityTest {
 
     /** 두 요청이 공유하는 필드 중 검증 제약이 붙은 것 전부. */
     private static final Set<String> SHARED_CONSTRAINED_FIELDS = Set.of(
-            "logoUrl", "coverUrl", "tags", "snsLinks", "faqs",
+            "description", "logoUrl", "coverUrl", "tags", "snsLinks", "faqs",
             "foundedYear", "cohortNumber", "location", "activityFrequency", "tagline",
             "highlights", "membershipFeeAmount", "feeNote", "projects", "department");
 
@@ -73,7 +73,7 @@ class ClubUpdateRequestConstraintParityTest {
     @DisplayName("새로 추가된 공유 제약 필드는 동일성 검사 목록에 반드시 등록된다")
     void everySharedConstrainedFieldIsCovered() {
         // 한쪽에만 있는 필드(리더: useGeneration / 총동연: name·category·division·college·clearCollege)는
-        // 애초에 교집합에 없어 제외된다. 제약 없는 공유 필드(description·activeDays·contactVisibility·feeCycle·
+        // 애초에 교집합에 없어 제외된다. 제약 없는 공유 필드(activeDays·contactVisibility·feeCycle·
         // clearLogoImage·clearCoverImage)도 비교할 것이 없어 빠지지만, 나중에 제약이 붙으면 여기서 걸린다.
         Set<String> sharedConstrained = new TreeSet<>(constrainedComponentNames(UpdateClubRequest.class));
         sharedConstrained.retainAll(constrainedComponentNames(AdminUpdateClubRequest.class));
