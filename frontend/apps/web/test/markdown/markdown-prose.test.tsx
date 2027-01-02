@@ -1,6 +1,13 @@
 import { render, screen } from '@testing-library/react';
-import { describe, it, expect } from 'vitest';
+import ReactMarkdown from 'react-markdown';
+import { describe, it, expect, vi } from 'vitest';
 import { MarkdownProse } from '@/components/markdown/MarkdownProse';
+
+// 실제 렌더러를 그대로 쓰되, 몇 번 다시 그렸는지만 센다.
+vi.mock('react-markdown', async (importOriginal) => {
+  const original = await importOriginal<typeof import('react-markdown')>();
+  return { ...original, default: vi.fn(original.default) };
+});
 
 describe('MarkdownProse', () => {
   it('제목·리스트·강조·링크 Markdown 을 렌더한다', () => {
@@ -79,5 +86,26 @@ describe('MarkdownProse', () => {
     expect(items[1]?.textContent).toBe('필수\n선택');
     expect(items[2]?.querySelector('br')).not.toBeNull();
     expect(items[2]?.textContent).toBe('줄1줄2');
+  });
+
+  // 지원서·모집 작성 화면은 글자를 칠 때마다 통째로 다시 그려진다 — 안내문까지 따라 그리면 입력이 늦어진다.
+  it('부모가 다시 그려져도 내용이 같으면 마크다운을 다시 그리지 않고, 내용이 바뀌면 갱신한다', () => {
+    const guide = '첫 문단\n\n- 항목\n\n[링크](https://a.com)';
+    const { container, rerender } = render(<MarkdownProse content={guide} />);
+    const drawnNodes = [...container.querySelectorAll('p, li, a')];
+    const drawCount = vi.mocked(ReactMarkdown).mock.calls.length;
+
+    rerender(<MarkdownProse content={guide} />);
+    const nodesAfterRerender = [...container.querySelectorAll('p, li, a')];
+    expect(nodesAfterRerender).toHaveLength(4);
+    nodesAfterRerender.forEach((node, index) => expect(node).toBe(drawnNodes[index]));
+    expect(ReactMarkdown).toHaveBeenCalledTimes(drawCount);
+
+    rerender(<MarkdownProse content={'바뀐 문단\n\n- 바뀐 항목'} />);
+    expect(container.querySelector('p')).toHaveTextContent('바뀐 문단');
+    expect(container.querySelector('li')).toHaveTextContent('바뀐 항목');
+    expect(container.querySelector('a')).toBeNull();
+    // 내용이 바뀌어도 같은 자리의 문단은 떼었다 붙이지 않고 글자만 고친다.
+    expect(container.querySelector('p')).toBe(drawnNodes[0]);
   });
 });

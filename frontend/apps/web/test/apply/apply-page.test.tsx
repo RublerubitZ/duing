@@ -2756,6 +2756,8 @@ describe('ApplyForm — 진행 레일 화면', () => {
       expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
       expect(scrollIntoView.mock.contexts[0]).toBe(link);
       expect(expandedAtScroll).toEqual(['true']);
+      // 펼치며 안내문을 다시 만들면 누르던 링크가 사라져 포커스도 첫 누름도 잃는다.
+      expect(link).toHaveFocus();
     } finally {
       scrollHeight.mockRestore();
       if (originalScrollIntoView === undefined) Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
