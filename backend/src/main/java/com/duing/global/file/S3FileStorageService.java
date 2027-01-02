@@ -1,6 +1,7 @@
 package com.duing.global.file;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -10,6 +11,7 @@ import org.springframework.web.multipart.MultipartFile;
 import software.amazon.awssdk.core.ResponseInputStream;
 import software.amazon.awssdk.core.exception.SdkException;
 import software.amazon.awssdk.core.sync.RequestBody;
+import software.amazon.awssdk.http.ContentStreamProvider;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
@@ -25,9 +27,9 @@ import software.amazon.awssdk.services.s3.model.PutObjectRequest;
  * <p>활성화는 {@code file.storage.provider=s3} 조건. 구체적인 백엔드(R2 vs MinIO 등)는
  * {@code s3.endpoint} 가 결정. 인터페이스 반환은 full URL 로 통일 (기존 Local 동작 호환).
  *
- * <p>업로드 body 는 {@link RequestBody#fromBytes(byte[])} 사용. AWS SDK v2 가 서명/재시도
- * 시 body 를 재읽기 하므로 non-resettable InputStream 은 간헐적 실패 위험. 5MB 상한이라
- * byte[] 전체 적재 안전.
+ * <p>업로드 body 는 배열로 읽지 않고 Tomcat 이 받아 둔 임시 파일에서 흘려보낸다 — 배열이면 5MB 파일 하나가 힙을 10MB(읽은 배열 +
+ * SDK 복사본) 넘게 잡아, 동시에 100건이 몰리면 힙이 바닥나 서버가 내려간다. AWS SDK v2 는 재시도 때 body 를 처음부터 다시
+ * 읽으므로 InputStream 하나가 아니라 부를 때마다 새로 여는 공급자를 넘긴다.
  *
  * <p>저장형 XSS 방어: 매직바이트로 검증된 이미지 MIME 만 Content-Type 으로 박고(클라이언트 헤더
  * 무시), Content-Disposition=inline 으로 둔다. 다만 매직바이트는 polyglot(유효 헤더+HTML 페이로드)을
@@ -59,12 +61,9 @@ public class S3FileStorageService implements FileStorageService {
         String sanitizedDirectory = StringUtils.cleanPath(directory);
         String key = sanitizedDirectory + "/" + UUID.randomUUID() + "." + extension;
 
-        byte[] body;
-        try {
-            body = file.getBytes();
-        } catch (IOException exception) {
-            throw new IllegalStateException("파일을 읽지 못했습니다.", exception);
-        }
+        // fromInputStreamSupplier 는 새 스트림을 열 때 앞 시도의 스트림을 닫는다(마지막 것은 SDK 가 닫는다).
+        RequestBody body = RequestBody.fromContentProvider(
+                ContentStreamProvider.fromInputStreamSupplier(() -> openStream(file)), file.getSize(), contentType);
 
         try {
             putObject(key, body, contentType);
@@ -80,7 +79,7 @@ public class S3FileStorageService implements FileStorageService {
     @Override
     public String uploadBytes(String storageKey, byte[] content, String contentType) {
         try {
-            putObject(storageKey, content, contentType);
+            putObject(storageKey, RequestBody.fromBytes(content), contentType);
         } catch (SdkException exception) {
             // 서버 생성 객체(썸네일)는 WARN·예외 클래스명만 — 저장소 장애 때 백필이 동아리 수만큼 ERROR(=Sentry) 를 내지 않게.
             log.warn("S3 Storage 서버 생성 객체 업로드 실패 — reason={}", exception.getClass().getSimpleName());
@@ -89,8 +88,16 @@ public class S3FileStorageService implements FileStorageService {
         return properties.publicBaseUrl() + "/" + storageKey;
     }
 
+    private static InputStream openStream(MultipartFile file) {
+        try {
+            return file.getInputStream();
+        } catch (IOException exception) {
+            throw new IllegalStateException("파일을 읽지 못했습니다.", exception);
+        }
+    }
+
     // 업로드 API·서버 생성 두 경로가 같은 메타데이터로 저장한다 — 로깅은 각 경로가 맡는다.
-    private void putObject(String key, byte[] body, String contentType) {
+    private void putObject(String key, RequestBody body, String contentType) {
         s3Client.putObject(
                 PutObjectRequest.builder()
                         .bucket(properties.bucket())
@@ -102,7 +109,7 @@ public class S3FileStorageService implements FileStorageService {
                         // UUID 키는 덮어쓰지 않으므로 영구 캐시 가능.
                         .cacheControl("public, max-age=31536000, immutable")
                         .build(),
-                RequestBody.fromBytes(body));
+                body);
     }
 
     @Override
