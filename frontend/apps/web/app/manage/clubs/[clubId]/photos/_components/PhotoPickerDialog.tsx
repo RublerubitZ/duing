@@ -9,6 +9,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { ResizedPhoto } from '@/app/_components/ResizedPhoto';
 import { SHEET_DIALOG_CLASS } from '@/app/_components/SheetDialog';
 import { IMAGE_UPLOAD_POLICY, validateImageFile } from '@/app/_components/imageUploadPolicy';
 import { cn } from '@/app/_lib/cn';
@@ -123,9 +124,9 @@ export function PhotoPickerDialog({
                     used ? 'cursor-not-allowed' : 'hover:border-ink',
                   )}
                 >
-                  {/* eslint-disable-next-line @next/next/no-img-element -- Supabase Storage URL 썸네일. */}
-                  <img
-                    src={photo.storageKey}
+                  <ResizedPhoto
+                    photoUrl={photo.storageKey}
+                    resizeWidth={640}
                     alt={photo.caption ?? ''}
                     draggable={false}
                     className={cn('h-full w-full object-cover', used && 'opacity-40')}

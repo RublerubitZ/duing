@@ -9,6 +9,7 @@ import { useSeededAuthStatus } from '@/app/_lib/useSeededAuthStatus';
 import { useImageLoadFade } from '@/app/_lib/useImageLoadFade';
 import { tagLabel } from '@/app/_lib/tags';
 import { ClubLogo } from '@/app/_components/ClubLogo';
+import { ResizedPhoto } from '@/app/_components/ResizedPhoto';
 import { displayStatusLabel } from '../../../_lib/recruitmentDisplay';
 import { collegeDisplayName } from '../../../_lib/college';
 import { clubCategoryLabel } from '../_lib/clubCategoryLabel';
@@ -190,9 +191,10 @@ export function ClubDetailHero({ club, recruitmentDisplayStatus }: Props) {
                   {...mobileCoverFade.imageProps}
                 />
               ) : (
-                // eslint-disable-next-line @next/next/no-img-element -- 활동 사진 storageKey 는 도메인 화이트리스트 밖 호스트·상대 경로가 섞여 있어 next/image 면 런타임 throw 로 상세 페이지 전체가 죽는다. raw <img> 는 깨진 그림 한 장으로 끝난다(활동 사진 탭과 동일 관례).
-                <img
-                  src={heroImageUrl}
+                // 활동 사진 storageKey 는 도메인 화이트리스트 밖 호스트·상대 경로가 섞여 있어 next/image 면 런타임 throw 로 상세 페이지 전체가 죽는다 — 그런 주소는 ResizedPhoto 가 원본 그대로 쓴다(활동 사진 탭과 동일 관례).
+                <ResizedPhoto
+                  photoUrl={heroImageUrl}
+                  resizeWidth={1080}
                   alt=""
                   aria-hidden
                   loading="lazy"

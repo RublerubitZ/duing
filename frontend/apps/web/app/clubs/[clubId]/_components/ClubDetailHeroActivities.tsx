@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useClubHeroActivitiesQuery } from '@duing/hooks';
 import { cn } from '@/app/_lib/cn';
+import { resizedPhotoUrl } from '@/app/_lib/resizedPhotoUrl';
 import { useEnteredFromSkeleton } from '@/app/_lib/useEnteredFromSkeleton';
 import { Skeleton } from '@/components/loading/Skeleton';
 import { ClubHeroBento } from './ClubHeroBento';
@@ -51,6 +52,7 @@ export function ClubDetailHeroActivities({ clubId }: Props) {
   const slides: LightboxSlide[] = heroActivities.map((activity) => ({
     id: activity.id,
     imageUrl: activity.storageKey,
+    previewUrl: resizedPhotoUrl(activity.storageKey, 1080),
     title: activity.title,
     caption: activity.description,
   }));

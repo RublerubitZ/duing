@@ -140,6 +140,7 @@ export function ActivityPhotoCard({
       <div className="group relative">
         <ImageWithFallback
           src={photo.storageKey}
+          resizeWidth={640}
           alt={photo.caption ?? ''}
           className="aspect-square w-full rounded-[12px] border border-line"
           emptyMessage="사진 없음"

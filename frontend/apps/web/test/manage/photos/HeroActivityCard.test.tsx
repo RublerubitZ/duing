@@ -104,6 +104,27 @@ describe('HeroActivityCard', () => {
   });
 });
 
+describe('HeroActivityCard — 줄인 사진이 실패할 때', () => {
+  it('원본으로 바꿔 받는 동안 투명하게 두고, 원본이 오면 드러낸다 — 깨진 그림이 비치지 않게', () => {
+    const storageKey = 'https://files.duings.com/photos/a.jpg';
+    const completeGetter = vi.spyOn(HTMLImageElement.prototype, 'complete', 'get').mockReturnValue(false);
+    try {
+      render(<HeroActivityCard imageUrl={storageKey} title="데모데이" description="설명" />);
+      const image = screen.getByAltText('데모데이');
+      expect(image).toHaveAttribute('src', `/_next/image?url=${encodeURIComponent(storageKey)}&w=1080&q=75`);
+
+      fireEvent.error(image);
+      expect(image).toHaveAttribute('src', storageKey);
+      expect(image).toHaveClass('opacity-0');
+
+      fireEvent.load(image);
+      expect(image).not.toHaveClass('opacity-0');
+    } finally {
+      completeGetter.mockRestore();
+    }
+  });
+});
+
 describe('HeroActivityEditor (신규 슬롯)', () => {
   it('제목이 비어 있으면 인라인 에러를 보이고 create 를 호출하지 않는다', () => {
     render(

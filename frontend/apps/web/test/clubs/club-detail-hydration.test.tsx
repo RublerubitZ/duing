@@ -185,12 +185,12 @@ describe('동아리 상세 트리 — 대표 활동 시드(#1457)', () => {
             expect(heroActivitiesRequested).toBe(true);
             expect(container.textContent).toContain(latestDetailName);
           });
-          imageShownBeforeResponse = container.querySelector('img[src$="hero-1.jpg"]') !== null;
+          imageShownBeforeResponse = container.querySelector('img[src*="hero-1.jpg"]') !== null;
         } finally {
           // 대기가 실패해도 붙잡은 응답을 푼다 — 안 풀면 요청이 케이스가 끝난 뒤에도 API 클라이언트 타임아웃(10초)까지 남는다.
           releaseHeroActivities();
         }
-        await waitFor(() => expect(container.querySelector('img[src$="hero-1.jpg"]')).not.toBeNull());
+        await waitFor(() => expect(container.querySelector('img[src*="hero-1.jpg"]')).not.toBeNull());
       },
     });
 

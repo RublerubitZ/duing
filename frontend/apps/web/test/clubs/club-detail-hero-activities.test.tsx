@@ -76,6 +76,20 @@ describe('ClubDetailHeroActivities', () => {
     expect(within(dialog).getByText('설명1')).toBeInTheDocument();
   });
 
+  it('카드는 줄인 사진으로, 크게 보기는 원본으로 받는다 — PC·모바일 카드가 같은 주소라 한 번만 내려받는다', () => {
+    const storageKey = 'https://files.duings.com/photos/a.jpg';
+    const resizedUrl = `/_next/image?url=${encodeURIComponent(storageKey)}&w=1080&q=75`;
+    mockHeroQuery({ data: [{ ...make(1, 1), storageKey }], isLoading: false, isError: false, dataUpdatedAt: 1_000 });
+    const { container } = render(<ClubDetailHeroActivities clubId={1} />);
+    expect([...container.querySelectorAll('img')].map((image) => image.getAttribute('src'))).toEqual([resizedUrl, resizedUrl]);
+
+    fireEvent.click(screen.getAllByRole('button', { name: '활동1 자세히 보기' })[0]!);
+
+    const largePhoto = within(screen.getByRole('dialog')).getByRole('img');
+    expect(largePhoto).toHaveAttribute('src', storageKey);
+    expect(largePhoto.style.backgroundImage).toContain(resizedUrl);
+  });
+
   it('로딩을 거쳐 데이터가 오면 섹션에 enter-content 를 건다', () => {
     mockHeroQuery({ data: undefined, isLoading: true, isError: false, dataUpdatedAt: 0 });
     const { rerender } = render(<ClubDetailHeroActivities clubId={1} />);

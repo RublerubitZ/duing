@@ -15,6 +15,8 @@ import { ArrowLeft, ArrowRight, X } from '@/components/duing/Icon';
 export type LightboxSlide = {
   id: number | string;
   imageUrl: string;
+  /** 목록이 이미 받아 둔 줄인 사진 — 원본이 내려오는 동안 뒤에 깔아 빈 화면을 막는다. */
+  previewUrl?: string;
   title: string | null;
   caption: string | null;
 };
@@ -143,6 +145,11 @@ export function PhotoLightbox({ slides, initialIndex, open, onClose }: Props) {
               initial={reduceMotion ? false : { opacity: 0.4 }}
               animate={{ opacity: 1 }}
               transition={{ duration: reduceMotion ? 0 : 0.15 }}
+              style={
+                slide.previewUrl
+                  ? { backgroundImage: `url("${slide.previewUrl}")`, backgroundSize: '100% 100%' }
+                  : undefined
+              }
               className="max-h-full max-w-full cursor-grab touch-none select-none object-contain active:cursor-grabbing"
             />
 

@@ -57,6 +57,18 @@ beforeEach(() => {
 });
 
 describe('ActivityPhotoCard', () => {
+  it('줄인 사진으로 보여주고, 원본까지 실패했을 때만 안내로 바꾼다', () => {
+    const storageKey = 'https://files.duings.com/photos/a.jpg';
+    renderCard({ photo: makePhoto({ storageKey }) });
+    expect(screen.getByAltText('기존 캡션')).toHaveAttribute('src', `/_next/image?url=${encodeURIComponent(storageKey)}&w=640&q=75`);
+
+    fireEvent.error(screen.getByAltText('기존 캡션'));
+    expect(screen.getByAltText('기존 캡션')).toHaveAttribute('src', storageKey);
+
+    fireEvent.error(screen.getByAltText('기존 캡션'));
+    expect(screen.getByText('불러올 수 없습니다')).toBeInTheDocument();
+  });
+
   it('대표로 지정·캡션·삭제·드래그 핸들 액션을 노출한다', () => {
     renderCard({});
     expect(screen.getByRole('button', { name: '대표로 지정' })).toBeInTheDocument();
