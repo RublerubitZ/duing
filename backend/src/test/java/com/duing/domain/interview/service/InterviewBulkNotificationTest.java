@@ -44,6 +44,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -316,6 +317,21 @@ class InterviewBulkNotificationTest extends InterviewControllerTestSupport {
 
         assertThat(notifiedUserIds()).isEmpty();
         assertThat(interviewRoundRepository.findById(scenario.roundId()).orElseThrow().getVersion()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("원래 작업을 쓴 뒤 트랜잭션이 망가졌으면 확정이 조용히 사라진 채 성공하지 않고 예외로 끝난다")
+    void brokenTransactionDoesNotEndAsSuccess() {
+        Scenario scenario = prepare(Action.CONFIRM, 3);
+
+        assertThatThrownBy(() -> transactionTemplate.executeWithoutResult(status -> {
+            run(scenario);
+            interviewRoundRepository.flush();
+            assertThatThrownBy(() -> jdbcTemplate.execute("SELECT 1/0")).isInstanceOf(DataAccessException.class);
+        })).hasStackTraceContaining("current transaction is aborted");
+
+        assertThat(interviewRoundRepository.findById(scenario.roundId()).orElseThrow().getStatus())
+                .isEqualTo(RoundStatus.ASSIGNING);
     }
 
     @Test

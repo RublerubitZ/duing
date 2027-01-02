@@ -16,9 +16,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 /**
- * 면접 알림을 받을 지원자를 찾아 진행 중인 트랜잭션 안에서 저장한다 — 대상 조회·문구 만들기·저장 어디에서 실패해도
- * 알림만 빠지고 원래 작업은 그대로 커밋된다. 조회를 JPA 가 아닌 JDBC 로 하는 까닭도 같다 — JPA 로 실행한 문장이 실패하면
- * 세이브포인트로 되돌려도 트랜잭션 전체가 롤백 전용으로 남는다.
+ * 면접 알림을 받을 지원자를 찾아 진행 중인 트랜잭션 안에서 저장한다 — 대상 조회·문구 만들기·저장이 실패하면 알림만 빠지고
+ * 원래 작업은 그대로 커밋된다. 연결이나 트랜잭션 자체가 못 쓰게 됐을 때만 예외로 끝난다. 조회를 JPA 가 아닌 JDBC 로 하는
+ * 까닭도 같다 — JPA 로 실행한 문장이 실패하면 세이브포인트로 되돌려도 트랜잭션 전체가 롤백 전용으로 남는다.
  */
 @Slf4j
 @Component
@@ -63,7 +63,8 @@ public class InterviewNotificationSender {
             commands = notificationWriter.inSavepoint(() -> findTargets(applicationIds, slotIds)).stream()
                     .map(toCommand).toList();
         } catch (RuntimeException failure) {
-            log.warn("면접 알림 대상 조회 실패 — 알림 없이 원래 작업만 커밋: requested={}", applicationIds.length, failure);
+            log.warn("면접 알림 대상 조회·문구 만들기 실패 — 알림 없이 원래 작업만 커밋: requested={}", applicationIds.length, failure);
+            notificationWriter.requireUsableTransaction();
             return;
         }
         log.debug("면접 알림 대상: requested={}, targets={}", applicationIds.length, commands.size());

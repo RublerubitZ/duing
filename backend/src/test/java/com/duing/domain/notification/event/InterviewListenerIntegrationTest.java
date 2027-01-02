@@ -47,10 +47,12 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.hibernate.annotations.SQLRestriction;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationEventPublisher;
@@ -426,6 +428,13 @@ class InterviewListenerIntegrationTest extends IntegrationTestBase {
 
         assertThat(notificationRepository.findAll()).extracting(Notification::getUserId, Notification::getType)
                 .containsExactly(tuple(remaining.getId(), type));
+    }
+
+    @ParameterizedTest
+    @ValueSource(classes = {Application.class, User.class, Recruitment.class, Club.class, InterviewSlot.class})
+    @DisplayName("알림 대상 조회의 SQL 에 직접 적은 삭제 조건은 엔티티의 삭제 조건과 같다 — 엔티티 쪽이 바뀌면 SQL 도 함께 고친다")
+    void 대상_조회의_삭제_조건은_엔티티와_같다(Class<?> entityType) {
+        assertThat(entityType.getAnnotation(SQLRestriction.class).value()).isEqualTo("deleted_at IS NULL");
     }
 
     @Test
