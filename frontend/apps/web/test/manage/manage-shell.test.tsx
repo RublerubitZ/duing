@@ -265,6 +265,10 @@ describe('ManageShell — 접기·푸터', () => {
 describe('ManageShell — 뒤로가기로 되살아난 문서(bfcache)', () => {
   const transition = (type: 'pagehide' | 'pageshow', persisted = true) =>
     window.dispatchEvent(Object.assign(new Event(type), { persisted }));
+  const visibilityTo = (state: DocumentVisibilityState) => {
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(state);
+    document.dispatchEvent(new Event('visibilitychange'));
+  };
 
   beforeEach(() => {
     window.localStorage.setItem(SESSION_USER_KEY, '7');
@@ -274,6 +278,7 @@ describe('ManageShell — 뒤로가기로 되살아난 문서(bfcache)', () => {
     window.localStorage.clear();
     setConfirmedSessionUser(undefined);
     document.body.style.visibility = '';
+    vi.restoreAllMocks();
   });
 
   it('떠난 사이 로그아웃했으면 새로고침될 때까지 이전 사용자의 화면을 가려 둔다', () => {
@@ -293,6 +298,17 @@ describe('ManageShell — 뒤로가기로 되살아난 문서(bfcache)', () => {
     transition('pagehide');
     transition('pageshow');
 
+    expect(screen.getByText('본문')).toBeVisible();
+  });
+
+  it('pageshow 없이 살아난 문서도 다시 보이는 순간 되돌린다 — 보관되기 직전(hidden)에는 가린 채로 둔다', () => {
+    render(<ManageShell currentClubId={1}>본문</ManageShell>);
+
+    transition('pagehide');
+    visibilityTo('hidden');
+    expect(screen.getByText('본문')).not.toBeVisible();
+
+    visibilityTo('visible');
     expect(screen.getByText('본문')).toBeVisible();
   });
 });

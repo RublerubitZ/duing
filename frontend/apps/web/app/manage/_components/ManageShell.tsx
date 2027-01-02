@@ -238,14 +238,18 @@ export function ManageShell({ currentClubId, children }: ManageShellProps) {
     const hideBeforeFreeze = (event: PageTransitionEvent) => {
       if (event.persisted) document.body.style.visibility = 'hidden';
     };
+    // visible 만 본다 — 보관되기 직전에도 visibilitychange(hidden)가 와서, 그때 되돌리면 가린 뜻이 없다.
     const revealIfSameSession = () => {
-      if (sessionChangeNotice() === null) document.body.style.visibility = '';
+      if (document.visibilityState === 'visible' && sessionChangeNotice() === null) document.body.style.visibility = '';
     };
     window.addEventListener('pagehide', hideBeforeFreeze);
     window.addEventListener('pageshow', revealIfSameSession);
+    // pageshow 없이 살아난 문서가 빈 화면으로 남지 않게 다시 보일 때도 되돌린다.
+    document.addEventListener('visibilitychange', revealIfSameSession);
     return () => {
       window.removeEventListener('pagehide', hideBeforeFreeze);
       window.removeEventListener('pageshow', revealIfSameSession);
+      document.removeEventListener('visibilitychange', revealIfSameSession);
     };
   }, []);
 
