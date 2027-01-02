@@ -257,7 +257,8 @@ class ApplicationBulkStatusBatchTest extends IntegrationTestBase {
         return applications.stream().map(application -> jdbcTemplate.queryForObject("""
                 SELECT concat_ws(' ', a.status, a.version, a.ended_by_club_deactivation, a.updated_at > '2020-01-02',
                        (SELECT string_agg(concat_ws(' ', h.previous_status, h.new_status, h.changed_by,
-                                                    abs(extract(epoch FROM LOCALTIMESTAMP - h.created_at)) < 60), ',')
+                                                    abs(extract(epoch FROM LOCALTIMESTAMP - h.created_at)) < 60,
+                                                    h.created_at = h.updated_at), ',')
                           FROM application_status_history h WHERE h.application_id = a.id),
                        (SELECT string_agg(m.status, ',') FROM interview_round_member m WHERE m.application_id = a.id),
                        (SELECT count(*) FROM interview_availability v WHERE v.application_id = a.id AND v.deleted_at IS NULL),
@@ -267,7 +268,7 @@ class ApplicationBulkStatusBatchTest extends IntegrationTestBase {
     }
 
     private String rejectedRow(String previousStatus) {
-        return "REJECTED 1 f t " + previousStatus + " REJECTED " + leader.getId() + " t"
+        return "REJECTED 1 f t " + previousStatus + " REJECTED " + leader.getId() + " t t"
                 + ("INTERVIEW_PENDING".equals(previousStatus) ? " EXCLUDED" : "") + " 0 0";
     }
 
